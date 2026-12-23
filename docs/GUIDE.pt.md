@@ -320,6 +320,21 @@ Digite `/` para ver `/goal` (veja “Meta”) e os comandos do motor original: `
 
 **Seus próprios comandos** (**Configurações → Comandos**). Um comando é um nome e um texto com lugares para o que você digita depois: `{{args}}` é tudo, `{{1}}` e `{{2}}` são palavras isoladas (aspas mantêm várias juntas), `{{2|main}}` dá um valor padrão, e `{{project}}`, `{{file}}`, `{{date}}` são a pasta da conversa, o arquivo aberto e a data de hoje. Um comando envia seu texto para a conversa, coloca-o na caixa de entrada para você terminar, inicia uma nova conversa com ele ou faz o agente passá-lo a um subagente. A conversa mostra a linha como você a digitou. O seu comando prevalece sobre uma habilidade de mesmo nome e pode ser enviado enquanto o agente trabalha.
 
+## Acessibilidade
+
+**Configurações → Acessibilidade** funciona sobre qualquer tema, claro ou escuro. Uma mudança aparece na hora e **Salvar** a mantém.
+
+- **Tamanho e letras.** Escala da interface, tamanho do texto, espaço entre linhas e três fontes que vêm com o app: Atkinson Hyperlegible para baixa visão, Andika com letras simples para quem está aprendendo a ler e OpenDyslexic para dislexia. Se faltarem a uma fonte as letras do seu idioma, a página avisa.
+- **Alto contraste.** Preto no branco ou branco no preto, texto a 7:1 no mínimo. Liga sozinho quando o sistema pede.
+- **Cores para daltonismo.** Azul em vez de verde e laranja em vez de vermelho, sempre com um sinal ao lado.
+- **Sem animações.** Nada gira nem pisca, e um GIF mostra o primeiro quadro. Liga sozinho quando o sistema pede.
+- **Sons.** Um quando sua resposta é necessária e outro quando o agente terminou, também com a janela aberta.
+- **Modo para canhotos.** Um interruptor põe a barra lateral à direita e o painel do projeto, os botões de fechar das abas e o segundo chat à esquerda. Cada parte pode ser escolhida separadamente.
+- **Teclas para uma mão só.** Segundas teclas para as ações principais sob a mão esquerda ou direita; as normais continuam funcionando. `F1` mostra a lista.
+- **Teclado e leitor de tela.** As setas percorrem menus, abas e listas, `Esc` devolve o foco, `Delete` fecha uma aba acima do chat, e uma linha oculta diz quando o agente trabalha, precisa de uma resposta, terminou ou falhou.
+
+O que foi verificado e o que ainda não funciona, em inglês: [docs/ACCESSIBILITY.en.md](ACCESSIBILITY.en.md).
+
 ## Janela e renderização
 
 A interface abre numa janela de aplicativo do Chrome, sem abas nem barra de endereços. Se o Chrome não estiver disponível, usa o Edge incluído no Windows. Escolha manualmente com `--browser chrome` ou `--browser edge`. O Chrome vem primeiro porque o Edge acrescenta elementos às páginas: botão do Copilot quando você escreve, menu ao selecionar e sugestões de tradução. O perfil separado do aplicativo os desativa, mas atualizações do Edge podem reativá-los. O navegador habitual e seus ajustes ficam intactos. Python continua como backend para processos do agente, arquivos, ajustes e chaves. A página se conecta por WebSocket local em `127.0.0.1`. Um token de uso único e a verificação de origem protegem o acesso. Fechar a janela encerra o aplicativo, exceto com “Continuar após fechar a janela” (**Configurações → Ícone na área de notificação**) ativado. Se houver agentes ativos, a janela pede confirmação.

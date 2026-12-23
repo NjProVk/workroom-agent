@@ -9,13 +9,21 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import expect
 
+import test_locks_page
+import test_secrets_page
 from test_accessibility import PALE_HINTS
 from test_finding_page import ORDER
 from test_findings_panel import FindingPage
-from test_frontend import page  # noqa: F401 (fixture)
+from test_frontend import page, preload  # noqa: F401 (fixture)
+from test_honest_summary_page import CHECK, facts, tool
+from test_honest_summary_page import show as show_turns
+from test_own_model import computer, site, world  # noqa: F401 (fixtures)
+from test_own_model_page import desk, setup  # noqa: F401 (fixture)
 from test_program_hub import app, program  # noqa: F401 (fixture)
 from test_program_page import ask  # noqa: F401 (fixture)
 from test_programs_page import open_chat, tab, talk  # noqa: F401 (fixture)
+from test_strong_help_page import ADVICE, OFFER
+from test_strong_help_page import show as show_help
 
 axe = pytest.importorskip("axe_playwright_python", reason="axe-core comes with the development packages: pip install axe-playwright-python")
 SCRIPT = (Path(axe.__file__).parent / "axe.min.js").read_text(encoding="utf-8")
@@ -51,6 +59,24 @@ EDGES = r"""() => {
   }
   return told; }"""
 
+# What a checker does not look at: a choice told by its look alone, tabs without their panel, buttons that sound the same.
+WORDS = r"""() => {
+  const seen = (node) => { const box = node.getBoundingClientRect(); return box.width && box.height && getComputedStyle(node).visibility !== 'hidden' && !node.closest('[aria-hidden=true], [inert]'); };
+  const mark = (node) => node.localName + (node.id ? '#' + node.id : ['action', 'tab', 'key'].filter((key) => node.dataset?.[key]).map((key) => `[${key}=${node.dataset[key].slice(0, 24)}]`).join('') || [...node.classList].map((name) => '.' + name).join(''));
+  const name = (node) => (node.getAttribute('aria-label') || node.textContent.trim() || node.labels?.[0]?.textContent || node.title).trim();
+  const all = (what) => [...document.querySelectorAll(what)].filter(seen), told = [];
+  for (const node of all('button, [role=button], a[href], [tabindex="0"]')) {
+    const look = [...node.classList].filter((one) => ['chosen', 'on', 'active', 'selected', 'current', 'checked'].includes(one));
+    if (look.length && !['pressed', 'selected', 'checked', 'current', 'expanded'].some((one) => node.hasAttribute('aria-' + one))) told.push(['chosen-by-look', mark(node), 'only its look says: ' + look]);
+  }
+  for (const node of all('[role=tablist], [role=radiogroup], [role=menu], [role=dialog]')) if (!node.hasAttribute('aria-label') && !document.getElementById(node.getAttribute('aria-labelledby'))) told.push(['no-name', mark(node), node.getAttribute('role')]);
+  for (const node of all('[role=tab]')) if (document.getElementById(node.getAttribute('aria-controls'))?.getAttribute('role') !== 'tabpanel') told.push(['tab-without-panel', mark(node), '']);
+  for (const list of all('[role=tablist]')) if ([...list.querySelectorAll('[role=tab]')].filter((tab) => tab.tabIndex === 0).length !== 1) told.push(['tab-stops', mark(list), 'one tab of a row is a stop']);
+  const root = [...document.querySelectorAll('#modal-root .modal, body > dialog')].pop(), same = {};
+  for (const node of root ? root.querySelectorAll('button:not([role=tab], [role=radio], [role=option]), input[type=checkbox]') : []) if (seen(node)) (same[name(node)] ||= []).push(node);
+  for (const [one, nodes] of Object.entries(same)) if (nodes.filter((node) => !node.hasAttribute('aria-describedby')).length > 1) told.push(['same-name', mark(nodes[0]), nodes.length + ' times: ' + one.slice(0, 60)]);
+  return told; }"""
+
 
 class Walk:
     def __init__(self, page):  # noqa: F811
@@ -59,7 +85,7 @@ class Walk:
 
     def look(self, screen):
         self.page.wait_for_timeout(250)  # colours fade in
-        for rule, what, why in self.page.evaluate(RUN, RULES) + self.page.evaluate(EDGES) + self.page.evaluate(PALE_HINTS):
+        for rule, what, why in self.page.evaluate(RUN, RULES) + self.page.evaluate(EDGES) + self.page.evaluate(PALE_HINTS) + self.page.evaluate(WORDS):
             self.found.setdefault(f"{rule}: {what}", f"on the screen \"{screen}\": {why}")
 
     def settle(self, theme):
@@ -73,9 +99,10 @@ def dress(page, theme):  # noqa: F811
 
 
 HELPERS = """() => { const s = window.__fixture.session;
-  const agent = (id, name, status) => ({ id, name, status, task: 'Look at the cart', stats: { model_calls: 3, ctx_tokens: 1200, ctx_limit: 32000 }, messages: [{ id: 'm' + id, role: 'assistant', complete: status !== 'running', blocks: [{ type: 'content', text: 'Looking at `cart.py`.' }] }] });
+  const agent = (id, name, status) => ({ id, name, status, task: 'Look at the cart', stats: { model_calls: 3, ctx_tokens: 1200, ctx_limit: 32000 }, messages: [{ id: 'm' + id, role: 'assistant', complete: status !== 'running', blocks: [{ type: 'content', text: 'Looking at `cart.py`, as [the plan](https://example.com) says.' }] }] });
   s.subagents = { a1: agent('a1', 'Scout', 'running'), a2: agent('a2', 'Reviewer', 'completed'), a3: agent('a3', 'Tester', 'error') };
   const other = { id: 'other', title: 'Another chat', project: 'F:/work/atlas', status: 'idle', created: s.created, updated: s.updated, options: {}, stats: {}, subagents: {}, messages: [{ id: 'x', role: 'user', text: 'Hello', attachments: [] }] };
+  s.messages.at(-1).blocks.push({ type: 'content', text: 'More in [the documentation](https://example.com/docs) of the project.' });
   window.__fixture.sessions.push(other);
   window.__fixture.send('session_summary', other);
   window.__fixture.emit(); }"""
@@ -141,7 +168,7 @@ def test_the_pages_of_settings(page, theme, seen):  # noqa: F811
     walk = Walk(page)
     page.locator('.sidebar [data-action="settings"]').click()
     for name in page.eval_on_selector_all('[data-action="settings-tab"]', "(nodes) => nodes.map((node) => node.dataset.tab)"):
-        page.locator(f'[data-action="settings-tab"][data-tab="{name}"]').click()
+        page.locator(f'#settings-nav-tabs [data-tab="{name}"]').click()
         walk.look(f"settings: {name}")
     seen.setdefault("settings", set()).update(walk.settle(theme))
 
@@ -175,6 +202,94 @@ def test_the_screens_of_a_security_program(talk, theme, seen):  # noqa: F811
     seen.setdefault("program", set()).update(walk.settle(theme))
 
 
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_the_locks_and_the_secrets(page, theme, seen):  # noqa: F811
+    dress(page, theme)
+    test_locks_page.filled(page, home=True)
+    test_secrets_page.filled(page)
+    walk = Walk(page)
+    test_locks_page.settings(page)
+    expect(page.locator(".journal tbody tr")).to_have_count(6)
+    walk.look("locks")
+    page.locator("#locks-tab-secrets").click()
+    page.locator("#secret-path").fill("src/config.py")
+    page.locator('[data-action="secret-look"]').click()
+    page.locator(".secret-code .secret-spot.doubt").click()
+    walk.look("secrets and a file as the model sees it")
+    page.locator('[data-action="secret-find"]').click()
+    walk.look("secrets found in the project")
+    page.locator(".secret-row").first.locator('[data-action="secret-edit"]').click()
+    walk.look("form of a secret")
+    page.keyboard.press("Escape")
+    page.evaluate("() => { document.querySelector('.settings-modal [data-action=\"close-modal\"]')?.click(); document.querySelector('[data-action=\"settings-discard\"].danger')?.click(); }")
+    expect(page.locator(".modal")).to_have_count(0)
+    page.evaluate("() => { window.__fixture.session.locks_read = ['.env']; }")
+    page.locator('[data-action="session"]').first.click()
+    for kind, (title, rows, _buttons) in {**test_locks_page.CARDS, "secret_use": ("Put the secret in?", [["Where", "db.shop.local"]], [])}.items():
+        page.evaluate("""([kind, title, rows]) => { const s = window.__fixture.session; s.status = 'waiting';
+          s.question = { id: 'q-' + kind, kind, keep: true, message: title, view: { title, rows, notes: ['A word about it.'], args: 0, options: {} } }; window.__fixture.emit(); }""", [kind, title, rows])
+        expect(page.locator("#question .question-header")).to_have_text(title)
+        walk.look(f"card: {kind}")
+    seen.setdefault("locks", set()).update(walk.settle(theme))
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_a_stronger_model_and_the_honest_summary(page, theme, seen):  # noqa: F811
+    dress(page, theme)
+    walk = Walk(page)
+    page.evaluate("() => { window.__fixtureReply = (method, args) => method === 'help' ? { result: args.action === 'text' ? { text: '## The task\\nFix it' } : true } : null; }")
+    show_help(page, help={"offer": OFFER}, messages=[{"id": "u", "role": "user", "text": "Fix", "attachments": []},
+              {"id": "adv", "role": "user", "text": "[Advice from another model]", "automatic": True, "advice": ADVICE, "attachments": []},
+              {"id": "a", "role": "assistant", "complete": True, "blocks": [{"type": "content", "text": "Moving."}]}])
+    page.locator('#help-card [data-action="help-text"]').click()
+    page.locator('[data-message="adv"] summary').click()
+    walk.look("card of a stronger model")
+    page.evaluate("() => { window.__fixture.session.help = { asking: { id: 'o1', name: 'Qwen4 Max', since: Date.now() / 1000 - 12 } }; window.__fixture.emit(); }")
+    walk.look("a stronger model is asked")
+    page.evaluate("() => { delete window.__fixture.session.help; }")
+    blocks = [tool("edit_file", {"path": "src/parser.py"}), tool("run_command", {"command": "pytest -q"}, "1 failed", "error"), {"type": "content", "text": "Done."}]
+    good = {**CHECK, "result": "passed", "passed": 124, "failures": None, "code": None}
+    show_turns(page, {"facts": facts(check=good, checks=[good])}, {"facts": facts("stale")}, {"facts": facts("unchecked", check=None, checks=[])},
+               {"blocks": blocks, "facts": facts("failed", also=["undone"], checks=[{**CHECK, "block": 1}], edits=[{"agent": "", "block": 0, "path": "src/parser.py", "text": "src/parser.py"}],
+                                                 undone=[{"agent": "", "block": 1, "name": "run_command", "text": "git push", "why": "refused"}], named=["npm run lint"])})
+    page.locator(".facts-head").last.click()
+    walk.look("the honest summary")
+    seen.setdefault("help", set()).update(walk.settle(theme))
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_the_first_run_and_ones_own_model(desk, theme, seen):  # noqa: F811
+    page = desk.page  # noqa: F811
+    page.evaluate("sessionStorage.setItem('fixtureFresh', '1')")
+    preload(page)
+    page.locator(f'.setup-modal [data-action="setup-theme"][data-theme="{theme}"]').click()
+    walk = Walk(page)
+    walk.look("first run: look")
+    page.locator('[data-action="setup-next"]').click()
+    expect(desk.card().locator('[data-action="own-start"]')).to_be_enabled()
+    walk.look("first run: model")
+    desk.card().locator('[data-action="own-change"][data-tab="model"]').click()
+    window = page.locator(".own-dialog")
+    for name in ("model", "engine", "where", "sources"):
+        window.locator(f'[data-action="own-tab"][data-key="{name}"]').click()
+        walk.look(f"own model: {name}")
+    page.keyboard.press("Escape")
+    page.locator('[data-action="setup-cloud"][data-id="openrouter"]').click()
+    walk.look("first run: a cloud")
+    desk.card().locator('[data-action="own-start"]').click()
+    desk.spin(lambda: desk.card().locator('[data-own-input="autostart"]').count())
+    walk.look("own model: it runs")
+    page.locator('[data-action="setup-server"]').first.click()
+    page.locator('[data-action="setup-next"]').click()
+    walk.look("first run: folder")
+    page.locator('[data-action="setup-next"]').click()
+    walk.look("first run: ready")
+    page.locator('[data-action="setup-finish"]').click()
+    desk.settings()
+    walk.look("own model in the settings")
+    seen.setdefault("own", set()).update(walk.settle(theme))
+
+
 def test_the_check_sees_a_fault(page):  # noqa: F811
     walk = Walk(page)
     page.evaluate("""() => document.querySelector('.topbar').insertAdjacentHTML('beforeend', '<button class="planted"></button><p class="pale" style="color: #c0c4cc">Too pale</p><input class="bare" aria-label="x" style="border: 1px solid #e2e8f0">')""")
@@ -183,6 +298,6 @@ def test_the_check_sees_a_fault(page):  # noqa: F811
 
 
 def test_the_list_of_known_faults_holds_nothing_that_is_gone(seen):
-    if set(seen) != {"chat", "settings", "program"}:
+    if set(seen) != {"chat", "settings", "program", "locks", "help", "own"}:
         pytest.skip("only with the screens looked at in the same run")
     assert set(KNOWN) <= set().union(*seen.values()), "mended: take these lines out of axe_known.json"

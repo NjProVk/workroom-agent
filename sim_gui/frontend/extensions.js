@@ -17,7 +17,7 @@
 "use strict";
 window.Extensions = (function extensions() {
   const THEME_KEYS = ["--bg", "--panel", "--card", "--ink", "--muted", "--subtle", "--line", "--field-line", "--accent", "--green",
-    "--hover", "--warn", "--danger", "--font-ui", "--font-code", "--ctx-messages", "--ctx-system-tools", "--ctx-mcp-tools",
+    "--hover", "--warn", "--danger", "--font-ui", "--font-code", "--text-scale", "--ctx-messages", "--ctx-system-tools", "--ctx-mcp-tools",
     "--ctx-system-prompt", "--ctx-skills", "--ctx-memory-files", "--ctx-buffer"];
   const MESSAGE_LIMIT = 200, TEXT_LIMIT = 20000;
   // Heights a frame may take in each place; "tab" fills its tab.
@@ -56,7 +56,8 @@ window.Extensions = (function extensions() {
 
     function theme() {
       const style = getComputedStyle(document.documentElement);
-      return Object.fromEntries(THEME_KEYS.map((key) => [key, style.getPropertyValue(key).trim()]).filter(([, value]) => value));
+      return { ...Object.fromEntries(THEME_KEYS.map((key) => [key, style.getPropertyValue(key).trim()]).filter(([, value]) => value)),
+        "--motion": document.documentElement.dataset.motion || "usual" };
     }
 
     /* Only what the manifest asked for. */

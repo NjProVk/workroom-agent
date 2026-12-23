@@ -204,7 +204,7 @@ window.ChatAids = (function chatAids() {
       target = Math.max(0, Math.min(rows.length - 1, target));
       const node = rows[target];
       if (step < 0) Tail.of(scroller).reaching(); // an answer being written does not pull it back
-      node.scrollIntoView({ block: "start", behavior: "smooth" });
+      node.scrollIntoView({ block: "start", behavior: document.documentElement.dataset.motion ? "auto" : "smooth" });
       node.classList.remove("nav-flash");
       void node.offsetWidth;
       node.classList.add("nav-flash");

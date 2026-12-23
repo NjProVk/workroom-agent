@@ -51,7 +51,7 @@ Only the theme JSON, with nothing around it. Example:
 - `base`: `"light"` or `"dark"`, the built-in theme underneath. System parts (scrollbars, form fields) follow it too, so use `"dark"` for dark colours and `"light"` for light ones.
 - `colors`: the general colours (table below). Values are CSS colours: `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()`, `hsl()`, `hsla()` or a colour name. Any key may be left out.
 - `fonts`: an object with the keys `ui`, `serif`, `code`: comma-separated font families as in CSS `font-family`. Only fonts installed on the computer; end with a generic family (`sans-serif`, `serif`, `monospace`).
-- `font_size`: optional, the text size the theme suggests, from 10 to 24 (normally 15): choosing the theme puts it in Settings → Appearance → Text size, where the user can change it.
+- `font_size`: optional, the text size the theme suggests, from 10 to 24 (normally 15): choosing the theme puts it in Settings → Accessibility → Text size, where the user can change it.
 - `chat`, `composer`, `tool-call`, `sidebar`, `code-block`, `diff`, `panel`: optional blocks for single parts of the screen. A key left out takes the colour under "when left out".
 
 ## Screen map
@@ -253,6 +253,7 @@ To light up only the prompt box's border while typing, one key is enough. Everyt
 | `code` | code and tool names | `"Cascadia Code", Consolas, monospace` |
 
 ## Doing it well
+- With high contrast on (Settings → Accessibility, or asked for by the system) a theme gives only its fonts; the colours are the app's own, black on white or white on black.
 - Text must stay readable: `ink` on `bg`, `card`, `panel`, `sidebar` and `code` at a contrast of at least 4.5:1, and so `muted`, `subtle`, `accent`, `green`, `danger` and `warn`; `on-accent` on `accent` at least 4.5:1; `field-line` on `card` and `bg` at least 3:1.
 - `bg`, `sidebar`, `panel` and `card` are close shades of one tone; `line` and `hover` differ a little from the background.
 - Spend bright colours on small details (the focused border, the state of a call, the active tab's line) and keep large surfaces calm.

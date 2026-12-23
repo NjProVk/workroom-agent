@@ -320,6 +320,21 @@ Die Aktualisierungsrate des Streams (5–60 Bilder/s) steht in **Einstellungen �
 
 **Eigene Befehle** (**Einstellungen → Befehle**). Ein Befehl ist ein Name und ein Text mit Platzhaltern für das, was Sie dahinter eingeben: `{{args}}` ist alles, `{{1}}` und `{{2}}` sind einzelne Wörter (Anführungszeichen halten mehrere zusammen), `{{2|main}}` gibt einen Standardwert vor, und `{{project}}`, `{{file}}`, `{{date}}` sind der Ordner des Chats, die geöffnete Datei und das heutige Datum. Ein Befehl sendet seinen Text an den Chat, setzt ihn zum Fertigschreiben ins Eingabefeld, beginnt damit einen neuen Chat oder lässt den Agenten ihn an einen Subagenten übergeben. Im Chat steht die Zeile, wie Sie sie eingegeben haben. Ihr Befehl hat Vorrang vor einem gleichnamigen Skill und kann gesendet werden, während der Agent arbeitet.
 
+## Barrierefreiheit
+
+**Einstellungen → Barrierefreiheit** gilt über jedem Design, hell oder dunkel. Eine Änderung ist sofort zu sehen, **Speichern** behält sie.
+
+- **Größe und Schrift.** Oberflächenskalierung, Textgröße, Zeilenabstand und drei Schriften, die mit der App kommen: Atkinson Hyperlegible bei Sehschwäche, Andika mit schlichten Buchstaben für alle, die lesen lernen, und OpenDyslexic bei Legasthenie. Fehlen einer Schrift die Buchstaben Ihrer Sprache, sagt die Seite es.
+- **Hoher Kontrast.** Schwarz auf Weiß oder Weiß auf Schwarz, Text mindestens 7:1. Schaltet sich von selbst ein, wenn das System es verlangt.
+- **Farben für Farbenblinde.** Blau statt Grün und Orange statt Rot, immer mit einem Zeichen daneben.
+- **Keine Animationen.** Nichts dreht sich oder blinkt, und ein GIF zeigt sein erstes Bild. Schaltet sich von selbst ein, wenn das System es verlangt.
+- **Töne.** Einer, wenn Ihre Antwort gebraucht wird, ein anderer, wenn der Agent fertig ist, auch bei offenem Fenster.
+- **Modus für Linkshänder.** Ein Schalter stellt die Seitenleiste nach rechts und den Projektbereich, die Kreuze der Tabs und den zweiten Chat nach links. Jeder Teil lässt sich einzeln wählen.
+- **Tasten für eine Hand.** Zweite Tasten für die wichtigsten Aktionen unter der linken oder rechten Hand; die üblichen funktionieren weiter. `F1` listet sie auf.
+- **Tastatur und Screenreader.** Die Pfeiltasten gehen durch Menüs, Tabs und Listen, `Esc` gibt den Fokus zurück, `Entf` schließt einen Tab über dem Chat, und eine verborgene Zeile sagt, wann der Agent arbeitet, eine Antwort braucht, fertig oder gescheitert ist.
+
+Was geprüft wurde und was noch nicht geht, auf Englisch: [docs/ACCESSIBILITY.en.md](ACCESSIBILITY.en.md).
+
 ## App-Fenster und Darstellung
 
 Die Oberfläche öffnet sich in einem Chrome-App-Fenster ohne Tabs und Adressleiste. Falls Chrome fehlt, nutzt sie Edge, das zu Windows gehört. Manuell wählen Sie mit `--browser chrome` oder `--browser edge`. Chrome kommt zuerst, weil Edge Elemente über Seiten einblendet: Copilot beim Tippen, ein Menü beim Markieren und Übersetzungsvorschläge. Im eigenen App-Profil sind sie aus, können aber nach Edge-Updates zurückkehren. Ihr normaler Browser und seine Einstellungen bleiben unberührt. Python bleibt das Backend, und Agentenprozesse, Dateien, Einstellungen und Schlüssel funktionieren wie bisher. Ein lokaler WebSocket auf `127.0.0.1` verbindet die Seite mit Python. Ein Einmaltoken und eine Origin-Prüfung schützen den Zugang. Die App endet beim Schließen des Fensters, sofern „Nach Schließen des Fensters weiterlaufen“ (**Einstellungen → Infobereichssymbol**) aus ist. Bei laufenden Agenten fragt das Fenster nach Bestätigung.

@@ -320,6 +320,21 @@ Tapez `/` pour voir la commande `/goal` (voir « Objectif ») et les commandes d
 
 **Vos propres commandes** (**Paramètres → Commandes**). Une commande est un nom et un texte avec des emplacements pour ce que vous tapez ensuite : `{{args}}` est le tout, `{{1}}` et `{{2}}` sont des mots isolés (les guillemets en gardent plusieurs ensemble), `{{2|main}}` donne une valeur par défaut, et `{{project}}`, `{{file}}`, `{{date}}` sont le dossier de la discussion, le fichier ouvert et la date du jour. Une commande envoie son texte dans la discussion, le place dans la zone de saisie pour le terminer, ouvre une nouvelle discussion avec, ou le fait confier par l'agent à un sous-agent. La discussion affiche la ligne telle que vous l'avez tapée. Votre commande l'emporte sur une compétence du même nom et peut être envoyée pendant que l'agent travaille.
 
+## Accessibilité
+
+**Paramètres → Accessibilité** s’applique par-dessus tout thème, clair ou sombre. Un changement se voit aussitôt et **Enregistrer** le garde.
+
+- **Taille et lettres.** Échelle de l’interface, taille du texte, interligne et trois polices fournies avec l’app : Atkinson Hyperlegible pour la basse vision, Andika aux lettres simples pour ceux qui apprennent à lire, et OpenDyslexic pour la dyslexie. Si une police n’a pas les lettres de votre langue, la page le dit.
+- **Contraste élevé.** Noir sur blanc ou blanc sur noir, texte à 7:1 au moins. S’active de lui-même quand le système le demande.
+- **Couleurs pour les daltoniens.** Du bleu au lieu du vert et de l’orange au lieu du rouge, toujours avec un signe à côté.
+- **Aucune animation.** Rien ne tourne ni ne clignote, et un GIF montre sa première image. S’active de lui-même quand le système le demande.
+- **Sons.** Un quand votre réponse est attendue, un autre quand l’agent a terminé, aussi quand la fenêtre est ouverte.
+- **Mode gaucher.** Un interrupteur place la barre latérale à droite, et à gauche le panneau du projet, les croix des onglets et la seconde discussion. Chaque élément peut se choisir séparément.
+- **Touches pour une seule main.** De secondes touches pour les actions principales, sous la main gauche ou droite ; les touches habituelles continuent de fonctionner. `F1` en donne la liste.
+- **Clavier et lecteur d’écran.** Les flèches parcourent les menus, les onglets et les listes, `Échap` rend le focus, `Suppr` ferme un onglet au-dessus de la discussion, et une ligne cachée dit quand l’agent travaille, attend une réponse, a terminé ou échoué.
+
+Ce qui a été vérifié et ce qui ne marche pas encore, en anglais : [docs/ACCESSIBILITY.en.md](ACCESSIBILITY.en.md).
+
 ## Fenêtre de l’application et rendu
 
 L’interface s’ouvre dans une fenêtre d’application Chrome sans onglets ni barre d’adresse. Sans Chrome, elle utilise Edge fourni avec Windows. Choisissez manuellement via `--browser chrome` ou `--browser edge`. Chrome passe en premier parce qu’Edge ajoute des éléments sur les pages : bouton Copilot pendant la saisie, menu à la sélection et propositions de traduction. Ils sont désactivés dans le profil séparé de l’application, mais les mises à jour peuvent les réactiver. Votre navigateur habituel et ses réglages restent intacts. Python reste le backend. Les processus d’agents, fichiers, paramètres et clés fonctionnent comme avant. La page est reliée à Python par un WebSocket local sur `127.0.0.1`, avec jeton à usage unique et vérification d’origine. Fermer la fenêtre quitte l’application sauf si « Continuer après la fermeture de la fenêtre » est activé (**Paramètres → Icône de notification**). La fenêtre demande confirmation si des agents tournent.

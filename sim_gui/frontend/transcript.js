@@ -123,7 +123,7 @@ window.Transcript = (() => {
       "const fill=(root)=>root.querySelectorAll('[data-icon]').forEach((node)=>{const svg=icons[node.dataset.icon];if(svg&&!node.firstElementChild)node.innerHTML=svg;});" +
       "fill(document);new MutationObserver(()=>fill(document)).observe(document.body,{childList:true,subtree:true});})()<\/script>";
     return `<!doctype html><html><head><meta charset='utf-8'><style>:root{${theme};color-scheme:${root.colorScheme || "normal"}}` +
-      `${VISUAL_STYLE}</style>${VISUAL_HEAD}</head><body>${code}${hydrate}${after}</body></html>`;
+      `${VISUAL_STYLE}${document.documentElement.dataset.motion ? "*,*::before,*::after{animation:none!important;transition:none!important}" : ""}</style>${VISUAL_HEAD}</head><body>${code}${hydrate}${after}</body></html>`;
   }
 
   function previewKind(code) {

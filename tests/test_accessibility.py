@@ -203,7 +203,7 @@ def test_small_targets_can_be_hit(page):  # noqa: F811
     left, top = panel.bounding_box()["x"], panel.bounding_box()["y"] + 300
     assert page.evaluate(at, [left + 7, top]) == "resize-handle" and page.evaluate(at, [grip.bounding_box()["x"] - 2, top]) != "resize-handle"
     page.locator('.sidebar [data-action="settings"]').click()
-    page.locator('[data-action="settings-tab"][data-tab="appearance"]').click()
+    page.locator('[data-action="settings-tab"][data-tab="accessibility"]').click()
     page.locator('[data-action="size-step"][data-key="font_size"]').last.click()
     assert size(page.locator('[data-action="setting-reset"]:visible').first)[1] >= 24 and size(page.locator("#settings-search"))[1] >= 24
 
@@ -326,16 +326,14 @@ def test_the_main_things_are_done_from_the_keyboard(page):  # noqa: F811
     tab_to(page, '#question [data-action="answer"][data-value="y"]', key="Shift+Tab")
     page.keyboard.press("Enter")
     called("answer")
-    # A tab above the chat: opened, and closed by its cross, which shows itself when the focus comes.
+    # The tabs above the chat are one stop: the arrows go along them, and Delete closes the one with the focus.
     page.evaluate("document.activeElement.blur()")
-    tab_to(page, '.agent-tab [data-action="agent-tab"]')
-    page.keyboard.press("Enter")
+    tab_to(page, "#code-tab")
+    page.keyboard.press("ArrowRight")
     expect(page.locator("#agent-tab-content")).to_be_visible()
     # The strip was drawn anew, and the focus is still on the tab.
     expect(page.locator('.agent-tab [data-action="agent-tab"]')).to_be_focused()
-    tab_to(page, '.tab-close', most=1)
-    expect(page.locator(".tab-close:focus")).to_have_css("opacity", "1")
-    page.keyboard.press("Enter")
+    page.keyboard.press("Delete")
     expect(page.locator('.agent-tab [data-action="agent-tab"]')).to_have_count(0)
     expect(page.locator("#code-tab")).to_be_focused()
     # Settings: a page of the list by the arrows, a switch by the space bar, kept, and the window gone.
@@ -346,7 +344,7 @@ def test_the_main_things_are_done_from_the_keyboard(page):  # noqa: F811
     page.keyboard.press("ArrowDown")
     page.keyboard.press("Enter")
     expect(page.locator("#settings-main h3")).to_have_text("Доступность")
-    tab_to(page, "#left-handed", most=6)
+    tab_to(page, "#left-handed", most=25)
     page.keyboard.press("Space")
     expect(page.locator("#left-handed")).to_be_checked()
     tab_to(page, '[data-action="save-settings"]', most=20)
@@ -358,8 +356,8 @@ def test_the_main_things_are_done_from_the_keyboard(page):  # noqa: F811
 def test_the_focus_is_seen_on_whatever_has_it(page):  # noqa: F811
     page.keyboard.press("Control+,")
     seen = "() => { const s = getComputedStyle(document.activeElement); return s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2; }"
-    for name, target in (("appearance", ".switch"), ("appearance", 'input[type="range"]'), ("mcp", "summary"), ("appearance", '[data-action="theme-keys"]')):
-        page.locator(f'[data-action="settings-tab"][data-tab="{name}"]').click()
+    for name, target in (("appearance", ".switch"), ("accessibility", 'input[type="range"]'), ("mcp", "summary"), ("appearance", '[data-action="theme-keys"]')):
+        page.locator(f'#settings-nav-tabs [data-tab="{name}"]').click()
         tab_to(page, target)
         assert page.evaluate(seen), target
 
@@ -383,3 +381,23 @@ def test_a_field_in_a_drawing_of_the_agents_has_an_edge_too(page):  # noqa: F811
     wanted = page.evaluate("getComputedStyle(document.querySelector('#prompt').closest('.composer')).borderTopColor")
     for field in ("#name", "#kind"):
         expect(drawing.locator(field)).to_have_css("border-top-color", wanted)
+
+
+# Letters ---------------------------------------------------------------------------------------------------------------
+# Pictures of text, not text to read: the small screen that shows a theme, and a chart drawn to a scale of its own.
+OWN_SIZE = ("theme-preview", ".tp-", ".stats-chart text")
+
+
+def test_every_letter_grows_with_the_text_size():
+    """A size in the styles that leaves the setting out stays small while the words around it grow."""
+    from pathlib import Path
+    import re
+    root = Path(__file__).resolve().parents[1] / "sim_gui"
+    fixed = []
+    for sheet in (*(root / "frontend").glob("*.css"), *(root / "builtin_extensions").glob("*/block.css")):
+        for rule in re.finditer(r"([^{}]+)\{([^{}]*)\}", sheet.read_text(encoding="utf-8")):
+            name = " ".join(rule.group(1).split("*/")[-1].split())
+            for line in re.findall(r"(?:^|;|\n)\s*(font(?:-size)?:[^;]*?\d(?:\.\d+)?px[^;]*)", rule.group(2)):
+                if "--text-scale" not in line and not any(own in name for own in OWN_SIZE) and not re.fullmatch(r"font-size:\s*0(px)?", line):
+                    fixed.append(f"{sheet.parent.name}/{sheet.name}: {name}: {line.strip()}")
+    assert not fixed, "\n".join(fixed)

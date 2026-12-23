@@ -171,14 +171,17 @@ window.Themes = (() => {
     "--chat-assistant-message-padding",
   ];
 
-  /* The theme's variables on <html>; a built-in theme clears them. Returns the custom theme. */
-  function apply(settings) {
+  /* The theme's variables on <html>; a built-in theme clears them. Returns the custom theme. fontsOnly: high contrast is on,
+     whose colours are its own (access.css). */
+  function apply(settings, fontsOnly = false) {
     const root = document.documentElement;
     for (const name of variables()) root.style.removeProperty(name);
     root.classList.remove("theme-selection");
     const theme = custom(settings);
     if (!theme) return null;
     const set = (name, value) => root.style.setProperty(name, value);
+    for (const [key, value] of Object.entries(theme.fonts || {})) set("--font-" + key, value);
+    if (fontsOnly) return theme;
     const colors = theme.colors || {};
     for (const [key, value] of Object.entries(derived(theme))) set("--" + key, value);
     for (const [key, value] of Object.entries(colors)) set("--" + key, value);
@@ -187,7 +190,6 @@ window.Themes = (() => {
     // A theme with its own danger colour marks failed tool calls with it too.
     if (colors.danger) set("--tool-call-error", "var(--danger)");
     if (colors["selection-bg"] || colors["selection-text"]) root.classList.add("theme-selection");
-    for (const [key, value] of Object.entries(theme.fonts || {})) set("--font-" + key, value);
     for (const block of Object.keys(BLOCKS))
       for (const [key, value] of Object.entries(theme[block] || {})) set(`--${block}-${key}`, value);
     const answer = theme.chat?.["assistant-message-bg"];
@@ -338,7 +340,7 @@ ${json(EXAMPLE)}
 - \`base\`: \`"light"\` or \`"dark"\`, the built-in theme underneath. System parts (scrollbars, form fields) follow it too, so use \`"dark"\` for dark colours and \`"light"\` for light ones.
 - \`colors\`: the general colours (table below). Values are CSS colours: \`#rgb\`, \`#rrggbb\`, \`#rrggbbaa\`, \`rgb()\`, \`rgba()\`, \`hsl()\`, \`hsla()\` or a colour name. Any key may be left out.
 - \`fonts\`: an object with the keys \`ui\`, \`serif\`, \`code\`: comma-separated font families as in CSS \`font-family\`. Only fonts installed on the computer; end with a generic family (\`sans-serif\`, \`serif\`, \`monospace\`).
-- \`font_size\`: optional, the text size the theme suggests, from 10 to 24 (normally 15): choosing the theme puts it in Settings → Appearance → Text size, where the user can change it.
+- \`font_size\`: optional, the text size the theme suggests, from 10 to 24 (normally 15): choosing the theme puts it in Settings → Accessibility → Text size, where the user can change it.
 - \`chat\`, \`composer\`, \`tool-call\`, \`sidebar\`, \`code-block\`, \`diff\`, \`panel\`: optional blocks for single parts of the screen. A key left out takes the colour under "when left out".
 
 ## Screen map
@@ -397,6 +399,7 @@ ${json({ format: FORMAT, version: 1, name: "Focus", base: "dark", composer: { "b
 ${fontRows}
 
 ## Doing it well
+- With high contrast on (Settings → Accessibility, or asked for by the system) a theme gives only its fonts; the colours are the app's own, black on white or white on black.
 - Text must stay readable: \`ink\` on \`bg\`, \`card\`, \`panel\`, \`sidebar\` and \`code\` at a contrast of at least 4.5:1, and so \`muted\`, \`subtle\`, \`accent\`, \`green\`, \`danger\` and \`warn\`; \`on-accent\` on \`accent\` at least 4.5:1; \`field-line\` on \`card\` and \`bg\` at least 3:1.
 - \`bg\`, \`sidebar\`, \`panel\` and \`card\` are close shades of one tone; \`line\` and \`hover\` differ a little from the background.
 - Spend bright colours on small details (the focused border, the state of a call, the active tab's line) and keep large surfaces calm.

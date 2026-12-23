@@ -1,4 +1,6 @@
 {
   "field-edge: input#session-search": "the head of the window is the field: a magnifier and words at 4.5:1 say so",
-  "field-edge: input#palette-search": "the head of the window is the field: a magnifier and words at 4.5:1 say so"
+  "field-edge: input#palette-search": "the head of the window is the field: a magnifier and words at 4.5:1 say so",
+  "chosen-by-look: button[action=prompt-home]": "its own words turn with it: put on the start screen, take off the start screen",
+  "same-name: button[action=secret-spot]": "one secret on two lines of a file: the line around it tells them apart"
 }

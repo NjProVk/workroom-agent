@@ -11,6 +11,8 @@ window.ChatMedia = (function chatMedia() {
   return { create(host) {
     const { state, rpc, t, escape, icon } = host;
     const known = new Map(); // chat + source -> what the app answered for it
+    // A GIF plays in the chat unless the settings, or whoever wants nothing to move, say otherwise.
+    const plays = () => state.settings.media_gif_autoplay !== false && !document.documentElement.dataset.motion;
     const asked = new Map(); // the same, while the answer is on its way
     let viewer = null;
 
@@ -64,7 +66,7 @@ window.ChatMedia = (function chatMedia() {
       } else if (found.kind === "video") {
         node.innerHTML = `<span class="chat-media-frame"><video controls preload="metadata" src="${escape(found.url)}" title="${escape(words)}"></video>${open}</span>`;
       } else {
-        const still = found.kind === "gif" && state.settings.media_gif_autoplay === false;
+        const still = found.kind === "gif" && !plays();
         node.innerHTML = `<span class="chat-media-frame picture${still ? " still" : ""}" data-action="media-zoom" role="button" tabindex="0" aria-label="${escape(t("mediaOpen"))}">` +
           `<img src="${escape(found.url)}" alt="${escape(words)}" title="${escape(words)}" decoding="async">` +
           (still ? `<span class="chat-media-badge">GIF</span>` : "") + open + `</span>`;
@@ -218,7 +220,7 @@ window.ChatMedia = (function chatMedia() {
 
     /* How the settings change what is drawn: part of the key a finished answer is drawn again by. */
     function key() {
-      return [state.settings.media_inline !== false, state.settings.media_gif_autoplay !== false, state.settings.media_remote || "ask"].join();
+      return [state.settings.media_inline !== false, plays(), state.settings.media_remote || "ask"].join();
     }
 
     return { placeholder, named, enhance, handle, close, key };

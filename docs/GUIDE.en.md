@@ -320,6 +320,21 @@ Typing `/` shows the app's `/goal` command (see “Goal”) and commands from th
 
 **Your own commands** (**Settings → Commands**). A command is a name and a text with places for what you type after it: `{{args}}` is everything, `{{1}}` and `{{2}}` are single words (quotes keep several together), `{{2|main}}` gives a default, and `{{project}}`, `{{file}}`, `{{date}}` are the chat's folder, the open file and today's date. A command sends its text to the chat, puts it into the composer to finish, starts a new chat with it, or has the agent hand it to a subagent. The chat shows the line as you typed it. Your command wins over a skill of the same name and can be sent while the agent works.
 
+## Accessibility
+
+**Settings → Accessibility** works over any theme, light or dark. A change is seen at once and kept with **Save**.
+
+- **Size and letters.** Interface scale, text size, line spacing, and three fonts that come with the app: Atkinson Hyperlegible for low vision, Andika with plain letters for those who learn to read, and OpenDyslexic for dyslexia. The page says when a font lacks the letters of your language.
+- **High contrast.** Black on white or white on black, text at 7:1 at least. On by itself when the system asks for it.
+- **Colours for colour blindness.** Blue instead of green and orange instead of red, always with a sign beside them.
+- **No animations.** Nothing spins or blinks, and a GIF shows its first frame. On by itself when the system asks for it.
+- **Sounds.** One when your answer is needed, another when the agent has finished, also while the window is open.
+- **Left-handed mode.** One switch puts the sidebar on the right and the project panel, the crosses of the tabs and the second chat on the left. Each can be chosen by itself.
+- **Keys for one hand.** Second keys for the main actions under the left or the right hand; the usual ones keep working. `F1` lists them.
+- **Keyboard and screen reader.** Arrow keys go through menus, tabs and lists, `Esc` gives the focus back, `Delete` closes a tab above the chat, and a hidden line says when the agent works, needs an answer, is done or failed.
+
+What was checked and what does not work yet: [docs/ACCESSIBILITY.en.md](ACCESSIBILITY.en.md).
+
 ## App window and rendering
 
 The interface opens in a Chrome app window without tabs or an address bar. If Chrome is unavailable, it uses Edge, which comes with Windows. To choose manually, use `--browser chrome` or `--browser edge`. Chrome is tried first because Edge adds things over pages, including a Copilot button while typing, a selection menu, and translation offers. These are disabled in the app's separate profile, though Edge updates may re-enable them. Your regular browser and its settings are unaffected. Python remains the backend, and agent processes, files, settings, and keys work as before. A local WebSocket on `127.0.0.1` connects the page to Python, with a one-time token and an origin check. Closing the window quits the app unless “Keep running when the window closes” is on (**Settings → Tray icon**). The window asks for confirmation if agents are running.

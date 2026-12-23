@@ -7,6 +7,17 @@
     theme: "light", theme_light: "light", theme_dark: "dark",
     language: "ru",
     font_size: 15,
+    ui_scale: 100,
+    line_spacing: 100,
+    reading_font: "",
+    high_contrast: false,
+    safe_colors: false,
+    less_motion: false,
+    one_hand_keys: "",
+    sidebar_side: "start",
+    tab_close_side: "end",
+    split_side: "end",
+    menu_side: "end",
     default_project: "F:/work/atlas",
     mode: "agent",
     permission_mode: "default",
@@ -325,7 +336,7 @@
           Object.assign(settings, JSON.parse(sessionStorage.getItem("fixtureSettings") || "{}"));
           result = { settings, sessions, version: "0.3.0", layout: JSON.parse(sessionStorage.getItem("fixtureLayout") || "{}"),
             commands: JSON.parse(sessionStorage.getItem("fixtureCommands") || "[]"),
-            defaults: { theme: "light", theme_light: "light", theme_dark: "dark", font_size: 15, ui_scale: 100, use_think: false, render_fps: 30, send_delay_ms: 1000,
+            defaults: { theme: "light", theme_light: "light", theme_dark: "dark", font_size: 15, ui_scale: 100, line_spacing: 100, reading_font: "", high_contrast: false, safe_colors: false, less_motion: false, one_hand_keys: "", use_think: false, render_fps: 30, send_delay_ms: 1000,
               show_message_time: true, composer_history: true, desktop_notifications: true, telegram_answers: true,
               model_context_tokens: 200000, ollama_host: "", openrouter_fallbacks: true } };
           break;

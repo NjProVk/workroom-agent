@@ -100,8 +100,9 @@ window.LocksPage = (function locksPage() {
     }
     /* Two pages in one: what is closed as a whole, and values hidden by name. */
     function tabs() {
-      const tab = (name, label, ic) => `<button type="button" role="tab" id="locks-tab-${name}" aria-selected="${view.tab === name}" class="${view.tab === name ? "active" : ""}" data-action="locks-tab" data-tab="${name}">${icon(ic)}<span>${escape(t(label))}</span></button>`;
-      return `<div class="locks-tabs" role="tablist">${tab("locks", "lockTabFiles", "lock")}${tab("secrets", "lockTabSecrets", "key")}</div>` + (view.tab === "secrets" ? secrets.body() : body());
+      const tab = (name, label, ic) => `<button type="button" role="tab" id="locks-tab-${name}" aria-controls="locks-panel" aria-selected="${view.tab === name}" tabindex="${view.tab === name ? 0 : -1}" class="${view.tab === name ? "active" : ""}" data-action="locks-tab" data-tab="${name}">${icon(ic)}<span>${escape(t(label))}</span></button>`;
+      return `<div class="locks-tabs" role="tablist" aria-label="${escape(t("locks"))}">${tab("locks", "lockTabFiles", "lock")}${tab("secrets", "lockTabSecrets", "key")}</div>` +
+        `<div role="tabpanel" id="locks-panel" aria-labelledby="locks-tab-${view.tab}">${view.tab === "secrets" ? secrets.body() : body()}</div>`;
     }
     const open = () => view.tab === "secrets" ? secrets.load() : load();
     async function load() {

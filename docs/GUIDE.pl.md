@@ -320,6 +320,21 @@ Wpisanie `/` pokazuje polecenie aplikacji `/goal` (zob. „Cel”) i polecenia o
 
 **Własne polecenia** (**Ustawienia → Polecenia**). Polecenie to nazwa i tekst z miejscami na to, co wpiszesz po nazwie: `{{args}}` to wszystko, `{{1}}` i `{{2}}` to pojedyncze słowa (cudzysłów trzyma kilka razem), `{{2|main}}` daje wartość domyślną, a `{{project}}`, `{{file}}`, `{{date}}` to folder czatu, otwarty plik i dzisiejsza data. Polecenie wysyła swój tekst do czatu, wstawia go do pola wprowadzania do dokończenia, rozpoczyna z nim nowy czat albo każe agentowi przekazać go podagentowi. Czat pokazuje wiersz tak, jak go wpisano. Własne polecenie ma pierwszeństwo przed umiejętnością o tej samej nazwie i można je wysłać, gdy agent pracuje.
 
+## Dostępność
+
+**Ustawienia → Dostępność** działa na każdym motywie, jasnym i ciemnym. Zmianę widać od razu, a zachowuje ją **Zapisz**.
+
+- **Rozmiar i litery.** Skala interfejsu, rozmiar tekstu, odstęp między wierszami i trzy czcionki dołączone do aplikacji: Atkinson Hyperlegible dla słabowidzących, Andika z prostymi literami dla uczących się czytać i OpenDyslexic przy dysleksji. Jeśli w czcionce brakuje liter twojego języka, strona to powie.
+- **Wysoki kontrast.** Czarne na białym lub białe na czarnym, tekst co najmniej 7:1. Włącza się sam, gdy prosi o to system.
+- **Kolory dla daltonistów.** Niebieski zamiast zielonego i pomarańczowy zamiast czerwonego, zawsze ze znakiem obok.
+- **Bez animacji.** Nic się nie kręci ani nie miga, a GIF pokazuje pierwszą klatkę. Włącza się samo, gdy prosi o to system.
+- **Dźwięki.** Jeden, gdy potrzebna jest twoja odpowiedź, drugi, gdy agent skończył, także przy otwartym oknie.
+- **Tryb dla leworęcznych.** Jeden przełącznik ustawia panel boczny po prawej, a panel projektu, krzyżyki kart i drugi czat po lewej. Każdą część można wybrać osobno.
+- **Klawisze dla jednej ręki.** Drugie klawisze dla głównych działań pod lewą lub prawą ręką; zwykłe działają nadal. Listę pokazuje `F1`.
+- **Klawiatura i czytnik ekranu.** Strzałki chodzą po menu, kartach i listach, `Esc` oddaje fokus, `Delete` zamyka kartę nad czatem, a ukryty wiersz mówi, kiedy agent pracuje, potrzebuje odpowiedzi, skończył lub zatrzymał się z błędem.
+
+Co sprawdzono i co jeszcze nie działa, po angielsku: [docs/ACCESSIBILITY.en.md](ACCESSIBILITY.en.md).
+
 ## Okno aplikacji i renderowanie
 
 Interfejs otwiera się w oknie aplikacji Chrome bez kart i paska adresu. Jeśli nie ma Chrome, używa Edge, który jest częścią Windows. Wybierz ręcznie przez `--browser chrome` lub `--browser edge`. Chrome jest pierwszy, ponieważ Edge dodaje elementy nad stroną: przycisk Copilot przy pisaniu, menu przy zaznaczaniu i propozycje tłumaczenia. W osobnym profilu aplikacji są wyłączone, ale aktualizacje Edge mogą je przywracać. Twoja zwykła przeglądarka i jej ustawienia pozostają bez zmian. Python pozostaje backendem, a procesy agenta, pliki, ustawienia i klucze działają jak wcześniej. Strona łączy się z nim lokalnym WebSocketem na `127.0.0.1`. Dostęp chroni jednorazowy token i sprawdzenie origin. Zamknięcie okna kończy aplikację, chyba że włączono „Działaj po zamknięciu okna” (**Ustawienia → Ikona zasobnika**). Gdy działają agenci, okno poprosi o potwierdzenie.

@@ -146,7 +146,7 @@ window.ResearchSettings = (function researchSettings() {
       const rows = list();
       const current = active();
       const chips = rows.map((row) =>
-        `<button class="preset-chip small ${row.id === current.id ? "active" : ""}" data-action="research-profile" data-id="${escape(row.id)}">${escape(title(row))}</button>`).join("");
+        `<button class="preset-chip small ${row.id === current.id ? "active" : ""}" aria-pressed="${row.id === current.id}" data-action="research-profile" data-id="${escape(row.id)}">${escape(title(row))}</button>`).join("");
       return `<div data-research-page><p class="settings-description">${escape(t("researchDescription"))}</p>` +
         toggle("deep_research", "research", "researchHelp") +
         `<h3 class="settings-subheading">${escape(t("researchProfiles"))}</h3>` +

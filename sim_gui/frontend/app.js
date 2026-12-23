@@ -99,7 +99,12 @@
   const listed = (parts) => parts.filter(Boolean).map(apart).join({ ar: "، ", ur: "، ", zh: "，" }[state.settings.language] || ", ");
   const dotted = (parts) => parts.filter(Boolean).map(apart).join(" · ");
   // The focus, the page behind a window, the side panel's edge, and what the agent is doing said aloud.
-  const access = Access.create({ t, icon: Icons.icon });
+  const roles = Roles.create({ t, close: () => closePopover(), pending: () => !!(state.pendingSend || state.undo) });
+  const access = Access.create({ t, icon: Icons.icon, roles });
+  const signals = Signals.create({ state, t, escape, icon: Icons.icon, toggle: (...of) => toggle(...of) });
+  // Settings -> Accessibility, and how the page reads, looks and moves by it.
+  const accessPage = AccessPage.create({ state, t, escape, icon: Icons.icon, access, signals, field: (...of) => field(...of), toggle: (...of) => toggle(...of),
+    sizeField: (...of) => sizeField(...of), redraw: () => renderSettings(), changed: () => { applyTheme($(".settings-modal") && state.settingsDraft ? state.settingsDraft : state.settings); if (state.current) renderConversation(); } });
   // A string with its {places} filled in; a number is written as the language writes it.
   const filled = (key, values = {}) => Object.entries(values).reduce((text, [name, value]) =>
     text.replaceAll(`{${name}}`, () => typeof value === "number" ? value.toLocaleString(state.settings.language || "en", { maximumFractionDigits: 2 }) : apart(value ?? "")), t(key));
@@ -232,7 +237,7 @@
   function applyAnimations(settings = state.settings) {
     const root = document.documentElement;
     for (const slot of ["thinking", "tool"]) {
-      const url = settings["anim_" + slot] || "";
+      const url = document.documentElement.dataset.motion ? "" : settings["anim_" + slot] || "";
       root.toggleAttribute("data-anim-" + slot, !!url);
       if (url) root.style.setProperty("--anim-" + slot, `url("${url}")`);
       else root.style.removeProperty("--anim-" + slot);
@@ -240,16 +245,17 @@
     root.style.setProperty("--anim-size", (Number(settings.anim_size) || 18) + "px");
   }
   function applyTheme(settings = state.settings) {
+    accessPage.look(settings);
     applyAnimations(settings);
     // Markdown colours in the prompt box while typing (Settings → Appearance).
     promptMarkdown ||= PromptMarkdown.attach(document.getElementById("prompt"));
     promptMarkdown.enable(!!settings.composer_markdown);
     // A theme of the user's own lies over the built-in light or dark one it names.
     const name = themeInUse(settings);
-    const own = Themes.apply({ ...settings, theme: name });
+    const own = Themes.apply({ ...settings, theme: name }, document.documentElement.dataset.contrast === "high");
     document.documentElement.dataset.theme = own ? own.base : name === "dark" ? "dark" : "light";
     document.documentElement.lang = settings.language || "en";
-    // Settings → Appearance decides the text size; a theme's own size only fills that field when
+    // Settings → Accessibility decides the text size; a theme's own size only fills that field when
     // the theme is chosen (themeChosen), so the user's choice is never overruled by a theme.
     const size = Number(settings.font_size) || 15;
     document.documentElement.style.setProperty("--font-size", size + "px");
@@ -260,10 +266,9 @@
     const scale = Math.max(0.7, Math.min(2, (Number(settings.ui_scale) || 100) / 100));
     document.documentElement.style.zoom = scale === 1 ? "" : String(scale);
     document.documentElement.style.setProperty("--ui-zoom", String(scale));
-    access.sides(settings);
   }
   // Settings seen at once while they are being chosen, before they are saved.
-  const SEEN_AT_ONCE = new Set(["theme", "theme_light", "theme_dark", "font_size", "ui_scale", ...access.SIDES]);
+  const SEEN_AT_ONCE = new Set(["theme", "theme_light", "theme_dark", ...accessPage.SEEN]);
 
   /* The theme shown now: the one chosen or, following the system, the one picked for the
      system's light or dark look (Settings → Appearance). */
@@ -802,12 +807,12 @@
     button.disabled = !waiting && (sending || (!running && !hasPrompt));
     const label = waiting ? t("cancelSend") : running && !hasPrompt ? t("interrupted") : t("answer");
     button.setAttribute("aria-label", label);
-    button.title = waiting ? t("cancelSend") : running && !hasPrompt ? t("interrupted") : state.settings.shortcuts?.send || "Enter";
+    button.title = waiting ? t("cancelSend") : running && !hasPrompt ? t("interrupted") : controls.shortcutsOf("send");
     $("#composer").classList.toggle("sending-soon", !!state.pendingSend);
     $("#composer-hint").textContent = waiting
       ? t(state.pendingSend ? "sendPending" : "sentPending").replace("{seconds}", (waiting.delay / 1000).toLocaleString(state.settings.language || "en"))
       : t(running ? "steerHint" : "composerHint")
-      .replace(/^Enter/, state.settings.shortcuts?.send || "Enter");
+      .replace(/^Enter/, controls.shortcutsOf("send"));
     // The agent's suggestion for the next message (Settings -> Experimental): greyed out in the empty
     // box; Tab puts it in.
     const suggestion = !$("#prompt").value ? answerSuggestion() : "";
@@ -1979,7 +1984,7 @@
       (surface ? [] : agents)
         .map(
           (item) =>
-            `<button class="agent-chip ${item.id === agent.id ? "active" : ""}" data-action="select-subagent" data-id="${escape(item.id)}">${icon("agents")}${escape(item.name)}</button>`,
+            `<button class="agent-chip ${item.id === agent.id ? "active" : ""}" aria-pressed="${item.id === agent.id}" data-action="select-subagent" data-id="${escape(item.id)}">${icon("agents")}${escape(item.name)}</button>`,
         )
         .join(""),
     );
@@ -2886,8 +2891,8 @@
 
   function closePopover() {
     const target = $("#popover");
-    // A menu that had the keyboard (the model's search field) gives it back to its button.
-    const back = target.contains(document.activeElement) ? target._anchor : null;
+    // A menu that had the keyboard gives it back to its button, or to what it was opened over.
+    const back = roles.closed();
     target.classList.add("hidden");
     target.innerHTML = "";
     target._anchor = null;
@@ -2913,6 +2918,7 @@
     target.style.bottom = above ? high - box.top + 9 + "px" : "auto";
     target.style.maxHeight = (above ? box.top - 9 : high - box.bottom - 9) - 12 + "px";
     placeToasts();
+    roles.opened(anchor, !!point);
   }
 
   /* What the Mode menu chose for the open chat, or for the one the next message makes: its own over
@@ -2951,18 +2957,18 @@
     const toggle = (action, name, label, help, on) =>
       `<button class="menu-item mode-toggle" data-action="${action}" role="menuitemcheckbox" aria-checked="${on}">` +
       `${icon(name)}<span>${escape(label)}<small>${escape(help)}</small></span><i class="mode-switch${on ? " on" : ""}" aria-hidden="true"></i></button>`;
-    popover(anchor, `<div class="mode-menu" role="menu"><div class="menu-label">${escape(t("modeMenu"))}</div>` +
+    popover(anchor, `<div class="mode-menu"><div class="menu-label">${escape(t("modeMenu"))}</div>` +
       (mode.agent
         ? toggle("toggle-planning", "plan", t("planningOn"), t(mode.plans ? "planningOnHelp" : "planningOffHelp"), mode.plans) +
           toggle("toggle-research", "globe", t("researchShort"), t(mode.researching ? "researchOnHelp" : "researchOffHelp"), mode.researching) +
           // What the research is for: the profile, chosen here or in Settings -> Deep research.
           (mode.researching
-            ? `<button class="menu-item mode-prompts mode-profile" data-action="research-profile-menu" role="menuitem">${icon("layers")}` +
+            ? `<button class="menu-item mode-prompts mode-profile" data-action="research-profile-menu">${icon("layers")}` +
               `<span>${escape(t("researchProfile"))}<small>${escape(research.title(research.active({ ...state.settings, ...chatMode() })))}</small></span>${icon("chevron-right")}</button>`
             : "") +
           `<div class="menu-separator"></div>`
         : "") +
-      `<button class="menu-item mode-prompts" data-action="prompt-menu" role="menuitem">${icon("quote")}` +
+      `<button class="menu-item mode-prompts" data-action="prompt-menu">${icon("quote")}` +
       `<span>${escape(t("prompts"))}<small>${escape(mode.role ? mode.role.name : t("noSystemPrompt"))}</small></span>${icon("chevron-right")}</button></div>`);
   }
   const modeMenuOpen = () => !!$("#popover:not(.hidden) .mode-menu");
@@ -2988,7 +2994,7 @@
   }
 
   function modelMenu(anchor) {
-    const html = `<div class="menu-label">${escape(t("model"))}</div><input id="model-search" placeholder="${escape(t("modelSearch"))}" value="${escape(state.model)}"><div class="menu-list" id="model-list"></div><div class="menu-separator"></div><button class="menu-item" data-action="refresh-models">${icon("refresh")}<span>${escape(t("refreshModels"))}</span></button><button class="menu-item" data-action="provider-settings">${icon("settings")}<span>${escape(t("configureProvider"))}</span></button>`;
+    const html = `<div class="menu-label">${escape(t("model"))}</div><input id="model-search" placeholder="${escape(t("modelSearch"))}" aria-label="${escape(t("modelSearch"))}" value="${escape(state.model)}"><div class="menu-list" id="model-list"></div><div class="menu-separator"></div><button class="menu-item" data-action="refresh-models">${icon("refresh")}<span>${escape(t("refreshModels"))}</span></button><button class="menu-item" data-action="provider-settings">${icon("settings")}<span>${escape(t("configureProvider"))}</span></button>`;
     popover(anchor, html);
     filterModels();
     $("#model-search").focus();
@@ -3012,7 +3018,7 @@
       models
         .map(
           (model) =>
-            `<button class="menu-item ${model === state.model ? "selected" : ""}" data-action="set-model" data-value="${escape(model)}">${icon("cpu")}<span title="${escape(model)}">${escape(model)}</span>${model === state.model ? icon("check") : ""}</button>`,
+            `<button class="menu-item ${model === state.model ? "selected" : ""}"${model === state.model ? ' aria-current="true"' : ""} data-action="set-model" data-value="${escape(model)}">${icon("cpu")}<span title="${escape(model)}">${escape(model)}</span>${model === state.model ? icon("check") : ""}</button>`,
         )
         .join("") +
       (!models.length && !query
@@ -3307,7 +3313,7 @@
           if (generation !== state.panelGeneration) return;
           $("#changes-count").textContent = changes.count || 0;
           freshDetails().innerHTML =
-            `<div class="change-scope"><button class="active" data-action="changes-session">${escape(t("sessionChanges"))}</button><button data-action="changes-git">${escape(t("gitChanges"))}</button>${changesTabButton("session")}</div>` +
+            `<div class="change-scope"><button class="active" aria-pressed="true" data-action="changes-session">${escape(t("sessionChanges"))}</button><button aria-pressed="false" data-action="changes-git">${escape(t("gitChanges"))}</button>${changesTabButton("session")}</div>` +
             `<div id="session-change-list">${changeRows(changes)}</div>`;
           return;
         }
@@ -3318,7 +3324,7 @@
         $("#git-branch").textContent = git.branch || "—";
         freshDetails().innerHTML =
           (state.current
-            ? `<div class="change-scope"><button data-action="changes-session">${escape(t("sessionChanges"))}</button><button class="active" data-action="changes-git">${escape(t("gitChanges"))}</button>${changesTabButton("git")}</div>`
+            ? `<div class="change-scope"><button aria-pressed="false" data-action="changes-session">${escape(t("sessionChanges"))}</button><button class="active" aria-pressed="true" data-action="changes-git">${escape(t("gitChanges"))}</button>${changesTabButton("git")}</div>`
             : "") +
           (!git.available
             ? panelEmpty("git-branch", t("noGit"), t("noGitDesc"))
@@ -3743,7 +3749,7 @@
     closePopover();
     const rows = await rpc("bookmarks", scope === "chat" && state.current ? { id: state.current.id } : {});
     const tabs = (state.current ? [["chat", "bookmarksChat"]] : []).concat([["all", "bookmarksAll"]]).map(([name, label]) =>
-      `<button class="tab-button${scope === name ? " active" : ""}" data-action="bookmarks-open" data-scope="${name}">${escape(t(label))}</button>`).join("");
+      `<button class="tab-button${scope === name ? " active" : ""}" aria-pressed="${scope === name}" data-action="bookmarks-open" data-scope="${name}">${escape(t(label))}</button>`).join("");
     const list = rows.map((row) =>
       `<button class="search-result" data-action="bookmark-hit" data-id="${escape(row.session_id)}" data-message="${escape(row.message_id)}">${icon("bookmark")}` +
       `<span><strong>${escape(row.title || t("untitled"))}<em>${escape(t(row.role === "assistant" ? "searchKind_assistant" : "searchKind_user"))}${row.at && messageTime(row) ? " · " + escape(messageTime(row)) : ""}</em></strong>` +
@@ -3817,9 +3823,10 @@
     paletteRows = paletteCommands();
     $("#modal-root").innerHTML =
       `<div class="modal-overlay"><section class="modal search-modal palette-modal" role="dialog" aria-modal="true" aria-label="${escape(t("palette"))}">` +
-      `<div class="search-header">${icon("command")}<input id="palette-search" placeholder="${escape(t("palettePlaceholder"))}" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div>` +
+      `<div class="search-header">${icon("command")}<input id="palette-search" role="combobox" aria-expanded="true" aria-label="${escape(t("palette"))}" placeholder="${escape(t("palettePlaceholder"))}" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div>` +
       `<div class="search-results" id="palette-results"></div></section></div>`;
     renderPalette("");
+    roles.listed($("#palette-search"), $("#palette-results"), ".palette-row");
     $("#palette-search").focus();
   }
   function renderPalette(query) {
@@ -3861,7 +3868,7 @@
     const keys = controls.shortcutList().concat([
       ["Shift+Enter", t("sheetNewLine")], ["Esc", t("sheetEscape")], ["↑ / ↓", t("sheetHistory")],
       ["1–9", t("sheetOptions")], ["Ctrl+F", t("sheetSettingsSearch")], [t("sheetClickKeys"), t("sheetChoose")],
-      ["Ctrl+V", t("sheetPaste")],
+      ["Ctrl+V", t("sheetPaste")], ["← / →, Delete", t("sheetTabs")],
     ]);
     $("#modal-root").innerHTML =
       `<div class="modal-overlay"><section class="modal compact-modal shortcut-sheet" role="dialog" aria-modal="true" aria-label="${escape(t("shortcutsSheet"))}">` +
@@ -4025,9 +4032,9 @@
   function sizeField(key, label, help, low, high, step, unit, normal) {
     const value = Number(state.settingsDraft[key]) || Number(state.defaults?.[key]) || normal;
     return `<div class="setting-field size-field"><label for="setting-${key}"><span data-label>${escape(t(label))}</span>${changedMark(key, value)}</label>` +
-      `<div class="size-control"><button class="icon-button small" data-action="size-step" data-key="${key}" data-step="${-step}" aria-label="−">${icon("minus")}</button>` +
-      `<input type="range" class="param-range" id="setting-${key}" data-setting="${key}" min="${low}" max="${high}" step="${step}" value="${value}" style="${rangeFill(value, low, high)}">` +
-      `<button class="icon-button small" data-action="size-step" data-key="${key}" data-step="${step}" aria-label="+">${icon("plus")}</button>` +
+      `<div class="size-control"><button class="icon-button small" data-action="size-step" data-key="${key}" data-step="${-step}" aria-label="${escape(t("sizeSmaller").replace("{name}", t(label)))}">${icon("minus")}</button>` +
+      `<input type="range" class="param-range" id="setting-${key}" data-setting="${key}" data-unit="${unit}" min="${low}" max="${high}" step="${step}" value="${value}" style="${rangeFill(value, low, high)}">` +
+      `<button class="icon-button small" data-action="size-step" data-key="${key}" data-step="${step}" aria-label="${escape(t("sizeLarger").replace("{name}", t(label)))}">${icon("plus")}</button>` +
       `<output for="setting-${key}" data-size-value="${key}">${value}${unit === "%" ? "%" : ""}</output></div>` +
       `${help ? `<small data-help>${escape(t(help))}</small>` : ""}</div>`;
   }
@@ -4035,7 +4042,7 @@
   function sizeShown(range) {
     range.style.cssText = rangeFill(Number(range.value), Number(range.min), Number(range.max));
     const shown = $(`[data-size-value="${range.dataset.setting}"]`);
-    if (shown) shown.textContent = range.value + (range.dataset.setting === "ui_scale" ? "%" : "");
+    if (shown) shown.textContent = range.value + (range.dataset.unit === "%" ? "%" : "");
   }
   function sizeStep(key, step) {
     const range = $(`#setting-${key}`);
@@ -4150,7 +4157,9 @@
     for (const chip of $$(".preset-chip")) {
       const preset = SAMPLING_PRESETS[chip.dataset.preset];
       const own = PRESET_KEYS.filter((key) => key in values);
-      chip.classList.toggle("active", own.length === Object.keys(preset).length && own.every((key) => preset[key] === values[key]));
+      const on = own.length === Object.keys(preset).length && own.every((key) => preset[key] === values[key]);
+      chip.classList.toggle("active", on);
+      chip.setAttribute("aria-pressed", on);
     }
   }
 
@@ -4309,7 +4318,7 @@
     const layout = state.layout?.settings || {};
     const size = layout.width && layout.height ? `style="width:${layout.width}px;height:${layout.height}px"` : "";
     $("#modal-root").innerHTML =
-      `<div class="modal-overlay"><section class="modal settings-modal${layout.maximized ? " maximized" : ""}" ${size} role="dialog" aria-modal="true" aria-labelledby="settings-heading"><div class="modal-header"><h2 id="settings-heading">${escape(t("settings"))}</h2><div class="modal-header-actions"><button class="icon-button" data-action="settings-maximize" id="settings-maximize">${icon(layout.maximized ? "unmaximize" : "maximize")}</button><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></div></div><div class="settings-layout"${layout.nav ? ` style="--settings-nav:${Number(layout.nav)}px"` : ""}><nav class="settings-nav" id="settings-nav"><label class="settings-search">${icon("search")}<input id="settings-search" type="search" placeholder="${escape(t("settingsSearch"))}" aria-label="${escape(t("settingsSearch"))}" autocomplete="off" spellcheck="false"></label><div id="settings-nav-tabs"></div></nav><div class="settings-splitter" id="settings-splitter" role="separator" aria-orientation="vertical" tabindex="0" aria-label="${escape(t("settingsResizeNav"))}" title="${escape(t("settingsResizeNav"))}"></div><div class="settings-main" id="settings-main"></div></div><footer class="settings-footer"><span>${escape(t("nextTurn"))}</span><div><button class="btn" data-action="settings-discard">${escape(t("cancel"))}</button><button class="btn primary" data-action="save-settings" id="save-settings">${escape(t("save"))}</button></div></footer></section></div>`;
+      `<div class="modal-overlay"><section class="modal settings-modal${layout.maximized ? " maximized" : ""}" ${size} role="dialog" aria-modal="true" aria-labelledby="settings-heading"><div class="modal-header"><h2 id="settings-heading">${escape(t("settings"))}</h2><div class="modal-header-actions"><button class="icon-button" data-action="settings-maximize" id="settings-maximize">${icon(layout.maximized ? "unmaximize" : "maximize")}</button><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></div></div><div class="settings-layout"${layout.nav ? ` style="--settings-nav:${Number(layout.nav)}px"` : ""}><nav class="settings-nav" id="settings-nav"><label class="settings-search">${icon("search")}<input id="settings-search" type="search" placeholder="${escape(t("settingsSearch"))}" aria-label="${escape(t("settingsSearch"))}" autocomplete="off" spellcheck="false"></label><div id="settings-nav-tabs" role="tablist" aria-orientation="vertical" aria-label="${escape(t("settings"))}" data-keys="manual"></div></nav><div class="settings-splitter" id="settings-splitter" role="separator" aria-orientation="vertical" tabindex="0" aria-label="${escape(t("settingsResizeNav"))}" title="${escape(t("settingsResizeNav"))}"></div><div class="settings-main" id="settings-main" role="tabpanel"></div></div><footer class="settings-footer"><span>${escape(t("nextTurn"))}</span><div><button class="btn" data-action="settings-discard">${escape(t("cancel"))}</button><button class="btn primary" data-action="save-settings" id="save-settings">${escape(t("save"))}</button></div></footer></section></div>`;
     WindowFrame.attach($(".settings-modal"));
     settingsWindow();
     renderSettings();
@@ -4362,14 +4371,7 @@
     });
   }
 
-  /* Settings -> Accessibility: the sides of the window, turned all at once by one switch or chosen one by one. */
-  function sidesSection() {
-    return `<div class="setting-toggle"><span><strong data-label>${escape(t("leftHanded"))}</strong><small data-help>${escape(t("leftHandedHelp"))}</small></span>` +
-      `<input class="switch" type="checkbox" id="left-handed" aria-label="${escape(t("leftHanded"))}"></div>` +
-      `<div class="field-pair">` + field("sidebar_side", "sidebarSide", "sidebarSideHelp", access.choices()) + field("tab_close_side", "tabCloseSide", "", access.choices()) + `</div>` +
-      `<div class="field-pair">` + field("split_side", "splitSide", "", access.choices()) + field("menu_side", "menuSide", "", access.choices(t("menuToLeft"), t("menuToRight"))) + `</div>` +
-      `<p class="settings-description">${escape(t("leftHandedMouse"))}</p>`;
-  }
+  /* Settings -> Accessibility: the sides of the window turned all at once. */
   function leftHanded(on) {
     captureSettings();
     Object.assign(state.settingsDraft, access.turned(on));
@@ -4595,9 +4597,9 @@
   const SETTINGS_AT_ONCE = new Set(["webhooks", "servers", "notifications", "profiles", "mcp", "skills", "extensions", "experimental", "proxies", "locks", "bounty"]);
   function renderSettings() {
     if (!state.settingsDraft) return;
-    // One stop for Tab in the list of pages (the open one); the arrow keys go through the list.
-    const tabButton = ([name, ic]) =>
-      `<button class="${state.settingsTab === name && !settingsQuery() ? "active" : ""}" data-action="settings-tab" data-tab="${name}" tabindex="${state.settingsTab === name ? 0 : -1}">${icon(ic)}${escape(t(name))}</button>`;
+    // One stop for Tab in the list of pages (the open one); the arrow keys go through the list (roles.js).
+    const tabButton = ([name, ic]) => { const open = state.settingsTab === name, found = !!settingsQuery();
+      return `<button class="${open && !found ? "active" : ""}" role="tab" id="settings-tab-${name}" aria-controls="settings-main" aria-selected="${open && !found}" data-action="settings-tab" data-tab="${name}" tabindex="${open ? 0 : -1}">${icon(ic)}${escape(t(name))}</button>`; };
     // Statistics can be switched off (Settings -> Appearance); its page goes with it.
     const shown = (tabs) => tabs.filter(([name]) => name !== "statistics" || state.settings.stats_page !== false);
     $("#settings-nav-tabs").innerHTML = SETTINGS_GROUPS
@@ -4609,6 +4611,7 @@
     const note = $(".settings-modal .settings-footer > span");
     if (note) note.textContent = t(SETTINGS_AT_ONCE.has(state.settingsTab) && !settingsQuery() ? "settingsAtOnce" : "nextTurn");
     $("#settings-main").innerHTML = settingsPage(state.settingsTab);
+    $("#settings-main").setAttribute("aria-labelledby", "settings-tab-" + state.settingsTab);
     $$("#settings-main select").forEach(InlineSelect.attach);
     access.mark(state.settingsDraft);
     if (state.settingsTab === "skills") renderSkills("");
@@ -4687,7 +4690,7 @@
       const text = [row.label, row.help, row.section, t(row.tab), row.group ? t("settingsGroup_" + row.group) : "", row.key].join(" ").toLowerCase();
       return words.every((word) => text.includes(word));
     }).slice(0, 80);
-    $$("#settings-nav-tabs button").forEach((button) => button.classList.remove("active"));
+    $$("#settings-nav-tabs button").forEach((button) => { button.classList.remove("active"); button.setAttribute("aria-selected", false); });
     InlineSelect.close();
     $("#settings-main").innerHTML = `<h3>${escape(t("settingsSearchResults"))}</h3>` + (hits.length
       ? `<div class="settings-hits">${hits.map((row) => `<button class="settings-hit" data-action="settings-hit" data-tab="${escape(row.tab)}" data-key="${escape(row.key)}" data-label="${escape(row.label)}"><small>${escape([t(row.tab), row.section].filter(Boolean).join(" · "))}</small><strong>${highlighted(row.label, words)}</strong>${row.help ? `<span>${highlighted(row.help.slice(0, 220), words)}</span>` : ""}</button>`).join("")}</div>`
@@ -4776,11 +4779,11 @@
           toggle("desktop_notifications", "desktopNotificationsEnabled", "desktopNotificationsEnabledHelp") +
           toggle("desktop_notify_finished", "desktopNotifyFinished", "desktopNotifyFinishedHelp") +
           toggle("desktop_notify_waiting", "desktopNotifyWaiting", "desktopNotifyWaitingHelp") +
-          toggle("desktop_notification_sound", "desktopNotificationSound", "desktopNotificationSoundHelp") +
+          signals.section() +
           `<div style="height:12px"></div><button class="btn" data-action="desktop-notify-test">${icon("monitor")}${escape(t("desktopNotifyTest"))}</button><div id="desktop-notify-result" class="connection-result"></div>`;
         break;
       case "accessibility":
-        html += `<p class="settings-description">${escape(t("accessibilityHelp"))}</p>` + sidesSection();
+        html += accessPage.page(draft);
         break;
       case "appearance":
         html +=
@@ -4789,8 +4792,7 @@
           field("language", "language", "", [
             ...Object.keys(translations).map(lang => [lang, translations[lang].languageName || lang]),
           ]) +
-          sizeField("ui_scale", "uiScale", "uiScaleHelp", 70, 200, 10, "%", 100) +
-          sizeField("font_size", "fontSize", "fontSizeHelp", 10, 24, 1, "px", 15) +
+          accessPage.link() +
           field("render_fps", "renderFps", "renderFpsHelp", null, "number") +
           toggle("composer_markdown", "composerMarkdown", "composerMarkdownHelp") +
           toggle("show_message_time", "showMessageTime", "showMessageTimeHelp") +
@@ -5121,7 +5123,7 @@
         html += controls.builtins();
         break;
       case "shortcuts":
-        html += controls.shortcutSettings();
+        html += controls.shortcutSettings(accessPage.hands());
         break;
       case "generation":
         html += generationSettings();
@@ -5351,6 +5353,7 @@
   /* The list from the keyboard: its first row is chosen as it opens, Up and Down move along it, and
      Enter or Tab puts the chosen command in the field; Enter sends a command already typed whole. */
   let commandIndex = 0;
+  roles.listed($("#prompt"), $("#command-picker"), '[data-action="command-select"]');
   function markCommand() {
     const rows = [...$("#command-picker").querySelectorAll('[data-action="command-select"]')];
     rows.forEach((row, index) => row.classList.toggle("active", index === commandIndex));
@@ -5507,7 +5510,7 @@
         renderSidebar();
         return;
       }
-      if (await prompts.handle(action, button.dataset) || ownCommands.handle(action, button.dataset) ||
+      if (signals.handle(action, button.dataset) || await prompts.handle(action, button.dataset) || ownCommands.handle(action, button.dataset) ||
           await modelServers.handle(action, button.dataset) || await ownModel.handle(action, button.dataset) ||
           await tasksPage.handle(action, button.dataset) || await answerChecks.handle(action, button.dataset) || await turnFacts.handle(action, button.dataset, button) ||
           await help.handle(action, button.dataset, button) ||
@@ -6620,6 +6623,7 @@
       if (event.target.dataset.setting === "theme") themeChosen(state.settingsDraft, event.target.value);
       if (SEEN_AT_ONCE.has(event.target.dataset.setting)) applyTheme(state.settingsDraft);
       access.mark(state.settingsDraft);
+      accessPage.changed(event.target);
     }
     controls.changed(event);
     channelsPage.changed(event.target);
@@ -6695,20 +6699,7 @@
       return;
     }
     if (event.key === "Tab" && keepTabInWindow(event)) return;
-    // Settings: the arrow keys go through the list of pages; Enter in the search opens the first
-    // setting found; Enter in a new profile's name saves it.
-    if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key) && event.target.closest?.("#settings-nav-tabs")) {
-      const pages = [...document.querySelectorAll("#settings-nav-tabs [data-action='settings-tab']")];
-      const at = pages.indexOf(event.target.closest("button"));
-      const next = event.key === "Home" ? 0 : event.key === "End" ? pages.length - 1 : at + (event.key === "ArrowDown" ? 1 : -1);
-      if (pages[next]) {
-        event.preventDefault();
-        pages.forEach((page) => { page.tabIndex = -1; });
-        pages[next].tabIndex = 0;
-        pages[next].focus();
-      }
-      return;
-    }
+    // Settings: Enter in the search opens the first setting found; Enter in a new profile's name saves it.
     if (event.key === "Enter" && event.target.id === "settings-search") {
       const hit = document.querySelector("#settings-main .settings-hit");
       if (hit) {
@@ -6984,9 +6975,11 @@
   const windowInFront = () => document.visibilityState === "visible" && document.hasFocus();
   async function desktopNotify(event, test = false) {
     const settings = state.settings;
-    if (!test && (!settings.desktop_notifications || windowInFront())) return false;
-    if (!test && event.kind === "finished" && !settings.desktop_notify_finished) return false;
-    if (!test && event.kind !== "finished" && !settings.desktop_notify_waiting) return false;
+    if (!test && !settings[event.kind === "finished" ? "desktop_notify_finished" : "desktop_notify_waiting"]) return false;
+    if (!test && (!settings.desktop_notifications || windowInFront())) {
+      signals.heard(event);
+      return false;
+    }
     const chat = event.title || t("untitled");
     const title = test ? t("desktopTestTitle")
       : event.kind === "finished" ? t(event.failed ? "desktopStopped" : "desktopFinished").replace("{title}", chat)
@@ -6997,13 +6990,14 @@
     if (event.elapsed) lines.push(t("desktopTook").replace("{time}", duration(event.elapsed)));
     const body = lines.join("\n").slice(0, 400) || (test ? t("desktopTestBody") : "");
     const result = await rpc("desktop_notify", { title, body, id: event.id || "" }).catch(() => null);
-    if (result?.shown) return true;
+    if (result?.shown) return true;  // with the sound the system has for it
+    signals.heard(event);
     if (!("Notification" in window)) return false;
     if (Notification.permission !== "granted" && (!test || await Notification.requestPermission() !== "granted")) return false;
     try {
       const shown = new Notification(title, {
         body, icon: "favicon.png", tag: "agent-sim-" + (event.id || "test"), renotify: true,
-        silent: !settings.desktop_notification_sound, requireInteraction: !test && event.kind !== "finished",
+        silent: true, requireInteraction: !test && event.kind !== "finished",
       });
       shown.onclick = () => {
         window.focus();

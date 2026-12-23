@@ -163,8 +163,9 @@ def test_questions_preserve_typed_answer_during_stream_and_search(page):
 def test_larger_text_and_narrow_layout_keep_composer_visible(page):
     page.set_viewport_size({"width": 1000, "height": 700})
     page.locator('[data-action="settings"]').click()
-    page.locator('[data-action="settings-tab"][data-tab="appearance"]').click()
+    page.locator('[data-action="settings-tab"][data-tab="accessibility"]').click()
     page.locator('[data-setting="font_size"]').fill('20')
+    page.locator('[data-action="settings-tab"][data-tab="appearance"]').click()
     page.locator('[data-setting="language"]').select_option('en')
     page.locator('[data-action="save-settings"]').click()
     expect(page.locator('#prompt')).to_be_visible()
@@ -2027,7 +2028,7 @@ def test_unsaved_settings_are_not_lost_to_a_stray_click(page):
     expect(page.locator('.settings-modal')).to_have_count(0)
     # Changed: the click asks first, and the dialog stays with the change in it.
     page.locator('[data-action="settings"]').click()
-    page.locator('[data-action="settings-tab"][data-tab="appearance"]').click()
+    page.locator('[data-action="settings-tab"][data-tab="accessibility"]').click()
     page.locator('#setting-font_size').fill('17')
     page.mouse.click(8, 8)
     question = page.locator('.settings-confirm')

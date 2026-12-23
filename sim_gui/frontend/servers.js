@@ -349,7 +349,7 @@ window.ModelServers = (function modelServers() {
       const small = ["context", "port", "gpu", "slots"].filter(has).map((name) => {
         const holder = name === "port" ? kind.port : (HOLDERS[row.engine] || {})[name] || "";
         const sizes = name === "context" ? `<div class="server-sizes">${CONTEXTS.map((size) =>
-          `<button class="server-size${Number(row.fields.context) === size ? " active" : ""}" data-action="server-context" data-value="${size}">${size / 1024}K</button>`).join("")}</div>` : "";
+          `<button class="server-size${Number(row.fields.context) === size ? " active" : ""}" aria-pressed="${Number(row.fields.context) === size}" data-action="server-context" data-value="${size}">${size / 1024}K</button>`).join("")}</div>` : "";
         return `<div class="setting-field"><label for="server-field-${name}" title="${escape(t(LABELS[name]))}">${escape(t(LABELS[name]))}</label>` +
           `<input id="server-field-${name}" data-server-field="${name}" value="${escape(row.fields[name] || "")}" placeholder="${escape(String(holder))}" inputmode="${name === "gpu" ? "text" : "numeric"}" autocomplete="off" spellcheck="false">${sizes}</div>`;
       }).join("");
@@ -499,7 +499,11 @@ window.ModelServers = (function modelServers() {
       read();
       const box = $("#server-preview");
       if (box) box.outerHTML = preview(editing);
-      for (const button of document.querySelectorAll(".server-size")) button.classList.toggle("active", button.dataset.value === String(editing.fields.context));
+      for (const button of document.querySelectorAll(".server-size")) {
+        const on = button.dataset.value === String(editing.fields.context);
+        button.classList.toggle("active", on);
+        button.setAttribute("aria-pressed", on);
+      }
     });
 
     /* The file of the vision part beside the model, when there is one. */

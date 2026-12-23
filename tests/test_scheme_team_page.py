@@ -201,3 +201,29 @@ def test_link_words_stand_out_from_their_lines_and_grow_with_the_text(page):  # 
         for other in words[index + 1:]:
             assert not (one["x"] < other["x"] + other["w"] and other["x"] < one["x"] + one["w"]
                         and one["y"] < other["y"] + other["h"] and other["y"] < one["y"] + one["h"]), (one, other)
+
+
+def test_how_a_block_and_a_helper_fared_is_told_by_a_sign_too(page):  # noqa: F811
+    """Not by the colour of an edge or a dot alone."""
+    names = {"b1": "Кодер", "b2": "Проверяющий", "b3": "Документы", "b4": "Сборка"}
+    blocks = [block(id, name, 40 + 280 * at, 40, start=id == "b1") for at, (id, name) in enumerate(names.items())]
+    step = lambda id, **more: {"block": id, "name": names[id], "chat": "fixture-session", "status": "done", "confident": True, **more}  # noqa: E731
+    run = {"id": "r1", "scheme_id": "t1", "name": "Команда", "task": "x", "chat": "fixture-session", "current_block": "", "started": 1, "finished": 2, "result": "", "reason": ""}
+    with_scheme(page, team(blocks, [], mode="chain"), [{**run, "status": "running", "steps": [step("b1"), step("b2", confident=False), step("b3", status="running")]}])
+    sign = lambda id: page.locator(f'#scheme-blocks [data-block="{id}"] .scheme-sign')  # noqa: E731
+    expect(sign("b1")).to_have_attribute("aria-label", "Блок уверен в результате")
+    expect(sign("b2")).to_have_attribute("aria-label", "Блок не уверен")
+    expect(sign("b3")).to_have_attribute("aria-label", re.compile("абота"))
+    expect(sign("b4")).to_have_count(0)  # it has not run
+    assert len({sign(id).inner_html() for id in ("b1", "b2", "b3")}) == 3
+    close_schemes(page)
+    # The helpers of a block in the team mode, and a block whose turn failed after all is over.
+    page.evaluate("() => { window.__fixture.schemes.runs.length = 0; window.__fixture.schemes.schemes.shift(); }")
+    helpers = [{"id": f"i{at}", "number": at, "status": status, "chat": "fixture-session"} for at, status in enumerate(("working", "done", "failed", "stopped"), 1)]
+    blocks = [block("b1", "Главный", 40, 40, start=True, helpers=[helper("h1", "Помощник", "agent", max_parallel=4)]), block("b2", "Второй", 440, 40)]
+    with_scheme(page, team(blocks, []), [{**run, "status": "done", "steps": [], "team": {"blocks": {"b1": {"state": "idle", "chat": "fixture-session"}, "b2": {"state": "failed", "chat": "fixture-session"}},
+                                                                                         "helpers": {"b1": {"h1": helpers}}}}])
+    expect(sign("b2")).to_have_count(1)
+    marks = page.locator(".scheme-instance-open")
+    expect(marks).to_have_count(4)
+    assert len(set(marks.evaluate_all("(nodes) => nodes.map((node) => node.firstElementChild.outerHTML)"))) == 4

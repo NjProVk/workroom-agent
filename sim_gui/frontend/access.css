@@ -44,19 +44,65 @@
 .switch:indeterminate { background: color-mix(in srgb, var(--accent) 45%, var(--field-line)); }
 .switch:indeterminate:before { inset-inline-start: 9px; }
 
-/* The system asks for more contrast: every text at 7:1, and every line seen -------------------------------------------- */
-@media (prefers-contrast: more) {
-  :root {
-    --muted: color-mix(in srgb, var(--ink) 88%, var(--bg)) !important;
-    --subtle: color-mix(in srgb, var(--ink) 80%, var(--bg)) !important;
-    --line: color-mix(in srgb, var(--ink) 42%, var(--bg)) !important;
-    --field-line: color-mix(in srgb, var(--ink) 75%, var(--bg)) !important;
-  }
-  /* The app's own light theme; a theme of the user's keeps the accent it names. */
-  :root[data-theme="light"]:not([style*="--accent:"]) { --accent: #07594f; --accent-hover: #054039; --green: #25583a; --danger: #8c332d; --warn: #8c3421; }
-  :root[data-theme="dark"]:not([style*="--accent:"]) { --danger: #eba39d; --warn: #f0a08e; }
-  button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline-width: 3px; }
+/* A font made to be read more easily (Settings -> Accessibility), the files the app's own and read only once chosen. It is
+   asked for by name, so it wins over the font of a theme; code keeps its own. Andika and OpenDyslexic ask for higher lines
+   than others, and OpenDyslexic draws its letters larger: brought to the usual, or every button would grow. */
+@font-face { font-family: "Atkinson Hyperlegible Next"; src: url("fonts/AtkinsonHyperlegibleNext.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: "Atkinson Hyperlegible Next"; src: url("fonts/AtkinsonHyperlegibleNext-Italic.woff2") format("woff2"); font-weight: 200 800; font-style: italic; font-display: swap; }
+@font-face { font-family: "Andika"; src: url("fonts/Andika-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; ascent-override: 100%; descent-override: 30%; line-gap-override: 0%; }
+@font-face { font-family: "Andika"; src: url("fonts/Andika-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; ascent-override: 100%; descent-override: 30%; line-gap-override: 0%; }
+@font-face { font-family: "Andika"; src: url("fonts/Andika-Italic.woff2") format("woff2"); font-weight: 400; font-style: italic; font-display: swap; ascent-override: 100%; descent-override: 30%; line-gap-override: 0%; }
+@font-face { font-family: "Andika"; src: url("fonts/Andika-BoldItalic.woff2") format("woff2"); font-weight: 700; font-style: italic; font-display: swap; ascent-override: 100%; descent-override: 30%; line-gap-override: 0%; }
+@font-face { font-family: "OpenDyslexic"; src: url("fonts/OpenDyslexic-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; size-adjust: 90%; ascent-override: 105%; descent-override: 32%; line-gap-override: 0%; }
+@font-face { font-family: "OpenDyslexic"; src: url("fonts/OpenDyslexic-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; size-adjust: 90%; ascent-override: 105%; descent-override: 32%; line-gap-override: 0%; }
+@font-face { font-family: "OpenDyslexic"; src: url("fonts/OpenDyslexic-Italic.woff2") format("woff2"); font-weight: 400; font-style: italic; font-display: swap; size-adjust: 90%; ascent-override: 105%; descent-override: 32%; line-gap-override: 0%; }
+@font-face { font-family: "OpenDyslexic"; src: url("fonts/OpenDyslexic-BoldItalic.woff2") format("woff2"); font-weight: 700; font-style: italic; font-display: swap; size-adjust: 90%; ascent-override: 105%; descent-override: 32%; line-gap-override: 0%; }
+:root[data-font="hyperlegible"] { --font-ui: "Atkinson Hyperlegible Next", SimUI, "Segoe UI", system-ui, sans-serif !important; --font-serif: var(--font-ui) !important; }
+:root[data-font="andika"] { --font-ui: Andika, SimUI, "Segoe UI", system-ui, sans-serif !important; --font-serif: var(--font-ui) !important; }
+:root[data-font="dyslexic"] { --font-ui: OpenDyslexic, SimUI, "Segoe UI", system-ui, sans-serif !important; --font-serif: var(--font-ui) !important; }
+
+/* High contrast, asked for by the system or in Settings -> Accessibility: black on white or white on black, every text at
+   7:1 (WCAG 1.4.6) and every line seen. A theme of the user's gives only its fonts then (themes.js). -------------------- */
+:root[data-contrast="high"] {
+  --bg: #ffffff; --sidebar: #ffffff; --panel: #ffffff; --card: #ffffff; --code: #f2f2f2; --hover: #e4e4e4;
+  --ink: #000000; --muted: #2e2e2e; --subtle: #3b3b3b; --line: #6b6b6b; --field-line: #000000;
+  --accent: #004a43; --accent-hover: #00312c; --accent-soft: #cdeee7; --on-accent: #ffffff; --focus-ring: #000000;
+  --green: #0b4a23; --danger: #8a1010; --warn: #752a00; --tool-call-error: #8a1010; --diff-removed-marker: #8a1010;
 }
+:root[data-contrast="high"][data-theme="dark"] {
+  --bg: #000000; --sidebar: #000000; --panel: #000000; --card: #000000; --code: #141414; --hover: #2b2b2b;
+  --ink: #ffffff; --muted: #e2e2e2; --subtle: #d0d0d0; --line: #949494; --field-line: #ffffff;
+  --accent: #66f2c4; --accent-hover: #a5f8de; --accent-soft: #00392c; --on-accent: #000000; --focus-ring: #ffffff;
+  --green: #8ff0ad; --danger: #ffb9b1; --warn: #ffcaa3; --tool-call-error: #ffb9b1; --diff-removed-marker: #ffb9b1;
+}
+:root[data-contrast="high"] :is(button, a, input, summary, select, [tabindex]):focus-visible { outline-width: 3px; }
+
+/* Colours for colour blindness: blue for what is added, done and chosen, orange for what is removed and failed. The usual
+   green and red are one colour to an eye without red or green cones; these stay apart for every kind (test_access_page.py). */
+:root[data-colors="safe"] {
+  --accent: #0a5aa8 !important; --accent-hover: #084a8b !important; --accent-soft: #dbe9f8 !important; --on-accent: #ffffff !important;
+  --green: #0a5aa8 !important; --danger: #a34400 !important; --warn: #805000 !important; --tool-call-error: #a34400 !important; --diff-removed-marker: #a34400 !important;
+  --diff-added-marker: #0a5aa8 !important; --diff-added-bg: #2f7fd11c !important; --diff-removed-bg: #e07a1f1f !important;
+}
+:root[data-colors="safe"][data-theme="dark"] {
+  --accent: #5cc4f2 !important; --accent-hover: #94d9f8 !important; --accent-soft: #123a52 !important; --on-accent: #04202e !important;
+  --green: #7db7ff !important; --danger: #f79a4b !important; --warn: #ecc257 !important; --tool-call-error: #f79a4b !important; --diff-removed-marker: #f79a4b !important;
+  --diff-added-marker: #7db7ff !important; --diff-added-bg: #4a96e82b !important; --diff-removed-bg: #e8893a26 !important;
+}
+:root[data-colors="safe"][data-contrast="high"] {
+  --accent: #003c7a !important; --accent-hover: #002a57 !important; --accent-soft: #d3e6fb !important;
+  --green: #003c7a !important; --danger: #702f00 !important; --warn: #573700 !important; --tool-call-error: #702f00 !important; --diff-removed-marker: #702f00 !important;
+  --diff-added-marker: #003c7a !important;
+}
+:root[data-colors="safe"][data-contrast="high"][data-theme="dark"] {
+  --accent: #8edcff !important; --accent-hover: #c0ebff !important; --accent-soft: #06324d !important; --on-accent: #000000 !important;
+  --green: #a9d1ff !important; --danger: #ffbf85 !important; --warn: #ffe08a !important; --tool-call-error: #ffbf85 !important; --diff-removed-marker: #ffbf85 !important;
+  --diff-added-marker: #a9d1ff !important;
+}
+:root[data-contrast="high"] .profile-avatar { background: var(--hover); color: var(--ink); }
+/* The console has a dark ground of its own in every theme, and the parts of a context their own colours. */
+:root[data-contrast="high"] .term { --term-bg: #000000; --term-ink: #ffffff; --term-dim: #d0d0d0; --term-line: #949494; --term-agent: #ffcaa3; --term-fail: #ffb9b1; --term-ok: #8ff0ad; }
+:root[data-colors="safe"] .term { --term-fail: #ffbf85; --term-ok: #a9d1ff; --term-agent: #ffe08a; }
 
 /* The system's own colours (Windows contrast themes): it paints text, grounds and edges itself and takes shadows and
    pictures away. What was told by a ground alone is told by an edge here, or keeps a colour of the system's. */
@@ -78,3 +124,19 @@
   .send-button { border: 1px solid ButtonText; }
   .icon-button:hover, .menu-item:hover { outline: 1px solid ButtonText; outline-offset: -1px; }
 }
+
+/* Settings -> Accessibility ------------------------------------------------------------------------------------------------- */
+.font-note { display: flex; gap: 9px; margin: -8px 0 16px; padding: 9px 12px; border: 1px solid color-mix(in srgb, var(--warn) 50%, var(--line)); border-radius: 9px;
+  font-size: calc(12px * var(--text-scale, 1)); line-height: calc(1.5 * var(--line-scale, 1)); }
+.font-note[hidden] { display: none; }
+.font-note svg { width: 16px; height: 16px; margin-block-start: 1px; color: var(--warn); }
+.access-sample { margin-block: 2px 22px; }
+.access-sample p { font-size: calc(13px * var(--text-scale, 1)); }
+.access-signs { display: flex; flex-wrap: wrap; gap: 8px; margin: -6px 0 18px; font-size: calc(12px * var(--text-scale, 1)); }
+.access-signs span { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 7px; }
+.access-signs svg { width: 14px; height: 14px; }
+.access-signs .added { background: var(--diff-added-bg, #55875516); color: var(--diff-added-marker, var(--green)); }
+.access-signs .removed { background: var(--diff-removed-bg, #bd625b13); color: var(--diff-removed-marker); }
+.access-signs .done { color: var(--green); }
+.access-signs .failed { color: var(--tool-call-error); }
+.signal-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-block: -4px 20px; }

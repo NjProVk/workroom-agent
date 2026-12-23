@@ -37,6 +37,18 @@ All notable changes to Workroom Agent are listed here. The format follows
   focus stays on a button that is drawn anew and is seen on whatever has it, and a hidden line says when the
   agent works, waits for an answer, is done or failed (each once, never word by word).
 - The system's own contrast settings are followed: “more contrast” and the contrast themes of Windows.
+- Settings → Accessibility holds everything about how the window reads, looks and sounds, over any theme:
+  the interface scale and the text size (they were in Appearance, which now leads here), line spacing, three
+  fonts that come with the app (Atkinson Hyperlegible Next, Andika and OpenDyslexic, with a plain word about
+  the languages they cannot write), high contrast with text at 7:1, colours for colour blindness (blue and orange
+  instead of green and red), and no animations, by its own switch or when the system asks.
+- Two short sounds, one when an answer is needed and one when the agent has finished, also with the window
+  open. They belong to the notifications: the same switches say what they are for.
+- Keys for one hand: second keys for the main actions under the left or the right hand; the usual ones keep
+  working, and a key of your own comes first.
+- Menus, rows of tabs and lists work by the arrow keys, `Home`, `End` and `Esc`, as the ARIA patterns have
+  them: a menu can be opened, gone through and left from the keyboard, a row of tabs is one stop for `Tab`,
+  and `Delete` closes a tab above the chat. ([docs/ACCESSIBILITY.en.md](docs/ACCESSIBILITY.en.md))
 - Locks (Settings → Locks, off as they come): files, folders and patterns closed to AI models. Every request
   is compared with them right before it leaves, and their content is cut out, however it got into the chat;
   tools and commands that name such a file are refused, and a second try asks the user. A model of the user's
@@ -117,9 +129,17 @@ All notable changes to Workroom Agent are listed here. The format follows
 - Text in every built-in theme stands out from its ground at 4.5:1 or more, the edge of an input field at 3:1
   (a theme may name it: `field-line`), on the phone page and in a chat saved as a web page too. The hues
   are kept, some of them a little darker or lighter. The smallest buttons have at least 24 by 24 pixels to hit.
+- Links in an answer are underlined, softly: their colour alone was too close to the words around them.
+- The text size reaches the letters it used to leave out: the card of the changed files, the panels of the
+  changes, the subagents and the browser, the parts of the context and the timeline.
+- How a scheme's block or helper fared is told by a sign, not only by the colour of its edge or dot.
 
 ### Fixed
 
+- The card of the changed files kept its words in a narrow column, with the button over them, beside a second
+  chat or with large letters: with little room the button now takes a line of its own.
+- The first-run setup and other windows that draw a part of themselves anew keep the keyboard where it was; the
+  steps of the setup, the chosen language, look and server are told to a screen reader too.
 - “Answer again”, “Edit and send again” and “Continue” stopped before the model was asked, or failing
   there (the engine did not start, an attached file is gone), leave the chat exactly as it was: the
   earlier answer with its variants and marks. An edited message's new text goes to the message box,

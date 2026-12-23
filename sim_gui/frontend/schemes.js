@@ -279,6 +279,14 @@ window.SchemesPage = (function schemesPage() {
       if (last.status === "running") return run.status === "running" ? "running" : "failed";
       return last.confident ? "sure" : "unsure";
     }
+    // How a block's last turn went: a sign beside its name, not only the colour of its edge.
+    const SIGNS = { running: ["activity", "schemeTeamWorking"], waiting: ["clock", "schemeTeamWorking"], sure: ["check", "schemeBlockConfident"],
+      unsure: ["question", "schemeBlockUnsure"], failed: ["alert", "schemeTeamFailedTurn"] };
+    const signOf = ({ cls, line }) => {
+      if (!SIGNS[cls]) return "";
+      const words = escape(line || t(SIGNS[cls][1]));
+      return `<span class="scheme-sign ${cls}" role="img" title="${words}" aria-label="${words}">${icon(SIGNS[cls][0])}</span>`;
+    };
     function drawBlocks() {
       const stage = document.getElementById("scheme-stage");
       if (!stage) return;
@@ -288,7 +296,7 @@ window.SchemesPage = (function schemesPage() {
       const hooked = !!view.scheme.id && (view.hooks?.hooks || []).some((row) => row.scheme === view.scheme.id && row.enabled);
       const webhook = hooked ? `<span class="scheme-hook-chip">${icon("link")}${escape(t("schemeChipWebhook"))}</span>` : "";
       const blocks = view.scheme.blocks.map((block) => {
-        const state = isTeam() ? team.blockState(block, run).cls : blockState(block, run);
+        const told = isTeam() ? team.blockState(block, run) : { cls: blockState(block, run) }, state = told.cls;
         const tools = t("schemeTools_" + block.tools) + (block.tools === "chosen" ? ` (${block.tool_list.length})` : "");
         const selected = view.selected.kind === "block" && view.selected.id === block.id;
         const steps = run && !isTeam() ? run.steps.filter((step) => step.block === block.id) : [];
@@ -297,7 +305,7 @@ window.SchemesPage = (function schemesPage() {
           : `<span class="scheme-tag start">${escape(t("schemeStart"))}</span>`;
         return `<div class="scheme-block${selected ? " selected" : ""}${state ? " " + state : ""}${main ? " main" : ""}${isTeam() ? " team" : ""}" data-block="${escape(block.id)}" style="left:${block.x}px;top:${block.y}px">` +
           `<div class="scheme-block-head" data-drag="${escape(block.id)}">${start}` +
-          `${main ? `<span class="scheme-tag main">${escape(t("schemeMain"))}</span>` : ""}<strong>${escape(block.name)}</strong></div>` +
+          `${main ? `<span class="scheme-tag main">${escape(t("schemeMain"))}</span>` : ""}<strong>${escape(block.name)}</strong>${signOf(told)}</div>` +
           `<p>${escape(block.prompt.split("\n")[0] || t("schemeNoPrompt"))}</p>` +
           // What its last turn really did, by the app's own record (Settings -> Experimental).
           ((facts) => (facts ? `<p class="scheme-facts ${escape(facts.level)}" title="${escape(facts.text)}">${escape(facts.text)}</p>` : ""))(run?.facts?.[block.id]) +

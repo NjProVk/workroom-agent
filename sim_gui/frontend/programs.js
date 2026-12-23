@@ -482,13 +482,6 @@ window.ProgramsPage = (function programsPage() {
         if (event.key === "Enter" && event.target.id === "bounty-try") { event.preventDefault(); handle("bounty-try", {}); }
         if (event.key === "Enter" && event.target.id === "bounty-machine") { event.preventDefault(); handle("bounty-machine-add", {}); }
         if (event.key === "Enter" && event.target.id === "bounty-take-name") { event.preventDefault(); handle("bounty-take-find", {}); }
-        // The tabs by the arrows, as a list of tabs is.
-        if (event.target.getAttribute("role") === "tab" && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
-          event.preventDefault();
-          const mirrored = getComputedStyle(node).direction === "rtl", at = TABS.indexOf(view.tab), step = (event.key === "ArrowRight") !== mirrored ? 1 : -1;
-          view.tab = event.key === "Home" ? TABS[0] : event.key === "End" ? TABS.at(-1) : TABS[(at + step + TABS.length) % TABS.length];
-          draw(`bounty-tab-${view.tab}`);
-        }
       });
     }
     async function changed(event) {

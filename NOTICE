@@ -8,6 +8,18 @@ The interface carries local copies of Marked and DOMPurify, each under its own l
 and the Python packages listed in requirements.txt and requirements-engine.txt, each under its own
 license.
 
+Three fonts to read more easily come with the interface as their authors publish them (sim_gui/frontend/fonts/),
+each under the SIL Open Font License, Version 1.1, whose text lies beside it:
+
+  Atkinson Hyperlegible Next. Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors
+  (https://github.com/googlefonts/atkinson-hyperlegible-next). OFL-AtkinsonHyperlegibleNext.txt
+
+  Andika. Copyright (c) 2004-2025 SIL Global (https://www.sil.org/), with Reserved Font Names "Andika" and
+  "SIL" (https://github.com/silnrsi/font-andika). OFL-Andika.txt
+
+  OpenDyslexic. Copyright (c) 2019-07-29, Abbie Gonzalez (https://abbiecod.es), with Reserved Font Name
+  OpenDyslexic. Copyright (c) 12/2012 - 2019. OFL-OpenDyslexic.txt
+
 The page of security programs keeps reference data of others:
 
 CVSS (sim_gui/services/cvss.py). CVSS is owned by FIRST.Org, Inc. and used by permission

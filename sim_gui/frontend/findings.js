@@ -237,7 +237,7 @@ window.FindingsPanel = (function findingsPanel() {
     // The Markdown of one finding for the platform its program is on.
     const template = () => ({ hackerone: "hackerone", bugcrowd: "bugcrowd", intigriti: "intigriti" })[view.data.program.platform] || "hackerone";
     function menu(anchor, rows) {
-      popover(anchor, `<div role="menu">${rows.map(([action, glyph, label, data = "", cls = ""]) => action ? `<button class="menu-item ${cls}" role="menuitem" data-action="${action}" ${data}>${icon(glyph)}<span>${escape(label)}</span></button>` : `<div class="menu-separator"></div>`).join("")}</div>`);
+      popover(anchor, `${rows.map(([action, glyph, label, data = "", cls = ""]) => action ? `<button class="menu-item ${cls}" data-action="${action}" ${data}>${icon(glyph)}<span>${escape(label)}</span></button>` : `<div class="menu-separator"></div>`).join("")}`);
     }
 
     async function handle(action, data, button) {

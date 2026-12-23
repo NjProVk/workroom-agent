@@ -1,6 +1,6 @@
 /* The app's colours come as CSS variables (--ink, --muted, --line, --ctx-messages ...). */
 .ctx {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale, 1));
   font-variant-numeric: tabular-nums;
 }
 .ctx-total {
