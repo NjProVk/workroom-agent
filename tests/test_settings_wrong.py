@@ -46,6 +46,31 @@ def test_a_number_out_of_its_range_is_told_by_its_setting(tmp_path):
     assert refused.value.told == {"key": "wrongNumber", "values": {"low": 5, "high": 86400}, "tab": "", "row": None, "field": "terminal_timeout"}
 
 
+@pytest.mark.skipif(not DEFAULT_ENGINE.exists(), reason="The engine (agent_sim/) is missing")
+def test_whatever_can_be_typed_wrong_in_settings_has_its_place_and_words(tmp_path):
+    from pathlib import Path
+
+    settings = Settings(tmp_path / "data")
+    told = {language: json.loads((Path(__file__).resolve().parents[1] / "sim_gui" / "frontend" / "locales" / f"{language}.json").read_text(encoding="utf-8"))
+            for language in ("ru", "en")}
+    item = {"id": "item-1", "label": "a", "action": "url", "value": "https://a.b"}
+    for change, place in (
+            ({"voice_url": "127.0.0.1:8178"}, "voice_url"), ({"speech_url": "localhost:1"}, "speech_url"), ({"library_embed_url": "localhost:1"}, "library_embed_url"),
+            ({"web_render_url": "localhost:1"}, "web_render_url"), ({"web_render_key": "a b"}, "web_render_key"), ({"telegram_chat_id": "my chat"}, "telegram_chat_id"),
+            ({"telegram_token": "abc"}, "telegram_token"), ({"ollama_host": "localhost:8080"}, "ollama_host"), ({"sampling_extra": "{bad"}, "sampling_extra"),
+            ({"sampling_extra": '{"model": "x"}'}, "sampling_extra"), ({"sampling": {"top_p": 0.5, "temperature": 99}}, "temperature"), ({"sampling": {"top_k": "x"}}, "top_k"),
+            ({"strong_help_day_limit": -1}, "strong_help_day_limit"), ({"fallback_model": "zzz"}, "fallback_model"), ({"ask_user_timeout": 5}, "ask_user_timeout"),
+            ({"engine_path": str(tmp_path)}, "engine_path"), ({"compact_instructions": "x" * 4001}, "compact_instructions"), ({"thinking_stop_note": "x" * 4001}, "thinking_stop_note"),
+            ({"script_guard_words": "\n".join(f"{n:079d}" for n in range(200))}, "script_guard_words"), ({"secret_mask_words": "\n".join(f"{n:079d}" for n in range(200))}, "secret_mask_words"),
+            ({"tray_items": [item, {**item, "id": "item-2", "label": ""}]}, ("tray", 1, "label")), ({"tray_items": [{**item, "value": "example.com"}]}, ("tray", 0, "value")),
+            ({"tray_items": [{**item, "action": "prompt", "value": ""}]}, ("tray", 0, "value")), ({"web_allow_hosts": ["http://x/y"]}, ("permissions", None, ""))):
+        with pytest.raises(Wrong) as refused:
+            settings.save(change)
+        said_ = refused.value.told
+        assert (said_["tab"], said_["row"], said_["field"]) == (place if isinstance(place, tuple) else ("", None, place)), change
+        assert (said_["key"] in told["ru"] and said_["key"] in told["en"]) if said_["key"] else str(refused.value) in told["ru"]["errors"], change
+
+
 def test_every_sentence_of_a_refusal_is_there_in_both_languages():
     import re
     from pathlib import Path

@@ -151,7 +151,7 @@ DEFAULTS = {
     # that sees only "done" answers in its history starts to answer "done" without doing the work.
     "keep_turn_tools": True,
     # The changes of these defaults that the saved settings have taken in (Settings.__init__).
-    "defaults_seen": 2,
+    "defaults_seen": 3,
     # The user's blocks from <data folder>/extensions that are switched on (Settings -> Extensions).
     "extensions_enabled": [],
     # The app's own extensions (sim_gui/builtin_extensions) are on; these were switched off.
@@ -427,9 +427,10 @@ def atomic_json(path: Path, value: dict, keep_previous: bool = False) -> None:
 def clean_tray_items(rows):
     """The user's own items of the tray menu: a label and what it does."""
     if not isinstance(rows, list) or len(rows) > 20:
-        raise ValueError("At most 20 tray items")
+        raise Wrong("At most 20 tray items", "wrongTooMany", tab="tray", most=20)
     result, seen = [], set()
-    for row in rows:
+    for number, row in enumerate(rows):
+        place = {"tab": "tray", "row": number}
         if not isinstance(row, dict):
             raise ValueError("Invalid tray item")
         item = {"id": str(row.get("id") or ""), "label": " ".join(str(row.get("label") or "").split())[:60],
@@ -440,13 +441,26 @@ def clean_tray_items(rows):
         if item["action"] not in TRAY_ACTIONS:
             raise ValueError("Tray item: unknown action")
         if not item["label"]:
-            raise ValueError("Tray item: enter a label")
+            raise Wrong("Tray item: enter a label", "wrongNoName", **place, field="label")
         if item["action"] == "url" and urlparse(item["value"]).scheme not in {"http", "https"}:
-            raise ValueError("Tray item: the link must start with http:// or https://")
+            raise Wrong("Tray item: the link must start with http:// or https://", "", **place, field="value")
         if item["action"] != "settings" and not item["value"]:
-            raise ValueError(f"Tray item {item['label']}: fill in what it opens or runs")
+            raise Wrong(f"Tray item {item['label']}: fill in what it opens or runs", "wrongTrayEmpty", **place, field="value")
         result.append(item)
     return result
+
+
+def clean_sampling(values):
+    """sampling.clean, one number at a time, for the page to know which is wrong."""
+    for key, value in values.items() if isinstance(values, dict) else ():
+        try:
+            sampling.clean({key: value})
+        except ValueError as exc:
+            if key not in sampling.FIELDS:
+                raise
+            _kind, low, high = sampling.FIELDS[key]
+            raise Wrong(str(exc), "wrongNumber", field=key, low=low, high=high) from None
+    return sampling.clean(values)
 
 
 def clean_hooks(rows):
@@ -627,8 +641,13 @@ class Settings:
         if seen < 2:
             self.values["prompt_cache_marks"] = True
         self.values["defaults_seen"] = DEFAULTS["defaults_seen"]
-        if "skills_install_target" not in saved and any(test_dir(self.directory).glob("*/SKILL.md")):
-            self.values["skills_install_target"] = "test"  # put there while that folder was the default: the agent sees it only while it is chosen
+        # The test folder was the default once and stands in every file written then. With skills in it, it stays: the
+        # agent sees them only while it is chosen. Empty, it was nobody's choice: 3.
+        there = any(test_dir(self.directory).glob("*/SKILL.md"))
+        if "skills_install_target" not in saved and there:
+            self.values["skills_install_target"] = "test"
+        elif seen < 3 and self.values["skills_install_target"] == "test" and not there:
+            self.values["skills_install_target"] = DEFAULTS["skills_install_target"]
         if saved.get("pinned_panel") in PANELS and not saved.get("pinned_panels"):
             self.values["pinned_panels"] = [{"tab": saved["pinned_panel"], "side": "right"}]
         self.values["engine_path"] = str(engine.resolve())
@@ -760,13 +779,13 @@ class Settings:
         candidate["voice_url"] = str(candidate["voice_url"] or "").strip()
         if candidate["voice_url"] and (urlparse(candidate["voice_url"]).scheme not in {"http", "https"}
                                        or not urlparse(candidate["voice_url"]).netloc):
-            raise ValueError("Voice input: the server address must start with http:// or https://")
+            raise Wrong("Voice input: the server address must start with http:// or https://", "wrongAddress", field="voice_url")
         candidate["voice_language"] = re.sub(r"[^A-Za-z-]", "", str(candidate["voice_language"] or ""))[:12]
         candidate["voice_model"] = str(candidate["voice_model"] or "").strip()[:200]
         candidate["speech_url"] = str(candidate["speech_url"] or "").strip()
         if candidate["speech_url"] and (urlparse(candidate["speech_url"]).scheme not in {"http", "https"}
                                         or not urlparse(candidate["speech_url"]).netloc):
-            raise ValueError("Reading aloud: the server address must start with http:// or https://")
+            raise Wrong("Reading aloud: the server address must start with http:// or https://", "wrongAddress", field="speech_url")
         for key in ("speech_model", "speech_voice"):
             candidate[key] = str(candidate[key] or "").strip()[:200]
         from sim_gui import answer_checks
@@ -781,25 +800,25 @@ class Settings:
             except (TypeError, ValueError):
                 value = -1
             if not 0 <= value <= most:
-                raise ValueError(f"Help of a stronger model: a ceiling is a number from 0 to {most}")
+                raise Wrong(f"Help of a stronger model: a ceiling is a number from 0 to {most}", "wrongNumber", field=key, low=0, high=most)
             candidate[key] = int(value) if key == "strong_help_calls" else value
         candidate["library_embed_url"] = str(candidate["library_embed_url"] or "").strip()
         if candidate["library_embed_url"] and (urlparse(candidate["library_embed_url"]).scheme not in {"http", "https"}
                                                or not urlparse(candidate["library_embed_url"]).netloc):
-            raise ValueError("Library: the embeddings address must start with http:// or https://")
+            raise Wrong("Library: the embeddings address must start with http:// or https://", "wrongAddress", field="library_embed_url")
         candidate["library_embed_model"] = str(candidate["library_embed_model"] or "").strip()[:200]
         candidate["web_render"] = bool(candidate["web_render"])
         candidate["web_render_url"] = str(candidate["web_render_url"] or "").strip()
         render = urlparse(candidate["web_render_url"])
         if candidate["web_render_url"] and (render.scheme not in {"http", "https"} or not render.netloc
                                             or render.username or render.password):
-            raise ValueError("Rendering pages: the server address starts with http:// or https://, without a login in it")
+            raise Wrong("Rendering pages: the server address starts with http:// or https://, without a login in it", "wrongAddress", field="web_render_url")
         # Profiles change only through their own commands (they may hold an encrypted key).
         candidate["settings_profiles"] = self.values["settings_profiles"]
         for key, default in (("thinking_stop_note", THINKING_NOTE), ("thinking_stop_close", THINKING_CLOSE)):
             text = str(candidate[key] or "").strip()
             if len(text) > 4000:
-                raise ValueError("The text for a stopped reasoning is at most 4,000 characters")
+                raise Wrong("The text for a stopped reasoning is at most 4,000 characters", "wrongTooLong", field=key, most=4000)
             candidate[key] = text or default  # emptied: the standard words again
         from sim_gui.services.scripts import CHOICES as SCRIPT_CHOICES
         chosen = candidate["script_guard_scripts"] if isinstance(candidate["script_guard_scripts"], list) else []
@@ -807,21 +826,21 @@ class Settings:
         candidate["script_guard_words"] = "\n".join(
             dict.fromkeys(line.strip()[:80] for line in str(candidate["script_guard_words"] or "").splitlines() if line.strip()))
         if len(candidate["script_guard_words"]) > 8000:
-            raise ValueError("Experimental: the list of words to leave alone is at most 8,000 characters")
+            raise Wrong("Experimental: the list of words to leave alone is at most 8,000 characters", "wrongTooLong", field="script_guard_words", most=8000)
         candidate["secret_mask_words"] = "\n".join(
             dict.fromkeys(line.strip()[:400] for line in str(candidate["secret_mask_words"] or "").splitlines() if line.strip()))
         if len(candidate["secret_mask_words"]) > 8000:
-            raise ValueError("Experimental: the list of words to hide is at most 8,000 characters")
+            raise Wrong("Experimental: the list of words to hide is at most 8,000 characters", "wrongTooLong", field="secret_mask_words", most=8000)
         candidate["compact_instructions"] = str(candidate["compact_instructions"] or "").strip()
         if len(candidate["compact_instructions"]) > 4000:
-            raise ValueError("Compaction: the instructions are at most 4,000 characters")
+            raise Wrong("Compaction: the instructions are at most 4,000 characters", "wrongTooLong", field="compact_instructions", most=4000)
         candidate["custom_icons"] = icons.clean_icons(candidate["custom_icons"])
         candidate["app_logo"] = icons.clean_svg(candidate["app_logo"]) if candidate["app_logo"] else ""
         if 0 < candidate["ask_user_timeout"] < 60:
-            raise ValueError("ask_user_timeout: at least a minute (60 seconds), or 0 to wait for the answer")
+            raise Wrong("ask_user_timeout: at least a minute (60 seconds), or 0 to wait for the answer", "", field="ask_user_timeout")
         candidate["telegram_chat_id"] = str(candidate["telegram_chat_id"] or "").strip()
         if candidate["telegram_chat_id"] and not TELEGRAM_CHAT.fullmatch(candidate["telegram_chat_id"]):
-            raise ValueError("Telegram chat ID: a number (such as 123456789 or -100…) or @channel_name")
+            raise Wrong("Telegram chat ID: a number (such as 123456789 or -100…) or @channel_name", "", field="telegram_chat_id")
         for key, default in DEFAULTS.items():
             if isinstance(default, bool) and not isinstance(candidate[key], bool):
                 raise ValueError(f"{key} must be a boolean")
@@ -858,7 +877,7 @@ class Settings:
         hosts = candidate["web_allow_hosts"]
         if not isinstance(hosts, list) or len(hosts) > 200 or not all(
                 isinstance(row, str) and LOCAL_ADDRESS.fullmatch(row.strip()) for row in hosts):
-            raise ValueError("Invalid local addresses")
+            raise Wrong("Invalid local addresses", "localAddressInvalid", tab="permissions")
         candidate["web_allow_hosts"] = list(dict.fromkeys(row.strip().lower() for row in hosts))
         approval_rules(candidate["mcp_approvals"])
         candidate["custom_prompts"] = clean_prompts(candidate["custom_prompts"])
@@ -878,25 +897,28 @@ class Settings:
                 raise ValueError("Unknown research profile")
             candidate["research_profile"] = "general"
         if candidate["fallback_model"] and candidate["fallback_model"] not in {row["id"] for row in candidate["external_agents"]}:
-            raise ValueError("The fallback model is not among Other models")
+            raise Wrong("The fallback model is not among Other models", "", field="fallback_model")
         if candidate["goal_judge"] and candidate["goal_judge"] not in {row["id"] for row in candidate["external_agents"]}:
             raise Wrong("The model that checks goals is not among Other models", "wrongGoalJudge", field="goal_judge")
-        candidate["sampling"] = sampling.clean(candidate["sampling"])
-        sampling.extra(candidate["sampling_extra"])
+        candidate["sampling"] = clean_sampling(candidate["sampling"])
+        try:
+            sampling.extra(candidate["sampling_extra"])
+        except ValueError as exc:
+            raise Wrong(str(exc), "samplingExtraTaken" if "cannot change" in str(exc) else "samplingExtraInvalid", field="sampling_extra") from None
         if not isinstance(candidate["disabled_tools"], list) or not all(isinstance(n, str) and n.isidentifier() for n in candidate["disabled_tools"]):
             raise ValueError("Invalid tool selection")
         if not isinstance(candidate["shortcuts"], dict) or not all(isinstance(v, str) and len(v) <= 40 for v in candidate["shortcuts"].values()):
             raise ValueError("Invalid keyboard shortcut")
         engine = Path(candidate["engine_path"]).expanduser().resolve()
         if not is_engine(engine) or engine.name != "agent_sim":
-            raise ValueError("Choose the agent_sim directory containing core/stream.py")
+            raise Wrong("Choose the agent_sim directory containing core/stream.py", "", field="engine_path")
         candidate["engine_path"] = str(engine)
         if candidate["mode"] not in self.modes(engine):
             raise ValueError("Unknown agent mode")
         if candidate["ollama_host"]:
             parsed = urlparse(candidate["ollama_host"])
             if parsed.scheme not in {"http", "https"} or not parsed.netloc or parsed.username or parsed.password:
-                raise ValueError("Enter an HTTP(S) API URL without embedded credentials")
+                raise Wrong("Enter an HTTP(S) API URL without embedded credentials", "wrongAddress", field="ollama_host")
         if updates.get("clear_api_key"):
             forget_key(candidate.pop("protected_key", ""))
         if updates.get("api_key", "").strip():
@@ -907,11 +929,11 @@ class Settings:
         token = str(updates.get("telegram_token") or "").strip()
         if token:
             if not TELEGRAM_TOKEN.fullmatch(token):
-                raise ValueError("Telegram bot token: the 123456789:ABC… line from @BotFather")
+                raise Wrong("Telegram bot token: the 123456789:ABC… line from @BotFather", "", field="telegram_token")
             candidate["protected_telegram_token"] = protect(token, TELEGRAM_KEYRING)
         render_key = str(updates.get("web_render_key") or "").strip()
         if render_key and (len(render_key) > 4096 or any(ord(ch) < 33 or ord(ch) == 127 for ch in render_key)):
-            raise ValueError("Rendering pages: the key is one line without spaces")
+            raise Wrong("Rendering pages: the key is one line without spaces", "", field="web_render_key")
         if updates.get("clear_web_render_key") and candidate.get("protected_web_render_key"):
             forget_key(candidate.pop("protected_web_render_key", ""), RENDER_KEYRING)
             candidate["web_render_key_at"] = int(time.time())
