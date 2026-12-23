@@ -1,9 +1,11 @@
 """The turn's timeline: what its time went on (the "Turn timeline" built-in extension's tab).
 
 Each turn is a set of spans on lanes: the model ("model": waiting for the model, reading the
-prompt, reasoning, writing), tools ("tools"), the user ("you": an approval or a question), and one
-lane per subagent ("agent:<id>", its model calls and its tools). Times are wall-clock seconds.
-The app gets the turn while it runs (at most once a second) and when it ends.
+prompt, reasoning, writing, a refusal and the pause after it), tools ("tools"), the user ("you": an
+approval or a question), and one lane per subagent ("agent:<id>", its model calls and its tools).
+Times are wall-clock seconds. The app gets the turn while it runs (at most once a second) and when it
+ends. In a long turn the short steps of its beginning are folded together, a stretch of each lane into
+one span ("steps") that says how much of it went on what.
 """
 from __future__ import annotations
 
@@ -11,7 +13,48 @@ import threading
 import time
 import uuid
 
-SPANS = 600  # a turn longer than this keeps its newest spans
+SPANS = 600  # more than this, and the short steps of the turn's beginning are folded
+FOLDED = 400  # to about this many
+NEWEST = 150  # the steps that are never folded yet
+SHORT = {"prompt", "think", "write", "tool", "queue", "slot", "steps"}
+
+
+def folded(spans, started, now):
+    """The turn's spans with the short steps of its beginning folded: no second is lost and nothing is moved, there is only
+    less detail where the picture is too small to show it. A step that took long keeps a span of its own."""
+    old, new = spans[:-NEWEST], spans[-NEWEST:]
+    size = max(0.5, (now - started) / 120)  # about the hundredth part of the picture
+    while True:
+        result, last = [], {}
+        for span in sorted(old, key=lambda row: row["start"]):
+            if span["kind"] not in SHORT or span["end"] is None or span["end"] - span["start"] >= size:
+                result.append(span)
+                if span["kind"] in SHORT:
+                    last.pop(span["lane"], None)
+                continue
+            place = last.get(span["lane"])
+            if place is not None and max(result[place]["end"], span["end"]) - result[place]["start"] <= size:
+                result[place] = joined(result[place], span)
+            else:
+                last[span["lane"]] = len(result)
+                result.append(span)
+        if len(result) + len(new) <= FOLDED or len(result) <= 1:
+            return result + new
+        size *= 1.6
+
+
+def joined(first, second):
+    made = {"lane": first["lane"], "kind": "steps", "start": min(first["start"], second["start"]),
+            "end": max(first["end"], second["end"]), "label": "", "sums": {}, "steps": 0, "calls": 0, "cached": 0, "fresh": 0, "failed": 0}
+    for span in (first, second):
+        whole = span["kind"] == "steps"
+        for kind, seconds in (span["sums"] if whole else {span["kind"]: span["end"] - span["start"]}).items():
+            made["sums"][kind] = made["sums"].get(kind, 0) + seconds
+        made["steps"] += span["steps"] if whole else 1
+        made["calls"] += span["calls"] if whole else span["kind"] == "prompt"
+        for name in ("cached", "fresh", "failed"):
+            made[name] += int(span.get(name) or 0)
+    return made
 
 
 class TurnTimeline:
@@ -42,8 +85,8 @@ class TurnTimeline:
             now = time.time()
             self.turn["ended"] = now
             for span in self.turn["spans"]:
-                if span["end"] is None:
-                    span["end"] = now  # a tool left running when the turn ended
+                if span["end"] is None or span["end"] > now:
+                    span["end"] = now  # a tool left running, or a pause cut short, when the turn ended
             self.changed = True
         self.publish(force=True)
 
@@ -54,7 +97,7 @@ class TurnTimeline:
             spans = self.turn["spans"]
             spans.append(span)
             if len(spans) > SPANS:
-                del spans[: len(spans) - SPANS]
+                spans[:] = folded(spans, self.turn["started"], time.time())
             self.changed = True
             return span
 
@@ -80,6 +123,10 @@ class TurnTimeline:
         lane = self.lane(agent)
         sent, end = record.get("sent"), record.get("end")
         if not sent or not end:
+            return
+        if record.get("refused") is not None:
+            # The server said no, or was not there (0): the pause before the next try has a span of its own.
+            self.add({"lane": lane, "kind": "retry", "start": sent, "end": end, "label": str(record["refused"] or "")})
             return
         info = {key: record.get(key) for key in ("cached", "fresh", "prompt", "cause") if record.get(key) is not None}
         if record.get("queued"):
@@ -123,6 +170,13 @@ class TurnTimeline:
                 if failed:
                     span["failed"] = True
                 self.changed = True
+
+    def retry(self, notice, agent=None):
+        """The server refused a request, and the app waits before it asks again (turn_support.retry_notice)."""
+        wait = (notice.get("params") or {}).get("wait")
+        if wait:
+            now = time.time()
+            self.add({"lane": self.lane(agent), "kind": "retry", "start": now, "end": now + float(wait), "label": ""})
 
     def waiting(self, kind, start, end, label=""):
         """The user was waited for: an approval card or a question."""

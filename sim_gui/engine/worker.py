@@ -560,6 +560,10 @@ class Worker:
                 line.tool_end(identifier, str(payload.get("content") or "").startswith(("Error", "Tool call denied")))
         elif kind == "subagent_status" and isinstance(payload, dict):
             line.subagent(payload)
+        elif kind == "notice" and isinstance(payload, dict) and payload.get("group") == "model-retry":
+            line.retry(payload)
+        elif isinstance(inner, dict) and inner.get("type") == "notice" and (inner.get("payload") or {}).get("group") == "model-retry":
+            line.retry(inner["payload"], agent=payload.get("id"))
         elif isinstance(inner, dict) and inner.get("type") in {"tool_call", "tool_result"}:
             data = inner.get("payload") if isinstance(inner.get("payload"), dict) else {}
             if data.get("name") == "subagent_setup":

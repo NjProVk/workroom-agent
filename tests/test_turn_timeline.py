@@ -1,0 +1,203 @@
+"""What a turn's time went on, as the engine writes it down: each call once, the waits named, the beginning never lost."""
+import asyncio
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import random
+import threading
+import time
+
+import httpx2
+import pytest
+
+from sim_gui.engine import model_gate
+from sim_gui.engine.turn_timeline import SPANS, TurnTimeline
+from test_waiting_line import PAUSE, WORD, ask, model  # noqa: F401 (fixture)
+
+
+def line():
+    sent = []
+    made = TurnTimeline(lambda kind, payload: sent.append(payload))
+    made.begin("Fix it")
+    return made, sent
+
+
+def shown(made, sent):
+    made.publish(force=True)
+    return sent[-1]["spans"]
+
+
+class Lasting(BaseHTTPRequestHandler):
+    """A server that keeps its connection, as clouds and llama.cpp do: the end of its answer comes after its last word."""
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *_args):
+        pass
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers["Content-Length"]))
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Transfer-Encoding", "chunked")
+        self.end_headers()
+        time.sleep(PAUSE)
+        for part in (*(b"data: " + json.dumps(WORD).encode() + b"\n\n" for _ in range(2)), b"data: [DONE]\n\n", b""):
+            self.wfile.write(b"%x\r\n%s\r\n" % (len(part), part))
+            self.wfile.flush()
+            time.sleep(0.02)
+
+
+@pytest.mark.parametrize("sync", [False, True])
+def test_an_answer_read_by_the_openai_client_is_one_call(model, sync):  # noqa: F811
+    """The client goes over what is left of the stream once more after the answer's end: that was written down as a second
+    call, whose reading of the prompt had taken as long as the whole answer."""
+    import openai
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Lasting)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    asked = {"model": "m", "stream": True, "messages": [{"role": "user", "content": "Hi"}]}
+    reach = {"base_url": f"http://127.0.0.1:{server.server_port}/v1", "api_key": "x", "max_retries": 0}
+
+    async def go():
+        async with openai.AsyncOpenAI(**reach) as client:
+            return [piece async for piece in await client.chat.completions.create(**asked)]
+    try:
+        if sync:
+            with openai.OpenAI(**reach) as client:
+                pieces = list(client.chat.completions.create(**asked))
+        else:
+            pieces = asyncio.run(go())
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert len(pieces) == 2
+    assert len(model.calls) == 1 and model.calls[0]["write_start"] - model.calls[0]["sent"] > PAUSE * 0.8
+
+
+@pytest.mark.parametrize("sync", [False, True])
+def test_a_refused_request_is_told_with_its_answer(model, sync):  # noqa: F811
+    model.status = 429
+    ask(model, httpx2, sync=sync)
+    assert [call.get("refused") for call in model.calls] == [429]
+    made, sent = line()
+    made.model_call(model.calls[0])
+    [span] = shown(made, sent)
+    assert span["kind"] == "retry" and span["label"] == "429" and span["end"] - span["start"] > PAUSE * 0.8
+
+
+def test_a_server_that_is_not_there_is_a_refusal_too(model):  # noqa: F811
+    model.shutdown()
+    model.server_close()
+    with pytest.raises(httpx2.ConnectError):
+        ask(model, httpx2)
+    assert [call.get("refused") for call in model.calls] == [0]
+
+
+def test_a_request_stopped_before_the_answer_was_still_being_read(model):  # noqa: F811
+    async def go():
+        task = asyncio.create_task(asyncio.to_thread(lambda: None))
+        await task
+        async with httpx2.AsyncClient(trust_env=False) as client:
+            asked = asyncio.create_task(client.post(f"http://127.0.0.1:{model.server_port}/v1/chat/completions", json={"model": "m", "messages": []}))
+            await asyncio.sleep(PAUSE * 0.4)
+            asked.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await asked
+    asyncio.run(go())
+    assert len(model.calls) == 1 and "refused" not in model.calls[0]
+    made, sent = line()
+    made.model_call(model.calls[0])
+    assert [span["kind"] for span in shown(made, sent)] == ["prompt"]
+
+
+def test_the_pause_before_asking_again_is_named_and_ends_with_the_turn():
+    from sim_gui.engine.turn_support import retry_notice
+    made, sent = line()
+    made.retry(retry_notice({"reason": "rate_limit", "wait": 20, "attempt": 1, "attempts": 4}))
+    made.retry(retry_notice({"reason": "busy", "wait": 5, "attempt": 1, "attempts": 4}), agent="a1")
+    made.retry(retry_notice({"reason": "rate_limit", "long": True, "until": "13:00"}))  # no pause: the turn ends here
+    first, second = shown(made, sent)
+    assert (first["lane"], first["kind"], round(first["end"] - first["start"])) == ("model", "retry", 20)
+    assert (second["lane"], round(second["end"] - second["start"])) == ("agent:a1", 5)
+    made.end()  # stopped by the user in the middle of the pause
+    assert all(span["end"] <= sent[-1]["ended"] for span in sent[-1]["spans"])
+
+
+def busy(made, calls, start, lane=None, seed=1):
+    """A subagent's or the agent's work as it comes: short calls to the model and short tools."""
+    pick, at = random.Random(seed), start
+    for number in range(calls):
+        read, think, write = pick.uniform(0.2, 2), pick.uniform(0, 3), pick.uniform(0.1, 1)
+        made.model_call({"agent": lane, "sent": at, "first": at + read, "think_start": at + read, "think_end": at + read + think,
+                         "write_start": at + read + think, "write_end": at + read + think + write, "end": at + read + think + write,
+                         "cached": 1000, "fresh": 10, "prompt": 1010})
+        at += read + think + write
+        made.add({"lane": "tools" if lane is None else made.lane(lane), "kind": "tool", "start": at, "end": at + 0.5, "label": "grep",
+                  **({"failed": True} if number % 50 == 0 else {})})
+        at += 0.5
+    return at
+
+
+def sums(spans):
+    told = {}
+    for span in spans:
+        for kind, seconds in (span["sums"] if span["kind"] == "steps" else {span["kind"]: span["end"] - span["start"]}).items():
+            told[kind] = told.get(kind, 0) + seconds
+    return told
+
+
+def test_a_long_turn_keeps_its_beginning_folded_and_every_second_of_it():
+    made, sent = line()
+    start = made.turn["started"] = time.time() - 9000
+    made.subagent({"id": "a1", "name": "Competitors", "status": "running"})
+    made.turn["spans"][0]["start"] = start + 5
+    made.waiting("tool", start + 1, start + 4, "run_command")
+    whole, plain = [], made.add
+
+    def add(span):
+        whole.append(dict(span))
+        return plain(span)
+    made.add = add
+    busy(made, 500, busy(made, 300, start + 6, "a1"))
+    spans = shown(made, sent)
+    assert len(spans) <= SPANS and len(whole) == 3200
+    # The first step is still where it was, and nothing between the steps is missing.
+    assert abs(min(span["start"] for span in spans if span["kind"] != "approval") - (start + 5)) < 0.01
+    told, was = sums(span for span in spans if span["kind"] not in {"run", "approval"}), sums(whole)
+    assert all(abs(told[kind] - was[kind]) < 0.5 for kind in was), (told, was)
+    folded = [span for span in spans if span["kind"] == "steps"]
+    assert sum(span["calls"] for span in folded) + sum(span["kind"] == "prompt" for span in spans) == 800
+    assert sum(span["cached"] for span in folded) + sum(span.get("cached", 0) for span in spans if span["kind"] == "prompt") == 800_000
+    assert sum(span["failed"] for span in folded if "failed" in span) + sum(bool(span.get("failed")) for span in spans if span["kind"] == "tool") == 16
+    # Each lane's own: folding never mixes a subagent's work with the agent's. A name and a wait for the user stay.
+    assert {span["lane"] for span in folded} >= {"agent:a1", "model"}
+    assert any(span["kind"] == "run" and span["label"] == "Competitors" for span in spans) and any(span["kind"] == "approval" for span in spans)
+    # What happens now is not folded, nor is a step that took long.
+    assert spans[-1]["kind"] == "tool" and spans[-1]["label"] == "grep"
+
+
+def test_a_long_step_is_never_folded_away():
+    made, sent = line()
+    start = made.turn["started"] = time.time() - 4000
+    at = busy(made, 20, start)
+    made.add({"lane": "tools", "kind": "tool", "start": at, "end": at + 600, "label": "run_command"})
+    busy(made, 400, at + 600)
+    assert any(span["kind"] == "tool" and span["label"] == "run_command" and round(span["end"] - span["start"]) == 600 for span in shown(made, sent))
+
+
+def test_a_tool_that_still_runs_is_closed_even_after_folding():
+    made, sent = line()
+    start = made.turn["started"] = time.time() - 3000
+    made.tool_start("c1", "run_command")
+    made.turn["spans"][-1]["start"] = start
+    busy(made, 400, start + 1)
+    assert any(span["end"] is None for span in shown(made, sent))
+    made.tool_end("c1")
+    assert not any(span["end"] is None for span in shown(made, sent))
+
+
+def test_the_gate_reports_a_refusal_nowhere_but_there():
+    """A refused request has no figures and no words: the count of calls and the cache leave it out."""
+    made, sent = line()
+    made.model_call({"sent": 10.0, "end": 12.0, "refused": 503})
+    made.model_call({"sent": 12.0, "end": 12.5, "refused": 0})
+    assert [(span["kind"], span["label"]) for span in shown(made, sent)] == [("retry", "503"), ("retry", "")]
+    assert model_gate.TIMELINE is not None

@@ -781,13 +781,19 @@ def patch(httpx, gate, *, claude_cache=True, rejected=None):
             self.owner = agent_key()  # whose answer this is: a stop is meant for one agent
             self.main = self.owner is None and not GOAL_CHECK.get() and not summarizing()
             self.meta = meta or {}
-            self.follows, self.reading = [], None
+            self.follows, self.reading, self.read = [], None, False
             # Foreign scripts in the answer (Settings -> Experimental); a goal check and a summary
             # of the conversation are the app's own reading, not the user's.
             from sim_gui.engine.script_guard import GUARD
             self.cleaner = None if GOAL_CHECK.get() or summarizing() else GUARD.cleaner(body, self.owner)
 
         async def __aiter__(self):
+            if self.read:
+                # The OpenAI client goes over what is left of a stream once more after the answer's end: no second call.
+                async for chunk in self.upstream:
+                    yield chunk
+                return
+            self.read = True
             state, buffer, pending = StreamState(self.request.url, self.meta), b"", None
             state.on_word = self.on_word
             source = self.flow(state, buffer, pending)
@@ -942,8 +948,13 @@ def patch(httpx, gate, *, claude_cache=True, rejected=None):
 
         def __init__(self, request, upstream, meta=None, on_word=None):
             self.request, self.upstream, self.meta, self.on_word = request, upstream, meta or {}, on_word
+            self.read = False
 
         def __iter__(self):
+            if self.read:  # as above: what is left, not a second call
+                yield from self.upstream
+                return
+            self.read = True
             state, buffer, carry = StreamState(self.request.url, self.meta), b"", b""
             state.on_word = self.on_word
             try:
@@ -978,6 +989,11 @@ def patch(httpx, gate, *, claude_cache=True, rejected=None):
         except Exception:
             pass
 
+    def unanswered(meta, status=None):
+        """A request without an answer on the turn's timeline: refused (0: the server is not there), or, with no status,
+        stopped by the user while the server was still reading it."""
+        TIMELINE.report({**meta, **({} if status is None else {"refused": status}), "end": time.time()})
+
     facts = call_facts
 
     def send(self, request, *args, **kwargs):
@@ -1001,11 +1017,14 @@ def patch(httpx, gate, *, claude_cache=True, rejected=None):
         told = WAITING.tell if WAITING.follow(request, WAITING.leaves) else None
         try:
             response = sync_send(self, request, *args, **kwargs)
-        except BaseException:
+        except BaseException as error:
             if told:
                 told()
+            unanswered(meta, 0 if isinstance(error, httpx.TransportError) else None)
             release()
             raise
+        if response.status_code >= 400:
+            unanswered(meta, response.status_code)
         watched = kwargs.get("stream") and response.status_code == 200 and isinstance(response.stream, httpx.SyncByteStream)
         if told:
             told("heard" if watched else "")
@@ -1060,11 +1079,14 @@ def patch(httpx, gate, *, claude_cache=True, rejected=None):
         told = WAITING.tell if WAITING.follow(request, WAITING.aleaves) else None
         try:
             response = await async_send(self, request, *args, **kwargs)
-        except BaseException:
+        except BaseException as error:
             if told:
                 told()
+            unanswered(meta, 0 if isinstance(error, httpx.TransportError) else None)
             release()
             raise
+        if response.status_code >= 400:
+            unanswered(meta, response.status_code)
         spliced = streamed and response.status_code == 200 and isinstance(response.stream, httpx.AsyncByteStream)
         if told:
             told("heard" if spliced else "")
