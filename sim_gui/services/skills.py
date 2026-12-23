@@ -20,6 +20,8 @@ import zipfile
 
 import yaml
 
+from .wrong import Wrong
+
 _HEADER = re.compile(r"\A﻿?---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|$)", re.S)
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,63}\Z")
 MAX_FILES = 2000
@@ -91,7 +93,7 @@ def target_dir(engine, data_directory, target, custom="") -> Path:
     if target == "custom":
         folder = extra_dir(data_directory, target, custom)
         if folder is None:
-            raise ValueError("Choose the folder to install skills into")
+            raise Wrong("Choose the folder to install skills into", "wrongSkillFolder")
         return folder
     return {"engine": Path(engine) / "skills", "user": user_dir(), "test": test_dir(data_directory)}[target]
 
@@ -220,7 +222,7 @@ def install_from(root: Path, target: Path, replace=False):
     report = {"installed": [], "conflicts": [], "skipped": []}
     candidates = find(root)
     if not candidates:
-        raise ValueError("No SKILL.md was found there")
+        raise Wrong("No SKILL.md was found there", "wrongSkillNone")
     ready = []
     for folder in candidates:
         try:
@@ -229,7 +231,7 @@ def install_from(root: Path, target: Path, replace=False):
             report["skipped"].append(str(exc))
     names = [name for name, _ in ready]
     if len(set(names)) != len(names):
-        raise ValueError("Two skills there have the same name")
+        raise Wrong("Two skills there have the same name", "wrongSkillTwice")
     report["conflicts"] = [name for name in names if (target / name).exists()]
     if report["conflicts"] and not replace:
         return report
@@ -256,7 +258,7 @@ def extract(archive: Path, destination: Path):
     with zipfile.ZipFile(archive) as bundle:
         entries = bundle.infolist()
         if len(entries) > MAX_FILES * 4 or sum(entry.file_size for entry in entries) > MAX_BYTES * 4:
-            raise ValueError("The archive is too large for a skill")
+            raise Wrong("The archive is too large for a skill", "wrongSkillLarge")
         for entry in entries:
             if stat.S_ISLNK(entry.external_attr >> 16):
                 continue
@@ -281,7 +283,7 @@ def install_zip(archive: Path, target: Path, replace=False, subpath=""):
             base = tops[0] if len(tops) == 1 and not (root / "SKILL.md").exists() else root
             root = (base / subpath).resolve()
             if not root.is_relative_to(Path(folder).resolve()) or not root.is_dir():
-                raise ValueError(f"The archive has no folder {subpath}")
+                raise Wrong(f"The archive has no folder {subpath}", "wrongSkillPath", folder=subpath)
         return install_from(root, target, replace)
 
 
@@ -289,7 +291,7 @@ def parse_github(url: str):
     """(owner, repo, ref or "", folder or "") for a repository, /tree/ or /blob/ link."""
     match = GITHUB.match(url.strip())
     if not match:
-        raise ValueError("Use a GitHub link like https://github.com/owner/repo or https://github.com/owner/repo/tree/main/skills/name")
+        raise Wrong("Use a GitHub link like https://github.com/owner/repo or https://github.com/owner/repo/tree/main/skills/name", "wrongSkillLink")
     owner, repo, ref, subpath = match.groups()
     subpath = (subpath or "").strip("/")
     if subpath.endswith("SKILL.md"):
@@ -320,9 +322,10 @@ def sparse_clone(git, remote, ref, subpath, folder: Path) -> Path:
                                   encoding="utf-8", errors="replace", timeout=300, check=True,
                                   creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0).stdout
         except subprocess.CalledProcessError as exc:
-            raise ValueError("git: " + (exc.stderr or exc.stdout or "failed").strip().splitlines()[-1]) from None
+            text = (exc.stderr or exc.stdout or "failed").strip().splitlines()[-1]
+            raise Wrong("git: " + text, "wrongSkillGit", text=text) from None
         except subprocess.TimeoutExpired:
-            raise ValueError("git took longer than 5 minutes") from None
+            raise Wrong("git took longer than 5 minutes", "wrongSkillSlow") from None
 
     clone = folder / "repo"
     command = ["clone", "--depth", "1", "--filter=blob:none", "--sparse", "--no-tags", "--quiet"]
@@ -330,7 +333,7 @@ def sparse_clone(git, remote, ref, subpath, folder: Path) -> Path:
     # The file list comes from the tree objects alone, before any file is downloaded.
     folders = skill_folders(run("ls-tree", "-r", "--name-only", "HEAD", cwd=clone).splitlines(), subpath)
     if not folders:
-        raise ValueError(f"No SKILL.md in {subpath or 'the repository'}")
+        raise Wrong(f"No SKILL.md in {subpath or 'the repository'}", "wrongSkillNone")
     if "" in folders:
         run("sparse-checkout", "disable", cwd=clone)
     else:
@@ -349,9 +352,9 @@ def api_download(owner, repo, ref, subpath, folder: Path) -> Path:
         def get(address, **params):
             response = client.get(address, params=params or None)
             if response.status_code == 403 and "rate limit" in response.text.lower():
-                raise ValueError("GitHub's request limit is used up for now; install git or try again in an hour")
+                raise Wrong("GitHub's request limit is used up for now; install git or try again in an hour", "wrongSkillLimit")
             if response.status_code != 200:
-                raise ValueError(f"GitHub answered {response.status_code} for {address}")
+                raise Wrong(f"GitHub answered {response.status_code} for {address}", "wrongSkillGithub", code=str(response.status_code))
             return response
 
         if not ref:
@@ -360,11 +363,12 @@ def api_download(owner, repo, ref, subpath, folder: Path) -> Path:
         files = {entry["path"]: entry.get("size", 0) for entry in tree.get("tree", []) if entry.get("type") == "blob"}
         folders = skill_folders(files, subpath)
         if not folders:
-            raise ValueError(f"No SKILL.md in {subpath or 'the repository'}"
-                             + (" (GitHub cut the file list short; install git)" if tree.get("truncated") else ""))
+            raise Wrong(f"No SKILL.md in {subpath or 'the repository'}"
+                        + (" (GitHub cut the file list short; install git)" if tree.get("truncated") else ""),
+                        "wrongSkillCut" if tree.get("truncated") else "wrongSkillNone")
         wanted = [path for path in files if any(not base or path.startswith(base + "/") for base in folders)]
         if len(wanted) > MAX_FILES * len(folders) or sum(files[path] for path in wanted) > MAX_BYTES * len(folders):
-            raise ValueError("Those skills are too large")
+            raise Wrong("Those skills are too large", "wrongSkillLarge")
         for path in wanted:
             destination = (root / path).resolve()
             if not destination.is_relative_to(root.resolve()):
@@ -391,5 +395,5 @@ def remove(path: str, engine, data_directory, target, custom=""):
     known = {row["path"] for row in list_skills(engine, data_directory, target, custom)}
     folder = Path(path)
     if str(folder) not in known:
-        raise ValueError("That skill is not installed in a known folder")
+        raise Wrong("That skill is not installed in a known folder", "wrongSkillGone")
     remove_tree(folder)

@@ -605,7 +605,6 @@
   "paused": "Tác nhân đang chờ",
   "allLanguages": "Ngôn ngữ",
   "approvalAny": "Đối số bất kỳ",
-  "mcpConfigHint": "Mỗi phiên khởi động máy chủ riêng. Cài đặt nằm trong ứng dụng và không sửa mcp_servers.json của bộ máy.",
   "workspaceNoFolders": "Thêm ít nhất một thư mục.",
   "contextUsed": "Ngữ cảnh đã dùng",
   "mcpTransport": "Giao thức truyền",

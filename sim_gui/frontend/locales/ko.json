@@ -605,7 +605,6 @@
   "paused": "에이전트 대기 중",
   "allLanguages": "언어",
   "approvalAny": "모든 인수",
-  "mcpConfigHint": "세션마다 자체 서버를 시작합니다. 설정은 데스크톱 앱에 저장되며 엔진의 mcp_servers.json은 수정되지 않습니다.",
   "workspaceNoFolders": "폴더를 하나 이상 추가하세요.",
   "contextUsed": "사용한 컨텍스트",
   "mcpTransport": "전송 방식",

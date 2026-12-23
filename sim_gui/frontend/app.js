@@ -1146,7 +1146,7 @@
     ask, engineRpc,
     state, rpc, t, escape, icon, plural, fileSize, closeModal, renderSettings, captureSettings, newSession, showSession, toast,
     saveDraft, selectSession, renderSidebar, renderProject, basename, dateLabel, setPrompt, popover, closePopover, formatNumber,
-    refreshDetails, updateSummary, transcript: () => transcript,
+    refreshDetails, updateSummary, transcript: () => transcript, projectArgs: () => projectArgs(), project: () => currentProject(),
   });
 
   function contextUsage() {
@@ -1367,7 +1367,7 @@
   const whatIf = WhatIf.create({ state, rpc, t, escape, icon, money: costs.money, picker: providerPicker,
     cloudHost: (address) => externals.cloudHost(address) });
   const modelField = ModelField.create({ rpc, t, escape, icon });
-  const externals = ExternalModels.create({ state, rpc, t, escape, icon, renderSettings, picker: providerPicker, whatIf, modelField });
+  const externals = ExternalModels.create({ state, rpc, t, escape, icon, renderSettings, offNote: (key) => offNote(key), picker: providerPicker, whatIf, modelField });
   const research = ResearchSettings.create({ state, rpc, t, escape, icon, renderSettings, popover, closePopover, renderComposer,
     settingsModal, modeMenu, toast, panelEmpty, chatMode, chooseMode });
   // Tasks in the sidebar, and what Settings -> Experimental switches on: a project's check before
@@ -1437,7 +1437,7 @@
   const answerText = (message) => (message.blocks || []).filter((block) => block.type === "content").map((block) => block.text).join("\n\n");
   const channelsPage = ChannelsPage.create({ state, rpc, t, escape, icon, toast, ask });
   const webhooksPage = WebhooksPage.create({ state, rpc, t, escape, icon, toast, ask, modelField });
-  const hooksPage = HooksPage.create({ state, rpc, t, escape, icon, toast, toggle: (...args) => toggle(...args), projectArgs: () => projectArgs(), redraw: () => renderSettings() });
+  const hooksPage = HooksPage.create({ state, rpc, t, escape, icon, toast, toggle: (...args) => toggle(...args), offNote: (key) => offNote(key), projectArgs: () => projectArgs(), redraw: () => renderSettings() });
   // Settings -> Bug bounty: what may be tested, from where and how fast, and what was done.
   const programsPage = ProgramsPage.create({ state, rpc, t, escape, icon, toast, ask, plural, listed, dotted, filled, openTab: showSettingsTab,
     hasTab: (tab) => SETTINGS_GROUPS.some(([, tabs]) => tabs.some(([name]) => name === tab)),
@@ -2630,6 +2630,7 @@
     $("#prompt").focus();
   }
   document.addEventListener("paste", (event) => {
+    controls.paste(event);
     const files = [...(event.clipboardData?.files || [])];
     const elsewhere = event.target.closest?.("input, textarea, [contenteditable]") && event.target.id !== "prompt";
     if (elsewhere || !files.length) return;
@@ -3593,7 +3594,7 @@
     "settings-discard", "settings-save-close", "save-settings", "test-connection", "voice-check", "speech-check", "notify-test", "telegram-find", "telegram-chat", "extensions-folder",
     "extensions-reload", "extension-docs-copy", "theme-docs-copy", "theme-docs-save", "theme-template",
     "stats-days", "stats-refresh", "stats-metric", "stats-open", "stats-day",
-    "check-add", "check-edit", "hook-pick", "hook-try", "hook-copy", "phone-code", "phone-revoke", "phone-refresh", "mcp-edit", "mcp-cancel",
+    "check-add", "check-edit", "rule-tool", "mcp-rule-tool", "rule-pick", "rule-by-hand", "mcp-rule-by-hand", "rule-edit", "rule-cancel", "hook-pick", "hook-try", "hook-copy", "phone-code", "phone-revoke", "phone-refresh", "mcp-edit", "mcp-cancel",
     // Opening an empty form changes nothing yet: closing Settings then asks nothing.
     "server-new", "prompt-new", "command-new", "webhook-add", "channel-add", "server-cancel", "prompt-cancel",
     "command-cancel", "webhook-cancel", "channel-cancel"]);
@@ -4132,6 +4133,8 @@
     return `<details class="settings-more" data-more="${id}"${foldedOpen.get(id) ?? changed ? " open" : ""}>` +
       `<summary>${escape(t(title))}${icon("chevron-down")}</summary>${body}</details>`;
   }
+  /* Over a list that does nothing while its page's own switch is off. Styles hide it once the switch is on. */
+  const offNote = (key) => `<div class="settings-off" data-off="${key}">${icon("info")}<span>${escape(t("settingsOff"))}</span><button class="btn" data-action="settings-on" data-key="${key}">${escape(t("settingsTurnOn"))}</button></div>`;
   /* Generation parameters. A parameter with its switch off is not sent, so the server's own
      value stays; the row then shows that value rather than an empty field. */
   const SAMPLING_GROUPS = [
@@ -4263,6 +4266,7 @@
   }
 
   function captureSettings() {
+    controls.capture();
     hooksPage.capture();
     prompts.capture();
     externals.capture();
@@ -4382,6 +4386,7 @@
     phonePage.reset();
     programsPage.reset();
     devicesPage.reset();
+    controls.resetForms();
     state.settingsDraft = draftOf(state.settings);
     state.settingsTouched = false;
     settingsIndex = null;
@@ -5104,21 +5109,16 @@
       case "permissions":
         html +=
           `<p class="settings-description">${escape(t("permissionHelp"))}</p>` +
-          field(
-            "permission_mode",
-            "permissionDefault",
-            "",
-            permissions.map(([value, label]) => [value, t(label)]),
-          ) +
-          field("external_access_mode", "externalAccess", "", [
+          // The modes, each with what it does: a click chooses it.
+          `<div class="setting-field"><span class="hook-label"><span data-label id="permission-modes">${escape(t("permissionDefault"))}</span>${changedMark("permission_mode", draft.permission_mode)}</span><input type="hidden" data-setting="permission_mode" value="${escape(draft.permission_mode)}">` +
+          `<div class="catalog-list mode-cards" role="radiogroup" aria-labelledby="permission-modes">${permissions.map(([value, label, ic, desc]) =>
+            `<button type="button" class="catalog-item mode-card${draft.permission_mode === value ? " chosen" : ""}" role="radio" aria-checked="${draft.permission_mode === value}" data-action="permission-card" data-value="${escape(value)}">` +
+            `${icon(ic)}<div><strong>${escape(t(label))}</strong><small>${escape(t(desc))}</small></div></button>`).join("")}</div></div>` +
+          field("external_access_mode", "externalAccess", "externalAccessHelp", [
             ["ask", t("ask")],
             ["allow", t("allow")],
             ["deny", t("deny")],
           ]) +
-          // The modes, each with what it does: a click chooses it, as the list above does.
-          `<div class="catalog-list mode-cards" role="radiogroup" aria-label="${escape(t("permissionDefault"))}">${permissions.map(([value, label, ic, desc]) =>
-            `<button type="button" class="catalog-item mode-card${draft.permission_mode === value ? " chosen" : ""}" role="radio" aria-checked="${draft.permission_mode === value}" data-action="permission-card" data-value="${escape(value)}">` +
-            `${icon(ic)}<div><strong>${escape(t(label))}</strong><small>${escape(t(desc))}</small></div></button>`).join("")}</div>` +
           // Keys on their way into git; and MCP tools their server changed since they were allowed.
           toggle("secret_guard", "secretGuard", "secretGuardHelp") +
           toggle("mcp_tool_changes", "mcpToolChanges", "mcpToolChangesHelp") +
@@ -5166,8 +5166,8 @@
         html += hooksPage.page();
         break;
       case "mcp":
-        html += toggle("use_mcp", "enableMcp", "enableMcpHelp") +
-          toggle("mcp_background", "mcpBackground", "mcpBackgroundHelp") + controls.mcpSettings();
+        html += `<p class="settings-description">${escape(t("mcpAbout"))}</p>` + toggle("use_mcp", "enableMcp", "enableMcpHelp") +
+          toggle("mcp_background", "mcpBackground", "mcpBackgroundHelp") + offNote("use_mcp") + controls.mcpSettings();
         break;
       case "builtins":
         html += controls.builtins();
@@ -5318,8 +5318,13 @@
       showSettingsTab("bounty");
       if (!await programsPage.save()) return false;
     }
-    prompts.flush();
-    ownCommands.flush();
+    // A prompt or a command begun and not complete is not thrown away: its form says what it lacks.
+    for (const [tab, forms] of [["prompts", prompts], ["commands", ownCommands]]) {
+      if (forms.flush()) continue;
+      showSettingsTab(tab);
+      forms.flush();
+      return false;
+    }
     saving = true;
     const button = $("#save-settings");
     if (button) button.disabled = true;
@@ -5343,12 +5348,40 @@
       if (close) closeModal();
       return true;
     } catch (error) {
-      toast(error.message, true);
+      toast(showWrong(error) ? t("settingsNotSaved") : error.message, true);
       return false;
     } finally {
       saving = false;
       if (button) button.disabled = false;
     }
+  }
+  /* What the app refused to save, at its place: the page it is on, the card by its number and the field
+     (services/wrong.py). False when there is no such place. */
+  const WRONG_PLACES = {
+    schedules: (row, field) => [`[data-schedule="${field}"][data-index="${row}"]`],
+    external: (row, field) => [`[data-ext="${field}"][data-index="${row}"]`],
+    hooks: (row, field) => [`[data-tool-hook="${field}"][data-index="${row}"]`, `[data-hook-row="${row}"]`],
+    research: (row, field) => [`[data-rs="${field}"][data-index="${row}"]`],
+    commands: (row) => [`.prompt-card:has([data-action="command-edit"][data-index="${row}"])`],
+    mcp: (row) => [`[data-mcp-rule="${row}"]`],
+  };
+  function showWrong({ message, wrong }) {
+    if (!wrong || (!wrong.tab && !wrong.field)) return false;
+    const { row, field: name } = wrong;
+    let { tab } = wrong, places;
+    if (tab === "research" && name === "profile") places = [`[data-rp-card="${CSS.escape(wrong.values.profile)}"] [data-rp="name"]`];
+    else if (tab) places = row === null ? [] : WRONG_PLACES[tab]?.(row, name) || [];
+    else {
+      settingsIndex ||= buildSettingsIndex();
+      tab = settingsIndex.find((one) => one.key === name)?.tab;
+      places = [`[data-setting="${name}"]`];
+    }
+    if (!tab) return false;
+    if (tab !== state.settingsTab || settingsQuery()) showSettingsTab(tab);
+    const node = places.map((place) => $("#settings-main").querySelector(place)).find(Boolean);
+    if (!node) return false;
+    FieldWrong.show(node, message);
+    return true;
   }
 
   const commands = [
@@ -6014,6 +6047,13 @@
           renderSettings();
           $(`[data-action="permission-card"][data-value="${CSS.escape(button.dataset.value)}"]`)?.focus();
           break;
+        case "settings-on": {
+          const input = $(`#toggle-${button.dataset.key}`);
+          input.checked = true;
+          input.dispatchEvent(new Event("change", { bubbles: true }));
+          input.focus();
+          break;
+        }
         case "settings-maximize":
           $(".settings-modal")?._toggle?.();
           break;
@@ -7115,7 +7155,7 @@
       clearTimeout(request.timeout);
       pending.delete(result.id);
       result.error
-        ? request.reject(new Error(result.error))
+        ? request.reject(result.wrong ? Object.assign(new Error(filled(result.wrong.key, result.wrong.values)), { wrong: result.wrong }) : new Error(result.error))
         : request.resolve(result.result);
     });
     desktop.changed.connect(receiveChanged);

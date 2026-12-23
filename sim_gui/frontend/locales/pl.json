@@ -608,7 +608,6 @@
   "paused": "Agent czeka",
   "allLanguages": "Język",
   "approvalAny": "Dowolne argumenty",
-  "mcpConfigHint": "Każda sesja uruchamia własne serwery. Dane ustawień są w aplikacji, a mcp_servers.json silnika pozostaje bez zmian.",
   "workspaceNoFolders": "Dodaj co najmniej jeden folder.",
   "contextUsed": "Użyty kontekst",
   "mcpTransport": "Transport",

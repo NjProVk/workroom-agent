@@ -145,9 +145,12 @@ window.PromptLibrary = (function promptLibrary() {
       return true;
     }
 
-    /* Settings Save keeps an editor that is still open, if it is complete. */
+    /* Settings Save keeps an editor that is still open; false when something is typed in it and it is not complete. */
     function flush() {
-      if (editing && !apply()) editing = null;
+      if (apply()) return true;
+      if (editing.name || editing.text) return false;
+      editing = null;
+      return true;
     }
 
     function upsert(row, changes) {

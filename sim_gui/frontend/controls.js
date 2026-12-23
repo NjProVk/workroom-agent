@@ -40,7 +40,6 @@ window.DesktopControls = (function desktopControls() {
     const value = id => $("#" + id).value;
     const sessionArgs = () => ({ id: state.current?.id });
     let workspaceDraft;
-    let mcpEditing = "";  // the server the MCP form edits; "" while it adds one
     let cliSessions = [];
     let noteEditing = "";
     // Which notebook the window shows: the one shared by all projects, or the open chat's project's.
@@ -286,48 +285,26 @@ window.DesktopControls = (function desktopControls() {
     }
 
     /* MCP ----------------------------------------------------------------------- */
-    function serverForm() {
-      // Editing a server: the form says which one, and Cancel (or its pencil again) closes it. A
-      // page drawn anew without the open form (Settings closed, another page) adds a server again;
-      // a redraw while it is open (a background result) keeps it as it was.
-      if (!document.querySelector("#mcp-config-editor")?.open) mcpEditing = "";
-      const title = mcpEditing ? t("mcpEditing").replace("{name}", mcpEditing) : t("mcpAdd");
-      return `<details class="settings-disclosure" id="mcp-config-editor" data-keep="editor"><summary>${icon(mcpEditing ? "edit" : "plus")}${escape(title)}</summary>
-        ${field("mcp-name", "mcpName")}
-        <div class="setting-field"><label for="mcp-transport">${escape(t("mcpTransport"))}</label>
-          <select id="mcp-transport"><option value="stdio">stdio</option><option value="streamable_http">Streamable HTTP</option><option value="sse">SSE</option></select>
-        </div>
-        <div id="mcp-stdio">${field("mcp-command", "mcpCommand", "python")}${field("mcp-arguments", "mcpArguments", "server.py", true)}
-          ${field("mcp-env", "mcpEnvironment", "{}", true)}</div>
-        <div id="mcp-http" hidden>${field("mcp-url", "mcpUrl")}${field("mcp-headers", "mcpHeaders", "{}", true)}</div>
-        <div class="form-actions">${button("mcp-save", "save", "", "primary")}${button("mcp-cancel", "cancel")}</div></details>
-        <details class="settings-disclosure" data-keep="json"><summary>${icon("code")}${escape(t("mcpPaste"))}</summary>
+    const mcpForm = McpForm.create({ t, escape, icon });
+    const userRules = Rules.create({ state, rpc, t, escape, icon, captureSettings, redraw: () => redrawKept(), projectArgs: host.projectArgs, project: host.project });
+    function importForm() {
+      return `<details class="settings-disclosure settings-add" data-keep="json"><summary>${icon("code")}${escape(t("mcpPaste"))}</summary>
         <p class="settings-description">${escape(t("mcpPasteHelp"))}</p>
         ${field("mcp-json", "mcpJson", "", true, 'placeholder=\'{"mcpServers": {"name": {"command": "python", "args": ["server.py"]}}}\'')}
         <div class="form-actions">${button("mcp-import", "mcpImport", "", "primary")}</div></details>`;
     }
     function transportChanged() {
-      const transport = $("#mcp-transport");
-      if (!transport) return;
-      const stdio = transport.value === "stdio";
+      const stdio = $("#mcp-transport")?.value === "stdio";
+      if (!$("#mcp-stdio")) return;
       $("#mcp-stdio").hidden = !stdio;
       $("#mcp-http").hidden = stdio;
     }
-    /* The server form closed and emptied, back to adding a server. */
-    function closeServerForm() {
-      mcpEditing = "";
-      const form = $("#mcp-config-editor");
-      if (!form) return;
-      form.open = false;
-      for (const id of ["mcp-name", "mcp-command", "mcp-arguments", "mcp-url"]) if ($("#" + id)) $("#" + id).value = "";
-      for (const id of ["mcp-env", "mcp-headers"]) if ($("#" + id)) $("#" + id).value = "{}";
-      const transport = $("#mcp-transport");
-      if (transport) {
-        transport.value = "stdio";
-        InlineSelect.refresh(transport);
-        transportChanged();
-      }
-      form.querySelector(":scope > summary").innerHTML = icon("plus") + escape(t("mcpAdd"));
+    /* Under the field of the form that is not right, whoever found it: the form itself or the app. */
+    function formWrong(error) {
+      const place = error instanceof McpForm.Wrong ? error.field : error.wrong?.field;
+      const node = place && ($("#mcp-" + place) || $(`[data-pair="name"][data-kind="${place}"]`));
+      if (!node) throw error;
+      FieldWrong.show(node, error instanceof McpForm.Wrong ? t(error.key) : error.message);
     }
     function serverState(name) {
       const live = (state.current?.tool_catalog?.mcp || []).find(row => row.name === name);
@@ -351,77 +328,47 @@ window.DesktopControls = (function desktopControls() {
       const rows = tools.map(tool =>
         `<div class="mcp-tool-row"><span><code>${escape(tool.name)}</code>${tool.description ? `<small>${escape(tool.description)}</small>` : ""}</span><input type="checkbox" data-rule-server="${escape(server.name)}" data-rule-tool="${escape(tool.name)}" ${(everything ? exceptIndex(server.name, tool.name) < 0 : ruleIndex(server.name, tool.name) >= 0) ? "checked" : ""} aria-label="${escape(t("mcpNoAsk"))}: ${escape(tool.name)}"></div>`).join("");
       return `<article class="mcp-server"><header>${icon("plug")}<div><strong>${escape(server.name)}</strong><small><i class="mcp-dot ${escape(status)}"></i>${escape(label)} · ${escape(server.owned ? t("mcpOwned") : server.bundled ? t("mcpBundled") : server.transport || "stdio")}</small></div>` +
-        `<span class="inline-actions">${iconButton("mcp-restart", "refresh", "mcpRestart", attrs)}${server.owned ? "" : iconButton("mcp-edit", "edit", "mcpEdit", attrs) + iconButton("mcp-remove", "close", "mcpRemove", attrs)}</span>` +
+        `<span class="inline-actions">${iconButton("mcp-restart", "refresh", "mcpRestart", attrs)}${server.owned ? "" : iconButton("mcp-edit", "edit", "mcpEdit", attrs) + iconButton("mcp-remove", "trash", "mcpRemove", attrs)}</span>` +
         `${server.owned ? "" : `<input class="switch" type="checkbox" data-mcp="${escape(server.name)}" ${state.settingsDraft.mcp_enabled.includes(server.name) ? "checked" : ""} aria-label="${escape(server.name)}">`}</header>` +
-        (current?.error ? `<p class="mcp-error">${escape(current.error)}</p>` : "") +
+        (current?.error ? `<div class="mcp-error"><strong>${escape(t("mcpNotStarted"))}</strong> ${escape(t(server.transport && server.transport !== "stdio" ? "mcpCheckAddress" : "mcpCheckCommand"))}<code>${escape(current.error)}</code>` +
+          `<div class="form-actions">${server.owned ? "" : button("mcp-edit", "mcpSetUp", attrs)}${button("mcp-restart", "mcpStartAgain", attrs)}</div></div>` : "") +
         (tools.length
           ? `<details class="mcp-tool-list" data-keep="${escape("tools-" + server.name)}"><summary>${escape(t("mcpTools"))} · ${formatNumber(tools.length)}</summary><div class="mcp-tool-row all"><span>${escape(t("mcpAllowAll"))}${everything ? `<small>${escape(t("mcpAllowAllHint"))}</small>` : ""}</span><input type="checkbox" data-rule-server="${escape(server.name)}" data-rule-tool="*" ${everything ? "checked" : ""} aria-label="${escape(t("mcpAllowAll"))}"></div><div class="mcp-tool-head"><span>${escape(t("mcpTool"))}</span><span>${escape(t("mcpNoAsk"))}</span></div><div class="mcp-tool-rows">${rows}</div></details>`
-          : `<button class="mcp-tools-load" data-action="mcp-load" ${attrs} ${state.catalog.probing ? "disabled" : ""}>${escape(t(state.catalog.probing ? "toolsLoading" : "mcpLoadTools"))}</button>`) +
+          : current?.error ? "" : `<button class="mcp-tools-load" data-action="mcp-load" ${attrs} ${state.catalog.probing ? "disabled" : ""}>${escape(t(state.catalog.probing ? "toolsLoading" : "mcpLoadTools"))}</button>`) +
         `</article>`;
     }
     function mcpSettings() {
       const draft = state.settingsDraft;
       const owned = (state.current?.tool_catalog?.mcp || []).filter(row => row.owned);
-      const exact = (draft.mcp_approvals || []).map((rule, index) => ({ rule, index })).filter(({ rule }) => rule.args != null);
-      return `<p class="settings-description">${escape(t("mcpConfigHint"))}</p>
-        <div class="settings-toolbar"><span class="inline-status">${escape(t("mcpSelected"))} <span id="mcp-selected">${draft.mcp_enabled.length}</span></span>
+      return `<div class="settings-toolbar"><span class="inline-status">${escape(t("mcpSelected"))} <span id="mcp-selected">${draft.mcp_enabled.length}</span></span>
         <button class="btn" data-action="tools-refresh" ${state.catalog.probing ? "disabled" : ""}>${icon("refresh")}${escape(t(state.catalog.probing ? "toolsLoading" : "toolsRefresh"))}</button></div>
         ${state.current?.mcp_state ? `<p class="notice-block">${escape(state.current.mcp_state)}</p>` : ""}
         <div class="mcp-list">${state.catalog.mcp.map(serverCard).join("")}</div>
         ${owned.length ? `<h4>${escape(t("mcpOwnedTitle"))}</h4><div class="mcp-list">${owned.map(row => serverCard({ ...row, owned: true })).join("")}</div>` : ""}
+        <div class="settings-adds">${mcpForm.markup()}${importForm()}</div>
         ${(state.catalog.removed_mcp || []).length ? `<h4>${escape(t("mcpRemovedTitle"))}</h4><p class="settings-description">${escape(t("mcpRemovedHelp"))}</p>
           <div class="rule-list">${state.catalog.removed_mcp.map(name =>
             `<div class="rule-row"><code>${escape(name)}</code>${button("mcp-restore", "mcpRestore", attr("name", name), "small")}</div>`).join("")}</div>` : ""}
-        ${serverForm()}
-        <h4>${escape(t("mcpRules"))}</h4><p class="settings-description">${escape(t("mcpRulesHelp"))}</p>
-        <div class="rule-list">${exact.map(({ rule, index }) =>
-          `<div class="rule-row"><code>${escape(rule.server + " / " + rule.tool)}</code><small>${escape(JSON.stringify(rule.args))}</small>${iconButton("mcp-rule-remove", "close", "mcpRuleRemove", attr("index", index))}</div>`).join("") || `<small class="settings-description">${escape(t("mcpRulesEmpty"))}</small>`}</div>
-        <details class="settings-disclosure" id="mcp-rule-editor" data-keep="rule"><summary>${icon("plus")}${escape(t("mcpRuleAdd"))}</summary>
-        ${field("rule-server", "mcpName")}${field("rule-tool", "mcpTool")}${field("rule-args", "mcpExact", "", true)}
-        <div class="form-actions">${button("mcp-rule-save", "mcpRuleAdd", "", "primary")}</div></details>`;
+        ${userRules.mcpRules()}`;
     }
 
-    /* Permission rules ---------------------------------------------------------- */
-    function permissionRules() {
-      const lists = [["permission_allow", "ruleAllow"], ["permission_ask", "ruleAsk"], ["permission_deny", "ruleDeny"]];
-      const list = (key, placeholder) => `<div class="rule-list">${(state.settingsDraft[key] || []).map((rule, index) =>
-          `<div class="rule-row"><code>${escape(rule)}</code>${iconButton("rule-remove", "close", "mcpRuleRemove", attr("list", key) + " " + attr("index", index))}</div>`).join("")}</div>
-        <div class="settings-toolbar"><input class="search-input" data-rule-input="${key}" placeholder="${escape(placeholder)}" autocomplete="off" spellcheck="false">${button("rule-add", "add", attr("list", key))}</div>`;
-      return `<h4>${escape(t("permissionRules"))}</h4><p class="settings-description">${escape(t("permissionRulesHelp"))}</p>` + lists.map(([key, label]) =>
-        `<div class="setting-field"><label>${escape(t(label))}</label>${list(key, "run_command(git status*)")}</div>`).join("") +
-        // Addresses on this computer or the local network the agent's internet tools reach without
-        // asking; another one is asked about on a card (not in full access).
-        `<h4>${escape(t("localAddresses"))}</h4><p class="settings-description">${escape(t("localAddressesHelp"))}</p>` +
-        `<div class="setting-field">${list("web_allow_hosts", "192.168.1.20:8080")}</div>`;
-    }
-    // A local address as Settings keeps it: host, host:port, [IPv6]:port, an IPv6 address or a network
-    // (the same pattern as LOCAL_ADDRESS in the app's settings service).
-    const LOCAL_ADDRESS = /^(?:\[[0-9A-Fa-f:.]{2,45}\](?::\d{1,5})?|[A-Za-z0-9_.-]{1,253}(?::\d{1,5})?|[0-9A-Fa-f:.]{2,45}(?:\/\d{1,3})?)$/;
-    function addPermissionRule(key) {
-      const input = $(`[data-rule-input="${key}"]`);
-      const rule = key === "web_allow_hosts" ? input.value.trim().toLowerCase() : input.value.trim();
-      if (!rule) return;
-      if (key === "web_allow_hosts" ? !LOCAL_ADDRESS.test(rule) : !/^[A-Za-z0-9_.-]+(\(.*\))?$/.test(rule)) {
-        toast(t(key === "web_allow_hosts" ? "localAddressInvalid" : "ruleInvalid"), true);
-        return;
-      }
-      captureSettings();
-      const rules = (state.settingsDraft[key] ||= []);
-      if (!rules.includes(rule)) rules.push(rule);
-      renderSettings();
-    }
-
-    /* Keeps open disclosures and the scroll position when a background result arrives. */
-    function refreshToolPages() {
-      if (!state.settingsDraft || !["mcp", "builtins"].includes(state.settingsTab)) return;
-      if (document.activeElement?.matches("#settings-main input:not([type=checkbox]), #settings-main textarea")) return;
+    /* The page drawn anew from the draft, what was typed captured before it, with its open disclosures and
+       the scroll position as they were. */
+    function redrawKept() {
       const main = $("#settings-main");
       const top = main.scrollTop;
       const open = new Set([...main.querySelectorAll("details[open][data-keep]")].map(node => node.dataset.keep));
-      captureSettings();
       renderSettings();
-      for (const node of main.querySelectorAll("details[data-keep]")) node.open = open.has(node.dataset.keep);
+      // The server's form says itself whether it is open: a saved one closes.
+      for (const node of main.querySelectorAll('details[data-keep]:not([data-keep="editor"])')) node.open = open.has(node.dataset.keep);
       main.scrollTop = top;
+    }
+    /* The same when a background result arrives. */
+    function refreshToolPages() {
+      if (!state.settingsDraft || !["mcp", "builtins", "permissions", "hooks"].includes(state.settingsTab)) return;
+      if (document.activeElement?.matches("#settings-main input:not([type=checkbox]), #settings-main textarea")) return;
+      captureSettings();
+      redrawKept();
     }
     function toolEvent(event) {
       if (event.type === "tools") state.catalog.tools = event.payload;
@@ -718,88 +665,84 @@ window.DesktopControls = (function desktopControls() {
           return true;
         }
         case "mcp-edit": {
-          if (mcpEditing === data.name && $("#mcp-config-editor")?.open) {
-            closeServerForm();
-            return true;
-          }
-          const config = await rpc("mcp_config", { action: "get", name: data.name });
-          mcpEditing = data.name;
-          const summary = $("#mcp-config-editor > summary");
-          if (summary) summary.innerHTML = icon("edit") + escape(t("mcpEditing").replace("{name}", data.name));
-          $("#mcp-config-editor").open = true;
-          $("#mcp-name").value = data.name;
-          const transport = $("#mcp-transport");
-          transport.value = config.transport || "stdio";
-          $("#mcp-command").value = config.command || "";
-          $("#mcp-arguments").value = (config.args || []).join("\n");
-          $("#mcp-env").value = JSON.stringify(config.env || {}, null, 2);
-          $("#mcp-url").value = config.url || "";
-          $("#mcp-headers").value = JSON.stringify(config.headers || {}, null, 2);
-          InlineSelect.refresh(transport);
-          transportChanged();
+          captureSettings();
+          const again = mcpForm.editing() === data.name; // its pencil closes what it opened
+          if (again) mcpForm.reset();
+          else mcpForm.edit(data.name, await rpc("mcp_config", { action: "get", name: data.name }) || {});
+          redrawKept();
+          if (again) return true;
           $("#mcp-config-editor").scrollIntoView({ block: "nearest" });
-          $("#mcp-name").focus();
+          $("#mcp-name").focus({ preventScroll: true });
           return true;
         }
         case "mcp-cancel":
-          closeServerForm();
+          captureSettings();
+          mcpForm.reset();
+          redrawKept();
           return true;
-        case "mcp-save":
+        case "mcp-pair-add":
+        case "mcp-pair-remove":
+        case "mcp-pair-show":
+        case "mcp-pairs-raw": {
+          captureSettings();
+          let place;
+          try {
+            place = mcpForm.change(action, data);
+          } catch (error) {
+            formWrong(error);
+            return true;
+          }
+          redrawKept();
+          if (place) $(place)?.focus({ preventScroll: true });
+          return true;
+        }
         case "mcp-remove":
         case "mcp-restore": {
+          // One that came with the app or the engine is only hidden, and has "Bring back" for it.
+          if (action === "mcp-remove" && state.catalog.mcp.find(server => server.name === data.name)?.own &&
+              !await ask({ title: t("mcpRemoveAsk").replace("{name}", data.name), text: t("mcpRemoveText"), yes: t("promptDelete") })) return true;
           captureSettings();
-          const saving = action === "mcp-save";
-          const name = saving ? value("mcp-name").trim() : data.name;
-          let config;
-          if (saving) {
-            const transport = value("mcp-transport");
-            config = transport === "stdio"
-              ? { transport, command: value("mcp-command").trim(), args: value("mcp-arguments").split(/\r?\n/).filter(line => line !== ""),
-                  env: JSON.parse(value("mcp-env") || "{}") }
-              : { transport, url: value("mcp-url").trim(), headers: JSON.parse(value("mcp-headers") || "{}") };
+          state.catalog = await rpc("mcp_config", { action: action.replace("mcp-", ""), name: data.name });
+          if (action === "mcp-remove") state.settingsDraft.mcp_enabled = state.settingsDraft.mcp_enabled.filter(server => server !== data.name);
+          if (data.name === mcpForm.editing()) mcpForm.reset();
+          redrawKept();
+          return true;
+        }
+        case "mcp-save": {
+          captureSettings();
+          try {
+            const { name, config } = mcpForm.config(state.catalog.mcp.map(server => server.name));
+            state.catalog = await rpc("mcp_config", { action: "save", name, config });
+            if (!state.settingsDraft.mcp_enabled.includes(name)) state.settingsDraft.mcp_enabled.push(name);
+            mcpForm.reset();
+            $("#mcp-config-editor").open = false;
+            redrawKept();
+            await rpc("mcp_live", { server: name });
+          } catch (error) {
+            formWrong(error);
           }
-          state.catalog = await rpc("mcp_config", { action: action.replace("mcp-", ""), name, config });
-          if (action === "mcp-remove") state.settingsDraft.mcp_enabled = state.settingsDraft.mcp_enabled.filter(server => server !== name);
-          if (saving && !state.settingsDraft.mcp_enabled.includes(name)) state.settingsDraft.mcp_enabled.push(name);
-          if (saving || name === mcpEditing) mcpEditing = "";
-          renderSettings();
-          if (saving) await rpc("mcp_live", { server: name });
           return true;
         }
         case "mcp-import": {
           captureSettings();
-          state.catalog = await rpc("mcp_import", { text: value("mcp-json") });
+          try {
+            state.catalog = await rpc("mcp_import", { text: value("mcp-json") });
+          } catch (error) {
+            formWrong(error);
+            return true;
+          }
           state.settingsDraft.mcp_enabled = [...state.settings.mcp_enabled];
           renderSettings();
           await rpc("mcp_live", sessionArgs());
           return true;
         }
-        case "mcp-rule-save":
-        case "mcp-rule-remove": {
-          captureSettings();
-          const rules = state.settingsDraft.mcp_approvals ||= [];
-          if (action === "mcp-rule-remove") rules.splice(Number(data.index), 1);
-          else {
-            const args = value("rule-args").trim();
-            rules.push({ server: value("rule-server").trim(), tool: value("rule-tool").trim(), args: args ? JSON.parse(args) : null });
-          }
-          renderSettings();
-          return true;
-        }
-        case "rule-add":
-          addPermissionRule(data.list);
-          return true;
-        case "rule-remove":
-          captureSettings();
-          state.settingsDraft[data.list].splice(Number(data.index), 1);
-          renderSettings();
-          return true;
         default:
-          return false;
+          return userRules.handle(action, data);
       }
     }
 
     function input(event) {
+      userRules.typed(event.target);
       if (event.target.id === "import-search") importRows(event.target.value);
       if (event.target.id === "note-search") notes(event.target.value).catch(error => toast(error.message, true));
       if (event.target.id === "tool-search") {
@@ -809,6 +752,7 @@ window.DesktopControls = (function desktopControls() {
     }
     function changed(event) {
       const target = event.target;
+      if (state.settingsDraft) userRules.changed(target);
       if (target.id === "instructions-enabled")
         rpc("save_settings", { project_instructions: target.checked }).then(settings => { state.settings = settings; })
           .catch(error => toast(error.message, true));
@@ -824,6 +768,7 @@ window.DesktopControls = (function desktopControls() {
             if (index >= 0) rules.splice(index, 1);
             rules.push({ server, tool, args: null, ask: true });
           }
+          userRules.mcpChanged();
           return;
         }
         if (target.checked && index < 0) rules.push({ server, tool, args: null });
@@ -834,14 +779,17 @@ window.DesktopControls = (function desktopControls() {
             for (let i = rules.length - 1; i >= 0; i--) if (rules[i].ask && rules[i].server === server) rules.splice(i, 1);
           refreshToolPages();
         }
+        userRules.mcpChanged();
       }
     }
-    function enter(event) {
-      const key = event.target.dataset?.ruleInput;
-      if (key) addPermissionRule(key);
-      return !!key;
+    const enter = event => userRules.enter(event.target);
+    /* Lines pasted into the name of a variable: A=1, a line each. */
+    function paste(event) {
+      if (mcpForm.pasted(event)) redrawKept();
     }
+    const capture = () => mcpForm.capture();
+    const resetForms = () => { mcpForm.reset(); userRules.reset(); };
     return { handle, mcpSettings, builtins, shortcutSettings, shortcut, shortcutOf, shortcutsOf, shortcutList, updateShortcutLabels, transportChanged, button,
-      permissionRules, refreshToolPages, toolEvent, settingsOpened, input, changed, enter };
+      permissionRules: userRules.permissions, capture, paste, resetForms, refreshToolPages, toolEvent, settingsOpened, input, changed, enter };
   }};
 })();

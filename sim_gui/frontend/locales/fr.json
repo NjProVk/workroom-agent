@@ -607,7 +607,6 @@
   "paused": "L’agent attend",
   "allLanguages": "Langue",
   "approvalAny": "Tous les arguments",
-  "mcpConfigHint": "Chaque session lance ses propres serveurs. Les paramètres restent dans l’application de bureau, sans modifier le fichier mcp_servers.json du moteur.",
   "workspaceNoFolders": "Ajoutez au moins un dossier.",
   "contextUsed": "Contexte utilisé",
   "mcpTransport": "Transport",

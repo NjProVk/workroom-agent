@@ -7,6 +7,8 @@ import re
 import sys
 from urllib.parse import urlsplit
 
+from .wrong import Wrong
+
 # The MCP servers that come with the app (scripts/vendor_mcp.py copies them in at pinned versions).
 BUNDLED = Path(__file__).resolve().parents[2] / "mcp-servers"
 
@@ -37,19 +39,19 @@ def server_config(value):
         args = value.get("args", [])
         env = value.get("env", {})
         if not isinstance(command, str) or not command.strip() or not isinstance(args, list) or not all(isinstance(a, str) for a in args):
-            raise ValueError("Enter a command and an array of string arguments")
+            raise Wrong("Enter a command and an array of string arguments", "wrongMcpCommand", field="command")
         if not isinstance(env, dict) or not all(isinstance(a, str) for a in env.values()):
-            raise ValueError("Environment values must be strings")
+            raise Wrong("Environment values must be strings", "wrongMcpValues", field="env")
         return {"transport": "stdio", "command": command, "args": args, "env": env}
     if transport not in {"streamable_http", "sse"}:
-        raise ValueError("Unknown MCP transport")
+        raise Wrong("Unknown MCP transport", "wrongMcpTransport")
     url = value.get("url", "")
     parsed = urlsplit(url)
     if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password:
-        raise ValueError("Enter an HTTP(S) MCP URL without credentials in the address")
+        raise Wrong("Enter an HTTP(S) MCP URL without credentials in the address", "wrongAddress", field="url")
     headers = value.get("headers", {})
     if not isinstance(headers, dict) or not all(isinstance(a, str) for a in headers.values()):
-        raise ValueError("HTTP header values must be strings")
+        raise Wrong("HTTP header values must be strings", "wrongMcpValues", field="headers")
     return {"transport": transport, "url": url, "headers": headers}
 
 
@@ -58,14 +60,14 @@ def import_servers(text):
     try:
         data = json.loads(text)
     except ValueError as exc:
-        raise ValueError(f"This is not valid JSON: {exc}") from exc
+        raise Wrong(f"This is not valid JSON: {exc}", "wrongMcpJson", field="json") from exc
     servers = data.get("mcpServers", data) if isinstance(data, dict) else None
     if not isinstance(servers, dict) or not servers:
-        raise ValueError("Paste an object with mcpServers")
+        raise Wrong("Paste an object with mcpServers", "wrongMcpJson", field="json")
     result = {}
     for name, config in servers.items():
         if not NAME.fullmatch(str(name)) or not isinstance(config, dict):
-            raise ValueError(f"Invalid MCP server: {name}")
+            raise Wrong(f"Invalid MCP server: {name}", "wrongMcpServer", field="json", name=str(name)[:60])
         transport = config.get("transport") or config.get("type") or ("streamable_http" if config.get("url") else "stdio")
         transport = {"http": "streamable_http", "streamable-http": "streamable_http"}.get(transport, transport)
         result[name] = server_config({**config, "transport": transport})
@@ -213,14 +215,15 @@ def configured_servers(engine, overrides, bundled=None):
 
 def approval_rules(rules):
     if not isinstance(rules, list) or len(rules) > 500:
-        raise ValueError("Expected a list of up to 500 MCP approvals")
-    for rule in rules:
+        raise Wrong("Expected a list of up to 500 MCP approvals", "wrongTooMany", tab="mcp", most=500)
+    for number, rule in enumerate(rules):
+        place = {"tab": "mcp", "row": number}
         if not isinstance(rule, dict) or not isinstance(rule.get("server"), str) or not NAME.fullmatch(rule["server"]):
-            raise ValueError("Enter the exact MCP server name")
+            raise Wrong("Enter the exact MCP server name", "wrongMcpRule", **place)
         if not isinstance(rule.get("tool"), str) or not (rule["tool"] == ANY_TOOL or NAME.fullmatch(rule["tool"])):
-            raise ValueError("Enter the exact MCP tool name")
+            raise Wrong("Enter the exact MCP tool name", "wrongMcpRule", **place)
         if rule.get("args") is not None and not isinstance(rule["args"], dict):
-            raise ValueError("Exact arguments must be a JSON object")
+            raise Wrong("Exact arguments must be a JSON object", "wrongMcpRule", **place)
         if rule.get("ask") is not None and (not isinstance(rule["ask"], bool) or (
                 rule["ask"] and (rule["tool"] == ANY_TOOL or rule.get("args") is not None))):
             raise ValueError("An exception from allow-all names one tool")

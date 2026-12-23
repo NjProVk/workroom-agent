@@ -21,6 +21,7 @@ import re
 
 from sim_gui.services.skills import RESERVED
 from sim_gui.services.transfers import MESSAGE_MARK
+from sim_gui.services.wrong import Wrong
 
 ACTIONS = ("send", "insert", "chat", "subagent")
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
@@ -33,9 +34,10 @@ LIMIT = 100
 def clean(rows) -> list[dict]:
     """The commands as they are kept: a name the app's own commands do not have, a text, an action."""
     if not isinstance(rows, list) or len(rows) > LIMIT:
-        raise ValueError(f"At most {LIMIT} commands")
+        raise Wrong(f"At most {LIMIT} commands", "wrongTooMany", tab="commands", most=LIMIT)
     result, seen = [], set()
-    for row in rows:
+    for number, row in enumerate(rows):
+        place = {"tab": "commands", "row": number}
         if not isinstance(row, dict):
             raise ValueError("Invalid command")
         name = str(row.get("name") or "").strip().lstrip("/").lower()
@@ -43,13 +45,13 @@ def clean(rows) -> list[dict]:
                 "text": str(row.get("text") or "").strip()[:20000],
                 "action": row.get("action") if row.get("action") in ACTIONS else "send"}
         if not NAME.fullmatch(name):
-            raise ValueError("A command's name is Latin letters, digits and hyphens, at most 40")
+            raise Wrong("A command's name is Latin letters, digits and hyphens, at most 40", "commandNameBad", **place)
         if name in RESERVED or name in {"ui", "stop-tool", "recall-all"}:
-            raise ValueError(f"/{name} is a command of the app itself; choose another name")
+            raise Wrong(f"/{name} is a command of the app itself; choose another name", "wrongCommandReserved", **place, name=name)
         if name in seen:
-            raise ValueError(f"Two commands are named /{name}")
+            raise Wrong(f"Two commands are named /{name}", "commandNameTaken", **place)
         if not item["text"]:
-            raise ValueError(f"/{name} needs a text")
+            raise Wrong(f"/{name} needs a text", "commandNeedsText", **place)
         seen.add(name)
         result.append(item)
     return result

@@ -9,7 +9,7 @@ window.HooksPage = (function hooksPage() {
   const STARTS = { py: "python", js: "node", mjs: "node", ps1: "powershell -NoProfile -ExecutionPolicy Bypass -File", sh: "bash" };
 
   return { create(host) {
-    const { state, rpc, t, escape, icon, toast, toggle, redraw, projectArgs } = host;
+    const { state, rpc, t, escape, icon, toast, toggle, offNote, redraw, projectArgs } = host;
     const looks = new Map(); // what is open on the page, by the hook's id
     const rows = () => (state.settingsDraft.hooks ||= []);
     const chosen = (row) => (row.match && PLAIN.test(row.match) ? row.match.split("|") : []);
@@ -36,7 +36,7 @@ window.HooksPage = (function hooksPage() {
       const list = rows();
       return `<p class="settings-description">${escape(t("hooksDescription"))}</p>` +
         `<p class="hook-note">${icon("info")}<span>${escape(t("hooksNotWebhooks"))} <button class="link-button" data-action="settings-tab" data-tab="webhooks">${escape(t("hooksOpenWebhooks"))}</button></span></p>` +
-        toggle("hooks_enabled", "hooksEnabled", "hooksEnabledHelp") +
+        toggle("hooks_enabled", "hooksEnabled", "hooksEnabledHelp") + (list.length ? offNote("hooks_enabled") : "") +
         (list.length ? `<div class="hook-list">${list.map(card).join("")}</div>` : "") +
         `<div class="hook-add"><button class="btn${list.length ? "" : " primary"}" data-action="hook-add">${icon("plus")}${escape(t("hookAdd"))}</button><span>${escape(t("hookReady"))}</span>` +
         READY.map(([key, command], number) => `<button class="btn hook-ready" data-action="hook-ready" data-number="${number}"><span>${escape(t(key))}</span><code>${escape(command.split(/ 1>&2/)[0])}</code></button>`).join("") + `</div>` +
@@ -51,7 +51,7 @@ window.HooksPage = (function hooksPage() {
         `<div class="setting-field hook-what"><label for="${id}-command">${escape(t("hookCommand"))}</label><div class="hook-command"><input id="${id}-command" class="mono" data-tool-hook="command" ${at} value="${escape(row.command || "")}" placeholder="python .agent/hooks/check.py" spellcheck="false">` +
         `<button class="btn" data-action="hook-file" ${at}>${icon("files")}${escape(t("hookFile"))}</button></div><small>${escape(t("hookCommandHelp"))}</small></div>` +
         `<div class="hook-foot"><label class="hook-timeout">${escape(t("hookTimeout"))} <input type="number" data-tool-hook="timeout" ${at} value="${escape(String(row.timeout ?? 30))}" min="1" max="600"></label>` +
-        `<label class="hook-enabled"><input type="checkbox" data-tool-hook="enabled" ${at}${row.enabled !== false ? " checked" : ""}> ${escape(t("hookEnabled"))}</label>` +
+        `<label class="hook-enabled"><input class="switch" type="checkbox" data-tool-hook="enabled" ${at}${row.enabled !== false ? " checked" : ""}> ${escape(t("hookEnabled"))}</label>` +
         `<button class="btn" data-action="hook-try" ${at}${look(row).busy ? " disabled" : ""}>${look(row).busy ? '<span class="spinner"></span>' : icon("zap")}${escape(t("hookTry"))}</button>` +
         `<button class="icon-button small" data-action="hook-remove" ${at} title="${escape(t("hookRemove"))}" aria-label="${escape(t("hookRemove"))}">${icon("trash")}</button></div>` + tried(row) + `</section>`;
     }

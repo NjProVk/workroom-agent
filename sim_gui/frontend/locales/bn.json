@@ -606,7 +606,6 @@
   "paused": "এজেন্ট অপেক্ষা করছে",
   "allLanguages": "ভাষা",
   "approvalAny": "যেকোনো আর্গুমেন্ট",
-  "mcpConfigHint": "প্রতিটি সেশন নিজস্ব সার্ভার চালু করে। সেটিংস অ্যাপে থাকে, ইঞ্জিনের mcp_servers.json বদলায় না।",
   "workspaceNoFolders": "অন্তত একটি ফোল্ডার যোগ করুন।",
   "contextUsed": "ব্যবহৃত প্রসঙ্গ",
   "mcpTransport": "পরিবহন পদ্ধতি",

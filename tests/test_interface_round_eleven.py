@@ -52,7 +52,7 @@ def test_a_server_being_edited_is_named_and_the_form_closes(page):  # noqa: F811
     expect(summary).to_have_text('Добавить сервер')
     expect(page.locator('#mcp-name')).to_have_value('')
     # The pencil again closes what it opened.
-    edit = page.locator('[data-action="mcp-edit"][data-name="filesystem"]')
+    edit = page.locator('header [data-action="mcp-edit"][data-name="filesystem"]')
     edit.click()
     expect(summary).to_have_text('Изменить сервер «filesystem»')
     edit.click()

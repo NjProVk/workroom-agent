@@ -607,7 +607,6 @@
   "paused": "O agente está aguardando",
   "allLanguages": "Idioma",
   "approvalAny": "Qualquer argumento",
-  "mcpConfigHint": "Cada sessão inicia seus próprios servidores. As configurações ficam no aplicativo e o arquivo mcp_servers.json do motor não é alterado.",
   "workspaceNoFolders": "Adicione pelo menos uma pasta.",
   "contextUsed": "Contexto usado",
   "mcpTransport": "Transporte",
