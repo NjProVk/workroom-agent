@@ -3476,6 +3476,8 @@
   "callTimes": "Called {from}, finished {to}, took {took}",
   "callTimeRunning": "Called {from}, still running",
   "keyElsewhere": "The saved key is for another server and is not sent here",
+  "chatTitles": "The model names the chat",
+  "chatTitlesHelp": "The model writes a short title at the start of its first answer, with no request of its own. Off: the title is the first words of your message. Give the chat a title of your own at any time: the model leaves it alone.",
   "engineReady": "Start the chat ahead",
   "engineReadyHelp": "While you type a message, the app loads what the chat needs, so the answer starts sooner. It takes about 200 MB of memory; switch it off when memory is short.",
   "setupRunning": "A server already running",

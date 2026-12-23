@@ -8,6 +8,9 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Added
 
+- The model names a new chat: a short title written at the start of its first answer and taken out of it
+  before it is shown. No request is spent on it and the server's cache holds. A title of your own is never
+  touched (Settings → Agent, on).
 - Security programs (Settings → Bug bounty, off as it comes): limits for authorised security testing,
   a bug bounty program or a test by contract. A program belongs to project folders and says what may be
   tested (targets, exclusions, helper addresses that may only be read), from which devices, how fast,

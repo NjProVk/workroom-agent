@@ -248,6 +248,8 @@ DEFAULTS = {
     # Experimental: at an answer's end the agent may suggest the user's next message (Tab puts it in
     # the message box) and offer a choice as buttons (sim_gui/services/answer_extras.py).
     "suggest_next": False, "answer_choices": False,
+    # The model writes the chat's title at the start of its first answer (sim_gui/services/chat_titles.py).
+    "chat_titles": True,
     # Settings -> Proxies: the user's proxies, each with its login in the system's store and a port on
     # this computer the agent uses instead (sim_gui/services/proxies.py, proxy_relay.py).
     "proxies": [],
