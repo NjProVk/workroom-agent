@@ -497,6 +497,11 @@ def _json_results(service, data, values):
 
 def _feed_results(text):
     """Atom and RSS: arXiv, a site's own search feed."""
+    return [{key: value for key, value in row.items() if key != "id"} for row in feed_entries(text)]
+
+
+def feed_entries(text):
+    """The entries of a feed as results, each with its own id."""
     if re.search(r"<!(DOCTYPE|ENTITY)", text[:20000], re.I):
         raise ValueError("the feed declares entities; it is not read")
     from xml.etree import ElementTree
@@ -519,8 +524,21 @@ def _feed_results(text):
                        fields.get("summary") or fields.get("description") or fields.get("content"),
                        fields.get("published") or fields.get("updated") or fields.get("pubdate") or fields.get("date"))
         if item:
-            results.append(item)
+            results.append({**item, "id": fields.get("guid") or fields.get("id") or ""})
     return results
+
+
+def seconds(told) -> float:
+    """What Retry-After says: seconds, or a date to wait for."""
+    try:
+        return max(0.0, float(told))
+    except (TypeError, ValueError):
+        pass
+    from email.utils import parsedate_to_datetime
+    try:
+        return max(0.0, parsedate_to_datetime(str(told)).timestamp() - time.time())
+    except (TypeError, ValueError):
+        return 0.0
 
 
 WRAPPED = ("uddg", "url", "u", "q", "target", "to", "redirect", "dest", "r")
@@ -709,12 +727,12 @@ def agent_for(url) -> str:
     return TOOL_AGENT if any(host == site or host.endswith("." + site) for site in OWN_NAME_SITES) else AGENT
 
 
-async def fetch_page(client, url, accept, **options):
+async def fetch_page(client, url, accept, headers=None, **options):
     """A page or a file for the reader. A site that refuses a browser's name from a program (403) is
     asked once more under the program's own name; that is saying who asks, not a way around a refusal.
     Under a security program the name is the program's to choose, and nothing is asked twice."""
     agent = agent_for(url)
-    answer = await fetch(client, url, headers={"User-Agent": agent, "Accept": accept}, **options)
+    answer = await fetch(client, url, headers={**(headers or {}), "User-Agent": agent, "Accept": accept}, **options)
     if answer["status"] == 403 and agent != TOOL_AGENT and options.get("leave") is None:
         answer = await fetch(client, url, headers={"User-Agent": TOOL_AGENT, "Accept": accept}, **options)
     return answer
@@ -764,7 +782,7 @@ async def fetch(client, url, *, method="GET", headers=None, content=None, limit=
                 if size >= ceiling:
                     break
             return {"url": url, "status": response.status_code, "type": kind, "body": b"".join(chunks)[:ceiling],
-                    "cut": size >= ceiling}
+                    "cut": size >= ceiling, "headers": response.headers}
     raise Blocked("too many redirects")
 
 
