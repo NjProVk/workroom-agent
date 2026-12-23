@@ -83,7 +83,7 @@ def said(request):
 
 
 def kept(session):
-    return deepcopy({key: session.get(key) for key in ("messages", "title", "stats", "goal", "status")})
+    return deepcopy({key: session.get(key) for key in ("messages", "title", "stats", "goal", "status", "program_told")})
 
 
 def test_a_message_cancelled_while_it_is_answered_leaves_no_trace(app):
@@ -190,6 +190,7 @@ def test_the_card_of_a_stronger_model_comes_back_with_the_chat(app):
     made = {"text": "The task in short", "tokens": 5, "price": None}
     for alive in (True, False):
         session.update(help={"offer": dict(offer), "asked": 1}, facts_sent=True)
+        app.help.ready.clear()
         app.help.ready.update({"o1": made} if alive else {})
         app.send_message({"id": session["id"], "text": "Sent by accident", "undo": 1000})
         assert not (session.get("help") or {}).get("offer") and "facts_sent" not in session and "o1" not in app.help.ready

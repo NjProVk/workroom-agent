@@ -97,6 +97,20 @@ A block's links are tried in the order they were drawn; the first whose conditio
 A link into a block that already worked can let it **continue** its conversation or **start over**.
 Without a matching link the result goes to the main block; without a main block the scheme ends.
 
+### Loops
+
+A link back to a block that already worked makes a loop: coder → reviewer → coder. Click its line to say when
+the loop stops:
+
+- **at most this many rounds** (empty: as many as the steps allow);
+- after some **minutes of work** (the time it waits for you does not count);
+- after some **money spent**;
+- in a folder with a [security program](SECURITY_PROGRAMS.en.md): when **every finding was reproduced**, or
+  after a number of **rounds in a row with nothing new**.
+
+Whichever comes first ends the loop. The work then goes to the next block with what there is, and the run
+keeps the reason. The steps of all rounds count towards the scheme's step limit too.
+
 ## The handoff
 
 Every block ends its answer with a handoff the scheme reads:
@@ -129,6 +143,31 @@ Describe the task above the canvas and press **Run**. The block at work pulses; 
 sure turn green, the unsure ones amber; the strip below lists the runs, and each block opens its
 chat. A **step limit** (20 by default, rounds back included) stops a scheme that would go round for
 ever. The Finish card turns green when the run is done, and its checks and commands run as set there.
+
+Every run that goes on has a strip of its own below the canvas, with the round it is at and its own
+**Stop**. When a run waits for you, the strip says what for and opens the card.
+
+## Security programs
+
+A scheme whose folder has a [security program](SECURITY_PROGRAMS.en.md) works under it. The strip above
+the canvas names the program.
+
+- **One rate for all.** The blocks, their subagents and every round share the program's rate, so a scheme
+  never asks a target faster than one chat would.
+- **A part for a block.** Under **Part of the program** a block gets only some of the targets, a narrower
+  address inside one of them, or only some of the devices. It never reaches beyond its part, and neither
+  do its helpers. A part the program no longer has is marked, and the run does not start with it.
+- **One answer for the run.** A card about a command that goes past the proxy offers **Until the scheme
+  ends**: the same command with the same targets from the same device does not ask again in this run. A new
+  target asks.
+- **A target in trouble pauses everything.** When a target answers with errors, the whole scheme waits,
+  the strip counts the seconds, then one try goes out. If that fails too, the app asks you. With nobody
+  there the scheme waits and your notification channels are told.
+- **One finding once.** What two blocks or two rounds find is one finding, with its history by rounds.
+- **The journal** can be read by run and by round.
+
+The program's page has three ready schemes to start from: **Chain** (recon, check, report), **Loop** (check
+and reproduce until every finding is reproduced), and **WSTG checklist** (the OWASP guide, a section a round).
 
 ## The team mode (Settings → Experimental)
 

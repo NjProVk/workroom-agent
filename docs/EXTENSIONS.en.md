@@ -173,7 +173,7 @@ Put the block's words in `locales/<language>.json`, one flat object of strings p
 
 The block draws on the panel's transparent background. The current theme's colours arrive as CSS variables on `:root` and change with the theme:
 
-`--bg`, `--panel`, `--card`, `--ink` (text), `--muted`, `--subtle`, `--line` (borders), `--accent`, `--green`, `--warn`, `--danger`, `--hover`, `--font-ui` (the interface font), `--font-code` (monospace), and the colours of the context parts: `--ctx-messages`, `--ctx-system-tools`, `--ctx-mcp-tools`, `--ctx-system-prompt`, `--ctx-skills`, `--ctx-memory-files`, `--ctx-buffer`.
+`--bg`, `--panel`, `--card`, `--ink` (text), `--muted`, `--subtle`, `--line` (borders), `--field-line` (the edge of an input field, seen at 3:1), `--accent`, `--green`, `--warn`, `--danger`, `--hover`, `--font-ui` (the interface font), `--font-code` (monospace), and the colours of the context parts: `--ctx-messages`, `--ctx-system-tools`, `--ctx-mcp-tools`, `--ctx-system-prompt`, `--ctx-skills`, `--ctx-memory-files`, `--ctx-buffer`.
 
 ```css
 .row { color: var(--ink); border-bottom: 1px solid var(--line); }

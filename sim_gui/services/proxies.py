@@ -180,6 +180,23 @@ def url_for(rows: list[dict], use: str) -> str:
 # Reached without a proxy: this computer and the local network. Not every program reads the ranges
 # (Python's urllib does not): there an address of the local network goes to the proxy too.
 NEAR = "localhost,127.0.0.1,::1,.local,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+# Under a security program the local network is asked about like the rest: a program may name it.
+OWN = "localhost,127.0.0.1,::1"
+# Who goes out by which of such a chat's ports (program_desk.USES), by the use it is the default for.
+PROGRAM_USES = {"network": "network", "mcp": "http", "pages": "pages", "browser": "browser", "console": "console"}
+
+
+def for_program(ports: dict, rows: list[dict]) -> list[dict]:
+    """for_engine()'s rows for a chat under a security program: everything goes out by the chat's own
+    ports of the relay, and from there on through the proxy chosen for the program. The user's own proxies
+    stay in the list and are nobody's default, but for the search services: those are no targets."""
+    own = [{**row, "defaults": ["search"] if "http" in (row.get("defaults") or []) else []} for row in rows]
+    return own + [{"name": f"program-{use}", "kind": "http", "note": "", "url": f"http://127.0.0.1:{port}", "defaults": [PROGRAM_USES[use]],
+                   "enabled": True, "program": True} for use, port in ports.items()]
+
+
+def by_program(rows: list[dict]) -> bool:
+    return any(row.get("program") for row in rows or [])
 
 
 def server_env(rows: list[dict]) -> dict:
@@ -187,16 +204,16 @@ def server_env(rows: list[dict]) -> dict:
     programs read by custom (Node only when told to), and the app's network server's own. A server
     that reads none of them goes around the proxy: nothing here can make it."""
     url = url_for(rows, "http")
-    return {**variables(url), "AGENT_WEB_PROXY": url} if url else {}
+    return {**variables(url, OWN if by_program(rows) else NEAR), "AGENT_WEB_PROXY": url} if url else {}
 
 
-def variables(url: str) -> dict:
+def variables(url: str, near: str = NEAR) -> dict:
     """The variables most programs take a proxy from; Node reads them only when told to."""
     if not url:
         return {}
     names = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY")
     return {**{name: url for name in names}, **{name.lower(): url for name in names},
-            "NO_PROXY": NEAR, "no_proxy": NEAR, "NODE_USE_ENV_PROXY": "1"}
+            "NO_PROXY": near, "no_proxy": near, "NODE_USE_ENV_PROXY": "1"}
 
 
 # The proxy_list tool's description: the same words in every request, whatever the proxies are.
@@ -208,6 +225,10 @@ TOOL_DOC = ("The user's proxies, kept by the app: each one's name, note and addr
 
 def listing(rows: list[dict]) -> str:
     """The proxy_list tool's answer: what to write where for each proxy, and which are off."""
+    if by_program(rows):
+        return ("This chat works under a security program, and here the app itself picks the way out: every request goes by the app's own ports, "
+                "and on through the proxy the user chose for the program, if any. A call that names a proxy is refused. If the work needs another "
+                "one, ask the user to choose it in Settings -> Bug bounty.")
     if not rows:
         return "The user keeps no proxies in the app now (Settings -> Proxies)."
     lines = []
@@ -226,7 +247,7 @@ def listing(rows: list[dict]) -> str:
 def console_env(rows: list[dict]) -> dict:
     """The environment a command gets for the proxy chosen for commands (only commands: the
     engine's own requests to its model do not go through it)."""
-    return variables(url_for(rows, "console"))
+    return variables(url_for(rows, "console"), OWN if by_program(rows) else NEAR)
 
 
 def console_setup(rows: list[dict]) -> str:
@@ -234,6 +255,8 @@ def console_setup(rows: list[dict]) -> str:
     (Invoke-WebRequest, Invoke-RestMethod, .NET) do not read the variables; this computer and the
     local network stay without the proxy, as NEAR says."""
     url = url_for(rows, "console")
+    if by_program(rows):  # $true would let a name with no dot in it (http://intranet/) go around the relay
+        return f"try {{ [Net.WebRequest]::DefaultWebProxy = New-Object Net.WebProxy('{url}', $false) }} catch {{}}"
     near = r"^https?://(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|[^/:]+\.local[:/])"
     return f"try {{ [Net.WebRequest]::DefaultWebProxy = New-Object Net.WebProxy('{url}', $true, @('{near}')) }} catch {{}}" if url else ""
 

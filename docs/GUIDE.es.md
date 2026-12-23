@@ -212,6 +212,20 @@ Herramientas del agente:
 | `research_brief`, `web_search`, `read_pages`, `research_note`, `research_notes` | Solo en «Investigar»: hacer varias consultas a la vez, leer las páginas como texto limpio y guardar hallazgos con citas fuera del contexto. Véase «Investigar». |
 | `send_notification` | Envía un mensaje al móvil mediante tu bot de Telegram, antes de una acción que pide permiso, antes de una pregunta o tras una tarea larga. Solo disponible con notificaciones activadas. |
 
+## Programas de seguridad
+
+**Configuración → Bug bounty** (desactivado) fija los límites de una prueba de seguridad autorizada, sea un programa de bug bounty o una auditoría por contrato: qué se puede tocar, desde dónde, a qué ritmo, y un registro de lo que se hizo. La aplicación no añade herramientas de ataque: los límites se aplican a las que ya tienes. Un programa pertenece a carpetas de proyectos. Los chats, subagentes, esquemas, tareas programadas y webhooks de esas carpetas lo siguen; los chats de otras carpetas no notan nada.
+
+- **Objetivos y exclusiones**, uno por línea: `example.com` (solo él), `*.example.com` (sus subdominios, no él mismo), direcciones y redes, un puerto, las páginas bajo una dirección. Una exclusión siempre es más fuerte. Las **direcciones auxiliares** (documentación, registros de paquetes, CDN) solo se pueden leer. «Tomar de un archivo o una lista» rellena las listas a partir de texto pegado, la tabla CSV de HackerOne, un archivo de proyecto de Burp o una lista abierta de programas, y primero muestra lo que encontró. «Probar una dirección» dice qué deciden las reglas y por qué línea.
+- **Desde dónde y cómo.** Marca este equipo o tus otros dispositivos, fija las peticiones por segundo y host, las cabeceras y el User-Agent, indica si se permiten escáneres y escribe con palabras qué no se puede. Tras cinco errores seguidos, un objetivo descansa un minuto; si también falla el siguiente intento, la aplicación te pregunta.
+- **Qué se aplica dónde.** El servidor de red, el navegador, los comandos y tus servidores MCP salen por puertos propios de la aplicación, así que una dirección fuera del programa no se abre ahí. Un comando que esquiva el proxy (`nmap`, `ssh`) o se ejecuta en otro dispositivo te pregunta y muestra sus objetivos en la tarjeta, incluso con «Acceso completo». Un programa que ignora el proxy y que la aplicación no conoce no se puede retener con seguridad: la pestaña «Qué se aplica dónde» lo dice claramente.
+- **En el chat**, una insignia nombra el programa y el dispositivo. Una dirección rechazada deja bajo la respuesta un aviso con un botón que la añade a las auxiliares. Solo tú puedes pulsarlo.
+- **Registro.** Cada acción de red y cada rechazo: quién, desde dónde y qué línea decidió. Filtra por chat, ejecución o vuelta, y guárdalo en CSV o JSON Lines.
+- **Hallazgos** es una pestaña del panel lateral en los chats de un programa. El agente anota allí lo que encuentra, con pasos y pruebas (cookies y claves ocultas). Tú lo puntúas en CVSS 4.0 o 3.1, lo confirmas y copias un informe con el formato de HackerOne, Bugcrowd o Intigriti, o guardas JSON, SARIF o un archivo comprimido. No se envía nada a ninguna parte.
+- **Ocultar los objetivos a un modelo en la nube**: un modelo en un servidor ajeno ve marcadores en lugar de las direcciones de los objetivos, mientras que las herramientas reciben las reales.
+
+En detalle, en inglés: [docs/SECURITY_PROGRAMS.en.md](SECURITY_PROGRAMS.en.md).
+
 ## Investigar
 
 **Investigar** es un modo para preguntas que requieren fuentes. El agente hace varias consultas a la vez, lee las páginas que encuentra, toma notas con citas y responde con enlaces a lo que ha leído. Puedes activarlo o desactivarlo en el menú **Opciones** situado debajo del cuadro de texto (en el modo `agent`) o en **Configuración → Investigar**, donde también se encuentran los perfiles y los servicios de búsqueda. El cambio se aplica a partir del siguiente mensaje.
@@ -343,6 +357,7 @@ La interfaz guarda su configuración aparte de la CLI. En Windows, abre los dato
 ├── notebook.sqlite3        # bloc de notas compartido del agente
 ├── projects/               # bloc de notas del agente para cada proyecto (<id>/notebook.sqlite3)
 ├── tool_catalog.json       # caché de la lista de herramientas
+├── programs/               # programas de seguridad: programs.json y, para cada uno, registro, hallazgos y pruebas
 └── runtime/
     └── <session-id>/
         ├── project.txt     # ruta de ejecución separada del proyecto

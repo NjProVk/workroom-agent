@@ -212,6 +212,20 @@ Narzędzia agenta:
 | `research_brief`, `web_search`, `read_pages`, `research_note`, `research_notes` | Tylko w trybie „Analiza”: kilka zapytań jednocześnie, odczyt stron w postaci oczyszczonego tekstu i zapisywanie ustaleń z cytatami poza kontekstem. Zob. „Analiza”. |
 | `send_notification` | Informacja na telefon przez Twojego bota Telegram przed działaniem wymagającym zgody, przed pytaniem lub po długim zadaniu. Dostępne tylko przy włączonych powiadomieniach. |
 
+## Programy bezpieczeństwa
+
+**Ustawienia → Bug bounty** (wyłączone) wyznacza granice dozwolonych testów bezpieczeństwa, czy to programu bug bounty, czy testów na podstawie umowy: co można ruszać, skąd, jak szybko, i prowadzi dziennik tego, co zrobiono. Aplikacja nie dodaje narzędzi do ataku: granice obejmują te, które masz. Program jest przypisany do folderów projektów. Czaty, podagenci, schematy, harmonogramy i webhooki tych folderów się go trzymają, a czaty innych folderów niczego nie zauważą.
+
+- **Cele i wykluczenia**, po jednym w wierszu: `example.com` (tylko ona sama), `*.example.com` (jej subdomeny, ale nie ona sama), adresy i podsieci, port, strony pod adresem. Wykluczenie zawsze jest silniejsze. **Adresy pomocnicze** (dokumentacja, rejestry pakietów, CDN) można tylko czytać. „Weź z pliku lub listy” wypełnia listy z wklejonego tekstu, tabeli CSV z HackerOne, pliku projektu Burp albo otwartej listy programów i najpierw pokazuje, co znaleziono. „Sprawdź adres” mówi, co zdecydują reguły i według którego wiersza.
+- **Skąd i jak.** Zaznacz ten komputer lub inne swoje urządzenia, ustaw liczbę żądań na sekundę na host, nagłówki i User-Agent, określ, czy skanery są dozwolone, i napisz słowami, czego nie wolno. Po pięciu błędach z rzędu cel odpoczywa minutę; jeśli zawiedzie i kolejna próba, aplikacja zapyta Ciebie.
+- **Co gdzie obowiązuje.** Serwer sieciowy, przeglądarka, polecenia i Twoje serwery MCP wychodzą do sieci przez własne porty aplikacji, więc adres spoza programu tam się nie otworzy. Polecenie, które omija proxy (`nmap`, `ssh`) lub działa na innym urządzeniu, pyta Ciebie i pokazuje cele na karcie, nawet w trybie „Pełny dostęp”. Programu, który ignoruje proxy i którego aplikacja nie zna, nie da się pewnie zatrzymać: karta „Co gdzie obowiązuje” mówi o tym wprost.
+- **W czacie** znaczek podaje nazwę programu i urządzenia. O odrzuconym adresie informuje pod odpowiedzią powiadomienie z przyciskiem, który dodaje go do pomocniczych. Nacisnąć go możesz tylko Ty.
+- **Dziennik.** Każde działanie sieciowe i każda odmowa: kto, skąd i który wiersz zdecydował. Filtruj według czatu, uruchomienia lub rundy i zapisz jako CSV albo JSON Lines.
+- **Znaleziska** to karta panelu bocznego w czatach programu. Agent zapisuje tam, co znalazł, z krokami i dowodami (ciasteczka i klucze są ukryte). Ty oceniasz w CVSS 4.0 lub 3.1, potwierdzasz i kopiujesz raport w układzie HackerOne, Bugcrowd lub Intigriti albo zapisujesz JSON, SARIF lub archiwum. Nic nigdzie nie jest wysyłane.
+- **Ukrywaj cele przed modelem w chmurze**: model na cudzym serwerze widzi znaczniki zamiast adresów celów, a narzędzia dostają prawdziwe.
+
+Szczegółowo, po angielsku: [docs/SECURITY_PROGRAMS.en.md](SECURITY_PROGRAMS.en.md).
+
 ## Analiza
 
 **Analiza** to tryb do pytań wymagających sięgnięcia do źródeł. Agent wysyła kilka zapytań jednocześnie, czyta znalezione strony, sporządza notatki z cytatami i dołącza do odpowiedzi linki do przeczytanych materiałów. Analizę możesz włączyć lub wyłączyć w menu **Opcje** pod polem wiadomości (w trybie `agent`) albo w **Ustawienia → Analiza**, gdzie znajdziesz też profile i usługi wyszukiwania. Zmiana obowiązuje od następnej wiadomości.
@@ -343,6 +357,7 @@ Ustawienia interfejsu są osobne od CLI. W Windows folder danych otworzysz przez
 ├── notebook.sqlite3        # wspólny notatnik agenta
 ├── projects/               # notatnik agenta dla każdego projektu (<id>/notebook.sqlite3)
 ├── tool_catalog.json       # pamięć podręczna listy narzędzi
+├── programs/               # programy bezpieczeństwa: programs.json, a dla każdego dziennik, znaleziska i dowody
 └── runtime/
     └── <session-id>/
         ├── project.txt     # osobna ścieżka uruchomieniowa projektu

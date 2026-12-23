@@ -208,6 +208,9 @@ DEFAULTS = {
     # Tabs above the chat: the browser and the file changes stay at this side of the row and
     # never scroll away; other tabs (a subagent, an extension) stay put once pinned.
     "browser_tab_side": "left", "changes_tab_side": "left", "pinned_tabs": [],
+    # The sides of the window (Settings -> Accessibility), by the way the language is read: start is
+    # where a line begins. The left-handed mode is all four on the other side.
+    "sidebar_side": "start", "tab_close_side": "end", "split_side": "end", "menu_side": "end",
     # "View changes" opens the changes in a tab above the chat instead of the side panel.
     "changes_open_in_tab": False,
     # The agent may run any MCP tool in the background, as it does a console command.
@@ -243,6 +246,9 @@ DEFAULTS = {
     # Settings -> Proxies: the user's proxies, each with its login in the system's store and a port on
     # this computer the agent uses instead (sim_gui/services/proxies.py, proxy_relay.py).
     "proxies": [],
+    # Settings -> Bug bounty: chats of a program's folders are held to its targets. The programs
+    # themselves are in a file of their own (sim_gui/program_hub.py, services/programs.py).
+    "programs_enabled": False,
     # Experimental: keys, tokens and passwords are replaced by placeholders in what a model is sent,
     # and put back in what it answers. "off", "cloud" (models outside this computer and its local
     # network) or "all" (local models too); the user's own words to hide, one per line.
@@ -372,8 +378,8 @@ SECRET_KEYS = {"protected_key", "protected_telegram_token", "protected_channel_s
 # Settings kept by requests of their own: the Settings window's Save never sends them back.
 MANAGED_KEYS = {"defaults_seen", "key_host",  # the app's own bookkeeping (Settings.__init__)
                 "notify_channels", "webhook_hooks", "schemes", "webhooks_enabled", "webhooks_host", "webhooks_port",
-                "webhooks_public_url", "model_servers", "web_render_key_at", "proxies"}
-PANELS = {"activity", "files", "changes", "subagents", "browser", "extensions"}
+                "webhooks_public_url", "model_servers", "web_render_key_at", "proxies", "programs_enabled"}
+PANELS = {"activity", "files", "changes", "subagents", "browser", "extensions", "findings"}
 ENGINE_KEYS = {"ollama_host", "model", "api_provider", "reasoning_effort", "model_context_tokens",
                "use_think", "skills_enabled", "plan_read", "vision_enabled",
                "context_compression_enabled", "full_tools_and_skills", "external_access_mode",
@@ -693,6 +699,7 @@ class Settings:
             "subagents_permission_mode": {"inherit", "plan", "default", "acceptEdits", "bypassPermissions"},
             "turn_limit_default": {"continue", "stop", "answer"},
             "browser_tab_side": {"left", "right"}, "changes_tab_side": {"left", "right"}, "terminal_tab_side": {"left", "right"},
+            **dict.fromkeys(("sidebar_side", "tab_close_side", "split_side", "menu_side"), {"start", "end"}),
             "thinking_stop_mode": {"auto", "prefill", "message", "disable"},
             "script_guard": {"off", "mark", "fix"}, "script_guard_way": {"auto", "prefill", "message"},
             "secret_mask": {"off", "cloud", "all"}, "library_mode": {"words", "meaning", "both"},

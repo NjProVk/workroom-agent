@@ -15,12 +15,16 @@ What it promises:
     checked is refused, and the connection goes to the very addresses that were checked;
   * redirects followed by hand: the method changes as HTTP says, and Authorization is dropped
     when the host changes;
+  * a configured proxy (AGENT_WEB_PROXY, HTTP(S)_PROXY) is for the internet: this computer and the
+    local addresses the user allowed are asked straight, each redirect hop decided anew;
   * retries with backoff and Retry-After for idempotent methods only;
   * the encoding found from headers, then <meta>, a BOM, UTF-8, then a guess;
   * HTML turned into clean text with <pre> blocks kept; long bodies cut head and tail, the whole
     body saved to a file;
   * with AGENT_WEB_RENDER on, http_request(render=True) loads a page in a hidden Chrome that runs
-    its scripts, and every connection that page makes passes the same guard (see RENDERING).
+    its scripts, and every connection that page makes passes the same guard (see RENDERING);
+  * held to a security-testing program by the application that starts it (AGENT_WEB_PROGRAM), it asks
+    before every request and every redirect hop, and sends nothing without a yes (see A SECURITY PROGRAM).
 
 Needs: curl_cffi, beautifulsoup4, html2text, mcp
 Optional: dnspython (every DNS record type), charset-normalizer (better encoding guesses),
@@ -49,7 +53,7 @@ from http import HTTPStatus
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import quote, unquote, urlencode, urljoin, urlparse, urlunparse
-from urllib.request import getproxies, proxy_bypass_environment
+from urllib.request import ProxyHandler, Request, build_opener, getproxies, proxy_bypass_environment
 
 from bs4 import BeautifulSoup, NavigableString
 from curl_cffi.requests import Session, RequestsError
@@ -111,6 +115,11 @@ class WebSettings:
     web_render_url: str = ""
     web_render_key: str = ""
     web_render_idle_s: int = 120                # the hidden Chrome closes after this long unused
+    # A security-testing program the agent is held to: the address on this computer where the
+    # application that keeps it answers, and the token it knows this server by. web_proxy is then the
+    # application's own relay, the only way out.
+    web_program: str = ""
+    web_program_token: str = ""
 
 
 settings = WebSettings()
@@ -411,14 +420,23 @@ def _address_problem(ip, host: str, port: int, policy: str) -> Optional[str]:
     return None
 
 
-def _guard(url: str, what: str = "URL", default_port: Optional[int] = None) -> Tuple[Optional[str], List[str]]:
+def _guard(url: str, what: str = "URL", default_port: Optional[int] = None,
+           leave: Optional["_Leave"] = None) -> Tuple[Optional[str], List[str]]:
     """Check a target (or a proxy) before anything is sent to it.
 
     -> (why it is refused, or None; the addresses that were checked, to connect to exactly those).
     A name whose address cannot be checked is refused: the request would otherwise go wherever
-    curl's own lookup leads a moment later, a private address included.
+    curl's own lookup leads a moment later, a private address included. leave: a security program let
+    the request go, private networks it names included, and the application's relay connects to the
+    addresses it looked at; here those that are never opened stay closed.
     """
     policy = _policy()
+    if leave is not None and leave.given:
+        for value in leave.told.get("addresses") or []:
+            problem = _address_problem(ipaddress.ip_address(value), "", 0, "metadata")
+            if problem:
+                return f"blocked {what} ({problem}): {_mask_url(url)}", []
+        return None, []
     if policy == "off":
         return None, []
     parsed = urlparse(url)
@@ -488,6 +506,8 @@ def _pin(session: Session, send_kwargs: Dict[str, Any], entries: List[str]) -> b
     return not entries
 
 
+_PROGRAM_PROXY = ("this chat works under a security program, and the application picks its way out: leave proxy, "
+                  "proxy_username and proxy_password empty")
 _UNPINNED = ("this curl_cffi cannot pin the checked address, so the request was not sent "
              "(web_ssrf_policy='private'); update curl_cffi")
 
@@ -573,6 +593,100 @@ def _resolve_proxies(url: str, proxy: Optional[str], user: Optional[str],
     return {"http": proxy_url, "https": proxy_url}, None, explicit
 
 
+_STRAIGHT = {"http": "", "https": ""}  # no proxy, nor the environment's, which curl reads by itself
+
+
+def _near(url: str, addresses: List[str]) -> bool:
+    """On this computer or the local network, by the addresses the guard has checked: it let them
+    through, so the user allowed them."""
+    host = (urlparse(url).hostname or "").rstrip(".")
+    if _this_computer(host):
+        return True
+    try:
+        found = [ipaddress.ip_address(value) for value in addresses or [host]]
+    except ValueError:  # a name while the guard is switched off: nobody looked where it leads
+        return False
+    return all(not (getattr(ip, "ipv4_mapped", None) or ip).is_global for ip in found)
+
+
+def _way_out(url: str, addresses: List[str], named: Optional[Dict[str, str]]) -> Optional[Dict[str, str]]:
+    """The proxies of one request: the one the call names, else the configured one. That one is for the
+    internet: it cannot reach this computer or the user's network, and need not hear of them. Under a
+    security program everything goes through the application's relay."""
+    if named:
+        return named
+    if not _in_program() and _near(url, addresses):
+        return _STRAIGHT
+    return _resolve_proxies(url, None, None, None)[0]
+
+
+# ======================================================================================
+# A SECURITY PROGRAM
+# ======================================================================================
+# The application that starts this server may hold its agent to a security-testing program: what may
+# be tested, what never, how fast. The application keeps the rules, the pace and the journal; this
+# server asks it (AGENT_WEB_PROGRAM) before every request, every step of a redirect, every lookup and
+# every probe, sends the headers the program wants, goes out through the application's relay only,
+# and sends nothing when no answer comes.
+PROGRAM_WAIT = 100.0  # the application spaces the requests to a host: its answer may take a minute
+
+
+class _Refused(Exception):
+    """The program does not let this go; the message is for the model."""
+
+
+def _in_program() -> bool:
+    return bool(str(_cfg("web_program") or "").strip())
+
+
+def _program_ask(action: str, body: Dict[str, Any]) -> Dict[str, Any]:
+    request = Request(str(_cfg("web_program")).strip() + action, data=json.dumps(body).encode("utf-8"), method="POST",
+                      headers={"Authorization": f"Bearer {_cfg('web_program_token')}", "Content-Type": "application/json"})
+    try:
+        with build_opener(ProxyHandler({})).open(request, timeout=PROGRAM_WAIT) as answer:
+            told = json.loads(answer.read())
+    except Exception as exc:
+        raise _Refused("the application that keeps this chat's security program did not answer "
+                       f"({type(exc).__name__}: {exc}): nothing was sent") from None
+    return told if isinstance(told, dict) else {}
+
+
+class _Leave:
+    """The program's yes to one request (_Refused when it is a no); without a program, nothing.
+    ended() says how the request went, once."""
+
+    def __init__(self, method: str, url: str, hop: str = "", tool: str = "http_request") -> None:
+        self.told: Dict[str, Any] = {}
+        self.waited = 0.0
+        if not _in_program():
+            return
+        if not str(_cfg("web_proxy") or "").strip():
+            raise _Refused("this chat works under a security program, and the application's relay it goes out through is "
+                           "not named (AGENT_WEB_PROXY): nothing was sent")
+        started = time.monotonic()
+        self.told = _program_ask("check", {"method": method, "url": url, "hop": hop, "tool": tool})
+        self.waited = time.monotonic() - started
+        if self.told.get("allow") is not True:
+            raise _Refused(str(self.told.get("reason") or "the security program does not let this go: nothing was sent"))
+
+    @property
+    def given(self) -> bool:
+        """Inside the program (not this computer, which the program says nothing of)."""
+        return self.told.get("kind") in ("target", "helper")
+
+    def headers(self, headers: Optional[Dict[str, str]]) -> Dict[str, str]:
+        """The request's headers with the program's in place of any of the same name."""
+        ours = {str(name): str(value) for name, value in (self.told.get("headers") or {}).items()}
+        names = {name.lower() for name in ours}
+        return {**{name: value for name, value in (headers or {}).items() if name.lower() not in names}, **ours}
+
+    def ended(self, result: Any, retry_after: Optional[float] = None) -> None:
+        identifier = self.told.pop("id", None)
+        if identifier:
+            with contextlib.suppress(_Refused):
+                _program_ask("done", {"id": identifier, "status": result, "retry_after": retry_after})
+
+
 # ======================================================================================
 # SESSIONS (cookies between calls)
 # ======================================================================================
@@ -584,7 +698,10 @@ def _make_session(impersonate: Optional[str] = None) -> Session:
     last_error: Optional[Exception] = None
     for value in candidates:
         try:
-            return Session(impersonate=value) if value else Session()
+            session = Session(impersonate=value) if value else Session()
+            if _in_program():
+                session.trust_env = False  # a NO_PROXY of the user's would lead past the application's relay
+            return session
         except Exception as exc:
             last_error = exc
     raise last_error or RuntimeError("cannot create HTTP session")
@@ -998,7 +1115,11 @@ def _build_error_response(error: Exception, url: str, method: str, using_proxy: 
 
 
 def _request_with_retries(session: Session, method: str, url: str, send_kwargs: Dict[str, Any],
-                          retries: int, hard_deadline: float) -> Tuple[Any, int]:
+                          retries: int, hard_deadline: float,
+                          again: Optional[Callable[[Exception], None]] = None) -> Tuple[Any, int]:
+    """again: under a security program, asked before a broken connection is tried once more; an
+    answer that says "too many" or "in trouble" is then never tried again here, the program's pace
+    decides when."""
     idempotent = method in _IDEMPOTENT
     attempt = 0
     while True:
@@ -1007,11 +1128,13 @@ def _request_with_retries(session: Session, method: str, url: str, send_kwargs: 
         except Exception as exc:
             if (idempotent and attempt < retries and _is_transient(exc)
                     and time.monotonic() < hard_deadline):
+                if again is not None:
+                    again(exc)
                 time.sleep(_backoff(attempt))
                 attempt += 1
                 continue
             raise
-        if (idempotent and attempt < retries and response.status_code in _RETRY_STATUSES
+        if (again is None and idempotent and attempt < retries and response.status_code in _RETRY_STATUSES
                 and time.monotonic() < hard_deadline):
             delay = _retry_after_seconds(response) or _backoff(attempt)
             _close_response(response)
@@ -1118,6 +1241,8 @@ def http_request(
     proxies, proxy_error, explicit_proxy = _resolve_proxies(url, proxy, proxy_username, proxy_password)
     if proxy_error:
         return f"Error: {proxy_error}"
+    if explicit_proxy and _in_program():
+        return f"Error: {_PROGRAM_PROXY}"
     # A proxy named in the call gets the same check as a target: through it an http:// request
     # reaches whatever the proxy host is (a local service, a metadata address). One the user
     # configured (AGENT_WEB_PROXY, HTTP(S)_PROXY) is theirs and is trusted, a local one included.
@@ -1139,15 +1264,27 @@ def http_request(
             parsed = urlparse(url)
             query = urlencode([(str(k), str(v)) for k, v in params.items()])
             target = urlunparse(parsed._replace(query=f"{parsed.query}&{query}" if parsed.query else query))
+        if _in_program() and str(_cfg("web_render_url") or "").strip():
+            return ("Error: render=True goes through the user's own rendering server here, which does not keep to this "
+                    "chat's security program: call without render.")
         # The page's address is checked as for a request: refused before anything was sent, it
         # carries the mark the program that asks the user calls again after.
-        problem, _addresses = _guard(target)
+        try:
+            leave = _Leave("GET", target)
+        except _Refused as exc:
+            return f"Error: {exc}"
+        problem, _addresses = _guard(target, leave=leave)
         if problem:
+            leave.ended("refused by the address guard")
             return f"Error: {problem}"
         char_budget = int(_cfg("web_max_chars") or 20000) if max_chars is None else int(max_chars)
-        return _render_page(target, headers, timeout, bool(allow_redirects), max_redirects, bool(verify_ssl),
-                            next(iter(proxies.values())) if explicit_proxy and proxies else None,
-                            bool(include_headers), str(session_id) if session_id else None, char_budget, started)
+        reply = _render_page(target, leave.headers(headers), timeout, bool(allow_redirects), max_redirects, bool(verify_ssl),
+                             next(iter(proxies.values())) if explicit_proxy and proxies else None,
+                             bool(include_headers), str(session_id) if session_id else None, char_budget,
+                             started + leave.waited)
+        status = re.match(r"HTTP (\d{3})", reply)
+        leave.ended(int(status.group(1)) if status else "the page was not rendered")
+        return reply
 
     request_headers = dict(DEFAULT_HEADERS)
     if headers:
@@ -1164,6 +1301,9 @@ def http_request(
     entry: Optional[_SessionEntry] = None
     session: Optional[Session] = None
     response = None
+    leave: Optional[_Leave] = None
+    way: Optional[Dict[str, str]] = proxies
+    chain: List[str] = []
     notes: List[str] = []
     try:
         if session_id:
@@ -1172,32 +1312,45 @@ def http_request(
         else:
             session = _make_session()
 
-        chain: List[str] = []
         current_url = url
         current_method = method_upper
         cur_json, cur_data, cur_raw = json_data, data, raw_body
         hop = 0
+        hop_from = ""
         attempts_total = 0
 
         while True:
             valid, message = _validate_url(current_url)
             if not valid:
                 return f"Error: {message}"
-            problem, addresses = _guard(current_url)
+            sent_url = current_url
+            if hop == 0 and params:  # a program is asked about the address as it is sent
+                sent_url += ("&" if "?" in current_url else "?") + urlencode([(str(k), str(v)) for k, v in params.items()])
+            leave = _Leave(current_method, sent_url, hop_from)
+            hard_deadline += leave.waited
+            problem, addresses = _guard(current_url, leave=leave)
             if problem:
+                leave.ended("refused by the address guard")
                 # After a redirect something was sent already: the call is not one to repeat as is.
                 return f"Error: {problem if hop == 0 else _unmarked(problem)}"
 
+            def again(exc: Exception) -> None:
+                nonlocal leave, hard_deadline
+                leave.ended(type(exc).__name__)
+                leave = _Leave(current_method, sent_url, hop_from)
+                hard_deadline += leave.waited
+
             parsed = urlparse(current_url)
             send_kwargs: Dict[str, Any] = {
-                "headers": dict(request_headers),
+                "headers": leave.headers(request_headers),
                 "timeout": timeout,
                 "allow_redirects": False,
                 "verify": bool(verify_ssl),
                 "stream": True,
             }
-            if proxies:
-                send_kwargs["proxies"] = proxies
+            way = _way_out(current_url, addresses, proxies if explicit_proxy else None)
+            if way:
+                send_kwargs["proxies"] = way
             if hop == 0 and params:
                 send_kwargs["params"] = params
             if cur_json is not None:
@@ -1211,14 +1364,15 @@ def http_request(
                     and _policy() == "private":
                 return f"Error: {_UNPINNED}: {_mask_url(current_url)}"
 
-            response, attempts = _request_with_retries(
-                session, current_method, current_url, send_kwargs, retries, hard_deadline)
+            response, attempts = _request_with_retries(session, current_method, current_url, send_kwargs, retries, hard_deadline,
+                                                       again if _in_program() else None)
             attempts_total += attempts
             status = int(response.status_code)
 
             if allow_redirects and status in _REDIRECT_STATUSES:
                 location = response.headers.get("Location") or response.headers.get("location")
                 if location:
+                    leave.ended(status, _retry_after_seconds(response))
                     if hop >= max_redirects:
                         _close_response(response)
                         return (f"Error: too many redirects (>{max_redirects}). "
@@ -1238,7 +1392,7 @@ def http_request(
                             if key.lower() in ("authorization", "proxy-authorization", "cookie", "host"):
                                 request_headers.pop(key, None)
                     hop += 1
-                    current_url = next_url
+                    hop_from, current_url = current_url, next_url
                     continue
             break
 
@@ -1248,6 +1402,7 @@ def http_request(
         if current_method != "HEAD" and status not in (204, 304):
             raw, seen, capped, read_timeout = _read_body(
                 response, max_bytes, min(hard_deadline, time.monotonic() + timeout))
+        leave.ended(status, _retry_after_seconds(response))
 
         elapsed = time.monotonic() - started
         is_binary = _looks_binary(raw, content_type)
@@ -1273,8 +1428,8 @@ def http_request(
             notes.append(f"retried {attempts_total} time(s) after transient failures")
         if not verify_ssl:
             notes.append("TLS verification was DISABLED for this request")
-        if proxies and not explicit_proxy:
-            notes.append(f"proxy taken from configuration/environment: {_mask_url(next(iter(proxies.values())))}")
+        if way and way is not _STRAIGHT and not explicit_proxy and not _in_program():
+            notes.append(f"proxy taken from configuration/environment: {_mask_url(next(iter(way.values())))}")
         if declared_length and declared_length.isdigit() and int(declared_length) > len(raw):
             notes.append(f"server declared {_format_size(int(declared_length))}, kept {_format_size(len(raw))}")
 
@@ -1295,8 +1450,12 @@ def http_request(
         lines.append(f"Body: {body}")
         return "\n".join(lines)
 
+    except _Refused as exc:
+        return f"Error: {exc}" + (f"\nRedirects before that: {' | '.join(chain[:-1])}" if len(chain) > 1 else "")
     except Exception as exc:
-        return _build_error_response(exc, url, method_upper, using_proxy=bool(proxies))
+        if leave is not None:
+            leave.ended(type(exc).__name__)
+        return _build_error_response(exc, url, method_upper, using_proxy=bool(way) and way is not _STRAIGHT)
     finally:
         _close_response(response) if response is not None else None
         if entry is not None:
@@ -1347,6 +1506,13 @@ def _relay_event_loop() -> asyncio.AbstractEventLoop:
             threading.Thread(target=loop.run_forever, name="network-relay", daemon=True).start()
             _relay_loop = loop
         return _relay_loop
+
+
+def _this_computer(host: str) -> bool:
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return host.lower().rstrip(".") == "localhost" or host.lower().rstrip(".").endswith(".localhost")
 
 
 def _endpoint_url(host: str, port: int, scheme: str = "http") -> str:
@@ -1518,9 +1684,8 @@ class _GuardRelay:
         loop = asyncio.get_running_loop()
         proxy = self.proxy
         if not proxy:
-            found, _error, _explicit = _resolve_proxies(_endpoint_url(host, port, "https" if port == 443 else "http"),
-                                                        None, None, None)
-            proxy = next(iter(found.values())) if found else None
+            way = _way_out(_endpoint_url(host, port, "https" if port == 443 else "http"), addresses, None)
+            proxy = next(iter((way or {}).values()), None)
         if not proxy:
             return await _open_first(addresses or [host], port)
         parsed = urlparse(proxy)
@@ -1564,8 +1729,13 @@ class _GuardRelay:
                 return
             host, port = target
             loop = asyncio.get_running_loop()
-            problem, addresses = await loop.run_in_executor(None, _guard, _endpoint_url(host, port),
-                                                            "request of the page")
+            problem: Optional[str] = None
+            addresses: List[str] = []
+            # Under a security program its relay looks at every connection; this computer is not the
+            # program's, and stays closed to a page as ever.
+            if not _in_program() or _this_computer(host):
+                problem, addresses = await loop.run_in_executor(None, _guard, _endpoint_url(host, port),
+                                                                "request of the page")
             if problem:
                 self.blocked.append(_unmarked(problem))
                 await self._reply(writer, _SOCKS_NOT_ALLOWED)
@@ -1573,7 +1743,9 @@ class _GuardRelay:
             try:
                 other_reader, other_writer = await asyncio.wait_for(
                     self._connect(host, port, addresses), _RELAY_CONNECT_TIMEOUT * 2)
-            except (OSError, ConnectionError, asyncio.TimeoutError, asyncio.IncompleteReadError, ValueError):
+            except (OSError, ConnectionError, asyncio.TimeoutError, asyncio.IncompleteReadError, ValueError) as exc:
+                if _in_program() and (" 403 " in str(exc) or " 429 " in str(exc)):
+                    self.blocked.append(f"the security program does not let it through: {_endpoint_url(host, port)}")
                 await self._reply(writer, _SOCKS_UNREACHABLE)
                 return
             await self._reply(writer, _SOCKS_OK)
@@ -1752,7 +1924,8 @@ def _blocked_notes(blocked: List[str]) -> List[str]:
         for item in refused[:6]:
             found = re.search(r": (\S+://\S+)$", item)
             where = urlparse(found.group(1)).netloc if found else item
-            reason = ("cloud metadata" if "metadata" in item else "link-local" if "link-local" in item
+            reason = ("the security program" if "security program" in item
+                      else "cloud metadata" if "metadata" in item else "link-local" if "link-local" in item
                       else "this computer or the local network" if "local network" in item else item)
             shown.append(f"{where} ({reason})")
         more = f" and {len(refused) - 6} more" if len(refused) > 6 else ""
@@ -1928,6 +2101,8 @@ def http_download(
     proxies, proxy_error, explicit_proxy = _resolve_proxies(url, proxy, proxy_username, proxy_password)
     if proxy_error:
         return f"Error: {proxy_error}"
+    if explicit_proxy and _in_program():
+        return f"Error: {_PROGRAM_PROXY}"
     proxy_pin: List[str] = []
     if explicit_proxy and proxies:  # checked as in http_request
         proxy_url = next(iter(proxies.values()))
@@ -1949,28 +2124,34 @@ def http_download(
 
     session = None
     response = None
+    leave: Optional[_Leave] = None
+    way: Optional[Dict[str, str]] = proxies
     temp_path: Optional[Path] = None
     try:
         session = _make_session()
-        current_url = url
+        current_url, hop_from = url, ""
         # Redirects are followed here, not by curl, so that every hop is checked like the first:
         # a public URL may redirect to a local or a metadata address.
         for _hop in range(11):
             valid, message = _validate_url(current_url)
             if not valid:
                 return f"Error: {message}"
-            problem, addresses = _guard(current_url)
+            leave = _Leave("GET", current_url, hop_from, "http_download")
+            problem, addresses = _guard(current_url, leave=leave)
             if problem:
+                leave.ended("refused by the address guard")
                 return f"Error: {problem if _hop == 0 else _unmarked(problem)}"
-            kwargs: Dict[str, Any] = {"headers": dict(request_headers), "timeout": float(timeout),
+            kwargs: Dict[str, Any] = {"headers": leave.headers(request_headers), "timeout": float(timeout),
                                       "allow_redirects": False, "verify": bool(verify_ssl), "stream": True}
-            if proxies:
-                kwargs["proxies"] = proxies
+            way = _way_out(current_url, addresses, proxies if explicit_proxy else None)
+            if way:
+                kwargs["proxies"] = way
             if not _pin(session, kwargs, [*_pin_entry(current_url, addresses), *proxy_pin]) \
                     and _policy() == "private":
                 return f"Error: {_UNPINNED}: {_mask_url(current_url)}"
             response = session.request("GET", current_url, **kwargs)
             status = int(response.status_code)
+            leave.ended(status, _retry_after_seconds(response))
             location = response.headers.get("Location") if status in _REDIRECT_STATUSES else None
             if not location:
                 break
@@ -1981,7 +2162,7 @@ def http_download(
                         request_headers.pop(key, None)
             _close_response(response)
             response = None
-            current_url = next_url
+            hop_from, current_url = current_url, next_url
         else:
             return f"Error: too many redirects (>10) for {_mask_url(url)}"
         if status >= 400:
@@ -2013,8 +2194,12 @@ def http_download(
         return (f"Saved {_mask_url(url)}{moved} -> {destination}\n"
                 f"[{_format_size(written)} | sha256: {digest.hexdigest()} "
                 f"| duration: {time.monotonic() - started:.2f}s]")
+    except _Refused as exc:
+        return f"Error: {exc}"
     except Exception as exc:
-        return _build_error_response(exc, url, "GET", using_proxy=bool(proxies))
+        if leave is not None:
+            leave.ended(type(exc).__name__)
+        return _build_error_response(exc, url, "GET", using_proxy=bool(way) and way is not _STRAIGHT)
     finally:
         if temp_path is not None:
             try:
@@ -2092,6 +2277,10 @@ def dns_lookup(hostname: str, record_type: str = "A", timeout: float = 5.0) -> s
         timeout = max(0.5, min(float(timeout), 30.0))
     except (TypeError, ValueError):
         return "Error: timeout must be a number of seconds."
+    try:
+        _Leave("DNS", target, tool="dns_lookup").ended("looked up")
+    except _Refused as exc:
+        return f"Error: {exc}"
 
     try:
         if HAVE_DNSPYTHON:
@@ -2159,11 +2348,14 @@ def check_internet(host: str = "8.8.8.8", port: int = 53, timeout: float = 3.0,
     address: Optional[str] = None
 
     try:
+        _Leave("TCP", f"[{host}]:{port}" if ":" in str(host) else f"{host}:{port}", tool="check_internet").ended("probed")
         addresses = _run_with_timeout(
             lambda: socket.getaddrinfo(host, None, type=socket.SOCK_STREAM), timeout)
         address = addresses[0][4][0]
         dns_ok = True
         lines.append(f"✅ DNS: {host} -> {address}")
+    except _Refused as exc:
+        lines.append(f"❌ TCP: {host}:{port} was not probed ({exc})")
     except Exception as exc:
         lines.append(f"❌ DNS: cannot resolve {host} ({type(exc).__name__}: {exc})")
 
@@ -2198,11 +2390,16 @@ def check_internet(host: str = "8.8.8.8", port: int = 53, timeout: float = 3.0,
     if http_probe:
         session = None
         response = None
+        probe = "https://www.gstatic.com/generate_204"
         try:
+            leave = _Leave("GET", probe, tool="check_internet")
             session = _make_session()
-            response = session.request("GET", "https://www.gstatic.com/generate_204",
+            # A security program's requests leave through its relay alone.
+            way = {"proxies": _resolve_proxies(probe, None, None, None)[0]} if leave.given else {}
+            response = session.request("GET", probe,
                                        timeout=timeout, allow_redirects=False, stream=True,
-                                       headers=dict(DEFAULT_HEADERS))
+                                       headers=dict(DEFAULT_HEADERS), **way)
+            leave.ended(int(response.status_code))
             status = int(response.status_code)
             http_ok = status in (200, 204)
             if status == 204:
@@ -2211,6 +2408,8 @@ def check_internet(host: str = "8.8.8.8", port: int = 53, timeout: float = 3.0,
                 lines.append(f"⚠️ HTTP: redirected ({status}) - possible captive portal / proxy login")
             else:
                 lines.append(f"⚠️ HTTP: unexpected status {status} - possible captive portal")
+        except _Refused as exc:
+            lines.append(f"⚠️ HTTP: not probed ({exc})")
         except Exception as exc:
             lines.append(f"❌ HTTP: {type(exc).__name__}: {exc}")
         finally:

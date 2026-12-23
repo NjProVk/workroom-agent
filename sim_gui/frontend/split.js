@@ -64,7 +64,7 @@ window.SplitView = (function splitView() {
       Transcript.markup(pane.querySelector(".split-head"),
         `<span class="split-title">${running ? '<span class="spinner"></span>' : icon(session ? "chat" : "agents")}` +
         `<span><strong title="${escape(title)}">${escape(title)}</strong><small>${escape(where)}</small></span></span>` +
-        (session ? `<button class="icon-button small" data-action="split-main" title="${escape(t("splitOpenHere"))}" aria-label="${escape(t("splitOpenHere"))}">${icon("arrow-left")}</button>` : "") +
+        (session ? `<button class="icon-button small" data-action="split-main" title="${escape(t("splitOpenHere"))}" aria-label="${escape(t("splitOpenHere"))}">${icon(host.paneSide() === "left" ? "arrow-right" : "arrow-left")}</button>` : "") +
         `<button class="icon-button small" data-action="split-close" title="${escape(t("close"))}" aria-label="${escape(t("close"))}">${icon("close")}</button>`);
       // Under the title: a subagent's figures, what its model does now and its buttons (as in its
       // tab); a chat's question waiting for the user, which is answered where the chat is open.

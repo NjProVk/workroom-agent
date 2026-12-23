@@ -4,6 +4,7 @@ unless the user asks for it too."""
 from __future__ import annotations
 
 import json
+import time
 import re
 
 import httpx
@@ -270,3 +271,12 @@ def test_the_experiment_is_off_as_it_comes_and_keeps_which_models_it_is_for(page
     page.locator('[data-action="save-settings"]').click()
     saved = page.evaluate("window.__fixture.calls.filter((row) => row.method === 'save_settings').pop().args")
     assert saved["secret_mask"] == "all" and saved["secret_mask_words"] == "Project Falcon"
+
+
+def test_a_long_run_of_letters_is_read_in_no_time():
+    """A dump in hex, or a page without a space: each letter in it could begin an address."""
+    began = time.monotonic()
+    for text in ("a1" * 100_000, "y" * 200_000, "&token" * 2_000):
+        assert not mask("all").spans(text)
+    assert time.monotonic() - began < 2
+    assert len(mask("all").spans("dump " + "ab" * 5000 + " postgres://admin:s3cretPass@db.internal:5432/app")) == 1

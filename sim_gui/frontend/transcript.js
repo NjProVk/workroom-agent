@@ -34,8 +34,11 @@ window.Transcript = (() => {
   }
   function markup(node, html) {
     if (node._markup !== html) {
+      // The focus stays on its button when the part it stands in is drawn anew (access.js).
+      const held = node !== document.activeElement && node.contains(document.activeElement) ? document.activeElement : null;
       node.innerHTML = html;
       node._markup = html;
+      if (held) window.Access?.again(held, node)?.focus({ preventScroll: true });
     }
   }
   function reconcile(parent, nodes) {
@@ -97,7 +100,7 @@ window.Transcript = (() => {
   /* A visual from the agent (a mockup, a diagram, a small chart): an HTML fragment drawn in the
      chat in the app's own colours, so it follows the theme, with the app's icons (data-icon) and
      sendPrompt(text), which puts the text into the message box for the user to send. */
-  const VISUAL_VARS = ["--bg", "--sidebar", "--panel", "--card", "--ink", "--muted", "--subtle", "--line", "--hover",
+  const VISUAL_VARS = ["--bg", "--sidebar", "--panel", "--card", "--ink", "--muted", "--subtle", "--line", "--field-line", "--hover",
     "--accent", "--accent-hover", "--accent-soft", "--on-accent", "--green", "--danger", "--warn", "--code",
     "--font-ui", "--font-serif", "--font-code", "--text-scale"];
   const VISUAL_STYLE = "html,body{margin:0;background:transparent}*{box-sizing:border-box}" +
@@ -105,7 +108,7 @@ window.Transcript = (() => {
     "h1,h2,h3,h4{font-weight:600;line-height:1.3;margin:0 0 .5em}p{margin:0 0 .6em}" +
     "button{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}" +
     "button:hover{background:var(--hover)}" +
-    "input,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px}" +
+    "input,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--field-line);border-radius:8px;padding:6px 10px}" +
     "input[type=range]{accent-color:var(--accent);padding:0;border:0;background:transparent}" +
     "a{color:var(--accent)}code{font-family:var(--font-code);font-size:.92em}" +
     "[data-icon]{display:inline-flex;align-items:center;vertical-align:-.15em}[data-icon] svg{width:1.1em;height:1.1em;stroke-width:1.8}";
@@ -371,7 +374,9 @@ window.Transcript = (() => {
             ? "error-block"
             : block.type === "check"
               ? "check-block"
-              : "notice-block",
+              : stands(block)
+                ? "bounty-notice"
+                : "notice-block",
       );
       node.dataset.block = key;
       node._view = { block, key };
@@ -587,6 +592,9 @@ window.Transcript = (() => {
       } else if (block.type === "check") {
         // A project's check that ran when the turn ended: what ran, how it went, what was done.
         markup(node, options.check ? options.check(block) : escape(block.text || ""));
+      } else if (stands(block) && options.refusals) {
+        // What a security program did not let through, with what the user may do about it.
+        markup(node, options.refusals(block, context) ?? escape(block.text || ""));
       } else {
         let label = block.key ? t(block.key) : block.text || "";
         // Numbers the words take: how long a waiting request waits, which try it is.
@@ -846,6 +854,9 @@ window.Transcript = (() => {
       }
     }
 
+    /* A notice the user may have to act on: it is not folded away with the work, wherever it came. */
+    const stands = (block) => block?.key === "programRefused" && !!block.params?.rows?.length;
+
     /* A finished answer leads with its result. Text, thinking and tool calls that came before
        the final text fold into one row and are built only when opened. */
     function workSplit(message, grouped) {
@@ -958,7 +969,7 @@ window.Transcript = (() => {
           foldable(work);
           view.work = work;
         }
-        const early = grouped.slice(0, split);
+        const early = grouped.slice(0, split).filter((group) => !stands(group.block));
         const tools = early.reduce((sum, group) => sum + (group.type === "sequence"
           ? group.blocks.filter((item) => item.block.type === "tool").length : 0), 0);
         const parts = [t("workLog")];
@@ -971,6 +982,7 @@ window.Transcript = (() => {
         work._pending = () => early.map((group) => groupNode(view, group, message, context, grouped));
         fillWork(work);
         nodes.push(work);
+        for (const group of grouped.slice(0, split)) if (stands(group.block)) nodes.push(groupNode(view, group, message, context, grouped));
       }
       for (const group of grouped.slice(split))
         nodes.push(groupNode(view, group, message, context, grouped));

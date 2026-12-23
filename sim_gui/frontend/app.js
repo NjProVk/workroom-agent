@@ -92,6 +92,17 @@
     const forms = t(key);
     return `${formatNumber(count)} ${forms[pluralRules.get(language).select(count)] ?? forms.other}`;
   }
+  // A name, an address or a time inside a sentence read from right to left keeps its own order, and so does what
+  // stands around it: set apart by marks that do not show.
+  const apart = (part) => (["ar", "ur"].includes(state.settings.language) ? `\u2068${part}\u2069` : part);
+  // The parts of a list with the comma of the interface's language between them, and those of a line of facts.
+  const listed = (parts) => parts.filter(Boolean).map(apart).join({ ar: "، ", ur: "، ", zh: "，" }[state.settings.language] || ", ");
+  const dotted = (parts) => parts.filter(Boolean).map(apart).join(" · ");
+  // The focus, the page behind a window, the side panel's edge, and what the agent is doing said aloud.
+  const access = Access.create({ t, icon: Icons.icon });
+  // A string with its {places} filled in; a number is written as the language writes it.
+  const filled = (key, values = {}) => Object.entries(values).reduce((text, [name, value]) =>
+    text.replaceAll(`{${name}}`, () => typeof value === "number" ? value.toLocaleString(state.settings.language || "en", { maximumFractionDigits: 2 }) : apart(value ?? "")), t(key));
   const basename = (path) =>
     String(path || "")
       .replace(/[\\/]+$/, "")
@@ -123,6 +134,9 @@
           "export",
           "import",
           "import_cli",
+          "program_journal_export",
+          "findings_export",
+          "finding_evidence_add",
         ].includes(method)
           ? 900000
           : method === "external_test" ? 120000 : 30000,
@@ -246,7 +260,10 @@
     const scale = Math.max(0.7, Math.min(2, (Number(settings.ui_scale) || 100) / 100));
     document.documentElement.style.zoom = scale === 1 ? "" : String(scale);
     document.documentElement.style.setProperty("--ui-zoom", String(scale));
+    access.sides(settings);
   }
+  // Settings seen at once while they are being chosen, before they are saved.
+  const SEEN_AT_ONCE = new Set(["theme", "theme_light", "theme_dark", "font_size", "ui_scale", ...access.SIDES]);
 
   /* The theme shown now: the one chosen or, following the system, the one picked for the
      system's light or dark look (Settings → Appearance). */
@@ -355,6 +372,9 @@
       all.forEach((link, index) => link.classList.toggle("folded", index < hide));
       more.hidden = !hide;
       more.querySelector(".sidebar-more-count").textContent = hide ? String(hide) : "";
+      grip.setAttribute("aria-valuemin", "1");
+      grip.setAttribute("aria-valuemax", String(all.length));
+      grip.setAttribute("aria-valuenow", String(shown()));
     }
     function fit() {
       const side = box.closest(".sidebar");
@@ -697,6 +717,7 @@
       `${icon("folder")}<span>${escape(name || t("chooseFolder"))}</span>${icon("chevron-down")}`,
     );
     $("#composer-project").title = project || t("temporaryFolderHelp");
+    programChat.follow();
   }
 
   const permissions = [
@@ -850,6 +871,7 @@
   }
   setInterval(renderSilent, 1000);
   function renderRunStatus() {
+    access.listen(state.current);
     const running = isRunning();
     // The turn is over, but its project's check still runs (Settings -> Experimental).
     const checking = running ? "" : answerChecks.running();
@@ -1096,14 +1118,13 @@
     } else {
       // Keep one element so a click during streaming is not lost to a rebuilt button.
       if (!target._indicator) {
-        setMarkup(target, `<button data-action="show-activity" class="context-indicator"><span class="context-ring"></span><span class="context-text"></span><span class="context-speed"></span></button>`);
+        setMarkup(target, `<button data-action="show-activity" class="context-indicator"><span class="context-ring"></span><span class="context-text"></span> <span class="context-speed"></span></button>`);
         target._indicator = target.firstElementChild;
       }
       const label = `${t("contextUsed")} · ${percent}% · ${t(exact ? "contextFromServer" : "contextEstimated")}`;
       const indicator = target._indicator;
       if (indicator.title !== label) {
         indicator.title = label;
-        indicator.setAttribute("aria-label", label);
         indicator.firstElementChild.style.setProperty("--fill", percent + "%");
         indicator.classList.toggle("warn", percent >= 80);
       }
@@ -1112,6 +1133,7 @@
       const speed = stats?.tps ? `${stats.tps_estimated ? "≈" : ""}${formatNumber(stats.tps)} ${t("tokenSecond")}` : "";
       if (indicator.children[1].textContent !== text) indicator.children[1].textContent = text;
       if (indicator.children[2].textContent !== speed) indicator.children[2].textContent = speed;
+      indicator.setAttribute("aria-label", `${text} ${speed}`.trim() + ". " + label);  // what is read on it, and what it means
     }
     renderPause();
     renderBackgroundChip();
@@ -1251,6 +1273,8 @@
     facts: { on: () => !!state.settings.turn_facts, draw: (...args) => turnFacts.draw(...args) },
     // What a stronger model advised (Settings -> Experimental).
     advice: (...args) => help.advice(...args),
+    // What a security program did not let through (Settings -> Bug bounty).
+    refusals: (block, chat) => programChat.notice(block, chat),
     // The library's passages an answer cites: marks in its text, and the passages under it.
     cite: (root, message) => ProjectLibrary.cite(root, message, t),
     sources: (message) => ProjectLibrary.footer(message, { t, escape }),
@@ -1337,7 +1361,7 @@
     applySettings, revealMessage, openSettings: (tab) => settingsModal(tab) });
   const split = SplitView.create({ state, rpc, t, escape, icon, toast, transcript, selectSession: (id) => selectSession(id),
     isBusy: () => false, closePopover: () => closePopover(), subagentWrite: () => subagentWrite, chatModel, engineRpc, keepDraft: (id, text) => keepDraft(id, text),
-    agentReady, agentTranscript, subagentInfo: (agent) => [subagentStats(agent), subagentActions(agent)] });
+    agentReady, agentTranscript, subagentInfo: (agent) => [subagentStats(agent), subagentActions(agent)], paneSide: () => access.side("split_side") });
   // The chat's console, quoting and links in the chat, statistics, voice input.
   // A new chat has its console before its first message, by its folder (the draft's key).
   const terminalPage = TerminalPage.create({ state, rpc, t, escape, icon, toast,
@@ -1348,7 +1372,7 @@
   const chatAids = ChatAids.create({ state, t, escape, icon, rpc, redraw: () => renderConversation() });
   const statsPage = StatsPage.create({ state, rpc, t, escape, icon, formatNumber, plural,
     openTurn: async (chat, message) => {
-      closeModal();
+      closeModal(true);
       if (state.current?.id !== chat) await selectSession(chat);
       if (message) setTimeout(() => revealMessage(message), 80);
     } });
@@ -1358,10 +1382,29 @@
   const answerText = (message) => (message.blocks || []).filter((block) => block.type === "content").map((block) => block.text).join("\n\n");
   const channelsPage = ChannelsPage.create({ state, rpc, t, escape, icon, toast, ask });
   const webhooksPage = WebhooksPage.create({ state, rpc, t, escape, icon, toast, ask });
+  // Settings -> Bug bounty: what may be tested, from where and how fast, and what was done.
+  const programsPage = ProgramsPage.create({ state, rpc, t, escape, icon, toast, ask, plural, listed, dotted, filled, openTab: showSettingsTab,
+    hasTab: (tab) => SETTINGS_GROUPS.some(([, tabs]) => tabs.some(([name]) => name === tab)),
+    // A scheme by its id, or a ready one: kept first, once the user has let this window go.
+    openScheme: async (scheme) => {
+      if ((settingsChanged() || programsPage.unsaved()) && !await ask({ title: t("settingsUnsavedTitle"), text: t("textUnsavedText"), yes: t("settingsDiscard") })) return;
+      const id = typeof scheme === "string" ? scheme : (await rpc("scheme_save", scheme)).id;
+      closeModal();
+      await schemesPage.open(id);
+    }, stopRun: (run) => rpc("scheme_stop", { run }) });
+  // The badge of a chat under a program, and the notices of what was not let through.
+  const programChat = ProgramChat.create({ state, rpc, t, escape, icon, plural, listed, dotted, filled, toast, markup: Transcript.markup, popover: (anchor, html) => popover(anchor, html), closePopover,
+    reason: programsPage.reason, platform: programsPage.platform, project: currentProject, changed: () => renderFindingsTab(),
+    openJournal: async (program, chat, only) => { programsPage.openJournal(program, chat, only); await settingsModal("bounty"); },
+    openProgram: async (program) => { if (program) programsPage.openProgram(program); await settingsModal("bounty"); } });
+  // What a program's chats found: a tab of the side panel, only where the chat's folder has a program.
+  const findings = FindingsPanel.create({ state, rpc, t, escape, icon, plural, listed, dotted, filled, toast, ask, markup: Transcript.markup, markdown: safeMarkdown, popover: (anchor, html) => popover(anchor, html), closePopover,
+    clock: programsPage.clock, who: programsPage.who, platform: programsPage.platform, project: currentProject });
   // Settings -> Proxies: the user's proxies, used through their addresses on this computer.
   const proxiesPage = ProxiesPage.create({ state, rpc, t, escape, icon, toast, ask });
-  const schemesPage = SchemesPage.create({ state, rpc, t, escape, icon, toast, ask, plural, closeModal: () => closeModal(),
-    openChat: (chat) => selectSession(chat), openSettings: (tab) => settingsModal(tab),
+  const schemesPage = SchemesPage.create({ state, rpc, t, escape, icon, toast, ask, plural, listed, dotted, filled, closeModal: () => closeModal(),
+    openChat: (chat) => selectSession(chat), openSettings: (tab) => settingsModal(tab), reason: programsPage.reason,
+    openProgram: async (program) => { programsPage.openProgram(program); await settingsModal("bounty"); },
     // A team helper that opened a browser: its chat, on the browser's tab.
     openBrowser: async (chat) => { await selectSession(chat); openBrowserTab(); } });
   /* The words of a language that is only looked at so far (the first setup): the page starts with its own and English. */
@@ -1671,9 +1714,12 @@
       const pins = chatAids.ordered(tabs.filter((tab) => tab.side === side && !TOOL_TABS.has(tab.key)).sort((a, b) => order(a.key) - order(b.key)));
       return (side === "left" ? [...tools, ...pins] : [...pins, ...tools]).map((tab) => tab.html).join("");
     };
+    const held = document.activeElement?.closest(".agent-tab");
     setMarkup($("#tabs-left"), zone("left"));
     setMarkup($("#agent-tabs"), chatAids.ordered(tabs.filter((tab) => !tab.side)).map((tab) => tab.html).join(""));
     setMarkup($("#tabs-right"), zone("right"));
+    // The tab that had the focus was closed: the focus goes to the chat's own tab, not to nowhere.
+    if (held && !held.isConnected && document.activeElement === document.body) $("#code-tab").focus();
     chatAids.bindDrag((order) => rpc("save_settings", { tab_order: order }).then((settings) => {
       state.settings = settings;
       renderAgentTray();
@@ -1696,7 +1742,7 @@
       : key.startsWith("agent:") ? "agent-tab-close" : "";
     const agent = key.startsWith("agent:") ? tab.querySelector('[data-action="agent-tab"]')?.dataset.id || "" : "";
     if (agent && state.settings.split_view !== false)
-      html += `<button class="menu-item" data-action="split-agent" data-id="${escape(agent)}">${icon("panel-right")}<span>${escape(t("splitOpen"))}</span></button>`;
+      html += `<button class="menu-item" data-action="split-agent" data-id="${escape(agent)}">${icon("panel-" + access.side("split_side"))}<span>${escape(t("splitOpen"))}</span></button>`;
     if (close)
       html += `<div class="menu-separator"></div><button class="menu-item" data-action="${close}"${agent ? ` data-id="${escape(agent)}"` : ""}>${icon("close")}<span>${escape(t("close"))}</span></button>`;
     popover(tab, html, event);
@@ -2104,7 +2150,9 @@
     // then does what it does when nobody answers in time), a refusal goes without its reason.
     const skip = reason ? `<button class="btn" data-action="answer" data-value="">${escape(t("denyNoReason"))}</button>`
       : `<button class="btn" data-action="answer" data-value="" title="${escape(t(question.source ? "questionSkipGuardHelp" : "questionSkipHelp"))}">${escape(t("questionSkip"))}</button>`;
-    target.innerHTML = `<div class="question-header">${icon(isText && !reason ? "chat" : "shield")}${escape(reason ? t("denyReason") : question.purpose === "mcp_change" && question.mcp ? t("mcpChanged").replace("{name}", `${question.mcp.server} / ${question.mcp.tool}`) : view?.title || t(isText ? "agentQuestion" : "question"))}${question.subagent_name ? `<span class="question-agent">${icon("agents")}${escape(question.subagent_name)}</span>` : ""}</div>${note}${said}<div class="question-body${view ? " facts" : ""}">${body}</div>${deadline}${choices}<div class="question-actions">${isText ? `<input class="question-input" id="question-answer" placeholder="${escape(t(reason ? "denyReasonPlaceholder" : choices ? "answerOwnPlaceholder" : "answerPlaceholder"))}"><button class="btn primary" data-action="answer" data-value="text">${escape(t(reason ? "denyAction" : "answer"))}</button>${skip}` : `<button class="btn primary" data-action="answer" data-value="y"${tip("y")}>${escape(t("approve"))}</button>${question.kind === "tool_confirm" || view?.options?.a || /\ba \/ allowed\b|\na —|\na \/|\na \/ allowed/.test(question.message) ? `<button class="btn" data-action="answer" data-value="a"${tip("a")}>${escape(question.purpose === "mcp_change" && view?.options?.a ? view.options.a : t("allowSession"))}</button>` : ""}${always}<button class="btn" data-action="answer" data-value="n"${tip("n")}>${escape(t("denyAction"))}</button><button class="btn" data-action="answer" data-value="r"${tip("r")}>${escape(t("denyReason"))}</button>${denyRules(question).length ? `<button class="btn deny-always" data-action="deny-always-menu">${icon("lock")}${escape(t("denyAlways"))}</button>` : ""}`}</div>`;
+    target.innerHTML = `<div class="question-header">${icon(isText && !reason ? "chat" : "shield")}${escape(reason ? t("denyReason") : question.purpose === "mcp_change" && question.mcp ? t("mcpChanged").replace("{name}", `${question.mcp.server} / ${question.mcp.tool}`) : view?.title || t(isText ? "agentQuestion" : "question"))}${question.subagent_name ? `<span class="question-agent">${icon("agents")}${escape(question.subagent_name)}</span>` : ""}</div>${note}${said}<div class="question-body${view ? " facts" : ""}">${body}</div>${deadline}${choices}<div class="question-actions">${isText ? `<input class="question-input" id="question-answer" placeholder="${escape(t(reason ? "denyReasonPlaceholder" : choices ? "answerOwnPlaceholder" : "answerPlaceholder"))}"><button class="btn primary" data-action="answer" data-value="text">${escape(t(reason ? "denyAction" : "answer"))}</button>${skip}` : `<button class="btn primary" data-action="answer" data-value="y"${tip("y")}>${escape(t("approve"))}</button>${question.kind === "tool_confirm" || view?.options?.a || /\ba \/ allowed\b|\na —|\na \/|\na \/ allowed/.test(question.message) ? `<button class="btn" data-action="answer" data-value="a"${tip("a")}>${escape(question.purpose === "mcp_change" && view?.options?.a ? view.options.a
+        // A security program's card in a scheme: a yes holds for the whole run, whichever of its chats asks.
+        : t(question.kind === "program" && (state.current.scheme_block || state.current.scheme_helper) ? "allowScheme" : "allowSession"))}</button>` : ""}${always}<button class="btn" data-action="answer" data-value="n"${tip("n")}>${escape(t("denyAction"))}</button><button class="btn" data-action="answer" data-value="r"${tip("r")}>${escape(t("denyReason"))}</button>${denyRules(question).length ? `<button class="btn deny-always" data-action="deny-always-menu">${icon("lock")}${escape(t("denyAlways"))}</button>` : ""}`}</div>`;
     renderDeadline();
   }
 
@@ -2827,14 +2875,12 @@
     target.classList.remove("hidden");
     // The button it opened from: a second click there closes it.
     target._anchor = point ? null : anchor;
-    const screen = point ? { left: point.clientX, top: point.clientY, bottom: point.clientY } : anchor.getBoundingClientRect();
+    const screen = point ? { left: point.clientX, right: point.clientX, top: point.clientY, bottom: point.clientY } : anchor.getBoundingClientRect();
     // In the page's pixels, whatever the interface's scale (UiZoom).
-    const box = { left: UiZoom.page(screen.left), top: UiZoom.page(screen.top), bottom: UiZoom.page(screen.bottom) };
-    target.style.left =
-      Math.min(
-        UiZoom.page(window.innerWidth) - target.offsetWidth - 16,
-        Math.max(10, box.left),
-      ) + "px";
+    const box = { left: UiZoom.page(screen.left), right: UiZoom.page(screen.right), top: UiZoom.page(screen.top), bottom: UiZoom.page(screen.bottom) };
+    // From its button or the pointer toward the side chosen in Settings -> Accessibility.
+    const from = access.side("menu_side") === "left" ? box.right - target.offsetWidth : box.left;
+    target.style.left = Math.min(UiZoom.page(window.innerWidth) - target.offsetWidth - 16, Math.max(10, from)) + "px";
     // Held by the edge next to its button: what the menu gets later (a list of models that came in
     // after it opened, a filter typed into it) grows it away from the button, never past the window.
     const high = UiZoom.page(window.innerHeight), above = box.top > high / 2;
@@ -2886,12 +2932,12 @@
           toggle("toggle-research", "globe", t("researchShort"), t(mode.researching ? "researchOnHelp" : "researchOffHelp"), mode.researching) +
           // What the research is for: the profile, chosen here or in Settings -> Deep research.
           (mode.researching
-            ? `<button class="menu-item mode-prompts mode-profile" data-action="research-profile-menu">${icon("layers")}` +
+            ? `<button class="menu-item mode-prompts mode-profile" data-action="research-profile-menu" role="menuitem">${icon("layers")}` +
               `<span>${escape(t("researchProfile"))}<small>${escape(research.title(research.active({ ...state.settings, ...chatMode() })))}</small></span>${icon("chevron-right")}</button>`
             : "") +
           `<div class="menu-separator"></div>`
         : "") +
-      `<button class="menu-item mode-prompts" data-action="prompt-menu">${icon("quote")}` +
+      `<button class="menu-item mode-prompts" data-action="prompt-menu" role="menuitem">${icon("quote")}` +
       `<span>${escape(t("prompts"))}<small>${escape(mode.role ? mode.role.name : t("noSystemPrompt"))}</small></span>${icon("chevron-right")}</button></div>`);
   }
   const modeMenuOpen = () => !!$("#popover:not(.hidden) .mode-menu");
@@ -2986,7 +3032,7 @@
       menu.push(["check-open", "shield", t("checkMenu")]);
     menu.unshift(...help.menu(session));
     if (state.settings.split_view !== false && state.current && session.id !== state.current.id)
-      menu.splice(1, 0, ["split-open", "panel-right", t("splitOpen")]);
+      menu.splice(1, 0, ["split-open", "panel-" + access.side("split_side"), t("splitOpen")]);
     popover(anchor, menu.map(([action, ic, label]) =>
       `<button class="menu-item" data-action="${action}" data-id="${escape(session.id)}">${icon(ic)}<span>${escape(label)}</span></button>`).join("") +
       (moves.length ? `<div class="menu-separator"></div><div class="menu-label">${escape(t("moveToWorkspace"))}</div>${moves.join("")}` : "") +
@@ -3087,6 +3133,7 @@
         : panelEmpty("check", t("noChanges"), t("noChangesDesc")));
     }
     if (tab === "browser") browserPanel.mount(target);
+    if (tab === "findings") findings.mount(target, force);
     if (tab === "files") {
       const project = currentProject();
       if (!project) {
@@ -3127,6 +3174,20 @@
     } else if (research.sourcesStale()) research.sources($("#details-content"));
   }
 
+  /* The Findings tab is there while the chat works under a program, with how many there are. */
+  function renderFindingsTab() {
+    const button = $('.details-tabs [data-tab="findings"]'), told = programChat.told();
+    button.hidden = !told?.id || isPinned("findings");
+    $("#findings-count").textContent = told?.findings || 0;
+    findings.follow(told?.id || "");
+    if (!state.details || state.tab !== "findings") return;
+    if (told?.id) findings.mount($("#details-content"));
+    else {
+      state.tab = "changes";
+      refreshDetails();
+    }
+  }
+
   // The project's branch at the panel's foot as soon as it opens, not only once its git view was shown.
   let branchOf = null;
   function panelBranch() {
@@ -3140,6 +3201,7 @@
   async function refreshDetails() {
     state.openFile = null;
     if (state.tab === "sources" && !research.hasSources()) state.tab = "changes";
+    if (state.tab === "findings" && !programChat.told()?.id) state.tab = "changes";
     // A pinned panel is shown beside the chat, not in the side panel too: drawn in both places,
     // its blocks would move from one to the other and be lost with whichever went first.
     if (isPinned(state.tab)) state.tab = ["changes", "files", "activity", "subagents", "browser"].find((name) => !isPinned(name)) || state.tab;
@@ -3150,6 +3212,7 @@
         // The Extensions tab is there only when some switched-on block lives in the panel.
         button.hidden = isPinned(button.dataset.tab) ||
           (button.dataset.tab === "sources" && !research.hasSources()) ||
+          (button.dataset.tab === "findings" && !programChat.told()?.id) ||
           (button.dataset.tab === "extensions" && !extensionBlocks.inPlace("panel").length);
         button.classList.toggle("active", button.dataset.tab === state.tab);
       },
@@ -3159,7 +3222,8 @@
         ? "MCP"
         : state.tab === "subagents" || state.tab === "extensions"
           ? t("panelLive")
-          : t("readOnly");
+          : state.tab === "findings" ? t("findingsNowhere") : t("readOnly");
+    $(".details-footer").classList.toggle("findings-foot", state.tab === "findings");
     panelBranch();
     if (state.tab !== "browser" && !isPinned("browser")) browserPanel.stop();
     if (state.tab === "extensions") {
@@ -3170,6 +3234,12 @@
     if (state.tab === "sources") {
       $("#details-caption").textContent = t("researchSources");
       await research.sources($("#details-content"));
+      return;
+    }
+    if (state.tab === "findings") {
+      $("#details-caption").textContent = `${t("findings")} · ${programChat.told().name}`;
+      if (!$("#details-content").querySelector(":scope > .findings")) freshDetails();
+      await findings.mount($("#details-content"), true);
       return;
     }
     if (state.tab === "browser") {
@@ -3532,7 +3602,7 @@
       if (await ask({ title: t("settingsUnsavedTitle"), text: t("textUnsavedText"), yes: t("settingsDiscard") })) closeModal();
       return;
     }
-    if (!settingsChanged()) {
+    if (!settingsChanged() && !($(".settings-modal") && programsPage.unsaved())) {
       closeModal();
       return;
     }
@@ -3547,7 +3617,8 @@
     dialog.querySelector('[data-action="settings-keep"]').focus();
   }
 
-  function closeModal() {
+  /* toPrompt: what was chosen in the window leads to the chat. Else the focus goes back to what opened it (access.js). */
+  function closeModal(toPrompt = false) {
     InlineSelect.close();
     closePopover();
     if (state.settingsDraft) {
@@ -3555,7 +3626,7 @@
       applyTheme();
     }
     $("#modal-root").replaceChildren();
-    $("#prompt").focus();
+    access.follow(toPrompt);
   }
 
   /* What one turn changed with the file tools; it can be put back (with every later turn). */
@@ -3681,7 +3752,7 @@
       ["bookmark", t("bookmarksAll"), "", () => bookmarksDialog("all")],
       chat && ["bookmark", t("bookmarksChat"), "", () => bookmarksDialog("chat")],
       ["panel-left", t("shortcutSidebar"), key("sidebar"), () => document.body.classList.toggle("sidebar-hidden")],
-      ["panel-right", t("shortcutDetails"), key("details"), () => toggleDetails()],
+      ["panel-" + access.side("details"), t("shortcutDetails"), key("details"), () => toggleDetails()],
       chat && ["activity", t("paletteStatistics"), "", () => openPanel("activity")],
       chat && ["diff", t("paletteChanges"), "", () => openPanel("changes")],
       ["plan", t(chatMode().planning_enabled !== false ? "palettePlanOff" : "palettePlanOn"), "", () => clickAction("toggle-planning")],
@@ -3872,7 +3943,7 @@
 
   /* Open the chat of a search hit and bring its message into view. */
   async function showSearchHit(data) {
-    closeModal();
+    closeModal(true);
     if (state.current?.id !== data.id) await selectSession(data.id);
     if (data.agent) {
       state.closedAgents.delete(data.agent);
@@ -4206,6 +4277,7 @@
     modelServers.reset();
     schedulePage.reset(); // the last and next runs are asked again
     phonePage.reset();
+    programsPage.reset();
     state.settingsDraft = draftOf(state.settings);
     state.settingsTouched = false;
     settingsIndex = null;
@@ -4216,6 +4288,7 @@
     WindowFrame.attach($(".settings-modal"));
     settingsWindow();
     renderSettings();
+    $("#settings-nav-tabs .active")?.scrollIntoView({ block: "nearest" }); // the list is longer than the window
     try {
       const catalog = await rpc("catalog");
       const changed = JSON.stringify(catalog) !== JSON.stringify(state.catalog);
@@ -4262,6 +4335,22 @@
       const key = input.dataset.hook;
       row[key] = input.type === "checkbox" ? input.checked : key === "timeout" ? Number(input.value) : input.value;
     });
+  }
+
+  /* Settings -> Accessibility: the sides of the window, turned all at once by one switch or chosen one by one. */
+  function sidesSection() {
+    return `<div class="setting-toggle"><span><strong data-label>${escape(t("leftHanded"))}</strong><small data-help>${escape(t("leftHandedHelp"))}</small></span>` +
+      `<input class="switch" type="checkbox" id="left-handed" aria-label="${escape(t("leftHanded"))}"></div>` +
+      `<div class="field-pair">` + field("sidebar_side", "sidebarSide", "sidebarSideHelp", access.choices()) + field("tab_close_side", "tabCloseSide", "", access.choices()) + `</div>` +
+      `<div class="field-pair">` + field("split_side", "splitSide", "", access.choices()) + field("menu_side", "menuSide", "", access.choices(t("menuToLeft"), t("menuToRight"))) + `</div>` +
+      `<p class="settings-description">${escape(t("leftHandedMouse"))}</p>`;
+  }
+  function leftHanded(on) {
+    captureSettings();
+    Object.assign(state.settingsDraft, access.turned(on));
+    renderSettings();
+    $("#left-handed")?.focus();
+    applyTheme(state.settingsDraft);
   }
 
   /* Settings -> Appearance: where the browser and changes tabs stand, and the pinned tabs. */
@@ -4460,17 +4549,25 @@
 
   // In groups, so seventeen pages stay easy to find; "About" sits at the bottom on its own.
   const SETTINGS_GROUPS = [
-    ["app", [["general", "settings"], ["appearance", "palette"], ["statistics", "chart"], ["notifications", "bell"], ["tray", "monitor"],
+    ["app", [["general", "settings"], ["appearance", "palette"], ["accessibility", "access"], ["statistics", "chart"], ["notifications", "bell"], ["tray", "monitor"],
       ["icons", "image"], ["profiles", "layers"], ["shortcuts", "keyboard"], ["voice", "mic"]]],
     ["model", [["provider", "globe"], ["servers", "cpu"], ["generation", "activity"]]],
-    ["agent", [["agent", "cpu"], ["research", "search"], ["prompts", "quote"], ["commands", "command"], ["subagents", "agents"], ["external", "link"], ["permissions", "shield"],
+    ["agent", [["agent", "cpu"], ["research", "search"], ["prompts", "quote"], ["commands", "command"], ["subagents", "agents"], ["external", "link"], ["permissions", "shield"], ["bounty", "target"],
       ["schedules", "clock"], ["webhooks", "link"]]],
     ["tools", [["mcp", "plug"], ["builtins", "code"], ["console", "terminal"], ["hooks", "zap"], ["browser", "globe"], ["proxies", "lock"], ["skills", "book"],
       ["extensions", "layers"]]],
     ["", [["experimental", "flask"], ["about", "info"]]],
   ];
 
-  const SETTINGS_AT_ONCE = new Set(["webhooks", "servers", "notifications", "profiles", "mcp", "skills", "extensions", "experimental", "proxies"]);
+  // Another page of the open window; what was typed on the one before stays.
+  function showSettingsTab(tab) {
+    captureSettings();
+    if ($("#settings-search")) Object.assign($("#settings-search"), { value: "" }).dataset.searching = "";
+    state.settingsTab = tab;
+    renderSettings();
+    controls.settingsOpened(tab);
+  }
+  const SETTINGS_AT_ONCE = new Set(["webhooks", "servers", "notifications", "profiles", "mcp", "skills", "extensions", "experimental", "proxies", "bounty"]);
   function renderSettings() {
     if (!state.settingsDraft) return;
     // One stop for Tab in the list of pages (the open one); the arrow keys go through the list.
@@ -4488,6 +4585,7 @@
     if (note) note.textContent = t(SETTINGS_AT_ONCE.has(state.settingsTab) && !settingsQuery() ? "settingsAtOnce" : "nextTurn");
     $("#settings-main").innerHTML = settingsPage(state.settingsTab);
     $$("#settings-main select").forEach(InlineSelect.attach);
+    access.mark(state.settingsDraft);
     if (state.settingsTab === "skills") renderSkills("");
     if (state.settingsTab === "generation") {
       renderSamplingState();
@@ -4655,6 +4753,9 @@
           toggle("desktop_notify_waiting", "desktopNotifyWaiting", "desktopNotifyWaitingHelp") +
           toggle("desktop_notification_sound", "desktopNotificationSound", "desktopNotificationSoundHelp") +
           `<div style="height:12px"></div><button class="btn" data-action="desktop-notify-test">${icon("monitor")}${escape(t("desktopNotifyTest"))}</button><div id="desktop-notify-result" class="connection-result"></div>`;
+        break;
+      case "accessibility":
+        html += `<p class="settings-description">${escape(t("accessibilityHelp"))}</p>` + sidesSection();
         break;
       case "appearance":
         html +=
@@ -4942,6 +5043,9 @@
       case "proxies":
         html += proxiesPage.page(indexing);
         break;
+      case "bounty":
+        html += programsPage.page(indexing);
+        break;
       case "console":
         html +=
           `<p class="settings-description">${escape(t("consoleDescription"))}</p>` +
@@ -5129,6 +5233,10 @@
   async function saveSettings(close = true) {
     if (saving) return false;
     captureSettings();
+    if (programsPage.unsaved()) {  // a program still in its form is kept with the rest; its mistake is shown there
+      showSettingsTab("bounty");
+      if (!await programsPage.save()) return false;
+    }
     prompts.flush();
     ownCommands.flush();
     saving = true;
@@ -5347,7 +5455,8 @@
       closePopover();
       return;
     }
-    if (button.closest(".settings-modal") && !SETTINGS_SAFE_ACTIONS.has(action)) state.settingsTouched = true;
+    // The programs are kept by their own requests; what is typed there asks for itself (programsPage.unsaved).
+    if (button.closest(".settings-modal") && !SETTINGS_SAFE_ACTIONS.has(action) && !button.closest("#bounty-root")) state.settingsTouched = true;
     // A link the sidebar's shade folded away, picked from its menu: the menu goes, the link works.
     if (button.closest("#popover .folded-link")) closePopover();
     try {
@@ -5370,7 +5479,7 @@
           await workbench.handle(action, button.dataset, button) || await split.handle(action, button.dataset) ||
           await terminalPage.handle(action) || await statsPage.handle(action, button.dataset) ||
           await channelsPage.handle(action, button.dataset) || await webhooksPage.handle(action, button.dataset) || await proxiesPage.handle(action, button.dataset) ||
-          await schemesPage.handle(action, button.dataset) || await setup.handle(action, button.dataset)) return;
+          await programsPage.handle(action, button.dataset) || await programChat.handle(action, button.dataset, button) || await findings.handle(action, button.dataset, button) || await schemesPage.handle(action, button.dataset) || await setup.handle(action, button.dataset)) return;
       switch (action) {
         case "show-activity":
           openPanel("activity");
@@ -5802,7 +5911,7 @@
           searchModal();
           break;
         case "search-select":
-          closeModal();
+          closeModal(true);
           await selectSession(button.dataset.id);
           break;
         case "search-hit":
@@ -6133,11 +6242,7 @@
           await saveSettings(true);
           break;
         case "settings-tab":
-          captureSettings();
-          if ($("#settings-search")) Object.assign($("#settings-search"), { value: "" }).dataset.searching = "";
-          state.settingsTab = button.dataset.tab;
-          renderSettings();
-          controls.settingsOpened(state.settingsTab);
+          showSettingsTab(button.dataset.tab);
           break;
         case "settings-hit":
           showSetting(button.dataset.tab, button.dataset.key, button.dataset.label);
@@ -6151,7 +6256,7 @@
           const main = $("#settings-main"), top = main.scrollTop;
           renderSettings();
           main.scrollTop = top;
-          if (["theme", "theme_light", "theme_dark", "font_size", "ui_scale"].includes(key)) applyTheme(state.settingsDraft);
+          if (SEEN_AT_ONCE.has(key)) applyTheme(state.settingsDraft);
           toast(t("settingResetDone"));
           break;
         }
@@ -6345,7 +6450,7 @@
       renderSettingsSearch();
       return;
     }
-    if (target.closest?.(".settings-modal")) {
+    if (target.closest?.(".settings-modal") && !target.closest("#bounty-root")) {
       state.settingsTouched = true;
       refreshChanged(target);
     }
@@ -6388,12 +6493,13 @@
       animationChosen(event.target);
       return;
     }
-    if (event.target.closest?.(".settings-modal")) {
+    if (event.target.closest?.(".settings-modal") && !event.target.closest("#bounty-root")) {
       state.settingsTouched = true;
       refreshChanged(event.target);
     }
     // An experiment's switch shows or hides its settings.
     if (event.target.id === "theme-follow-system") themeFollow(event.target.checked);
+    if (event.target.id === "left-handed") leftHanded(event.target.checked);
     if (event.target.dataset?.experimentSwitch) {
       captureSettings();
       renderSettings();
@@ -6464,8 +6570,8 @@
     if (event.target.dataset.setting && state.settingsDraft) {
       captureSettings();
       if (event.target.dataset.setting === "theme") themeChosen(state.settingsDraft, event.target.value);
-      if (["theme", "theme_light", "theme_dark", "font_size", "ui_scale"].includes(event.target.dataset.setting))
-        applyTheme(state.settingsDraft);
+      if (SEEN_AT_ONCE.has(event.target.dataset.setting)) applyTheme(state.settingsDraft);
+      access.mark(state.settingsDraft);
     }
     controls.changed(event);
     channelsPage.changed(event.target);
@@ -6668,24 +6774,6 @@
     }
   });
 
-  $("#resize-handle").addEventListener("pointerdown", (event) => {
-    const start = event.clientX,
-      width = $("#details").offsetWidth;
-    const move = (e) =>
-      document.documentElement.style.setProperty(
-        "--details-width",
-        Math.max(
-          290,
-          Math.min(UiZoom.page(window.innerWidth) * 0.55, width + UiZoom.page(start - e.clientX)),
-        ) + "px",
-      );
-    const stop = () => {
-      document.removeEventListener("pointermove", move);
-      document.removeEventListener("pointerup", stop);
-    };
-    document.addEventListener("pointermove", move);
-    document.addEventListener("pointerup", stop);
-  });
   // The system turns light or dark: the theme for that look, the one being chosen while Settings is open.
   matchMedia("(prefers-color-scheme:dark)").addEventListener("change", () =>
     applyTheme($(".settings-modal") && state.settingsDraft ? state.settingsDraft : state.settings),
@@ -6824,6 +6912,14 @@
     else if (event.type === "update") setup.showUpdate(event.payload);
     else if (event.type === "scheme_error" || event.type === "toast") toast(event.payload, true);
     else if (event.type === "schemes") schemesPage.update(event.payload);
+    else if (event.type === "programs") {
+      programsPage.update();
+      programChat.refresh();
+      schemesPage.programsChanged();
+    } else if (event.type === "findings") {
+      programChat.refresh();
+      findings.update(event.payload);
+    }
     else if (event.type === "servers") modelServers.update(event.payload);
     else if (event.type === "queue") tasksPage.update(event.payload);
     else if (event.type === "queue_done") tasksPage.finished(event.payload);

@@ -172,6 +172,16 @@ def test_hooks_preserve_api_input_and_deny_wins():
     assert args == {"path": "a"}
 
 
+def test_after_a_refusal_the_other_hooks_are_not_asked():
+    """The next hook may show the user a card about a call that will not run."""
+    asked = []
+    refuse = {"behavior": "deny", "reason": "policy"}
+    with hooks.isolated_hooks({"pre_tool_use": [refuse, lambda payload: asked.append(payload)]}):
+        assert hooks.dispatch("pre_tool_use", {"name": "x"}) == refuse
+        assert asyncio.run(hooks.adispatch("pre_tool_use", {"name": "x"})) == refuse
+    assert asked == []
+
+
 def test_async_hook_callbacks():
     async def callback(payload):
         await asyncio.sleep(0)

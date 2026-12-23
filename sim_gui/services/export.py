@@ -163,8 +163,8 @@ def to_markdown(session: dict, labels: dict) -> str:
 # ------------------------------------------------------------------------------------------- HTML
 
 STYLE = """
-:root { --bg:#f7f4ee; --card:#fffdf9; --ink:#2b2620; --muted:#7d7366; --line:#e4ddd1; --user:#ecf1fb; --user-line:#c9d6ef;
-  --agent:#fffdf9; --tool:#f3efe7; --code:#f1ece3; --accent:#b4552d; --warn:#b3261e; --auto:#f4f0e6; }
+:root { --bg:#f7f4ee; --card:#fffdf9; --ink:#2b2620; --muted:#71685c; --line:#e4ddd1; --user:#ecf1fb; --user-line:#c9d6ef;
+  --agent:#fffdf9; --tool:#f3efe7; --code:#f1ece3; --accent:#a9502a; --warn:#b3261e; --auto:#f4f0e6; }
 @media (prefers-color-scheme: dark) { :root { --bg:#191714; --card:#211e1a; --ink:#ece6dc; --muted:#a39886; --line:#37322b;
   --user:#1f2a3b; --user-line:#33476a; --agent:#211e1a; --tool:#2a2621; --code:#2d2924; --accent:#e08a5f; --warn:#f2867c; --auto:#262219; } }
 * { box-sizing: border-box; }

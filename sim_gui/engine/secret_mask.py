@@ -12,6 +12,9 @@ of the chat, so the model server's cache holds, and the name tells nothing about
 
 By default only a model outside this computer and its local network is kept from the secrets; the
 user may ask for the same with local models.
+
+In the chats of a security program that asks for it (Settings -> Bug bounty) the names and addresses
+under test are kept from such a model the same way, whether or not the secrets are.
 """
 from __future__ import annotations
 
@@ -28,6 +31,18 @@ PLACEHOLDER = re.compile(r"\[\[SECRET_([0-9a-f]{8})\]\]")
 NOTE = ("\n\nSecrets in this conversation (keys, tokens, passwords) are replaced with placeholders such as "
         "[[SECRET_xxxxxxxx]] (eight characters in place of the x). Wherever a value is needed, in a command, a file or a tool call, write its placeholder "
         "exactly as it stands: the real value is put back before anything runs. Do not ask for the real value.")
+PLACES = ("\n\nThe names and addresses of the hosts under test in this conversation are replaced with placeholders such as [[SECRET_xxxxxxxx]] too: "
+          "api.[[SECRET_xxxxxxxx]] is a host under such a name. Wherever one is needed, in an address, a command or a tool call, write its placeholder "
+          "exactly as it stands: the real name is put back before anything runs. Do not ask for the real name.")
+# Words joined by dots, hyphens and underscores, a dot of a pattern (shop\\.example) too. Read from the start of a
+# word only: a long run of letters (a dump in hex) is looked at once.
+DOTTED = re.compile(r"(?<![\w-])[\w-]+(?:\\?\.[\w-]+)+")
+RUN = re.compile(r"[^\W_]+")
+# What an encoding glues to the first letter of a word: %2F and %252F, \n and \x0c of a text in quotes, [32m of a colour.
+GLUED = re.compile(r"(?<=%)(?:25)*[0-9A-Fa-f]{2}|(?<=\\)(?:u[0-9A-Fa-f]{4}|x[0-9A-Fa-f]{2}|[abefnrtv0])|(?<=[\[;])[0-9]{1,3}m")
+DIGITS = re.compile(r"(?:(?<![\d.])|(?<=%[0-9A-Fa-f]{2}))(?:\d{1,3}\.){3}\d{1,3}(?!\.?\d)")
+COLONS = re.compile(r"(?:(?<![0-9A-Za-z:.])|(?<=%[0-9A-Fa-f]{2})|(?<=\\[nrt]))(?=[0-9A-Fa-f:]{2,39}(?![0-9A-Za-z:]))[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}")
+PICTURE = re.compile(r"data:[^,\s]{0,200};base64,")
 # Formats that are secrets wherever they stand: (pattern, the group that is the secret).
 FORMATS = [
     (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S), 0),
@@ -46,17 +61,19 @@ FORMATS = [
     (re.compile(r"\bpypi-[A-Za-z0-9_-]{50,}"), 0),
     (re.compile(r"\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}"), 0),
     (re.compile(r"(?i)\b(?:Bearer|Basic)\s+([A-Za-z0-9._~+/=-]{20,})"), 1),
-    # A password inside an address: scheme://user:password@host
-    (re.compile(r"[a-z][a-z0-9+.-]*://[^\s/:@]+:([^\s/@]{3,})@"), 1),
+    # A password inside an address: scheme://user:password@host. No scheme is longer than that: with no
+    # end to it, a long run of letters (a dump in hex) would be read anew from each of them.
+    (re.compile(r"[a-z][a-z0-9+.-]{0,30}://[^\s/:@]+:([^\s/@]{3,})@"), 1),
 ]
 # Values that are secrets because of the name they are given to: (pattern, the group); the value
-# must also look like one (likely), so that code such as TOKEN_LIMIT=100000 is left alone.
+# must also look like one (likely), so that code such as TOKEN_LIMIT=100000 is left alone. A name is
+# read once and whole (the ++), however long a run of letters and hyphens it is.
 NAMED = [
     # NAME=value, as in .env files and shell exports.
-    (re.compile(r"(?m)^[ \t]*(?:export[ \t]+|set[ \t]+)?[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|ACCESS_?KEY|"
-                r"PRIVATE_?KEY|CREDENTIAL)[A-Z0-9_]*[ \t]*=[ \t]*[\"']?([^\s\"'#]{8,})"), 1),
+    (re.compile(r"(?m)^[ \t]*(?:export[ \t]+|set[ \t]+)?(?=[A-Z0-9_]*?(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|ACCESS_?KEY|"
+                r"PRIVATE_?KEY|CREDENTIAL))[A-Z0-9_]++[ \t]*=[ \t]*[\"']?([^\s\"'#]{8,})"), 1),
     # "name": "value" and name = "value", as in code and configuration files.
-    (re.compile(r"(?i)[\"']?\b[\w.-]*(?:password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)[\w.-]*[\"']?"
+    (re.compile(r"(?i)(?<![\w.-])(?=[\w.-]*?(?:password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key))[\w.-]++[\"']?"
                 r"\s*[:=]\s*([\"'])([^\"'\s]{8,})\1"), 2),
 ]
 NOT_A_SECRET = re.compile(r"(?i)example|changeme|change_me|your[_-]|placeholder|xxxx|\*\*\*|redacted|dummy|<|>|\(|\)|\$\{|%\(")
@@ -114,12 +131,16 @@ class Mask:
     def __init__(self):
         self.mode, self.salt = "off", b"workroom"
         self.words, self.patterns = [], []
+        self.names, self.nets = frozenset(), ()  # the hosts under test: names, each with all under it, and networks
+        self.longest = 0  # the words of the longest name
+        self.inside = {}  # an address -> whether it is in one of the networks
         self.cache = {}  # a text's digest -> what it is with its secrets replaced; None: nothing to replace
         self.seen = set()  # the secrets hidden since the count was last taken
 
-    def configure(self, mode="off", words="", known=(), salt=b""):
+    def configure(self, mode="off", words="", known=(), salt=b"", hosts=None):
         """mode: "off", "cloud" (models outside the local network) or "all". words: the user's own
-        list, a line each: the text itself, or /a pattern/. known: keys the app holds."""
+        list, a line each: the text itself, or /a pattern/. known: keys the app holds. hosts: what a
+        security program keeps from a cloud model, whatever the mode ({"names", "nets"})."""
         literal, patterns = [], []
         for line in str(words or "").splitlines():
             line = line.strip()
@@ -134,19 +155,68 @@ class Mask:
         literal = sorted(set(literal), key=len, reverse=True)
         mode = mode if mode in ("cloud", "all") else "off"
         salt = bytes(salt or b"workroom")
-        if (mode, literal, [pattern.pattern for pattern in patterns], salt) != (
-                self.mode, self.words, [pattern.pattern for pattern in self.patterns], self.salt):
+        names = frozenset(str(name).lower() for name in (hosts or {}).get("names") or ())
+        nets = tuple(ipaddress.ip_network(net) for net in (hosts or {}).get("nets") or ())
+        if (mode, literal, [pattern.pattern for pattern in patterns], salt, names, nets) != (
+                self.mode, self.words, [pattern.pattern for pattern in self.patterns], self.salt, self.names, self.nets):
             self.cache.clear()
-        self.mode, self.words, self.patterns, self.salt = mode, literal, patterns, salt
+            self.inside.clear()
+            self.longest = max((len(RUN.findall(name)) for name in names), default=0)
+        self.mode, self.words, self.patterns, self.salt, self.names, self.nets = mode, literal, patterns, salt, names, nets
+
+    def kinds(self, url=None) -> tuple[bool, bool]:
+        """What a model at this address is kept from: (the secrets, the hosts under test)."""
+        away = url is None or not local(url)
+        return self.mode == "all" or (self.mode == "cloud" and away), bool(self.names or self.nets) and away
 
     def applies(self, url) -> bool:
-        return self.mode == "all" or (self.mode == "cloud" and not local(url))
+        return any(self.kinds(url))
 
     def name(self, secret: str) -> str:
         return hmac.new(self.salt, secret.encode("utf-8", "surrogatepass"), hashlib.sha256).hexdigest()[:8]
 
-    def spans(self, text: str) -> list[tuple[int, int]]:
+    def places(self, text: str) -> list[tuple[int, int]]:
+        """Where a host under test stands: the name the program gives, without what is before it, or an address of
+        its networks. A name of the program with more round it (my-shop.example, shop.example.org) is hidden too:
+        better so than a file named after it left to be read."""
         found = []
+        for match in DOTTED.finditer(text) if self.names else ():
+            token, base = match.group(0), match.start()
+            runs = [run.span() for run in RUN.finditer(token)]
+            first = 0
+            while first < len(runs):
+                start = runs[first][0]
+                glued = GLUED.match(text, base + start)
+                starts = [start, *([glued.end() - base] if glued and glued.end() - base <= runs[first][1] else [])]
+                last = next((last for last in range(min(len(runs), first + self.longest) - 1, first - 1, -1)
+                             if (begin := next((one for one in starts if token[one:runs[last][1]].replace("\\", "").lower() in self.names), None)) is not None), -1)
+                if last < 0:
+                    first += 1
+                    continue
+                found.append((base + begin, base + runs[last][1]))
+                first = last + 1
+        if self.nets:
+            found += [match.span() for match in DIGITS.finditer(text) if self.address(match.group(0))]
+        if any(net.version == 6 for net in self.nets):
+            found += [match.span() for match in COLONS.finditer(text) if self.address(match.group(0))]
+        return found
+
+    def address(self, text: str) -> bool:
+        """Whether it is an address of one of the networks."""
+        if text not in self.inside:
+            if len(self.inside) > 20000:
+                self.inside.clear()
+            try:
+                address = ipaddress.ip_address(text)
+                self.inside[text] = any(address.version == net.version and address in net for net in self.nets)
+            except ValueError:
+                self.inside[text] = False
+        return self.inside[text]
+
+    def spans(self, text: str, kinds=(True, True)) -> list[tuple[int, int]]:
+        found = self.places(text) if kinds[1] else []
+        if not kinds[0]:
+            return sorted(found)
         for word in self.words:
             start = text.find(word)
             while start >= 0:
@@ -166,18 +236,20 @@ class Mask:
                 merged.append((start, end))
         return merged
 
-    def text(self, text: str, found: dict) -> str:
-        """text with its secrets replaced; found gathers placeholder name -> secret."""
-        if len(text) < 8 or text.startswith("data:"):
+    def text(self, text: str, found: dict, kinds=None) -> str:
+        """text with its secrets replaced; found gathers placeholder name -> secret. kinds: what to replace
+        (kinds()), by default all that is kept from a cloud model."""
+        kinds = self.kinds() if kinds is None else kinds
+        if len(text) < (3 if kinds[1] else 8) or PICTURE.match(text):
             return text
-        digest = hashlib.blake2b(text.encode("utf-8", "surrogatepass"), digest_size=16).digest()
+        digest = kinds, hashlib.blake2b(text.encode("utf-8", "surrogatepass"), digest_size=16).digest()
         if digest in self.cache:
             kept = self.cache[digest]
             if kept is None:
                 return text
             found.update(kept[1])
             return kept[0]
-        spans = self.spans(text)
+        spans = self.spans(text, kinds)
         if not spans:
             self.remember(digest, None)
             return text
@@ -201,21 +273,21 @@ class Mask:
             self.cache.clear()
         self.cache[digest] = value
 
-    def walk(self, value, found, key=""):
+    def walk(self, value, found, key="", kinds=None):
         if isinstance(value, str):
-            return value if key in SKIP_KEYS else self.text(value, found)
+            return value if key in SKIP_KEYS else self.text(value, found, kinds)
         if isinstance(value, list):
-            return [self.walk(item, found, key) for item in value]
+            return [self.walk(item, found, key, kinds) for item in value]
         if isinstance(value, dict):
-            return {name: self.walk(item, found, name) for name, item in value.items()}
+            return {name: self.walk(item, found, name, kinds) for name, item in value.items()}
         return value
 
-    def body(self, body: dict) -> tuple[dict, dict]:
+    def body(self, body: dict, kinds=None) -> tuple[dict, dict]:
         """The request's body as the model gets it, and the secrets it no longer holds."""
-        found = {}
-        masked = {**body, **{key: self.walk(body[key], found) for key in TEXT_KEYS if key in body}}
-        masked = noted(masked)
-        self.seen.update(found)
+        kinds, found = self.kinds() if kinds is None else kinds, {}
+        masked = {**body, **{key: self.walk(body[key], found, "", kinds) for key in TEXT_KEYS if key in body}}
+        masked = noted(masked, (NOTE if kinds[0] or not kinds[1] else "") + (PLACES if kinds[1] else ""))
+        self.seen.update(name for name, value in found.items() if not kinds[1] or self.places(value) != [(0, len(value))])
         return masked, found
 
     def take(self) -> int:
@@ -227,8 +299,10 @@ class Mask:
     def request(self, httpx, request):
         """(the request to send, the secrets hidden in it). None in place of the secrets: the
         request is not one to a model, or its model may see everything."""
-        if self.mode == "off" or request.method != "POST" or not request.url.path.rstrip("/").endswith(GENERATION_PATHS) \
-                or not self.applies(request.url):
+        if not (self.mode != "off" or self.names or self.nets) or request.method != "POST" or not request.url.path.rstrip("/").endswith(GENERATION_PATHS):
+            return request, None
+        kinds = self.kinds(request.url)
+        if not any(kinds):
             return request, None
         try:
             body = json.loads(request.content) if request.content else None
@@ -236,7 +310,7 @@ class Mask:
             return request, None
         if not isinstance(body, dict) or "model" not in body:
             return request, None  # another service that happens to have such a path
-        masked, found = self.body(body)
+        masked, found = self.body(body, kinds)
         headers = {key: value for key, value in request.headers.items() if key.lower() not in ("content-length", "accept-encoding")}
         # The answer is read as it comes, so it must come uncompressed.
         headers["Accept-Encoding"] = "identity"
@@ -260,12 +334,12 @@ class Mask:
         return response
 
 
-def noted(body: dict) -> dict:
+def noted(body: dict, note=NOTE) -> dict:
     """The body with the model told what the placeholders are, at the end of its system prompt."""
     if isinstance(body.get("system"), str):
-        return {**body, "system": body["system"] + NOTE}
+        return {**body, "system": body["system"] + note}
     if isinstance(body.get("instructions"), str):
-        return {**body, "instructions": body["instructions"] + NOTE}
+        return {**body, "instructions": body["instructions"] + note}
     messages = body.get("messages")
     if not isinstance(messages, list):
         return body
@@ -273,13 +347,13 @@ def noted(body: dict) -> dict:
         if isinstance(message, dict) and message.get("role") in ("system", "developer"):
             content = message.get("content")
             if isinstance(content, str):
-                content = content + NOTE
+                content = content + note
             elif isinstance(content, list):
-                content = [*content, {"type": "text", "text": NOTE.strip()}]
+                content = [*content, {"type": "text", "text": note.strip()}]
             else:
                 continue
             return {**body, "messages": [*messages[:index], {**message, "content": content}, *messages[index + 1:]]}
-    return {**body, "messages": [{"role": "system", "content": NOTE.strip()}, *messages]}
+    return {**body, "messages": [{"role": "system", "content": note.strip()}, *messages]}
 
 
 class Unmasker:

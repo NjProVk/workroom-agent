@@ -12,6 +12,8 @@
     <link rel="icon" href="favicon.png" />
     <script src="load.js"></script>
     <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="programs.css" />
+    <link rel="stylesheet" href="access.css" />
     <script defer src="vendor/marked.js"></script>
     <script defer src="vendor/purify.js"></script>
     <script defer src="icons.js"></script>
@@ -52,11 +54,17 @@
     <script defer src="stats.js"></script>
     <script defer src="channels.js"></script>
     <script defer src="webhooks.js"></script>
+    <script defer src="program_import.js"></script>
+    <script defer src="programs.js"></script>
+    <script defer src="program_chat.js"></script>
+    <script defer src="findings.js"></script>
     <script defer src="scheme_team.js"></script>
+    <script defer src="scheme_program.js"></script>
     <script defer src="schemes.js"></script>
     <script defer src="setup.js"></script>
     <script defer src="voice.js"></script>
     <script defer src="extensions.js"></script>
+    <script defer src="access.js"></script>
     <script defer src="app.js"></script>
   </head>
   <body>
@@ -202,6 +210,7 @@
                 data-i18n-title="showChangeCard"
                 hidden
               ><span data-icon="diff"></span><span>0</span></button>
+              <button class="program-badge" id="program-badge" data-action="program-badge" aria-haspopup="dialog" hidden></button>
               <button
                 class="icon-button"
                 data-action="bookmarks-open"
@@ -234,6 +243,7 @@
                   ><span data-i18n="runsLocally">Runs locally with</span
                   ><code id="welcome-model"></code>
                 </div>
+                <button class="program-badge" id="welcome-program" data-action="program-badge" aria-haspopup="dialog" hidden></button>
               </section>
               <div class="messages hidden" id="messages" aria-live="off"></div>
               <div id="change-card" class="change-card hidden"></div>
@@ -337,10 +347,14 @@
           </main>
           <aside class="split-pane hidden" id="split-pane"></aside>
           <aside class="pinned-column hidden" id="pinned-right"></aside>
-          <div class="resize-handle hidden" id="resize-handle"></div>
+          <div class="resize-handle hidden" id="resize-handle" role="separator" aria-orientation="vertical" aria-controls="details" tabindex="0" data-i18n-title="detailsGrip" data-i18n-label="detailsGrip"></div>
           <aside class="details hidden" id="details">
             <div class="details-tabs">
-              <button
+              <button data-action="details-tab" data-tab="findings" data-i18n-title="findings" hidden>
+                <span data-icon="target"></span
+                ><span data-i18n="findings">Findings</span
+                ><span class="count-badge" id="findings-count">0</span></button
+              ><button
                 class="active"
                 data-action="details-tab"
                 data-tab="changes"
@@ -400,7 +414,8 @@
             </div>
             <div class="details-content" id="details-content"></div>
             <div class="details-footer">
-              <span data-icon="git-branch"></span><span id="git-branch">—</span
+              <span data-icon="lock"></span
+              ><span data-icon="git-branch"></span><span id="git-branch">—</span
               ><span class="read-only-label" data-i18n="readOnly"
                 >Read only</span
               >
@@ -412,5 +427,6 @@
     <div id="popover" class="popover hidden"></div>
     <div id="modal-root"></div>
     <div class="toast-stack" id="toasts" role="status"></div>
+    <div class="sr-only" id="agent-status" role="status" aria-live="polite"></div>
   </body>
 </html>

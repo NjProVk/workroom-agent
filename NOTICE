@@ -7,3 +7,47 @@ The interface carries local copies of Marked and DOMPurify, each under its own l
 (sim_gui/frontend/vendor/). Release builds also carry Python, Qt for Python (PySide6, LGPL-3.0)
 and the Python packages listed in requirements.txt and requirements-engine.txt, each under its own
 license.
+
+The page of security programs keeps reference data of others:
+
+CVSS (sim_gui/services/cvss.py). CVSS is owned by FIRST.Org, Inc. and used by permission
+(https://www.first.org/cvss/). The tables of the scores of version 4.0 are those of FIRST's own
+calculator (https://github.com/FIRSTdotorg/cvss-v4-calculator):
+
+  Copyright (c) 2023 FIRST.ORG, Inc., Red Hat, and contributors
+
+  Redistribution and use in source and binary forms, with or without modification, are permitted
+  provided that the following conditions are met:
+
+  1. Redistributions of source code must retain the above copyright notice, this list of conditions
+     and the following disclaimer.
+  2. Redistributions in binary form must reproduce the above copyright notice, this list of
+     conditions and the following disclaimer in the documentation and/or other materials provided
+     with the distribution.
+
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR
+  IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND
+  FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR
+  CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+  DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+  DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER
+  IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
+  OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+CWE (sim_gui/services/weaknesses.py): the numbers and names of the usual weaknesses
+(https://cwe.mitre.org). Copyright (c) The MITRE Corporation. CWE is a trademark of The MITRE
+Corporation.
+
+  CWE is free to use by any organization or individual for any research, development, and/or
+  commercial purposes, per these CWE Terms of Use. Accordingly, The MITRE Corporation hereby grants
+  you a non-exclusive, royalty-free license to use CWE for research, development, and commercial
+  purposes. Any copy you make for such purposes is authorized on the condition that you reproduce
+  MITRE's copyright designation and this license in any such copy.
+
+Bugcrowd's Vulnerability Rating Taxonomy (sim_gui/services/weaknesses.py): the names and marks of its
+categories (https://github.com/bugcrowd/vulnerability-rating-taxonomy). Copyright Bugcrowd, licensed
+under the Apache License, Version 2.0.
+
+OWASP Web Security Testing Guide 4.2 (https://owasp.org/www-project-web-security-testing-guide/): the
+numbers of its tests and the names of its sections. Copyright The OWASP Foundation, licensed under
+Creative Commons Attribution-ShareAlike 4.0 International.

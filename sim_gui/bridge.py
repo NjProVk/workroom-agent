@@ -27,6 +27,7 @@ from .page_view import PageView, to_json
 from .webhooks import WebhookServer
 from .scheme_team import EVENTS as TEAM_EVENTS
 from .schemes import SchemeRunner
+from .services.programs import PROGRAM_TOOLS
 from .services.settings import DEFAULTS, Settings, atomic_json
 from .services.store import Store, now, apply_event, backup_sessions, mend_continuation
 from .services import answer_extras, proxies, workspace, worktrees
@@ -109,7 +110,9 @@ LIVE_OPTIONS = {"mcp_approvals", "planning_enabled", "sampling", "sampling_extra
                 "language",
                 # Permission rules are pushed to running engines ("deny always" on a card, Settings),
                 # and so are the local addresses the agent may reach.
-                "permission_allow", "permission_ask", "permission_deny", "web_allow_hosts"}
+                "permission_allow", "permission_ask", "permission_deny", "web_allow_hosts",
+                # The security programs' files, closed to every chat's tools (program_hub.py).
+                "program_files"}
 # What the composer's Mode menu chooses for one chat (its "mode"), over Settings: a chat that chose
 # nothing follows them, and another chat never sees it.
 CHAT_MODE = {"planning_enabled": bool, "deep_research": bool, "research_profile": str, "active_system_prompt": str}
@@ -289,6 +292,7 @@ PAGE_ONLY = frozenset({"protected_key", "theme", "theme_light", "theme_dark", "s
     "tray_enabled", "tray_close_to_tray", "tray_notifications", "tray_items", "custom_icons", "app_logo",
     "setup_done", "update_check", "update_skipped", "update_checked",
     "browser_tab_side", "changes_tab_side", "pinned_tabs", "changes_open_in_tab",
+    "sidebar_side", "tab_close_side", "split_side", "menu_side",
     # Sent with each message, or the app's own: none of them needs a new engine.
     "thinking_stop_mode", "thinking_stop_note", "thinking_stop_close",
     "script_guard", "script_guard_scripts", "script_guard_words", "script_guard_way", "compact_through_cache", "prompt_cache_marks",
@@ -309,7 +313,9 @@ PAGE_ONLY = frozenset({"protected_key", "theme", "theme_light", "theme_dark", "s
     "anim_thinking", "anim_tool", "anim_size",
     # Notification channels, webhooks and schemes are the app's: their secrets never reach an engine.
     "notify_channels", "protected_channel_secrets", "webhooks_enabled", "webhooks_host", "webhooks_port",
-    "webhooks_public_url", "webhook_hooks", "protected_hook_tokens", "schemes"})
+    "webhooks_public_url", "webhook_hooks", "protected_hook_tokens", "schemes",
+    # A chat under a security program is told so by program_hub.place, any other chat nothing.
+    "programs_enabled"})
 
 
 class Bridge(QObject):
@@ -319,6 +325,9 @@ class Bridge(QObject):
     telegram_event = Signal(object)
     # A model server the app started answered, ended or was stopped: heard on its watcher's thread.
     servers_event = Signal()
+    # A security program refused a chat something, or the chat works from another machine now: heard on the
+    # thread of the connection or the call it was about.
+    program_event = Signal(str, object)
 
     def __init__(self, settings: Settings, parent=None):
         super().__init__(parent)
@@ -405,6 +414,14 @@ class Bridge(QObject):
         # The chat's figures (an answer's precision, the next message's price) ask often; the list
         # changes slowly.
         self.price_lists = {}
+        # Settings -> Bug bounty: the security programs and whose chats they hold.
+        from .finding_page import FindingPage
+        from .program_hub import ProgramHub
+        from .program_page import ProgramPage
+        self.program_hub = ProgramHub(self)
+        self.program_event.connect(self.program_heard)
+        self.program_page = ProgramPage(self.program_hub)
+        self.finding_page = FindingPage(self.program_hub, self.program_page)
         self.proxy_error = ""
         # The user's proxies on 127.0.0.1 (Settings -> Proxies): listening from the start, so a chat's
         # engine and the browser find them.
@@ -511,6 +528,7 @@ class Bridge(QObject):
         self.undoing.pop(sid, None)
         self.slots.pop(sid, None)
         self.terminal_host.forget(sid)
+        self.program_hub.forget(sid)
         self.checks.forget(sid)
         self.help.forget(sid)
         self.queue.chat_gone(sid)
@@ -854,7 +872,7 @@ class Bridge(QObject):
 
     # A chat cut for another answer -----------------------------------------------------------------
     ASIDE_KEYS = ("messages", "title", "updated", "stats", "options", "goal", "check", "check_fixes", "pending_note", "regenerating",
-                  "cut_answers", "facts_sent", "help")
+                  "cut_answers", "facts_sent", "help", "program_told")
 
     @contextmanager
     def set_aside(self, session, kind, text="", cut=True):
@@ -1241,11 +1259,18 @@ class Bridge(QObject):
         self.background(identifier, lambda: {**work(), "path": source}, changed)
 
     def agent_request(self, parent, event):
-        """The agent's start_session, session_status and proxy_list tools; the answer goes straight back."""
+        """The agent's start_session, session_status and proxy_list tools, and those of a security program;
+        the answer goes straight back."""
         payload = event.get("payload") or {}
         try:
             if event["type"] == "proxy_list":  # the proxies as they are now, switched on or off a moment ago
-                value = {"proxies": proxies.for_engine(self.settings.values.get("proxies") or [])}
+                value = {"proxies": self.program_hub.told_proxies(parent)}
+            elif event["type"] == "program_rules":
+                value = {"text": self.program_hub.desk.rules(parent["id"], payload.get("query") or "")}
+            elif event["type"] == "finding_save":
+                value = {"text": self.program_hub.finding_save(parent, payload)}
+            elif event["type"] == "finding_list":
+                value = {"text": self.program_hub.finding_list(parent, payload)}
             elif event["type"] == "spawn_session":
                 value = self.spawn_session(parent, payload)
             else:
@@ -1363,6 +1388,10 @@ class Bridge(QObject):
     def notify(self, kind, payload):
         self.tell_words()
         self.changed.emit(to_json({"type": kind, "payload": self.page_view.chat(payload) if kind == "session" else payload}))
+
+    @Slot(str, object)
+    def program_heard(self, chat, refusal):
+        self.program_hub.hear(chat, refusal)
 
     def reply(self, identifier, result=None, error=None):
         self.tell_words()
@@ -2358,6 +2387,10 @@ class Bridge(QObject):
                     raise ValueError("Only web links can be opened")
                 QDesktopServices.openUrl(url)
                 self.reply(identifier, True)
+            elif method in self.program_page.METHODS:
+                self.program_page.request(identifier, method, args)
+            elif method in self.finding_page.METHODS:
+                self.finding_page.request(identifier, method, args)
             elif method == "active_sessions":
                 self.reply(identifier, sum(s["status"] in {"running", "starting", "waiting"} for s in self.sessions.values()))
             else:
@@ -2419,7 +2452,7 @@ class Bridge(QObject):
             current.update(external_models.as_chat_model(profile), fallback_profile=profile["id"])
         # The agent is told it works in a throwaway folder, not in a user's project.
         current["temporary_project"] = bool(session.get("temporary"))
-        return current
+        return self.program_hub.place(current, session)
 
     def engine_options(self, session, args):
         """The options the next message would start this chat's engine with (sim_gui/ready_engines.py)."""
@@ -2611,6 +2644,10 @@ class Bridge(QObject):
         note = session.pop("pending_note", None)
         if note:
             prompt = note + "\n\n" + prompt
+        typed = text.startswith("/") and not goal and not skill and not own  # a command of the engine's
+        program_note = "" if typed else self.program_hub.note(session)
+        if program_note:
+            prompt = program_note + "\n\n" + prompt
         session["options"] = {k: v for k, v in current.items() if k != "mcp_overrides"}
         session["updated"] = now()
         session["title"] = session["title"] or (goal[1] if goal else text if not args.get("continuation") else "").replace("\n", " ")[:75]
@@ -2647,7 +2684,7 @@ class Bridge(QObject):
         if held:
             self.sent[session["id"]] = held
             QTimer.singleShot(max(0, min(5000, int(args["undo"]))) + UNDO_GRACE, self, lambda: self.settle(session["id"], held["id"]))
-        process.send({"type": "command" if text.startswith("/") and not goal and not skill and not own else "send", "text": prompt,
+        process.send({"type": "command" if typed else "send", "text": prompt,
                       "undo": held["id"] if held else "",
                       "thinking_stop": {"mode": values.get("thinking_stop_mode", "auto"), "note": values.get("thinking_stop_note", ""),
                                         "close": values.get("thinking_stop_close", "")},
@@ -2670,7 +2707,7 @@ class Bridge(QObject):
                       # What a compaction keeps: standing instructions, pinned messages, the archive.
                       "keep": self.compaction_keep(session),
                       # Settings -> Experimental: secrets kept from a model on someone else's server.
-                      "mask": {"mode": values.get("secret_mask", "off"), "words": str(values.get("secret_mask_words") or "")},
+                      "mask": self.mask_of(session),
                       "guard": {key: self.settings.values.get(key) for key in GUARD_KEYS},
                       "sampling": sampling.request_fields(current.get("sampling") or self.settings.values["sampling"],
                                                           self.settings.values["sampling_extra"])})
@@ -2715,7 +2752,7 @@ class Bridge(QObject):
                 mode = self.settings.values.get("media_remote", "ask")
                 if mode == "never" or (mode == "ask" and not args.get("confirmed")):
                     raise media.Refused("remote")
-                path = media.fetch(source, self.settings.directory / "media-cache", self.http_proxy())
+                path = media.fetch(source, self.settings.directory / "media-cache", self.program_hub.pictures(session) or self.http_proxy())
             else:
                 path = media.local_path(source, session["project"])
             found = media.describe(path)
@@ -3037,6 +3074,11 @@ class Bridge(QObject):
         goal["quiet"] = 0 if acted else goal.get("quiet", 0) + 1
         self.goal_check(session)
 
+    def mask_of(self, session):
+        """What a model of the chat is not to see: the user's secrets, and the hosts of a security program that keeps them."""
+        values, hosts = self.settings.values, self.program_hub.hidden(session)
+        return {"mode": values.get("secret_mask", "off"), "words": str(values.get("secret_mask_words") or ""), **({"hosts": hosts} if hosts else {})}
+
     def goal_check(self, session):
         goal, sid = session["goal"], session["id"]
         check = uuid.uuid4().hex[:10]
@@ -3054,8 +3096,7 @@ class Bridge(QObject):
             return
         key = external_models.keys([profile]).get(profile["id"], "")
         condition, copy = goal["condition"], json.loads(json.dumps(session))
-        values = self.settings.values
-        mask = {"mode": values.get("secret_mask", "off"), "words": str(values.get("secret_mask_words") or "")}
+        mask = self.mask_of(session)
         task = Task(lambda: goals.ask_other_model(profile, key, condition, copy, mask=mask, running=running))
         self.tasks.add(task)
 
@@ -3674,6 +3715,7 @@ class Bridge(QObject):
             child["temporary"] = True
         if source.get("mode"):
             child["mode"] = dict(source["mode"])
+        child.update({key: source[key] for key in ("program", "program_tools", "program_part") if key in source})
         child["stats"] = {key: source["stats"][key] for key in ("ctx_limit", "ctx_source", "model", "provider", "reasoning")
                           if key in (source.get("stats") or {})}
         runtime, origin = self.settings.directory / "runtime" / child["id"], self.settings.directory / "runtime" / source["id"]
@@ -3977,12 +4019,14 @@ class Bridge(QObject):
         process = AgentProcess(session, options, self.settings.directory / "runtime" / session["id"], key, self,
                                secrets={"external_keys": external_models.keys(self.settings.values["external_agents"]),
                                         "search_keys": research.service_keys(self.settings.values["research_services"]),
-                                        "render_key": self.settings.web_render_key()},
+                                        "render_key": self.settings.web_render_key(),
+                                        **self.program_hub.secrets(options, session)},
                                spare=self.ready.take_spare, after=after)
         self.ready.prepare(NEXT_SPARE)  # the next chat's, once this one is up
         return process
 
     def start_process(self, session, options):
+        options = self.program_hub.place(options, session)  # also where no message starts it (the browser's tab)
         return self.take_process(session, options, self.make_process(session, options, self.leaving.get(session["id"])))
 
     def take_process(self, session, options, process):
@@ -4408,7 +4452,7 @@ class Bridge(QObject):
             return
         if self.terminal_host.request(identifier, event):
             return
-        if event["type"] in {"spawn_session", "session_status", "proxy_list"}:
+        if event["type"] in {"spawn_session", "session_status", "proxy_list", *PROGRAM_TOOLS}:
             self.agent_request(session, event)
             return
         if event["type"] in TEAM_EVENTS:
@@ -4566,6 +4610,7 @@ class Bridge(QObject):
             return
         if event["type"] == "worker_exit":
             stale_background(session)
+            self.program_hub.engine_gone(identifier)
         if event["type"] == "error" and NETWORK_ERROR.search(str(event.get("payload") or "")):
             self.network_failed[identifier] = str(event.get("payload") or "")[:300]
         if event["type"] == "question" and isinstance(event.get("payload"), dict):
@@ -4575,8 +4620,9 @@ class Bridge(QObject):
             elif event["payload"].get("kind") == "text" and timeout >= 60:
                 event["payload"]["deadline"] = time.time() + timeout
                 QTimer.singleShot(timeout * 1000, lambda sid=identifier, qid=event["payload"].get("id"): self.expire_question(sid, qid))
-            elif event["payload"].get("kind") != "text" and self.unattended(identifier):
-                # An approval in a run nobody watches: denied after a while, so the run never hangs.
+            elif event["payload"].get("kind") not in {"text", "program"} and self.unattended(identifier):
+                # An approval in a run nobody watches: denied after a while, so the run never hangs. What
+                # goes past a security program's checks waits for the user, however long.
                 wait = int(self.settings.values.get("unattended_approval_timeout", 0) or 0)
                 if wait >= 60:
                     event["payload"]["deadline"] = time.time() + wait
@@ -4672,6 +4718,8 @@ class Bridge(QObject):
             # passes, or when the fixes it allows are spent.
             if not self.checks.begin(session) and not self.facts_back(session) and not self.help.turn_ends(session):
                 self.turn_done(identifier)
+        if event["type"] in {"question", "question_resolved", "worker_exit"}:
+            self.schemes.asked(identifier, event["type"] == "question")  # a run's time is without what it waited
         if event["type"] == "question_resolved":
             self.queue.chat_resolved(identifier)
         if event["type"] == "question_resolved" and self.telegram_questions:
@@ -4946,6 +4994,7 @@ class Bridge(QObject):
         self.ready.close()
         for process in [*self.leaving.values(), *self.processes.values()]:
             process.shutdown()
+        self.program_hub.close()
         self.flush()
         self.pool.waitForDone(10000)
         self.store.close()

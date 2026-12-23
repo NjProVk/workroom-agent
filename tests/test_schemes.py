@@ -597,7 +597,7 @@ def test_a_scheme_is_drawn_linked_and_run_from_its_canvas():
             assert back["from"] == saved["blocks"][2]["id"] and back["to"] == saved["blocks"][0]["id"]
             run = wait_call(page, "scheme_run")
             assert run == {"id": "s1", "task": "Add a search box"}
-            expect(page.locator(".scheme-run.running")).to_contain_text("Add a search box")
+            expect(page.locator(".scheme-live")).to_contain_text("Add a search box")
             expect(blocks.nth(0)).to_have_class(re.compile("running"))
             # Moving a block by its head moves it, and its links follow.
             head = blocks.nth(0).locator(".scheme-block-head").bounding_box()
@@ -727,7 +727,7 @@ def test_a_run_started_elsewhere_shows_in_the_open_window():
               window.__fixture.send("schemes", JSON.parse(JSON.stringify(view)));
             }""")
             expect(canvas.locator(".scheme-block.running")).to_have_count(1)
-            expect(page.locator("#scheme-runs .scheme-run.running")).to_contain_text("The parser crashed on the server")
+            expect(page.locator("#scheme-runs .scheme-live")).to_contain_text("The parser crashed on the server")
             # With the window closed, the event changes nothing.
             page.keyboard.press("Escape")
             page.evaluate("window.__fixture.send('schemes', JSON.parse(JSON.stringify(window.__fixture.schemes)))")

@@ -8,6 +8,35 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Added
 
+- Security programs (Settings → Bug bounty, off as it comes): limits for authorised security testing,
+  a bug bounty program or a test by contract. A program belongs to project folders and says what may be
+  tested (targets, exclusions, helper addresses that may only be read), from which devices, how fast,
+  with which headers, and whether scanners are allowed. Every way out of its chats is held to that: the
+  app's network server, the browser, commands and the user's own MCP servers through the app's ports; a
+  command that goes past them, or runs on another device, asks with its targets on the card. The tab says
+  plainly what holds where. Other chats notice nothing. ([docs/SECURITY_PROGRAMS.en.md](docs/SECURITY_PROGRAMS.en.md))
+- Targets for a program come from pasted text, HackerOne's CSV, a Burp project file or an open list of
+  programs; what was found is shown first, and nothing is made wider than it was written.
+- A journal of every network action and refusal in a program's chats, chained by hashes, with filters,
+  saved as CSV or JSON Lines.
+- Findings: a tab of the side panel where the agent writes down what it found, with steps and evidence
+  (keys, tokens, passwords and cookies taken out); the user scores it in CVSS 4.0 or 3.1, confirms it,
+  and takes it out as a report for HackerOne, Bugcrowd or Intigriti, JSON, SARIF 2.1.0 or an archive.
+  Nothing is sent anywhere.
+- Schemes in a program's folder share one rate and one permission; a block may have only a part of the
+  program; a target that answers with errors pauses the whole scheme. Three ready schemes to start from.
+- A loop of a scheme says when it stops: after so many rounds, minutes of work or dollars, and under a
+  program when every finding was reproduced or some rounds brought nothing new. The run keeps the reason.
+- Each scheme run that goes on has a strip and a Stop of its own.
+- A program may keep its targets from a cloud model: it sees placeholders, the tools the real addresses.
+- Left-handed mode (Settings → Accessibility): one switch puts the sidebar on the right, the project panel,
+  the crosses of the tabs and the second chat on the left, and opens the menus to the left of the pointer.
+  Each of these can also be chosen by itself. The mouse buttons stay as the system has them.
+- For the keyboard and a screen reader: a window gives the focus back to the button that opened it, the page
+  behind it is out of reach while it is open, the edge of the project panel moves with the arrow keys, the
+  focus stays on a button that is drawn anew and is seen on whatever has it, and a hidden line says when the
+  agent works, waits for an answer, is done or failed (each once, never word by word).
+- The system's own contrast settings are followed: “more contrast” and the contrast themes of Windows.
 - The links under the chats fold like a shade: dragged down by the bar on the line above them, they
   go one by one from the top into one “Menu” button that lists them (Settings goes last). A double
   click on the bar folds or unfolds them all, the arrow keys move it a row, and where it was left is
@@ -67,6 +96,9 @@ All notable changes to Workroom Agent are listed here. The format follows
 - At rest the window draws nothing: the logo on the first screen stops after a few rounds. Changes in
   a long list of chats draw one row, a large chat is written to the disk less often while it is
   answered, and the model server's figures are asked without reading the certificates every time.
+- Text in every built-in theme stands out from its ground at 4.5:1 or more, the edge of an input field at 3:1
+  (a theme may name it: `field-line`), on the phone page and in a chat saved as a web page too. The hues
+  are kept, some of them a little darker or lighter. The smallest buttons have at least 24 by 24 pixels to hit.
 
 ### Fixed
 
@@ -136,6 +168,16 @@ All notable changes to Workroom Agent are listed here. The format follows
   page's title and site show on the mark, and a click opens it in the browser.
 - The row of a list of tool calls that stays on top has its outline in a subagent's tab and in the
   chat beside the main one too, and stops as close under their edge as in the chat.
+- With a proxy chosen for HTTP tools, the app's network server sent requests to this computer through
+  it too: a server of the user's own could not be reached, and the proxy saw its address. This
+  computer and the local addresses the user allowed are asked without the proxy now, the rest
+  through it, on each step of a redirect anew. A proxy named in a call is used as named.
+- A client that is still sending when the app's relay refuses it (a proxy switched off, for one)
+  reads the reason instead of "connection reset".
+- With "Hide secrets from the model" on, a very long run of letters and digits (a dump in hex, say)
+  held each request up for a minute or more; it is read at once now.
+- Settings opened from elsewhere at a page low in the list (Bug bounty, Proxies) show that page in the
+  list too, not only its content.
 
 ## [0.9.1] - 2026-12-19
 

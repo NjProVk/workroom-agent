@@ -1214,7 +1214,7 @@ def test_settings_menu_fits_short_windows_and_large_text(page, height, scale):
       return {navBottom: n.bottom, footerTop: f.top, aboutTop: a.top, aboutBottom: a.bottom, navTop: n.top,
               buttons: nav.querySelectorAll('button').length};
     }""")
-    assert layout["buttons"] == 31  # Notifications, Extensions, Schedule, Tray, Icons, Profiles, Hooks, Statistics, Voice, Console, Webhooks, Research, Experimental, Commands, Model servers and Proxies joined the tabs
+    assert layout["buttons"] == 33  # Accessibility, Notifications, Extensions, Schedule, Tray, Icons, Profiles, Hooks, Statistics, Voice, Console, Webhooks, Research, Experimental, Commands, Model servers, Proxies and Bug bounty joined the tabs
     assert layout["navBottom"] <= layout["footerTop"] + 1
     assert layout["navTop"] <= layout["aboutTop"] and layout["aboutBottom"] <= layout["navBottom"] + 1
     page.locator('.modal').screenshot(path=str(ARTIFACTS / f"settings-menu-{height}-{scale}.png"))
@@ -1572,7 +1572,7 @@ def test_a_theme_from_another_ai_is_added_and_the_built_in_ones_stay(page):
     # The documentation goes to the clipboard, ready for another AI.
     page.locator('[data-action="theme-docs-copy"]').click()
     docs = page.evaluate("window.__fixture.calls.filter(call => call.method === 'copy').at(-1).args.text")
-    assert "agent-sim-theme" in docs and "| `accent` |" in docs and "#0b7f74" in docs and "```json" in docs
+    assert "agent-sim-theme" in docs and "| `accent` |" in docs and "#0a776c" in docs and "```json" in docs
     # Its answer, pasted whole, with prose around the JSON.
     answer = ('Вот тема:\n```json\n{"format": "agent-sim-theme", "version": 1, "name": "Ночной синий", "base": "dark", '
               '"colors": {"bg": "#0f1722", "card": "#162231", "accent": "#5aa9ff"}, '
@@ -1594,7 +1594,7 @@ def test_a_theme_from_another_ai_is_added_and_the_built_in_ones_stay(page):
     page.locator('[data-action="settings"]').click()
     page.locator('[data-action="settings-tab"][data-tab="appearance"]').click()
     page.locator('[data-setting="theme"]').select_option("light")
-    assert page.evaluate(css, "--bg") == "#f7f9fb" and page.evaluate(css, "--accent") == "#0b7f74"
+    assert page.evaluate(css, "--bg") == "#f7f9fb" and page.evaluate(css, "--accent") == "#0a776c"
     page.locator('[data-setting="theme"]').select_option("dark")
     assert page.evaluate(css, "--bg") == "#0f1521" and page.evaluate(css, "--accent") == "#34d399"
     # A bad answer says what is wrong instead of breaking anything.
@@ -2184,8 +2184,8 @@ def test_an_empty_chat_shows_the_welcome_from_its_top_in_a_short_window(page):
 
 
 def test_no_field_in_settings_keeps_the_browsers_own_look(page):
-    """Every text field, number field and check box in Settings (with a hook, a webhook and a
-    channel open for editing) wears the app's look, never the browser's grey box and blue tick."""
+    """Every text field, number field and check box in Settings (with a hook, a webhook, a
+    channel and a program open for editing) wears the app's look, never the browser's grey box and blue tick."""
     plain = """(where) => {
       // The browser's own look: a field in a shadow root, where none of the page's rules reach.
       const probe = (type) => { const host = document.createElement('div'); document.body.append(host);
@@ -2206,7 +2206,7 @@ def test_no_field_in_settings_keeps_the_browsers_own_look(page):
     bare = []
     for tab in page.eval_on_selector_all('#settings-nav-tabs [data-action="settings-tab"]', "nodes => nodes.map(n => n.dataset.tab)"):
         page.locator(f'#settings-nav-tabs [data-action="settings-tab"][data-tab="{tab}"]').click()
-        for action in ["hook-add", "webhook-add", "channel-add"]:
+        for action in ["hook-add", "webhook-add", "channel-add", "bounty-new"]:
             button = page.locator(f'#settings-main [data-action="{action}"]')
             if button.count():
                 button.first.click()
@@ -2331,14 +2331,14 @@ def probe_layout(page):
 @pytest.mark.parametrize("scale,font", [(100, 15), (150, 20)])
 def test_nothing_in_settings_presses_against_a_line(page, scale, font):
     """A field, a button or a note under a switch's row keeps clear of the row's line on every page of
-    Settings (with a hook, a webhook and a channel open for editing), at any scale and text size."""
+    Settings (with a hook, a webhook, a channel and a program open for editing), at any scale and text size."""
     preload(page, settings={"ui_scale": scale, "font_size": font})
     probe_layout(page)
     sidebar_link(page, "settings").click()
     cramped = []
     for tab in page.eval_on_selector_all('#settings-nav-tabs [data-action="settings-tab"]', "nodes => nodes.map(n => n.dataset.tab)"):
         page.locator(f'#settings-nav-tabs [data-action="settings-tab"][data-tab="{tab}"]').click()
-        for action in ["hook-add", "webhook-add", "channel-add"]:
+        for action in ["hook-add", "webhook-add", "channel-add", "bounty-new"]:
             button = page.locator(f'#settings-main [data-action="{action}"]')
             if button.count():
                 button.first.click()
