@@ -121,6 +121,12 @@ All notable changes to Workroom Agent are listed here. The format follows
 - Permission rules are put together from fields too: what to do, which tool, which commands or files. A rule
   can be changed, not only removed, and written as text as before. The rules of MCP servers show every rule
   there is, those of servers long gone too.
+- A rule about files holds for more: deleting a folder with a closed file in it, a path written in any of the ways
+  Windows takes, calls of MCP servers and of the browser that name the file, files sent over SSH or copied to another
+  machine. It asks in full access too, and where a folder is too large to look through. “private”, “private/” and
+  “../other/*” work as they read, and the name of an npm or make task is no longer taken for a folder.
+- An MCP server given another name keeps its rules, approvals and hooks, and its place in schemes and profiles. A rule
+  that cannot be told for certain stays as it is and is shown on the page, to be looked at.
 - The model is chosen from the server's own list, with a search, wherever a model is asked for: Connection,
   Other models, webhooks. “Test connection” tries what is typed, saves nothing, and says next to the button
   what is wrong.

@@ -148,5 +148,6 @@
   "notHeld": "다른 단계와 함께 진행되어 턴을 늦추지 않았습니다.",
   "cacheKeptRecorded": "기록된 부분에서는 캐시가 유지되었습니다",
   "reads": "요청마다 새로 읽은 양, 최대 {most}",
-  "shortSteps": "짧은 단계: {count}"
+  "shortSteps": "짧은 단계: {count}",
+  "after": "답변 후에도 작업 중: {names}."
 }

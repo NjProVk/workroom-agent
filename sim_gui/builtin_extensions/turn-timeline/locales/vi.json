@@ -148,5 +148,6 @@
   "notHeld": "Chạy song song với một bước khác và không làm chậm lượt.",
   "cacheKeptRecorded": "Bộ nhớ đệm không bị mất trong phần đã ghi",
   "reads": "Đọc lại trong mỗi yêu cầu, nhiều nhất {most}",
-  "shortSteps": "Các bước ngắn: {count}"
+  "shortSteps": "Các bước ngắn: {count}",
+  "after": "Vẫn làm việc sau câu trả lời: {names}."
 }

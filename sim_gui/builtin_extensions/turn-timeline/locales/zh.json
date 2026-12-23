@@ -148,5 +148,6 @@
   "notHeld": "与另一个步骤同时进行，没有拖慢本轮。",
   "cacheKeptRecorded": "在已记录的部分，缓存没有丢失",
   "reads": "每次请求重新读取的量，最多 {most}",
-  "shortSteps": "短步骤：{count}"
+  "shortSteps": "短步骤：{count}",
+  "after": "回答后仍在工作：{names}。"
 }
