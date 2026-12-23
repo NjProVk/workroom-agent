@@ -61,6 +61,15 @@ All notable changes to Workroom Agent are listed here. The format follows
   sees `[[SECRET:name]]` in its place, in files, output, pages and databases alike. The value goes back only when
   a tool runs: silently into a file that already holds it, anywhere else after a question that names the secret
   and where it goes, full access or not. A page shows how a file looks to the model, and corrects it.
+- Devices (Settings → Devices, off as they come): the agent works on the user's other computers, servers and
+  phones. It runs a command on one of them or on a whole label, follows long ones, reads, writes and copies
+  files. A server is reached over SSH with the user's own keys, and nothing is installed on it; a computer or
+  a phone runs one small program and is added by six digits, a command or a QR code. Each call asks on a card
+  with the exact devices, full access or not, unless the user trusts a device with full access; a new device
+  needs their yes too, and neither the phone page nor a channel can give it. Closed files never go to a
+  device, a closed project asks about each call, a hidden secret goes only to the devices on its card, and Stop
+  ends the command there as well. A journal keeps what was done, where and by which program. The list is
+  shared with other MCP clients through machine-pilot-mcp, which comes with the app.
 - Your own model in one press (the first-run setup, Settings → Model servers): the app picks an engine and a model
   for this computer, tries the engine before the download, goes on with a download after a break, checks every
   file by its SHA-256, asks the model for an answer and a tool call, and chooses it for new chats. What was brought

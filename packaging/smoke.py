@@ -131,8 +131,10 @@ def guides_problem(bridge) -> str:
 def bundled_servers_problem(timeout: float) -> str:
     """The MCP servers that come with the app are in the build with their own packages: network (the
     agent's internet) and the browser everywhere, desktop-pilot on Windows and Linux. The network
-    server's code loads on those packages, so a release never ships without the internet."""
+    server's code loads on those packages, so a release never ships without the internet; and so does
+    machine-pilot's, which Settings -> Devices starts."""
     import subprocess
+    from sim_gui.services import machine_pilot
     from sim_gui.services.mcp import bundled_servers
     servers = bundled_servers()
     wanted = {"network", "browser"} | ({"desktop-pilot"} if sys.platform != "darwin" else set())
@@ -144,6 +146,13 @@ def bundled_servers_problem(timeout: float) -> str:
                            env={**os.environ, **network["env"], "PYTHONIOENCODING": "utf-8"})
     if probe.returncode != 0:
         return "the network server does not load: " + probe.stderr.decode("utf-8", "replace")[-2000:]
+    if not machine_pilot.available():
+        return "the build lacks machine-pilot or its packages (Settings -> Devices)"
+    pilot = machine_pilot.server(".")
+    probe = subprocess.run([pilot["command"], *pilot["args"][:pilot["args"].index("--local-files")], "--version"], capture_output=True, timeout=timeout,
+                           env={**os.environ, **pilot["env"], "PYTHONIOENCODING": "utf-8"})
+    if probe.returncode != 0:
+        return "machine-pilot does not load: " + probe.stderr.decode("utf-8", "replace")[-2000:]
     return ""
 
 

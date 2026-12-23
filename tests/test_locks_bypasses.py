@@ -159,7 +159,7 @@ def test_bypass(row, make, project, monkeypatch):
     if not expected:
         pytest.skip("a way of Windows only")
     monkeypatch.setitem(tool_meta.TOOL_META, "x", tool_meta.ToolMeta("x"))
-    for name in ("files__read_file", "files__read_many", "files__execute", "files__navigate", "files__fill"):
+    for name in ("files__read_file", "files__read_many", "files__execute", "files__navigate", "files__fill", "files__machine_copy", "files__machine_write"):
         monkeypatch.setitem(tool_meta.TOOL_META, name, tool_meta.ToolMeta(name, is_mcp=True, server="files"))
     guard, worker, leaving = make()
     data = guard.worker.runtime.parent.parent

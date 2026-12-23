@@ -103,7 +103,8 @@ class Ward(Field):
         extra = {"program": {"id": self.row["id"]}, "program_tools": True, "proxies": proxies.for_program(self.local, []), "deep_research": True,
                  "planning_enabled": False, "loop_guard_enabled": False, "use_mcp": True, "mcp_overrides": own, "mcp_enabled": ["own"], **options}
         self.clients.append(Client(self.folder / f"chat-{len(self.clients)}", self.api, mode="agent", permission=permission, extra_options=extra,
-                                   secrets={"program": {"url": self.url("network") + "/workroom/program/", "token": self.seat.token}}))
+                                   secrets={"program": {"url": self.url("network") + "/workroom/program/", "token": self.seat.token}},
+                                   extra_env={"AGENT_SIM_HOME": str(self.folder / "engine")}))  # else a tool of another test's server looks changed
         return self.clients[-1]
 
     def play(self, client, *moves, answer="y", text="Look around"):

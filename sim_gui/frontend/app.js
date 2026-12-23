@@ -1411,6 +1411,8 @@
     clock: programsPage.clock, who: programsPage.who, platform: programsPage.platform, project: currentProject });
   // Settings -> Proxies: the user's proxies, used through their addresses on this computer.
   const proxiesPage = ProxiesPage.create({ state, rpc, t, escape, icon, toast, ask });
+  // Settings -> Devices: the user's other machines that the agent works on.
+  const devicesPage = DevicesPage.create({ state, rpc, t, escape, icon, toast, ask, dotted, listed, filled, qr: PhonePage.qr });
   // Settings -> Locks: files closed to the models, and their marks in the panels and the chat.
   const locksPage = LocksPage.create({ state, rpc, t, escape, icon, toast, ask, fileSize: (size) => fileSize(size), projectArgs: () => projectArgs(), open: () => settingsModal("locks"),
     redraw: () => {
@@ -2151,7 +2153,7 @@
         view.notes.map((note) => `<p>${escape(note)}</p>`).join("") +
         // What an MCP server changed in a tool since it was allowed: was (−) and is now (+).
         (question.change_lines?.length ? `<pre class="question-diff">${question.change_lines.map((line) =>
-          `<span class="${/^\+/.test(line) ? "add" : /^-/.test(line) ? "del" : /^—/.test(line) ? "head" : ""}">${escape(line)}</span>`).join("\n")}</pre>` : "")
+          `<span class="${/^\+/.test(line) ? "add" : /^-/.test(line) ? "del" : /^—/.test(line) ? "head" : ""}">${escape(line)}</span>`).join("")}</pre>` : "")
       : escape(reason ? t("denyReasonAsk") : question.message);
     // What the agent says the command is for: a line above the command, which stays the main thing.
     const purpose = !isText ? Transcript.commandPurpose(question.call) : "";
@@ -4312,6 +4314,7 @@
     schedulePage.reset(); // the last and next runs are asked again
     phonePage.reset();
     programsPage.reset();
+    devicesPage.reset();
     state.settingsDraft = draftOf(state.settings);
     state.settingsTouched = false;
     settingsIndex = null;
@@ -4581,7 +4584,7 @@
     ["model", [["provider", "globe"], ["servers", "cpu"], ["generation", "activity"]]],
     ["agent", [["agent", "cpu"], ["research", "search"], ["prompts", "quote"], ["commands", "command"], ["subagents", "agents"], ["external", "link"], ["permissions", "shield"], ["locks", "lock"], ["bounty", "target"],
       ["schedules", "clock"], ["webhooks", "link"]]],
-    ["tools", [["mcp", "plug"], ["builtins", "code"], ["console", "terminal"], ["hooks", "zap"], ["browser", "globe"], ["proxies", "lock"], ["skills", "book"],
+    ["tools", [["mcp", "plug"], ["builtins", "code"], ["console", "terminal"], ["devices", "server"], ["hooks", "zap"], ["browser", "globe"], ["proxies", "lock"], ["skills", "book"],
       ["extensions", "layers"]]],
     ["", [["experimental", "flask"], ["about", "info"]]],
   ];
@@ -4594,7 +4597,7 @@
     renderSettings();
     controls.settingsOpened(tab);
   }
-  const SETTINGS_AT_ONCE = new Set(["webhooks", "servers", "notifications", "profiles", "mcp", "skills", "extensions", "experimental", "proxies", "locks", "bounty"]);
+  const SETTINGS_AT_ONCE = new Set(["webhooks", "servers", "notifications", "profiles", "mcp", "skills", "extensions", "experimental", "proxies", "locks", "bounty", "devices"]);
   function renderSettings() {
     if (!state.settingsDraft) return;
     // One stop for Tab in the list of pages (the open one); the arrow keys go through the list (roles.js).
@@ -5076,6 +5079,9 @@
       case "bounty":
         html += programsPage.page(indexing);
         break;
+      case "devices":
+        html += devicesPage.page(indexing);
+        break;
       case "console":
         html +=
           `<p class="settings-description">${escape(t("consoleDescription"))}</p>` +
@@ -5498,7 +5504,7 @@
       return;
     }
     // The programs are kept by their own requests; what is typed there asks for itself (programsPage.unsaved).
-    if (button.closest(".settings-modal") && !SETTINGS_SAFE_ACTIONS.has(action) && !button.closest("#bounty-root")) state.settingsTouched = true;
+    if (button.closest(".settings-modal") && !SETTINGS_SAFE_ACTIONS.has(action) && !button.closest("#bounty-root, #devices-root")) state.settingsTouched = true;
     // A link the sidebar's shade folded away, picked from its menu: the menu goes, the link works.
     if (button.closest("#popover .folded-link")) closePopover();
     try {
@@ -5520,7 +5526,7 @@
           await schedulePage.handle(action, button.dataset) || await personalPages.handle(action, button.dataset) ||
           await workbench.handle(action, button.dataset, button) || await split.handle(action, button.dataset) ||
           await terminalPage.handle(action) || await statsPage.handle(action, button.dataset) ||
-          await channelsPage.handle(action, button.dataset) || await webhooksPage.handle(action, button.dataset) || await proxiesPage.handle(action, button.dataset) || await locksPage.handle(action, button.dataset) ||
+          await channelsPage.handle(action, button.dataset) || await webhooksPage.handle(action, button.dataset) || await proxiesPage.handle(action, button.dataset) || await devicesPage.handle(action, button.dataset) || await locksPage.handle(action, button.dataset) ||
           await programsPage.handle(action, button.dataset) || await programChat.handle(action, button.dataset, button) || await findings.handle(action, button.dataset, button) || await schemesPage.handle(action, button.dataset) || await setup.handle(action, button.dataset)) return;
       switch (action) {
         case "show-activity":
@@ -6500,7 +6506,7 @@
       renderSettingsSearch();
       return;
     }
-    if (target.closest?.(".settings-modal") && !target.closest("#bounty-root")) {
+    if (target.closest?.(".settings-modal") && !target.closest("#bounty-root, #devices-root")) {
       state.settingsTouched = true;
       refreshChanged(target);
     }
@@ -6544,7 +6550,7 @@
       animationChosen(event.target);
       return;
     }
-    if (event.target.closest?.(".settings-modal") && !event.target.closest("#bounty-root")) {
+    if (event.target.closest?.(".settings-modal") && !event.target.closest("#bounty-root, #devices-root")) {
       state.settingsTouched = true;
       refreshChanged(event.target);
     }
@@ -6966,6 +6972,7 @@
     else if (event.type === "queue_done") tasksPage.finished(event.payload);
     else if (event.type === "library") projectLibrary.update(event.payload);
     else if (event.type === "phone") phonePage.update(event.payload);
+    else if (event.type === "devices") devicesPage.update(event.payload);
   }
 
   /* Desktop notifications (Settings -> Notifications) while the window is not in front: a turn

@@ -22,6 +22,7 @@ from agent_sim.core.tool_meta import get_tool_meta
 from sim_gui.engine import lock_exit
 from sim_gui.engine.lock_commands import CommandReader, changes_rules, mark, without_sections
 from sim_gui.engine.model_gate import host_key
+from sim_gui.engine.program_gate import own_name
 from sim_gui.engine.turn_support import call_command
 from sim_gui.services.lock_prints import ProjectPrints
 from sim_gui.services.locks import OTHERS, OWN_FILE, Lock, LockList, real
@@ -206,6 +207,8 @@ class LockGuard:
             if not said_yes(answer):
                 return self.no(f"The user did not let you change '{rules}', the list of files closed to models.")
         for lock, how, target in self.reached(name, args):
+            if how == "leaves":
+                return self.refuse(lock, name, target, own)
             if how == "given" or self.may(lock, own):
                 if how != "given":
                     self.opened(lock, name, target)
@@ -260,6 +263,8 @@ class LockGuard:
                 found.append((touch.lock, touch.how, command))
             return found or self.by_script(reader, command, cwd)
         meta = get_tool_meta(name)
+        if own_name(name) == "machine_copy" and str(args.get("source") or "").strip().casefold() == "local":
+            found += [(lock, "leaves", str(args.get("path") or ".")) for lock in self.taken(args.get("path") or ".")]
         if meta.is_mcp or name.startswith("browser_"):
             for value in strings(args):
                 if "\n" in value.strip():
@@ -279,6 +284,19 @@ class LockGuard:
                 if lock is None or target.is_dir() and lock.source != "app" and not (lock.hide or name == "ssh_upload_file"):
                     continue
                 found.append((lock, "names", path))
+        return found
+
+    def taken(self, path) -> list:
+        """What a copy of this file or folder takes along of what is closed, git's own copies included."""
+        target = real(path, self.project)
+        lock = self.locks.of(target, own_chat=self.chat)
+        found = [lock] if lock is not None else []
+        if target.is_dir():
+            found += self.locks.under(target, 0.0)
+        for root in self.locks.roots:
+            objects = root / ".git" / "objects"
+            if objects.is_relative_to(target) or target.is_relative_to(objects):
+                found += [self.locks.of(name) or Lock(name, "", "nobody") for name in self.prints.blobs.values()]
         return found
 
     def by_script(self, reader, command, cwd):

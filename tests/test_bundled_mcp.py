@@ -27,7 +27,7 @@ def test_the_copies_match_their_pinned_versions():
     import vendor_mcp
     assert vendor_mcp.problems() == []
     pins = json.loads((ROOT / "mcp-servers" / "versions.json").read_text(encoding="utf-8"))
-    assert set(pins) == {"desktop-pilot", "browser"} and all(len(pin["commit"]) == 40 for pin in pins.values())
+    assert set(pins) == {"desktop-pilot", "browser", "machine-pilot"} and all(len(pin["commit"]) == 40 for pin in pins.values())
 
 
 def test_the_network_is_offered_only_with_its_own_packages(tmp_path):

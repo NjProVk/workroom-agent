@@ -133,19 +133,17 @@ def test_a_mistake_is_shown_at_its_line_and_the_text_stays(tab):
 def test_a_program_opens_as_it_was_written_and_is_changed(tab):
     program(tab.app, targets=[{"rule": "shop.test", "note": ""}, {"rule": "*.shop.test", "note": "every subdomain"}], rate=2, automation="allowed",
             machines=[{"id": "", "name": "kali-vps"}])
+    tab.app.devices.known = lambda: [{"id": "m-1", "name": "mac-mini", "system": "macOS 15", "online": True}]
     root = open_bounty(tab)
     root.locator('[data-action="bounty-edit"]').click()
     expect(root.locator('#bounty-targets')).to_have_value('shop.test\n*.shop.test   # every subdomain')
     expect(root.locator('#bounty-rate')).to_have_value('2')
     expect(root.locator('#bounty-automation')).to_have_value('allowed')
-    expect(root.locator('.bounty-machine')).to_have_count(2)
-    # The devices of the "Devices" tab are ticked from its list; without that tab a name is typed.
-    root.locator('#bounty-machine').fill('mac mini')
-    root.locator('[data-action="bounty-machine-add"]').click()
-    expect(tab.locator('.toast')).to_contain_text('до 40 букв')
-    root.locator('#bounty-machine').fill('mac-mini')
-    root.locator('#bounty-machine').press('Enter')
+    # This computer, the devices of the "Devices" tab, and one the program was given by its name alone. A new one is added there.
     expect(root.locator('.bounty-machine')).to_have_count(3)
+    expect(root.locator('.bounty-machine', has_text='mac-mini')).to_contain_text('macOS 15')
+    expect(root.locator('[data-action="bounty-devices"]')).to_be_visible()
+    root.locator('[data-bounty-machine="mac-mini"]').check()
     root.locator('[data-bounty-machine="kali-vps"]').uncheck()
     root.locator('#bounty-automation').select_option('forbidden')
     expect(root.locator('#bounty-automation-help')).to_contain_text('Сканеры получат отказ')
@@ -156,7 +154,7 @@ def test_a_program_opens_as_it_was_written_and_is_changed(tab):
     root.locator('[data-action="bounty-save"]').click()
     expect(root.locator('.bounty-row')).to_be_visible()
     (kept,) = rows(tab.app)
-    assert kept["machines"] == [{"id": "", "name": "mac-mini"}] and kept["rate"] == 3 and kept["automation"] == "forbidden" and kept["enabled"] is True
+    assert kept["machines"] == [{"id": "m-1", "name": "mac-mini"}] and kept["rate"] == 3 and kept["automation"] == "forbidden" and kept["enabled"] is True
 
 
 def test_fields_side_by_side_are_of_one_height_whatever_is_in_them(tab):

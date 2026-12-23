@@ -302,7 +302,7 @@ PAGE_ONLY = frozenset({"protected_key", "protected_own_secrets", "own_secrets", 
     "compact_instructions", "compact_archive", "secret_mask", "secret_mask_words", "subagents_messages",
     "task_queue", "task_board", "answer_check", "answer_checks", "turn_facts", "turn_facts_return", "turn_facts_checks",
     "strong_help_chat_limit", "strong_help_day_limit", "strong_help_month_limit", "strong_help_calls", "library_mode", "library_embed_url", "library_embed_model",
-    "own_model_tools",
+    "own_model_tools", "device_trust",
     "phone_page", "phone_port", "phone_view_only",
     "goal_judge", "goal_max_turns", "goal_stall_turns",
     "show_cache_stats", "cache_warn_tokens", "answer_variants", "split_view", "split_width", "sidebar_menu_fold",
@@ -408,6 +408,9 @@ class Bridge(QObject):
         from .phone import PhoneServer
         self.phone = PhoneServer(self)
         self.phone.apply()
+        from .device_host import DeviceHost
+        self.devices = DeviceHost(self)  # Settings -> Devices
+        self.devices.apply()
         self.processes = {}
         self.fresh_sessions = set()  # chats created by a message that has not reached the engine yet
         self.pending_background = {}  # chat id -> background results waiting for the chat to be free
@@ -2128,6 +2131,8 @@ class Bridge(QObject):
                     self.reply(identifier, self.library.action(args))
             elif method == "phone":
                 self.reply(identifier, self.phone.action(args))
+            elif method == "devices":
+                self.devices.request(identifier, args)
             elif method == "server_file":
                 # The program a profile starts, its model or the model's vision part, picked in the
                 # system's own dialog.
@@ -4550,7 +4555,7 @@ class Bridge(QObject):
         elif identifier in self.sent and (event["type"] == "turn_finished" or self.sent[identifier]["events"]):
             self.sent[identifier]["events"].append(event)  # an answer done before its message is settled
             return
-        if self.terminal_host.request(identifier, event):
+        if self.terminal_host.request(identifier, event) or self.devices.engine(identifier, event):
             return
         if event["type"] in {"spawn_session", "session_status", "proxy_list", *PROGRAM_TOOLS}:
             self.agent_request(session, event)
@@ -5101,6 +5106,7 @@ class Bridge(QObject):
         self.ready.close()
         for process in [*self.leaving.values(), *self.processes.values()]:
             process.shutdown()
+        self.devices.close()  # after the engines, whose tools use the same hub
         self.program_hub.close()
         self.flush()
         self.pool.waitForDone(10000)

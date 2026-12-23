@@ -232,6 +232,8 @@ class ProgramGate:
                            "note": ", ".join(named.around), "yes": bool(decision), "how": how, "call": call, "machine": str(answer.get("machine") or "")})
         if not decision:
             return self.stop(call, decision, "The user declined this command.")
+        if machines and getattr(self.worker, "device_gate", None) is not None:
+            self.worker.device_gate.agree(call)  # given earlier too: for the same command on the same machine
         return {"behavior": "allow", "reason": "The user allowed it on the program's card."}
 
     @staticmethod
@@ -272,7 +274,7 @@ class ProgramGate:
         if work.get("run"):
             block, number = str(work.get("block") or ""), int(work.get("round") or 1)
             lines.append(f"{t('program.scheme')}: {work.get('scheme')}: " + (t("program.round", block=block, number=number) if number > 1 else block))
-        if answer.get("machine"):
+        if answer.get("machine") and call not in getattr(getattr(self.worker, "device_gate", None), "calls", ()):  # else they stand on it already
             lines.append(f"{t('program.machine')}: {answer['machine']}")
         if targets:
             lines.append(f"{t('program.targets')}: " + ", ".join(
@@ -332,8 +334,8 @@ class ProgramFiles:
     agent's tools in every chat once there is a program: what may be reached is the user's to say. It
     looks at what a call names; a command that hides the path is for the approvals and the sandbox."""
 
-    def __init__(self, paths, project="."):
-        self.paths, self.project = [str(path) for path in paths], project
+    def __init__(self, paths, project=".", reason=CLOSED):
+        self.paths, self.project, self.reason = [str(path) for path in paths], project, reason
 
     @staticmethod
     def plain(text) -> str:
@@ -379,5 +381,5 @@ class ProgramFiles:
             elif isinstance(value, str) and value:
                 texts.append(value)
         if self.inside(str(base), ".") or any(self.inside(text[:100_000], base) for text in texts):
-            return {"behavior": "deny", "reason": CLOSED}
+            return {"behavior": "deny", "reason": self.reason}
         return None

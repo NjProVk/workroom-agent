@@ -259,6 +259,13 @@ def question_view(message, command=None, mcp=None, call=None, reason="", plan=No
     return {"title": title, "rows": rows, "notes": notes, "options": options, "args": len(arguments or ())}
 
 
+def result_text(content) -> str | None:
+    """What a tool's result says; None for one that is more than text. An MCP server's comes in blocks."""
+    if isinstance(content, list) and content and all(isinstance(block, dict) and block.get("type") == "text" for block in content):
+        return "\n".join(str(block.get("text") or "") for block in content)
+    return content if isinstance(content, str) else None
+
+
 def call_command(call):
     """The command a call runs, from its arguments; None for other tools."""
     if not isinstance(call, dict):

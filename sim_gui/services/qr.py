@@ -1,5 +1,5 @@
-"""A QR code for a short text (the address of the phone page), made here so the app needs no
-package for it: bytes, error correction level M, versions 1 to 10 (up to 213 bytes).
+"""A QR code for a short text (the address of the phone page, a command for a phone), made here so the
+app needs no package for it: bytes, error correction level M, versions 1 to 15 (up to 412 bytes).
 
 matrix(text) is a list of rows of booleans (True: a dark module), without the quiet zone around
 it; the page draws it.
@@ -10,9 +10,10 @@ from __future__ import annotations
 VERSIONS = {
     1: (10, [16]), 2: (16, [28]), 3: (26, [44]), 4: (18, [32, 32]), 5: (24, [43, 43]), 6: (16, [27, 27, 27, 27]),
     7: (18, [31, 31, 31, 31]), 8: (22, [38, 38, 39, 39]), 9: (22, [36, 36, 36, 37, 37]), 10: (26, [43, 43, 43, 43, 44]),
+    11: (30, [50] + 4 * [51]), 12: (22, 6 * [36] + 2 * [37]), 13: (22, 8 * [37] + [38]), 14: (24, 4 * [40] + 5 * [41]), 15: (24, 5 * [41] + 5 * [42]),
 }
 ALIGNMENT = {1: [], 2: [6, 18], 3: [6, 22], 4: [6, 26], 5: [6, 30], 6: [6, 34], 7: [6, 22, 38], 8: [6, 24, 42], 9: [6, 26, 46],
-             10: [6, 28, 50]}
+             10: [6, 28, 50], 11: [6, 30, 54], 12: [6, 32, 58], 13: [6, 34, 62], 14: [6, 26, 46, 66], 15: [6, 26, 48, 70]}
 
 EXP, LOG = [0] * 512, [0] * 256
 _value = 1

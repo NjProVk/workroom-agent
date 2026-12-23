@@ -31,6 +31,7 @@ from urllib.parse import parse_qs, urlparse
 from PySide6.QtCore import QObject, Signal
 
 from . import task_queue
+from .engine.subagent_questions import AT_COMPUTER
 
 PAGES = Path(__file__).resolve().parent / "frontend" / "phone"
 FILES = {"/": ("index.html", "text/html; charset=utf-8"), "/phone.js": ("phone.js", "text/javascript; charset=utf-8"),
@@ -349,6 +350,8 @@ class PhoneServer(QObject):
             question = session.get("question")
             if not question or question.get("id") != data.get("question"):
                 raise ValueError(self.settings.text("phoneQuestionGone"))
+            if question.get("kind") in AT_COMPUTER:
+                return 403, {"error": self.settings.text("phoneAnswerAtComputer")}, ""
             value = data.get("value")
             if question.get("kind") != "text" and value not in {"y", "n"}:
                 raise ValueError("An approval is answered with yes or no")
@@ -469,7 +472,8 @@ class PhoneServer(QObject):
             card = {**task_queue.asked(question), "rows": [[str(key), str(value)[:4100 if key == "$" else 600]] for key, value in (view.get("rows") or [])[:6]],
                     "notes": [str(note)[:400] for note in (view.get("notes") or [])[:3]],
                     "plan": task_queue.plan_text(question, 6000),
-                    "options": [str(option)[:200] for option in (question.get("options") or [])[:6]]}
+                    "options": [str(option)[:200] for option in (question.get("options") or [])[:6]],
+                    "local_only": question.get("kind") in AT_COMPUTER}
         errors = [block.get("text") for block in blocks if block.get("type") == "error"]
         # A turn's files put back (from here or on the computer): which ones.
         reverted = next((str(block.get("detail") or "") for block in reversed(blocks)

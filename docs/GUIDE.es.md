@@ -186,6 +186,13 @@ La chincheta coloca la pestaña actual del panel junto al chat. Puedes fijar var
 - **Archivos.** Archivos y carpetas cerrados a la IA. Un modelo en la nube nunca ve su contenido; uno tuyo, solo si lo permites. Se comprueba cada solicitud antes de enviarla, no solo las herramientas del agente. [docs/LOCKS.en.md](LOCKS.en.md)
 - **Secretos.** Anota una sola vez un usuario, una contraseña o un token con un nombre propio. El modelo solo ve el nombre, pero puede usar el valor: la aplicación lo pone en su sitio y te pregunta antes. No importa de dónde venga el texto: un archivo, un comando, un servidor por SSH o una página. Un valor que no esté anotado aquí no se oculta. Ver un archivo como lo ve el modelo: muestra qué se ocultará en un archivo y qué quedará, y te deja corregirlo.
 
+**Configuración → Dispositivos** (desactivado hasta que lo actives):
+
+- **Añadir.** Un servidor por SSH, con tus propias claves y sin instalar nada en él; un ordenador cercano, con las mismas seis cifras en las dos pantallas; un teléfono, con un código QR (Termux en Android, iSH en iPhone); un ordenador en otra red, con un comando con línea de emparejamiento o con el código que muestra. El agente también puede pedir que se añada uno, por ejemplo a partir de una captura de pantalla, y tú decides.
+- **Qué hace allí el agente.** Ejecuta un comando en un dispositivo o en toda una etiqueta («revisa todos los web»), sigue los largos, lee, escribe y copia archivos. Cada llamada muestra una tarjeta con los dispositivos exactos, también con acceso completo; en la página de un dispositivo se puede quitar para los chats con acceso completo. Estas tarjetas solo se responden en el ordenador, no desde la página del teléfono ni desde un canal.
+- **Qué se queda aquí.** Los archivos cerrados nunca se copian a un dispositivo, un proyecto cerrado pregunta por cada llamada y un secreto oculto va solo a los dispositivos que nombra su tarjeta.
+- **Registro y Conexión.** Qué se hizo, dónde y con qué programa; el puerto, las redes en las que escucha, Bluetooth y una comprobación de todo. El puerto está abierto solo mientras añades un ordenador o un teléfono y mientras haya alguno en la lista.
+
 **Configuración → Servidores MCP:**
 
 - La aplicación incluye tres servidores. **network** da al agente acceso a Internet mediante `http_request` (páginas como texto limpio, JSON, redirecciones, proxies y sesiones con cookies), `dns_lookup` y `check_internet`. Queda activado tras la configuración del primer inicio, salvo que lo desmarques durante ese proceso. **browser** maneja tu Chrome o Edge. Puedes ver cómo lo maneja en el panel derecho. **desktop-pilot** ve y maneja el escritorio en Windows y Linux. Estos dos servidores siguen desactivados hasta que los selecciones.

@@ -28,8 +28,9 @@ from agent_sim.core.permissions import call_paths, remote_path
 from agent_sim.core.tool_meta import get_tool_meta
 from sim_gui.engine.network_paths import foreign, near, shares
 from sim_gui.engine.program_calls import CODE, SCRIPT_BYTES, of_code, of_command, of_tool, urls_in
-from sim_gui.engine.program_gate import COMMANDS, REMOTE, aside, own_name
+from sim_gui.engine.program_gate import COMMANDS, MACHINES, REMOTE, aside, machines_of, own_name
 from sim_gui.engine.secret_routes import certain, elsewhere, is_file, is_here, join, origin_of, origins_of, read_all, sent, text_of
+from sim_gui.engine.turn_support import result_text
 
 EITHER = re.compile(r"\[\[SECRET(?::([^\W_][\w.-]{0,59})(?::([0-9a-f]{6}))?|_([0-9a-f]{8}))\]\]")
 WRITES = {"write_file", "edit_file", "multi_edit", "apply_patch"}
@@ -107,11 +108,13 @@ class SecretKeeper:
             return None
         if reads and any(remote_path(text) for text in strings(args) if "[[SECRET" in text) or tool in WRITES and not all(near(self.project, str(path)) for path in call_paths(tool, args)):
             return self.no("A path of another computer gets no secret: even looking it up would send the value there.")
+        if name == "machine_run" and len(self.shells(args)) > 1 and not all(PLAIN_WORD.fullmatch(value) for value in self.values(args)):
+            return self.no("PowerShell and the other shells read this secret's value differently: run the command separately on the Windows machines and on the others.")
         if not reads:
             refusal = self.files(names, args, tool) if tool in WRITES else self.away(names, args, tool, name, meta)
             if refusal:
                 return refusal
-        self.used[call or tool] = {self.value(match): match[0] for text in strings(args) for match in EITHER.finditer(text)}
+        self.used[call or tool] = self.values(args)
         return {"updated_input": self.put(args, self.fit(tool, args))}
 
     def carried(self, tool, args):
@@ -188,6 +191,19 @@ class SecretKeeper:
     def value(self, match):
         return self.mask.value(match[1], match[2]) if match[1] else self.mask.known.get(match[3])
 
+    def values(self, args) -> dict:
+        """The values a call is given, each with its placeholder."""
+        return {self.value(match): match[0] for text in strings(args) for match in EITHER.finditer(text)}
+
+    def machines(self, args, name="machine_run") -> list[dict]:
+        """The other machines of a call, as Settings -> Devices has them; else by the names it gives."""
+        gate = getattr(self.worker, "device_gate", None)
+        return (gate.machines(name, args) if gate is not None else []) or [{"id": item, "name": item, "shell": ""} for item in machines_of(name, args) or [] if item != "local"]
+
+    def shells(self, args) -> set:
+        """How the shells of a command's machines quote."""
+        return {power_shell if re.search("powershell|pwsh", str(row.get("shell") or ""), re.I) else posix_shell for row in self.machines(args)}
+
     def put(self, value, fit):
         if isinstance(value, str):
             return EITHER.sub(lambda match: fit(self.value(match) or match[0], value, match.start(), match.end()), value)
@@ -197,17 +213,19 @@ class SecretKeeper:
             return [self.put(item, fit) for item in value]
         return value
 
-    @staticmethod
-    def fit(tool, args):
+    def fit(self, tool, args):
         """How a value is written where it goes: quoted for a shell, escaped inside a JSON file's string."""
         if tool in COMMANDS:
             from agent_sim.tools.console_tools import SHELL_KIND
             return power_shell if SHELL_KIND in {"pwsh", "powershell"} else posix_shell
+        if own_name(tool) == "machine_run":
+            return next(iter(self.shells(args)), posix_shell)
         if tool in REMOTE:
             return posix_shell
         if tool == "grep_search" and args.get("is_regex"):
             return lambda value, *_place: re.escape(value)
-        if tool in WRITES and all(str(path).casefold().endswith((".json", ".jsonc", ".ipynb")) for path in call_paths(tool, args)):
+        if tool in WRITES and all(str(path).casefold().endswith((".json", ".jsonc", ".ipynb")) for path in call_paths(tool, args)) or \
+                own_name(tool) == "machine_write" and str(args.get("path")).casefold().endswith((".json", ".jsonc", ".ipynb")):
             return lambda value, *_place: json.dumps(value, ensure_ascii=False)[1:-1]
         return lambda value, *_place: value
 
@@ -246,6 +264,11 @@ class SecretKeeper:
         if tool == "ssh_connect":
             host, port = str(args.get("hostname") or "").casefold(), str(args.get("port") or 22)
             return [f"host:ssh://{host}" + (f":{port}" if port != "22" else "")] if host else [], host, ""
+        if name in MACHINES:
+            rows, path = self.machines(args, name), str(args.get("path") or "") if name != "machine_copy" else ""
+            what = str(args.get("command") or "") if name == "machine_run" else path or json.dumps(args, ensure_ascii=False, sort_keys=True)
+            kind = "command" if name == "machine_run" else "file"
+            return [f"{kind}:{row['name']} ({row['id']}): {what}" for row in rows], ", ".join(row["name"] for row in rows) + (f": {path}" if path else ""), ""
         if tool in COMMANDS or tool in REMOTE:
             text, cwd = self.line(args)
             if tool in REMOTE:
@@ -335,8 +358,8 @@ class SecretKeeper:
         words says nothing to the rules, but here it is known where it came from."""
         result = payload.get("result")
         call = str(getattr(result, "tool_call_id", "") or payload.get("tool_call_id") or payload.get("name") or "")
-        used, text = self.used.pop(call, None), getattr(result, "content", None)
-        if not used or not isinstance(text, str):
+        used, text = self.used.pop(call, None), result_text(getattr(result, "content", None))
+        if not used or text is None:
             return None
         changed = self.screen(text, used)
         return {"updated_result": changed} if changed != text else None

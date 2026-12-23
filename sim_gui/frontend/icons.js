@@ -97,6 +97,7 @@ window.Icons = (() => {
     list: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h1M4 12h1M4 18h1"/>',
     grip: '<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/>',
     alert: '<path d="M12 4 2.5 20h19Z"/><path d="M12 10v4.5M12 17.5h.01"/>',
+    server: '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"/>',
     phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
     books: '<path d="M4 4h4v16H4zM10 4h4v16h-4z"/><path d="m15.5 6.5 3.8-1 3.2 13.5-3.8 1z"/>',
     access: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="7.4" r=".9"/><path d="M7.4 10.2c3 .9 6.2.9 9.2 0M12 10.9v2.9m0 0-2.3 3.9M12 13.8l2.3 3.9"/>',

@@ -186,6 +186,13 @@ The pin button moves the current panel tab beside the chat. You can pin multiple
 - **Files.** Files and folders closed to AI. A cloud model never sees their content, a model of your own only if you allow it. Every request is checked before it is sent, not only the agent's tools. [docs/LOCKS.en.md](LOCKS.en.md)
 - **Secrets.** Write a login, a password or a token down once, under a name of its own. The model sees only the name, but can use the value: the app puts it in place and asks you first. It does not matter where the text comes from: a file, a command, a server over SSH, a page. A value you have not written down here is not hidden. See a file as the model does: shows what will be hidden in a file and what stays, and lets you correct it.
 
+**Settings → Devices** (off until you switch it on):
+
+- **Adding.** A server over SSH, with your own keys and nothing installed on it; a computer nearby, by the same six digits on both screens; a phone, by a QR code (Termux on Android, iSH on iPhone); a computer on another network, by a command with a pairing line or by the code it shows. The agent can ask to add one too, from a screenshot for example, and you decide.
+- **What the agent does there.** It runs a command on one device or on a whole label (“check all web”), follows long ones, reads, writes and copies files. Each call shows a card with the exact devices, in Full access too; a device's own page can switch that off for chats with Full access. These cards are answered at the computer only, not from the phone page or a channel.
+- **What stays here.** Closed files are never copied to a device, a closed project asks about each call, and a hidden secret goes only to the devices on its card.
+- **Journal and Connection.** What was done, where and by which program; the port, the networks it listens on, Bluetooth, and a check of everything. The port is open only while you add a computer or a phone, and while one is in the list.
+
 **Settings → MCP servers:**
 
 - Three servers come with the app. **network** gives the agent the internet: `http_request` (pages as clean text, JSON, redirects, proxies, cookie sessions), `dns_lookup`, and `check_internet`. It is on after the first-run setup unless you untick it there. **browser** drives your Chrome or Edge, which you can watch in the right panel, and **desktop-pilot** sees and uses the desktop on Windows and Linux. Both are off until you select them.

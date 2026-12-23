@@ -12,10 +12,12 @@ import json
 import re
 
 from agent_sim.core.tool_meta import get_tool_meta
+from sim_gui.engine.program_gate import own_name
 from sim_gui.engine.secret_guard import found
 from sim_gui.engine.turn_support import call_command
 
 WEB = {"web_search", "read_pages"}
+MACHINES = {"machine_run", "machine_write", "machine_copy"}  # they send something to another machine of the user's
 COMMANDS = {"run_command", "terminal_run", "ssh_run_command"}
 # A command that reaches another machine.
 NETWORK = re.compile(r"(?i)(?:^|[\s;&|(])(?:curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod|ssh|scp|sftp|rsync|nc|ncat|"
@@ -48,7 +50,7 @@ class RuleOfTwo:
 
     @staticmethod
     def sends(name, args) -> bool:
-        if name in WEB:
+        if name in WEB or own_name(name) in MACHINES:
             return True
         if name in COMMANDS:
             return bool(NETWORK.search(call_command({"args": args}) or ""))

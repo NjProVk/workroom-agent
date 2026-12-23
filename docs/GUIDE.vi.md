@@ -186,6 +186,13 @@ Nút ghim đưa thẻ hiện tại ra cạnh cuộc trò chuyện. Ghim được
 - **Tệp.** Các tệp và thư mục đóng với AI. Mô hình đám mây không bao giờ thấy nội dung, mô hình của riêng bạn chỉ thấy khi bạn cho phép. Mọi yêu cầu đều được kiểm tra trước khi gửi, không chỉ các công cụ của tác tử. [docs/LOCKS.en.md](LOCKS.en.md)
 - **Bí mật.** Ghi tên đăng nhập, mật khẩu hoặc mã thông báo một lần, dưới một cái tên riêng. Mô hình chỉ thấy tên nhưng vẫn dùng được giá trị: ứng dụng tự đặt giá trị vào chỗ và hỏi bạn trước. Văn bản đến từ đâu không quan trọng: tệp, lệnh, máy chủ qua SSH hay trang web. Giá trị chưa được ghi ở đây thì không được ẩn. Xem tệp như mô hình thấy: cho thấy trong tệp phần nào sẽ được ẩn, phần nào còn lại, và cho phép bạn sửa.
 
+**Cài đặt → Thiết bị** (tắt cho đến khi bạn bật):
+
+- **Thêm.** Máy chủ qua SSH, bằng khóa của chính bạn và không phải cài gì lên đó; máy tính ở gần, bằng sáu chữ số giống nhau trên hai màn hình; điện thoại, bằng mã QR (Termux trên Android, iSH trên iPhone); máy tính ở mạng khác, bằng lệnh kèm dòng ghép nối hoặc mã mà nó hiển thị. Tác nhân cũng có thể xin thêm thiết bị, chẳng hạn từ ảnh chụp màn hình, còn bạn quyết định.
+- **Tác nhân làm gì ở đó.** Chạy lệnh trên một thiết bị hoặc cả một nhãn (“kiểm tra tất cả web”), theo dõi lệnh dài, đọc, ghi và sao chép tệp. Mỗi lệnh gọi hiện một thẻ ghi đúng các thiết bị, cả khi toàn quyền; trang của thiết bị cho phép tắt điều đó với các cuộc trò chuyện toàn quyền. Chỉ có thể trả lời các thẻ này tại máy tính, không phải từ trang điện thoại hay kênh.
+- **Những gì ở lại đây.** Tệp đã khóa không bao giờ được sao chép sang thiết bị, dự án đã đóng hỏi về từng lệnh gọi, còn bí mật được giấu chỉ đến các thiết bị ghi trên thẻ của nó.
+- **Nhật ký và Kết nối.** Đã làm gì, ở đâu và bằng chương trình nào; cổng, các mạng mà nó lắng nghe, Bluetooth và kiểm tra tất cả. Cổng chỉ mở khi bạn đang thêm máy tính hoặc điện thoại và khi trong danh sách còn có chúng.
+
 **Cài đặt → Máy chủ MCP:**
 
 - Ứng dụng đi kèm ba máy chủ. **network** cho tác nhân truy cập Internet qua `http_request` (nội dung trang dưới dạng văn bản đã lọc bỏ phần thừa, JSON, chuyển hướng, proxy và phiên dùng cookie), `dns_lookup` và `check_internet`. Máy chủ này được bật sau khi hoàn tất thiết lập ở lần chạy đầu tiên, trừ khi bạn bỏ chọn nó trong phần thiết lập. **browser** điều khiển Chrome hoặc Edge của bạn. Bạn có thể theo dõi hoạt động của trình duyệt ở bảng bên phải. **desktop-pilot** có thể quan sát và thao tác trên màn hình nền của Windows và Linux. Hai máy chủ này chỉ được bật khi bạn chọn chúng.

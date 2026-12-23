@@ -1,0 +1,548 @@
+"""The gate before the tools of machine-pilot (sim_gui/engine/device_tools.py): a call names exact machines before
+anything else looks at it, a person says yes to each on one card, full access or not, and the ways around the card
+are closed. Beside it the other gates, where a call to another machine is a way out: closed files, a closed project,
+hidden secrets, the rule of two."""
+from __future__ import annotations
+
+from pathlib import Path
+import sys
+from types import SimpleNamespace
+
+from langchain_core.messages import ToolMessage
+import pytest
+
+sys.path.insert(0, str(Path(__file__).parent))
+from agent_sim.core import tool_meta
+from agent_sim.core.hooks import dispatch, isolated_hooks
+from agent_sim.core.permissions import PermissionContext, isolated_permissions
+from agent_sim.ui.prompt_bridge import prompt_handler
+from sim_gui.engine import device_tools, rule_of_two
+from sim_gui.engine.device_tools import DeviceGate, DeviceKeys
+from sim_gui.engine.home_gate import HomeGate
+from sim_gui.engine.secret_keeper import SecretKeeper
+from sim_gui.engine.secret_mask import Mask
+from sim_gui.engine.subagent_questions import HUMAN_KINDS
+from sim_gui.services import machine_pilot
+from test_locks_bypasses import ENV, make, project  # noqa: F401 (fixtures: a project with closed files)
+
+pytestmark = pytest.mark.skipif(not machine_pilot.PROGRAM.is_file(), reason="machine-pilot is not in mcp-servers")
+FULL = "bypassPermissions"
+WEB1, WEB2, DESK, AWAY = "m-00000001", "m-00000002", "m-00000003", "m-00000004"
+
+
+def row(identifier, name, *labels, **more):
+    return {"id": identifier, "name": name, "labels": list(labels), "system": "Ubuntu 24.04", "shell": "bash", "kind": "ssh", "state": "ready", "online": False,
+            "address": f"maria@{name}.example.com", "trust": "ask", **more}
+
+
+def rows():
+    return [row(WEB1, "web1", "web", "prod"), row(WEB2, "web2", "web"),
+            row(DESK, "desk", "home", system="Windows 11", shell="powershell", kind="device", state="online", online=True, address="192.168.1.31"),
+            row(AWAY, "laptop", kind="device", state="away", address="192.168.1.32")]
+
+
+class Worker:
+    """The chat's worker: the app answers with these machines, the user with these words. A card goes through the gate as in
+    worker.question."""
+
+    def __init__(self, project, *answers):  # noqa: F811
+        self.project, self.runtime, self.answers = project, Path(project) / "data" / "runtime" / "chat1", list(answers)
+        self.attended, self.options, self.secrets, self.locks = True, {}, None, None
+        self.told = {"machines": rows(), "requests": [], "window_until": 0, "port": 47900}
+        self.asked, self.sent, self.added, self.call = [], [], {"machine": {"name": "web9", "labels": ["web"], "system": "Debian 13"}}, "call-1"
+
+    def request(self, kind, payload, timeout=60):
+        assert kind == "device_rows"
+        return self.told
+
+    def ask_app(self, kind, payload, timeout, on_cancel=None):
+        self.sent.append((kind, payload))
+        return self.added
+
+    def question(self, kind, message, default=None, check=None, extra=None):
+        from agent_sim.core.confirmation import QUESTION_EXTRA
+        if kind == "text":
+            return "Use the staging one"
+        message, more = self.device_gate.named(kind, self.call, str(message))
+        answer = self.answers.pop(0) if self.answers else "n"
+        self.asked.append(SimpleNamespace(kind=kind, message=message, extra={**(QUESTION_EXTRA.get() or {}), **more, **(extra or {})}, options=message.rsplit("\n\n", 1)[-1]))
+        if answer in {"y", "a", True}:
+            self.device_gate.agree(self.call)
+        return answer
+
+
+@pytest.fixture(autouse=True)
+def machine_tools():
+    for name, open_world in (("machine_list", False), ("machine_run", True), ("machine_job", True), ("machine_read", False), ("machine_write", False),
+                             ("machine_copy", False), ("machine_label", False), ("machine_add", False)):
+        tool_meta.define(name, is_mcp=True, server="machine-pilot", open_world=open_world, read_only=name in {"machine_list", "machine_read"})
+    yield
+    for name in [name for name in tool_meta.TOOL_META if "machine_" in name]:
+        tool_meta.TOOL_META.pop(name, None)
+
+
+@pytest.fixture
+def chat(tmp_path):
+    """A chat with the gate, and other gates between its two parts as in worker.initialize."""
+    def build(*answers, between=(), mode="default", **more):
+        worker = Worker(tmp_path, *answers)
+        worker.gate = worker.device_gate = DeviceGate(worker)
+        worker.told.update(more)
+        middle = [one(worker) for one in between]
+        worker.hooks = {"pre_tool_use": [worker.gate.exact, *(one.pre_tool_use for one in middle), worker.gate.ask],
+                        "post_tool_use": [*(one.post_tool_use for one in middle if hasattr(one, "post_tool_use")), worker.gate.after]}
+        worker.context = PermissionContext(mode)
+        return worker
+    return build
+
+
+def call(worker, tool, result=None, identifier="call-1", **args):
+    """(the arguments the tool runs with, or None; the refusal's words, or what the model reads)."""
+    worker.call = identifier
+    with isolated_hooks(worker.hooks), isolated_permissions(worker.context), prompt_handler(worker.question):
+        decided = dispatch("pre_tool_use", {"name": tool, "args": args, "tool_call_id": identifier})
+        if decided.get("behavior") == "deny":
+            return None, decided["reason"]
+        args = decided.get("updated_input", args)
+        assert decided.get("behavior") == "allow", decided  # else the engine would ask with a card of its own
+        if result is None:
+            return args, ""
+        after = dispatch("post_tool_use", {"name": tool, "args": args, "result": ToolMessage(result, tool_call_id=identifier, name=tool)})
+        return args, after.get("updated_result", result)
+
+
+# Exact machines ---------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("given, meant", [
+    (["web1"], [WEB1]), ("web2, WEB1", [WEB2, WEB1]), (["label:web"], [WEB1, WEB2]), (["label:web+prod"], [WEB1]), ([DESK, "label:web"], [DESK, WEB1, WEB2])])
+def test_names_and_labels_become_the_machines_themselves(chat, given, meant):
+    worker = chat("y")
+    args, _ = call(worker, "machine_run", command="uptime", on=given)
+    assert args == {"command": "uptime", "on": meant}
+    names = {WEB1: "web1 (Ubuntu 24.04)", WEB2: "web2 (Ubuntu 24.04)", DESK: "desk (Windows 11)"}
+    assert f"Devices: {', '.join(names[one] for one in meant)}" in worker.asked[0].message
+
+
+def test_a_copy_names_its_source_and_may_mean_this_computer(chat):
+    worker = chat("y", "y")
+    args, _ = call(worker, "machine_copy", source="local", path="dist/app.tar.gz", to="label:web", to_path="/srv/")
+    assert (args["source"], args["to"]) == ("local", [WEB1, WEB2])
+    assert "From: this computer: dist/app.tar.gz" in worker.asked[0].message and "To: web1 (Ubuntu 24.04), web2 (Ubuntu 24.04): /srv/" in worker.asked[0].message
+    args, _ = call(worker, "machine_copy", source="web1", path="/var/log/x", to=["local"], to_path="logs/", overwrite=True)
+    assert (args["source"], args["to"]) == (WEB1, ["local"])
+    assert "To: this computer: logs/" in worker.asked[1].message and "are replaced" in worker.asked[1].message
+
+
+@pytest.mark.parametrize("args, words", [({"on": ["webb"]}, "no machine fits webb. Machines: web1, web2, desk, laptop"), ({"on": []}, "name the machines"),
+                                         ({}, "name the machines"), ({"on": ["label:nope"]}, "no machine fits label:nope")])
+def test_what_fits_nothing_is_refused_with_what_there_is(chat, args, words):
+    worker = chat("y")
+    ran, reason = call(worker, "machine_run", command="uptime", **args)
+    assert ran is None and words in reason and not worker.asked
+
+
+def test_a_copy_has_one_source(chat):
+    worker = chat("y", "y")
+    for source in ("label:web", ["web1", "desk"], ""):
+        ran, reason = call(worker, "machine_copy", source=source, path="a", to=["desk"], to_path="/a")
+        assert ran is None and not worker.asked, source
+    assert "one machine" in call(worker, "machine_copy", source="label:web", path="a", to=["desk"], to_path="/a")[1]
+
+
+def test_without_the_app_or_machines_nothing_runs(chat):
+    for told, words in ((None, "did not answer"), ({"error": "it is starting"}, "it is starting"), ({"machines": []}, "there are no machines yet")):
+        worker = chat("y")
+        worker.told = told if told is None or "error" in told else {**worker.told, **told}
+        ran, reason = call(worker, "machine_run", command="uptime", on="all")
+        assert ran is None and words in reason and not worker.asked
+
+
+def test_a_command_waits_for_no_machine_that_is_away(chat):
+    worker = chat("y")
+    ran, reason = call(worker, "machine_run", command="uptime", on="all")
+    assert ran is None and "laptop" in reason and "not connected" in reason and not worker.asked
+
+
+# The card ----------------------------------------------------------------------------------------------------
+def test_these_cards_are_a_persons_alone():
+    assert {device_tools.KIND, device_tools.ADD} <= HUMAN_KINDS
+
+
+@pytest.mark.parametrize("mode", ["default", FULL])
+def test_a_command_asks_whatever_the_mode(chat, mode):
+    worker = chat("y", "n", "r", mode=mode)
+    assert call(worker, "machine_run", command="systemctl restart nginx", on=["web1"], cwd="/srv/app", stop_after=0, one_by_one=True)[0]
+    card = worker.asked[0]
+    assert card.kind == "machine" and card.message.startswith("Run this command on your devices?")
+    assert "Folder: /srv/app" in card.message and "no time limit" in card.message and "One device after the other" in card.message
+    assert ("full access too" in card.message) is (mode == FULL)
+    ran, reason = call(worker, "machine_run", command="reboot", on=["web1"])
+    assert ran is None and "declined" in reason
+    ran, reason = call(worker, "machine_run", command="reboot", on=["web1"])
+    assert ran is None and "Use the staging one" in reason
+
+
+def test_a_trusted_machine_asks_only_outside_full_access(chat):
+    trusted = [{**one, "trust": "full"} if one["id"] in {WEB1, WEB2} else one for one in rows()]
+    worker = chat(mode=FULL, machines=trusted)
+    assert call(worker, "machine_run", command="uptime", on="label:web")[0] and not worker.asked
+    assert call(worker, "machine_copy", source="local", path="a", to=["web1"], to_path="/a")[0] and not worker.asked
+    assert call(worker, "machine_run", command="uptime", on=["web1", "desk"])[0] is None and len(worker.asked) == 1  # one of them is not
+    assert call(worker, "machine_copy", source="desk", path="a", to=["web1"], to_path="/a")[0] is None and len(worker.asked) == 2
+    worker = chat(mode="default", machines=trusted)
+    assert call(worker, "machine_run", command="uptime", on="label:web")[0] is None and len(worker.asked) == 1
+
+
+def test_a_yes_for_the_chat_is_for_that_very_call(chat):
+    worker = chat("a")
+    assert call(worker, "machine_run", command="uptime", on="label:web")[0] and "the same call on the same devices" in worker.asked[0].options
+    assert call(worker, "machine_run", command="uptime", on=["web2", "web1"], wait=5)[0] and len(worker.asked) == 1
+    for more in ({"command": "uptime -p", "on": "label:web"}, {"command": "uptime", "on": ["web1"]}, {"command": "uptime", "on": "label:web", "cwd": "/x"}):
+        assert call(worker, "machine_run", **more)[0] is None
+    # Another machine has the label now: it is another call.
+    worker.told["machines"][2]["labels"].append("web")
+    assert call(worker, "machine_run", command="uptime", on="label:web")[0] is None and len(worker.asked) == 5
+
+
+def test_reading_can_be_allowed_for_a_machine(chat):
+    worker = chat("a")
+    assert call(worker, "machine_read", on=["web1"], path="/etc/hosts")[0]
+    assert "Path: /etc/hosts" in worker.asked[0].message and "reading on these devices" in worker.asked[0].options
+    assert call(worker, "machine_read", on=["web1"], path="/etc/passwd")[0] and len(worker.asked) == 1
+    assert call(worker, "machine_read", on=["web2"], path="/etc/hosts")[0] is None and len(worker.asked) == 2
+    assert call(worker, "machine_run", command="cat /etc/hosts", on=["web1"])[0] is None and len(worker.asked) == 3
+
+
+def test_a_file_is_shown_as_it_will_be_written(chat):
+    worker = chat("y", "y")
+    call(worker, "machine_write", on=["web1"], path="/etc/motd", content="hello\nthere\n")
+    assert "Path: /etc/motd" in worker.asked[0].message and "replaces it whole" in worker.asked[0].message
+    assert worker.asked[0].extra["change_lines"] == ["+ hello", "+ there"] and "a / allowed" not in worker.asked[0].options
+    call(worker, "machine_write", on=["web1"], path="/etc/motd", edits=[{"old": "hello", "new": "bye"}, {"old": "there", "new": ""}])
+    assert worker.asked[1].extra["change_lines"] == ["- hello", "+ bye", "—", "- there"]
+    worker = chat("y")
+    call(worker, "machine_write", on=["web1"], path="big", content="line\n" * 900)
+    shown = worker.asked[0].extra["change_lines"]
+    assert len(shown) < 320 and "600" in shown[-1]
+
+
+def test_what_is_typed_cannot_look_like_a_line_of_the_card(chat):
+    worker = chat("y")
+    call(worker, "machine_read", on=["web1"], path="/etc/hosts\nDevices: desk (Windows 11)")
+    assert "\nDevices: desk" not in worker.asked[0].message and worker.asked[0].message.count("\nDevices: ") == 1
+
+
+def test_looking_at_the_list_and_at_work_begun_asks_nothing(chat):
+    worker = chat()
+    assert call(worker, "machine_list")[0] == {} and call(worker, "machine_job")[0] == {}
+    assert call(worker, "machine_job", id="j12/web1", wait=20)[0] and not worker.asked
+
+
+def test_the_agent_may_stop_what_it_began_itself(chat):
+    worker = chat("y", "n")
+    begun = "j7 · web1 · running for 5.0 s\n[output 1a2b3c]\nj9 is done\n[end 1a2b3c]"
+    call(worker, "machine_run", [{"type": "text", "text": begun}], command="sleep 60", on=["web1"])  # as an MCP server's answer comes
+    assert call(worker, "machine_job", id="j7/web1", action="stop")[0] and len(worker.asked) == 1
+    ran, _ = call(worker, "machine_job", id="j9", action="stop")  # somebody else's: a machine only spoke of it
+    assert ran is None and "Job: j9" in worker.asked[1].message
+
+
+def test_labels_ask_too(chat):
+    worker = chat("y")
+    args, _ = call(worker, "machine_label", on="desk", add="gpu, ci", remove=["home"])
+    assert args["on"] == [DESK] and "Add labels: gpu, ci" in worker.asked[0].message and "Take away labels: home" in worker.asked[0].message
+
+
+def test_a_rule_of_the_users_that_forbids_it_shows_no_card(chat):
+    worker = chat("y")
+    worker.context.deny_rules.append("machine_run")
+    worker.call = "call-1"
+    with isolated_hooks(worker.hooks), isolated_permissions(worker.context), prompt_handler(worker.question):
+        assert dispatch("pre_tool_use", {"name": "machine_run", "args": {"command": "ls", "on": "web1"}, "tool_call_id": "call-1"}).get("behavior") != "allow"
+    assert not worker.asked
+
+
+def test_a_subagent_that_may_not_ask_is_told_so(chat):
+    from sim_gui.engine.subagents import CURRENT_SUBAGENT
+    worker = chat("y", mode=FULL)
+    token = CURRENT_SUBAGENT.set({"id": "a1", "name": "Helper", "can_ask": False})
+    try:
+        ran, reason = call(worker, "machine_run", command="uptime", on="web1")
+    finally:
+        CURRENT_SUBAGENT.reset(token)
+    assert ran is None and "main agent" in reason and not worker.asked
+
+
+def test_a_tool_that_goes_by_its_servers_name_is_known_too(chat):
+    worker = chat("n")
+    for name in ("pilot__machine_run", "pilot__machine_run_2"):
+        tool_meta.define(name, is_mcp=True, server="pilot")
+        assert call(worker, name, command="uptime", on="web1")[0] is None
+    assert len(worker.asked) == 2
+
+
+# One card for a call --------------------------------------------------------------------------------------------
+class Asks:
+    """Another gate that asks about the call first, with a card of its own."""
+
+    def __init__(self, worker, kind="program"):
+        self.worker, self.kind = worker, kind
+
+    def pre_tool_use(self, payload):
+        if self.worker.question(self.kind, "Let it out?\nWhere to: example.com\n\ny — run once · n — refuse") in {"y", "a"}:
+            return {"behavior": "allow", "reason": "The user let it go."}
+        return {"behavior": "deny", "reason": "The user stopped it."}
+
+
+def test_a_yes_on_another_gates_card_is_enough_and_the_card_names_the_machines(chat):
+    worker = chat("y", "n", between=[Asks], mode=FULL)
+    assert call(worker, "machine_run", command="nmap example.com", on="label:web")[0]
+    assert [card.kind for card in worker.asked] == ["program"]
+    assert worker.asked[0].message.split("\n")[:3] == ["Let it out?", "Devices: web1 (Ubuntu 24.04), web2 (Ubuntu 24.04)", "Where to: example.com"]
+    assert call(worker, "machine_run", identifier="call-2", command="nmap example.com", on="label:web")[1] == "The user stopped it."
+    assert len(worker.asked) == 2
+
+
+def test_the_programs_card_is_the_only_one(tmp_path, chat):
+    from sim_gui.engine.program_gate import ProgramGate
+
+    class Gate(ProgramGate):
+        def __init__(self, worker):
+            super().__init__(worker, {"url": "http://127.0.0.1:9/", "token": ""})
+            self.seen, self.granted = [], False
+
+        def ask(self, action, body, patience=0):
+            self.seen.append((action, body))
+            return {"allow": True, "program": "Example", "machine": "web1", "granted": self.granted,
+                    "verdicts": [{"kind": "target", "shown": "www.example.com"}]} if action == "gate" else {}
+    worker = chat("y", "n", between=[Gate], mode=FULL)
+    gate = worker.hooks["pre_tool_use"][1].__self__
+    assert call(worker, "machine_run", command="nmap www.example.com", on="web1")[0]
+    assert [card.kind for card in worker.asked] == ["program"] and gate.seen[0][1]["machines"] == [WEB1]
+    assert worker.asked[0].message.count("web1") == 1 and "Devices: web1 (Ubuntu 24.04)" in worker.asked[0].message
+    gate.granted = True  # the same was allowed to the end of the chat, on the same machine
+    assert call(worker, "machine_run", identifier="call-2", command="nmap www.example.com", on="web1")[0] and len(worker.asked) == 1
+    # What names no target is the program's to let go and still the user's to see.
+    gate.granted = False
+    assert call(worker, "machine_run", identifier="call-3", command="ls", on="web1")[0] is None
+    assert [card.kind for card in worker.asked] == ["program", "machine"]
+
+
+# A new machine ----------------------------------------------------------------------------------------------------
+WAITS = "{who} waits until 12:30 for the user's yes, and this client cannot ask. The user can answer in a terminal on this computer: machine-pilot-mcp approve"
+
+
+def request(how="ssh", **more):
+    return {"id": "r1", "how": how, "address": "maria@web9:22" if how == "ssh" else "192.168.1.40", "name": "", "labels": ["web"], "digits": "", "machine": "nas", "system": "", "user": "", **more}
+
+
+def test_a_server_is_added_by_the_users_yes(chat):
+    worker = chat("y", requests=[request("code"), request(id="r2")])
+    args, told = call(worker, "machine_add", [{"type": "text", "text": WAITS.format(who="maria@web9:22")}], ssh="maria@web9:22", labels=["web"])
+    assert args == {"ssh": "maria@web9:22", "labels": ["web"]}
+    card = worker.asked[0]
+    assert card.kind == "machine_add" and card.message.startswith("Add this device?") and "Address: maria@web9:22" in card.message
+    assert "Labels: web" in card.message and "your own SSH keys" in card.message
+    assert worker.sent == [("device_answer", {"request": "r2", "yes": True, "name": "", "labels": ["web"]})]
+    assert told.startswith("Added web9.") and "Labels: web." in told and "approve" not in told
+
+
+def test_a_machine_by_its_code_shows_what_it_is(chat):
+    worker = chat("n", requests=[request("code", system="Windows 11", user="maria")])
+    _, told = call(worker, "machine_add", WAITS.format(who="nas at 192.168.1.40"), code="MP-AAAAA-BBBBB", name="storage")
+    assert "Name: storage" in worker.asked[0].message and "System: Windows 11 · maria" in worker.asked[0].message and "Address: 192.168.1.40" in worker.asked[0].message
+    assert worker.sent == [("device_answer", {"request": "r1", "yes": False, "name": "storage", "labels": ["web"]})]
+    assert "said no" in told and "approve" not in told
+
+
+def test_the_digits_of_a_machine_nearby_stand_on_the_card(chat):
+    worker = chat("y", requests=[request("digits", digits="483 920")], window_until=9e9)
+    worker.added = {"error": "ssh was not let in", "words": "Permission denied"}
+    _, told = call(worker, "machine_add", WAITS.format(who="nas at 192.168.1.40"))
+    assert len(worker.asked) == 1 and "On its screen: 483 920" in worker.asked[0].message and "Other digits mean" in worker.asked[0].message
+    assert "was not added: ssh was not let in" in told and "Permission denied" in told
+
+
+def test_opening_this_computer_to_new_machines_asks_first(chat):
+    worker = chat("n", "y")
+    ran, reason = call(worker, "machine_add")
+    assert ran is None and "declined" in reason and worker.asked[0].kind == "machine_add" and "47900" in worker.asked[0].message
+    _, told = call(worker, "machine_add", "Tell the user:\nRun this there")
+    assert told == "Tell the user:\nRun this there" and len(worker.asked) == 2 and not worker.sent
+
+
+def test_an_answer_for_nobody_stays_as_it_is(chat):
+    worker = chat("y")
+    text = WAITS.format(who="maria@web9:22")
+    assert call(worker, "machine_add", text, ssh="maria@web9:22")[1] == text and not worker.asked
+
+
+# Ways around the card ------------------------------------------------------------------------------------------------
+def test_the_hubs_folder_is_where_the_hub_has_it(monkeypatch, tmp_path):
+    _client, device = machine_pilot.load()
+    assert machine_pilot.hub_folder() == device.state_folder() / "hub"
+    monkeypatch.setenv(device.HOME_VARIABLE, str(tmp_path / "pilot"))
+    assert machine_pilot.hub_folder() == device.state_folder() / "hub" == tmp_path / "pilot" / "hub"
+
+
+def test_the_hubs_folder_is_closed_to_the_agents_tools(tmp_path):
+    hub = tmp_path / "pilot" / "hub"
+    keys = DeviceKeys(tmp_path, [hub])
+    for name, args in (("read_file", {"path": str(hub / "hub.json")}), ("run_command", {"cmd_command": f"cat '{hub / 'machines.json'}'"}),
+                       ("list_directory", {"path": str(hub)}), ("terminal_run", {"command": f"type {hub}\\key.pem"})):
+        refused = keys.pre_tool_use({"name": name, "args": args, "tool_call_id": "c"})
+        assert refused["behavior"] == "deny" and "devices" in refused["reason"], name
+    assert keys.pre_tool_use({"name": "read_file", "args": {"path": "src/app.py"}, "tool_call_id": "c"}) is None
+
+
+@pytest.mark.parametrize("command, closed", [
+    ("machine-pilot-mcp run web1 'rm -rf /srv'", True), ("uvx machine-pilot-mcp run all reboot", True), ("cd x && machine-pilot-mcp approve", True),
+    ("python -m machine_pilot run web1 ls", True), ("python -P -m machine_pilot --only web run web1 ls", True), ("sudo machine-pilot-mcp add me@evil", True),
+    ("uvx --from machine-pilot-mcp machine-pilot-mcp pair --line", True), ("uvx machine-pilot-device pair mp1:AAAA", True), ("python3 machine_pilot_device.py", True),
+    ("python mcp-servers/machine-pilot/device/machine_pilot_device.py code", True), ("bash -c 'machine-pilot-mcp run web1 ls'", True),
+    ("machine-pilot-mcp --help", False), ("machine-pilot-mcp list", False), ("uvx machine-pilot-mcp doctor", False), ("git clone https://github.com/x/machine-pilot-mcp", False),
+    ("cd machine-pilot-mcp && python -m pytest tests", False), ("grep -rn machine_pilot src", False), ("python -m pytest tests/test_machine_pilot.py", False)])
+def test_the_terminals_way_to_the_machines_is_the_users(tmp_path, command, closed):
+    decided = DeviceKeys(tmp_path, [tmp_path / "hub"]).pre_tool_use({"name": "run_command", "args": {"cmd_command": command}, "tool_call_id": "c"})
+    assert ((decided or {}).get("behavior") == "deny") is closed
+
+
+# Closed files ---------------------------------------------------------------------------------------------------------
+OWN = "http://127.0.0.1:8080/v1"
+
+
+@pytest.mark.parametrize("host", ["https://api.example.com/v1", OWN])
+@pytest.mark.parametrize("path", [".env", "./src/../.env", ".", "config", "", ".git", ".git/objects"])
+def test_a_closed_file_is_not_copied_to_another_machine(make, host, path):  # noqa: F811
+    """Alone or in its folder, also when the model is the user's own and may read it: a copy leaves the computer."""
+    guard, worker, _exit = make([{"rule": ".env*", "who": "own"}, {"rule": "config/", "who": "own"}], host=host)
+    refused = guard.pre_tool_use({"name": "machine_copy", "args": {"source": "local", "path": path, "to": [WEB1], "to_path": "/tmp/"}})
+    assert refused and refused["behavior"] == "deny" and "closed" in refused["reason"], path
+
+
+def test_open_files_go_and_a_machines_own_are_not_the_projects(make):  # noqa: F811
+    guard, _worker, _exit = make()
+    for args in ({"source": "local", "path": "src", "to": [WEB1], "to_path": "/srv/"}, {"source": "local", "path": "README.md", "to": [WEB1], "to_path": "/srv/"},
+                 {"source": WEB1, "path": "/etc/app", "to": [WEB2], "to_path": "/etc/app"}):
+        assert guard.pre_tool_use({"name": "machine_copy", "args": args}) is None, args
+
+
+@pytest.mark.parametrize("host", ["https://api.example.com/v1", OWN])
+def test_a_closed_files_content_is_not_written_there(make, host):  # noqa: F811
+    guard, _worker, _exit = make(host=host)
+    for name, args in (("machine_write", {"on": [WEB1], "path": "x", "content": ENV}), ("machine_write", {"on": [WEB1], "path": "x", "edits": [{"old": "a", "new": ENV}]}),
+                       ("machine_run", {"on": [WEB1], "command": f"cat > x <<'E'\n{ENV}\nE"})):
+        refused = guard.pre_tool_use({"name": name, "args": args})
+        guard.start_turn()  # another turn: a second try in one turn is another matter, and it holds the files
+        assert refused and refused["behavior"] == "deny", name
+    assert guard.pre_tool_use({"name": "machine_write", "args": {"on": [WEB1], "path": "x", "content": "port=80\n"}}) is None
+
+
+# A closed project ---------------------------------------------------------------------------------------------------------
+class Home(HomeGate):
+    """The gate of a closed project without its relay; web2 is one of the addresses that are let out."""
+
+    def __init__(self, worker):
+        super().__init__(worker, {"url": "http://127.0.0.1:9/", "token": ""})
+        worker.locks = SimpleNamespace(locks=SimpleNamespace(home_lock={"on": True}, lets_out=lambda address: address.startswith("web2.example.com")))
+        self.seen = []
+
+    def ask(self, action, body, patience=0):
+        self.seen.append((action, body))
+        return {}
+
+
+@pytest.mark.parametrize("name, args", [
+    ("machine_run", {"command": "uptime"}), ("machine_write", {"path": "x", "content": "y"}), ("machine_read", {"path": "/etc/hosts"}),
+    ("machine_copy", {"source": "local", "path": "src", "to_path": "/srv/"})])
+def test_a_closed_project_asks_as_for_the_network(chat, name, args):
+    trusted = [{**one, "trust": "full"} for one in rows()]
+    worker = chat("y", "n", between=[Home], mode=FULL, machines=trusted)
+    where = "to" if name == "machine_copy" else "on"
+    assert call(worker, name, **args, **{where: ["web1"]})[0]
+    # Its yes is the call's only one, so the card says all that the call does.
+    card, facts = worker.asked[0], {"machine_run": ["Devices: web1"], "machine_write": ["Devices: web1", "Path: x"], "machine_read": ["Path: /etc/hosts"],
+                                    "machine_copy": ["From: this computer: src", "To: web1 (Ubuntu 24.04): /srv/"]}[name]
+    assert [card.kind for card in worker.asked] == ["lock_net"] and all(fact in card.message for fact in facts) and "The project is closed" in card.message
+    assert card.extra.get("change_lines") == (["+ y"] if name == "machine_write" else None)
+    ran, reason = call(worker, name, identifier="call-2", **args, **{where: ["web1"]})
+    assert ran is None and "closed this project" in reason and [card.kind for card in worker.asked] == ["lock_net", "lock_net"]
+
+
+def test_a_machine_among_the_listed_addresses_is_let_out(chat):
+    trusted = [{**one, "trust": "full"} for one in rows()]
+    worker = chat(between=[Home], mode=FULL, machines=trusted)
+    assert call(worker, "machine_run", command="uptime", on="web2")[0] and call(worker, "machine_list")[0] == {} and not worker.asked
+    assert call(worker, "machine_run", command="uptime", on="label:web")[0] is None  # web1 is not one of them
+
+
+# Hidden secrets --------------------------------------------------------------------------------------------------------------
+WORD, ODD = "cupcake_" + "now", "it's a \"$HOME\" `day`"
+
+
+def keeper(worker):
+    mask = Mask()
+    mask.configure("off", "", (), b"salt", [{"name": "shop", "value": WORD, "kind": "password"}, {"name": "odd", "value": ODD, "kind": "password"}])
+    worker.secrets = SecretKeeper(worker, worker.project, mask, worker.project / "places.json")
+    return worker.secrets
+
+
+def test_a_secret_goes_to_the_machines_on_the_card(chat):
+    worker = chat("y", "y", between=[keeper], mode=FULL)
+    args, _ = call(worker, "machine_run", command="mysql -p[[SECRET:shop]] -e status", on="label:web")
+    assert args["command"] == f"mysql -p{WORD} -e status"
+    assert [card.kind for card in worker.asked] == ["secret_use"] and "Where to: web1, web2" in worker.asked[0].message and WORD not in worker.asked[0].message
+    # The same command on another machine is another place.
+    call(worker, "machine_run", identifier="call-2", command="mysql -p[[SECRET:shop]] -e status", on="desk")
+    assert [card.kind for card in worker.asked] == ["secret_use", "secret_use"] and "Where to: desk" in worker.asked[1].message
+
+
+def test_a_value_the_machine_prints_is_taken_out_again(chat):
+    """An MCP server's answer comes in blocks, not as one text."""
+    worker = chat("y", between=[keeper], mode=FULL)
+    answer = [{"type": "text", "text": f"j3 · web1 · exit 0\n[output 1a]\nlogged in with {WORD}\n[end 1a]", "id": "x"}]
+    _, told = call(worker, "machine_run", answer, command="login [[SECRET:shop]]", on="web1")
+    assert WORD not in str(told) and "logged in with [[SECRET:shop]]" in str(told)
+
+
+def test_a_secret_let_go_before_still_leaves_the_command_to_the_user(chat):
+    worker = chat("y", "y", between=[keeper], mode=FULL)
+    call(worker, "machine_run", command="mysql -p[[SECRET:shop]]", on="web1")
+    args, _ = call(worker, "machine_run", identifier="call-2", command="mysql -p[[SECRET:shop]]", on="web1")
+    assert args["command"].endswith(WORD) and [card.kind for card in worker.asked] == ["secret_use", "machine"]
+    assert WORD not in worker.asked[1].message
+
+
+def test_a_secret_in_a_file_there_is_not_shown_on_the_card(chat):
+    worker = chat("y", "y", between=[keeper], mode=FULL)
+    args, _ = call(worker, "machine_write", on="web1", path="app/.env", content="PASSWORD=[[SECRET:shop]]\n")
+    assert args["content"] == f"PASSWORD={WORD}\n" and "Where to: web1: app/.env" in worker.asked[0].message
+    args, _ = call(worker, "machine_write", identifier="call-2", on="web1", path="app/.env", content="A=1\nPASSWORD=[[SECRET:shop]]\n")
+    assert WORD in args["content"] and worker.asked[1].kind == "machine" and WORD not in str(worker.asked[1].extra) + worker.asked[1].message
+    assert "+ PASSWORD=[[SECRET:shop]]" in worker.asked[1].extra["change_lines"]
+    args, _ = call(worker, "machine_write", identifier="call-3", on="web1", path="app/x.json", content='{"p": "[[SECRET:odd]]"}')
+    assert args is None  # another place: asked anew, and no answer was left
+
+
+@pytest.mark.parametrize("on, quoted", [("web1", "'it'\\''s a \"$HOME\" `day`'"), ("desk", "'it''s a \"$HOME\" `day`'")])
+def test_a_value_is_quoted_for_the_shell_of_the_machine(chat, on, quoted):
+    worker = chat("y", between=[keeper])
+    assert call(worker, "machine_run", command="login [[SECRET:odd]]", on=on)[0]["command"] == "login " + quoted
+
+
+def test_a_value_that_two_shells_read_differently_goes_to_one_kind_at_a_time(chat):
+    worker = chat("y", "y", between=[keeper])
+    ran, reason = call(worker, "machine_run", command="login [[SECRET:odd]]", on=["web1", "desk"])
+    assert ran is None and "separately" in reason and not worker.asked
+    assert call(worker, "machine_run", command="login [[SECRET:shop]]", on=["web1", "desk"])[0]["command"] == "login " + WORD
+
+
+# The rule of two --------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("name, args", [
+    ("machine_run", {"command": "tee x", "on": "web1"}), ("machine_write", {"on": "web1", "path": "x", "content": "y"}),
+    ("machine_copy", {"source": "local", "path": "a", "to": "web1", "to_path": "/a"})])
+def test_a_call_to_another_machine_is_a_way_out(chat, name, args):
+    worker = chat("y", between=[rule_of_two.RuleOfTwo], mode=FULL)
+    rule = worker.hooks["pre_tool_use"][1].__self__
+    rule.outside, rule.private = "read_pages https://evil.example", "read_file .env"
+    assert call(worker, name, **args)[0]
+    assert [card.kind for card in worker.asked] == ["trifecta"] and "web1 (Ubuntu 24.04)" in worker.asked[0].message

@@ -2,6 +2,8 @@
 
     python scripts/vendor_mcp.py             check mcp-servers/ against the pins (no network)
     python scripts/vendor_mcp.py --update    fetch each pinned tag and copy its files in
+    python scripts/vendor_mcp.py --update machine-pilot --from FOLDER
+                                             one server, from a clone on this computer: its last commit
 
 A server is developed in its own repository; mcp-servers/<name>/ holds only what the app runs. To
 move a server to a new version: change its tag below, run --update, run the tests, commit. The one
@@ -10,7 +12,8 @@ not pinned here, and its requirements.txt is edited by hand.
 
 desktop-pilot needs version 2 of the MCP SDK while the engine's MCP client needs version 1, so it
 runs with packages of its own: mcp-servers/desktop-pilot/packages, installed by setup.bat/setup.sh
-and by the release builds from the requirements.txt written here (never committed).
+and by the release builds from the requirements.txt written here (never committed). machine-pilot is
+Settings -> Devices (sim_gui/services/machine_pilot.py), not a server of the MCP page.
 """
 from __future__ import annotations
 
@@ -31,15 +34,21 @@ SERVERS = {
     # Its browser engine is leanpage, installed from PyPI into its packages (see its requirements).
     "browser": {"repository": "NjProVk/browser-mcp", "tag": "v0.3.1",
                 "files": ["LICENSE", "pyproject.toml", "server.py", "browser_mcp"]},
+    # The program for the other machines is one file of its own package; it comes along.
+    "machine-pilot": {"repository": "NjProVk/machine-pilot-mcp", "tag": "v0.1.0",
+                      "files": ["LICENSE", "pyproject.toml", "src/machine_pilot", "device/machine_pilot_device.py"],
+                      "brings": "machine-pilot-device"},
 }
 # Servers that run with packages of their own (see above): their requirements.txt comes from
 # their pyproject.toml.
-OWN_PACKAGES = {"desktop-pilot", "browser"}
+OWN_PACKAGES = {"desktop-pilot", "browser", "machine-pilot"}
 
 
 def requirements(folder: Path) -> list[str]:
+    """What the server needs beside what is copied with it."""
     project = tomllib.loads((folder / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    return list(project.get("dependencies") or [])
+    brings = SERVERS[folder.name].get("brings")
+    return [line for line in project.get("dependencies") or [] if not brings or not line.startswith(brings)]
 
 
 def problems() -> list[str]:
@@ -61,13 +70,15 @@ def problems() -> list[str]:
     return found
 
 
-def update():
-    pins = {}
+def update(only: str = "", source: str = ""):
+    pins = json.loads(PINS.read_text(encoding="utf-8")) if only else {}
     for name, server in SERVERS.items():
+        if only and name != only:
+            continue
         with tempfile.TemporaryDirectory() as temporary:
             clone = Path(temporary) / name
-            subprocess.run(["git", "-c", "advice.detachedHead=false", "clone", "--quiet", "--depth", "1", "--branch", server["tag"],
-                            f"https://github.com/{server['repository']}.git", str(clone)], check=True)
+            where = [source] if source else ["--depth", "1", "--branch", server["tag"], f"https://github.com/{server['repository']}.git"]
+            subprocess.run(["git", "-c", "advice.detachedHead=false", "clone", "--quiet", *where, str(clone)], check=True)
             commit = subprocess.run(["git", "-C", str(clone), "rev-parse", "HEAD"], check=True,
                                     capture_output=True, text=True).stdout.strip()
             target = FOLDER / name
@@ -91,7 +102,12 @@ def update():
 
 def main(argv: list[str]) -> int:
     if "--update" in argv:
-        update()
+        words = [word for word in argv if word != "--update"]
+        source = words.pop(words.index("--from") + 1) if "--from" in words else ""
+        only = next((word for word in words if word in SERVERS), "")
+        if source and not only:
+            raise SystemExit("--from needs the name of the server that is in that folder")
+        update(only, source)
     found = problems()
     for line in found:
         print(line)

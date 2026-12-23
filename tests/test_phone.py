@@ -30,19 +30,21 @@ def test_the_qr_code_of_an_address_is_made_without_a_package():
     assert all(rows[6][x] == (x % 2 == 0) for x in range(8, size - 8)) and all(rows[y][6] == (y % 2 == 0) for y in range(8, size - 8))
     assert rows[size - 8][8] is True
     # Checked module by module against a reference encoder for codes filled to their capacity
-    # (versions 1 to 10, every mask); these marks keep that true.
+    # (versions 1 to 15, every mask); these marks keep that true.
     full3 = "".join(chr(33 + (index * 7 + 3) % 90) for index in range(42))
     full7 = "".join(chr(33 + (index * 7 + 7) % 90) for index in range(122))
     assert (len(qr.matrix(full3)), len(qr.matrix(full7))) == (29, 45)
     assert mark(qr.matrix(full3, 2)) == "ee8aa920177658dd0f503bf84ba368413f49afa6"
     assert mark(qr.matrix(full7, 5)) == "acb24c47d7c1f5500954401b16d23dde2a4ea765"
+    full15 = "".join(chr(33 + (index * 7 + 15) % 90) for index in range(412))
+    assert mark(qr.matrix(full15, 3)) == "3e6a97b936e307fb5bed2834066eb537b653981c"
     assert mark(rows) == "3dbb01b6acfb1fd7478223024e1782fcf20a2e2f"
     # The eight masks of one text differ, and the one chosen by itself is one of them.
     masks = {mark(qr.matrix("http://10.0.0.5:8765/", mask)) for mask in range(8)}
     assert len(masks) == 8 and mark(qr.matrix("http://10.0.0.5:8765/")) in masks
-    assert len(qr.matrix("x" * 213)) == 57
+    assert (len(qr.matrix("x" * 213)), len(qr.matrix("x" * 412))) == (57, 77)
     with pytest.raises(ValueError, match="too long"):
-        qr.matrix("x" * 214)
+        qr.matrix("x" * 413)
     # Reed-Solomon: the known check bytes of a known block.
     assert qr.correction([32, 91, 11, 120, 209, 114, 220, 77, 67, 64, 236, 17, 236, 17, 236, 17], 10) == [196, 35, 39, 119, 235, 215, 231, 226, 93, 23]
 
@@ -232,6 +234,23 @@ def test_a_phone_sees_the_chats_answers_an_approval_writes_and_stops(phone_app):
         assert refused["status"] == 403 and "только просмотр" in refused["json"]["error"]
     assert len(session["messages"]) == count and process.stopped == 1
     assert call("POST", "/api/forget", {}, cookie=key)["status"] == 200  # leaving is still the phone's own
+
+
+@pytest.mark.parametrize("kind", ["machine", "machine_add"])
+def test_a_card_about_another_device_is_answered_at_the_computer(phone_app, kind):
+    """The page goes over plain HTTP: whoever takes its key must not let commands go to every device."""
+    app, bridge, session, port, call, pair = phone_app
+    key, sid, process = pair(), session["id"], FakeProcess()
+    bridge.processes[sid] = process
+    session["status"] = "running"
+    bridge.receive(sid, {"type": "question", "payload": {"id": "q1", "kind": kind, "message": "Run?", "view": {
+        "title": "Выполнить команду на устройствах?", "rows": [["$", "reboot"], ["Устройства", "web1"]], "notes": [], "options": {}}}})
+    card = call("GET", "/api/chat?id=" + sid, cookie=key)["json"]["question"]
+    assert card["local_only"] is True and ["Устройства", "web1"] in card["rows"]
+    for value in ("y", "n"):
+        refused = call("POST", "/api/answer", {"id": sid, "question": "q1", "value": value}, cookie=key)
+        assert refused["status"] == 403 and "за компьютером" in refused["json"]["error"]
+    assert not [row for row in process.written if row["type"] == "answer"]
 
 
 def test_a_stopped_turn_reads_as_stopped_and_its_steps_by_their_names(phone_app):
