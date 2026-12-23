@@ -309,6 +309,9 @@ def test_the_buttons_under_a_message_pause_and_look(world, site, channel, monkey
     see(world, row, price(80000))
     (key, card), = hub.cards.items()
     assert [value for _label, value in card["card"].choices] == ["check", "pause"]
+    # The agent's question beside it: bare words are for the question, not for these buttons.
+    hub.cards["q1"] = {"sid": "s", "qid": "q", "card": card["card"], "sent": {channel: "m2"}, "created": 0}
+    assert hub.card_for(channel, Reply(text="yes"))[0] is hub.cards.pop("q1") and hub.card_for(channel, Reply(text="2"))[0] is card
     hub.on_reply((channel, Reply(key=key, value="pause", token="guessed")))
     assert not world.hub.find(row["id"])["paused"]
     hub.on_reply((channel, Reply(key=key, value="pause", token=card["card"].answer_token)))

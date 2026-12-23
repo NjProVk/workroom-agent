@@ -328,6 +328,11 @@ class ChannelHub(QObject):
             if identifier not in waiting:
                 self.stop_listener(identifier)
 
+    def waiting(self, identifier: str) -> list[dict]:
+        """What bare words in a channel may answer: the agent's questions before a watcher's buttons, which wait for nobody."""
+        mine = [entry for entry in self.cards.values() if identifier in entry["sent"]]
+        return [entry for entry in mine if not entry.get("act")] or mine
+
     def card_for(self, identifier: str, reply: Reply):
         """The card a reply answers, and the reply's words with a leading card key taken off."""
         if reply.key:
@@ -339,7 +344,7 @@ class ChannelHub(QObject):
         first, _, rest = text.partition(" ")
         if first.lower() in self.cards:
             return self.cards[first.lower()], rest.strip()
-        mine = [entry for entry in self.cards.values() if identifier in entry["sent"]]
+        mine = self.waiting(identifier)
         return (mine[0], text) if len(mine) == 1 else (None, text)
 
     def on_reply(self, payload):
@@ -360,7 +365,7 @@ class ChannelHub(QObject):
             return
         if entry is None:
             if self.cards:
-                waiting = [entry for entry in self.cards.values() if identifier in entry["sent"]]
+                waiting = self.waiting(identifier)
                 if waiting:
                     self.say(row, text("channelWhichQuestion").replace("{key}", waiting[0]["card"].key))
             return
