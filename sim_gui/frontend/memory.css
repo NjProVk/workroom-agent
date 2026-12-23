@@ -1,0 +1,93 @@
+/* The memory's page and the line under an answer (memory.js). Sides are logical (start, end), so the page mirrors by
+   itself; nothing is said by colour alone. */
+.modal.memory-modal { width: 1180px; height: 780px; }
+.memory-body { flex: 1; min-height: 0; padding: 16px 24px 24px; overflow: auto; container: memory / inline-size; }
+.memory-body h3 { margin: 0; font-size: calc(14px * var(--text-scale, 1)); font-weight: 600; }
+.memory-modal .link-button, .answer-memory .link-button { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-align: start; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.memory-body [hidden] { display: none; }
+
+/* What the page is, and what is done with all of it */
+.memory-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; margin-block-end: 16px; }
+.memory-head p { flex: 1 1 320px; margin: 0; color: var(--muted); font-size: calc(12.5px * var(--text-scale, 1)); line-height: calc(1.6 * var(--line-scale, 1)); }
+.memory-actions, .memory-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.memory-actions .spinner { width: 14px; height: 14px; margin: 0; }
+.memory-buttons.end { justify-content: flex-end; }
+
+/* The one thing that waits for the user */
+.memory-ask { display: grid; justify-items: start; gap: 10px; padding: 16px 18px; margin-block-end: 18px; border: 1px solid var(--accent); border-radius: 12px; background: var(--card); }
+.memory-ask > header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; width: 100%; }
+.memory-ask p { margin: 0; font-size: calc(12.5px * var(--text-scale, 1)); line-height: calc(1.55 * var(--line-scale, 1)); overflow-wrap: anywhere; }
+.memory-ask small, .memory-card small, .memory-row small, .memory-hint { color: var(--muted); font-size: calc(11.5px * var(--text-scale, 1)); line-height: calc(1.5 * var(--line-scale, 1)); }
+.memory-more { flex: none; }
+.memory-why { display: flex; align-items: flex-start; gap: 7px; color: var(--muted); }
+.memory-why svg { flex: none; width: 14px; height: 14px; margin-block-start: 3px; color: var(--accent); }
+.memory-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; width: 100%; }
+.memory-side { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.memory-side .btn { margin-block-start: auto; }
+.memory-side strong, .memory-name { font-size: calc(13px * var(--text-scale, 1)); font-weight: 600; overflow-wrap: anywhere; }
+
+/* The tabs, the search and whose notes */
+.memory-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-block-end: 14px; }
+.memory-tabs { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.memory-tabs button { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 6px 12px; border: 1px solid transparent; border-radius: 999px; background: var(--hover); color: var(--muted); font-size: calc(12px * var(--text-scale, 1)); }
+.memory-tabs button:hover { color: var(--ink); }
+.memory-tabs button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.memory-tabs b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.memory-tabs [aria-selected="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.memory-bar .search-input { flex: 0 1 230px; min-width: 150px; margin: 0; }
+.memory-from { display: flex; align-items: center; gap: 10px; margin-block-end: 14px; color: var(--muted); font-size: calc(12px * var(--text-scale, 1)); }
+.memory-hint { margin: 0 0 12px; }
+#memory-panel:focus { outline: none; }
+
+/* A note */
+.memory-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 14px; }
+.memory-card { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; padding: 15px 16px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.memory-card.past { background: none; }
+.memory-card h4 { margin: 0; font-size: calc(13.5px * var(--text-scale, 1)); font-weight: 600; line-height: calc(1.4 * var(--line-scale, 1)); overflow-wrap: anywhere; }
+.memory-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; margin: 0; overflow: hidden; font-size: calc(12.5px * var(--text-scale, 1)); line-height: calc(1.55 * var(--line-scale, 1)); white-space: pre-wrap; overflow-wrap: anywhere; }
+.memory-text.whole { display: block; }
+.memory-card .note-more { margin: -4px 0 0; }
+.memory-origin { overflow-wrap: anywhere; }
+.memory-marks { display: flex; flex-wrap: wrap; gap: 6px; margin-block-start: auto; padding-block-start: 4px; }
+.memory-mark { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-height: 24px; padding: 3px 9px; border: 1px solid transparent; border-radius: 999px; background: var(--hover); color: var(--muted); font-size: calc(11px * var(--text-scale, 1)); overflow-wrap: anywhere; }
+button.memory-mark { border-color: var(--line); background: none; color: var(--ink); cursor: pointer; }
+button.memory-mark:hover { background: var(--hover); }
+.memory-mark svg { flex: none; width: 12px; height: 12px; color: var(--muted); }
+.memory-foot { display: flex; align-items: center; gap: 4px; width: 100%; padding-block-start: 8px; border-block-start: 1px solid var(--line); }
+.memory-foot > span { flex: 1; }
+.memory-card h4, .memory-text, .memory-side :is(strong, p), .memory-name, .memory-row strong, .memory-drawn-row strong { unicode-bidi: plaintext; text-align: -webkit-match-parent; }
+
+/* Over the window it was opened from */
+.popover:has(.memory-menu) { z-index: 40; width: min(330px, 300px * var(--text-scale, 1)); }
+.memory-menu .menu-item span { white-space: normal; }
+.memory-menu .menu-item small { display: block; white-space: normal; overflow-wrap: anywhere; }
+.memory-day { display: grid; gap: 8px; padding: 4px 6px 6px; }
+.memory-day .menu-label { padding: 4px 0 0; }
+
+/* A note being written, a file being read */
+.memory-editor { display: flex; flex-direction: column; gap: 14px; height: 100%; }
+.memory-editor .setting-field:not([hidden]) { display: grid; gap: 6px; margin: 0; }
+.memory-editor .setting-field:has(textarea) { flex: 1; grid-template-rows: auto minmax(140px, 1fr); }
+.memory-editor textarea { height: 100%; resize: none; }
+.memory-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+.memory-incoming { display: grid; gap: 12px; }
+.memory-incoming :is(.memory-hint, .notice-block) { margin: 0; }
+.memory-rows { display: grid; gap: 6px; }
+.memory-row { display: flex; align-items: flex-start; gap: 11px; padding: 10px 13px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); cursor: pointer; }
+.memory-row input { flex: none; margin-block-start: 3px; }
+.memory-row > span { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.memory-row strong { font-size: calc(12.5px * var(--text-scale, 1)); font-weight: 600; }
+
+/* Under an answer: one quiet line, and its notes when it is opened */
+.answer-memory { margin: 8px 0 2px; color: var(--muted); font-size: calc(12px * var(--text-scale, 1)); }
+.memory-line { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 5px 8px; border-radius: 8px; color: inherit; font: inherit; text-align: start; }
+.memory-line:hover { background: var(--hover); }
+.memory-line svg { flex: none; width: 15px; height: 15px; }
+.memory-line .facts-chevron { width: 12px; height: 12px; transition: transform 0.15s; }
+.memory-line[aria-expanded="true"] .facts-chevron { transform: rotate(180deg); }
+.memory-drawn { margin-block-start: 6px; padding: 4px 14px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.memory-drawn-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; padding: 9px 0; border-block-end: 1px solid var(--line); }
+.memory-drawn-row > div:first-child { display: grid; flex: 1 1 220px; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.memory-drawn-row strong { color: var(--ink); font-size: calc(12.5px * var(--text-scale, 1)); font-weight: 600; }
+.memory-drawn-row small { font-size: calc(11px * var(--text-scale, 1)); }
+.memory-drawn > .link-button { margin-block-start: 10px; font-size: calc(11.5px * var(--text-scale, 1)); }

@@ -463,6 +463,7 @@
     // The sidebar's links to what Settings -> Experimental switches on.
     tasksPage.link();
     projectLibrary.link();
+    memoryPage.link();
     sidebarMenu.fit();
     $("#prompt").placeholder = t(
       isRunning() ? "steerPlaceholder" : "placeholder",
@@ -1336,7 +1337,7 @@
     labelExtra: answerExtras,
     timeKey: () => [state.settings.show_message_time !== false, state.settings.show_message_tokens !== false, state.settings.language,
       Icons.version(), state.settings.show_cache_stats !== false, state.settings.cache_warn_tokens,
-      state.settings.answer_variants !== false, state.settings.clickable_paths !== false, !!state.settings.anim_tool, !!state.settings.turn_facts,
+      state.settings.answer_variants !== false, state.settings.clickable_paths !== false, !!state.settings.anim_tool, !!state.settings.turn_facts, memoryPage.line.on(),
       chatMedia.key(), state.current?.status, costs.version(), chatAids.pathsVersion()].join(),
     markdownKey: () => (state.settings.clickable_paths !== false ? "paths" + chatAids.pathsVersion() : "") + chatMedia.key(),
     // The pictures and clips of a piece of an answer that was just drawn.
@@ -1345,6 +1346,7 @@
     check: (block) => AnswerChecks.block(block, { t, escape, icon, duration }),
     // What a turn really did, under its answer (Settings -> Experimental).
     facts: { on: () => !!state.settings.turn_facts, draw: (...args) => turnFacts.draw(...args) },
+    memory: { on: () => memoryPage.line.on(), draw: (...args) => memoryPage.line.draw(...args) },
     // What a stronger model advised (Settings -> Experimental).
     advice: (...args) => help.advice(...args),
     // What a security program did not let through (Settings -> Bug bounty).
@@ -1403,6 +1405,8 @@
   const answerChecks = AnswerChecks.create({ state, rpc, t, escape, icon, toast, renderSettings: settingsRedraw,
     closePopover: () => closePopover() });
   const projectLibrary = ProjectLibrary.create({ state, rpc, t, escape, icon, toast, ask, openSettings: (tab) => settingsModal(tab) });
+  const memoryPage = MemoryPage.create({ state, rpc, t, escape, icon, plural, filled, toast, ask, popover: (...of) => popover(...of), closePopover: () => closePopover(),
+    closeModal: (...of) => closeModal(...of), selectSession: (id) => selectSession(id), money: (usd) => costs.money(usd), setMarkup });
   const phonePage = PhonePage.create({ state, rpc, t, escape, icon, toast, field, toggle, renderSettings: settingsRedraw });
   const experimental = ExperimentalSettings.create({ state, t, escape, icon, field, textArea, toggle, checks: answerChecks, phone: phonePage, help });
   const openRouter = OpenRouterSettings.create({ state, t, escape, icon, field, toggle, changedMark, captureSettings, picker: providerPicker, whatIf });
@@ -3890,7 +3894,7 @@
       chat && !busy && ["refresh", t("paletteCompact"), "", () => extensionActions.compact()],
       busy && ["stop", t("shortcutStop"), key("stop"), () => stopRun()],
       ["trash", t("trash"), "", () => clickAction("trash")],
-      ["book", t("notebook"), "", () => clickAction("notebook")],
+      ["book", t(state.settings.memory_page ? "memoryPage" : "notebook"), "", () => clickAction("notebook")],
       (state.settings.task_queue || state.settings.task_board) && ["board", t("tasks"), "", () => tasksPage.open()],
       state.settings.project_library && ["books", t("library"), "", () => projectLibrary.open()],
       ["files", t("projectInstructions"), "", () => clickAction("instructions")],
@@ -5704,7 +5708,7 @@
           await modelServers.handle(action, button.dataset) || await ownModel.handle(action, button.dataset) ||
           await tasksPage.handle(action, button.dataset) || await answerChecks.handle(action, button.dataset) || await turnFacts.handle(action, button.dataset, button) ||
           await help.handle(action, button.dataset, button) ||
-          await projectLibrary.handle(action, button.dataset) || await phonePage.handle(action, button.dataset) ||
+          await projectLibrary.handle(action, button.dataset) || await memoryPage.handle(action, button.dataset, button) || await phonePage.handle(action, button.dataset) ||
           await externals.handle(action, button.dataset) ||
           await research.handle(action, button.dataset) || chatMedia.handle(action, button.dataset, button) ||
           await schedulePage.handle(action, button.dataset) || await personalPages.handle(action, button.dataset) ||

@@ -643,6 +643,7 @@ window.DesktopControls = (function desktopControls() {
           toast(t(state.settings.project_instructions ? "saved" : "instructionsSavedOff"));
           return true;
         case "notebook":
+          if (state.settings.memory_page) return false;  // memory.js has a page of its own
           await notes();
           return true;
         case "note-scope": {

@@ -651,6 +651,9 @@
           result = { ...settings };
           break;
         }
+        case "memory":  // the app's own code behind it (tests/test_memory_page.py)
+          window.memoryBackend(args).then((answer) => callbacks.response.forEach((callback) => callback(JSON.stringify({ id, ...answer }))));
+          return;
         case "own_model": {
           // With the app's own code behind it (tests/test_own_model_page.py), or one fixed offer.
           if (window.ownBackend) {
