@@ -267,6 +267,7 @@ def test_the_answer_may_come_from_telegram_and_from_a_channel(desk, monkeypatch)
     asked(desk)
     until(desk, lambda: desk.sent)
     text, more = desk.sent[0]
+    assert text.startswith(label(desk, "shownAsks").format(name="Invoice"))
     assert "Save as" in text and more["photo"].startswith(b"\xff\xd8\xff")  # with the picture of the place
     button = more["reply_markup"]["inline_keyboard"][0][0]
     assert button["text"] == label(desk, "shownYes")
@@ -293,7 +294,7 @@ def test_the_answer_may_come_from_telegram_and_from_a_channel(desk, monkeypatch)
     done = go(desk, row)
     asked(desk)
     card = until(desk, lambda: asks)[0]
-    assert card.extra["picture"] == PICTURE and card.choices[0][0] == label(desk, "shownYes")
+    assert card.text.startswith(label(desk, "shownAsks").format(name="Invoice")) and card.extra["picture"] == PICTURE and card.choices[0][0] == label(desk, "shownYes")
     bridge.channels.answer(bridge.channels.cards[card.key], card.choices[-1][1], "Pigeon")
     until(desk, lambda: done)
     assert done[0]["state"] == "stopped"

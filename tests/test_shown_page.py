@@ -106,7 +106,15 @@ def test_the_recording_is_always_seen_and_ends_as_a_draft(desk):
     expect(live).to_be_visible()
     expect(page.locator(".point-toggle")).to_have_attribute("aria-pressed", "false")
     desk.told = {"on": True, "steps": visit()}
-    page.locator('[data-shown="stop"]').click()
+    # In a tab of its own the steps stand beside the page, and nothing changes its place.
+    page.locator('[data-browser="open-page"]').click()
+    tab = "#browser-tab-content "
+    expect(page.locator(tab + ".shown-side")).to_be_visible()
+    order = [page.locator(tab + part).bounding_box()["y"] for part in (".browser-navigation", ".shown-live", ".browser-viewport", ".browser-status", ".browser-input")]
+    assert order == sorted(order), order
+    side_box, view_box = page.locator(tab + ".shown-side").bounding_box(), page.locator(tab + ".browser-viewport").bounding_box()
+    assert side_box["x"] >= view_box["x"] + view_box["width"] - 1
+    page.locator(tab + '[data-shown="stop"]').click()
     draft = page.locator(".shown-modal")
     expect(draft).to_contain_text("Что ты сделал")
     expect(live).to_have_count(0)
@@ -147,7 +155,9 @@ def test_the_person_puts_it_in_order(desk):
     name = rows.nth(1).locator('[data-shown-value="name"]')
     expect(name).to_be_visible()
     name.fill("почта")
+    draft.locator(".shown-main").evaluate("(node) => { node.scrollTop = node.scrollHeight; }")
     draft.locator('[data-action="shown-save"]').click()
+    expect(draft.locator(".shown-head")).to_be_in_viewport()  # another thing to read begins at its beginning
     expect(draft.locator(".shown-title")).to_have_text("Счёт за прошлый месяц")
     [row] = desk.hub.rows
     assert row["steps"][1]["value"] == {"kind": "given", "name": "почта", "text": "maria@example.com"} and row["steps"][6]["value"]["what"] == "month" and row["steps"][6]["value"]["back"] == 1
@@ -215,9 +225,15 @@ def test_the_site_has_changed_is_asked_in_the_window(desk):
     # The same question in the chat, with its picture.
     desk.page.keyboard.press("Escape")
     desk.page.locator('[data-action="session"]').first.click()
-    desk.page.evaluate("""(picture) => { const s = window.__fixture.session; s.question = { id: 'q1', kind: 'text', message: 'Сайт изменился. Это оно?', picture, shown: 'a',
+    desk.page.evaluate("""(picture) => { const s = window.__fixture.session; s.question = { id: 'q1', kind: 'text', message: 'Сайт изменился. Это оно?', picture, shown: 'a', shown_name: 'Счёт за прошлый месяц',
       options: ['Да, это оно', 'Нет, покажу сам'] }; window.__fixture.emit(); }""", PICTURE)
-    expect(desk.page.locator("#question .question-picture")).to_be_visible()
+    card = desk.page.locator("#question")
+    expect(card.locator(".question-picture")).to_be_visible()
+    expect(card.locator(".question-header")).to_contain_text("Счёт за прошлый месяц")  # who asks: not the chat's agent
+    expect(card.locator(".question-option")).to_have_count(2)
+    expect(card.locator("#question-answer")).to_have_count(0)  # one of these answers, and no other words
+    desk.page.evaluate("""() => { const s = window.__fixture.session; s.question = { id: 'q3', kind: 'text', message: 'Нужен пароль', shown: 'a', shown_name: 'Счёт', secret: 'password' }; window.__fixture.emit(); }""")
+    expect(card.locator("#question-answer")).to_have_attribute("type", "password")
 
 
 def test_showing_it_opens_the_page_ready_to_point(desk):

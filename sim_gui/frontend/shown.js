@@ -53,12 +53,14 @@ window.ShownPage = { create(host) {
   function draw() {
     const rows = view.data?.actions || [], main = $(".shown-main"), list = $(".shown-list");
     list.hidden = !rows.length && !view.draft;
+    $('.shown-modal .modal-header [data-action="shown-bring"]').hidden = !rows.length && !view.draft; // the empty window says it in words
     list.innerHTML = (view.draft?.fresh ? `<button class="shown-item active" aria-current="true">${icon("edit")}<span>${escape(view.draft.name || t("shownFresh"))}</span></button>` : "") +
       rows.map((row) => `<button class="shown-item${!view.draft?.fresh && row.id === view.id ? " active" : ""}" ${!view.draft?.fresh && row.id === view.id ? 'aria-current="true"' : ""} data-action="shown-pick" data-id="${escape(row.id)}">` +
         `${icon(row.run?.asks ? "question" : row.run ? "refresh" : row.strange ? "shield" : "zap")}<span><strong>${escape(row.name)}</strong><small>${escape(brief(row))}</small></span></button>`).join("");
     // Drawn anew while something is typed: the field and its caret stay.
     const at = document.activeElement?.id && main.contains(document.activeElement) ? { id: document.activeElement.id, from: document.activeElement.selectionStart } : null;
-    const top = main.scrollTop;
+    const what = view.draft ? "draft" : view.id, top = view.what === what ? main.scrollTop : 0;
+    view.what = what;
     main.innerHTML = view.draft ? drafted(view.draft) : chosen() ? action(chosen()) : empty();
     main.querySelectorAll("select").forEach(InlineSelect.attach);
     main.scrollTop = top;
@@ -113,7 +115,7 @@ window.ShownPage = { create(host) {
     const facts = [row.usual ? filled("shownUsually", { seconds: Math.round(row.usual) }) : "", t("shownNoTokens"), row.command ? "/" + row.command : "", row.next ? Way.dots(t("shownNext"), when(row.next)) : "", row.addresses.join(", ")].filter(Boolean);
     const field = (label, body, id) => `<div class="setting-field"><label for="${id}">${escape(t(label))}</label>${body}</div>`;
     return `<header class="shown-head"><div><h3 class="shown-title">${escape(row.name)}</h3><p class="shown-facts">${facts.map((one) => `<span dir="auto">${escape(one)}</span>`).join("")}</p></div>` +
-      (row.strange ? "" : row.run ? `<button class="btn" data-action="shown-stop">${icon("stop")}${escape(t("shownStop"))}</button>`
+      (row.strange || asks ? "" : row.run ? `<button class="btn" data-action="shown-stop">${icon("stop")}${escape(t("shownStop"))}</button>`
         : `<button class="btn primary" data-action="shown-run">${icon("zap")}${escape(t("shownRun"))}</button>`) + `</header>` +
       (row.strange ? `<section class="shown-strange">${icon("shield")}<div><strong>${escape(t("shownStrange"))}</strong><p>${escape(filled("shownStrangeHelp", { sites: row.addresses.join(", ") }))}</p><button class="btn primary" data-action="shown-trust">${escape(t("shownTrust"))}</button></div></section>` : "") +
       (asks ? `<section class="shown-asks" role="group" aria-label="${escape(t("shownAsking"))}"><p dir="auto">${escape(asks.message)}</p>${asks.picture ? `<img src="${escape(asks.picture)}" alt="${escape(t("shownPicture"))}">` : ""}` +

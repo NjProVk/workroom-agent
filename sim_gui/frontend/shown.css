@@ -12,7 +12,7 @@
 @container browser (max-width: 460px) { .shown-record span { display: none; } .shown-record { padding-inline: 10px; } }
 
 /* The steps beside the page: under it at the side, to its end in a tab of its own */
-.shown-side { flex: none; max-height: 42%; overflow: auto; padding: 12px 14px; border-block-start: 1px solid var(--line); background: var(--panel); }
+.shown-side { flex: 0 1 auto; min-height: 90px; max-height: 32%; overflow: auto; padding: 12px 14px; border-block-start: 1px solid var(--line); background: var(--panel); }
 .shown-side h3 { margin: 0 0 9px; font-size: calc(13px * var(--text-scale, 1)); font-weight: 600; }
 .shown-side p { margin: 9px 0 0; color: var(--muted); font-size: calc(11.5px * var(--text-scale, 1)); line-height: calc(1.5 * var(--line-scale, 1)); }
 .shown-steps { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
@@ -20,12 +20,11 @@
 .shown-steps li:last-child { border-color: var(--accent); }
 .shown-steps b, .shown-step > b { flex: none; display: grid; place-items: center; min-width: 21px; height: 21px; padding: 0 5px; border-radius: 11px; background: var(--hover); font-size: calc(11px * var(--text-scale, 1)); font-variant-numeric: tabular-nums; }
 .shown-steps li.off { color: var(--muted); }
-.browser-page.recording { display: grid; grid-template: auto auto auto auto minmax(0, 1fr) auto auto auto / minmax(0, 1fr) 300px; }
-.browser-page.recording > :not(.shown-side) { grid-column: 1; }
-.browser-page.recording > .browser-viewport { grid-row: 5; }
-.browser-page.recording > .shown-side { grid-area: 1 / 2 / -1 / 3; max-height: none; border-block-start: 0; border-inline-start: 1px solid var(--line); }
+.browser-page.recording { position: relative; padding-inline-end: 300px; }
+.browser-page.recording > .shown-side { position: absolute; inset-block: 0; inset-inline-end: 0; width: 300px; max-height: none; border-block-start: 0; border-inline-start: 1px solid var(--line); }
 
 /* The window */
+#question .question-picture { max-width: calc(100% - 30px); margin-inline: 15px; }
 .modal.shown-modal { width: 1040px; height: 780px; }
 .shown-body { flex: 1; min-height: 0; display: flex; container: shown / inline-size; }
 .shown-list { flex: none; width: 250px; overflow: auto; padding: 12px; border-inline-end: 1px solid var(--line); background: var(--sidebar); }

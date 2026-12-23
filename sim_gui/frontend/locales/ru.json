@@ -4786,5 +4786,6 @@
   "scheduleRepeat_monthly": "Каждый месяц",
   "pointWhileRecording": "Идёт запись. Сначала останови её.",
   "shownRepair": "Агент предлагает: теперь это «{name}».",
-  "shownRepairNo": "Нет"
+  "shownRepairNo": "Нет",
+  "shownAsks": "Действие «{name}»"
 }

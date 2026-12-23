@@ -4659,5 +4659,6 @@
   "scheduleRepeat_monthly": "Every month",
   "pointWhileRecording": "A recording is going on. Stop it first.",
   "shownRepair": "The agent offers: it is \"{name}\" now.",
-  "shownRepairNo": "No"
+  "shownRepairNo": "No",
+  "shownAsks": "Action \"{name}\""
 }

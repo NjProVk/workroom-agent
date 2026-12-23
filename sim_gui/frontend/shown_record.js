@@ -63,6 +63,8 @@ window.ShownRecord = { create(host) {
       find(".browser-viewport").before(strip);
       list = document.createElement("aside");
       list.className = "shown-side";
+      list.tabIndex = 0;
+      list.setAttribute("aria-label", t("shownSteps"));
       list.hidden = true;
       find(".browser-viewport").after(list);
       panel.root().addEventListener("click", ({ target }) => { if (target.closest('[data-shown="stop"]')) end(); });

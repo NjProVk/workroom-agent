@@ -230,7 +230,7 @@ class ChannelHub(QObject):
         if not rows or self.bridge.lock_desk.quiet(session, "channel"):
             return
         view = question.get("view") or {}
-        lines = [text("notifyAsked" if asking else "notifyApproval")]
+        lines = [text("shownAsks").format(name=question["shown_name"]) if question.get("shown_name") else text("notifyAsked" if asking else "notifyApproval")]
         if question.get("subagent_name"):
             lines.append(f"{text('notifySubagent')}: {question['subagent_name']}")
         if asking:

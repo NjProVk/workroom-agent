@@ -539,8 +539,8 @@ class Run(threading.Thread):
         words = self.hub.words
         self.answer, options = None, [words.text(key) for key in choices]
         self.heard.clear()
-        self.question = {"id": uuid.uuid4().hex, "kind": "text", "message": f"{self.row['name']}. {message}" if self.by != "person" else message, "options": options or None,
-                         "keys": dict(zip(options, choices)), "picture": picture, "shown": self.row["id"], **more}
+        self.question = {"id": uuid.uuid4().hex, "kind": "text", "message": message, "options": options or None,
+                         "keys": dict(zip(options, choices)), "picture": picture, "shown": self.row["id"], "shown_name": self.row["name"], **more}
         self.hub.asked.emit(lambda: (self.hub.put(self), self.hub.tell()))
         self.heard.wait(self.hub.WAIT)
         if self.over or self.answer is None:

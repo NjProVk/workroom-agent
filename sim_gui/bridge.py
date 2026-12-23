@@ -4472,7 +4472,9 @@ class Bridge(QObject):
 
     def card_heading(self, session, question, title_key):
         text = self.settings.text
-        lines = [text(title_key), f"{text('notifyChat')}: {session.get('title') or text('untitled')}"]
+        # An action shown once asks under its own name, not as the chat's agent.
+        first = text("shownAsks").format(name=question["shown_name"]) if question.get("shown_name") else text(title_key)
+        lines = [first, f"{text('notifyChat')}: {session.get('title') or text('untitled')}"]
         if question.get("subagent_name"):
             lines.append(f"{text('notifySubagent')}: {question['subagent_name']}")
         return lines
