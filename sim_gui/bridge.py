@@ -43,7 +43,7 @@ from .services import stats as chat_stats_service, turn_facts, voice
 from . import answer_checks, i18n
 from .services import providers, settings_transfer, updates as app_updates
 from datetime import datetime
-from .services.mcp import NAME, bundled_servers, configured_servers, import_servers, server_config
+from .services.mcp import NAME, bundled_servers, configured_servers, import_servers, renamed_rule, server_config
 from .services.notebook import Notebook, project_notebook
 from .services.instructions import read_instructions, write_instructions
 from .services.wrong import Wrong, said
@@ -1667,11 +1667,17 @@ class Bridge(QObject):
                 start = self.lock_project(args) if args.get("near") else ""  # opens in the chat's project
                 self.reply(identifier, QFileDialog.getExistingDirectory(self.dialog_parent(), args.get("title", "Workspace folder"), start) or None)
             elif method == "project_file":
-                # One file, picked in the system's own dialog that opens in the project; "inside" is its path from there.
-                project = self.lock_project(args)
-                path = QFileDialog.getOpenFileName(self.dialog_parent(), str(args.get("title") or ""), project)[0]
-                inside = path and project and Path(path).resolve().is_relative_to(Path(project).resolve())
-                self.reply(identifier, {"path": path, "inside": Path(path).resolve().relative_to(Path(project).resolve()).as_posix() if inside else ""} if path else None)
+                # One file (or folder), picked in the system's own dialog that opens in the project; "inside" is its
+                # path from there, "full" the whole one with links followed.
+                project, title = self.lock_project(args), str(args.get("title") or "")
+                path = QFileDialog.getExistingDirectory(self.dialog_parent(), title, project) if args.get("folder") \
+                    else QFileDialog.getOpenFileName(self.dialog_parent(), title, project)[0]
+                # A chat in a branch of its own works in a copy: a file of either is the same file to it.
+                roots = [project, self.session(args["id"])["project"] if args.get("id") else ""]
+                full = Path(path).resolve() if path else None
+                inside = next((full.relative_to(Path(root).resolve()).as_posix() for root in roots
+                               if full and root and full.is_relative_to(Path(root).resolve())), "")
+                self.reply(identifier, {"path": path, "full": full.as_posix(), "inside": inside} if path else None)
             elif method == "hook_try":
                 from .engine import user_hooks
                 row, folder = dict(args.get("row") or {}), self.lock_project(args) or str(Path.home())
@@ -1722,6 +1728,7 @@ class Bridge(QObject):
                     raise Wrong("Invalid MCP server name", "wrongMcpName", field="name")
                 overrides = {**self.settings.values["mcp_overrides"]}
                 action = args.get("action")
+                was = str(args.get("was") or name)  # the name the editor opened the server by
                 servers = configured_servers(self.settings.values["engine_path"], overrides)
                 if action == "get":
                     # The editor gets the names of the environment variables and headers, never their
@@ -1742,8 +1749,10 @@ class Bridge(QObject):
                     else:
                         overrides.pop(name, None)
                 else:
+                    if was != name and name in servers:
+                        raise Wrong("There is a server with this name already", "wrongMcpTaken", field="name")
                     config = server_config(args["config"])
-                    stored = servers.get(name) or {}
+                    stored = servers.get(was) or {}
                     for part in ("env", "headers"):
                         for key, value in list((config.get(part) or {}).items()):
                             if value == MCP_MASK:
@@ -1753,12 +1762,23 @@ class Bridge(QObject):
                                 else:
                                     config[part][key] = kept
                     overrides[name] = config
-                enabled = self.settings.values["mcp_enabled"]
+                enabled, more = self.settings.values["mcp_enabled"], {}
                 if action == "remove":
                     enabled = [server for server in enabled if server != name]
+                elif action == "save" and was != name:
+                    # The same server under another name: on or off as it was, with the rules about it.
+                    if was in configured_servers(self.settings.values["engine_path"], {}):
+                        overrides[was] = None
+                    else:
+                        overrides.pop(was, None)
+                    enabled = [name if server == was else server for server in enabled if server != name]
+                    more = {key: [renamed_rule(rule, was, name) for rule in self.settings.values[key]]
+                            for key in ("permission_allow", "permission_ask", "permission_deny")}
+                    more["mcp_approvals"] = [{**rule, "server": name} if rule["server"] == was else rule
+                                             for rule in self.settings.values["mcp_approvals"]]
                 elif action == "save" and name not in enabled:
                     enabled = [*enabled, name]
-                self.update_configuration({"mcp_overrides": overrides, "mcp_enabled": enabled})
+                self.update_configuration({"mcp_overrides": overrides, "mcp_enabled": enabled, **more})
                 self.background(identifier, self.catalog)
             elif method == "mcp_live":
                 self.reply(identifier, self.live_tools(args))

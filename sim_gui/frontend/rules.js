@@ -15,9 +15,9 @@ window.Rules = (function rules() {
   // (the same pattern as LOCAL_ADDRESS in the app's settings service).
   const LOCAL_ADDRESS = /^(?:\[[0-9A-Fa-f:.]{2,45}\](?::\d{1,5})?|[A-Za-z0-9_.-]{1,253}(?::\d{1,5})?|[0-9A-Fa-f:.]{2,45}(?:\/\d{1,3})?)$/;
 
-  return { create({ state, rpc, t, escape, icon, captureSettings, redraw, projectArgs, project }) {
+  return { create({ state, rpc, t, escape, icon, captureSettings, redraw, projectArgs }) {
     const $ = (selector) => document.querySelector(selector);
-    const fresh = (list = "permission_allow") => ({ list, tool: "run_command", about: "", text: "", byHand: false, open: false, editing: null });
+    const fresh = (list = "permission_allow") => ({ list, from: list, tool: "run_command", about: "", text: "", byHand: false, open: false, editing: null });
     const freshMcp = () => ({ server: "", tool: "", args: "", byHand: false, open: false });
     let rule = fresh(), mcp = freshMcp();
     const kindOf = (tool) => (COMMANDS.has(tool) ? "command" : FILES.has(tool) ? "files" : "");
@@ -45,8 +45,9 @@ window.Rules = (function rules() {
       if (rule.byHand) return rule.text.trim();
       const about = rule.about.trim();
       if (about) return `${rule.tool}(${about})`;
-      // "Any command", refused or asked about, holds for the chat's console too: with a pattern the engine reads it so.
-      return rule.tool === "run_command" && rule.list !== "permission_allow" ? "run_command(*)" : rule.tool;
+      // "Any command" and "any file", refused or asked about, hold for every tool that does the same (the chat's
+      // console, the other tools that write): with a pattern the engine reads it so.
+      return kindOf(rule.tool) && rule.list !== "permission_allow" ? rule.tool + "(*)" : rule.tool;
     };
     function permissions() {
       const kind = kindOf(rule.tool), files = kind === "files";
@@ -62,7 +63,7 @@ window.Rules = (function rules() {
       return `<h4>${escape(t("permissionRules"))}</h4><p class="settings-description">${escape(t("permissionRulesHelp"))}</p>` +
         (lists.length ? lists.map(([key, label]) => `<div class="rule-group"><span class="hook-label">${escape(t(label))}</span>${rows(key, true)}</div>`).join("") : `<div class="settings-empty">${escape(t("rulesEmpty"))}</div>`) +
         `<section class="rule-form" id="rule-form">${field("rule-list", "ruleWhat", what)}${body}<div class="rule-send"><button class="btn primary" data-action="rule-save">${icon(rule.editing ? "check" : "plus")}${escape(t(rule.editing ? "ruleSave" : "mcpRuleAdd"))}</button>` +
-        (rule.editing ? `<button class="btn" data-action="rule-cancel">${escape(t("cancel"))}</button>` : "") +
+        (rule.editing || rule.asked ? `<button class="btn" data-action="rule-cancel">${escape(t("cancel"))}</button>` : "") +
         `<button class="link-button" data-action="rule-by-hand">${escape(t(rule.byHand ? "hookFromList" : "ruleByHand"))}</button></div></section>` +
         // Addresses on this computer or the local network the agent's internet tools reach without
         // asking; another one is asked about on a card (not in full access).
@@ -77,15 +78,22 @@ window.Rules = (function rules() {
     /* A kept line back in the form: by its parts when they say all of it, as text otherwise. */
     function edit(key, index) {
       const text = state.settingsDraft[key][index], parts = PARTS.exec(text), kind = parts && kindOf(parts[1]);
-      // run_command refused as a whole leaves the console tool alone, which the form cannot say: that stays text.
-      const bare = kind === "command" && parts[2] === undefined && key !== "permission_allow";
+      // Refused by its name alone, one tool leaves those like it (the console, the other tools that write) as they
+      // are, which the form cannot say: that stays text.
+      const refused = key !== "permission_allow", bare = kind && parts[2] === undefined && refused;
       const whole = parts && !bare && (kind || parts[2] === undefined) && (kind || allTools().some((group) => group.tools.some((tool) => tool.name === parts[1])));
-      rule = { ...fresh(key), editing: { key, text }, ...(whole ? { tool: parts[1], about: parts[2] || "" } : { byHand: true, text }) };
+      rule = { ...fresh(key), editing: { key, text }, ...(whole ? { tool: parts[1], about: refused && parts[2] === "*" ? "" : parts[2] || "" } : { byHand: true, text }) };
     }
+    /* Said under the field when its page is the one shown. */
+    const wrong = (selector, text) => {
+      if ($(selector)) FieldWrong.show($(selector), text);
+      return false;
+    };
+    /* The rule in the form put into its list; false when it is not a rule yet. */
     function save() {
       const text = line();
-      if (!rule.byHand && !rule.tool) return FieldWrong.show($("#rule-tool"), t("ruleNoTool"));
-      if (!LINE.test(text) || text.length > 400) return FieldWrong.show($(rule.byHand ? "#rule-text" : "#rule-about"), t("ruleInvalid"));
+      if (!rule.byHand && !rule.tool) return wrong("#rule-tool", t("ruleNoTool"));
+      if (!LINE.test(text) || text.length > 400) return wrong(rule.byHand ? "#rule-text" : "#rule-about", t("ruleInvalid"));
       captureSettings();
       const draft = state.settingsDraft, was = rule.editing;
       if (was) {
@@ -96,21 +104,28 @@ window.Rules = (function rules() {
       draft[rule.list] = [...new Set([...(draft[rule.list] || []), text])];
       rule = fresh(rule.list);
       redraw();
-      $("#rule-list")?.focus();
+      return true;
     }
-    async function choosePath(folder) {
-      let path;
-      if (folder) {
-        const chosen = (await rpc("workspace_folder", { title: t("ruleFolderTitle") }) || "").replaceAll("\\", "/").replace(/\/$/, "");
-        const root = String(project() || "").replaceAll("\\", "/").replace(/\/$/, "");
-        if (!chosen) return;
-        path = (root && (chosen + "/").toLowerCase().startsWith(root.toLowerCase() + "/") ? chosen.slice(root.length + 1) : chosen);
-        path = path ? path + "/*" : "*";
-      } else {
-        const chosen = await rpc("project_file", { ...projectArgs(), title: t("ruleFileTitle") });
-        if (!chosen) return;
-        path = chosen.inside || chosen.path.replaceAll("\\", "/");
+    /* Settings Save takes along a rule that was typed and not added; false when it is only begun. One that would
+       hold for any command or file is not added so: that takes the user's own press on its button. */
+    function flush() {
+      if (rule.editing ? rule.list === rule.editing.key && (rule.byHand ? rule.text.trim() : line()) === rule.editing.text
+        : rule.byHand ? !rule.text.trim() : !rule.about.trim() && rule.tool === "run_command" && rule.list === rule.from) return flushAddress();
+      if (!rule.byHand && kindOf(rule.tool) && !rule.about.trim()) {
+        if ($("#rule-about")) {
+          rule.asked = true;
+          redraw();
+        }
+        return wrong("#rule-about", t("ruleNotAdded"));
       }
+      return save() && flushAddress();
+    }
+    const flushAddress = () => !$('[data-rule-input="web_allow_hosts"]')?.value.trim() || addAddress();
+    async function choosePath(folder) {
+      const chosen = await rpc("project_file", { ...projectArgs(), title: t(folder ? "ruleFolderTitle" : "ruleFileTitle"), ...(folder ? { folder: true } : {}) });
+      if (!chosen) return;
+      let path = chosen.inside || chosen.full;
+      if (folder) path = path === "." ? "*" : path.replace(/\/$/, "") + "/*";
       captureSettings();
       rule.about = path;
       redraw();
@@ -118,12 +133,13 @@ window.Rules = (function rules() {
     }
     function addAddress() {
       const input = $('[data-rule-input="web_allow_hosts"]'), address = input.value.trim().toLowerCase();
-      if (!address) return;
-      if (!LOCAL_ADDRESS.test(address)) return FieldWrong.show(input, t("localAddressInvalid"));
+      if (!address) return true;
+      if (!LOCAL_ADDRESS.test(address)) return wrong('[data-rule-input="web_allow_hosts"]', t("localAddressInvalid"));
       captureSettings();
       state.settingsDraft.web_allow_hosts = [...new Set([...(state.settingsDraft.web_allow_hosts || []), address])];
       redraw();
       $('[data-rule-input="web_allow_hosts"]')?.focus();
+      return true;
     }
 
     // Settings -> MCP ---------------------------------------------------------------------------------------
@@ -141,28 +157,32 @@ window.Rules = (function rules() {
         `<details class="settings-disclosure settings-add" id="mcp-rule-editor" data-keep="rule"${$("#mcp-rule-editor")?.open ? " open" : ""}><summary>${icon("plus")}${escape(t("mcpRuleAdd"))}</summary>` +
         (mcp.byHand ? `<div class="field-pair">${field("rule-server", "mcpName", input("rule-server", "server"))}${field("rule-tool", "mcpTool", input("rule-tool", "tool"))}</div>`
           : field("mcp-rule-tool", "mcpTool", chooser("mcp-rule", serverTools(), `${mcp.server} / ${mcp.tool === "*" ? t("mcpRuleAllTools") : mcp.tool}`, chosen, mcp.open))) +
-        `<details class="rule-more" data-keep="rule-more"${mcp.args || $(".rule-more")?.open ? " open" : ""}><summary>${escape(t("mcpExact"))}</summary><textarea id="rule-args" class="mono" data-mcp-rule-field="args" aria-label="${escape(t("mcpExact"))}" placeholder='{"path": "docs"}' spellcheck="false">${escape(mcp.args)}</textarea></details>` +
+        `<details class="rule-more" data-keep="rule-more"${mcp.args || $(".rule-more")?.open ? " open" : ""}><summary>${escape(t("mcpExact"))}</summary><div class="setting-field"><textarea id="rule-args" class="mono" data-mcp-rule-field="args" aria-label="${escape(t("mcpExact"))}" placeholder='{"path": "docs"}' spellcheck="false">${escape(mcp.args)}</textarea></div></details>` +
         `<div class="form-actions"><button class="btn primary" data-action="mcp-rule-save">${escape(t("mcpRuleAdd"))}</button><button class="link-button" data-action="mcp-rule-by-hand">${escape(t(mcp.byHand ? "hookFromList" : "ruleByHand"))}</button></div></details>`;
     }
     /* A tick at a server's tool changes the rules: the list below says the same. */
     const mcpChanged = () => { if ($("#mcp-rules")) $("#mcp-rules").innerHTML = mcpList(); };
     function saveMcp() {
       const server = mcp.server.trim(), tool = mcp.tool.trim(), typed = mcp.args.trim(), name = /^[A-Za-z0-9_.-]{1,100}$/;
-      if (!name.test(server)) return FieldWrong.show($(mcp.byHand ? "#rule-server" : "#mcp-rule-tool"), t(mcp.byHand ? "wrongMcpName" : "ruleNoTool"));
-      if (tool !== "*" && !name.test(tool)) return FieldWrong.show($(mcp.byHand ? "#rule-tool" : "#mcp-rule-tool"), t("ruleNoTool"));
+      if (!name.test(server)) return wrong(mcp.byHand ? "#rule-server" : "#mcp-rule-tool", t(mcp.byHand ? "wrongMcpName" : "ruleNoTool"));
+      if (tool !== "*" && !name.test(tool)) return wrong(mcp.byHand ? "#rule-tool" : "#mcp-rule-tool", t("ruleNoTool"));
       let args = null;
       if (typed) try {
         args = JSON.parse(typed);
         if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error("not an object");
       } catch (_) {
-        return FieldWrong.show($("#rule-args"), t("wrongMcpArgs"));
+        return wrong("#rule-args", t("wrongMcpArgs"));
       }
       captureSettings();
       const kept = state.settingsDraft.mcp_approvals ||= [], same = (one) => one.server === server && one.tool === tool && !one.ask && JSON.stringify(one.args ?? null) === JSON.stringify(args);
       if (!kept.some(same)) kept.push({ server, tool, args });
       mcp = freshMcp();
       redraw();
+      return true;
     }
+    const flushMcp = () => !(mcp.server.trim() || mcp.tool.trim() || mcp.args.trim()) || saveMcp();
+    const unsaved = () => !!(rule.about.trim() || (rule.byHand && rule.text.trim() && rule.text.trim() !== rule.editing?.text) || mcp.tool.trim() || mcp.args.trim()) &&
+      !(rule.editing && line() === rule.editing.text && !mcp.tool.trim() && !mcp.args.trim());
 
     // What the user does --------------------------------------------------------------------------------------
     async function handle(action, data) {
@@ -187,12 +207,14 @@ window.Rules = (function rules() {
           ($(data.form === "rule" ? "#rule-about" : "#mcp-rule-tool") || $("#rule-tool"))?.focus({ preventScroll: true });
           return true;
         case "rule-by-hand":
-          again(() => Object.assign(rule, rule.byHand ? { byHand: false } : { text: line(), byHand: true, open: false }));
+          again(() => Object.assign(rule, rule.byHand ? { byHand: false } : { text: rule.about.trim() || rule.tool !== "run_command" ? line() : "", byHand: true, open: false }));
           $("#rule-text")?.focus();
           return true;
         case "mcp-rule-by-hand":
           return again(() => { mcp.byHand = !mcp.byHand; mcp.open = false; });
-        case "rule-save": save(); return true;
+        case "rule-save":
+          if (save()) $("#rule-list")?.focus();
+          return true;
         case "rule-cancel": return again(() => { rule = fresh(); });
         case "rule-edit":
           again(() => edit(data.list, Number(data.index)));
@@ -232,6 +254,19 @@ window.Rules = (function rules() {
       else return false;
       return true;
     }
-    return { permissions, mcpRules, mcpChanged, handle, typed, changed, enter, reset: () => { rule = fresh(); mcp = freshMcp(); } };
+    /* A server got another name: what the page holds about it follows, as the app does with what is saved
+       (services/mcp.py, renamed_rule). */
+    function renamed(was, name) {
+      const draft = state.settingsDraft, plain = [was, name].map((one) => one.replace(/[^a-zA-Z0-9_-]/g, "_"));
+      const one = (text) => {
+        const rest = text.startsWith(`mcp__${was}`) ? text.slice(`mcp__${was}`.length) : null;
+        if (rest !== null && /^(?:__|\(|$)/.test(rest)) return `mcp__${name}${rest}`;
+        return text.startsWith(plain[0] + "__") ? plain[1] + text.slice(plain[0].length) : text;
+      };
+      for (const [key] of LISTS) draft[key] = (draft[key] || []).map(one);
+      draft.mcp_approvals = (draft.mcp_approvals || []).map((row) => (row.server === was ? { ...row, server: name } : row));
+      draft.mcp_enabled = draft.mcp_enabled.map((server) => (server === was ? name : server));
+    }
+    return { flush, flushMcp, unsaved, renamed, permissions, mcpRules, mcpChanged, handle, typed, changed, enter, reset: () => { rule = fresh(); mcp = freshMcp(); } };
   } };
 })();

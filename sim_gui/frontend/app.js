@@ -1146,7 +1146,7 @@
     ask, engineRpc,
     state, rpc, t, escape, icon, plural, fileSize, closeModal, renderSettings, captureSettings, newSession, showSession, toast,
     saveDraft, selectSession, renderSidebar, renderProject, basename, dateLabel, setPrompt, popover, closePopover, formatNumber,
-    refreshDetails, updateSummary, transcript: () => transcript, projectArgs: () => projectArgs(), project: () => currentProject(),
+    refreshDetails, updateSummary, transcript: () => transcript, projectArgs: () => projectArgs(),
   });
 
   function contextUsage() {
@@ -3609,6 +3609,7 @@
   function settingsChanged() {
     if (!state.settingsDraft || !state.settingsTouched || !$(".settings-modal")) return false;
     captureSettings();
+    if (controls.unsaved()) return true;
     const draft = state.settingsDraft, saved = state.settings;
     if (SECRET_FIELDS.some((key) => (typeof draft[key] === "string" ? draft[key].trim() : draft[key]))) return true;
     const same = (a, b) => (a && typeof a === "object") || (b && typeof b === "object")
@@ -4656,7 +4657,8 @@
     ["nextTurn", ["provider", "generation", "agent", "research", "prompts", "commands", "subagents", "external", "permissions", "builtins", "hooks", "browser"]],
   ].flatMap(([key, tabs]) => tabs.map((tab) => [tab, key])));
   function renderSettings() {
-    if (!state.settingsDraft) return;
+    // While something is searched for, its results stand here; the page is drawn once the search is cleared.
+    if (!state.settingsDraft || settingsQuery()) return;
     // One stop for Tab in the list of pages (the open one); the arrow keys go through the list (roles.js).
     const tabButton = ([name, ic]) => { const open = state.settingsTab === name, found = !!settingsQuery();
       return `<button class="${open && !found ? "active" : ""}" role="tab" id="settings-tab-${name}" aria-controls="settings-main" aria-selected="${open && !found}" data-action="settings-tab" data-tab="${name}" tabindex="${open ? 0 : -1}">${icon(ic)}${escape(t(name))}</button>`; };
@@ -5325,16 +5327,18 @@
       if (!await programsPage.save()) return false;
     }
     // A prompt or a command begun and not complete is not thrown away: its form says what it lacks.
-    for (const [tab, forms] of [["prompts", prompts], ["commands", ownCommands]]) {
-      if (forms.flush()) continue;
-      showSettingsTab(tab);
-      forms.flush();
+    // So with a rule typed and not added.
+    for (const [tab, flush] of [["prompts", prompts.flush], ["commands", ownCommands.flush], ["permissions", controls.flushRule], ["mcp", controls.flushMcpRule]]) {
+      if (flush()) continue;
+      if (state.settingsTab !== tab || settingsQuery()) showSettingsTab(tab);
+      flush();
       return false;
     }
     saving = true;
     const button = $("#save-settings");
     if (button) button.disabled = true;
     try {
+      if (!await controls.flushServer(() => state.settingsTab === "mcp" && !settingsQuery() || showSettingsTab("mcp"))) return false;
       const previousHost = state.settings.ollama_host;
       takeSettings(await rpc("save_settings", state.settingsDraft));
       if (previousHost !== state.settings.ollama_host) state.models = [];
