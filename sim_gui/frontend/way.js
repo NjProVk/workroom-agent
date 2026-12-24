@@ -29,6 +29,23 @@ window.Way = (() => {
   const WORD = String.raw`(?=\S*[A-Za-z\d])${LETTERS}`;
   const RUN = new RegExp(String.raw`${CALL}|${JSON_TEXT}|((?:${WORD}(?= )(?:(?<![.,:;!?…])|(?<=[A-Z]:\\\S+)) )+${WORD}(?=$|[\s»”"')\]،؛]))|${LETTERS}`, "g");
   const SIGNED = /^(?:[…/.@~*#$+\-−–]+[\w…]|[≈<>]\d|\d.*[A-Za-z])|[\w):.][/=+*#\\%↑↓←→]+$|\+\S$/;
+  /* A formula. Its numbers and signs would stand in the order of the words around them, and "5 + 2x = 9" would be
+     drawn as "2x = 9 + 5", another equation. A letter or two is a variable; a longer word is one only when it is a
+     function. What is parted by commas is a list and goes the way the sentence does. */
+  const OF_FORMULA = String.raw`(?:\d+(?:[.,]\d+)*(?: (?:[cmk]?m|k?g|m[gl]|[sh]|min|[NJWVAK]|Hz|Pa|mol)[²³]?(?![A-Za-z]))?|(?<![A-Za-z])(?:sin|cos|tan|cot|log|ln|lim|sqrt|exp|mod)(?![A-Za-z]) ?|(?<![A-Za-z])[A-Za-zα-ωΑ-Ω]{1,2}(?![A-Za-z])|∞)`;
+  const TERM = String.raw`[-−+±√(\[|]*${OF_FORMULA}(?:[(\[|√]*${OF_FORMULA}|[²³¹⁰⁴-⁹₀-₉'’%°)\]|])*`;
+  const BETWEEN = String.raw`(?: ?[-+−±×·*/÷=≠<>≤≥≈^→]+ ?| : )`;
+  const FORMULA = new RegExp(String.raw`${TERM}(?:${BETWEEN}${TERM})+(?: ?=)?`, "g");  // "3 + 4 = ?"
+  const FORMULA_OR_SIGNED = new RegExp(String.raw`${FORMULA.source}|(?<![\p{L}\d)])[-−+±√]+${TERM}`, "gu");
+  /* The line in its pieces: what is a formula goes through `whole`, the rest through `other`. */
+  function parted(line, formula, whole, other) {
+    let out = "", from = 0;
+    for (const { 0: piece, index } of line.matchAll(formula)) {
+      out += other(line.slice(from, index)) + whole(piece);
+      from = index + piece.length;
+    }
+    return out + other(line.slice(from));
+  }
   const kept = new Map();
   const pieces = (line) => line.replace(WHOLE, (piece, before, name, after, call, at) => {
     if (name || piece[0] === "{") return `\u2068${piece}\u2069`;
@@ -38,7 +55,8 @@ window.Way = (() => {
     const end = piece.match(/[.,:;!?…·]*$/)[0], word = piece.slice(0, piece.length - end.length);
     return SIGNED.test(word) && !/^\W*$/.test(word) ? `\u2066${word}\u2069${end}` : piece;
   });
-  const whole = (line) => {
+  const whole = (line) => parted(line, FORMULA, (piece) => `\u2066${piece}\u2069`, commands);
+  const commands = (line) => {
     let out = "", from = 0;
     for (const { 1: run, index } of line.matchAll(RUN)) {
       if (!run) continue;
@@ -55,8 +73,15 @@ window.Way = (() => {
     if (!kept.has(line)) kept.set(line, whole(line).split("\n").map((one) => (SCRIPT.test(one) && /^\P{L}*[^\P{L}\u0590-\u08ff\ufb1d-\ufeff]/u.test(one) ? "\u200f" : "") + one).join("\n"));
     return kept.get(line);
   }
+  const SAFE = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+  const safe = (text) => text.replace(/[&<>"']/g, (sign) => SAFE[sign]);
   return {
     rtl, of, text,
+    /* Words that a model, a book or a person wrote, ready for the page: their formulas keep their order in a line of
+       Arabic, whichever way the page is read. The element is not in what is copied. */
+    said: (words) => { const line = String(words ?? ""); return SCRIPT.test(line) ? parted(line, FORMULA_OR_SIGNED, (piece) => `<bdi dir="ltr">${safe(piece)}</bdi>`, safe) : safe(line); },
+    /* The same where no element can be: an item of a list to choose from. */
+    sheer: (words) => { const line = String(words ?? ""); return SCRIPT.test(line) || rtl() ? parted(line, FORMULA_OR_SIGNED, (piece) => `\u2066${piece}\u2069`, String) : line; },
     /* A name, an address or a time inside a line: its own order, whatever stands around it. */
     apart: (part) => apart(part, "\u2068"),
     arrow: () => (rtl() ? "←" : "→"),

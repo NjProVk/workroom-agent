@@ -578,6 +578,30 @@ def test_a_field_with_an_alignment_of_its_own_keeps_it(page):  # noqa: F811
         expect(page.locator(".modal")).to_have_count(0)
 
 
+def test_a_formula_keeps_its_order(arabic):
+    """"5 + 2x = 9" in an Arabic sentence was drawn as "2x = 9 + 5"."""
+    arabic.evaluate("() => document.body.insertAdjacentHTML('beforeend', '<p id=\"tried\" dir=\"auto\" style=\"white-space: nowrap\"></p>')")
+    clean = lambda: "".join(one for one in seen(arabic.locator("#tried")) if one not in "\u200f\u2066\u2067\u2068\u2069")
+    # In the interface's own words.
+    for text, whole in (("صيغة: 2x + 1", "2x + 1"), ("المطلوب هنا صيغة: 2x + 1", "2x + 1"), ("مثل 5 + 2x = 9 هنا", "5 + 2x = 9")):
+        arabic.evaluate("(text) => { document.getElementById('tried').textContent = Way.text(text); }", text)
+        assert whole in clean(), text
+    # In words that somebody else has written: a model's, a book's.
+    for text, *whole in (("حل المعادلة 5 + 2x = 9 ثم تحقق.", "5 + 2x = 9"), ("احسب 3 + 4 = ؟ أولًا", "3 + 4 ="), ("العدد -3 أصغر من 2", "-3"), ("الجذر √16 يساوي 4", "√16"), ("بسّط 2(x + 1) - 3.", "2(x + 1) - 3"),
+                         ("إذا كان |x - 2| = 3 فما x؟", "|x - 2| = 3"), ("الدالة f(x) = x² - 4x + 3 هنا", "f(x) = x² - 4x + 3"), ("النهاية lim x→0 هنا", "lim x→0"), ("المجموع 5 cm + 3 cm = 8 cm.", "5 cm + 3 cm = 8 cm"),
+                         ("إما 7 + x = 1، أو 4 - y = 2.", "7 + x = 1", "4 - y = 2"), ("القيمة 0.5 × 8 < 5", "0.5 × 8 < 5")):
+        arabic.evaluate("(text) => { document.getElementById('tried').innerHTML = Way.said(text); }", text)
+        assert all(one in clean() for one in whole), text
+        assert arabic.locator("#tried").text_content() == text  # what is copied is what was written
+    # The first of two formulas is on the right, as the sentence is read; so are the numbers of a list.
+    for text, order in (("إما 7 + x = 1، أو 4 - y = 2", ("4 - y = 2", "7 + x = 1")), ("الأعداد 1, 2, 3 فقط", ("3 ,2 ,1",))):
+        arabic.evaluate("(text) => { document.getElementById('tried').innerHTML = Way.said(text); }", text)
+        found = [clean().find(one) for one in order]
+        assert -1 not in found and found == sorted(found), text
+    assert arabic.evaluate("['<b>5 + 2x</b> سطر', 'a < b & c', 'سطر بلا صيغة', 'I had 5 + 2 apples', ''].map(Way.said)") == [
+        '&lt;b&gt;<bdi dir="ltr">5 + 2x</bdi>&lt;/b&gt; سطر', "a &lt; b &amp; c", "سطر بلا صيغة", "I had 5 + 2 apples", ""]
+
+
 @pytest.mark.parametrize("language", ["ar", "ur"])
 def test_a_fact_that_begins_with_a_name_is_read_the_way_of_its_language(page, language):  # noqa: F811
     """A fact of a question goes by its first letter, and the engine's phrase for a model of the user's begins with its name."""

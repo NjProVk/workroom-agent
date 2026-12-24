@@ -11,6 +11,7 @@ from playwright.sync_api import expect  # noqa: E402
 
 from sim_gui.services import external_models, study  # noqa: E402
 from test_frontend import page, preload  # noqa: F401,E402 (fixture)
+from test_mirror_page import seen  # noqa: E402
 from test_qt_bridge import bridge_with_chat, spin_until  # noqa: E402
 from test_study_hub import STEPS, Models  # noqa: E402
 
@@ -178,6 +179,14 @@ def test_pairs_are_found(world, page):  # noqa: F811
     choose("bird", "птица")
     card.get_by_role("button", name="Точно").click()
     expect(card.locator(".st-verdict")).to_contain_text("Верно")
+
+
+def test_a_formula_in_an_arabic_lesson_is_not_turned_round(world, page):  # noqa: F811
+    world.lesson({"kind": "choose", "text": "حل المعادلة 5 + 2x = 9 الآن.", "options": ["الحل 1 - 2x = 3", "الحل 7 + x = 8", "لا شيء"], "answer": 1, "hints": ["اطرح 5 أولًا: 5 - 5 + 2x = 4"], "steps": ["ثم 4 / 2 = 2"], "why": "x = 2"})
+    card = page.locator("#study-task")
+    assert "5 + 2x = 9" in seen(card.locator(".st-text p")) and card.locator(".st-text p").text_content() == "حل المعادلة 5 + 2x = 9 الآن."
+    whole = {one.text_content(): seen(one) for one in card.locator(".st-option span").all()}
+    assert "1 - 2x = 3" in whole["الحل 1 - 2x = 3"] and "7 + x = 8" in whole["الحل 7 + x = 8"]
 
 
 def test_a_word_with_a_slip_a_number_that_is_none_and_the_whole_solution(world, page):  # noqa: F811
