@@ -54,7 +54,7 @@ window.WatchersPage = (function watchersPage() {
       return answer;
     }
     function take(data) {
-      view.data = { enabled: data.enabled, watchers: data.watchers, unseen: data.unseen, gap: data.gap };
+      view.data = { enabled: data.enabled, watchers: data.watchers, unseen: data.unseen, gap: data.gap, damaged: data.damaged };
       link();
       for (const node of document.querySelectorAll("[data-watch-card]")) drawCard(node);
     }
@@ -94,19 +94,24 @@ window.WatchersPage = (function watchersPage() {
         `<header class="modal-header"><h2>${escape(t("watchers"))}</h2><div class="modal-header-actions">` +
         `<button class="btn primary" data-action="watch-new" id="watch-new">${icon("plus")}${escape(t("watchNew"))}</button>` +
         `<button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></div></header>` +
-        `<div class="watchers-body"><div class="watch-side"><div class="watch-list" id="watch-list" role="group" aria-label="${escape(t("watchers"))}"></div><p class="watch-gap" id="watch-gap"></p></div>` +
+        `<div class="watchers-body"><div class="watch-side"><div id="watch-damaged"></div><div class="watch-list" id="watch-list" role="group" aria-label="${escape(t("watchers"))}"></div><p class="watch-gap" id="watch-gap"></p></div>` +
         `<div class="watch-detail" id="watch-detail"></div></div></section></div>`;
       if (window.WindowFrame) WindowFrame.attach($(".watchers-modal"));
       $("#watch-new").focus({ preventScroll: true });
       try {
         await call("state", { options: true });
-        if (id) view.form = null;
+        if (id && view.form) {
+          draw();
+          if (!await leave()) return false;
+          drop();
+        }
         view.open = find(id) ? id : find(view.open) ? view.open : view.data.watchers[0]?.id || "";
         if (view.open && !view.form) await show(view.open);
         else draw();
       } catch (error) {
         toast(error.message, true);
       }
+      return true;
     }
     async function show(id) {
       view.open = id;
@@ -126,9 +131,11 @@ window.WatchersPage = (function watchersPage() {
     function draw() {
       if (!isOpen() || !view.data) return;
       const rows = view.data.watchers;
-      $(".watchers-modal").classList.toggle("bare", !rows.length);
+      $(".watchers-modal").classList.toggle("bare", !rows.length && !view.data.damaged);
       part("watch-list", rows.map(line).join(""));
-      const gap = view.data.gap;
+      const damaged = view.data.damaged, gap = view.data.gap;
+      part("watch-damaged", damaged ? `<div class="watch-trouble" role="alert">${icon("alert")}<div><strong>${escape(filled("watchDamaged", { n: damaged.left }))}</strong><small>${escape(filled("watchDamagedFile", { file: damaged.file }))}</small>` +
+        `<button class="btn small" data-action="watch-understood">${escape(t("watchUnderstood"))}</button></div></div>` : "");
       part("watch-gap", gap ? escape(filled("watchGap_" + gap.why, span(gap.at, gap.until))) : "");
       if (!view.form) part("watch-detail", view.open && find(view.open) ? detail(find(view.open)) : empty());
       else if (!$("#watch-form")) form();
@@ -172,7 +179,7 @@ window.WatchersPage = (function watchersPage() {
     /* What it looks at, and what stands there now. */
     function sees(row) {
       const last = row.state.started ? saw(row, row.state.last, row.state.down) : "", number = last && last.length < 24 && row.source.kind !== "feed" && row.source.kind !== "folder";
-      return `<div class="watch-sees"><div class="watch-seen${number ? " large" : ""}"><small>${escape(t(!row.state.started ? "watchNotYet" : row.state.trouble ? "watchSeenLast" : "watchSeenNow"))}</small>` +
+      return `<div class="watch-sees"><div class="watch-seen${number ? " large" : ""}"><small>${escape(t(!row.state.started ? (row.state.at ? "watchNothingRead" : "watchNotYet") : row.state.trouble ? "watchSeenLast" : "watchSeenNow"))}</small>` +
         `<strong>${escape(last || "—")}</strong>` +
         (row.state.at ? `<small>${escape(moment(row.state.at))}</small>` : "") + `</div><div class="watch-where"><span>${escape(row.said.kind)}</span><code dir="ltr">${escape(row.said.source)}</code>` +
         `<p>${escape(t(row.judge.on ? "watchWithModel" : "watchPlainCode"))}</p>` +
@@ -235,6 +242,7 @@ window.WatchersPage = (function watchersPage() {
       const usual = fresh(), copy = row ? JSON.parse(JSON.stringify(row)) : usual;
       view.form = { ...usual, ...copy, source: { ...usual.source, ...copy.source, place: { ...usual.source.place, ...copy.source.place }, argsText: copy.source.args && Object.keys(copy.source.args).length ? JSON.stringify(copy.source.args) : "" } };
       view.tried = null;
+      view.clean = JSON.stringify(view.form);
       form();
       $("#watch-name")?.focus();
       draw();
@@ -357,7 +365,7 @@ window.WatchersPage = (function watchersPage() {
     /* How often, the quiet hours, the day's limits. */
     function further(one) {
       const low = view.options?.fastest?.[one.source.kind] ?? 5, rows = [...new Set([...EVERY, Number(one.every)])].filter((minutes) => minutes >= low).sort((a, b) => a - b);
-      const often = (minutes) => (minutes === 60 ? t("watchEveryHour") : minutes === 1440 ? t("watchEveryDay") : minutes % 1440 === 0 ? filled("watchEveryDays", { n: minutes / 1440 }) : minutes % 60 === 0 ? filled("watchEveryHours", { n: minutes / 60 }) : filled("watchEveryMinutes", { n: minutes }));
+      const often = (minutes) => (minutes === 1 ? t("watchEveryMinute") : minutes === 60 ? t("watchEveryHour") : minutes === 1440 ? t("watchEveryDay") : minutes % 1440 === 0 ? filled("watchEveryDays", { n: minutes / 1440 }) : minutes % 60 === 0 ? filled("watchEveryHours", { n: minutes / 60 }) : filled("watchEveryMinutes", { n: minutes }));
       const atOnce = one.source.kind === "folder" ? `<p class="watch-help">${escape(t("watchFolderOnce"))}</p>` : field("every", t("watchFactOften"), select("every", "every", rows.map((minutes) => [minutes, often(minutes)]), Math.max(low, one.every)));
       return `<section class="watch-step watch-further"><h4>${escape(t("watchFurther"))}</h4>${atOnce}` + check("quiet", "quiet.on", one.quiet.on, t("watchQuiet"), t("watchQuietHelp")) +
         (one.quiet.on ? `<div class="watch-hours"><input type="time" id="watch-quiet-from" data-watch="quiet.from" value="${escape(one.quiet.from)}" aria-label="${escape(t("watchQuietFrom"))}"><span aria-hidden="true">–</span>` +
@@ -397,6 +405,15 @@ window.WatchersPage = (function watchersPage() {
       if (!one.name.trim()) one.name = one.source.address?.replace(/^https?:\/\/([^/]+).*$/, "$1") || one.source.folder?.split(/[\\/]/).filter(Boolean).pop() || one.source.command || one.source.tool || "";
       return one;
     }
+    /* What is typed is lost only at the user's word. */
+    async function leave() {
+      if (!view.form || JSON.stringify(view.form) === view.clean) return true;
+      return ask({ title: t("settingsUnsavedTitle"), text: t("textUnsavedText"), yes: t("settingsDiscard") });
+    }
+    function drop() {
+      view.form = view.tried = view.saving = null;
+      $("#watch-form")?.remove();
+    }
     /* What is wrong is said at its field. */
     function wrong(error) {
       const name = error.wrong?.field, node = name && (document.getElementById("watch-" + name) || document.getElementById(`watch-${name}-value`) || document.getElementById({ judge: "watch-judge-ask", kind: "watch-kind-page" }[name] || "") || $(`[data-watch-field="${name}"]`));
@@ -405,20 +422,27 @@ window.WatchersPage = (function watchersPage() {
     }
     /* Looks at the source; true when something came. */
     async function look() {
+      const being = view.form, asked = JSON.stringify(being.source);
       view.busy = "try";
       form();
       try {
-        const one = given();
-        view.tried = await call("try", { id: one.id, source: one.source });
+        const one = given(), seen = await call("try", { id: one.id, source: one.source });
+        if (view.form !== being || JSON.stringify(being.source) !== asked) {
+          view.busy = ""; // the form was left, or asks about something else by now: what came is about neither
+          if (view.form === being) form();
+          return false;
+        }
+        view.tried = seen;
         // The form is given what the look found out: the feed of the site, the only value of an answer.
-        const seen = view.tried.source;
-        if (seen) {
-          if (seen.address && !seen.address.includes("***")) view.form.source.address = seen.address; // with a key in it, it stays as it was typed
-          view.form.source.path = seen.path ?? view.form.source.path;
+        const source = seen.source;
+        if (source) {
+          if (source.address && !source.address.includes("***")) being.source.address = source.address; // with a key in it, it stays as it was typed
+          being.source.path = source.path ?? being.source.path;
         }
       } catch (error) {
-        view.tried = null;
         view.busy = "";
+        if (view.form !== being) return false;
+        view.tried = null;
         form();
         wrong(error);
         return false;
@@ -439,8 +463,7 @@ window.WatchersPage = (function watchersPage() {
       }
       try {
         const answer = await call("save", { watcher: given(), trial: view.tried?.trial || "" });
-        view.form = view.tried = view.saving = null;
-        $("#watch-form")?.remove();
+        drop();
         await show(answer.saved);
         $("#watch-title")?.focus({ preventScroll: true });
       } catch (error) {
@@ -469,9 +492,10 @@ window.WatchersPage = (function watchersPage() {
       switch (action) {
         case "watch-window": await open(); break;
         case "watch-open": await open(data.id); break;
-        case "watch-change": await open(data.id); if (find(data.id)) begin(find(data.id)); break;
-        case "watch-show": view.form = null; $("#watch-form")?.remove(); await show(data.id); document.getElementById("watch-row-" + mine(data.id))?.focus({ preventScroll: true }); break;
-        case "watch-new": begin(null); break;
+        case "watch-change": if (await open(data.id) && find(data.id)) begin(find(data.id)); break;
+        case "watch-show": if (!await leave()) break; drop(); await show(data.id); document.getElementById("watch-row-" + mine(data.id))?.focus({ preventScroll: true }); break;
+        case "watch-new": if (await leave()) begin(null); break;
+        case "watch-understood": await call("understood"); draw(); break;
         case "watch-edit": begin(find(data.id)); break;
         case "watch-look": case "watch-pause": case "watch-resume": {
           await call(action.slice(6), { id: data.id });
@@ -489,7 +513,7 @@ window.WatchersPage = (function watchersPage() {
           break;
         case "watch-all": view.all = true; draw(); break;
         case "watch-chat": host.closeModal(); await openChat(data.id); break;
-        case "watch-cancel": view.form = view.tried = view.saving = null; $("#watch-form")?.remove(); draw(); break;
+        case "watch-cancel": drop(); draw(); break;
         case "watch-try": view.saving = null; await look(); break;
         case "watch-save": await save(); break;
         case "watch-anyway": await save(true); break;

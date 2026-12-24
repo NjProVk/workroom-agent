@@ -85,7 +85,7 @@ class Tank(Source):
     def read(self) -> Reading:
         litres = ask_the_sensor(self.value("port"))
         if litres is None:
-            raise Trouble("away", "the sensor is silent")
+            raise Trouble("ownFailed", "the sensor is silent")
         return Reading(text=f"{litres} l", number=litres)
 ```
 
