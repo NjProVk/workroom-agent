@@ -656,7 +656,7 @@
           if (!window.memoryBackend) {
             const note = { updated: "2026-12-01 10:00:00", until: "", author: "agent", project: "atlas", used: 2, chat: null, not_here: [], unused: false, doubted: false };
             result = { notes: [{ ...note, scope: "global", title: "Предпочтения", body: "Отвечать кратко" }, { ...note, scope: "project", title: "Сборка", body: "Тесты запускаются из .venv" }],
-              past: [], rivals: [], project: "atlas", days: 30, chat: null };
+              past: [], rivals: [], others: [], project: "atlas", days: 30, chat: null };
             break;
           }
           window.memoryBackend(args).then((answer) => callbacks.response.forEach((callback) => callback(JSON.stringify({ id, ...answer }))));
