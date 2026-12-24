@@ -448,6 +448,7 @@ window.PointMode = { create(host) {
     },
     /* From the message field: the mark's page, and its field open on it. */
     show(id) {
+      if (!state.current?.browser_connected) return toast(t("pointBrowserClosed"));
       mode.wanted = id;
       if (![...views].some((view) => view.live())) host.openPage();
       drawAll();

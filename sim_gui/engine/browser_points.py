@@ -33,7 +33,7 @@ async def evaluate(line, name, *arguments, by_value=True, probe=PROBE):
     call = f"{probe}.{name}({', '.join(map(json.dumps, arguments))})"
     for again in (True, True, False):
         try:
-            reply = await line.send("Runtime.evaluate", {"expression": call, "contextId": await world(line), "returnByValue": by_value})
+            reply = await line.send("Runtime.evaluate", {"expression": call, "contextId": await world(line), "returnByValue": by_value, "awaitPromise": True})
             break
         except Exception as exc:  # the page went to another between the two requests: that one has a world too
             if not again or "context" not in str(exc):
@@ -124,10 +124,13 @@ async def origin(page, reference):
     return found
 
 
-async def picture(page, clip, side):
-    scale = min(1, side / max(clip["width"], clip["height"]))
+async def picture(page, clip, side, about=None):
+    """A part of the page without what a person typed there: it goes to a model, to a phone, to a channel. When that cannot
+    be covered there is no picture: the callers do without. about: the place in it to draw a line around."""
+    scale, hidden = min(1, side / max(clip["width"], clip["height"])), await ask(page, "covers", clip)
     data = await page.send("Page.captureScreenshot", {"format": "jpeg", "quality": 82, "captureBeyondViewport": False, "clip": {**clip, "scale": scale}})
-    return "data:image/jpeg;base64," + data["data"]
+    hidden += [place for place in await ask(page, "covers", clip) if place not in hidden]  # the page may have moved meanwhile
+    return "data:image/jpeg;base64," + (await ask(page, "covered", data["data"], clip, hidden, about) if hidden or about else data["data"])
 
 
 async def pick(page, reference):

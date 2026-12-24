@@ -5139,6 +5139,5 @@
   "pointWhileRecording": "正在录制。请先停止录制。",
   "shownRepair": "智能体建议：现在它是“{name}”。",
   "shownRepairNo": "不是",
-  "shownAsks": "操作“{name}”",
-  "shownWhy_site": "这不是演示时的那个网站。密码不会填写到这里。"
+  "shownAsks": "操作“{name}”"
 }

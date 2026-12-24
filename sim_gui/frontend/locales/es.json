@@ -5204,6 +5204,5 @@
   "pointWhileRecording": "Hay una grabación en marcha. Detenla primero.",
   "shownRepair": "El agente propone: ahora es «{name}».",
   "shownRepairNo": "No",
-  "shownAsks": "Acción «{name}»",
-  "shownWhy_site": "Este no es el sitio que se mostró. La contraseña no se escribe aquí."
+  "shownAsks": "Acción «{name}»"
 }

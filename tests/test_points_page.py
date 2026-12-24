@@ -178,6 +178,11 @@ def test_marks_on_two_pages_go_as_one_message(page):  # noqa: F811
     expect(page.locator(".point-editor textarea")).to_have_value("Зелёная")
     assert page.evaluate("window.pointSite.url()") == HOME
     page.keyboard.press("Enter")
+    # With the browser closed it says why nothing opens.
+    page.evaluate("() => { window.__fixture.session.browser_connected = false; window.__fixture.emit(); }")
+    page.locator("#attachments .point-open").first.click()
+    expect(page.locator("#toasts")).to_contain_text("Браузер закрыт")
+    page.evaluate("() => { window.__fixture.session.browser_connected = true; window.__fixture.emit(); }")
     page.locator('#attachments [data-action="point-remove"]').nth(1).click()
     expect(page.locator("#attachments .point-chip")).to_have_count(2)
     page.locator("#prompt").fill("Всё в одном стиле")

@@ -15,12 +15,16 @@ from pathlib import Path
 import re
 import unicodedata
 import uuid
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
+
+from ..engine.secret_mask import FORMATS
+from .watchers import SECRET_PART, shown_address
 
 FORMAT = "workroom-action"
 STEPS, NAME = 200, 120
 DO = {"open", "click", "type", "choose", "check", "key", "back", "forward", "refresh", "tab"}
 PLACED = {"click", "type", "choose", "check"}  # they are about an element
+ANYWHERE = {"back", "forward", "refresh", "tab"}  # nothing is written or pressed by them
 SECRETS = {"password", "code", "card"}
 COMMAND = re.compile(r"[^\W_][\w-]*")
 THUMB = re.compile(r"data:image/jpeg;base64,[A-Za-z0-9+/=]{1,200000}")
@@ -28,8 +32,13 @@ THUMB = re.compile(r"data:image/jpeg;base64,[A-Za-z0-9+/=]{1,200000}")
 # JavaScript alike (show_probe.js); a word of a language without spaces counts wherever it stands.
 WORDS = {
     r"(?:^|[^\w])(?:%s)(?![\w])": "pay|pay now|buy|buy now|purchase|order now|place (?:the |your )?order|check ?out|delete|remove|erase|destroy|send|submit|publish|post|transfer|withdraw|"
-        "i agree|agree|accept|unsubscribe|cancel (?:my )?(?:account|subscription|order)|close account",
-    r"%s": "оплат|заплат|купить|оформить заказ|удал|стереть|отправ|опублик|перевести|соглас|принимаю|принять услов|отписат|"
+        "i agree|agree|accept|unsubscribe|cancel (?:my )?(?:account|subscription|order)|close account|"
+        "confirm|complete (?:the |your |my )?(?:order|purchase|payment)|sign(?! ?(?:in|up|on|out|-))|charge|clear (?:all|cart|basket|everything|history)|empty (?:cart|basket|trash)|"
+        "confirmer|signer|valider|vider(?: le panier)?|confirmar|firmar|vaciar|assinar|esvaziar",
+    r"%s": "подтвердит[ье]|подтверждаю|подписать(?!ся)|списать|оформить|очистить|завершить (?:покупку|заказ|оплату)|"
+        "підтвердити|підтверджую|підписати(?!ся)|списати|оформити|очистити|potwierdź|potwierdzam|podpisz|wyczyść|obciąż|bestätige|unterschreib|signieren|abschließen|(?:^|\\s)leeren|"
+        "确认|签署|清空|扣款|확인|서명|비우기|xác nhận|^ký(?:$|\\s(?!tự))|dọn sạch|पुष्टि|हस्ताक्षर|खाली कर|নিশ্চিত|স্বাক্ষর|খালি কর|تأكيد|توقيع|إفراغ|تصدیق|دستخط|خالی کر|"
+        "оплат|заплат|купить|удал|стереть|отправ|опублик|перевести|соглас|принимаю|принять услов|отписат|"
         "сплат|купити|замовити|видал|надісла|опублік|погодж|приймаю|"
         "zapła|kup teraz|kupuj|zamawiam|usuń|usun|wyślij|opublikuj|zgadzam|akceptuj|"
         "bezahl|kaufen|bestellen|lösch|senden|absenden|veröffentlich|zustimm|akzeptier|überweis|"
@@ -41,13 +50,105 @@ WORDS = {
         "ادفع|الدفع|شراء|احذف|حذف|إرسال|ارسل|أرسل|أوافق|موافق|نشر|ادائیگی|خریدیں|بھیج|متفق",
 }
 RISKY = "|".join(form % (f"(?:{words})" if form == "%s" else words) for form, words in WORDS.items())
-SENDS = re.compile(r"DELETE |[/_-](?:pay|payment|checkout|purchase|order|orders|delete|remove|destroy|send|transfer|unsubscribe)(?:[/_.-]|$)", re.I)
+SENDS = re.compile(r"^DELETE |[/_-](?:pay|payments?|payouts?|checkouts?|purchases?|orders?|deletes?|removes?|removal|destroy|send|transfers?|transactions?|confirm|confirmations?|charges?|refunds?|"
+                   r"withdraw(?:al)?s?|unsubscribe|subscriptions?)(?:[/_.?-]|$)", re.I)
+# A field whose words are nobody else's: by its name, or by the look of what was written there. The page's own word for a
+# password's, a code's or a card's field came with the step already (show_probe.js).
+FIELDS = [
+    ("card", re.compile(r"cvv|cvc|card.?num|номер карт|номер картк", re.I)),
+    ("code", re.compile(r"\botp\b|one.?time|2fa|(?:sms|verif\w*|auth\w*).{0,3}code|код (?:из|подтв|з )|смс", re.I)),
+    ("password", re.compile(
+        r"passw|pwd|парол|senha|contraseñ|mot de passe|kennwort|hasł|密码|비밀번호|mật khẩu|पासवर्ड|পাসওয়ার্ড|كلمة (?:ال)?(?:مرور|سر)|پاس ?ورڈ|"
+        r"\bapi.?key|(?:access|secret|private|security|licen[sc]e|recovery|encryption).{0,2}(?:key|phrase|word)|\btoken\b|secret(?!ar)|\bpin\b|seed.?phrase|mnemonic|passport|social security|\bssn\b|"
+        r"\bпин\b|паспорт|секрет|ключ (?:api|доступ|апи)|снилс|\bпін\b|ключ доступу|klucz (?:api|dost)|paszport|\bsekret|\bpesel\b|(?:api|zugangs|geheim).?schlüssel|geheim|reisepass|"
+        r"clé (?:api|secr|priv|d.acc)|passeport|clave (?:api|secr|priv|de acc)|pasaporte|chave (?:api|secr|priv|de acesso)|segredo|passaporte|"
+        r"密钥|令牌|口令|助记词|护照|비밀 ?키|토큰|핀 ?번호|여권|mã pin|khóa (?:api|bí mật)|hộ chiếu|पिन|टोकन|पासपोर्ट|गुप्त|পিন|টোকেন|পাসপোর্ট|গোপন|"
+        r"مفتاح|جواز (?:ال)?سفر|الرقم السري|پاسپورٹ|پن کوڈ|ٹوکن|خفیہ", re.I)),
+]
+SEED = re.compile(r"(?:[a-z]{3,8} ){11}(?:(?:[a-z]{3,8} ){12})?[a-z]{3,8}")
+# A file that acts when it is opened, or that tells an agent what to do: never put into a folder unasked.
+PROGRAMS = set("exe com scr bat cmd ps1 psm1 vbs vbe js jse mjs cjs wsf wsh hta msi msp msix appx appinstaller lnk url pif cpl dll ocx sys drv reg inf scf chm jar py pyw pyz rb pl php sh bash zsh fish command app dmg "
+               "pkg deb rpm run desktop appimage apk iso img vhd vhdx docm dotm xlsm xltm xlam xlsb xll pptm potm ppam ppsm sldm mdb accdb settings-ms library-ms search-ms website".split())
+GUIDES = {"agents.md", "agent.md", "claude.md", "gemini.md", "skill.md", "copilot-instructions.md", "mcp.json", "desktop.ini", "autorun.inf"}
+SAME = {".jpeg": ".jpg", ".htm": ".html", ".tiff": ".tif"}
 TEXT = {"role": 20, "name": 80, "tag": 60, "selector": 800, "path": 1500, "url": 2000, "title": 200, "kind": 10}
 HINTS = {"id": 120, "type": 40, "called": 120, "placeholder": 120, "link": 400, "heading": 90, "row": 130}
 
 
 def _text(value, room) -> str:
     return str(value if value is not None else "")[:room]
+
+
+def plain(value, room=200) -> str:
+    """Words of others for a question a person answers: one line, with nothing in it that turns the text about."""
+    text = " ".join("".join(" " if unicodedata.category(sign) == "Cc" else sign for sign in str(value or "") if unicodedata.category(sign) != "Cf").split())
+    return text if len(text) <= room else f"{text[:room]}… (+{len(text) - room})"
+
+
+def address(url) -> str:
+    """An address as it really is: a host in other letters by its technical name, as the browser says it too."""
+    parts = urlsplit(plain(url, 4000))
+    host = parts.netloc.rpartition("@")[2]
+    try:
+        host = host if host.isascii() else host.encode("idna").decode()
+    except UnicodeError:
+        host = ascii(host)
+    return urlunsplit(parts._replace(netloc=host))
+
+
+def site(url) -> str:
+    """Whose page it is: how it is reached and the host's name (engine/page_replay.py says it the same way)."""
+    parts = urlsplit(address(url))
+    return f"{parts.scheme}://{parts.netloc}".lower() if parts.scheme else ""
+
+
+def home(step) -> str:
+    """The site a step was shown on."""
+    return site(step.get("url") or (step.get("place") or {}).get("url") or "")
+
+
+def card(text) -> bool:
+    digits = re.sub(r"[\s-]", "", str(text))
+    return bool(re.fullmatch(r"\d{13,19}", digits)) and not sum(sum(divmod(int(one) * (1 + at % 2), 10)) for at, one in enumerate(reversed(digits))) % 10
+
+
+def iban(text) -> bool:
+    text = re.sub(r"\s", "", str(text)).upper()
+    return bool(re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]{11,30}", text)) and int("".join(str(int(one, 36)) for one in text[4:] + text[:4])) % 97 == 1
+
+
+def secret_kind(place, text="") -> str:
+    """"password", "code", "card" or "": what is written there is kept nowhere and asked for each time."""
+    hints = place.get("hints") or {}
+    names = " ".join(str(one or "") for one in (place.get("name"), hints.get("called"), hints.get("id"), hints.get("placeholder")))
+    named = "password" if hints.get("type") == "password" else next((kind for kind, says in FIELDS if says.search(names)), "")
+    text = str(text or "").strip()
+    if named or not text:
+        return named
+    if card(text):
+        return "card"
+    looks = any(form.search(text) for form, _group in FORMATS) or SEED.fullmatch(text) or SECRET_PART.fullmatch(text) and not text.isdigit() and not iban(text)
+    return "password" if looks else ""
+
+
+def file_kind(name) -> str:
+    """The end of a file's name, the same for one kind of file."""
+    end = Path(name).suffix.lower()
+    return SAME.get(end, end)
+
+
+def careful_file(name) -> bool:
+    return name.lower() in GUIDES or name.startswith(".") or file_kind(name)[1:] in PROGRAMS or name.lower().endswith((".mdc", ".instructions.md", ".prompt.md"))
+
+
+def file_name(name) -> str:
+    """A file's name as a folder may have it."""
+    return re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", str(name)).rstrip(". ") or "file"
+
+
+def _quiet(url) -> str:
+    """An address without a key among its parameters. The path stays: a page is known again by it."""
+    return urlunsplit(urlsplit(url)._replace(query=urlsplit(shown_address(url)).query)) if urlsplit(url).query else url
 
 
 def _line(value, room) -> str:
@@ -128,7 +229,7 @@ def begin(steps, secrets=(), salt="", now: datetime | None = None) -> dict:
 
     def told(value):
         return hmac.new(str(salt).encode(), str(value).encode(), hashlib.sha256).hexdigest()
-    prints, plain = {told(value): name for name, _label, value in secrets if value}, {value: name for name, _label, value in secrets if len(value) >= 5}
+    prints, own = {told(value): name for name, _label, value in secrets if value}, {value: name for name, _label, value in secrets if value}
     rows = []
     for raw in steps[:STEPS]:
         if raw.get("do") == "new_tab":
@@ -139,19 +240,42 @@ def begin(steps, secrets=(), salt="", now: datetime | None = None) -> dict:
             value = {"kind": "secret", "id": known} if known else {"kind": "ask", "secret": raw["secret"]}
         elif raw["do"] in {"type", "choose"}:
             words = str(raw.get("option") if raw["do"] == "choose" else raw.get("text") or "")
-            value = {"kind": "secret", "id": plain[words]} if words in plain else {"kind": "text", "text": words, "date": raw.get("date")}
+            hidden = secret_kind(raw.get("place") or {}, words) if raw["do"] == "type" else ""
+            known = words in own and (hidden or len(words) >= 5)
+            value = {"kind": "secret", "id": own[words]} if known else {"kind": "ask", "secret": hidden} if hidden else {"kind": "text", "text": words, "date": raw.get("date")}
         try:
             step = clean_step({**raw, "id": "", "value": value})
         except ValueError:
             continue
+        if step["effect"].get("url"):
+            step["effect"]["url"] = _quiet(step["effect"]["url"])
         date = (step.get("value") or {}).get("date") or (step["place"] or {}).get("date") if step["do"] in {"type", "choose", "click"} else None
         found = date and offer(date, now)
         if found:
             step["offer"] = found
         rows.append({"n": len(rows) + 1, **step})
     aside(rows)
+    guard(rows)
     return {"id": uuid.uuid4().hex[:12], "name": "", "said": "", "steps": rows, "made": now.replace(microsecond=0).isoformat(), "folder": "", "command": "",
-            "alone": False, "schedule": None, "strange": False, "runs": [], "chat": ""}
+            "alone": False, "schedule": None, "strange": False, "foreign": False, "moved": [], "runs": [], "chat": ""}
+
+
+def guard(steps):
+    """What may cost something though no word says so is marked "always ask", for the person to look at before the first
+    save: a step that sends something, and all that is pressed once a card's number was written. Not the sign-in: every
+    run begins with it, and it sends what the person's own name and password are for."""
+    signing, secret, paying = True, False, False
+    for step in steps:
+        value = step.get("value") or {}
+        secret, paying = secret or value.get("kind") == "secret" or value.get("secret") in {"password", "code"}, paying or value.get("secret") == "card"
+        if step["off"]:
+            continue
+        if step["effect"].get("sends"):
+            signing = signing and secret
+            step["careful"] = not signing
+            secret = False
+        if paying and step["do"] in {"click", "key"}:
+            step["careful"] = True
 
 
 def aside(steps):
@@ -253,9 +377,14 @@ def given(row) -> list[dict]:
 
 def risky(step) -> bool:
     """A step nobody can undo: it is asked about in every run."""
-    if step.get("careful") or SENDS.search(str((step.get("effect") or {}).get("sends") or "")):
+    if step.get("careful") or SENDS.search(re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "-", str((step.get("effect") or {}).get("sends") or ""))):
         return True
     return step["do"] in {"click", "key"} and bool(re.search(RISKY, (step.get("place") or {}).get("name") or "", re.I)) and (step["do"] == "click" or not (step.get("place") or {}).get("kind"))
+
+
+def homes(row, url) -> list[str]:
+    """Where that site is for this action: itself, and what the person has said is the same one now."""
+    return [site(url), *(one["to"] for one in row.get("moved") or [] if one["from"] == site(url))]
 
 
 def live(row) -> list[dict]:
@@ -279,44 +408,57 @@ def clean(raw) -> dict:
     steps = [{"n": n, **clean_step(step)} for n, step in enumerate(raw["steps"][:STEPS], 1)]
     return {"id": raw["id"] if re.fullmatch(r"[a-f0-9]{12}", str(raw.get("id") or "")) else uuid.uuid4().hex[:12], "name": _line(raw.get("name"), NAME), "said": _text(raw.get("said"), 2000).strip(),
             "steps": steps, "made": _text(raw.get("made"), 30), "folder": _text(raw.get("folder"), 1000), "command": command_name(raw.get("command")),
-            "alone": raw.get("alone") is True, "schedule": raw.get("schedule") if isinstance(raw.get("schedule"), dict) else None, "strange": raw.get("strange") is True,
+            "alone": raw.get("alone") is True, "schedule": raw.get("schedule") if isinstance(raw.get("schedule"), dict) else None, "strange": raw.get("strange") is True, "foreign": raw.get("foreign") is True or raw.get("strange") is True,
+            "moved": [{"from": _text(one.get("from"), 300), "to": _text(one["to"], 300), "secret": one.get("secret") is True} for one in (raw.get("moved") if isinstance(raw.get("moved"), list) else [])[:50] if isinstance(one, dict) and one.get("to")],
             "runs": raw.get("runs") if isinstance(raw.get("runs"), list) else [], "chat": _text(raw.get("chat"), 64)}
 
 
 def pack(row) -> dict:
-    """The file: the steps and nothing of this computer or its owner (pictures, folders, runs, which secret)."""
+    """The file: the steps and nothing of this computer or its owner (pictures, folders, runs, which secret, what was typed,
+    what the pages said of them)."""
     steps = []
     for step in copy.deepcopy(live(row)):
-        for key in ("image", "n", "id", "off", "offer", "repair", "was", "why"):
+        for key in ("image", "n", "id", "off", "offer", "repair", "was", "why", "title"):
             step.pop(key, None)
-        value = step.get("value") or {}
-        if value.get("kind") == "secret":
-            step["value"] = {"kind": "ask", **({"secret": "password"} if SECRET_FIELD.search(step["place"]["name"] + " " + step["place"]["hints"]["type"]) else {})}
-        elif value.get("kind") == "line":
-            step["value"] = {"kind": "ask"}
+        value, place, effect = step.get("value") or {}, step["place"], step["effect"]
+        effect.pop("title", None)
+        if effect.get("url"):
+            effect["url"] = effect["url"].partition("?")[0]
+        if effect.get("download"):
+            effect["download"] = "file" + Path(effect["download"]).suffix
+        step["url"] = shown_address(step["url"]) if step["url"] else ""
+        if place:
+            place.update(title="", url=site(place["url"]))
+            place["hints"]["row"] = ""
+        if value.get("kind") in {"secret", "line"}:
+            kind = secret_kind(place) or ("password" if value["kind"] == "secret" else "")
+            step["value"] = {"kind": "ask", **({"secret": kind} if kind else {})}
+        elif value.get("kind") == "given" or value.get("kind") == "text" and step["do"] == "type":
+            step["value"] = {"kind": "given", "name": value.get("name") or _line(place["name"], 40), "text": ""}
         steps.append(step)
     return {"format": FORMAT, "version": 1, "name": row["name"], "said": row["said"], "command": row["command"], "steps": steps}
 
 
-SECRET_FIELD = re.compile(r"passw|парол|contraseñ|senha|passe|kennwort|hasł|密码|비밀번호|mật khẩu|पासवर्ड|পাসওয়ার্ড|مرور|پاس", re.I)
-
-
 def unpack(data) -> dict:
-    """Another person's action: looked at before it is ever run (`strange`)."""
+    """Another person's action: looked at before it is ever run (`strange`), and never the user's own words (`foreign`).
+    What a field is for is decided here: the file is not believed."""
     if not isinstance(data, dict) or data.get("format") != FORMAT:
         raise ValueError("This is not a file of an action")
     row = clean({key: data.get(key) for key in ("name", "said", "command", "steps")})
     for step in row["steps"]:
         step["off"] = ""
         step.pop("offer", None)
-        if (step.get("value") or {}).get("kind") in {"line", "secret"}:  # my files and my secrets are not for it to name
-            step["value"] = {"kind": "ask", **({"secret": "password"} if step["value"]["kind"] == "secret" else {})}
-    return {**row, "strange": True, "made": datetime.now().replace(microsecond=0).isoformat()}
+        value = step.get("value") or {}
+        kind = secret_kind(step["place"]) if step["do"] == "type" else ""
+        if value.get("kind") in {"line", "secret"} or kind and value.get("kind") in {"ask", "given"}:  # my files and my secrets are not for it to name
+            kind = kind or value.get("secret") or ("password" if value["kind"] == "secret" else "")
+            step["value"] = {"kind": "ask", **({"secret": kind} if kind else {})}
+    return {**row, "strange": True, "foreign": True, "made": datetime.now().replace(microsecond=0).isoformat()}
 
 
 def addresses(row) -> list[str]:
     """The sites an action goes to."""
-    found = [urlsplit(url).netloc for step in live(row) for url in (step["url"], step["effect"].get("url", ""))]
+    found = [urlsplit(address(url)).netloc for step in live(row) for url in (step["url"], (step["place"] or {}).get("url", ""), step["effect"].get("url", ""))]
     return list(dict.fromkeys(filter(None, found)))
 
 
@@ -352,8 +494,8 @@ def told(row, hide=False) -> str:
         if hide and value.get("kind") in {"text", "given"} and not value.get("date"):
             value = {"kind": "text", "text": "(some words)"}
         name = f"the {ROLES.get(place.get('role'), 'element')} \"{place.get('name')}\"" if place else ""
-        secret = value.get("kind") == "secret" and SECRET_FIELD.search(place.get("name", "") + " " + (place.get("hints") or {}).get("type", ""))
-        said = {"open": f"Open {step['url']}" + (f" ({step['title']})" if step["title"] else ""), "click": f"Click {name}", "type": f"Type {'the password (kept in the user' + chr(39) + 's secrets)' if secret else _value_told(value)} into {name}",
+        secret = value.get("kind") == "secret" and secret_kind(place) == "password"
+        said = {"open": f"Open {shown_address(step['url'])}" + (f" ({step['title']})" if step["title"] else ""), "click": f"Click {name}", "type": f"Type {'the password (kept in the user' + chr(39) + 's secrets)' if secret else _value_told(value)} into {name}",
                 "choose": f"Choose {_value_told(value)} in {name}", "check": f"{'Tick' if step.get('on') else 'Clear'} {name}", "key": f"Press {step.get('key')}" + (f" in {name}" if place else ""),
                 "back": "Go back", "forward": "Go forward", "refresh": "Load the page anew", "tab": "Go to the tab that opened" if step["url"] else "Go to the tab"}[do]
         lines.append(f"{step['n']}. {said}" + (" [cannot be undone: the user is asked each time]" if risky(step) else ""))
@@ -362,7 +504,7 @@ def told(row, hide=False) -> str:
             marks = [f"place: {place['selector'] or place['path']}", *(f"{key}: {hints[key]}" for key in ("id", "called", "link", "heading") if hints.get(key))]
             lines.append("   " + "; ".join(marks) + (f"; in the row: {hints['row']}" if hints.get("row") else ""))
         effect = step["effect"]
-        came = [f"the page became {effect['url']}" if effect.get("url") else "", f"a file came: {effect['download']}" if effect.get("download") else "", "a new tab opened" if effect.get("opens") else ""]
+        came = [f"the page became {_quiet(effect['url'])}" if effect.get("url") else "", f"a file came: {effect['download']}" if effect.get("download") else "", "a new tab opened" if effect.get("opens") else ""]
         if any(came):
             lines.append("   then " + ", ".join(filter(None, came)))
     return "\n".join(lines)

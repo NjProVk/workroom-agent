@@ -252,7 +252,9 @@ class ChannelHub(QObject):
         options = [str(row) for row in question.get("options") or []][:8]
         if asking:
             choices = [(option, option) for option in options]
-            hint = text("channelReplyOptions" if options else "channelReplyQuestion")
+            # An action's own question has the answers it has; one that lets something go is answered by a button alone.
+            free = not (question.get("shown") and options)
+            hint = text("channelButtonOnly" if question.get("button") else "channelReplyOptions" if options and free else "channelReplyChoice" if options else "channelReplyQuestion")
         else:
             choices = [(text("telegramApprove"), "y"), (text("telegramDeny"), "n")]
             hint = text("channelReplyApproval")
@@ -263,9 +265,9 @@ class ChannelHub(QObject):
             hint += " " + text("channelReplyKey").replace("{key}", key)
         title = f"{APP} · {session.get('title') or text('untitled')}"
         card = Card(event, title, "\n".join(line for line in lines if line is not None).strip(), chat=session.get("title") or "",
-                    chat_id=session["id"], priority="high", extra={"picture": question["picture"]} if question.get("picture") else {}, key=key, choices=choices, free_text=asking,
+                    chat_id=session["id"], priority="high", extra={"picture": question["picture"]} if question.get("picture") else {}, key=key, choices=choices, free_text=asking and free,
                     answer_hint=hint, answer_token=secrets.token_urlsafe(18))
-        self.cards[key] = {"sid": session["id"], "qid": question.get("id"), "card": card, "sent": {}, "created": time.time()}
+        self.cards[key] = {"sid": session["id"], "qid": question.get("id"), "card": card, "sent": {}, "created": time.time(), "button": bool(question.get("button"))}
         for row in rows:
             self.send(row, card, card=True)
             self.start_listener(row)
@@ -375,7 +377,7 @@ class ChannelHub(QObject):
             allowed = {choice for _label, choice in card.choices}
             if value not in allowed and not (card.free_text and value):
                 value = None
-        if value is None:
+        if value is None or entry.get("button") and not reply.key:
             self.say(row, card.answer_hint)
             return
         if self.at_computer(entry):
@@ -397,10 +399,11 @@ class ChannelHub(QObject):
         card, value = entry["card"], str(value if value is not None else "").strip()
         if value not in {choice for _label, choice in card.choices} and not (card.free_text and value):
             return {"ok": False, "error": "Not one of the answers: " + ", ".join(choice for _label, choice in card.choices)}
-        self.answer(entry, value, "webhook")
+        if not self.answer(entry, value, "webhook"):
+            return {"ok": False, "error": "This question is closed or unknown"}
         return {"ok": True}
 
-    def answer(self, entry: dict, value: str, source: str):
+    def answer(self, entry: dict, value: str, source: str) -> bool:
         sid, qid, card = entry["sid"], entry["qid"], entry["card"]
         if entry.get("act"):
             done = entry["act"](value)
@@ -408,13 +411,14 @@ class ChannelHub(QObject):
                 if row["id"] in entry["sent"]:
                     self.confirm(row, card, done, entry["sent"][row["id"]])
             self.forget(qid)
-            return
+            return True
         session = self.bridge.sessions.get(sid)
         process = self.bridge.processes.get(sid)
         if session is None or process is None or not self.bridge.question_open(sid, qid):
-            return
+            return False
         kept = self.bridge.unsaid(session, value)
-        self.bridge.answer_from_afar(session, qid, value)
+        if not self.bridge.answer_from_afar(session, qid, value):
+            return False
         approval = {choice for _label, choice in card.choices} == {"y", "n"} and not card.free_text
         text = self.settings.text
         label = (text("telegramApproved") if value == "y" else text("telegramDenied")) if approval else kept
@@ -426,6 +430,7 @@ class ChannelHub(QObject):
             if row["id"] in entry["sent"]:
                 self.confirm(row, card, label, entry["sent"][row["id"]])
         self.forget(qid)
+        return True
 
     def confirm(self, row: dict, card: Card, label: str, ref: str):
         try:

@@ -5174,6 +5174,5 @@
   "pointWhileRecording": "Eine Aufzeichnung läuft. Stoppen Sie sie zuerst.",
   "shownRepair": "Der Agent schlägt vor: Jetzt ist es „{name}“.",
   "shownRepairNo": "Nein",
-  "shownAsks": "Aktion „{name}“",
-  "shownWhy_site": "Das ist eine andere Website als beim Zeigen. Das Passwort wird hier nicht eingegeben."
+  "shownAsks": "Aktion „{name}“"
 }

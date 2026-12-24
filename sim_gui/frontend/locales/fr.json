@@ -5204,6 +5204,5 @@
   "pointWhileRecording": "Un enregistrement est en cours. Arrêtez-le d’abord.",
   "shownRepair": "L’agent propose : c’est maintenant « {name} ».",
   "shownRepairNo": "Non",
-  "shownAsks": "Action « {name} »",
-  "shownWhy_site": "Ce n’est pas le même site que lors de la démonstration. Le mot de passe n’y est pas saisi."
+  "shownAsks": "Action « {name} »"
 }

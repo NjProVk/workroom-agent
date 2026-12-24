@@ -104,7 +104,7 @@ def test_a_visit_becomes_steps_and_the_password_stays_in_the_browser(office):
     assert month["option"] == "ноябрь 2026" and month["date"] == {"y": 2026, "m": 11} and month["effect"]["url"].endswith("month=2026-11")
     assert download["place"]["name"] == "Скачать" and download["effect"]["download"] == "invoice-1103.pdf"
     assert "№ 1103" in download["place"]["hints"]["row"] and download["image"].startswith("data:image/jpeg")
-    assert ask(office, "record_take") == {"on": False, "steps": []}  # nothing of it is kept there
+    assert ask(office, "record_take") == {"on": False, "steps": [], "missed": 0}  # nothing of it is kept there
 
 
 def test_a_list_of_the_page_can_be_seen_and_chosen_from(office):
@@ -257,7 +257,7 @@ def test_a_password_goes_to_the_site_it_was_shown_on_and_to_no_other(office, rec
     player.go(steps[:2], **words(steps))
     # The same field on the page of another address, as after a link that leads elsewhere now.
     for step in ({**steps[2], "url": "https://office.example/"}, {**steps[2], "secret": "", "value": {"kind": "secret", "id": "s1"}, "url": "https://office.example/"}):
-        assert player.act(step, {"text": PASSWORD}) == {"ok": False, "why": "site"}
+        assert player.act(step, {"text": PASSWORD}) == {"ok": False, "why": "site", "url": office.address + "/"}
     assert PASSWORD not in str(inside(office, "[...document.querySelectorAll('input')].map((one) => one.value).join()"))
     assert player.act(steps[2], {"text": PASSWORD})["ok"]
 

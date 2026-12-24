@@ -5139,6 +5139,5 @@
   "pointWhileRecording": "Đang ghi. Hãy dừng ghi trước.",
   "shownRepair": "Tác nhân đề xuất: bây giờ là “{name}”.",
   "shownRepairNo": "Không",
-  "shownAsks": "Thao tác “{name}”",
-  "shownWhy_site": "Đây là trang web khác với lúc làm mẫu. Mật khẩu không được nhập vào đây."
+  "shownAsks": "Thao tác “{name}”"
 }

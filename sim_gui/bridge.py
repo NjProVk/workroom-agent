@@ -2148,7 +2148,10 @@ class Bridge(QObject):
                 process = self.processes.get(args["id"])
                 if process is None:
                     raise ValueError("This question is no longer active")
-                if not self.shown.answered(question["id"], args.get("value"), args.get("points")):
+                taken = self.shown.answered(question["id"], args.get("value"), args.get("points"))
+                if taken is False:
+                    raise ValueError(self.settings.text("shownPickButton"))
+                if taken is None:
                     process.write({"type": "answer", "id": question["id"], "value": self.shown_places(session, args) or args.get("value")})
                 self.reply(identifier, True)
             elif method == "chat_mode":
@@ -3965,7 +3968,7 @@ class Bridge(QObject):
 
         def text(row):
             if row["role"] != "assistant":
-                return page_points.said(row)
+                return page_points.labelled(row)
             return "\n\n".join(block.get("text", "") for block in row.get("blocks") or [] if block.get("type") == "content")
         pinned = [{"role": "assistant" if row["role"] == "assistant" else "user", "text": text(row)[:PIN_CHARS]}
                   for row in session["messages"] if row.get("pinned")]
@@ -4716,7 +4719,9 @@ class Bridge(QObject):
         if question.get("deadline"):
             lines.append(text("notifyDeadline").format(minutes=round(int(values.get("ask_user_timeout", 0)) / 60)))
         sid, qid, key = session["id"], question.get("id"), None
-        if options:
+        if question.get("shown") and self.telegram_group():
+            lines[-1], markup = text("telegramGroupNoAnswer"), None
+        elif options:
             key = secrets.token_urlsafe(6)
             self.telegram_buttons[key] = {"sid": sid, "qid": qid, "choices": options, "message_id": None}
             markup = notifications.buttons([[(option, f"q:{key}:{index}")] for index, option in enumerate(options)])
@@ -4824,12 +4829,13 @@ class Bridge(QObject):
             return
         sid, qid = entry["sid"], entry["qid"]
         session = self.sessions[sid]
+        said = text("shownAnswered" if question.get("shown") else "telegramAnswerSent")
         self.answer_from_afar(session, qid, value)
         notice = "telegramAnswered" if kind == "q" else ("telegramApprovedNotice" if value == "y" else "telegramDeniedNotice")
         apply_event(session, {"type": "notice", "payload": {"key": notice, "detail": label[:300]}})
         self.mark(session, True)
         self.forget_telegram_question(qid)
-        self.telegram_task(lambda: notifications.answer_button(token, callback, text("telegramAnswerSent")))
+        self.telegram_task(lambda: notifications.answer_button(token, callback, said))
         self.telegram_reply("✓ " + label, event.get("message_id"))
 
     def telegram_received(self, event):
@@ -4870,6 +4876,14 @@ class Bridge(QObject):
             # Words are never an approval: only its two buttons are.
             self.telegram_reply(self.settings.text("telegramUseButtons"), event.get("message_id"))
             return
+        question = session["question"]
+        if question.get("shown") and (event.get("stranger") or self.telegram_group()):
+            self.telegram_reply(self.settings.text("telegramGroupNoAnswer"), event.get("message_id"))
+            return
+        if question.get("shown") and question.get("options"):
+            # An action asks to be let go on: a button says so, words do not, and the question goes on waiting.
+            self.telegram_reply(self.settings.text("shownPickButton"), event.get("message_id"))
+            return
         answer = text
         if command == "/skip" or answer == "-":
             answer = ""  # the agent hears that the user chose not to answer
@@ -4878,17 +4892,25 @@ class Bridge(QObject):
         apply_event(session, {"type": "notice", "payload": {"key": "telegramAnswered", "detail": kept[:300]}})
         self.mark(session, True)
         self.forget_telegram_question(qid)
-        self.telegram_reply(self.settings.text("telegramAnswerSent"), event.get("message_id"))
+        self.telegram_reply(self.settings.text("shownAnswered" if question.get("shown") else "telegramAnswerSent"), event.get("message_id"))
 
-    def answer_from_afar(self, session, question_id, value):
-        """An answer from Telegram, a channel or the phone: to the chat's agent, or to an action that asked in its place."""
-        if not self.shown.answered(question_id, value):
+    def telegram_group(self) -> bool:
+        """A group's ID: nobody in it can be told for the person, so nobody lets an action go on there."""
+        return str(self.settings.values.get("telegram_chat_id") or "").startswith("-")
+
+    def answer_from_afar(self, session, question_id, value) -> bool:
+        """An answer from Telegram, a channel or the phone: to the chat's agent, or to an action that asked in its place.
+        False: it is not one of that question's answers, and the question stays."""
+        taken = self.shown.answered(question_id, value)
+        if taken is None:
             self.processes[session["id"]].write({"type": "answer", "id": question_id, "value": value})
+        return taken is not False
 
     @staticmethod
     def unsaid(session, value) -> str:
-        """What the chat keeps of an answer: of a one-time code, nothing."""
-        return "•••" if (session.get("question") or {}).get("secret") else str(value)
+        """What the chat keeps of an answer: of a one-time code and of what an action writes into a page, nothing."""
+        question = session.get("question") or {}
+        return "•••" if question.get("secret") or question.get("shown") and not question.get("options") else str(value)
 
     def say_everywhere(self, kind, title, text, session=None):
         """The end of something nobody watches: to the channels and to Telegram, where they want to hear of it."""

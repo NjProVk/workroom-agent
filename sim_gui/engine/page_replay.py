@@ -21,6 +21,7 @@ else:
     from page_record import ask
 
 PICTURE = 900
+SETTLED = 2.5  # how long an unknown site stands before it is asked about: a sign-in may only lead through it
 AGENT = "show:"
 
 
@@ -30,14 +31,29 @@ def shape(url) -> tuple:
     return parts.scheme, parts.netloc, "".join("0" if letter.isdigit() else letter for letter in parts.path).replace("00", "0").replace("00", "0").rstrip("/")
 
 
+def site(url) -> str:
+    """Whose page an address is: how it is reached and the host's name (services/shown.py says it the same way)."""
+    parts = urlsplit(url)
+    return f"{parts.scheme}://{parts.netloc.rpartition('@')[2]}".lower()
+
+
+def known(url, step, sites) -> bool:
+    """Whether a step may be done there: on the site it was shown on, or on one the person has said yes to since."""
+    allowed = sites if sites is not None else [site(step["url"])] if step.get("url") else []
+    return not allowed or site(url) in allowed
+
+
 class Run:
     def __init__(self, session, identifier, send_input):
         self.session, self.agent, self.send_input = session, AGENT + str(identifier), send_input
-        self.tab, self.files, self.removers = None, {}, []
+        self.tab, self.tabs, self.files, self.removers = None, [], {}, []
 
     @property
     def page(self):
         tab = self.session.tabs.get(self.tab)
+        if tab is None and any(one in self.session.tabs for one in self.tabs):  # a window that closed itself: back to where it came from
+            self.tab = next(one for one in reversed(self.tabs) if one in self.session.tabs)
+            tab = self.session.tabs[self.tab]
         if tab is None:
             raise ValueError("The tab of this action was closed")
         return tab.page
@@ -46,6 +62,7 @@ class Run:
         async with self.session.turn.of(self.agent):
             await self.session.use(await self.session.browser.new_page())
             self.tab = self.session.active
+            self.tabs.append(self.tab)
         cdp = self.page._cdp
 
         def begins(event):
@@ -63,7 +80,7 @@ class Run:
         async with self.session.turn.of(self.agent):
             await self.session.leave(ended=True)
 
-    async def shown(self, area):
+    async def shown(self, area, about=None):
         """A picture of the place for the person's question; its tab comes to the front for that moment."""
         session, page = self.session, self.page
         with suppress(Exception):
@@ -71,7 +88,7 @@ class Run:
                 before = session.front
                 await page.send("Page.bringToFront")
                 try:
-                    return await points.picture(page, area, PICTURE)
+                    return await points.picture(page, area, PICTURE, about)
                 finally:
                     if before in session.tabs and before != self.tab:
                         await session.tabs[before].page.send("Page.bringToFront")
@@ -84,42 +101,51 @@ class Run:
     async def dialog(self, accept):
         await self.session.tabs[self.tab].handle(bool(accept))
 
-    async def seek(self, step, wait=0, date=None, risky="", picture=True):
-        """Looks until the element is surely there or the time is over: a page takes a while to come."""
-        end = asyncio.get_running_loop().time() + min(15, float(wait))
+    async def seek(self, step, wait=0, date=None, risky="", picture=True, sites=None):
+        """Looks until the element is surely there or the time is over: a page takes a while to come. sites: where the
+        step may be done; on any other site nothing is looked for."""
+        clock, strange = asyncio.get_running_loop().time, None
+        end = clock() + min(15, float(wait))
         while True:
             dialog = self.session.tabs[self.tab].dialog if self.tab in self.session.tabs else None
             if dialog is not None:
                 return {"state": "dialog", "text": str(dialog[1].get("message") or "")[:1000], "kind": dialog[1].get("type")}
-            found = None
+            found, url = None, ""
             with suppress(Exception):  # between two pages there is nobody to ask
-                found = await ask(self.page, "seek", step, date, risky)
                 state = await points.ask(self.page, "state")
-            if found and found["state"] == "sure" and state["ready"]:
+                url = state["url"]
+                if known(url, step, sites):
+                    strange, found = None, await ask(self.page, "seek", step, date, risky)
+                elif urlsplit(url).scheme in {"http", "https", "file"}:
+                    strange = strange or clock()
+                    if clock() > min(end, strange + SETTLED):
+                        found = {"state": "site"}
+            if found and (found["state"] == "site" or found["state"] == "sure" and state["ready"]):
                 break
-            if asyncio.get_running_loop().time() > end:
+            if clock() > end:
                 found = found or {"state": "none"}
                 break
             await asyncio.sleep(0.15)
-        area = found.pop("area", None)
+        area, about = found.pop("area", None), found.pop("about", None)
         if found["state"] != "sure" or found.get("risky"):
             area = area or await ask(self.page, "window")
-            found["picture"] = await self.shown(area) if picture and area else ""
-        return found
+            found["picture"] = await self.shown(area, about) if picture and area else ""
+        return {**found, "url": url}
 
-    async def act(self, step, value=None, place=None):
+    async def act(self, step, value=None, place=None, sites=None):
         """One step. {"ok"} says that it was done, not that it brought what it should: check() does."""
         page, do, place = self.page, step["do"], place or step.get("place")
         self.before = {"url": (await points.ask(page, "state"))["url"], "files": set(self.files), "tabs": {target["targetId"] for target in await self.session.targets()}}
         if do == "open":
             return await self.go(step["url"])
-        kept = step.get("value") or {}
-        if (step.get("secret") or kept.get("secret") or kept.get("kind") == "secret") and urlsplit(self.before["url"]).netloc != urlsplit(step["url"]).netloc:
-            return {"ok": False, "why": "site"}  # a password is for the site it was shown on
+        if do == "tab":
+            return await self.turn_to(step["url"])
+        if do not in {"back", "forward", "refresh"} and not known(self.before["url"], step, sites):
+            return {"ok": False, "why": "site", "url": self.before["url"]}
         if do in {"back", "forward", "refresh"}:
             await self.history(do)
         elif do in {"type", "choose"}:
-            return await self.fill(page, step, place, value or {})
+            return await self.fill(page, step, place, value or {}, sites)
         elif do == "key":
             if place:
                 await ask(page, "ready", place)
@@ -133,6 +159,18 @@ class Run:
         else:
             return {"ok": False, "why": "unknown"}
         return {"ok": True}
+
+    async def turn_to(self, url):
+        """To the tab that opened, where check() already is, or back to an earlier one of this run."""
+        if shape(self.before["url"]) != shape(url):
+            for tab in [one for one in self.tabs if one != self.tab]:
+                with suppress(Exception):
+                    if tab in self.session.tabs and shape((await points.ask(self.session.tabs[tab].page, "state"))["url"]) == shape(url):
+                        async with self.session.turn.of(self.agent):
+                            await self.session.switch(tab)
+                            self.tab = tab
+                        break
+        return {"ok": True}  # should it be another page after all, the next step does not find its place there
 
     async def go(self, url):
         problem = self.session.file_problem(url)
@@ -153,7 +191,7 @@ class Run:
         if 0 <= index < len(history["entries"]):
             await self.page.send("Page.navigateToHistoryEntry", {"entryId": history["entries"][index]["id"]})
 
-    async def fill(self, page, step, place, value):
+    async def fill(self, page, step, place, value, sites):
         if place.get("kind") == "choice":
             chosen = await ask(page, "option", place, value.get("text", ""), value.get("date"))
             if chosen is None:
@@ -163,6 +201,9 @@ class Run:
         words, way = str(value.get("text", "")), await ask(page, "ready", place)
         if way in {"gone", "disabled"}:
             return {"ok": False, "why": way}
+        url = (await points.ask(page, "state"))["url"]
+        if not known(url, step, sites):  # it went elsewhere this very moment
+            return {"ok": False, "why": "site", "url": url}
         if way == "set":
             await ask(page, "put", place, words)
         elif words:
@@ -185,6 +226,7 @@ class Run:
                     async with self.session.turn.of(self.agent):
                         await self.session.switch(target["targetId"])
                         self.tab = target["targetId"]
+                        self.tabs.append(self.tab)
                     before["tabs"].add(target["targetId"])
                     break
             else:
@@ -198,7 +240,8 @@ class Run:
         if step["do"] == "open":
             return {"done": True, **told}
         if wanted.get("url") and not wanted.get("opens"):
-            if shape(state["url"]) == shape(wanted["url"]) and (state["url"] != before["url"] or shape(wanted["url"]) == shape(before["url"])):
+            # also: the same page where the person has said the site is now.
+            if any(shape(state["url"]) == shape(url) and (state["url"] != before["url"] or shape(url) == shape(before["url"])) for url in [wanted["url"], *step.get("also", [])]):
                 return {"done": True, **told}
             if state["url"] != before["url"] and after and after.get("place") and (await ask(self.page, "seek", after, None, ""))["state"] == "sure":
                 return {"done": True, **told}

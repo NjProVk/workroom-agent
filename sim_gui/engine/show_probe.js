@@ -4,7 +4,7 @@
    told of ordinary fields only; of a password, a code or a card, that something is there. */
 (point) => {
   "use strict";
-  const { tidy, cut, inside, above, rect, seen, roots, role, name, words, editable, reference, told, under, reveal, clip, typed, RANDOM, PASSING } = point.parts;
+  const { tidy, cut, inside, above, rect, seen, roots, role, name, words, editable, reference, told, under, reveal, clip, RANDOM, PASSING } = point.parts;
   const FIELDS = "input:not([type=button],[type=submit],[type=reset],[type=image],[type=hidden]),textarea,select,[contenteditable]";
   const PRESSED = "a,button,summary,label,input,select,textarea,[role],[onclick],[tabindex],[contenteditable]";
   const HOLDS = "tr,li,article,[role=row],[role=listitem]";
@@ -85,7 +85,7 @@
     if (!el) return null;
     const own = el.closest("label")?.control, target = own && !kind(el) ? own : el;
     const button = target.closest(PRESSED);
-    return { ...kept(target), kind: kind(target), plain: !kind(target) && !button && getComputedStyle(target).cursor !== "pointer", area: clip(target), typed: typed(clip(target)) };
+    return { ...kept(target), kind: kind(target), plain: !kind(target) && !button && getComputedStyle(target).cursor !== "pointer", area: clip(target) };
   }
   /* The field the keyboard writes to. */
   function focused() {
@@ -167,7 +167,14 @@
     const sure = best.named && best.now.role === place.role && best.figure >= 0.66 && lone;
     if (!sure && robot()) return { state: "robot" };
     reveal(best.el);
-    return { state: sure ? "sure" : "unsure", figure: Math.round(best.figure * 100) / 100, place: { ...kept(best.el), kind: what }, risky: danger.test(best.now.name), area: clip(best.el, 60) };
+    return { state: sure ? "sure" : "unsure", figure: Math.round(best.figure * 100) / 100, place: { ...kept(best.el), kind: what }, secret: secret(best.el), risky: danger.test(best.now.name), area: around(best.el), about: clip(best.el, 0) };
+  }
+  /* For a picture a person is asked about: the element with the whole of the row it stands in, "No 1103" and all. */
+  function around(el) {
+    const own = clip(el, 60), row = el.closest(HOLDS), whole = row && rect(row).h < innerHeight * 0.6 ? clip(row, 14) : null;
+    if (!own || !whole) return own;
+    const x = Math.min(own.x, whole.x), y = whole.y, right = Math.max(own.x + own.width, whole.x + whole.width);
+    return { x, y, width: right - x, height: whole.height };
   }
   /* A check that is for a person to pass. */
   function robot() {
