@@ -30,7 +30,7 @@ Mistral · Together AI · Fireworks · xAI — hoặc bất kỳ địa chỉ Op
 
 <br>
 
-![Một tin nhắn: tác nhân lập kế hoạch, chỉnh sửa khi được phép, chạy kiểm thử và báo cáo kết quả](docs/media/hero.gif)
+![Một tin nhắn: tác nhân lập kế hoạch, chỉnh sửa khi được phép, chạy kiểm thử và báo cáo kết quả](docs/media/hero.webp)
 
 <sub>Một tin nhắn: kế hoạch dựa trên mã thật, danh sách việc cần làm, một chỉnh sửa được phép trong phiên, từng lệnh hiện ra trước khi chạy, kiểm thử đạt và mỗi thay đổi nằm trong một tab riêng. Video được ghi từ chính ứng dụng. Chỉ phần trả lời của mô hình được soạn sẵn để video ngắn hơn ([scripts/demo](scripts/demo)).</sub>
 
@@ -53,31 +53,31 @@ Mistral · Together AI · Fireworks · xAI — hoặc bất kỳ địa chỉ Op
 
 Ở lần chạy đầu tiên, bạn chọn ngôn ngữ và giao diện, mô hình và thư mục làm việc. Ứng dụng tìm llama.cpp, Strata, Ollama, LM Studio, vLLM hoặc Jan đang chạy trên máy. Bạn cũng có thể dùng dịch vụ đám mây như OpenRouter, Claude, OpenAI, DeepSeek, Groq hoặc Mistral. Ứng dụng kiểm tra khóa của bạn trước khi lưu.
 
-![Lần chạy đầu tiên: ngôn ngữ, máy chủ mô hình tìm thấy trên máy, thư mục và tác vụ đầu tiên](docs/media/setup.gif)
+![Lần chạy đầu tiên: ngôn ngữ, máy chủ mô hình tìm thấy trên máy, thư mục và tác vụ đầu tiên](docs/media/setup.webp)
 
 ### Máy chủ mô hình do ứng dụng khởi động
 
 Chọn engine và một thiết lập sẵn: một cuộc trò chuyện với toàn bộ ngữ cảnh, nhiều cuộc trò chuyện và tác nhân phụ, ít bộ nhớ video hoặc chỉ bộ xử lý. Ứng dụng tìm chương trình, liệt kê các mô hình đã có trên máy (mô hình của chính Strata, của Ollama, tệp GGUF từ LM Studio, Hugging Face và thư mục của bạn, mỗi mô hình kèm tệp thị giác) và viết lệnh nó sẽ chạy. Ứng dụng khởi động máy chủ, chờ đến khi máy chủ trả lời và dừng nó khi ứng dụng đóng.
 
-![Một máy chủ mô hình: thiết lập sẵn, một mô hình trên máy này, tên của nó trong Strata, khởi động](docs/media/servers.gif)
+![Một máy chủ mô hình: thiết lập sẵn, một mô hình trên máy này, tên của nó trong Strata, khởi động](docs/media/servers.webp)
 
 ### Dùng chung bảng điều khiển với tác nhân
 
 Mỗi cuộc trò chuyện có shell riêng (PowerShell trên Windows, bash trên Linux), kể cả khi bạn chưa gửi tin đầu tiên. Nếu bạn tự chạy lệnh, tác nhân sẽ thấy lệnh đó cùng tin nhắn tiếp theo. Tác nhân chạy lệnh trong cùng shell và bạn có thể theo dõi ngay.
 
-![Bạn chạy một lệnh rồi tác nhân tiếp tục trong cùng bảng điều khiển](docs/media/console.gif)
+![Bạn chạy một lệnh rồi tác nhân tiếp tục trong cùng bảng điều khiển](docs/media/console.webp)
 
 ### Tác nhân vẽ những điều không thể diễn đạt bằng lời
 
 Hãy yêu cầu các lựa chọn, tác nhân sẽ vẽ ngay trong câu trả lời bằng màu của giao diện bạn đang dùng. Tác nhân có thể vẽ bản mẫu, sơ đồ hoặc biểu đồ nhỏ, hay đặt các phương án cạnh nhau. Một nút trong hình chèn lựa chọn của bạn vào ô nhập tin nhắn để bạn gửi. Hình chạy trong môi trường cách ly, không thể truy cập ứng dụng hay Internet. Bạn có thể xem mã bằng một cú nhấp.
 
-![Hai bố cục của một bảng được vẽ trong câu trả lời. Nhấp vào một bố cục sẽ đưa lựa chọn đó vào ô nhập tin nhắn](docs/media/visuals.gif)
+![Hai bố cục của một bảng được vẽ trong câu trả lời. Nhấp vào một bố cục sẽ đưa lựa chọn đó vào ô nhập tin nhắn](docs/media/visuals.webp)
 
 ### Nghiên cứu cho bạn xem kế hoạch trước
 
 Bật chế độ nghiên cứu và hỏi một câu cần nguồn. Trước khi tìm kiếm, tác nhân đưa ra kế hoạch: nó hiểu câu hỏi thế nào, sẽ làm rõ những gì và sẽ tìm ở đâu. Bạn có thể bắt đầu, chọn độ sâu khác hoặc viết điều cần thay đổi. Sau đó nó gửi nhiều truy vấn cùng lúc tới các dịch vụ tích hợp, tới SearXNG của riêng bạn hoặc một API trả phí, đọc các trang dưới dạng văn bản, ghi lại phát hiện kèm trích dẫn mà ứng dụng đối chiếu với trang, rồi trả lời kèm các trang đã đọc.
 
-![Một câu hỏi, kế hoạch nghiên cứu, nhiều truy vấn cùng lúc, các trang đã đọc và câu trả lời kèm nguồn](docs/media/research.gif)
+![Một câu hỏi, kế hoạch nghiên cứu, nhiều truy vấn cùng lúc, các trang đã đọc và câu trả lời kèm nguồn](docs/media/research.webp)
 
 ### Mỗi tác nhân phụ có một tab riêng
 
@@ -85,20 +85,20 @@ Giao từng phần của tác vụ cho các tác nhân phụ. Mỗi tác nhân p
 
 Nếu gặp vướng mắc, tác nhân phụ hỏi tác nhân chính trước. Tác nhân chính dựa vào cuộc trò chuyện để trả lời. Chỉ những câu hỏi chưa giải quyết được mới chuyển đến bạn. Tác nhân phụ cũng có thể chạy mô hình từ **Cài đặt → Mô hình khác**, trên máy chủ khác hoặc với nhà cung cấp khác, trong tab riêng như các tác nhân còn lại.
 
-![Hai tác nhân làm nhiệm vụ kiểm tra: một hỏi tác nhân chính và nhận câu trả lời, một chạy trên mô hình của nhà cung cấp khác](docs/media/agents.gif)
+![Hai tác nhân làm nhiệm vụ kiểm tra: một hỏi tác nhân chính và nhận câu trả lời, một chạy trên mô hình của nhà cung cấp khác](docs/media/agents.webp)
 
 ### Sơ đồ: tự vẽ nhóm tác nhân
 
 Vẽ các khối để lập kế hoạch, viết mã và kiểm tra. Mỗi khối có prompt hệ thống, công cụ (tất cả, chỉ đọc, được chọn hoặc không có), MCP và tác nhân phụ riêng. Trong cài đặt nâng cao của khối, bạn chọn mô hình và nhà cung cấp, mức suy luận, nhiệt độ và các tham số khác, máy chủ và công cụ MCP, cùng số tác nhân phụ được phép sử dụng. Nối các khối và mô tả khi nào công việc đi theo từng đường, chẳng hạn “kiểm thử thất bại” hoặc “bố cục đã thay đổi”. Khối đọc điều kiện và chọn đường đi. Bạn cũng có thể dùng mẫu có sẵn: luôn, khi chắc chắn, khi không chắc hoặc khi nhắc đến một nội dung. Khối chính đối chiếu kết quả với tiêu chí hoàn tất và gửi lại để làm tiếp cho tới khi đạt. Khối nhận việc có thể tiếp tục cuộc trò chuyện hoặc bắt đầu lại. Thẻ “Đích” đặt tiêu chí hoàn tất, các kiểm tra thực hiện trước và hành động tiếp theo: thông báo, tạo commit, đẩy thay đổi hoặc triển khai. Nếu kiểm tra như chạy kiểm thử thất bại, đầu ra được gửi lại khối bạn chọn.
 ([docs/SCHEMES.en.md](docs/SCHEMES.en.md))
 
-![Sơ đồ có điều kiện liên kết viết bằng lời của bạn, khối kiểm tra dùng mô hình riêng và lần chạy hoàn tất sau một lần gửi lại](docs/media/schemes.gif)
+![Sơ đồ có điều kiện liên kết viết bằng lời của bạn, khối kiểm tra dùng mô hình riêng và lần chạy hoàn tất sau một lần gửi lại](docs/media/schemes.webp)
 
 ### Mỗi tác nhân chỉ có quyền và công cụ cần thiết
 
 Trong một sơ đồ, mỗi khối có công cụ, máy chủ MCP, mô hình và quyền riêng. Ở đây, tác nhân nghiên cứu có thể truy cập Internet qua máy chủ network. Trong số các công cụ của máy chủ đó, tác nhân chỉ được dùng `http_request` để đọc tài liệu hiện hành của dịch vụ. Tác nhân viết mã không có quyền truy cập Internet hay MCP, chỉ có các công cụ xử lý tệp được cấp. Khi cần thông tin từ web, tác nhân viết mã hỏi tác nhân nghiên cứu, rồi tác nhân nghiên cứu tra cứu và trả lời. Tương tự, bạn có thể chỉ cấp quyền gửi dữ liệu ra ngoài cho khối có nhiệm vụ kiểm tra xem việc gửi có an toàn hay không.
 
-![Tác nhân nghiên cứu có Internet, tác nhân viết mã thì không. Tác nhân viết mã đặt câu hỏi, tác nhân nghiên cứu đọc tài liệu hiện hành và trả lời](docs/media/access.gif)
+![Tác nhân nghiên cứu có Internet, tác nhân viết mã thì không. Tác nhân viết mã đặt câu hỏi, tác nhân nghiên cứu đọc tài liệu hiện hành và trả lời](docs/media/access.webp)
 
 <sub>Trang tài liệu trong video được phục vụ từ máy tính này. Yêu cầu lấy trang đi qua máy chủ network đi kèm ứng dụng.</sub>
 
@@ -106,7 +106,7 @@ Trong một sơ đồ, mỗi khối có công cụ, máy chủ MCP, mô hình v�
 
 Mỗi webhook có địa chỉ, mã thông báo, thư mục và chỉ dẫn riêng. Gửi tin nhắn và tệp qua `curl`, CI hoặc trình xử lý lỗi của tập lệnh để tác nhân bắt đầu làm việc. Sau khi hoàn tất, ứng dụng có thể tạo commit và đẩy thay đổi, chạy lệnh và báo qua điện thoại. Yêu cầu cấp quyền khi chạy được gửi đến các kênh hai chiều. Trên máy chủ, `main.py --server` chạy mà không mở cửa sổ. ([docs/WEBHOOKS.en.md](docs/WEBHOOKS.en.md))
 
-![Tác vụ chạy ban đêm thất bại và gọi webhook. Tác nhân sửa mã và hỏi qua ntfy trên điện thoại trước khi chỉnh sửa và đẩy thay đổi](docs/media/automation.gif)
+![Tác vụ chạy ban đêm thất bại và gọi webhook. Tác nhân sửa mã và hỏi qua ntfy trên điện thoại trước khi chỉnh sửa và đẩy thay đổi](docs/media/automation.webp)
 
 <sub>Hình điện thoại được chèn lên video. Nó hiển thị nội dung ứng dụng đã gửi đến máy chủ ntfy cục bộ. Các nút trả lời thông qua máy chủ đó, giống như trong ứng dụng ntfy.</sub>
 
@@ -114,7 +114,7 @@ Mỗi webhook có địa chỉ, mã thông báo, thư mục và chỉ dẫn riê
 
 Webhook có thể khởi động một sơ đồ thay cho một tác nhân đơn lẻ. Lúc 3 giờ sáng, bộ phân tích cú pháp trên máy chủ của bạn gặp lỗi và trình xử lý lỗi gửi nhật ký đến webhook. Sơ đồ tiếp nhận công việc trong thư mục riêng. Tác nhân phụ trách sửa lỗi tìm nguyên nhân trong nhật ký và sửa mã. Khối chính duyệt bản sửa, sau đó bộ phân tích cú pháp được chạy để kiểm tra. Nếu kiểm tra thất bại, công việc được chuyển lại cho tác nhân phụ trách sửa lỗi cùng với đầu ra của lần chạy. Sau đó sơ đồ đẩy bản sửa lên kho mã, triển khai lại bộ phân tích cú pháp trên máy chủ và báo qua điện thoại của bạn lỗi gì đã xảy ra và sơ đồ đã xử lý ra sao. Không ai phải thức. ([docs/WEBHOOKS.en.md](docs/WEBHOOKS.en.md#a-scheme-instead-of-the-agent))
 
-![Bộ phân tích cú pháp trên máy chủ gặp lỗi và gửi nhật ký. Sơ đồ sửa mã, duyệt bản sửa, chạy bộ phân tích cú pháp, đẩy thay đổi lên kho mã, triển khai và báo qua điện thoại](docs/media/oncall.gif)
+![Bộ phân tích cú pháp trên máy chủ gặp lỗi và gửi nhật ký. Sơ đồ sửa mã, duyệt bản sửa, chạy bộ phân tích cú pháp, đẩy thay đổi lên kho mã, triển khai và báo qua điện thoại](docs/media/oncall.webp)
 
 <sub>Hình thiết bị đầu cuối của máy chủ và hình điện thoại được chèn lên video. Chúng hiển thị đầu ra thực tế của bộ phân tích cú pháp trước và sau khi sửa, cùng nội dung ứng dụng đã gửi đến máy chủ ntfy cục bộ.</sub>
 
@@ -122,7 +122,7 @@ Webhook có thể khởi động một sơ đồ thay cho một tác nhân đơn
 
 Mỗi lượt lưu bản sao các tệp nó đã chạm tới. Xem lại thay đổi rồi khôi phục tất cả bằng hai lần nhấp. Các lượt sau cũng được hoàn tác và tác nhân được báo là các tệp đã được khôi phục.
 
-![Các tệp của một lượt, phần khác biệt và kết quả hoàn tác](docs/media/undo.gif)
+![Các tệp của một lượt, phần khác biệt và kết quả hoàn tác](docs/media/undo.webp)
 
 ### Xem mọi thay đổi
 
@@ -140,13 +140,13 @@ Dòng thời gian của lượt trước hết nói bằng lời: lượt chờ 
 
 Đổi chủ đề bằng một lần nhấp và xem cuộc trò chuyện thay đổi phía sau cửa sổ cài đặt. Thêm ảnh động SVG, GIF hoặc WebP để hiển thị khi mô hình suy luận hoặc công cụ đang chạy.
 
-![Thử lần lượt các chủ đề, sau đó hiển thị ảnh động suy luận tùy chỉnh](docs/media/customize.gif)
+![Thử lần lượt các chủ đề, sau đó hiển thị ảnh động suy luận tùy chỉnh](docs/media/customize.webp)
 
 ### Dùng ngôn ngữ của bạn
 
 English, العربية, বাংলা, Deutsch, Español, Français, हिन्दी, 한국어, Polski, Português, Русский, Українська, اردو, Tiếng Việt và 中文.
 
-![Giao diện lần lượt hiển thị bằng cả mười lăm ngôn ngữ](docs/media/languages.gif)
+![Giao diện lần lượt hiển thị bằng cả mười lăm ngôn ngữ](docs/media/languages.webp)
 
 <a name="download"></a>
 ## Tải xuống

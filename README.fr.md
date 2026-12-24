@@ -30,7 +30,7 @@ Mistral · Together AI · Fireworks · xAI — ou toute adresse OpenAI-compatibl
 
 <br>
 
-![Un message : l’agent planifie, modifie avec autorisation, lance les tests et rend compte du résultat](docs/media/hero.gif)
+![Un message : l’agent planifie, modifie avec autorisation, lance les tests et rend compte du résultat](docs/media/hero.webp)
 
 <sub>Un message : un plan fondé sur le véritable code, une liste de tâches, une modification autorisée pour la session, chaque commande affichée avant son exécution, des tests réussis et un onglet par modification. La séquence a été enregistrée dans l’application. Seules les réponses du modèle sont préparées à l’avance pour garder la vidéo courte ([scripts/demo](scripts/demo)).</sub>
 
@@ -53,31 +53,31 @@ Mistral · Together AI · Fireworks · xAI — ou toute adresse OpenAI-compatibl
 
 Au premier lancement, choisissez la langue et l’apparence, le modèle et le dossier de travail. L’application détecte llama.cpp, Strata, Ollama, LM Studio, vLLM ou Jan sur votre ordinateur. Elle peut aussi utiliser un service dans le cloud (OpenRouter, Claude, OpenAI, DeepSeek, Groq, Mistral et d’autres) avec votre clé, qu’elle vérifie avant de l’enregistrer.
 
-![Premier lancement : langue, serveur de modèle détecté sur cet ordinateur, dossier et première tâche](docs/media/setup.gif)
+![Premier lancement : langue, serveur de modèle détecté sur cet ordinateur, dossier et première tâche](docs/media/setup.webp)
 
 ### Votre serveur de modèles, lancé par l’application
 
 Choisissez le moteur et un réglage prêt : une discussion avec tout le contexte, plusieurs discussions et sous-agents, peu de mémoire vidéo ou le processeur seul. L’application trouve le programme, liste les modèles déjà présents sur votre ordinateur (ceux de Strata, ceux d’Ollama, les fichiers GGUF de LM Studio, de Hugging Face et de vos dossiers, chacun avec son fichier de vision) et écrit la commande qu’elle lancera. Elle démarre le serveur, attend qu’il réponde et l’arrête à la fermeture de l’application.
 
-![Un serveur de modèles : un réglage prêt, un modèle de cet ordinateur, son nom dans Strata, démarré](docs/media/servers.gif)
+![Un serveur de modèles : un réglage prêt, un modèle de cet ordinateur, son nom dans Strata, démarré](docs/media/servers.webp)
 
 ### Une console partagée avec l’agent
 
 Chaque discussion a son propre shell (PowerShell sous Windows, bash sous Linux), même avant le premier message d’une nouvelle discussion. Exécutez une commande et l’agent la verra avec votre prochain message. Il lance ses commandes dans le même shell et vous les voyez en direct.
 
-![Vous lancez une commande et l’agent poursuit dans la même console](docs/media/console.gif)
+![Vous lancez une commande et l’agent poursuit dans la même console](docs/media/console.webp)
 
 ### L’agent dessine ce que les mots ne peuvent pas dire
 
 Demandez des options et l’agent les dessine directement dans sa réponse, aux couleurs de votre thème. Il peut dessiner une maquette, un schéma ou un petit graphique, ou placer des variantes côte à côte. Un bouton dans le visuel insère votre choix dans la zone de saisie pour que vous puissiez l’envoyer. Le visuel s’exécute dans un environnement isolé, sans accès à l’application ni à Internet. Son code est accessible en un clic.
 
-![Deux mises en page d’un tableau dans la réponse. Un clic sur l’une d’elles insère le choix dans la zone de saisie](docs/media/visuals.gif)
+![Deux mises en page d’un tableau dans la réponse. Un clic sur l’une d’elles insère le choix dans la zone de saisie](docs/media/visuals.webp)
 
 ### Une recherche qui montre d’abord son plan
 
 Activez la recherche et posez une question qui demande des sources. Avant de chercher, l’agent affiche un plan : comment il a compris la question, ce qu’il va établir et où il cherchera. Vous pouvez lancer, choisir une autre profondeur ou écrire ce qu’il faut changer. Il envoie ensuite plusieurs requêtes à la fois, aux services intégrés, à votre propre SearXNG ou à une API payante, lit les pages sous forme de texte, note ses trouvailles avec des citations que l’application vérifie sur la page, puis répond en citant ce qu’il a lu.
 
-![Une question, le plan de recherche, plusieurs requêtes à la fois, des pages lues et une réponse avec ses sources](docs/media/research.gif)
+![Une question, le plan de recherche, plusieurs requêtes à la fois, des pages lues et une réponse avec ses sources](docs/media/research.webp)
 
 ### Un onglet par sous-agent
 
@@ -85,20 +85,20 @@ Confiez des parties d’une tâche à des sous-agents. Chacun a sa propre discus
 
 Un sous-agent bloqué interroge d’abord l’agent principal, qui répond à partir de la discussion. Seules les questions qu’il ne peut résoudre vous sont transmises. Un sous-agent peut aussi utiliser un modèle sélectionné dans **Paramètres → Autres modèles**, sur un autre serveur ou chez un autre fournisseur, toujours dans son propre onglet.
 
-![Deux sous-agents vérifient le travail : l’un reçoit une réponse de l’agent principal, l’autre tourne sur le modèle d’un autre fournisseur](docs/media/agents.gif)
+![Deux sous-agents vérifient le travail : l’un reçoit une réponse de l’agent principal, l’autre tourne sur le modèle d’un autre fournisseur](docs/media/agents.webp)
 
 ### Schémas : dessinez votre équipe d’agents
 
 Dessinez des blocs pour la planification, le code ou la vérification. Chacun a son prompt système, ses outils (tous, en lecture seule, sélectionnés ou aucun), ses accès MCP et ses sous-agents. Dans les paramètres avancés, choisissez le modèle et le fournisseur, le raisonnement, la température et les autres paramètres, les serveurs et outils MCP ainsi que le nombre de sous-agents autorisés. Reliez les blocs et décrivez dans vos mots quand le travail doit suivre chaque lien (« les tests échouent », « la mise en page a changé »). Le bloc lit la condition et choisit sa route. Des modèles sont aussi disponibles : toujours, si sûr, si pas sûr ou si un élément est mentionné. Le bloc principal vérifie les critères de fin et renvoie le travail autant de fois que nécessaire. La discussion du bloc peut reprendre ou recommencer. La carte « Arrivée » sur le schéma définit les critères, les vérifications préalables et les actions qui suivent : notifier, créer un commit, pousser ou déployer. En cas d’échec d’une vérification, par exemple des tests, sa sortie est envoyée au bloc de votre choix.
 ([docs/SCHEMES.en.md](docs/SCHEMES.en.md))
 
-![Un schéma avec une condition écrite dans vos mots, un bloc de vérification sur son propre modèle et une exécution terminée après un retour](docs/media/schemes.gif)
+![Un schéma avec une condition écrite dans vos mots, un bloc de vérification sur son propre modèle et une exécution terminée après un retour](docs/media/schemes.webp)
 
 ### Chaque agent dispose uniquement de ce dont il a besoin
 
 Dans un schéma, chaque bloc a ses propres outils, serveurs MCP, modèle et autorisations. Ici, l’agent de recherche accède à Internet via le serveur network. Il a accès à un seul outil de ce serveur, `http_request`, qui lui permet de lire la documentation à jour du service. L’agent de programmation n’a accès ni à Internet ni à MCP. Il peut uniquement utiliser les outils de gestion des fichiers qui lui ont été attribués. S’il a besoin d’une information sur le Web, il la demande à l’agent de recherche, qui la trouve et lui répond. De la même manière, vous pouvez réserver l’autorisation d’envoyer des données à l’extérieur au bloc qui vérifie que cet envoi est sûr.
 
-![L’agent de recherche a accès à Internet et l’agent de programmation n’en a pas. L’agent de programmation pose une question, puis l’agent de recherche lit la documentation à jour et lui répond](docs/media/access.gif)
+![L’agent de recherche a accès à Internet et l’agent de programmation n’en a pas. L’agent de programmation pose une question, puis l’agent de recherche lit la documentation à jour et lui répond](docs/media/access.webp)
 
 <sub>Pour la vidéo, la page de documentation est hébergée sur cet ordinateur. La requête passe par le serveur network fourni avec l’application.</sub>
 
@@ -106,7 +106,7 @@ Dans un schéma, chaque bloc a ses propres outils, serveurs MCP, modèle et auto
 
 Un webhook a sa propre adresse, son jeton, son dossier et ses consignes. Envoyez-lui un message et des fichiers via `curl`, la CI ou un gestionnaire d’erreurs de script, et l’agent se met au travail. Une fois la tâche terminée, l’application peut créer un commit et pousser les changements, lancer une commande et vous prévenir sur votre téléphone. Les demandes d’autorisation en cours d’exécution arrivent sur vos canaux bidirectionnels. Sur un serveur, `main.py --server` fonctionne sans fenêtre. ([docs/WEBHOOKS.en.md](docs/WEBHOOKS.en.md))
 
-![Un traitement nocturne en échec appelle le webhook. L’agent corrige le code et demande l’autorisation sur votre téléphone via ntfy avant de modifier et de pousser](docs/media/automation.gif)
+![Un traitement nocturne en échec appelle le webhook. L’agent corrige le code et demande l’autorisation sur votre téléphone via ntfy avant de modifier et de pousser](docs/media/automation.webp)
 
 <sub>Le téléphone est ajouté sur la vidéo. Il affiche ce que l’application a envoyé à un serveur ntfy local. Les boutons répondent par ce même serveur, comme dans l’application ntfy.</sub>
 
@@ -114,7 +114,7 @@ Un webhook a sa propre adresse, son jeton, son dossier et ses consignes. Envoyez
 
 Un webhook peut lancer un schéma au lieu d’un seul agent. À 3 heures du matin, le parseur de votre serveur tombe en panne et son gestionnaire d’erreurs envoie le journal au webhook. Le schéma prend le relais dans son propre dossier. L’agent chargé de la correction trouve la cause dans le journal et corrige le code. Le bloc principal relit la correction, puis le parseur est lancé pour la vérifier. Si la vérification échoue, la tâche est renvoyée à l’agent chargé de la correction avec la sortie du parseur. Ensuite, le schéma pousse la correction, redéploie le parseur sur le serveur et vous indique sur votre téléphone ce qui a échoué et ce qu’il a fait. Personne n’a besoin de rester éveillé. ([docs/WEBHOOKS.en.md](docs/WEBHOOKS.en.md#a-scheme-instead-of-the-agent))
 
-![Le parseur d’un serveur tombe en panne et envoie son journal. Un schéma le corrige, relit la correction, lance le parseur, pousse et déploie les changements et envoie une notification sur le téléphone](docs/media/oncall.gif)
+![Le parseur d’un serveur tombe en panne et envoie son journal. Un schéma le corrige, relit la correction, lance le parseur, pousse et déploie les changements et envoie une notification sur le téléphone](docs/media/oncall.webp)
 
 <sub>Le terminal du serveur et le téléphone sont incrustés dans la vidéo. Ils montrent la sortie réelle du parseur avant et après la correction, ainsi que ce que l’application a envoyé à un serveur ntfy local.</sub>
 
@@ -122,7 +122,7 @@ Un webhook peut lancer un schéma au lieu d’un seul agent. À 3 heures du mati
 
 Chaque tour conserve une copie des fichiers qu’il a touchés. Consultez les changements, puis rétablissez l’état précédent en deux clics. Les tours suivants sont aussi annulés, et l’agent est informé du rétablissement des fichiers.
 
-![Les fichiers d’un tour, leur diff et le tour annulé](docs/media/undo.gif)
+![Les fichiers d’un tour, leur diff et le tour annulé](docs/media/undo.webp)
 
 ### Tous les changements sous les yeux
 
@@ -140,13 +140,13 @@ La chronologie du tour le dit d’abord en mots : ce que le tour a attendu le pl
 
 Changez de thème en un clic et regardez la discussion s’actualiser derrière les paramètres. Ajoutez votre propre animation SVG, GIF ou WebP pour les moments où le modèle raisonne ou où un outil travaille.
 
-![Plusieurs thèmes affichés à la suite, puis une animation de réflexion personnalisée](docs/media/customize.gif)
+![Plusieurs thèmes affichés à la suite, puis une animation de réflexion personnalisée](docs/media/customize.webp)
 
 ### Une interface dans votre langue
 
 English, العربية, বাংলা, Deutsch, Español, Français, हिन्दी, 한국어, Polski, Português, Русский, Українська, اردو, Tiếng Việt et 中文.
 
-![L’interface dans les quinze langues, l’une après l’autre](docs/media/languages.gif)
+![L’interface dans les quinze langues, l’une après l’autre](docs/media/languages.webp)
 
 <a name="download"></a>
 ## Télécharger

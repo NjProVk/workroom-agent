@@ -653,6 +653,8 @@ class OnCall(Scene):
         stage.caption("Then: push, put it back on the server, tell your phone")
         stage.focus(after, zoom=1.7)
         stage.pause(2500)
+        stage.focus(None)
+        stage.pause(500)
         page.keyboard.press("Escape")
         page.locator(".modal").wait_for(state="detached")
         stage.click('[data-action="settings"]')
@@ -662,6 +664,8 @@ class OnCall(Scene):
         stage.caption("The parser's webhook runs this scheme")
         stage.focus(row, zoom=1.9)
         stage.pause(2400)
+        stage.focus(None)
+        stage.pause(500)
         page.keyboard.press("Escape")
         page.locator(".modal").wait_for(state="detached")
         # Night: the parser crashes and its error handler posts the log.

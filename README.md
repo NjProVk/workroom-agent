@@ -30,7 +30,7 @@ Mistral · Together AI · Fireworks · xAI — or any OpenAI-compatible address.
 
 <br>
 
-![One message: the agent plans, edits with approval, runs the tests and reports](docs/media/hero.gif)
+![One message: the agent plans, edits with approval, runs the tests and reports](docs/media/hero.webp)
 
 <sub>One message: a plan from the real code, a task list, an edit approved for the session, each command
 shown before it runs, the tests passing, and every change in a tab of its own. Recorded from the app itself; only the model's replies are scripted, to keep
@@ -56,7 +56,7 @@ model it offers one picked for your computer, downloaded and started with one bu
 llama.cpp, Strata, Ollama, LM Studio, vLLM or Jan already running here; or it takes a cloud (OpenRouter,
 Claude, OpenAI, DeepSeek, Groq, Mistral and more) with your key, which it checks before saving.
 
-![The first run: the language, the size, a model picked for this computer, the server found on it, the first task](docs/media/setup.gif)
+![The first run: the language, the size, a model picked for this computer, the server found on it, the first task](docs/media/setup.webp)
 
 ### Your model server, started by the app
 
@@ -66,7 +66,7 @@ your computer (Strata's own, Ollama's, GGUF files from LM Studio, Hugging Face a
 with its vision file) and writes the command it will run. It starts the server, watches until it
 answers and stops it when the app closes.
 
-![A model server: a ready setting, a model found on this computer, Strata's own name for it, started](docs/media/servers.gif)
+![A model server: a ready setting, a model found on this computer, Strata's own name for it, started](docs/media/servers.webp)
 
 ### A console you share with the agent
 
@@ -74,7 +74,7 @@ Every chat has its own shell (PowerShell on Windows, bash on Linux) — even a n
 message. Run something yourself and the agent sees it with your next message; it runs its commands
 in the same shell, and you watch them land.
 
-![You run a command, the agent goes on from it in the same console](docs/media/console.gif)
+![You run a command, the agent goes on from it in the same console](docs/media/console.webp)
 
 ### It draws what words cannot say
 
@@ -83,7 +83,7 @@ diagram or a small chart, in your theme's colours. A button in the drawing puts 
 message box, for you to send. The drawing runs in a sandbox that reaches neither the app nor the
 internet, and its code is one click away.
 
-![Two layouts of a table drawn in the answer; a click on one puts the choice in the message box](docs/media/visuals.gif)
+![Two layouts of a table drawn in the answer; a click on one puts the choice in the message box](docs/media/visuals.webp)
 
 ### Point at what should change
 
@@ -92,7 +92,7 @@ a gap. Say what to change at each place, on one page or several, and send them a
 knows which element each one is and where its style is written. Under its answer you see every place before and
 after, and one button puts it all back.
 
-![Two places of a page pointed at with a few words each; the agent edits the code, and each place is shown before and after](docs/media/point.gif)
+![Two places of a page pointed at with a few words each; the agent edits the code, and each place is shown before and after](docs/media/point.webp)
 
 ### Research that shows you its plan first
 
@@ -102,7 +102,7 @@ pick another depth or write what to change. Then it runs several queries at once
 services or on your own SearXNG or paid API, reads the pages as text, notes findings with quotes the
 app checks against the page, and answers with the pages it read.
 
-![A question, the research brief, several queries at once, pages read, and an answer with its sources](docs/media/research.gif)
+![A question, the research brief, several queries at once, pages read, and an answer with its sources](docs/media/research.webp)
 
 ### Subagents, each in a tab of its own
 
@@ -115,7 +115,7 @@ A subagent that is stuck asks the main agent first, which answers from the chat;
 settle comes to you. A subagent can also run on another model of **Settings → Other models** — another
 server, another provider — in a tab of its own like the rest.
 
-![Two reviewers: one asks the main agent and is answered, the other runs on another provider's model](docs/media/agents.gif)
+![Two reviewers: one asks the main agent and is answered, the other runs on another provider's model](docs/media/agents.webp)
 
 ### Schemes: a team of agents you draw
 
@@ -131,7 +131,7 @@ says what counts as done, can run checks first (the tests: a failure goes back t
 choose, with its output), and what happens then: notify, commit, push, deploy.
 ([docs/SCHEMES.en.md](docs/SCHEMES.en.md))
 
-![A scheme: a link's condition in your own words, the reviewer on its own model, a run sent back once and done](docs/media/schemes.gif)
+![A scheme: a link's condition in your own words, the reviewer on its own model, a run sent back once and done](docs/media/schemes.webp)
 
 ### Each agent gets only what it needs
 
@@ -141,7 +141,7 @@ service's current docs; the coder has no internet and no MCP, only the file tool
 When it needs something from the web, it asks the researcher, who looks it up and answers. In the
 same way, the one block that may send data out can be the one that checks it is safe to send.
 
-![A researcher with the internet and a coder without: the coder asks, the researcher reads the current docs and answers](docs/media/access.gif)
+![A researcher with the internet and a coder without: the coder asks, the researcher reads the current docs and answers](docs/media/access.webp)
 
 <sub>The docs page is served on this computer for the clip; the request to it goes through the
 network server that comes with the app.</sub>
@@ -153,7 +153,7 @@ it — `curl`, CI, a script's error handler — and the agent gets to work; when
 commit and push, run a command and tell your phone. Approvals during the run go to your two-way
 channels. On a server, `main.py --server` runs without a window. ([docs/WEBHOOKS.en.md](docs/WEBHOOKS.en.md))
 
-![A failed nightly job calls the webhook; the agent fixes the code and asks your phone (ntfy) before editing and pushing](docs/media/automation.gif)
+![A failed nightly job calls the webhook; the agent fixes the code and asks your phone (ntfy) before editing and pushing](docs/media/automation.webp)
 
 <sub>The phone is drawn over the clip; what it shows is what the app sent to a local ntfy server, and its
 buttons answer through it, as ntfy's app does.</sub>
@@ -167,7 +167,7 @@ runs as the check — a failure goes back to the fixer with its output. Then the
 puts the parser back on the server and tells your phone what broke and what it did. Nobody has to be
 awake. ([docs/WEBHOOKS.en.md](docs/WEBHOOKS.en.md#a-scheme-instead-of-the-agent))
 
-![The parser on a server crashes and posts its log; a scheme fixes it, reviews it, runs it, pushes, deploys and tells the phone](docs/media/oncall.gif)
+![The parser on a server crashes and posts its log; a scheme fixes it, reviews it, runs it, pushes, deploys and tells the phone](docs/media/oncall.webp)
 
 <sub>The server's terminal and the phone are drawn over the clip; what they show happened: the
 parser's own output before and after the fix, and what the app sent to a local ntfy server.</sub>
@@ -177,7 +177,7 @@ parser's own output before and after the fix, and what the app sent to a local n
 Every turn keeps copies of the files it touched. Look at what it changed, then put all of it back with
 two clicks — later turns included, and the agent is told the files are as they were.
 
-![A turn's files, its diff, and the turn reverted](docs/media/undo.gif)
+![A turn's files, its diff, and the turn reverted](docs/media/undo.webp)
 
 ### Every change in front of you
 
@@ -200,14 +200,14 @@ for each subagent, zoom down to a single step, and the server's cache for each o
 Switch themes in one click and see the chat change behind the settings. Add your own SVG, GIF or WebP
 animation for the moments the model reasons and a tool works.
 
-![Themes tried on one by one, then a custom thinking animation](docs/media/customize.gif)
+![Themes tried on one by one, then a custom thinking animation](docs/media/customize.webp)
 
 ### Speaks your language
 
 English, العربية, বাংলা, Deutsch, Español, Français, हिन्दी, 한국어, Polski, Português, Русский,
 Українська, اردو, Tiếng Việt and 中文.
 
-![The interface in all fifteen languages, one after another](docs/media/languages.gif)
+![The interface in all fifteen languages, one after another](docs/media/languages.webp)
 
 ## Download
 

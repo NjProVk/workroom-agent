@@ -30,7 +30,7 @@ Mistral · Together AI · Fireworks · xAI — lub dowolny adres OpenAI-compatib
 
 <br>
 
-![Jedna wiadomość: agent planuje, edytuje za zgodą, uruchamia testy i podaje wynik](docs/media/hero.gif)
+![Jedna wiadomość: agent planuje, edytuje za zgodą, uruchamia testy i podaje wynik](docs/media/hero.webp)
 
 <sub>Jedna wiadomość: plan na podstawie rzeczywistego kodu, lista zadań, edycja z autoryzacją na całą sesję, podgląd każdego polecenia przed uruchomieniem, zaliczone testy i osobna karta dla każdej zmiany. Nagranie pochodzi z aplikacji. Tylko odpowiedzi modelu są przygotowane z góry, żeby film był krótki ([scripts/demo](scripts/demo)).</sub>
 
@@ -53,31 +53,31 @@ Mistral · Together AI · Fireworks · xAI — lub dowolny adres OpenAI-compatib
 
 Przy pierwszym uruchomieniu wybierasz język i wygląd, model oraz folder roboczy. Aplikacja wykrywa llama.cpp, Strata, Ollama, LM Studio, vLLM lub Jan uruchomione na Twoim komputerze. Może też połączyć się z usługą w chmurze (OpenRouter, Claude, OpenAI, DeepSeek, Groq, Mistral i inne). Sprawdza wtedy Twój klucz przed zapisaniem.
 
-![Pierwsze uruchomienie: język, serwer modelu wykryty na komputerze, folder i pierwsze zadanie](docs/media/setup.gif)
+![Pierwsze uruchomienie: język, serwer modelu wykryty na komputerze, folder i pierwsze zadanie](docs/media/setup.webp)
 
 ### Serwer modelu uruchamiany przez aplikację
 
 Wybierz silnik i gotowe ustawienie: jeden czat z całym kontekstem, kilka czatów i podagenci, mało pamięci wideo albo tylko procesor. Aplikacja znajduje program, pokazuje modele, które już są na komputerze (modele samej Strata, Ollama, pliki GGUF z LM Studio, Hugging Face i twoich folderów, każdy z plikiem analizy obrazów), i pisze polecenie, które uruchomi. Uruchamia serwer, czeka, aż odpowie, i zatrzymuje go przy zamknięciu aplikacji.
 
-![Serwer modelu: gotowe ustawienie, model z tego komputera, jego nazwa w Strata, uruchomienie](docs/media/servers.gif)
+![Serwer modelu: gotowe ustawienie, model z tego komputera, jego nazwa w Strata, uruchomienie](docs/media/servers.webp)
 
 ### Wspólna konsola agenta i użytkownika
 
 Każdy czat ma własną powłokę (PowerShell w Windows, bash w Linuxie), nawet nowy czat przed pierwszą wiadomością. Uruchom polecenie, a agent zobaczy je z następną wiadomością. Jego polecenia trafiają do tej samej powłoki i możesz je obserwować na bieżąco.
 
-![Uruchamiasz polecenie, a agent kontynuuje w tej samej konsoli](docs/media/console.gif)
+![Uruchamiasz polecenie, a agent kontynuuje w tej samej konsoli](docs/media/console.webp)
 
 ### Agent rysuje to, czego nie da się wyrazić słowami
 
 Poproś o opcje, a agent narysuje je bezpośrednio w odpowiedzi, w kolorach Twojego motywu. Może narysować makietę, diagram lub mały wykres albo pokazać warianty obok siebie. Przycisk na rysunku wstawia wybraną opcję do pola wiadomości, aby można ją było wysłać. Rysunek działa w piaskownicy bez dostępu do aplikacji ani internetu. Kod można wyświetlić jednym kliknięciem.
 
-![Dwa układy tabeli narysowane w odpowiedzi. Kliknięcie jednego wstawia wybór do pola wiadomości](docs/media/visuals.gif)
+![Dwa układy tabeli narysowane w odpowiedzi. Kliknięcie jednego wstawia wybór do pola wiadomości](docs/media/visuals.webp)
 
 ### Analiza, która najpierw pokazuje plan
 
 Włącz analizę i zadaj pytanie, które wymaga źródeł. Przed wyszukiwaniem agent pokazuje plan: jak zrozumiał pytanie, co ustali i gdzie będzie szukać. Możesz zacząć, wybrać inną szczegółowość albo napisać, co zmienić. Potem wysyła kilka zapytań naraz, do wbudowanych usług, Twojego SearXNG lub płatnego API, czyta strony jako tekst, zapisuje ustalenia z cytatami, które aplikacja sprawdza na stronie, i odpowiada, powołując się na to, co przeczytał.
 
-![Pytanie, plan analizy, kilka zapytań naraz, przeczytane strony i odpowiedź ze źródłami](docs/media/research.gif)
+![Pytanie, plan analizy, kilka zapytań naraz, przeczytane strony i odpowiedź ze źródłami](docs/media/research.webp)
 
 ### Każdy podagent we własnej karcie
 
@@ -85,20 +85,20 @@ Przekazuj części zadania podagentom. Każdy ma własną rozmowę we własnej k
 
 Podagent, który utknie, najpierw pyta głównego agenta. Ten odpowiada na podstawie czatu. Do Ciebie trafiają tylko pytania, których nie zdoła rozstrzygnąć. Podagent może też pracować na innym modelu z **Ustawienia → Inne modele**, na innym serwerze lub u innego dostawcy, w takiej samej osobnej karcie.
 
-![Dwóch podagentów sprawdza pracę: jeden uzyskuje odpowiedź od głównego agenta, a drugi pracuje na modelu innego dostawcy](docs/media/agents.gif)
+![Dwóch podagentów sprawdza pracę: jeden uzyskuje odpowiedź od głównego agenta, a drugi pracuje na modelu innego dostawcy](docs/media/agents.webp)
 
 ### Schematy: narysuj zespół agentów
 
 Rysuj bloki planowania, pisania kodu i sprawdzania. Każdy może mieć własny prompt systemowy, narzędzia (wszystkie, tylko do odczytu, wybrane lub żadne), MCP i podagentów. W ustawieniach zaawansowanych bloku wybierzesz też model i dostawcę, poziom rozumowania, temperaturę i inne parametry, serwery i narzędzia MCP oraz liczbę dozwolonych podagentów. Połącz bloki i opisz własnymi słowami, kiedy praca ma przebiegać danym połączeniem, na przykład „testy nie przechodzą” lub „układ się zmienił”. Blok odczytuje warunek i wybiera drogę. Możesz też użyć szablonu: zawsze, gdy pewny, gdy niepewny lub gdy coś się pojawia w tekście. Główny blok porównuje wynik z kryteriami ukończenia i odsyła pracę do poprawek, aż te kryteria zostaną spełnione. Może wznowić rozmowę bloku albo zacząć ją od nowa. Karta „Meta” na schemacie określa warunki ukończenia, sprawdzenia przed zakończeniem i kolejne działania: powiadomienie, commit, wypchnięcie zmian lub wdrożenie. Nieudane sprawdzenie, na przykład test, wraca wraz z wynikiem do wybranego bloku.
 ([docs/SCHEMES.en.md](docs/SCHEMES.en.md))
 
-![Schemat: warunek połączenia zapisany własnymi słowami, sprawdzanie na osobnym modelu i przebieg ukończony po jednej poprawce](docs/media/schemes.gif)
+![Schemat: warunek połączenia zapisany własnymi słowami, sprawdzanie na osobnym modelu i przebieg ukończony po jednej poprawce](docs/media/schemes.webp)
 
 ### Każdy agent dostaje tylko to, czego potrzebuje
 
 W schemacie każdy blok ma własne narzędzia, serwery MCP, model i uprawnienia. W tym przykładzie agent wyszukujący informacje ma dostęp do internetu przez serwer network. Z narzędzi tego serwera ma dostęp tylko do `http_request`. Za jego pomocą czyta aktualną dokumentację usługi. Agent piszący kod nie ma dostępu do internetu ani do MCP. Korzysta wyłącznie z przydzielonych narzędzi do pracy z plikami. Gdy potrzebuje czegoś z sieci, pyta agenta wyszukującego informacje, który znajduje odpowiedź i ją przekazuje. W ten sam sposób możesz zezwolić na wysyłanie danych na zewnątrz tylko blokowi, który sprawdza, czy można je bezpiecznie wysłać.
 
-![Agent wyszukujący informacje ma dostęp do internetu, a agent piszący kod go nie ma. Ten drugi pyta, a pierwszy czyta aktualną dokumentację i odpowiada](docs/media/access.gif)
+![Agent wyszukujący informacje ma dostęp do internetu, a agent piszący kod go nie ma. Ten drugi pyta, a pierwszy czyta aktualną dokumentację i odpowiada](docs/media/access.webp)
 
 <sub>Na potrzeby nagrania strona z dokumentacją jest udostępniana z tego komputera. Żądanie pobrania strony przechodzi przez serwer network dołączony do aplikacji.</sub>
 
@@ -106,7 +106,7 @@ W schemacie każdy blok ma własne narzędzia, serwery MCP, model i uprawnienia.
 
 Webhook ma własny adres i token, folder oraz instrukcje. Wyślij na jego adres wiadomość i pliki przez `curl`, CI lub procedurę obsługi błędów skryptu, a agent zacznie pracę. Po zakończeniu aplikacja może utworzyć commit i wypchnąć zmiany, wykonać polecenie i powiadomić Cię na telefonie. Prośby o zgodę w trakcie pracy trafiają do kanałów dwukierunkowych. Na serwerze `main.py --server` działa bez okna. ([docs/WEBHOOKS.en.md](docs/WEBHOOKS.en.md))
 
-![Nieudane nocne zadanie wywołuje webhook, agent naprawia kod, a przed edycją i wypchnięciem zmian pyta na telefonie przez ntfy](docs/media/automation.gif)
+![Nieudane nocne zadanie wywołuje webhook, agent naprawia kod, a przed edycją i wypchnięciem zmian pyta na telefonie przez ntfy](docs/media/automation.webp)
 
 <sub>Telefon jest nałożony na nagranie. Pokazuje dane wysłane przez aplikację na lokalny serwer ntfy. Odpowiedzi z przycisków przechodzą przez ten sam serwer, tak jak w aplikacji ntfy.</sub>
 
@@ -114,7 +114,7 @@ Webhook ma własny adres i token, folder oraz instrukcje. Wyślij na jego adres 
 
 Webhook może uruchomić schemat zamiast pojedynczego agenta. O 3 nad ranem parser na Twoim serwerze przestaje działać, a procedura obsługi błędów wysyła jego log do webhooka. Schemat przejmuje zadanie i pracuje we własnym folderze. Agent odpowiedzialny za poprawkę znajduje przyczynę w logu i naprawia kod. Główny blok sprawdza poprawkę, a uruchomienie parsera służy za test. Jeśli test się nie powiedzie, zadanie wraca do agenta odpowiedzialnego za poprawkę wraz z danymi wyjściowymi parsera. Następnie schemat wypycha poprawkę, ponownie wdraża parser na serwerze i powiadamia Cię na telefonie, co się zepsuło i jakie działania podjął. Nikt nie musi czuwać. ([docs/WEBHOOKS.en.md](docs/WEBHOOKS.en.md#a-scheme-instead-of-the-agent))
 
-![Parser na serwerze przestaje działać i wysyła swój log. Schemat naprawia kod, sprawdza poprawkę, uruchamia parser, wypycha i wdraża zmiany oraz wysyła powiadomienie na telefon](docs/media/oncall.gif)
+![Parser na serwerze przestaje działać i wysyła swój log. Schemat naprawia kod, sprawdza poprawkę, uruchamia parser, wypycha i wdraża zmiany oraz wysyła powiadomienie na telefon](docs/media/oncall.webp)
 
 <sub>Terminal serwera i telefon nałożono na nagranie. Widać na nich rzeczywiste dane wyjściowe parsera przed poprawką i po niej oraz to, co aplikacja wysłała na lokalny serwer ntfy.</sub>
 
@@ -122,7 +122,7 @@ Webhook może uruchomić schemat zamiast pojedynczego agenta. O 3 nad ranem pars
 
 Każda tura zachowuje kopie plików, które zmieniła. Przejrzyj zmiany i przywróć poprzedni stan dwoma kliknięciami. Późniejsze tury też zostaną cofnięte, a agent otrzyma informację o przywróceniu plików.
 
-![Pliki tury, różnice w pliku i cofnięta tura](docs/media/undo.gif)
+![Pliki tury, różnice w pliku i cofnięta tura](docs/media/undo.webp)
 
 ### Wszystkie zmiany na widoku
 
@@ -140,13 +140,13 @@ Oś czasu tury najpierw mówi to słowami: na co tura czekała najdłużej i kt�
 
 Zmieniaj motywy jednym kliknięciem i obserwuj czat za oknem ustawień. Dodaj własną animację SVG, GIF lub WebP na czas rozumowania modelu lub pracy narzędzia.
 
-![Przegląd motywów, a po nim własna animacja rozumowania](docs/media/customize.gif)
+![Przegląd motywów, a po nim własna animacja rozumowania](docs/media/customize.webp)
 
 ### Interfejs w Twoim języku
 
 English, العربية, বাংলা, Deutsch, Español, Français, हिन्दी, 한국어, Polski, Português, Русский, Українська, اردو, Tiếng Việt i 中文.
 
-![Interfejs kolejno we wszystkich piętnastu językach](docs/media/languages.gif)
+![Interfejs kolejno we wszystkich piętnastu językach](docs/media/languages.webp)
 
 <a name="download"></a>
 ## Pobierz

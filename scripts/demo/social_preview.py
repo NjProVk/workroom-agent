@@ -26,7 +26,16 @@ from test_frontend import launch  # noqa: E402
 # The fixture's own chat has a Russian title; the picture shows an English one.
 ENGLISH = ("Object.assign(window.__fixture.settings, {language: 'en', theme: 'dark'});"
            "window.__fixture.session.title = 'Add search across the project';")
-CHAIN = (120, 770, 2060, 1010)  # Planner -> Coder -> Reviewer -> Finish on the canvas, at twice the pixels
+SHAPE = 240 / 1940  # of the strip that holds the chain in social_preview.html
+
+
+def chain(page):
+    """Planner -> Coder -> Reviewer -> Finish on the canvas, with a little air, at twice the pixels."""
+    boxes = [row.bounding_box() for row in page.locator("#scheme-canvas .scheme-block").all()]
+    left, right = min(box["x"] for box in boxes) - 14, max(box["x"] + box["width"] for box in boxes) + 14
+    middle = (min(box["y"] for box in boxes) + max(box["y"] + box["height"] for box in boxes)) / 2
+    half = (right - left) * SHAPE / 2
+    return tuple(round(2 * value) for value in (left, middle - half, right, middle + half))
 
 
 def shots(browser, folder: Path):
@@ -51,7 +60,7 @@ def shots(browser, folder: Path):
     page.locator('[data-action="scheme-zoom-fit"]').click()
     page.wait_for_timeout(400)
     page.screenshot(path=str(folder / "schemes.png"))
-    Image.open(folder / "schemes.png").crop(CHAIN).save(folder / "chain.png")
+    Image.open(folder / "schemes.png").crop(chain(page)).save(folder / "chain.png")
     context.close()
 
 

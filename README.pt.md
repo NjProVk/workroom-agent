@@ -30,7 +30,7 @@ Mistral · Together AI · Fireworks · xAI — ou qualquer endereço OpenAI-comp
 
 <br>
 
-![Uma mensagem: o agente planeja, edita com permissão, roda os testes e informa o resultado](docs/media/hero.gif)
+![Uma mensagem: o agente planeja, edita com permissão, roda os testes e informa o resultado](docs/media/hero.webp)
 
 <sub>Uma mensagem: um plano baseado no código real, uma lista de tarefas, uma edição autorizada para a sessão, cada comando exibido antes de rodar, testes aprovados e cada alteração em sua própria aba. A gravação foi feita no aplicativo. Só as respostas do modelo foram preparadas para manter o vídeo curto ([scripts/demo](scripts/demo)).</sub>
 
@@ -53,31 +53,31 @@ Mistral · Together AI · Fireworks · xAI — ou qualquer endereço OpenAI-comp
 
 Na primeira execução, escolha idioma e aparência, modelo e pasta de trabalho. O aplicativo detecta llama.cpp, Strata, Ollama, LM Studio, vLLM ou Jan rodando no seu computador. Ele também aceita serviços na nuvem, como OpenRouter, Claude, OpenAI, DeepSeek, Groq e Mistral, com sua chave, que é validada antes de ser salva.
 
-![Primeira execução: idioma, servidor de modelos encontrado no computador, pasta e primeira tarefa](docs/media/setup.gif)
+![Primeira execução: idioma, servidor de modelos encontrado no computador, pasta e primeira tarefa](docs/media/setup.webp)
 
 ### Seu servidor de modelos, iniciado pelo app
 
 Escolha o motor e um ajuste pronto: um chat com o contexto inteiro, vários chats e subagentes, pouca memória de vídeo ou somente o processador. O app encontra o programa, lista os modelos que já estão no seu computador (os do próprio Strata, os do Ollama, arquivos GGUF do LM Studio, do Hugging Face e das suas pastas, cada um com seu arquivo de visão) e escreve o comando que vai executar. Ele inicia o servidor, espera até que responda e o encerra quando o app fecha.
 
-![Um servidor de modelos: um ajuste pronto, um modelo deste computador, o nome dele no Strata, iniciado](docs/media/servers.gif)
+![Um servidor de modelos: um ajuste pronto, um modelo deste computador, o nome dele no Strata, iniciado](docs/media/servers.webp)
 
 ### Um console compartilhado com o agente
 
 Cada chat tem seu próprio shell (PowerShell no Windows, bash no Linux), até um chat novo antes da primeira mensagem. Execute um comando e o agente vai vê-lo junto com sua próxima mensagem. Ele roda os comandos no mesmo shell e você acompanha na hora.
 
-![Você executa um comando e o agente continua no mesmo console](docs/media/console.gif)
+![Você executa um comando e o agente continua no mesmo console](docs/media/console.webp)
 
 ### O agente desenha o que as palavras não conseguem dizer
 
 Peça opções e o agente as desenha na própria resposta, com as cores do seu tema. Ele pode desenhar um mockup, um diagrama ou um gráfico pequeno, ou mostrar variantes lado a lado. Um botão no desenho coloca sua escolha no campo de mensagem para você enviar. O desenho roda em um ambiente isolado, sem acesso ao aplicativo nem à internet. Você pode ver o código com um clique.
 
-![Duas disposições de uma tabela desenhadas na resposta. Um clique em uma delas coloca a escolha no campo de mensagem](docs/media/visuals.gif)
+![Duas disposições de uma tabela desenhadas na resposta. Um clique em uma delas coloca a escolha no campo de mensagem](docs/media/visuals.webp)
 
 ### Pesquisa que mostra o plano antes
 
 Ative a pesquisa e faça uma pergunta que precise de fontes. Antes de buscar, o agente mostra um plano: como entendeu a pergunta, o que vai apurar e onde vai pesquisar. Você pode começar, escolher outra profundidade ou escrever o que mudar. Depois ele faz várias consultas de uma vez, nos serviços integrados, no seu próprio SearXNG ou em uma API paga, lê as páginas como texto, anota as descobertas com citações que o aplicativo confere na página e responde citando o que leu.
 
-![Uma pergunta, o plano de pesquisa, várias consultas de uma vez, páginas lidas e uma resposta com as fontes](docs/media/research.gif)
+![Uma pergunta, o plano de pesquisa, várias consultas de uma vez, páginas lidas e uma resposta com as fontes](docs/media/research.webp)
 
 ### Cada subagente em sua própria aba
 
@@ -85,20 +85,20 @@ Delegue partes da tarefa a subagentes. Cada um tem uma conversa em sua própria 
 
 Se um subagente ficar bloqueado, primeiro pergunta ao agente principal, que responde com base no chat. Só chegam até você as perguntas que ele não consegue resolver. Um subagente também pode usar um modelo de **Configurações → Outros modelos**, em outro servidor ou provedor, na própria aba.
 
-![Dois revisores: um recebe uma resposta do agente principal e o outro usa o modelo de outro provedor](docs/media/agents.gif)
+![Dois revisores: um recebe uma resposta do agente principal e o outro usa o modelo de outro provedor](docs/media/agents.webp)
 
 ### Esquemas: desenhe sua equipe de agentes
 
 Desenhe blocos de planejamento, programação e revisão, cada um com seu prompt do sistema, ferramentas (todas, somente leitura, selecionadas ou nenhuma), MCP e subagentes. Nas configurações avançadas do bloco, escolha modelo e provedor, raciocínio, temperatura e outros parâmetros, servidores e ferramentas MCP e quantos subagentes ele pode usar. Ligue os blocos e descreva com suas palavras quando o trabalho deve passar por cada conexão, por exemplo «os testes falharam» ou «o layout mudou». O bloco lê a condição e escolhe o caminho. Também há modelos prontos: sempre, se seguro, se inseguro ou quando algo for mencionado. O bloco principal verifica os critérios de conclusão e devolve o trabalho para outra rodada até que sejam atendidos. Ele pode retomar a conversa do bloco ou começá-la de novo. O cartão «Chegada» no esquema define o que conta como concluído, as verificações prévias e as ações seguintes: avisar, criar um commit, enviar alterações ou implantar. Quando uma verificação, como os testes, falha, a saída vai para o bloco escolhido.
 ([docs/SCHEMES.en.md](docs/SCHEMES.en.md))
 
-![Um esquema com uma condição escrita com suas palavras, um revisor em seu próprio modelo e uma execução concluída depois de uma revisão](docs/media/schemes.gif)
+![Um esquema com uma condição escrita com suas palavras, um revisor em seu próprio modelo e uma execução concluída depois de uma revisão](docs/media/schemes.webp)
 
 ### Cada agente recebe só o que precisa
 
 Em um esquema, cada bloco tem suas próprias ferramentas, servidores MCP, modelo e permissões. Neste exemplo, o agente de pesquisa tem acesso à internet pelo servidor network. Nesse servidor, ele tem acesso apenas à ferramenta `http_request`. Com ela, lê a documentação atualizada do serviço. O agente de programação não tem acesso à internet nem a MCP. Ele só usa as ferramentas de arquivo que recebeu. Quando precisa de alguma informação da web, ele pede ao agente de pesquisa, que procura a informação e responde. Da mesma forma, você pode dar permissão para enviar dados para fora somente ao bloco que verifica se o envio é seguro.
 
-![O agente de pesquisa tem acesso à internet e o de programação não tem. O agente de programação pergunta, e o agente de pesquisa lê a documentação atualizada e responde](docs/media/access.gif)
+![O agente de pesquisa tem acesso à internet e o de programação não tem. O agente de programação pergunta, e o agente de pesquisa lê a documentação atualizada e responde](docs/media/access.webp)
 
 <sub>Para o vídeo, a página da documentação é servida neste computador. A solicitação passa pelo servidor network que vem com o aplicativo.</sub>
 
@@ -106,7 +106,7 @@ Em um esquema, cada bloco tem suas próprias ferramentas, servidores MCP, modelo
 
 Cada webhook tem seu endereço e token, uma pasta e instruções. Envie uma mensagem e arquivos pelo `curl`, pela CI ou pelo tratamento de erros de um script, e o agente começa a trabalhar. Depois a aplicação pode criar um commit e enviar as alterações, rodar um comando e avisar no celular. Os pedidos de permissão durante a execução chegam aos canais de mão dupla. Num servidor, `main.py --server` roda sem janela. ([docs/WEBHOOKS.en.md](docs/WEBHOOKS.en.md))
 
-![Uma tarefa noturna falha e chama o webhook. O agente corrige o código e pede permissão pelo ntfy antes de editar e enviar as alterações](docs/media/automation.gif)
+![Uma tarefa noturna falha e chama o webhook. O agente corrige o código e pede permissão pelo ntfy antes de editar e enviar as alterações](docs/media/automation.webp)
 
 <sub>O celular foi sobreposto ao vídeo. Ele mostra o que o aplicativo enviou a um servidor ntfy local, e os botões respondem por esse mesmo servidor, como no app do ntfy.</sub>
 
@@ -114,7 +114,7 @@ Cada webhook tem seu endereço e token, uma pasta e instruções. Envie uma mens
 
 Um webhook pode iniciar um esquema no lugar de um único agente. Às 3 da manhã, o parser no seu servidor para de funcionar e o tratamento de erros envia o log ao webhook. O esquema assume a tarefa na própria pasta. O agente encarregado da correção encontra a causa no log e corrige o código. O bloco principal revisa a correção, e o parser é executado para testá-la. Se o teste falhar, a tarefa volta para o agente encarregado da correção com a saída do parser. Depois, o esquema envia a correção ao repositório, implanta o parser de novo no servidor e avisa no seu celular o que falhou e o que foi feito. Ninguém precisa ficar acordado. ([docs/WEBHOOKS.en.md](docs/WEBHOOKS.en.md#a-scheme-instead-of-the-agent))
 
-![O parser de um servidor falha e envia seu log. Um esquema corrige o código, revisa a correção, roda o parser, envia e implanta as alterações e avisa no celular](docs/media/oncall.gif)
+![O parser de um servidor falha e envia seu log. Um esquema corrige o código, revisa a correção, roda o parser, envia e implanta as alterações e avisa no celular](docs/media/oncall.webp)
 
 <sub>O terminal do servidor e o celular foram sobrepostos ao vídeo. Eles mostram a saída real do parser antes e depois da correção e o que o aplicativo enviou a um servidor ntfy local.</sub>
 
@@ -122,7 +122,7 @@ Um webhook pode iniciar um esquema no lugar de um único agente. Às 3 da manhã
 
 Cada turno guarda cópias dos arquivos que alterou. Veja as mudanças e restaure tudo com dois cliques. Os turnos posteriores também são desfeitos, e o agente recebe a informação de que os arquivos foram restaurados.
 
-![Os arquivos de um turno, as diferenças e o turno desfeito](docs/media/undo.gif)
+![Os arquivos de um turno, as diferenças e o turno desfeito](docs/media/undo.webp)
 
 ### Todas as alterações à vista
 
@@ -140,13 +140,13 @@ A linha do tempo do turno diz primeiro em palavras: o que o turno mais esperou e
 
 Troque de tema com um clique e veja o chat mudar atrás das configurações. Adicione sua própria animação em SVG, GIF ou WebP para quando o modelo raciocina ou uma ferramenta é executada.
 
-![Vários temas em sequência e uma animação de raciocínio personalizada](docs/media/customize.gif)
+![Vários temas em sequência e uma animação de raciocínio personalizada](docs/media/customize.webp)
 
 ### No seu idioma
 
 English, العربية, বাংলা, Deutsch, Español, Français, हिन्दी, 한국어, Polski, Português, Русский, Українська, اردو, Tiếng Việt e 中文.
 
-![A interface em todos os quinze idiomas, um após o outro](docs/media/languages.gif)
+![A interface em todos os quinze idiomas, um após o outro](docs/media/languages.webp)
 
 <a name="download"></a>
 ## Baixar

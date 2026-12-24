@@ -30,7 +30,7 @@ Mistral · Together AI · Fireworks · xAI — oder eine beliebige OpenAI-compat
 
 <br>
 
-![Eine Nachricht: Der Agent plant, bearbeitet mit Genehmigung, führt die Tests aus und meldet das Ergebnis](docs/media/hero.gif)
+![Eine Nachricht: Der Agent plant, bearbeitet mit Genehmigung, führt die Tests aus und meldet das Ergebnis](docs/media/hero.webp)
 
 <sub>Eine Nachricht: ein Plan auf Grundlage des echten Codes, eine Aufgabenliste, eine für die Sitzung genehmigte Änderung, jeder Befehl vor der Ausführung, erfolgreiche Tests und ein eigener Tab für jede Änderung. Die Aufnahme stammt aus der App. Nur die Modellantworten sind vorgegeben, damit der Clip kurz bleibt ([scripts/demo](scripts/demo)).</sub>
 
@@ -53,31 +53,31 @@ Mistral · Together AI · Fireworks · xAI — oder eine beliebige OpenAI-compat
 
 Beim ersten Start wählen Sie Sprache und Aussehen, das Modell und den Arbeitsordner. Die App erkennt llama.cpp, Strata, Ollama, LM Studio, vLLM oder Jan auf Ihrem Rechner. Sie kann sich auch mit einem Cloud-Dienst wie OpenRouter, Claude, OpenAI, DeepSeek, Groq oder Mistral verbinden und prüft Ihren Schlüssel vor dem Speichern.
 
-![Erster Start: Sprache, erkannter Modellserver auf diesem Rechner, Ordner und erste Aufgabe](docs/media/setup.gif)
+![Erster Start: Sprache, erkannter Modellserver auf diesem Rechner, Ordner und erste Aufgabe](docs/media/setup.webp)
 
 ### Ihr Modellserver, gestartet von der App
 
 Wählen Sie die Engine und eine fertige Einstellung: ein Chat mit dem ganzen Kontext, mehrere Chats und Unteragenten, wenig Videospeicher oder nur der Prozessor. Die App findet das Programm, listet die Modelle auf, die schon auf Ihrem Computer liegen (die von Strata selbst, die von Ollama, GGUF-Dateien aus LM Studio, Hugging Face und Ihren Ordnern, jeweils mit der Bilddatei), und schreibt den Befehl, den sie ausführt. Sie startet den Server, wartet, bis er antwortet, und beendet ihn, wenn die App schließt.
 
-![Ein Modellserver: eine fertige Einstellung, ein Modell von diesem Computer, sein Name in Strata, gestartet](docs/media/servers.gif)
+![Ein Modellserver: eine fertige Einstellung, ein Modell von diesem Computer, sein Name in Strata, gestartet](docs/media/servers.webp)
 
 ### Eine gemeinsame Konsole für Sie und den Agenten
 
 Jeder Chat hat eine eigene Shell (PowerShell unter Windows, bash unter Linux), auch ein neuer Chat vor der ersten Nachricht. Wenn Sie etwas ausführen, sieht der Agent es mit Ihrer nächsten Nachricht. Er führt seine Befehle in derselben Shell aus, und Sie sehen sie direkt.
 
-![Sie führen einen Befehl aus, und der Agent arbeitet in derselben Konsole weiter](docs/media/console.gif)
+![Sie führen einen Befehl aus, und der Agent arbeitet in derselben Konsole weiter](docs/media/console.webp)
 
 ### Der Agent zeichnet, was Worte nicht ausdrücken können
 
 Bitten Sie um Optionen, zeichnet der Agent sie direkt in seiner Antwort in den Farben Ihres Designs. Er zeigt etwa einen Entwurf, Varianten nebeneinander, ein Schaubild oder ein kleines Diagramm. Eine Schaltfläche in der Darstellung fügt Ihre Auswahl ins Eingabefeld ein, damit Sie sie absenden können. Die Darstellung läuft in einer Sandbox ohne Zugriff auf die App oder das Internet. Den Code können Sie mit einem Klick anzeigen.
 
-![Zwei Tabellenlayouts in der Antwort. Ein Klick auf eines fügt die Auswahl ins Eingabefeld ein](docs/media/visuals.gif)
+![Zwei Tabellenlayouts in der Antwort. Ein Klick auf eines fügt die Auswahl ins Eingabefeld ein](docs/media/visuals.webp)
 
 ### Recherche, die zuerst ihren Plan zeigt
 
 Schalten Sie die Recherche ein und stellen Sie eine Frage, die Quellen braucht. Vor der Suche zeigt der Agent einen Rechercheplan: wie er die Frage verstanden hat, was er klären will und wo er sucht. Sie können starten, eine andere Tiefe wählen oder schreiben, was geändert werden soll. Danach stellt er mehrere Suchanfragen gleichzeitig – an die integrierten Dienste, an Ihr eigenes SearXNG oder eine kostenpflichtige API –, liest die Seiten als Text, hält Funde mit Zitaten fest, die die App mit der Seite abgleicht, und antwortet mit Verweisen auf das Gelesene.
 
-![Eine Frage, der Rechercheplan, mehrere Suchanfragen gleichzeitig, gelesene Seiten und eine Antwort mit Quellen](docs/media/research.gif)
+![Eine Frage, der Rechercheplan, mehrere Suchanfragen gleichzeitig, gelesene Seiten und eine Antwort mit Quellen](docs/media/research.webp)
 
 ### Jeder Unteragent hat einen eigenen Tab
 
@@ -85,20 +85,20 @@ Verteilen Sie Teile einer Aufgabe an Unteragenten. Jeder hat seinen eigenen Chat
 
 Wenn ein Unteragent nicht weiterkommt, fragt er zuerst den Hauptagenten. Dieser antwortet aus dem Chat. Nur Fragen, die er nicht klären kann, gehen an Sie. Ein Unteragent kann auch ein Modell aus **Einstellungen → Andere Modelle** verwenden, etwa auf einem anderen Server oder bei einem anderen Anbieter, ebenfalls in einem eigenen Tab.
 
-![Zwei Unteragenten bei der Prüfung: Einer fragt den Hauptagenten, der andere nutzt das Modell eines anderen Anbieters](docs/media/agents.gif)
+![Zwei Unteragenten bei der Prüfung: Einer fragt den Hauptagenten, der andere nutzt das Modell eines anderen Anbieters](docs/media/agents.webp)
 
 ### Abläufe: Zeichnen Sie Ihr Agententeam
 
 Zeichnen Sie Blöcke für Planung, Programmierung und Prüfung. Jeder Block hat einen eigenen Systemprompt, eigene Werkzeuge (alle, nur lesende, ausgewählte oder keine), MCP und Unteragenten. In den erweiterten Einstellungen wählen Sie Modell und Anbieter, Schlussfolgerungstiefe, Temperatur und weitere Parameter, MCP-Server und Werkzeuge sowie die erlaubte Anzahl von Unteragenten. Verbinden Sie die Blöcke und beschreiben Sie in eigenen Worten, wann die Arbeit einer Verbindung folgt, etwa „die Tests schlagen fehl“ oder „das Layout hat sich geändert“. Der Block liest die Bedingung und wählt seinen Weg. Alternativ gibt es Vorlagen: immer, wenn sicher, wenn unsicher oder wenn etwas erwähnt wird. Der Hauptblock prüft die Abschlusskriterien und schickt die Arbeit zur nächsten Runde zurück, bis sie erfüllt sind. Dabei setzt er das Gespräch des Blocks fort oder startet es neu. Die Karte „Ziel“ legt die Abschlusskriterien, vorherige Prüfungen und die anschließenden Schritte fest: benachrichtigen, committen, pushen oder bereitstellen. Schlägt etwa ein Test fehl, geht seine Ausgabe an den gewählten Block.
 ([docs/SCHEMES.en.md](docs/SCHEMES.en.md))
 
-![Ein Ablauf mit einer Bedingung in eigenen Worten, einer Prüfung auf einem eigenen Modell und einem Durchlauf, der nach einer Nachbesserung fertig ist](docs/media/schemes.gif)
+![Ein Ablauf mit einer Bedingung in eigenen Worten, einer Prüfung auf einem eigenen Modell und einem Durchlauf, der nach einer Nachbesserung fertig ist](docs/media/schemes.webp)
 
 ### Jeder Agent erhält nur, was er braucht
 
 In einem Ablauf hat jeder Block eigene Werkzeuge, MCP-Server, ein eigenes Modell und eigene Berechtigungen. In diesem Beispiel hat der Recherche-Agent über den Server network Zugriff auf das Internet. Von den Werkzeugen des Servers steht ihm nur `http_request` zur Verfügung. Damit liest er die aktuelle Dokumentation des Dienstes. Der Programmier-Agent hat keinen Zugriff auf das Internet oder auf MCP. Ihm stehen nur die ihm zugewiesenen Dateiwerkzeuge zur Verfügung. Braucht er etwas aus dem Web, fragt er den Recherche-Agenten. Dieser sucht die Information und antwortet. Ebenso können Sie das Senden von Daten nach außen auf den Block beschränken, der prüft, ob das Senden sicher ist.
 
-![Der Recherche-Agent hat Internetzugriff, der Programmier-Agent nicht. Der Programmier-Agent fragt, der Recherche-Agent liest die aktuelle Dokumentation und antwortet](docs/media/access.gif)
+![Der Recherche-Agent hat Internetzugriff, der Programmier-Agent nicht. Der Programmier-Agent fragt, der Recherche-Agent liest die aktuelle Dokumentation und antwortet](docs/media/access.webp)
 
 <sub>Für den Clip wird die Dokumentationsseite auf diesem Computer bereitgestellt. Die Anfrage läuft über den Server network, der mit der App geliefert wird.</sub>
 
@@ -106,7 +106,7 @@ In einem Ablauf hat jeder Block eigene Werkzeuge, MCP-Server, ein eigenes Modell
 
 Ein Webhook hat eine eigene Adresse und ein Token, einen Ordner und Anweisungen. Senden Sie ihm eine Nachricht und Dateien mit `curl`, aus der CI oder aus der Fehlerbehandlung eines Skripts. Der Agent beginnt dann mit der Arbeit. Danach kann die App committen und pushen, einen Befehl ausführen und Ihr Handy benachrichtigen. Genehmigungsanfragen während des Laufs erreichen Ihre Kanäle mit Antwortfunktion. Auf einem Server läuft `main.py --server` ohne Fenster. ([docs/WEBHOOKS.en.md](docs/WEBHOOKS.en.md))
 
-![Ein fehlgeschlagener Nachtlauf ruft den Webhook auf. Der Agent behebt den Fehler und fragt vor Änderung und Push über ntfy auf dem Handy nach](docs/media/automation.gif)
+![Ein fehlgeschlagener Nachtlauf ruft den Webhook auf. Der Agent behebt den Fehler und fragt vor Änderung und Push über ntfy auf dem Handy nach](docs/media/automation.webp)
 
 <sub>Das Handy wurde in den Clip eingeblendet. Es zeigt, was die App an einen lokalen ntfy-Server gesendet hat. Die Schaltflächen antworten über denselben Server, wie in der ntfy-App.</sub>
 
@@ -114,7 +114,7 @@ Ein Webhook hat eine eigene Adresse und ein Token, einen Ordner und Anweisungen.
 
 Ein Webhook kann statt eines einzelnen Agenten einen Ablauf starten. Um 3 Uhr morgens fällt der Parser auf Ihrem Server aus, und seine Fehlerbehandlung sendet das Protokoll an den Webhook. Der Ablauf übernimmt die Arbeit in seinem eigenen Ordner. Der Agent für die Korrektur findet die Ursache im Protokoll und korrigiert den Code. Der Hauptblock prüft die Korrektur, anschließend läuft der Parser zur Kontrolle. Schlägt die Kontrolle fehl, geht die Aufgabe mit der Ausgabe zurück an den Agenten für die Korrektur. Danach pusht der Ablauf die Korrektur, stellt den Parser wieder auf dem Server bereit und meldet Ihrem Handy, was ausgefallen ist und was er unternommen hat. Dafür muss niemand wach sein. ([docs/WEBHOOKS.en.md](docs/WEBHOOKS.en.md#a-scheme-instead-of-the-agent))
 
-![Ein Parser auf einem Server fällt aus und sendet sein Protokoll. Ein Ablauf korrigiert den Code, prüft die Korrektur, führt den Parser aus, pusht und stellt die Änderung bereit und benachrichtigt das Handy](docs/media/oncall.gif)
+![Ein Parser auf einem Server fällt aus und sendet sein Protokoll. Ein Ablauf korrigiert den Code, prüft die Korrektur, führt den Parser aus, pusht und stellt die Änderung bereit und benachrichtigt das Handy](docs/media/oncall.webp)
 
 <sub>Das Serverterminal und das Handy wurden in den Clip eingeblendet. Zu sehen sind die tatsächliche Ausgabe des Parsers vor und nach der Korrektur sowie das, was die App an einen lokalen ntfy-Server gesendet hat.</sub>
 
@@ -122,7 +122,7 @@ Ein Webhook kann statt eines einzelnen Agenten einen Ablauf starten. Um 3 Uhr mo
 
 Für jede Runde werden Kopien der betroffenen Dateien aufbewahrt. Sehen Sie sich die Änderungen an und stellen Sie mit zwei Klicks den vorherigen Stand wieder her. Spätere Runden werden ebenfalls rückgängig gemacht. Der Agent erfährt, dass die Dateien wiederhergestellt wurden.
 
-![Dateien einer Runde, ein Diff und die rückgängig gemachte Runde](docs/media/undo.gif)
+![Dateien einer Runde, ein Diff und die rückgängig gemachte Runde](docs/media/undo.webp)
 
 ### Alle Änderungen im Blick
 
@@ -140,13 +140,13 @@ Die Zeitleiste des Durchlaufs sagt es zuerst in Worten: worauf der Durchlauf am 
 
 Wechseln Sie Themes mit einem Klick und beobachten Sie den Chat hinter den Einstellungen. Fügen Sie eine eigene SVG-, GIF- oder WebP-Animation für die Zeit hinzu, in der das Modell nachdenkt oder ein Werkzeug läuft.
 
-![Mehrere Themes im Wechsel, gefolgt von einer eigenen Animation fürs Nachdenken](docs/media/customize.gif)
+![Mehrere Themes im Wechsel, gefolgt von einer eigenen Animation fürs Nachdenken](docs/media/customize.webp)
 
 ### In Ihrer Sprache
 
 English, العربية, বাংলা, Deutsch, Español, Français, हिन्दी, 한국어, Polski, Português, Русский, Українська, اردو, Tiếng Việt und 中文.
 
-![Die Oberfläche nacheinander in allen fünfzehn Sprachen](docs/media/languages.gif)
+![Die Oberfläche nacheinander in allen fünfzehn Sprachen](docs/media/languages.webp)
 
 <a name="download"></a>
 ## Herunterladen
