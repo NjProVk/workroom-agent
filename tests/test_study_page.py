@@ -13,7 +13,7 @@ from sim_gui.services import external_models, study  # noqa: E402
 from test_frontend import page, preload  # noqa: F401,E402 (fixture)
 from test_mirror_page import seen  # noqa: E402
 from test_qt_bridge import bridge_with_chat, spin_until  # noqa: E402
-from test_study_hub import STEPS, Models  # noqa: E402
+from test_study_hub import STEPS, Models, Reply  # noqa: E402
 
 DAY = 86400
 
@@ -366,7 +366,9 @@ def test_the_teacher_is_asked_and_gives_nothing_away(world, page):  # noqa: F811
     lines = page.locator("#study-lines")
     expect(lines).to_contain_text("Просто скажи")
     world.settle()
-    expect(lines).to_contain_text("Сначала попробуй")
+    # The explanation stays, and the word itself opens with the answer.
+    expect(lines).to_contain_text("Это слово ___.")
+    expect(lines).to_contain_text("Вместо ответа здесь ___")
     expect(lines).not_to_contain_text("kitten")
     expect(page.locator("#study-talk")).to_have_value("")
     # What was being typed as the answer stays while the Teacher talks.
@@ -376,6 +378,43 @@ def test_the_teacher_is_asked_and_gives_nothing_away(world, page):  # noqa: F811
     world.settle()
     expect(lines.locator(".mine")).to_have_count(2)
     expect(page.locator("#study-answer")).to_have_value("kit")
+    assert "kit\n" in world.models.asked[-1]["user"]  # the teacher sees what is written and not sent yet
+    page.locator("#study-answer").fill("kitten")
+    page.locator("#study-task").get_by_role("button", name="Точно").click()
+    expect(lines).to_contain_text("Это слово kitten.")
+    expect(lines).not_to_contain_text("___")
+
+
+def test_a_mistake_is_explained_further_at_a_press(world, page):  # noqa: F811
+    world.lesson({"kind": "type", "text": "Впиши перевод слова «кошка» на английский", "answer": "kitten"})
+    card = page.locator("#study-task")
+    page.locator("#study-answer").fill("dog")
+    card.get_by_role("button", name="Точно").click()
+    expect(card.locator(".st-verdict")).to_contain_text(world.models.says)
+    world.models.says = "Это детёныш, а не любой зверь: puppy и kitten."
+    card.get_by_role("button", name="Подробнее").click()
+    expect(card.locator(".st-more")).to_contain_text("Это детёныш, а не любой зверь: puppy и ___.")
+    expect(card.locator(".st-more")).to_contain_text("Вместо ответа здесь ___")
+    expect(card.get_by_role("button", name="Подробнее")).to_have_count(0)
+
+
+def test_a_question_leaves_its_field_at_once_and_comes_back_only_unanswered(world, page):  # noqa: F811
+    world.lesson({"kind": "type", "text": "Впиши перевод слова «кошка» на английский", "answer": "kitten"})
+    watch = """() => { window.__at = []; new MutationObserver(() => { const field = document.getElementById("study-talk");
+        window.__at.push({ field: field.value, off: field.disabled, mine: document.querySelector("#study-lines .mine:last-of-type")?.innerText || "", waits: !!document.querySelector("#study-lines .spinner") }); })
+        .observe(document.getElementById("study-teacher"), { childList: true, subtree: true }); }"""
+    page.evaluate(watch)
+    page.locator("#study-talk").fill("Ты человек?")
+    page.locator("#study-talk").press("Enter")
+    expect(page.locator("#study-lines")).to_contain_text(world.models.says)
+    # While the answer is awaited the question stands in the talk, and the field is free for the next one.
+    first = page.evaluate("window.__at[0]")
+    assert first == {"field": "", "off": False, "mine": "Ты человек?", "waits": True}, first
+    world.models.before = [Reply(status=401)] * 4
+    page.locator("#study-talk").fill("А почему?")
+    page.locator("#study-talk").press("Enter")
+    expect(page.locator("#study-talk")).to_have_value("А почему?")
+    expect(page.locator("#study-lines .mine")).to_have_count(1)
 
 
 # The course in the learner's hands ----------------------------------------------------------------------------------------------

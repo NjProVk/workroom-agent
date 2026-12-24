@@ -18,6 +18,7 @@ import json
 import math
 from pathlib import Path
 import re
+import unicodedata
 import sqlite3
 import uuid
 
@@ -149,9 +150,11 @@ def who_checks(course) -> dict:
 
 # Tasks -----------------------------------------------------------------------------------------------------------------
 def ways(step, course=None) -> list[str]:
-    """The kinds of tasks for a step. In a foreign language sentences are built wherever words are learned."""
+    """The kinds of tasks for a step. In a foreign language phrases are built, and written wherever more than words is learned."""
     found = [way for one in step["by"] for way in (one, BESIDE.get(one)) if way]
-    return list(dict.fromkeys([*found, *(["build"] if (course or {}).get("subject") and {"type", "choose"} & set(step["by"]) else [])]))
+    if (course or {}).get("subject") and {"type", "choose"} & set(step["by"]):
+        found += ["build"] if step["kind"] == "remember" else ["build", "write"]
+    return list(dict.fromkeys(found))
 
 
 def squeezed(pieces) -> str:
@@ -167,6 +170,20 @@ def shuffled(rows, seed) -> list:
 def stray(text, course) -> bool:
     codes = {str((course or {}).get(key) or "")[:2] for key in ("language", "subject")}
     return bool(course) and not codes & {"zh", "ja", "ko"} and bool(STRAY.search(text))
+
+
+# Languages that are not written in Latin letters, as unicodedata names theirs.
+SCRIPTS = {**dict.fromkeys(("ru", "uk", "be", "bg", "sr", "mk", "kk", "ky", "mn", "tg"), "CYRILLIC"), **dict.fromkeys(("ar", "fa", "ur", "ps"), "ARABIC"), **dict.fromkeys(("hi", "mr", "ne", "sa"), "DEVANAGARI"),
+           **dict.fromkeys(("zh", "ja"), "CJK"), "bn": "BENGALI", "ko": "HANGUL", "el": "GREEK", "he": "HEBREW", "th": "THAI", "ka": "GEORGIAN", "hy": "ARMENIAN"}
+
+
+def without_its_language(course, *words) -> bool:
+    """Whether a task of a language course has nothing of that language in it, as far as the letters can tell: how many
+    sentences a greeting has is no English."""
+    own, other = (SCRIPTS.get(str((course or {}).get(key) or "")[:2], "LATIN") for key in ("language", "subject"))
+    if not (course or {}).get("subject") or own in {other, "LATIN"}:
+        return False
+    return not any(letter.isalpha() and not unicodedata.name(letter, "").startswith(own) for letter in "".join(words))
 
 
 def copied(text, answers) -> bool:
@@ -276,6 +293,8 @@ def clean_task(raw, step, course=None) -> dict:
             if len(task["sample"]) < 3:
                 raise Unfit("noAnswer")
     task["solution"] = [one for one in (block(row, 600) for row in (raw.get("steps") if isinstance(raw.get("steps"), list) else raw.get("solution") if isinstance(raw.get("solution"), list) else [])) if one][:8]
+    if kind not in {"explain", "do"} and without_its_language(course, text, *task.get("options", ()), said(task)):
+        raise Unfit("idle")
     task["hints"] = [hint for hint in (block(row, 400) for row in (raw.get("hints") if isinstance(raw.get("hints"), list) else [])) if hint and not study_words.leaks(answers, hint)][:3]
     task["traps"] = []
     for trap in raw.get("traps") if isinstance(raw.get("traps"), list) else []:
@@ -301,6 +320,13 @@ def said(task) -> str:
             "explain": lambda: "; ".join(task["points"]), "do": lambda: ""}.get(task["kind"], lambda: task["answer"])()
 
 
+def in_words(typed) -> str:
+    """An answer of any kind as one line."""
+    if isinstance(typed, dict):
+        return "; ".join(f"{left} = {right}" for left, right in typed.items() if right and right != DUNNO)
+    return "; ".join(str(one) for one in typed if one) if isinstance(typed, list) else line(typed, 400)
+
+
 def shown(task) -> dict:
     """What the page may have before a try: nothing in it says the answer, or how it is found."""
     out = {key: task[key] for key in ("id", "step", "kind", "text", "options") if key in task}
@@ -319,6 +345,7 @@ def shown(task) -> dict:
     return {**out, "hints": len(task["hints"]), "solution": len(task["solution"])}
 
 
+NOTED = 4  # tasks on the learner's own notes in one lesson
 GUESSED = {"choose", "pick", "order", "match"}  # ways in which a guess may hit
 DUNNO = "?dunno"  # in the place of an answer to one of the pairs: "I don't know"
 
@@ -491,11 +518,13 @@ class Progress:
             rows = base.execute("select data from tasks where shown = 0 and state = 'ready'" + (" and step = ?" if step else "") + " order by made, id", (step,) if step else ()).fetchall()
         return [json.loads(row["data"]) for row in rows]
 
-    def weed(self):
+    def weed(self, course) -> list[str]:
         """What was made by an earlier version and would be thrown out by now goes before anybody sees it."""
-        for task in self.unseen():
-            if task["kind"] == "type" and copied(task["text"], [[task["answer"], *task.get("also", ())]]):
-                self.drop(task["id"])
+        idle = [task["id"] for task in self.unseen() if task["kind"] == "type" and copied(task["text"], [[task["answer"], *task.get("also", ())]])
+                or task["kind"] not in {"explain", "do"} and without_its_language(course, task["text"], *task.get("options", ()), said(task))]
+        for identifier in idle:
+            self.drop(identifier)
+        return idle
 
     def drop(self, identifier):
         """The learner says the task itself is wrong: it is never shown again, and proves nothing."""
@@ -588,6 +617,9 @@ class Progress:
         # Something older in between, so that the way has to be chosen each time and not only followed.
         weak = sorted((one["id"] for one in course["steps"] if states[one["id"]]["state"] in {"begun", "shaky", "holds"} and one["id"] != step), key=lambda one: {"shaky": 0, "begun": 1}.get(states[one]["state"], 2))
         mixed = [task["id"] for one in weak for task in self.unseen(one)[:1]][:2 if step and minutes > 10 else 4 if not step else 0]
+        # What the learner asked for with a note of their own comes first.
+        noted = [task["id"] for task in self.unseen() if task.get("note")][:NOTED]
+        mixed = [*noted, *(one for one in mixed if one not in noted)]
         missing = {}
         if step and (have := len(self.unseen(step))) < need:
             missing[step] = need - have

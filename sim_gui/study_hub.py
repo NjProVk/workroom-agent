@@ -39,6 +39,7 @@ ROUNDS = 4  # times the composer is asked for what is still missing
 SPARE = 2
 AT_ONCE = 4  # tasks solved blind side by side in a cloud
 THROWN = 60  # of what did not pass, how many are kept to be shown
+NOTES, NOTE = 300, 1000  # how many notes a course keeps, and how long one is
 QUIET = 45  # seconds without a chat at work before a lesson is prepared ahead
 GONE = 30  # days a deleted course stays in the trash
 PLAIN_COURSE = re.compile(r"c[0-9a-f]{12}")
@@ -70,7 +71,6 @@ class StudyHub(QObject):
         self.troubles = {}         # course -> {"key", "detail"}: why the last preparing ended
         self.worker, self.threads = None, set()
         self.stop, self.closing = threading.Event(), threading.Event()
-        self.talks = {}            # course -> the talk with the teacher in the open lesson
         self.told_at = 0.0
         self.came.connect(lambda back: back())
 
@@ -259,7 +259,7 @@ class StudyHub(QObject):
                 self.stop.clear()
             trouble = None
             try:
-                (self.draw_map if work["kind"] == "map" else self.prepare)(work)
+                {"map": self.draw_map, "notes": self.practise}.get(work["kind"], self.prepare)(work)
             except Stopped:
                 trouble = None
             except Trouble as exc:
@@ -323,7 +323,8 @@ class StudyHub(QObject):
         if (progress.open_lesson() or {}).get("state") == "going" or not work.get("anew") and progress.open_lesson():
             return
         minutes = work.get("minutes") or course["minutes"]
-        progress.weed()
+        progress.weed(course)
+        self.from_notes(course, progress, ahead)
         plan = progress.plan(course, minutes, study.dawn(now, 1) + 1 if ahead and progress.lessons() and study.day_of(progress.lessons()[-1]["ended"]) == study.day_of(now) else now)
         steps = {step["id"]: step for step in course["steps"]}
         with self.lock:
@@ -341,6 +342,85 @@ class StudyHub(QObject):
             if left and left["state"] == "ready":
                 progress.save_lesson({key: value for key, value in left.items() if key != "state"}, "out")
             progress.save_lesson(lesson, "ready")
+
+    # The learner's own notes ------------------------------------------------------------------------------------------
+    def from_notes(self, course, progress, ahead) -> list[str]:
+        """Tasks on the notes the learner wants to practise. A note stays wanted until something passed the check."""
+        made, steps = [], {step["id"]: step for step in course["steps"]}
+        for note in [row for row in progress.kept("notes") or [] if row.get("work") == "wanted"][:study.NOTED // 2]:
+            tried = [one["step"] for one in progress.tries()[-1:]]
+            step = steps.get(note.get("step") or "") or steps.get(tried[0] if tried else "") or course["steps"][0]
+            before = {task["id"] for task in progress.unseen()}
+            self.compose(course, progress, step, 2, ahead, note=note)
+            tasks = [task["id"] for task in progress.unseen() if task["id"] not in before and task.get("note") == note["id"]]
+            if tasks:
+                self.change_note(progress, note["id"], work="made", tasks=tasks)
+                made += tasks
+        return made
+
+    def practise(self, work):
+        """A note goes into the lesson that is ready already; without one it waits for the next."""
+        course = self.course(work["course"])
+        progress = self.progress(course)
+        made = self.from_notes(course, progress, False)
+        with self.lock:
+            lesson = progress.open_lesson()
+            if not made or not lesson or lesson["state"] != "ready":
+                return
+            stage = next((one for one in reversed(lesson["stages"]) if one["kind"] == "practice"), None)
+            if stage is None:
+                stage = {"kind": "practice", "step": "", "tasks": []}
+                lesson["stages"].insert(-1, stage)
+            stage["tasks"] += [one for one in made if one not in stage["tasks"]]
+            progress.save_lesson({key: value for key, value in lesson.items() if key != "state"}, "ready")
+
+    def change_note(self, progress, identifier, **more):
+        with self.lock:
+            progress.keep("notes", [{**row, **more} if row["id"] == identifier else row for row in progress.kept("notes") or []])
+
+    def note(self, args) -> dict:
+        """What the learner wants to keep: picked out of a lesson, with the words around it, or written by themselves."""
+        course = self.course(args.get("id"))
+        progress, text = self.progress(course), study.block(args.get("text"), NOTE)
+        if len(text) < 2:
+            raise Wrong("Write the note first", "studyNoteEmpty", field="note")
+        near = study.block(args.get("near"), 400)
+        with self.lock:
+            rows = progress.kept("notes") or []
+            if not any(row["text"] == text for row in rows):
+                step = args.get("step") if args.get("step") in {step["id"] for step in course["steps"]} else ""
+                progress.keep("notes", [{"id": study.fresh("n"), "text": text, "near": near if near != text else "", "step": step, "at": time.time(), "work": ""}, *rows][:NOTES])
+        return {"id": course["id"]}
+
+    def note_edit(self, args) -> dict:
+        course, text = self.course(args.get("id")), study.block(args.get("text"), NOTE)
+        if len(text) < 2:
+            raise Wrong("Write the note first", "studyNoteEmpty", field="note-edit")
+        self.change_note(self.progress(course), str(args.get("note")), text=text)
+        return {"id": course["id"]}
+
+    def note_remove(self, args) -> dict:
+        course = self.course(args.get("id"))
+        progress = self.progress(course)
+        with self.lock:
+            progress.keep("notes", [row for row in progress.kept("notes") or [] if row["id"] != args.get("note")])
+        return {"id": course["id"]}
+
+    def note_work(self, args) -> dict:
+        """Into the next lesson, or not after all."""
+        course = self.course(args.get("id"))
+        self.change_note(self.progress(course), str(args.get("note")), work="wanted" if args.get("on") else "", tasks=[])
+        if args.get("on"):
+            self.put(kind="notes", course=course["id"])
+        return {"id": course["id"]}
+
+    @staticmethod
+    def notes_view(course, progress) -> list[dict]:
+        """work: "coming" into the next lesson, or "was" in one."""
+        titles, unseen = {step["id"]: step["title"] for step in course["steps"]}, {task["id"] for task in progress.unseen()}
+        going = {identifier for stage in (progress.open_lesson() or {}).get("stages", ()) for identifier in stage.get("tasks", ())}
+        return [{**{key: row.get(key) for key in ("id", "text", "near", "at")}, "title": titles.get(row.get("step"), ""),
+                 "work": "" if not row.get("work") else "coming" if row["work"] == "wanted" or set(row.get("tasks") or ()) & (unseen | going) else "was"} for row in progress.kept("notes") or []]
 
     def explain(self, course, progress, step, ahead):
         self.at("teach", step=step["title"])
@@ -363,8 +443,9 @@ class StudyHub(QObject):
             return
         raise Trouble("idea", step["title"])
 
-    def compose(self, course, progress, step, need, ahead):
-        """Tasks for a step until there are enough that passed, or until the composer has shown that it cannot."""
+    def compose(self, course, progress, step, need, ahead, note=None):
+        """Tasks for a step until there are enough that passed, or until the composer has shown that it cannot. note: on what
+        the learner wrote down, and on nothing else."""
         kept, wrong = 0, [row for row in progress.mistakes(course, time.time()) if row["step"] == step["id"]]
         harder = bool(progress.kept("harder"))
         count = need + SPARE
@@ -374,7 +455,7 @@ class StudyHub(QObject):
             self.going()
             self.at("compose", step=step["title"])
             asked = progress.texts(step["id"])
-            got = self.ask(course, "compose", roles.ask_tasks(course, step, min(count, 8), asked=asked, wrong=wrong, harder=harder, idea=progress.kept("idea:" + step["id"]),
+            got = self.ask(course, "compose", roles.ask_tasks(course, step, min(count, 8), asked=asked, wrong=[] if note else wrong, harder=harder, idea=None if note else progress.kept("idea:" + step["id"]), note=note,
                                                               passages=self.passages(course, f"{step['title']} {step['about']}", 3)), ahead=ahead)
             try:
                 rows = roles.read_tasks(got["text"])
@@ -383,7 +464,7 @@ class StudyHub(QObject):
                 continue
             fit = [task for task in (self.formed(course, progress, step, row, asked, got["model"]) for row in rows) if task]
             self.at("check", step=step["title"])
-            good = self.solved(course, progress, fit, ahead)
+            good = [{**task, **({"note": note["id"]} if note else {})} for task in self.solved(course, progress, fit, ahead)]
             progress.add(good)
             progress.counted(got["model"], len(rows), len(good))
             kept += len(good)
@@ -472,7 +553,7 @@ class StudyHub(QObject):
 
     def news(self, identifier="") -> dict:
         course = self.load().get(identifier)
-        return {"courses": self.listed(), "job": self.shown_job(), "waiting": [one["course"] for one in list(self.line)], "troubles": dict(self.troubles), **({"open": self.view(course)} if course else {})}
+        return {"courses": self.listed(), "job": self.shown_job(), "waiting": [one["course"] for one in list(self.line) if one["kind"] != "notes"], "troubles": dict(self.troubles), **({"open": self.view(course)} if course else {})}
 
     def shown_job(self) -> dict | None:
         with self.lock:
@@ -496,7 +577,8 @@ class StudyHub(QObject):
                 "lesson": self.lesson_view(course, progress, lesson) if lesson else None, "due": len(progress.due(now)), "week": progress.week(now), "offers": progress.offers(course, now),
                 "pace": study.pace(course, states, now), "models": progress.kept("models") or {}, "thrown": (progress.kept("thrown") or [])[-20:][::-1], "spent": progress.kept("spent") or {},
                 "ready": [step["id"] for step in course["steps"] if progress.unseen(step["id"])], "books": shelf.docs() if shelf else None, "folder": str(self.folder / course["id"]),
-                "lessons": len(lessons), "last": lessons[-1]["result"] if lessons and lessons[-1].get("result") else None, "mistakes": progress.mistakes(course, now), "progress": self.numbers(progress, now)}
+                "lessons": len(lessons), "last": lessons[-1]["result"] if lessons and lessons[-1].get("result") else None, "mistakes": progress.mistakes(course, now), "progress": self.numbers(progress, now),
+                "notes": self.notes_view(course, progress)}
 
     @staticmethod
     def numbers(progress, now) -> list[dict]:
@@ -519,7 +601,25 @@ class StudyHub(QObject):
             if "tasks" in stage:
                 row["tasks"] = [self.task_view(task, lesson["done"].get(task["id"]), titles) for task in filter(None, map(progress.task, stage["tasks"]))]
             stages.append(row)
-        return {**{key: lesson.get(key) for key in ("id", "minutes", "state", "at", "began")}, "stages": stages, "talk": self.talks.get(course["id"], [])}
+        return {**{key: lesson.get(key) for key in ("id", "minutes", "state", "at", "began")}, "stages": stages, "talk": self.talk_view(progress, lesson)}
+
+    def talk_view(self, progress, lesson) -> list[dict]:
+        """The talk with the teacher. Before an answer is open a gap stands in its place, and is filled once it is."""
+        out, rows = [], self.talk(progress, lesson)
+        for row in rows:
+            told, task = {"role": row["role"], "content": row["content"]}, progress.task(row["task"]) if row["role"] == "assistant" and row.get("task") else None
+            done = lesson["done"].get(row.get("task"), {})
+            if task and not done.get("open"):
+                theirs = [study.in_words(done.get("typed")), *(f"{one['content']}\n{one.get('written') or ''}" for one in rows if one["role"] == "user" and one.get("task") == task["id"])]
+                told["content"], cut = roles.veiled(row["content"], task, "\n".join(theirs))
+                told.update({"veiled": True} if cut else {})
+            out.append(told)
+        return out
+
+    @staticmethod
+    def talk(progress, lesson) -> list[dict]:
+        kept = progress.kept("talk") or {}
+        return kept["rows"] if lesson and kept.get("lesson") == lesson["id"] else []
 
     @staticmethod
     def task_view(task, done, titles) -> dict:
@@ -527,20 +627,21 @@ class StudyHub(QObject):
         done = done or {}
         more = {"answer": study.said(task), "steps": task["solution"], **({"source_quote": task["source"]["quote"]} if task.get("source") else {}),
                 **({"pairs": dict(task["pairs"])} if task["kind"] == "match" else {"right": task["answer"]} if task["kind"] == "pick" else {"right": [row[0] for row in task["gaps"]]} if task["kind"] == "gaps" else {"points": task["points"]} if task["kind"] == "write" else {})} if done.get("open") else {}
-        return {**study.shown(task), "title": titles.get(task["step"], ""), "done": {key: done.get(key) for key in ("verdict", "tries", "help", "open", "typed", "say", "shown_hints", "next", "marks") if key in done}, **more}
+        return {**study.shown(task), "title": titles.get(task["step"], ""), "done": {key: done.get(key) for key in ("verdict", "tries", "help", "open", "typed", "say", "more", "shown_hints", "next", "marks") if key in done}, **more}
 
     # What the page asks -----------------------------------------------------------------------------------------------------------
     def request(self, identifier, args):
         action = str(args.get("action") or "state")
         if not self.enabled() and action != "state":
             raise ValueError("The learning mode is switched off in Settings")
-        if action in {"say", "talk", "try", "answer_offer"} and (later := getattr(self, "later_" + action)(args)):
+        if action in {"say", "more", "talk", "try", "answer_offer"} and (later := getattr(self, "later_" + action)(args)):
             work, finish = later
             self.answer_later(identifier, work, finish)
             return
         work = {"state": lambda _args: None, "open": lambda _args: None, "begin": self.begin, "redraw": self.redraw, "accept": self.accept, "edit": self.edit, "remove": self.remove, "team": self.choose,
                 "start": self.start, "anew": self.anew, "stop": self.halt, "try": self.tried, "hint": self.hint, "solution": self.solution, "bad": self.bad, "at": self.moved, "finish": self.finish,
-                "answer_offer": self.answer_offer, "save_file": self.save_file, "open_file": self.open_file, "knows": self.knows}.get(action)
+                "answer_offer": self.answer_offer, "save_file": self.save_file, "open_file": self.open_file, "knows": self.knows,
+                "note": self.note, "note_edit": self.note_edit, "note_remove": self.note_remove, "note_work": self.note_work}.get(action)
         if work is None:
             raise ValueError("Unknown request")
         told = work(args) or {}
@@ -688,7 +789,6 @@ class StudyHub(QObject):
             if lesson:
                 state = {**{key: value for key, value in lesson.items() if key != "state"}, "began": lesson["began"] or time.time()}
                 progress.save_lesson(state, "going")
-                self.talks.setdefault(course["id"], [])
         if not lesson:
             self.put(kind="lesson", course=course["id"], **({"minutes": minutes} if minutes else {}))
         return {"id": course["id"]}
@@ -768,7 +868,7 @@ class StudyHub(QObject):
                               seconds=min(3600, float(args.get("seconds") or 0)), now=time.time(), stands_for=lesson["instead"].get(task["id"], ""))
         trap = "" if verdict in {"right", "said"} else study.trap_of(task, args.get("typed")) or say
         done.update({"marks": study.filled(task, args.get("typed"))} if task["kind"] == "gaps" else {})
-        done.update(tries=done["tries"] + 1, typed=args.get("typed"), verdict=verdict, say=trap or (say if verdict == "right" else ""))
+        done.update(tries=done["tries"] + 1, typed=args.get("typed"), verdict=verdict, say=trap or (say if verdict == "right" else ""), more="")
         if first:
             done["first"] = verdict
         if verdict in {"right", "said"} or task["kind"] == "do":
@@ -840,7 +940,6 @@ class StudyHub(QObject):
                 progress.keep("last_new", study.day_of(now))
         else:  # nothing was tried: it stays as it was
             progress.save_lesson({**{key: value for key, value in lesson.items() if key != "state"}, "began": 0.0, "at": {"stage": 0, "task": 0}}, "ready")
-        self.talks.pop(course["id"], None)
         if done and course.get("ahead", True) and self.values.get("study_ahead", True):
             self.put(kind="lesson", course=course["id"], ahead=True)
         return {"id": course["id"], "result": result if done else None}
@@ -852,11 +951,8 @@ class StudyHub(QObject):
         typed = done.get("typed")
 
         def work():
-            for _attempt in range(2):
-                text = study.block(self.ask(course, "teach", roles.ask_say(task, typed, course), ahead=None)["text"], 700)
-                if text and roles.quiet(text, task):
-                    return text
-            return ""
+            text, cut = roles.veiled(study.block(self.ask(course, "teach", roles.ask_say(task, typed, course), ahead=None)["text"], 700), task, study.in_words(typed))
+            return "" if cut and len(re.findall(r"[^\W_]", text)) < 30 else text  # nothing but the answer was in it
 
         def finish(text):
             _course, progress, lesson, _task, now = self.current(args)
@@ -870,26 +966,45 @@ class StudyHub(QObject):
             return self.news(course["id"])
         return work, finish
 
+    def later_more(self, args):
+        """The same mistake in more words, at the learner's asking: what lies behind it, and still not the answer."""
+        course, progress, _lesson, task, done = self.current(args)
+        typed, before, idea = done.get("typed"), done.get("say") or "", progress.kept("idea:" + task["step"])
+
+        def work():
+            if text := study.block(self.ask(course, "teach", roles.ask_more(task, typed, before, course, idea), ahead=None)["text"], 2400):
+                return text
+            raise Trouble("unread")
+
+        def finish(text):
+            _course, progress, lesson, _task, now = self.current(args)
+            if not now.get("open") and now.get("typed") == typed:
+                now["more"] = roles.veiled(text, task, study.in_words(typed))[0]
+                self.keep_lesson(progress, lesson)
+            return self.news(course["id"])
+        return work, finish
+
     def later_talk(self, args):
         course = self.course(args.get("id"))
         progress = self.progress(course)
-        lesson, question = progress.open_lesson(), study.block(args.get("text"), 2000)
+        lesson, question = progress.open_lesson() or {"id": "", "stages": [], "done": {}}, study.block(args.get("text"), 2000)
         if not question:
             raise Wrong("Write your question", "studyAskSomething", field="talk")
         task = progress.task(str(args.get("task") or "")) if args.get("task") else None
-        tried = bool(task and ((lesson or {}).get("done") or {}).get(task["id"], {}).get("open"))
         step = next((one for one in course["steps"] if one["id"] == (task["step"] if task else args.get("step"))), course["steps"][0])
-        words = [*self.talks.get(course["id"], []), {"role": "user", "content": question}]
+        at, written, name = {"task": task["id"]} if task else {}, study.in_words(args.get("written")), self.bridge.settings.text
+        words = [*self.talk(progress, lesson), {"role": "user", "content": question, "written": written, **at}]
+        stages = [(name("studyStage_" + stage["kind"]), [(row, lesson["done"].get(row["id"], {})) for row in filter(None, map(progress.task, stage["tasks"]))]) for stage in lesson["stages"] if stage.get("tasks")]
 
         def work():
+            asked = roles.ask_talk(course, step, words, idea=progress.kept("idea:" + step["id"]), task=task, stages=stages, written=written, solution=name("studySolution"))
             for _attempt in range(2):
-                text = study.block(self.ask(course, "teach", roles.ask_talk(course, step, words, idea=progress.kept("idea:" + step["id"]), task=task, tried=tried), ahead=None)["text"], 3000)
-                if text and (not task or tried or roles.quiet(text, task)):
+                if text := study.block(self.ask(course, "teach", asked, ahead=None)["text"], 3000):
                     return text
-            return self.bridge.settings.text("studyTeacherQuiet")
+            raise Trouble("unread")
 
         def finish(text):
-            self.talks[course["id"]] = [*words, {"role": "assistant", "content": text}][-24:]
+            progress.keep("talk", {"lesson": lesson["id"], "rows": [*words, {"role": "assistant", "content": text, **at}][-40:]})
             return self.news(course["id"])
         return work, finish
 

@@ -16,7 +16,7 @@ window.StudyPage = (function studyPage() {
   return { create(host) {
     const { state, rpc, t, escape, icon, toast, ask, filled, plural, duration, money, lost, openBooks, inFront } = host;
     const view = { data: null, course: null, id: "", lesson: false, at: null, goal: { text: "", level: "new", minutes: 25, days: 4, until: "" }, book: null, typed: {}, heard: {}, since: {},
-      asking: "", talk: "", open: {}, step: "", wish: "", result: null, drawn: {}, screen: "" };
+      asking: "", talk: "", sent: "", open: {}, step: "", wish: "", result: null, drawn: {}, screen: "" };
     let root = null, ticking = 0;
     const $ = (selector) => root?.querySelector(selector);
     const language = () => state.settings.language || "en";
@@ -473,7 +473,14 @@ window.StudyPage = (function studyPage() {
       const good = done.open && ["right", "said"].includes(done.verdict), text = done.open && !TOLD.includes(task.kind) ? "" : heard.verdict === "almost" ? heard.say : done.say;
       return `<div class="st-verdict ${good ? "right" : done.open ? "" : heard.verdict === "almost" || heard.verdict === "unread" ? "almost" : "wrong"}" role="status">${icon(good ? "check-circle" : done.open ? "info" : "alert")}<div><strong>${escape(filled(verdict, { n: task.pick }))}</strong>` +
         (done.open && task.pairs && done.verdict === "opened" && done.typed ? `<p>${escape(filled("studyKnownOf", { n: known(task), all: task.left.length }))}</p>` : "") +
-        (text ? words(text) : looks ? `<p class="st-work"><span class="spinner"></span>${escape(t("studyTeacherLooks"))}</p>` : "") + (!done.open && heard.verdict === "wrong" && heard.sure ? `<p class="st-muted">${escape(t("studySureWrong"))}</p>` : "") + `</div></div>`;
+        (text ? words(text) : looks ? `<p class="st-work"><span class="spinner"></span>${escape(t("studyTeacherLooks"))}</p>` : "") + further(task, looks) + (!done.open && heard.verdict === "wrong" && heard.sure ? `<p class="st-muted">${escape(t("studySureWrong"))}</p>` : "") + `</div></div>`;
+    }
+    /* Shortly said is not always understood: the same mistake in more words, still without the answer. */
+    function further(task, looks) {
+      const done = task.done;
+      if (done.open || done.verdict !== "wrong" || looks) return "";
+      if (done.more) return `<div class="st-more">${words(done.more)}${done.more.includes("___") ? `<small>${escape(t("studyTeacherVeiled"))}</small>` : ""}</div>`;
+      return view.asking === "more:" + task.id ? `<p class="st-work"><span class="spinner"></span>${escape(t("studyTeacherLooks"))}</p>` : `<div>${plain("study-more", t("consoleMoreTitle"), 'id="study-more"')}</div>`;
     }
     function opened(task) {
       const done = task.done, told = task.answer && !task.pairs && !task.gaps && !(done.verdict === "right" && ["choose", "pick", "order", "build", "match"].includes(task.kind));
@@ -493,9 +500,9 @@ window.StudyPage = (function studyPage() {
       part("study-again", next?.length ? `<h2>${escape(t("studyBack"))}</h2><ol class="st-back-again">${next.map((one, at) => `<li${at ? "" : ' class="on"'}>${escape(inDays(one))}</li>`).join("")}</ol><p class="st-muted">${escape(t("studyBackHelp"))}</p>` : "");
     }
     function teacher(task) {
-      const talk = lesson().talk || [], waiting = view.asking === "talk";
-      if (part("study-teacher", `<h2>${icon("chat")}${escape(t("studyAskTeacher"))}</h2><div class="st-said-lines" id="study-lines" tabindex="0" role="log" aria-label="${escape(t("studyAskTeacher"))}">${talk.map((row) => `<div class="${row.role === "user" ? "mine" : ""}">${words(row.content)}</div>`).join("")}` +
-        (waiting ? `<div class="mine">${words(view.talk)}</div><p class="st-work"><span class="spinner"></span></p>` : "") + `</div><form id="study-talk-form" class="st-talk-form"><textarea id="study-talk" data-study-text="talk" rows="2" maxlength="2000" dir="auto" placeholder="${escape(t("studyTalkHint"))}" aria-label="${escape(t("studyAskTeacher"))}"${waiting ? " disabled" : ""}></textarea>` +
+      const talk = lesson().talk || [], waiting = view.asking === "talk", cut = talk.findLastIndex((row) => row.veiled);
+      if (part("study-teacher", `<h2>${icon("chat")}${escape(t("studyAskTeacher"))}</h2><div class="st-said-lines" id="study-lines" tabindex="0" role="log" aria-label="${escape(t("studyAskTeacher"))}">${talk.map((row, at) => `<div class="${row.role === "user" ? "mine" : ""}">${words(row.content)}${at === cut ? `<small>${escape(t("studyTeacherVeiled"))}</small>` : ""}</div>`).join("")}` +
+        (waiting ? `<div class="mine">${words(view.sent)}</div><p class="st-work"><span class="spinner"></span></p>` : "") + `</div><form id="study-talk-form" class="st-talk-form"><textarea id="study-talk" data-study-text="talk" rows="2" maxlength="2000" dir="auto" placeholder="${escape(t("studyTalkHint"))}" aria-label="${escape(t("studyAskTeacher"))}"></textarea>` +
         `<button type="submit" class="icon-button" aria-label="${escape(t("splitSend"))}" title="${escape(t("splitSend"))}"${waiting ? " disabled" : ""}>${icon("arrow-up")}</button></form>`)) {
         const lines = $("#study-lines");
         lines.hidden = !lines.childElementCount;
@@ -632,6 +639,7 @@ window.StudyPage = (function studyPage() {
         }
         case "study-answer": await answer(!!data.sure); break;
         case "study-did": await send(task, data.value, true); break;
+        case "study-more": await call("more", { task: task.id }, "more:" + task.id); break;
         case "study-hint": await call("hint", { task: task.id }); $(ANSWERS)?.focus({ preventScroll: true }); break;
         case "study-solution": await call("solution", { task: task.id }); $("#study-next")?.focus({ preventScroll: true }); break;
         case "study-bad":
@@ -711,8 +719,10 @@ window.StudyPage = (function studyPage() {
     async function talk() {
       const text = view.talk.trim();
       if (!text || view.asking) return;
-      const told = await call("talk", { text, task: taskHere()?.id || "", step: stages()[place().stage]?.step || "" }, "talk");
-      if (told) view.talk = "";
+      const task = taskHere();
+      Object.assign(view, { talk: "", sent: text });
+      const told = await call("talk", { text, task: task?.id || "", step: stages()[place().stage]?.step || "", written: view.typed[task?.id] ?? "" }, "talk");
+      if (!told) view.talk = [text, view.talk].filter(Boolean).join("\n"); // unanswered, it is the learner's again
       view.drawn["study-teacher"] = "";
       draw();
       $("#study-talk")?.focus({ preventScroll: true });

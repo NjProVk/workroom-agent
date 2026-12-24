@@ -7,6 +7,7 @@ import unicodedata
 
 # What a short form stands for. "'d" is both "had" and "would": forms() below.
 SHORT = {"won't": "will not", "can't": "can not", "cannot": "can not", "shan't": "shall not", "n't": " not", "'ve": " have", "'re": " are", "'ll": " will", "'m": " am"}
+OPENED = re.compile("|".join(map(re.escape, SHORT)))
 EMPTY = {"", "-", "–", "—", "∅", "ø", "no article", "zero article", "без артикля", "nothing", "none"}
 QUOTES = str.maketrans({"’": "'", "‘": "'", "`": "'", "´": "'", "ʼ": "'", "“": '"', "”": '"', "„": '"', "«": '"', "»": '"'})
 SPACELESS = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\u0e00-\u0e7f]")  # written without spaces between words
@@ -90,23 +91,53 @@ def blind(answer, also, best, more) -> tuple[bool, list[str]]:
     return bool(forms(best) & right), others
 
 
-def leaks(answers, text) -> bool:
-    """Does the text name one of the answers?"""
-    said = plain_line(text)
+def spelled(text) -> list[tuple[str, int, int]]:
+    """The letters of a text as they are compared, each with the place in the text that it stands for: from and up to."""
+    out, whole, last = [], [], 0
+    for at, one in enumerate(unicodedata.normalize("NFC", str(text or ""))):
+        for letter in unicodedata.normalize("NFKC", one).translate(QUOTES).casefold().replace("ё", "е"):
+            if not letter.isspace() or not out or out[-1][0] != " ":
+                out.append((" " if letter.isspace() else letter, at, at + 1))
+    for short in OPENED.finditer("".join(letter for letter, *_place in out)):
+        whole += out[last:short.start()]
+        spread = [(letter, out[short.start()][1], out[short.end() - 1][2]) for letter in SHORT[short[0]]]
+        whole += spread[1:] if whole and whole[-1][0] == spread[0][0] == " " else spread
+        last = short.end()
+    return whole + out[last:]
+
+
+def places(answers, text) -> list[tuple[int, int]]:
+    """Where a text names one of the answers, as a word of its own and whatever marks stand inside it."""
+    letters, found = spelled(text), []
+    line = "".join(letter for letter, *_place in letters)
     for answer in answers:
         word = plain(answer)
         if word == "-" or len(word) < 2:
             continue
         if SPACELESS.search(word):
-            if word in said:
-                return True
-        elif re.search(rf"(?<![\w'.,]){re.escape(word)}(?![\w']|[.,]\d)", said):
-            return True
-    return False
+            look = r"[\W_]*".join(map(re.escape, word.split()))
+        else:  # an apostrophe between letters belongs to the word, around it it is a quotation mark
+            look = r"(?<!\w)(?<!\w')(?<!\d[.,])" + r"[\W_]+".join(map(re.escape, word.split())) + r"(?!\w|'\w|[.,]\d)"
+        for one in re.finditer(look, line):
+            if unicodedata.category(line[one.end():one.end() + 1] or " ")[0] != "M":  # a vowel sign goes on with the word
+                found.append((letters[one.start()][1], letters[one.end() - 1][2]))
+    return found
+
+
+def leaks(answers, text) -> bool:
+    """Does the text name one of the answers?"""
+    return bool(places(answers, text))
+
+
+def cut(text, spots) -> str:
+    """The text with a gap in each of these places."""
+    text, out, last = unicodedata.normalize("NFC", str(text or "")), [], 0
+    for start, end in sorted(spots):
+        if start >= last:
+            out += [text[last:start], "___"]
+        last = max(last, end)
+    return "".join([*out, text[last:]])
 
 
 def plain_line(text) -> str:
-    t = unicodedata.normalize("NFKC", str(text or "")).translate(QUOTES).casefold().replace("ё", "е")
-    for short, whole in SHORT.items():
-        t = t.replace(short, whole)
-    return re.sub(r"\s+", " ", t)
+    return "".join(letter for letter, *_place in spelled(text))

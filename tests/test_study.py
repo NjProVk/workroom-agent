@@ -204,12 +204,29 @@ def test_an_answer_that_can_be_copied_out_of_the_text_is_none(course):
         study.clean_task({"kind": "gaps", "text": "It is a cat. It ___ a cat and ___ is black.", "answers": ["is", "it"]}, step, course)
 
 
+IDLE = {"kind": "type", "text": "Короткое приветствие в чате это 2–3 маленьких предложения. Какое самое большое число предложений? Ответь одним числом.", "answer": "3"}
+
+
+def test_a_task_of_a_language_course_has_that_language_in_it(course):
+    """The number of sentences in a greeting is no English."""
+    step, english = course["steps"][0]["id"], {**course, "subject": "en"}
+    with pytest.raises(study.Unfit) as told:
+        study.clean_task(IDLE, step, english)
+    assert told.value.key == "idle"
+    for text, answer in (("Напиши по-английски слово «кошка»", "cat"), ("Запиши цифрами: seventeen", "17")):
+        assert study.clean_task({"kind": "type", "text": text, "answer": answer}, step, english)
+    # Where the letters cannot tell, or no language is learned, it is not for the program to judge.
+    for other in (course, {**course, "subject": "uk"}, {**course, "language": "de", "subject": "en"}):
+        assert study.clean_task(IDLE, step, other)
+
+
 def test_what_was_made_before_is_looked_through_again(course, progress):
-    step = course["steps"][0]["id"]
+    step, course = course["steps"][0]["id"], {**course, "subject": "en"}
     good = study.clean_task({"kind": "type", "text": "She is a doctor. He ___ a teacher.", "answer": "is"}, step, course)
     bad = {**good, "id": study.fresh("t"), "text": "He is at home. Fill in: He ___ at home."}
-    progress.add([good, bad])
-    progress.weed()
+    idle = {**good, "id": study.fresh("t"), **IDLE}
+    progress.add([good, bad, idle])
+    assert set(progress.weed(course)) == {bad["id"], idle["id"]}
     assert [task["id"] for task in progress.unseen()] == [good["id"]]
 
 
@@ -236,7 +253,9 @@ def test_a_text_with_gaps_and_a_phrase_out_of_pieces(course):
 
 def test_each_plain_way_brings_a_richer_one(course):
     assert study.ways({"by": ["choose", "number"]}) == ["choose", "pick", "number"] and study.ways({"by": ["type", "order"]}) == ["type", "gaps", "order", "build"]
-    assert study.ways({"by": ["type"]}, {"subject": "en"}) == ["type", "gaps", "build"] and study.ways({"by": ["explain", "do"]}) == ["explain", "write", "do"]
+    # In a foreign language phrases are built and written, not only words filled in.
+    assert study.ways({"by": ["type"], "kind": "understand"}, {"subject": "en"}) == ["type", "gaps", "build", "write"] and study.ways({"by": ["explain", "do"]}) == ["explain", "write", "do"]
+    assert study.ways({"by": ["type"], "kind": "remember"}, {"subject": "en"}) == ["type", "gaps", "build"]
 
 
 def test_of_the_pairs_some_may_be_unknown(course):

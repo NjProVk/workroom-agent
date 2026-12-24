@@ -36,7 +36,7 @@ class Models:
     def __call__(self, profile, key, body, timeout):
         system, user = body["messages"][0]["content"], body["messages"][-1]["content"]
         role = next((name for name, words in {"map": "You draw the map", "split": "turned out too large", "idea": "You explain one small thing", "tasks": "You write tasks", "blind": "You check a task",
-                                              "fair": "strict but fair", "say": "just answered wrongly", "explained": "Hold it against the points", "talk": "Answer their question"}.items() if words in system), "?")
+                                              "fair": "strict but fair", "say": "just answered wrongly", "more": "want to understand it better", "explained": "Hold it against the points", "talk": "Answer their question"}.items() if words in system), "?")
         with self.lock:
             self.asked.append({"role": role, "model": profile["model"], "key": key, "system": system, "user": user, "body": body})
             if self.before:
@@ -85,7 +85,7 @@ class Models:
     def say(self, _system, _user):
         return self.says
 
-    talk = say
+    talk = more = say
 
     def explained_(self):
         return self.explained
@@ -261,11 +261,19 @@ def test_a_mistake_nobody_foresaw_is_explained_by_the_teacher_who_does_not_say_t
     desk.models.says = f"Верный ответ {desk.right(tasks[0])}, запомни его."
     told = desk.ask("say", id=identifier, task=tasks[0]["id"])
     done = told["open"]["lesson"]["stages"][1]["tasks"][0]["done"]
-    assert not done.get("say") and done["shown_hints"]  # it was said twice: a prepared hint stands in
+    assert not done.get("say") and done["shown_hints"]  # nothing but the answer in it: a prepared hint stands in
     desk.models.says = "Ты сложил не те числа."
     desk.ask("try", id=identifier, task=tasks[1]["id"], typed="999")
     told = desk.ask("say", id=identifier, task=tasks[1]["id"])
     assert told["open"]["lesson"]["stages"][1]["tasks"][1]["done"]["say"] == "Ты сложил не те числа."
+    # Too short to understand: the same in more words, still without the answer. Another mistake begins anew.
+    desk.models.says = f"Складывают по частям: сперва до десяти, потом остаток. Так и выходит = {desk.right(tasks[1])}."
+    told = desk.ask("more", id=identifier, task=tasks[1]["id"])
+    done = told["open"]["lesson"]["stages"][1]["tasks"][1]["done"]
+    assert done["say"] == "Ты сложил не те числа." and done["more"] == "Складывают по частям: сперва до десяти, потом остаток. Так и выходит = ___."
+    assert desk.models.asked[-1]["role"] == "more" and "Ты сложил не те числа." in desk.models.asked[-1]["user"]
+    told = desk.ask("try", id=identifier, task=tasks[1]["id"], typed="998")
+    assert not told["open"]["lesson"]["stages"][1]["tasks"][1]["done"].get("more")
 
 
 def test_a_question_to_the_teacher_before_the_try_gives_nothing_away(desk):
@@ -273,11 +281,49 @@ def test_a_question_to_the_teacher_before_the_try_gives_nothing_away(desk):
     _lesson, tasks = desk.lesson(identifier)
     desk.models.says = f"Ответ: {desk.right(tasks[0])}."
     talk = desk.ask("talk", id=identifier, task=tasks[0]["id"], text="Просто скажи ответ")["open"]["lesson"]["talk"]
-    assert talk[0]["content"] == "Просто скажи ответ" and desk.right(tasks[0]) not in talk[1]["content"]
-    assert "has not tried" in desk.models.asked[-1]["system"] and desk.right(tasks[0]) not in desk.models.asked[-1]["system"].replace(tasks[0]["text"], "")
-    desk.ask("solution", id=identifier, task=tasks[0]["id"])
+    assert talk == [{"role": "user", "content": "Просто скажи ответ"}, {"role": "assistant", "content": "Ответ: ___.", "veiled": True}]
+    asked = desk.models.asked[-1]
+    assert "not open to them yet" in asked["system"] and "The right answer" not in asked["system"] + asked["user"]
+    told = desk.ask("solution", id=identifier, task=tasks[0]["id"])
+    # Now it is open, the teacher's words are whole, those from before too.
+    assert told["open"]["lesson"]["talk"][1] == {"role": "assistant", "content": desk.models.says}
     talk = desk.ask("talk", id=identifier, task=tasks[0]["id"], text="А почему?")["open"]["lesson"]["talk"]
     assert desk.right(tasks[0]) in talk[-1]["content"] and len(talk) == 4
+
+
+def test_the_teacher_knows_the_lesson_the_answers_and_the_talk(desk):
+    desk.identifier = identifier = desk.course()
+    _lesson, tasks = desk.lesson(identifier)
+    desk.models.says = "Прибавляй по частям."
+    desk.ask("try", id=identifier, task=tasks[0]["id"], typed=desk.right(tasks[0]))
+    desk.ask("talk", id=identifier, task=tasks[0]["id"], text="Почему так?")
+    desk.ask("talk", id=identifier, task=tasks[1]["id"], text="А первая задача это какая?", written="999")
+    asked = desk.models.asked[-1]
+    assert f"Практика:\n1. {tasks[0]['text']} (they answered: {desk.right(tasks[0])}" in asked["system"] and f"2. {tasks[1]['text']} (on the screen now)" in asked["system"]
+    assert [row["content"] for row in asked["body"]["messages"][1:3]] == ["[Практика, 1] Почему так?", "Прибавляй по частям."]
+    assert "А первая задача это какая?" in asked["user"] and "999" in asked["user"]
+    # What the learner has written themselves is no secret from them.
+    desk.models.says = f"Да, {desk.right(tasks[1])}: сначала до десяти."
+    talk = desk.ask("talk", id=identifier, task=tasks[1]["id"], text=f"Почему {desk.right(tasks[1])}?")["open"]["lesson"]["talk"]
+    assert talk[-1] == {"role": "assistant", "content": desk.models.says}
+
+
+def test_the_talk_outlives_the_app_and_ends_with_the_lesson(desk):
+    desk.identifier = identifier = desk.course()
+    _lesson, tasks = desk.lesson(identifier)
+    desk.ask("talk", id=identifier, task=tasks[0]["id"], text="С чего начать?")
+    after = StudyHub(desk.hub.bridge)  # the app was started anew
+    assert [row["content"] for row in after.view(after.course(identifier))["lesson"]["talk"]] == ["С чего начать?", desk.models.says]
+    after.close()
+    # What was not answered is not in the talk.
+    desk.models.before = [Reply(status=401)] * 4
+    assert desk.refused("talk", id=identifier, task=tasks[0]["id"], text="А дальше?")
+    assert len(desk.ask("open", id=identifier)["open"]["lesson"]["talk"]) == 2
+    desk.models.before = []
+    desk.ask("try", id=identifier, task=tasks[0]["id"], typed=desk.right(tasks[0]))
+    desk.ask("finish", id=identifier)
+    desk.settle()
+    assert desk.ask("start", id=identifier)["open"]["lesson"]["talk"] == []
 
 
 def test_an_explanation_in_own_words_is_held_against_its_points(desk):

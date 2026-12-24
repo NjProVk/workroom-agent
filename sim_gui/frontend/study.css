@@ -309,6 +309,8 @@ div.st-sample { white-space: normal; }
 .st-verdict.wrong { background: color-mix(in srgb, var(--danger) 9%, var(--card)); }
 .st-verdict.wrong > svg { color: var(--danger); }
 .st-verdict.almost > svg { color: var(--warn); }
+.st-more { display: grid; gap: 7px; margin-block-start: 5px; padding-block-start: 10px; border-block-start: 1px solid var(--line); }
+.st-more small { color: var(--muted); font-size: calc(12.5px * var(--text-scale, 1)); }
 .st-answer strong { font-size: calc(17px * var(--text-scale, 1)); font-weight: 600; overflow-wrap: anywhere; }
 .st-answer small { margin-inline-end: 6px; }
 .st-solution summary { color: var(--muted); }
@@ -331,6 +333,7 @@ div.st-sample { white-space: normal; }
 .st-talk h2 svg { width: 16px; height: 16px; color: var(--accent); }
 .st-said-lines { display: grid; gap: 10px; max-height: 340px; margin-block-start: 12px; overflow: auto; }
 .st-said-lines > div { display: grid; gap: 6px; justify-self: start; max-width: 100%; font-size: calc(13.5px * var(--text-scale, 1)); overflow-wrap: anywhere; }
+.st-said-lines small { color: var(--muted); font-size: calc(12.5px * var(--text-scale, 1)); }
 .st-said-lines .mine { justify-self: end; max-width: 88%; padding: 8px 12px; border-radius: 10px; background: var(--hover); }
 .st-talk-form { display: flex; align-items: flex-end; gap: 8px; margin-block-start: 12px; }
 .st-talk-form textarea { resize: none; font-size: calc(13px * var(--text-scale, 1)); }

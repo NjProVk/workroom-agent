@@ -149,13 +149,27 @@ def test_other_answers_are_counted_one_by_one():
 
 
 # In the lesson -----------------------------------------------------------------------------------------------------------
-def test_the_teacher_is_told_what_not_to_say_and_is_caught_when_it_does():
+def test_an_explanation_stays_whole_but_for_the_answer():
     one = task("type")
     asked = said(roles.ask_say(one, "for", course()))
     assert "for" in asked and "never" in asked.casefold() and '"ты"' in asked
-    assert roles.quiet("Подумай, что здесь: длительность или момент.", one) and not roles.quiet("Здесь нужно «since», ведь это момент.", one)
-    assert not roles.quiet("Верный вариант: скорость роста.", task("choose"))
-    assert roles.quiet("Это не площадь: посмотри на смысл слова.", task("choose"))  # a wrong option may be named
+    assert roles.veiled("Подумай, что здесь: длительность или момент.", one) == ("Подумай, что здесь: длительность или момент.", False)
+    assert roles.veiled("Здесь нужно «since», ведь это момент.", one) == ("Здесь нужно «___», ведь это момент.", True)
+    assert roles.veiled("Верно, since стоит перед моментом.", one, "почему именно since?")[1] is False  # the learner's own word is no secret from them
+
+
+@pytest.mark.parametrize("row, text, left", [
+    # An answer that no English sentence does without: the explanation is there all the same.
+    ({"kind": "type", "text": "What time do you get up? I get up ___ seven.", "answer": "at"}, "Вопрос значит «Во сколько ты встаёшь?». Перед часом ставят at: at six, at noon.", "Вопрос значит «Во сколько ты встаёшь?». Перед часом ставят ___: ___ six, ___ noon."),
+    # What the task itself says may be read out.
+    ({"kind": "type", "text": "She is a doctor. He ___ a teacher.", "answer": "is"}, "She is a doctor значит «Она врач». Значит, He is a teacher.", "She is a doctor значит «Она врач». Значит, He ___ a teacher."),
+    (KEYS["choose"], "Верный вариант: скорость роста.", "Верный вариант: ___."), (KEYS["choose"], "Это не площадь: посмотри на смысл слова.", "Это не площадь: посмотри на смысл слова."),
+    (KEYS["choose"], "Сравни: площадь, длину дуги и скорость роста меряют по-разному.", "Сравни: площадь, длину дуги и скорость роста меряют по-разному."),
+    (KEYS["number"], "Корень из 49 = 7, проверь: 7² = 49.", "Корень из 49 = ___, проверь: 7² = 49."), (KEYS["order"], "Сначала Первый, потом Второй, потом Третий.", "Сначала Первый, потом ___, потом ___."),
+    (KEYS["order"], "Третий идёт позже, чем Первый.", "Третий идёт позже, чем Первый."), (KEYS["match"], "dog это собака", "dog это собака"), (KEYS["match"], "dog это собака, а cat это кошка", "dog это собака, а cat это ___"),
+    (KEYS["explain"], "Константа не меняется.", "Константа не меняется.")])
+def test_of_every_kind_only_the_answer_is_cut_out(row, text, left):
+    assert roles.veiled(text, study.clean_task(row, "s1")) == (left, left != text)
 
 
 def test_an_explanation_is_held_against_the_points():
@@ -167,11 +181,24 @@ def test_an_explanation_is_held_against_the_points():
         assert told["verdict"] == verdict and told["say"]
 
 
-def test_a_question_before_the_try_is_answered_without_the_key():
-    one, made = task("number"), course()
-    before = said(roles.ask_talk(made, made["steps"][0], [{"role": "user", "content": "Какой ответ?"}], idea={"idea": "Корень квадратного уравнения."}, task=one, tried=False))
-    after = said(roles.ask_talk(made, made["steps"][0], [{"role": "user", "content": "Почему 7?"}], task=one, tried=True))
-    assert "has not tried" in before and "The right answer: 7" not in before and "The right answer: 7" in after
+def test_the_teacher_sees_what_the_learner_sees():
+    one, two, made = task("number"), task("choose"), course()
+    talk = lambda question, stages, **more: roles.ask_talk(made, made["steps"][0], [{"role": "user", "content": "А это как?", "task": two["id"]}, {"role": "assistant", "content": "Смотри на рост."},  # noqa: E731
+                                                          {"role": "user", "content": question, "task": one["id"]}], stages=stages, solution="Решение целиком", **more)
+    told = talk("Какой ответ?", [("Практика", [(two, {"open": True, "typed": "Площадь"}), (one, {"shown_hints": ["Вспомни квадраты"], "typed": "-7"})])], task=one, written="49",
+                idea={"before": "Что в квадрате даёт 49?", "idea": "Корень квадратного уравнения.", "example": {"text": "x² = 4", "steps": ["2 и -2"]}, "trap": "Их два."})
+    system, last = told[0]["content"], told[-1]["content"]
+    # The lesson by the numbers on the screen, with what was answered; what is not open yet has no key.
+    assert "Практика:\n1. Что показывает производная?" in system and "they answered: Площадь; the right answer: Скорость роста" in system and "2. Реши уравнение" in system and "on the screen now" in system
+    assert all(word in system for word in ("Корень квадратного уравнения", "Что в квадрате", "2 и -2", "Их два", "Решение целиком", "not open to them yet", "You are an AI"))
+    assert all(word in last for word in ("Реши уравнение", "Вспомни квадраты", "-7", "49", "Какой ответ?")) and "The right answer" not in last and '"7"' not in system
+    # Each earlier question says what it was about.
+    assert told[1]["content"] == "[Практика, 1] А это как?" and told[2] == {"role": "assistant", "content": "Смотри на рост."}
+    after = talk("Почему 7?", [("Практика", [(two, {}), (one, {"open": True, "typed": "7"})])], task=one)
+    assert "The right answer: 7" in after[-1]["content"] and "not open to them yet" not in after[0]["content"]
+    # Of what is to be chosen, put in order or matched the teacher sees every part.
+    for kind, parts in (("choose", ["Площадь", "Длину дуги", "Скорость роста"]), ("order", ["Первый", "Второй", "Третий"]), ("match", ["cow", "корова"])):
+        assert all(part in roles.on_screen(task(kind), {}) for part in parts)
 
 
 def test_every_language_of_the_app_has_its_name_and_its_way_to_address():
@@ -191,9 +218,9 @@ def test_the_checker_has_to_find_the_very_same_several():
     assert roles.read_blind('{"all": ["4", "2"], "problem": null}', task) == {"say": "ok"}
     for text in ('{"all": ["2"], "problem": null}', '{"all": ["2", "4", "9"], "problem": null}'):
         assert roles.read_blind(text, task)["why"] == "another"
-    # The Teacher may speak of one of them, and must not name them all.
+    # The Teacher may speak of one of them, or of everything there is, and does not name just the right ones.
     task = study.clean_task({"kind": "pick", "text": "Which of these are animals?", "options": ["horse", "eagle", "granite", "poplar", "copper"], "answer": ["horse", "eagle"]}, step["id"], course)
-    assert roles.quiet("Think of what a horse does and a stone does not.", task) and not roles.quiet("These are the horse and the eagle.", task)
+    assert roles.veiled("Think of what a horse does and a stone does not.", task)[1] is False and roles.veiled("These are the horse and the eagle.", task) == ("These are the ___ and the ___.", True)
 
 
 def test_gaps_pieces_and_texts_are_checked_blind():
@@ -212,4 +239,20 @@ def test_gaps_pieces_and_texts_are_checked_blind():
     assert "I slept" in roles.ask_blind(write, course)[1]["content"] and roles.read_blind('{"wrong": [2], "problem": null}', write)["why"] == "untrue"
     told = roles.ask_explained(write, "I goed home.", course)
     assert "nobody has to write its words" in told[0]["content"] and "I goed home." in told[1]["content"]
-    assert not roles.quiet("It is: been.", gaps) and not roles.quiet("Say: I went home!", build) and roles.quiet("Look at the time.", gaps)
+    assert roles.veiled("It is: been.", gaps)[0] == "It is: ___." and roles.veiled("Say: I went home!", build)[0] == "Say: ___!" and roles.veiled("Look at the time.", gaps)[1] is False
+
+
+def test_a_task_that_trains_nothing_is_thrown_out():
+    made = course()
+    step, one = made["steps"][0], task("type")
+    asked = roles.ask_blind(one, made)
+    assert step["can"] in asked[1]["content"] and '"trains":true' in asked[0]["content"] and '"best"' in asked[0]["content"]
+    assert roles.read_blind('{"best": "since", "all": ["since"], "problem": null, "trains": false}', one) == {"say": "out", "why": "idle", "detail": ""}
+    assert roles.read_blind('{"best": "since", "all": ["since"], "problem": null, "trains": true}', one) == {"say": "ok"}
+    composed = roles.ask_tasks(made, step, 3)[0]["content"]
+    assert "makes the learner do the thing itself" in composed and step["can"] in composed
+
+
+def test_more_about_a_mistake_is_the_thing_behind_it():
+    asked = said(roles.ask_more(task("type"), "for", "Это точка на оси, а не отрезок.", course(), {"idea": "Момент и длительность."}))
+    assert all(word in asked for word in ("for", "Это точка на оси", "Момент и длительность", "since", "an example of your own"))

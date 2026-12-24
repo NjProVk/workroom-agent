@@ -40,3 +40,14 @@ def test_who_solved_it_blind():
     ("12", "Сложи 5 и 7: выйдет 12", True), ("12", "Посмотри на 12.5 и 120", False), ("go through", "The card did not Go Through", True), ("北京", "它在北京附近", True), ("еще", "Ещё раз", True)])
 def test_a_text_that_names_the_answer(answer, text, told):
     assert words.leaks([answer], text) is told
+
+
+@pytest.mark.parametrize("answers, text, left", [
+    (["at"], "Перед временем по часам ставят at: at seven, At half past ten.", "Перед временем по часам ставят ___: ___ seven, ___ half past ten."),
+    (["at"], "Слово 'at' стоит перед часом, а that и atom тут ни при чём.", "Слово '___' стоит перед часом, а that и atom тут ни при чём."),
+    (["clock"], "Seven o'clock is no clock.", "Seven o'clock is no ___."), (["is not"], "Можно и коротко: he isn’t here.", "Можно и коротко: he ___ here."), (["еще"], "Скажи: ещё раз", "Скажи: ___ раз"),
+    (["go through"], "The card did not Go  Through.", "The card did not ___."), (["I went home"], "Say: I went, home!", "Say: ___!"), (["北京"], "它在北京附近", "它在___附近"), (["我 昨天 回家"], "答案是我昨天回家。", "答案是___。"),
+    (["since", "ever since"], "Ever since then, since 2019", "___ then, ___ 2019"), (["12"], "5 + 7 = 12, а не 12.5", "5 + 7 = ___, а не 12.5"), (["कर"], "कर और करें", "___ और करें"),
+    (["since"], "С какого момента это длится?", "С какого момента это длится?")])
+def test_only_the_answer_is_cut_out_of_a_text(answers, text, left):
+    assert words.cut(text, words.places(answers, text)) == left and not words.leaks(answers, left)
