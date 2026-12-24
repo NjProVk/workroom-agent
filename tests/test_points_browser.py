@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -179,6 +180,14 @@ def test_a_place_is_described_with_its_styles_files_and_picture(site):
     # A framework's word on where the element was written is kept on it by the page itself.
     js(site, "document.querySelector('.cta').__vueParentComponent = {type: {__file: 'src/Hero.vue', __name: 'Hero'}}")
     assert ask(site, "point_pick", place=told)["source"] == {"file": "src/Hero.vue", "line": 0, "component": "Hero"}
+
+
+def test_pictures_asked_for_at_once_leave_the_page_as_it_stands(site):
+    """The panel asks for the page's picture every second, also while a place on it is pictured for a mark or a step."""
+    place, before = at(site, "document.querySelector('.cta')"), ask(site, "frame")["image"]
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(lambda turn: ask(site, "point_pick", place=place) if turn % 2 else ask(site, "frame"), range(8)))
+    assert ask(site, "frame")["image"] == before
 
 
 def test_a_place_is_found_again_after_the_page_has_changed(site):
