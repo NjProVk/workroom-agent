@@ -193,6 +193,28 @@ def test_the_users_own_title_stays(app):  # noqa: F811
     assert ended(app, session) and asks(app)[-1] is False and session["title"] == "Моё"
 
 
+def test_the_agent_renames_the_chat_when_the_user_asks(app):  # noqa: F811
+    session = app.send_message({"text": "Сколько весят игры?"})
+    assert ended(app, session)
+    app.api.server.script = lambda request, number: text_plan("Готово.") if request["messages"][-1]["role"] == "tool" \
+        else tool_plan([("c1", "tool_search", {"query": "tab title rename session chat title"}), ("c2", "rename_chat", {"title": " «Место на диске». "})])
+    app.send_message({"id": session["id"], "text": "а поменяй title текущей вкладке"})
+    assert ended(app, session) and session["title"] == "Место на диске" and session["title_by"] == "user"
+    found, renamed = (row["content"] for row in app.api.requests[-1]["messages"] if row["role"] == "tool")
+    assert "rename_chat" in found and "Место на диске" in renamed  # it is what such a search finds, and no page of a browser
+    # Its own title stays: the next answers do not take it back.
+    app.api.server.script = lambda request, number: text_plan(MARK + "\nПонял.")
+    app.send_message({"id": session["id"], "text": "Спасибо"})
+    assert ended(app, session) and session["title"] == "Место на диске"
+    # A chat from before this version keeps the tools it began with, and so its cache.
+    old = app.send_message({"text": "Привет"})
+    assert ended(app, old)
+    old["began"] = 0
+    app.replace_process(old["id"])
+    app.send_message({"id": old["id"], "text": "Ещё"})
+    assert ended(app, old) and "rename_chat" not in json.dumps(app.api.requests[-1])
+
+
 def test_the_first_message_changed_or_sent_again_names_the_chat_anew(app):  # noqa: F811
     answering(app, text_plan(MARK + "\nПонял."), text_plan("<chat_title>Отпуск</chat_title>Едем."), text_plan("Дальше."),
               text_plan("<chat_title>Море</chat_title>Едем."))

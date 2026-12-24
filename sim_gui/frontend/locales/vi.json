@@ -2384,6 +2384,8 @@
   "watchTry": "Kiểm tra",
   "watchTrying": "Đang xem…",
   "watchFound": "Thấy: {title}",
+  "watchAhead": "Kết quả sẽ như thế này",
+  "watchAheadHelp": "Nhấn “Kiểm tra”, những gì trình theo dõi đang thấy ngay lúc này sẽ hiện ở đây.",
   "watchPick": "Chọn giá trị cần theo dõi:",
   "watchNoneNow": "Hiện đang trống. Có gì mới sẽ được nhận ra.",
   "watchUpNow": "Có trả lời",

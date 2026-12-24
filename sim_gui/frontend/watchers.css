@@ -8,7 +8,7 @@
 .watch-list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; overflow: auto; padding: 2px; }
 .watch-gap { margin: 12px 2px 0; color: var(--muted); font-size: calc(11.5px * var(--text-scale, 1)); line-height: calc(1.5 * var(--line-scale, 1)); }
 .watch-gap:empty { display: none; }
-.watch-detail { min-height: 0; overflow: auto; padding: 20px 24px 26px; }
+.watch-detail { min-height: 0; overflow: auto; padding: 20px 24px 26px; container: watch-detail / inline-size; }
 
 /* A row of the list, and the head of the card in a chat */
 .watch-row { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 13px 14px; border: 1px solid var(--line); border-radius: 11px; background: var(--card); text-align: start; }
@@ -151,6 +151,18 @@
 .watch-form .watch-hours input { width: 120px; }
 .watch-foot { display: flex; flex-wrap: wrap; gap: 8px; padding-block: 2px 6px; }
 .watch-form .link-button, .watch-trouble .link-button { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+/* Beside the form in a wide window: the watcher as it will be. In a narrower one what was seen stands under its button. */
+#watch-ahead { display: none; }
+@container watch-detail (min-width: 1080px) {
+  .watch-making { display: grid; grid-template-columns: minmax(0, 780px) minmax(380px, 1fr); align-items: start; gap: 32px; }
+  #watch-ahead { position: sticky; inset-block-start: 0; display: grid; gap: 12px; max-width: 620px; }
+  #watch-ahead h4 { margin: 0; font-size: calc(13.5px * var(--text-scale, 1)); font-weight: 600; }
+  #watch-ahead h4:first-child { min-height: calc(27px * var(--text-scale, 1)); font-size: calc(18px * var(--text-scale, 1)); }
+  #watch-ahead h4:not(:first-child) { margin-block-start: 10px; }
+  #watch-ahead .watch-facts > div:first-child { padding-block-start: 4px; }
+  #watch-tried { display: none; }
+}
 
 /* Under the answer that set it up */
 .answer-watchers { display: grid; gap: 10px; margin-block-start: 14px; }

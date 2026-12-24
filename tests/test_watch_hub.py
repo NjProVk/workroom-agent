@@ -548,3 +548,15 @@ def test_a_task_that_cannot_be_given_does_not_break_the_end_of_the_turn(world, s
     monkeypatch.setattr(world.bridge, "send_message", closed)
     world.hub.steps.chat_finished(world.session["id"])
     assert not state["tasks"] and state["journal"][-1]["kind"] == "stepFailed" and "closed" in state["journal"][-1]["text"]
+
+
+def test_a_form_half_filled_in_says_what_it_can(world):
+    say = world.hub.foretold
+    empty = say({})
+    assert empty["kind"] == "Page" and empty["when"] == "" and empty["steps"] == []
+    said = say({"source": {"kind": "json", "address": "https://api.example.com/price"}, "when": [{"is": "below", "value": ""}, {"is": "change"}],
+                "do": [{"do": "app"}, {"do": "agent", "task": ""}, {"do": "agent", "task": "Write a letter"}], "every": "15", "judge": {"on": True, "ask": ""}})
+    assert "15" in said["every"] and len(said["steps"]) == 2 and "Write a letter" in said["steps"][1] and said["when"]
+    for odd in (None, [], {"source": 5, "when": "x", "do": {"do": "app"}, "every": None}, {"source": {"kind": "own:gone"}, "when": [{"is": "no such"}]}):
+        assert say(odd)["steps"] == []
+

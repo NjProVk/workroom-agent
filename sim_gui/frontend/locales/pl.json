@@ -2435,6 +2435,8 @@
   "watchTry": "Sprawdź",
   "watchTrying": "Sprawdzam…",
   "watchFound": "Widać: {title}",
+  "watchAhead": "Tak to będzie wyglądać",
+  "watchAheadHelp": "Naciśnij „Sprawdź”, a tutaj pojawi się to, co czujka widzi w tej chwili.",
   "watchPick": "Wybierz wartość do pilnowania:",
   "watchNoneNow": "Na razie pusto. Cokolwiek się pojawi, zostanie zauważone.",
   "watchUpNow": "Odpowiada",

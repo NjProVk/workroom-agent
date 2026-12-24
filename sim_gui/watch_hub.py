@@ -414,6 +414,9 @@ class WatchHub:
                 watchers.clean({**given, "source": source}, {**(self.find(given.get("id")) or {}), "source": source})  # what is wrong is said before the name is looked up
                 self.answer_later(identifier, lambda: self.placed(source, was), keep)
             return
+        if action == "words":
+            self.bridge.reply(identifier, {"said": self.foretold(args.get("watcher"))})
+            return
         work = {"state": lambda _id: None, "open": self.seen, "understood": lambda _id: setattr(self, "damaged", None), "remove": self.remove, "look": self.look_now,
                 "pause": lambda one: self.pause(one, True), "resume": lambda one: self.pause(one, False)}.get(action)
         if work is None:
@@ -421,6 +424,27 @@ class WatchHub:
         one = str(args.get("id") or "")
         work(one)
         self.bridge.reply(identifier, {**self.view(), **({"options": self.options()} if args.get("options") else {}), **({"journal": self.state(one)["journal"]} if self.find(one) else {})})
+
+    def foretold(self, given) -> dict:
+        """What a form amounts to so far, in the words its watcher will be told in. A part not filled in yet says nothing."""
+        words, given = self.steps.words, given if isinstance(given, dict) else {}
+        source, judge = (given.get(name) if isinstance(given.get(name), dict) else {} for name in ("source", "judge"))
+        kind = source.get("kind") if source.get("kind") in watch_sources.FASTEST or str(source.get("kind")).startswith("own:") else "page"
+        ask = str(judge.get("ask") or "").strip()
+        row = {"source": {"kind": kind}, "match": "all" if given.get("match") == "all" else "any", "judge": {"on": bool(judge.get("on")) and bool(ask), "ask": ask},
+               "every": watchers.whole(given.get("every"), 30, watch_sources.FASTEST.get(kind, 5), watchers.LONGEST)}
+
+        def filled_in(name, clean):
+            """The rows of a list that are whole: [as they would be saved]."""
+            for one in given.get(name) if isinstance(given.get(name), list) else []:
+                try:
+                    yield from clean([one])
+                except (ValueError, KeyError, TypeError):
+                    continue
+        when = list(filled_in("when", lambda rows: watchers.clean_when(rows, kind)))
+        told = [*([words.when({**row, "when": when})] if when else []), *(words.step(step) for step in filled_in("do", watchers.clean_steps))]
+        told = [text[:1].upper() + text[1:] for text in told]
+        return {"kind": words.kind(row), "every": words.every(row), "when": told[0] if when else "", "steps": told[bool(when):]}
 
     def users_source(self, given, identifier) -> tuple[dict, bool]:
         """(a source as the user gave it, whether it was in their own network before)."""

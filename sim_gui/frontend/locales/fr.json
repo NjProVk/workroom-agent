@@ -2413,6 +2413,8 @@
   "watchTry": "Vérifier",
   "watchTrying": "Vérification…",
   "watchFound": "Trouvé : {title}",
+  "watchAhead": "Ce que cela donnera",
+  "watchAheadHelp": "Cliquez sur « Vérifier » : ce que le veilleur voit en ce moment s’affichera ici.",
   "watchPick": "Choisissez la valeur à surveiller :",
   "watchNoneNow": "Vide pour le moment. Tout ce qui arrivera sera vu.",
   "watchUpNow": "Répond",
