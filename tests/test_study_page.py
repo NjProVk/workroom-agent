@@ -181,6 +181,35 @@ def test_pairs_are_found(world, page):  # noqa: F811
     expect(card.locator(".st-verdict")).to_contain_text("Верно")
 
 
+def test_i_dont_know_is_an_answer_too(world, page):  # noqa: F811
+    """Without it one had to guess, and a guess that hit counted as learned."""
+    identifier, tasks = world.lesson({"kind": "match", "text": "Соедини слово и перевод", "pairs": [["cat", "кот"], ["dog", "собака"], ["bird", "птица"]]},
+                                     {"kind": "choose", "text": "Что больше всего?", "options": ["одна вторая", "две трети", "три четверти"], "answer": 2, "hints": ["Приведи к двенадцатым."]})
+    card = page.locator("#study-task")
+
+    def choose(left, right):
+        card.locator(".st-pairs > div", has_text=left).locator(".inline-select-trigger").click()
+        page.get_by_role("option", name=right, exact=True).click()
+    choose("cat", "кот")
+    choose("dog", "Не знаю")
+    choose("bird", "собака")
+    card.get_by_role("button", name="Точно").click()
+    # What was known stands apart from what was not, and from what was mixed up.
+    expect(card.locator(".st-verdict")).to_contain_text("Вот решение. Задание вернётся.")
+    expect(card.locator(".st-verdict")).to_contain_text("Знаешь 1 из 3.")
+    rows = card.locator(".st-pairs > div")
+    expect(rows.locator("b")).to_have_text(["кот", "собака", "птица"])
+    expect(rows.nth(0)).to_have_class("right")
+    expect(rows.locator("del")).to_have_text(["собака"])
+    expect(card.locator(".inline-select-trigger")).to_have_count(0)
+    page.locator("#study-next").click()
+    card.get_by_role("button", name="Не знаю").click()
+    expect(card.locator(".st-verdict")).to_contain_text("Вот решение. Задание вернётся.")
+    expect(card.locator(".st-option.right")).to_contain_text("три четверти")
+    assert [(one["verdict"], one["first"]) for one in world.hub.progress(world.hub.course(identifier)).tries()] == [("opened", 1), ("opened", 1)]
+    assert world.hub.progress(world.hub.course(identifier)).states(world.hub.course(identifier), time.time())["s1"]["right"] == 0
+
+
 def test_a_formula_in_an_arabic_lesson_is_not_turned_round(world, page):  # noqa: F811
     world.lesson({"kind": "choose", "text": "حل المعادلة 5 + 2x = 9 الآن.", "options": ["الحل 1 - 2x = 3", "الحل 7 + x = 8", "لا شيء"], "answer": 1, "hints": ["اطرح 5 أولًا: 5 - 5 + 2x = 4"], "steps": ["ثم 4 / 2 = 2"], "why": "x = 2"})
     card = page.locator("#study-task")

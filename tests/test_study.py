@@ -148,6 +148,33 @@ def test_known_means_right_on_two_days_by_two_tasks_without_help(course, progres
     assert state(NOON + 9 * DAY) == "shaky"
 
 
+def test_a_guess_that_hits_is_not_known(course, progress):
+    """Picked from a few answers with "I think so": one in three is right by chance."""
+    step = course["steps"][0]["id"]
+    made = [study.clean_task({"kind": "choose", "text": f"Which one is {n}?", "options": [f"{n}", f"{n}0", f"{n}5"], "answer": 0, "hints": ["Look."]}, step, course) for n in (3, 4, 6)]
+    progress.add(made)
+    state = lambda at: progress.states(course, at)[step]  # noqa: E731
+    for shift, task in enumerate(made):
+        tried(progress, task, NOON + shift * DAY, sure=False)
+    assert state(NOON + 3 * DAY)["state"] == "begun" and state(NOON + 3 * DAY)["right"] == 0
+    tried(progress, made[0], NOON + 4 * DAY)
+    tried(progress, made[1], NOON + 5 * DAY)
+    assert state(NOON + 5 * DAY)["state"] == "holds"
+    # What was typed was no guess, however shy.
+    other = course["steps"][1]["id"]
+    written = [number(other, "11"), number(other, "12")]
+    progress.add(written)
+    tried(progress, written[0], NOON, sure=False)
+    tried(progress, written[1], NOON + DAY, sure=False)
+    assert progress.states(course, NOON + DAY)[other]["state"] == "holds"
+
+
+def test_of_the_pairs_some_may_be_unknown(course):
+    task = study.clean_task({"kind": "match", "text": "Match each word with its translation", "pairs": [["cat", "кот"], ["dog", "собака"], ["bird", "птица"]]}, course["steps"][0]["id"], course)
+    assert study.judge(task, {"cat": "кот", "dog": study.DUNNO, "bird": "птица"}) == "opened"
+    assert study.judge(task, {"cat": "кот", "dog": "птица", "bird": "собака"}) == "wrong" and study.judge(task, {}) == "unread"
+
+
 def test_help_and_the_same_task_twice_prove_nothing(course, progress):
     step = course["steps"][0]["id"]
     one, two = number(step), number(step, "8")

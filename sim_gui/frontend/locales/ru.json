@@ -5625,6 +5625,8 @@
   "studyAnswer_formula": "Формула: 2x + 1",
   "studySure": "Точно",
   "studyUnsure": "Кажется",
+  "studyDontKnow": "Не знаю",
+  "studyKnownOf": "Знаешь {n} из {all}.",
   "studySureHelp": "От этого зависит, когда задание вернётся.",
   "studySureWrong": "Казалось, что точно. Такие ошибки самые полезные.",
   "studyRight": "Верно",

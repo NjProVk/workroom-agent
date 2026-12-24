@@ -3293,10 +3293,6 @@ body.settings-resizing {
   font-size: calc(10px * var(--text-scale, 1));
   color: var(--muted);
 }
-.settings-footer > div {
-  display: flex;
-  gap: 8px;
-}
 .catalog-list {
   display: flex;
   flex-direction: column;
@@ -4205,6 +4201,7 @@ body.scrollbar-drag iframe {
 }
 .browser-url {
   flex: 1;
+  margin-inline-end: 5px;
   min-width: 0;
   background: var(--bg);
   color: var(--ink);
@@ -4884,7 +4881,7 @@ button.stat-changes:hover {
 }
 .settings-footer > div {
   display: flex;
-  gap: 8px;
+  gap: 10px;
 }
 .btn {
   gap: 7px;
@@ -5126,7 +5123,7 @@ textarea.tall.prose {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto auto;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 .mcp-pair input {
   font-family: var(--font-code);

@@ -5508,6 +5508,8 @@
   "studyAnswer_formula": "Nhập biểu thức: 2x + 1",
   "studySure": "Chắc chắn",
   "studyUnsure": "Tôi nghĩ vậy",
+  "studyDontKnow": "Tôi không biết",
+  "studyKnownOf": "Bạn biết {n} trên {all}.",
   "studySureHelp": "Lựa chọn này quyết định khi nào bài tập quay lại.",
   "studySureWrong": "Bạn đã rất chắc chắn. Những lỗi như thế này có ích nhất.",
   "studyRight": "Đúng rồi",

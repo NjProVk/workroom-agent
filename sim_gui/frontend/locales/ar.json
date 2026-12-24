@@ -5703,6 +5703,8 @@
   "studyAnswer_formula": "صيغة: 2x + 1",
   "studySure": "بلا شك",
   "studyUnsure": "أظن ذلك",
+  "studyDontKnow": "لا أعرف",
+  "studyKnownOf": "المعروف لديك: {n} من {all}.",
   "studySureHelp": "هذا يحدّد متى يعود التمرين.",
   "studySureWrong": "بدا الأمر مؤكدًا. أخطاء كهذه هي الأكثر فائدة.",
   "studyRight": "صحيح",

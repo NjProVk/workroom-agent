@@ -5625,6 +5625,8 @@
   "studyAnswer_formula": "Wzór: 2x + 1",
   "studySure": "Na pewno",
   "studyUnsure": "Chyba",
+  "studyDontKnow": "Nie wiem",
+  "studyKnownOf": "Znasz {n} z {all}.",
   "studySureHelp": "Od tego zależy, kiedy zadanie wróci.",
   "studySureWrong": "Miało być na pewno. Takie błędy są najbardziej pożyteczne.",
   "studyRight": "Dobrze",

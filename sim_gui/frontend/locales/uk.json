@@ -5625,6 +5625,8 @@
   "studyAnswer_formula": "Формула: 2x + 1",
   "studySure": "Точно",
   "studyUnsure": "Здається",
+  "studyDontKnow": "Не знаю",
+  "studyKnownOf": "Ви знаєте {n} із {all}.",
   "studySureHelp": "Від цього залежить, коли завдання повернеться.",
   "studySureWrong": "Здавалося, що точно. Такі помилки найкорисніші.",
   "studyRight": "Правильно",

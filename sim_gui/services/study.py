@@ -251,8 +251,13 @@ def shown(task) -> dict:
     return {**out, "hints": len(task["hints"]), "solution": len(task["solution"])}
 
 
+GUESSED = {"choose", "order", "match"}  # ways in which a guess may hit
+DUNNO = "?dunno"  # in the place of an answer to one of the pairs: "I don't know"
+
+
 def judge(task, typed) -> str:
-    """"right", "almost", "wrong", "unread"; "model" and "self" for what the program cannot tell."""
+    """"right", "almost", "wrong", "unread"; "model" and "self" for what the program cannot tell; "opened" where the
+    learner says of a part that they do not know it."""
     kind = task["kind"]
     if kind == "explain":
         return "model" if len(str(typed or "").strip()) > 2 else "unread"
@@ -261,7 +266,9 @@ def judge(task, typed) -> str:
     if kind == "order":
         return "unread" if not isinstance(typed, list) or sorted(typed) != sorted(task["items"]) else "right" if typed == task["items"] else "wrong"
     if kind == "match":
-        return "unread" if not isinstance(typed, dict) or not typed else "right" if typed == dict(task["pairs"]) else "wrong"
+        if not isinstance(typed, dict) or not typed:
+            return "unread"
+        return "opened" if DUNNO in typed.values() else "right" if typed == dict(task["pairs"]) else "wrong"
     if not str(typed if typed is not None else "").strip():
         return "unread"
     if kind == "choose":
@@ -438,10 +445,12 @@ class Progress:
         with self.open() as base:
             for row in base.execute("select step, min(due) as due from cards group by step"):
                 coming[row["step"]] = row["due"]
+            chosen = {row["id"] for row in base.execute("select id, kind from tasks") if row["kind"] in GUESSED}
         out = {}
         for step in course["steps"]:
             told = [one for one in rows.get(step["id"], []) if one["first"]]
-            good = [one for one in told if one["verdict"] in {"right", "said"} and not one["help"]]
+            # Right by a guess is not known: where the answer is picked from a few, "I think so" proves nothing.
+            good = [one for one in told if one["verdict"] in {"right", "said"} and not one["help"] and (one["sure"] or one["task"] not in chosen)]
             last = told[-3:]
             state = "new" if not told else "begun"
             if len({one["day"] for one in good}) >= 2 and len({one["task"] for one in good}) >= (1 if step["kind"] == "remember" else 2):

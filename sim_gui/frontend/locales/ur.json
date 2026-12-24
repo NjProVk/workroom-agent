@@ -5547,6 +5547,8 @@
   "studyAnswer_formula": "ایک فارمولا: 2x + 1",
   "studySure": "یقین ہے",
   "studyUnsure": "لگتا ہے",
+  "studyDontKnow": "معلوم نہیں",
+  "studyKnownOf": "{all} میں سے {n} معلوم ہیں۔",
   "studySureHelp": "اسی سے طے ہوتا ہے کہ مشق کب واپس آئے گی۔",
   "studySureWrong": "آپ کو یقین تھا۔ ایسی غلطیاں سب سے زیادہ کام آتی ہیں۔",
   "studyRight": "درست",

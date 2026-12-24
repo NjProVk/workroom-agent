@@ -5547,6 +5547,8 @@
   "studyAnswer_formula": "Eine Formel: 2x + 1",
   "studySure": "Sicher",
   "studyUnsure": "Ich glaube",
+  "studyDontKnow": "Weiß ich nicht",
+  "studyKnownOf": "Sie wissen {n} von {all}.",
   "studySureHelp": "Davon hängt ab, wann die Aufgabe wiederkommt.",
   "studySureWrong": "Sie waren sich sicher. Solche Fehler sind die nützlichsten.",
   "studyRight": "Richtig",

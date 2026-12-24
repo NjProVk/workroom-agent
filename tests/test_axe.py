@@ -76,13 +76,14 @@ CLOSE = r"""() => {
   const clear = (colour) => colour === 'transparent' || /,\s*0\)$/.test(colour), told = [];
   const mark = (node) => node.localName + (node.id ? '#' + node.id : [...node.classList].slice(0, 2).map((name) => '.' + name).join(''));
   const there = (node) => { const box = node.getBoundingClientRect(), style = getComputedStyle(node); if (box.width < 5 || box.height < 5 || !node.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+    const at = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2); if (!at || !node.contains(at)) return false; // scrolled away under something else
     return !clear(style.backgroundColor) || (parseFloat(style.borderTopWidth) > 0 && style.borderTopStyle !== 'none' && !clear(style.borderTopColor)); };
   const root = [...document.querySelectorAll('#modal-root .modal, #modal-root .settings-confirm')].pop() || document.body;
   const controls = [...root.querySelectorAll('button, input:not([type=hidden], [type=checkbox], [type=radio], [type=range]), textarea, a.btn')].filter(there);
   for (const one of controls) for (const next of controls) {
     if (one === next || one.contains(next) || next.contains(one)) continue;
     const a = one.getBoundingClientRect(), b = next.getBoundingClientRect(), apart = b.left - a.right, beside = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-    if (beside > 0.6 * Math.min(a.height, b.height) && apart > -1 && apart < 7.5) told.push(['too-close', `${mark(one)} | ${mark(next)}`, `${Math.round(apart * 10) / 10} px between them, in ${mark(one.parentElement)}`]);
+    if (beside > 0.6 * Math.min(a.height, b.height) && apart > -1 && apart < 7.5) told.push(['too-close', `${mark(one)} | ${mark(next)}`, `${Math.round(apart * 10) / 10} px between "${one.textContent.trim().slice(0, 30)}" and "${next.textContent.trim().slice(0, 30)}", in ${mark(one.parentElement)}`]);
   }
   return told; }"""
 

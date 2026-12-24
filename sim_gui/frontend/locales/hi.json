@@ -5547,6 +5547,8 @@
   "studyAnswer_formula": "फ़ॉर्मूला: 2x + 1",
   "studySure": "यकीन है",
   "studyUnsure": "लगता है",
+  "studyDontKnow": "पता नहीं",
+  "studyKnownOf": "आपको {all} में से {n} पता हैं।",
   "studySureHelp": "इसी से तय होता है कि यह सवाल फिर कब आएगा।",
   "studySureWrong": "आपको यकीन था। ऐसी गलतियाँ सबसे ज़्यादा काम आती हैं।",
   "studyRight": "सही जवाब",

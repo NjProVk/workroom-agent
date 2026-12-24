@@ -5508,6 +5508,8 @@
   "studyAnswer_formula": "一个式子：2x + 1",
   "studySure": "很确定",
   "studyUnsure": "应该是",
+  "studyDontKnow": "不知道",
+  "studyKnownOf": "你知道 {all} 个中的 {n} 个。",
   "studySureHelp": "这会决定这道题什么时候再次出现。",
   "studySureWrong": "你刚才很确定。这样的错误最有帮助。",
   "studyRight": "答对了",

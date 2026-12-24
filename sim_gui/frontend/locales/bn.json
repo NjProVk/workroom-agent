@@ -5547,6 +5547,8 @@
   "studyAnswer_formula": "একটি রাশি: 2x + 1",
   "studySure": "আমি নিশ্চিত",
   "studyUnsure": "মনে হয়",
+  "studyDontKnow": "জানি না",
+  "studyKnownOf": "{all}টির মধ্যে {n}টি জানা আছে।",
   "studySureHelp": "অনুশীলনীটি কবে ফিরবে, তা এর ওপর নির্ভর করে।",
   "studySureWrong": "আপনি নিশ্চিত ছিলেন। এমন ভুলই সবচেয়ে বেশি কাজে লাগে।",
   "studyRight": "ঠিক হয়েছে",

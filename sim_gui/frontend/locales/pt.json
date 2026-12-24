@@ -5577,6 +5577,8 @@
   "studyAnswer_formula": "Uma fórmula: 2x + 1",
   "studySure": "Com certeza",
   "studyUnsure": "Acho que sim",
+  "studyDontKnow": "Não sei",
+  "studyKnownOf": "Você sabe {n} de {all}.",
   "studySureHelp": "Disso depende quando o exercício volta.",
   "studySureWrong": "Você tinha certeza. Erros assim são os mais úteis.",
   "studyRight": "Certo",

@@ -523,7 +523,8 @@ class StudyHub(QObject):
     def task_view(task, done, titles) -> dict:
         """Before the answer is open, nothing in it says the answer (study.shown)."""
         done = done or {}
-        more = {"answer": study.said(task), "steps": task["solution"], **({"source_quote": task["source"]["quote"]} if task.get("source") else {})} if done.get("open") else {}
+        more = {"answer": study.said(task), "steps": task["solution"], **({"source_quote": task["source"]["quote"]} if task.get("source") else {}),
+                **({"pairs": dict(task["pairs"])} if task["kind"] == "match" else {})} if done.get("open") else {}
         return {**study.shown(task), "title": titles.get(task["step"], ""), "done": {key: done.get(key) for key in ("verdict", "tries", "help", "open", "typed", "say", "shown_hints", "next") if key in done}, **more}
 
     # What the page asks -----------------------------------------------------------------------------------------------------------
@@ -740,6 +741,8 @@ class StudyHub(QObject):
     def tried(self, args) -> dict:
         _course, _progress, _lesson, task, _done = self.current(args)
         verdict = study.judge(task, args.get("typed"))
+        if verdict == "opened":
+            return self.solution(args)
         if verdict == "self":
             verdict = "said" if args.get("typed") == "yes" else "wrong"
         return self.verdict(args, verdict, "")
@@ -780,10 +783,13 @@ class StudyHub(QObject):
         return {"id": course["id"]}
 
     def solution(self, args) -> dict:
-        """It can always be opened. What was opened is not known yet, and comes back tomorrow."""
+        """It can always be opened, and "I don't know" opens it. What was opened is not known yet, and comes back tomorrow.
+        typed: of the pairs, those that the learner did know."""
         course, progress, lesson, task, done = self.current(args)
         if not done.get("open"):
-            card = progress.tried(task, lesson=lesson["id"], typed="", verdict="opened", first=not done["tries"], now=time.time(), stands_for=lesson["instead"].get(task["id"], ""))
+            typed = args["typed"] if task["kind"] == "match" and isinstance(args.get("typed"), dict) else ""
+            done.update({"typed": typed} if typed else {})
+            card = progress.tried(task, lesson=lesson["id"], typed=typed, verdict="opened", first=not done["tries"], now=time.time(), stands_for=lesson["instead"].get(task["id"], ""))
             done.update(open=True, verdict=done.get("verdict") or "opened", tries=done["tries"] + 1, next=study.ahead(card, time.time()) if card else [1])
             done.setdefault("first", "opened")
             self.keep_lesson(progress, lesson)

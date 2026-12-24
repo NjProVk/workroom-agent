@@ -5508,6 +5508,8 @@
   "studyAnswer_formula": "식: 2x + 1",
   "studySure": "확실합니다",
   "studyUnsure": "그런 것 같습니다",
+  "studyDontKnow": "모르겠어요",
+  "studyKnownOf": "{all}개 중 {n}개를 알고 있습니다.",
   "studySureHelp": "이 선택에 따라 문제가 다시 나오는 때가 정해집니다.",
   "studySureWrong": "확실하다고 답한 문제입니다. 이런 오답이 가장 도움이 됩니다.",
   "studyRight": "정답입니다",

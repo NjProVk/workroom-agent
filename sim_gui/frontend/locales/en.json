@@ -5478,6 +5478,8 @@
   "studyAnswer_formula": "A formula: 2x + 1",
   "studySure": "I'm sure",
   "studyUnsure": "I think so",
+  "studyDontKnow": "I don't know",
+  "studyKnownOf": "You know {n} of {all}.",
   "studySureHelp": "This decides when the task comes back.",
   "studySureWrong": "You were sure. Mistakes like this one are the most useful.",
   "studyRight": "Right",

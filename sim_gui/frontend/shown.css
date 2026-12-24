@@ -1,6 +1,6 @@
 /* Showing the app something once: the recording in the browser panel (shown_record.js) and the window of actions
    (shown.js). Sides are start and end; what matters is said in words, not by a colour alone. */
-.shown-record { flex: none; gap: 7px; min-height: 30px; padding: 5px 10px; margin-inline-start: 4px; }
+.shown-record { flex: none; gap: 7px; min-height: 30px; padding: 5px 10px; margin-inline-start: 5px; }
 .shown-record[hidden], .shown-side[hidden], .shown-modal [hidden] { display: none; }
 .shown-record i, .shown-live i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #d43d3d; }
 .shown-live { display: flex; align-items: center; gap: 9px; padding: 7px 12px; border-block-end: 1px solid var(--line); background: color-mix(in srgb, #d43d3d 11%, var(--card)); font-size: calc(12.5px * var(--text-scale, 1)); }

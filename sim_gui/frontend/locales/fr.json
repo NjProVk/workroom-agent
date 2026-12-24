@@ -5577,6 +5577,8 @@
   "studyAnswer_formula": "Une formule : 2x + 1",
   "studySure": "Aucun doute",
   "studyUnsure": "Je crois",
+  "studyDontKnow": "Je ne sais pas",
+  "studyKnownOf": "Vous en savez {n} sur {all}.",
   "studySureHelp": "Cela décide quand l’exercice reviendra.",
   "studySureWrong": "Vous n’aviez aucun doute. Ces erreurs-là sont les plus utiles.",
   "studyRight": "Juste",

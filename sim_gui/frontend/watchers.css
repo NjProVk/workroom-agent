@@ -118,7 +118,7 @@
 .watch-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
 .watch-help { margin: 0; color: var(--muted); font-size: calc(11.5px * var(--text-scale, 1)); line-height: calc(1.55 * var(--line-scale, 1)); white-space: pre-line; }
 .watch-help.bad { color: var(--danger); }
-.watch-kinds { display: flex; flex-wrap: wrap; gap: 6px; }
+.watch-kinds { display: flex; flex-wrap: wrap; gap: 8px; }
 .watch-kinds button { display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); font-size: calc(12px * var(--text-scale, 1)); }
 .watch-kinds button svg { width: 15px; height: 15px; }
 .watch-kinds button:hover { background: var(--hover); color: var(--ink); }

@@ -273,6 +273,11 @@
 .st-pairs { display: grid; gap: 9px; }
 .st-pairs > div { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.2fr); align-items: center; gap: 12px; }
 .st-pairs > div > svg { width: 14px; height: 14px; color: var(--muted); }
+.st-pair-told { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; min-height: 38px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 9px; font-size: calc(14px * var(--text-scale, 1)); }
+.st-pair-told b { font-weight: 500; }
+.st-pair-told del { color: var(--muted); }
+.st-pairs > .right .st-pair-told { border-color: color-mix(in srgb, var(--green) 55%, transparent); background: color-mix(in srgb, var(--green) 9%, transparent); }
+.st-pairs > .right > svg { color: var(--green); }
 .st-pairs .inline-select { width: 100%; }
 .st-pairs .inline-select-trigger { min-height: 38px; padding: 7px 12px; border: 1px solid var(--field-line); border-radius: 9px; background: var(--panel); font-size: calc(14px * var(--text-scale, 1)); }
 .st-verdict { display: flex; gap: 11px; padding: 13px 16px; border-radius: 11px; background: var(--hover); }
