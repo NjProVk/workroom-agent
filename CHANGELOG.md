@@ -33,6 +33,11 @@ All notable changes to Workroom Agent are listed here. The format follows
   Settings → Keyboard shortcuts. On Wayland and macOS the system asks what to take, and gives the key itself, for
   the command `main.py --screen`.
 - “+” beside the message field has a menu: a file, as before, or a screenshot for the message.
+- Saved connections (Settings → Connection): each remembers its address, key, model, context size, reasoning
+  and generation parameters, and one press switches between them. Every chat keeps its own: the model menu
+  lists the models by connection and changes the open chat only, after saying how much of it the new model
+  reads anew. What you had set up becomes the first connection; nothing overwrites one without asking, and
+  a key goes to its own server only.
 - Security programs (Settings → Bug bounty, off as it comes): limits for authorised security testing,
   a bug bounty program or a test by contract. A program belongs to project folders and says what may be
   tested (targets, exclusions, helper addresses that may only be read), from which devices, how fast,

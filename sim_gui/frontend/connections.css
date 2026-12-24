@@ -1,0 +1,117 @@
+/* Saved connections: the list in Settings -> Connection and the groups of the model menu (connections.js). */
+.connection-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 0 0 18px;
+  padding: 0;
+  list-style: none;
+}
+.connection-row {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+.connection-row.now {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.connection-row > svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  color: var(--muted);
+}
+.connection-row.now > svg {
+  color: var(--accent);
+}
+.connection-name {
+  flex: 1;
+  min-width: 0;
+}
+.connection-name strong {
+  overflow-wrap: anywhere;
+  font-size: calc(13px * var(--text-scale, 1));
+}
+.connection-name em {
+  margin-inline-start: 8px;
+  padding: 1px 7px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  font-size: calc(10.5px * var(--text-scale, 1));
+  font-style: normal;
+  white-space: nowrap;
+}
+.connection-name small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: calc(11.5px * var(--text-scale, 1));
+  overflow-wrap: anywhere;
+}
+.connection-name input {
+  width: 100%;
+}
+.connection-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+.connection-tools .btn {
+  margin-inline-end: 6px;
+}
+.connection-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  margin: 4px 0 10px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.connection-head h4 {
+  min-width: 0;
+  font-size: calc(14px * var(--text-scale, 1));
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  .connection-row {
+    flex-wrap: wrap;
+  }
+  .connection-name {
+    flex-basis: calc(100% - 40px);
+  }
+  .connection-tools {
+    margin-inline-start: auto;
+  }
+}
+/* The groups need more room than one list of models. */
+.menu-list.connection-models {
+  width: min(330px, 76vw);
+  max-height: 380px;
+}
+.connection-models .menu-label {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  background: var(--card);
+  overflow-wrap: anywhere;
+}
+.connection-models .menu-note {
+  margin: 4px 10px 6px;
+  max-width: 320px;
+  color: var(--muted);
+  font-size: calc(10.5px * var(--text-scale, 1));
+  line-height: calc(1.5 * var(--line-scale, 1));
+}
+.connection-more > span {
+  color: var(--muted);
+}

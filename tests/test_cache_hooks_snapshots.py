@@ -399,10 +399,10 @@ def test_profiles_switch_settings_and_keep_their_own_key(tmp_path):
         assert local["has_key"] is True and "values" not in local and "protected_key" not in json.dumps(saved)
         bridge.update_configuration({"model": "cloud-model", "api_key": "cloud-key"})
         cloud = bridge.profile_action("profile_save", {"name": "Cloud, fast"})["settings_profiles"][1]
-        revision = bridge.configuration_revision
+        before = bridge.chosen_options(session, {})
         applied = bridge.profile_action("profile_apply", {"id": local["id"]})
         assert applied["model"] == "local-model" and bridge.settings.api_key() == "local-key"
-        assert applied["active_profile"] == local["id"] and bridge.configuration_revision > revision
+        assert applied["active_profile"] == local["id"] and bridge.needs_restart(before, bridge.chosen_options(session, {}))
         bridge.profile_action("profile_apply", {"id": cloud["id"]})
         assert bridge.settings.api_key() == "cloud-key"
         renamed = bridge.profile_action("profile_rename", {"id": cloud["id"], "name": "Cloud"})

@@ -232,6 +232,7 @@ class LockDesk:
         """The model servers on this computer or in the local network, and what each is taken for."""
         rows, values = {}, self.values()
         for host, model in [(values.get("ollama_host"), values.get("model")),
+                            *((row["values"].get("ollama_host"), row["values"].get("model")) for row in values.get("connections") or []),
                             *((row.get("host"), row.get("model")) for row in values.get("external_agents") or [])]:
             if host and secret_mask.local(host):
                 rows.setdefault(host_key(host), str(model or ""))

@@ -868,7 +868,35 @@
               "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zf1sAAAAASUVORK5CYII=",
           };
           break;
+        case "pick_model":
+          result = { connection: args.connection, model: args.model };
+          (sessions.find((row) => row.id === args.id) || session).picked = result;
+          break;
+        case "connection_use":
+        case "connection_save":
+        case "connection_rename":
+        case "connection_delete": {
+          // Saved connections in memory, as sim_gui/services/connections.py keeps them.
+          const rows = settings.connections, row = rows.find((one) => one.id === args.connection);
+          const use = (one) => Object.assign(settings, { connection: one.id, ollama_host: one.host, model: one.model, has_api_key: one.has_key });
+          if (method === "connection_use") use(row);
+          if (method === "connection_rename") row.name = args.name;
+          if (method === "connection_save") {
+            rows.push({ id: "c" + (rows.length + 1), name: args.name, host: args.values.ollama_host, model: args.values.model, provider: "auto", has_key: !!args.values.api_key, window: 0 });
+            use(rows.at(-1));
+          }
+          if (method === "connection_delete") {
+            settings.connections = rows.filter((one) => one !== row);
+            if (settings.connection === row.id) use(settings.connections[0]);
+          }
+          result = structuredClone(settings);
+          break;
+        }
         case "models":
+          if (args.connection && window.__fixtureLists) {
+            result = window.__fixtureLists[args.connection] || { connected: false, models: [] };
+            break;
+          }
           result = {
             connected: true,
             models: window.__fixtureModels || ["local-coder", "qwen-coder", "deepseek-coder"],

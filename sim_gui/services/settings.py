@@ -11,8 +11,8 @@ import time
 from pathlib import Path
 from urllib.parse import urlparse
 
-from .secrets import KEYRING_USER, forget_key, protect, storage, unprotect
-from . import external_models, icons, providers, research, sampling, schedules, themes
+from .secrets import forget_key, protect, storage, unprotect
+from . import connections, external_models, icons, providers, research, sampling, schedules, themes
 from .skills import list_skills, test_dir
 from .mcp import approval_rules, bundled_servers, configured_servers, is_own
 from .wrong import Wrong
@@ -99,6 +99,8 @@ DEFAULTS = {
     "model_servers": [],
     "engine_ready": True,  # engines started while the message is typed (sim_gui/ready_engines.py)
     "key_host": "",  # the server the API key was entered for: it is sent to no other
+    # Saved connections and the one in use (services/connections.py); the server a key in the environment is for.
+    "connections": [], "connection": "", "env_key_host": "",
     # Other models the agent may hand a task to, each run as a subagent with its own server.
     "external_agents_enabled": False, "external_agents": [], "external_agents_can_ask": False,
     "external_agents_timeout": 600,
@@ -405,7 +407,7 @@ RENDER_KEYRING = "web_render_key"
 SECRET_KEYS = {"protected_key", "protected_telegram_token", "protected_channel_secrets", "protected_hook_tokens",
                "protected_phone_devices", "protected_web_render_key", "protected_own_secrets"}
 # Settings kept by requests of their own: the Settings window's Save never sends them back.
-MANAGED_KEYS = {"defaults_seen", "key_host",  # the app's own bookkeeping (Settings.__init__)
+MANAGED_KEYS = {"defaults_seen", "key_host", "connections", "connection", "env_key_host",  # the app's own bookkeeping (Settings.__init__)
                 "notify_channels", "webhook_hooks", "schemes", "webhooks_enabled", "webhooks_host", "webhooks_port",
                 "webhooks_public_url", "model_servers", "web_render_key_at", "proxies", "programs_enabled",
                 "locks_enabled", "locks_servers", "own_secrets", "secrets_mode", "devices_enabled", "device_trust",
@@ -644,6 +646,15 @@ class Settings:
         self.values.update({k: v for k, v in saved.items() if k in DEFAULTS or k in SECRET_KEYS})
         if self.values.get("protected_key") and not self.values["key_host"]:
             self.values["key_host"] = self.values["ollama_host"]  # saved before the app kept this
+        self.values["connections"] = connections.clean(self.values["connections"])
+        if connections.active(self.values) is None and self.values["connections"]:
+            self.values["connection"] = self.values["connections"][0]["id"]
+        first = not self.values["connections"]
+        connections.sync(self.values)
+        if first and self.values["connections"]:
+            connections.bind(self.values, self.values["connection"])
+        if os.environ.get("AGENT_SIM_API_KEY") and not self.values["env_key_host"]:
+            self.values["env_key_host"] = os.environ.get("AGENT_SIM_OLLAMA_HOST") or self.values["ollama_host"] or connections.USUAL
         # A default that changed reaches the settings saved before it, once; what the user
         # chooses after that stays. 1: a finished turn is kept whole; 2: cache marks on OpenRouter; 4: what left
         # the Experimental page and is on now.
@@ -690,6 +701,7 @@ class Settings:
         values = {k: v for k, v in self.values.items() if k not in SECRET_KEYS | {"mcp_overrides"}}
         values.pop("own_secrets", None)  # Settings -> Locks -> Secrets asks for its list itself (secret_desk.py)
         values["external_agents"] = external_models.public(self.values["external_agents"])
+        values.update(connections=connections.public(self.values), connection_keys=list(connections.KEYS))
         values["research_services"] = research.public_services(self.values["research_services"])
         values["research_catalog"] = research.catalog()
         # A profile's key never reaches the page: only whether it has one, and whether the
@@ -705,7 +717,7 @@ class Settings:
         values["has_web_render_key"] = bool(self.values.get("protected_web_render_key"))
         ini = Path(values["engine_path"]) / "config.ini"
         inherited = engine_key(ini.read_text(encoding="utf-8") if ini.is_file() else "", self.values.get("ollama_host"))
-        values["has_api_key"] = bool(self.key_fits() or os.environ.get("AGENT_SIM_API_KEY") or inherited)
+        values["has_api_key"] = bool(self.key_fits() or self.environment_key(self.values.get("ollama_host")) or inherited)
         # Where the key is kept, for the page to say so: a key saved without a keyring stays in
         # settings.json even once a keyring is there, until it is entered again.
         values["key_storage"] = "file" if str(self.values.get("protected_key") or "").startswith("plain:") else storage()
@@ -731,10 +743,24 @@ class Settings:
 
     def key_fits(self) -> bool:
         """The stored key is the current server's: the one it was entered for."""
+        return connections.key_fits(self.values, self.values.get("ollama_host"))
+
+    def environment_key(self, host) -> str:
+        """The key given in the environment, for the server it was given for and for no other."""
         from agent_sim.core.hosts import same_server
-        kept, host = self.values.get("key_host"), self.values.get("ollama_host") or "http://localhost:11434"
-        return bool(self.values.get("protected_key")) and (
-            not kept or kept == host or same_server(kept, host))
+        key, kept = os.environ.get("AGENT_SIM_API_KEY") or "", self.values.get("env_key_host") or connections.USUAL
+        return key if key and same_server(kept, host or connections.USUAL) else ""
+
+    def key_for(self, url) -> str:
+        """The key kept for the server at this address, whichever connection has it; "" for a server nobody gave one."""
+        if connections.same(self.values.get("ollama_host"), url) and (key := self.api_key()):
+            return key
+        rows = self.values["connections"]
+        return next((key for row in rows if connections.same(row["values"].get("ollama_host"), url) and (key := connections.key_of(row))), "")
+
+    def connection_key(self, identifier) -> str:
+        row = connections.find(self.values, identifier)
+        return connections.key_of(row) if row else ""
 
     def telegram_token(self) -> str:
         return unprotect(self.values.get("protected_telegram_token", ""), TELEGRAM_KEYRING)
@@ -757,8 +783,19 @@ class Settings:
         return bool(self.notifications_ready() and self.values.get("telegram_approvals", True)
                     and re.fullmatch(r"-?\d{1,20}", str(self.values.get("telegram_chat_id", ""))))
 
-    def save(self, updates: dict) -> dict:
-        candidate = {**self.values, **{k: v for k, v in updates.items() if k in DEFAULTS and k not in MANAGED_KEYS}}
+    def save(self, updates: dict, how: str = "match") -> dict:
+        """how: whose the new address is, when there is one (connections.aimed)."""
+        values, moved = connections.aimed(self.values, updates, how)
+        if moved:  # the key of the connection left behind stays with it
+            updates = {key: value for key, value in updates.items() if key != "clear_api_key"}
+        elif how == "change" and "ollama_host" in updates and self.environment_key(values["ollama_host"]):
+            values["env_key_host"] = updates["ollama_host"] or connections.USUAL
+        if moved and not values.get("protected_key") and not str(updates.get("api_key") or "").strip():
+            # The server's key may be kept with another connection to it; and a server on this computer has the same owner at any port.
+            known = self.key_for(updates["ollama_host"]) or (self.api_key() if connections.key_fits(self.values, updates["ollama_host"]) else "")
+            updates = {**updates, "api_key": known}
+        before = values.get("protected_key", "")
+        candidate = {**values, **{k: v for k, v in updates.items() if k in DEFAULTS and k not in MANAGED_KEYS}}
         # Checked first: the theme setting may name one of them.
         candidate["custom_themes"] = themes.clean_themes(candidate["custom_themes"])
         for key, choices in {
@@ -962,9 +999,9 @@ class Settings:
             if parsed.scheme not in {"http", "https"} or not parsed.netloc or parsed.username or parsed.password:
                 raise Wrong("Enter an HTTP(S) API URL without embedded credentials", "wrongAddress", field="ollama_host")
         if updates.get("clear_api_key"):
-            forget_key(candidate.pop("protected_key", ""))
+            candidate.pop("protected_key", "")
         if updates.get("api_key", "").strip():
-            candidate["protected_key"] = protect(updates["api_key"].strip(), KEYRING_USER)
+            candidate["protected_key"] = protect(updates["api_key"].strip())
             candidate["key_host"] = candidate["ollama_host"] or "http://localhost:11434"
         if updates.get("clear_telegram_token"):
             forget_key(candidate.pop("protected_telegram_token", ""), TELEGRAM_KEYRING)
@@ -982,12 +1019,53 @@ class Settings:
         if render_key:
             candidate["protected_web_render_key"] = protect(render_key, RENDER_KEYRING)
             candidate["web_render_key_at"] = int(time.time())
+        connections.sync(candidate)
         atomic_json(self.path, candidate, keep_previous=True)
         self.values = candidate
+        connections.let_go(candidate, before)
         return self.public()
+
+    # Saved connections: a server, its key and what goes with it ---------------------------------
+    def use_connection(self, identifier):
+        self.values = connections.used(self.values, identifier)
+        return self.keep()
+
+    def save_connection(self, name, updates):
+        """What the page's fields hold as a connection of its own, which is the one in use then. Its key: the one typed, or
+        a copy of the present one for the same server."""
+        old, updates = self.values, {key: value for key, value in updates.items() if key in connections.KEYS or key == "api_key"}
+        name = connections.clean_name(old, name)
+        key = self.api_key() if connections.same(updates.get("ollama_host", old["ollama_host"]), old["ollama_host"]) else ""
+        self.values = connections.begun(old, name)
+        try:
+            return self.save({**updates, "api_key": str(updates.get("api_key") or "").strip() or key}, "change")
+        except Exception:
+            self.values = old
+            raise
+
+    def rename_connection(self, identifier, name):
+        name = connections.clean_name(self.values, name, identifier)
+        if connections.find(self.values, identifier) is None:
+            raise ValueError("This connection no longer exists")
+        self.values["connections"] = [{**row, "name": name} if row["id"] == identifier else row for row in self.values["connections"]]
+        return self.keep()
+
+    def delete_connection(self, identifier):
+        row = connections.find(self.values, identifier)
+        if row is None:
+            raise ValueError("This connection no longer exists")
+        others = [one for one in self.values["connections"] if one["id"] != identifier]
+        if not others:
+            raise ValueError("The only connection cannot be deleted")
+        if self.values["connection"] == identifier:
+            self.values = connections.used(self.values, others[0]["id"])
+        self.values["connections"] = [one for one in self.values["connections"] if one["id"] != identifier]
+        connections.let_go(self.values, row.get("protected_key", ""))
+        return self.keep()
 
     # Settings profiles: saved sets of settings to switch between -------------------------------
     def keep(self):
+        connections.sync(self.values)
         atomic_json(self.path, self.values, keep_previous=True)
         return self.public()
 
@@ -1024,10 +1102,12 @@ class Settings:
             raise ValueError("No such profile")
         self.save(dict(row["values"]))  # checked like any change of settings
         if row.get("protected_key"):
-            key = unprotect(row["protected_key"])
-            forget_key(self.values.pop("protected_key", ""))
-            self.values["protected_key"] = protect(key, KEYRING_USER)
-            self.values["key_host"] = self.values["ollama_host"]
+            key, before = unprotect(row["protected_key"]), self.values.get("protected_key", "")
+            if key != self.api_key():
+                self.values["protected_key"] = protect(key)
+                self.values["key_host"] = self.values["ollama_host"]
+                connections.sync(self.values)
+                connections.let_go(self.values, before)
         self.values["active_profile"] = identifier
         return self.keep()
 
