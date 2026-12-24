@@ -143,7 +143,7 @@ def load_vocabulary():
             tiktoken.get_encoding("cl100k_base")
         finally:
             restore()
-    except Exception:  # not on this computer, and no network to fetch it
+    except Exception:
         traceback.print_exc(file=sys.stderr)
 
 

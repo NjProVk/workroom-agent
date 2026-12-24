@@ -11,8 +11,6 @@ import time
 from contextlib import contextmanager
 from typing import AsyncIterator, Callable, Iterator
 
-import tiktoken
-
 from rich.console import Console, Group
 from rich.live import Live
 from rich.markdown import Markdown
@@ -24,9 +22,10 @@ from agent_sim.core import StreamEvent
 from agent_sim.core.llm_stream import format_cache_stats_suffix
 from agent_sim.core.run_control import RunControl
 from agent_sim.core.debug import ignored as _ignored
+from agent_sim.core.vocabulary import encoding
 
 console = Console()
-cl100k_base = tiktoken.get_encoding("cl100k_base")
+cl100k_base = encoding()
 
 # Active stream UI hooks — ask_user / Confirm must suspend Live + key thread
 # or panels get half-erased and msvcrt steals Prompt.ask input.

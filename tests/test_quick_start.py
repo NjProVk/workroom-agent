@@ -43,7 +43,6 @@ ssl.SSLContext.load_verify_locations = lambda self, *args, **kwargs: (read.appen
 opened = []
 sys.addaudithook(lambda event, args: opened.append(str(args[0])) if event == "open" and str(args[0]).endswith(".pyc") else None)
 from sim_gui.engine import worker
-worker.load_vocabulary = lambda: None  # its table may have to come from the network
 quick_start.libraries()
 worker.preload()
 quick_start.ready()
@@ -254,15 +253,39 @@ def test_a_file_others_can_write_to_is_not_used(library, tmp_path):
     assert looked(library)[2] > 0
 
 
+def test_the_vocabulary_comes_with_the_engine_and_nobody_is_asked_for_it(tmp_path):
+    empty = {name: str(tmp_path) for name in ("TEMP", "TMP", "TMPDIR")}  # as on a new computer, or after the folder was cleaned
+    counted, summary, files, asked = python("""
+import sys
+asked = []
+sys.addaudithook(lambda event, args: asked.append(str(args)) if event in ("socket.getaddrinfo", "socket.connect") else None)
+from sim_gui.engine import worker
+worker.load_vocabulary()
+import tiktoken
+from agent_sim.core import summarize
+from agent_sim.tools import file_tools
+say([tiktoken.get_encoding("cl100k_base").encode("hello world"), summarize.count_tokens("Привет, мир!"), file_tools.count_tokens("Привет, мир!"), asked])#
+""", TIKTOKEN_CACHE_DIR="", **empty)
+    assert counted == [15339, 1917] and summary == files == 7 and asked == []
+    # The engine by itself, in a console, has it the same way.
+    assert python("""
+import sys
+asked = []
+sys.addaudithook(lambda event, args: asked.append(str(args)) if event in ("socket.getaddrinfo", "socket.connect") else None)
+from agent_sim.tools import file_tools
+say([file_tools.count_tokens("Привет, мир!"), asked])#
+""", TIKTOKEN_CACHE_DIR="", **empty) == [7, []]
+
+
 def test_the_vocabulary_counts_the_same_from_the_code_file(tmp_path):
     code = START.replace("quick_start\n", "code_file, quick_start\n", 1) + """
 from sim_gui.engine import worker
 code_file.WORTH_WRITING = 1
 import tiktoken
-import tiktoken_ext.openai_public as public
+from agent_sim.core import vocabulary
 parsed = []
 table = {**{bytes([index]): index for index in range(256)}, b"wor": 256, b"ld": 257}
-public.load_tiktoken_bpe = lambda *args, **kwargs: (parsed.append(1), table)[1]
+vocabulary.table = lambda *args, **kwargs: (parsed.append(1), table)[1]
 worker.load_vocabulary()
 words = tiktoken.get_encoding("cl100k_base")
 code_file.CURRENT.write()

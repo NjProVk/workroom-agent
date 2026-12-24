@@ -270,6 +270,9 @@ All notable changes to Workroom Agent are listed here. The format follows
 - The card that asks before a file is changed shows the change as one: line by line, with its indents, what is added
   and taken away in their colours. A line of code with a colon in it stood among the facts, and of two like lines one was
   missing. The same change now comes with the question to the phone's page, Telegram and the channels.
+- A notice of several lines keeps them; a watcher's name and what it saw ran together.
+- The table the engine counts tokens by comes with the app. It was fetched from OpenAI's file storage at the first start of
+  an engine, and again whenever the temporary folder had been cleaned; nothing of yours was in that request.
 - A scheme whose own checks have passed no longer says on its blocks that the edits were not checked, and neither does
   an answer whose edits were taken back.
 - The window that takes a turn back says that the files console commands changed go back too, as they do.

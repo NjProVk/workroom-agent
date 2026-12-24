@@ -20,6 +20,9 @@ each under the SIL Open Font License, Version 1.1, whose text lies beside it:
   OpenDyslexic. Copyright (c) 2019-07-29, Abbie Gonzalez (https://abbiecod.es), with Reserved Font Name
   OpenDyslexic. Copyright (c) 12/2012 - 2019. OFL-OpenDyslexic.txt
 
+The engine counts tokens by the table cl100k_base (agent_sim/core/cl100k_base.tiktoken), which OpenAI publishes for its
+library tiktoken (https://github.com/openai/tiktoken, MIT License, Copyright (c) 2022 OpenAI, Shantanu Jain).
+
 The page of security programs keeps reference data of others:
 
 CVSS (sim_gui/services/cvss.py). CVSS is owned by FIRST.Org, Inc. and used by permission

@@ -124,8 +124,8 @@ def _get_encoding():
     if _TIKTOKEN_ENCODING is not None:
         return _TIKTOKEN_ENCODING
     try:
-        import tiktoken
-        _TIKTOKEN_ENCODING = tiktoken.get_encoding("cl100k_base")
+        from agent_sim.core.vocabulary import encoding
+        _TIKTOKEN_ENCODING = encoding()
     except Exception:
         _TIKTOKEN_ENCODING = False
     return _TIKTOKEN_ENCODING

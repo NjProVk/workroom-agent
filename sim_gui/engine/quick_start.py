@@ -216,14 +216,15 @@ def over():
 
 
 def vocabulary():
-    """The tokenizer's table from the code file: reading its own file anew takes a quarter of a second."""
+    """The tokenizer's table from the code file: reading its own file (agent_sim/core/vocabulary.py) anew takes a quarter of a second."""
+    from agent_sim.core.vocabulary import table as shipped
     from tiktoken_ext import openai_public
     load = openai_public.load_tiktoken_bpe
 
     def loaded(address, expected_hash=None):
         table = code_file.CURRENT.vocabulary(expected_hash) if expected_hash else None
         if table is None:
-            table = load(address, expected_hash=expected_hash)
+            table = shipped(address, expected_hash=expected_hash)
             if expected_hash:
                 code_file.CURRENT.found_words[expected_hash] = table
         return table
