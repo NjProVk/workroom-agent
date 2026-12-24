@@ -5,6 +5,7 @@ from agent_sim.core.i18n import t
 
 import asyncio
 import os
+import re
 import time
 from pathlib import Path
 from typing import Any
@@ -370,6 +371,32 @@ def wrap_mcp_tool(tool: BaseTool, require_confirmation: bool = True, server_name
     ))
 
 
+_PYTHON = re.compile(r"(python|pythonw|py)[\d.]*(\.exe)?", re.I)
+_MODULE = re.compile(r"-[bBdEhiIOPqRsSuvVx]*[mc]")  # python -m, -um, -mserver, -c: the folder it runs in goes first
+
+
+def keep_modules_apart(entry: dict, env: dict, own: dict) -> None:
+    """A server runs in the project's folder, so nothing may put that folder on Python's module path: a file there named
+    like a module (bisect.py) would be run in its place at every start. An empty or a relative entry of PYTHONPATH
+    means that folder, and "python -m" looks there first. own: what the user wrote for this server, left as it is."""
+    if "PYTHONPATH" in env and "PYTHONPATH" not in own:
+        kept = [part for part in env["PYTHONPATH"].split(os.pathsep) if os.path.isabs(part)]
+        if kept:
+            env["PYTHONPATH"] = os.pathsep.join(kept)
+        else:
+            del env["PYTHONPATH"]
+    if "PYTHONSAFEPATH" not in own and _PYTHON.fullmatch(re.split(r"[\\/]", str(entry.get("command") or ""))[-1]):
+        arguments = iter(map(str, entry.get("args") or []))
+        for argument in arguments:
+            if argument in {"-X", "-W"}:
+                next(arguments, None)
+            elif _MODULE.match(argument):
+                env["PYTHONSAFEPATH"] = "1"
+                break
+            elif not argument.startswith("-"):
+                break
+
+
 def _prepare_mcp_servers(servers: dict[str, Any]) -> dict[str, Any]:
     """Inject project cwd/env so MCP tools (flake8, format, files) use /set-project."""
     from agent_sim.core import get_files_base_path
@@ -399,6 +426,7 @@ def _prepare_mcp_servers(servers: dict[str, Any]) -> dict[str, Any]:
                         "AGENT_WEB_ALLOW_HOSTS", "AGENT_WEB_SSRF_POLICY", local_access.ENV):
                 if key in os.environ and key not in env:
                     env[key] = os.environ[key]
+            keep_modules_apart(entry, env, cfg.get("env") or {})
             # The windows a desktop-control server must never operate (the program that runs this
             # engine: its approval cards, its settings), when that program names them here.
             protected = dict.fromkeys(
@@ -419,7 +447,11 @@ async def get_mcp_tools(
     *,
     enabled: list[str] | None = None,
     skipped: list[str] | None = None,
+    known: bool = True,
+    patience: float | None = None,
 ) -> list[BaseTool]:
+    """known: a server seen before is not waited for, its tools are offered as they were (known_tools.py); False waits for
+    every one of them. patience: how many seconds the others may take before the chat goes on without them."""
     global _global_mcp_client
     from langchain_mcp_adapters.client import MultiServerMCPClient
 
@@ -439,17 +471,19 @@ async def get_mcp_tools(
         return []
 
     print(f"[MCP] Starting {len(servers_dict)} server(s): {', '.join(servers_dict)}")
+    from agent_sim.mcp_client import known_tools
+    from agent_sim.mcp_client.manager import PATIENCE, MCPManager
+    from agent_sim import core
+    marks = {name: known_tools.mark(name, config, core.get_files_base_path()) for name, config in servers_dict.items()}
     servers_dict = _prepare_mcp_servers(servers_dict)
-    from agent_sim.mcp_client.manager import MCPManager
     if _global_mcp_client is not None:
         await asyncio.to_thread(_global_mcp_client.close)
-    manager = MCPManager(servers_dict, require_confirmation, client_factory=MultiServerMCPClient)
+    manager = MCPManager(servers_dict, require_confirmation, client_factory=MultiServerMCPClient, marks=marks)
     _global_mcp_client = manager
     # Side by side: each server is a process of its own that loads its libraries first, so a chat
-    # waits for the slowest one, not for all of them in turn. finalize_initial_tools names the
-    # tools the same whichever server was ready first.
-    for line in await asyncio.gather(*(manager.arestart(name) for name in servers_dict)):
-        print(line)
+    # waits for the slowest of those it has to wait for, not for all of them in turn.
+    # finalize_initial_tools names the tools the same whichever server was ready first.
+    await manager.start((PATIENCE if known else manager.timeout) if patience is None else patience, known)
     manager.finalize_initial_tools()
     tools = manager.tools()
     print(f"[MCP] Done: {len(tools)} tools, {time.perf_counter() - t_all:.1f}s total")

@@ -5,6 +5,7 @@ window.McpForm = (function mcpForm() {
   "use strict";
   const KEPT = "********"; // stands for a saved value, here and in the bridge (MCP_MASK)
   const NAME = /^[A-Za-z0-9_.-]{1,100}$/;
+  const LONGEST_START = 3600; // seconds, as services/mcp.py has it
   const HTTP = /^https?:\/\/[^\s/@]+(?:[/?#]\S*)?$/i;
 
   class Wrong extends Error {
@@ -34,10 +35,10 @@ window.McpForm = (function mcpForm() {
   return { KEPT, Wrong, parse, create({ t, escape, icon }) {
     const $ = (selector) => document.querySelector(selector);
     let begun = ""; // the form as it was opened: another one is work not to be lost
-    const typedIn = () => JSON.stringify([draft.name, draft.transport, draft.command, draft.args, draft.url, Object.values(draft.raw).map((raw) => raw?.replace(/^\s*\{\s*\}\s*$/, "").trim() || ""),
+    const typedIn = () => JSON.stringify([draft.name, draft.transport, draft.command, draft.args, draft.url, draft.wait.trim(), Object.values(draft.raw).map((raw) => raw?.replace(/^\s*\{\s*\}\s*$/, "").trim() || ""),
       ...["env", "headers"].map((kind) => draft[kind].filter((row) => row.name || row.value).map((row) => [row.name, row.value]))]);
     const blank = () => ({ open: false, editing: "", name: "", transport: "stdio", command: "", args: "", url: "",
-      env: [], headers: [], raw: { env: null, headers: null } });
+      wait: "", call: undefined, env: [], headers: [], raw: { env: null, headers: null } });
     let draft = blank();
     const start = (next) => {
       draft = next;
@@ -76,6 +77,7 @@ window.McpForm = (function mcpForm() {
         pairs("env", "mcpEnvironment", "mcpEnvironmentHelp", "GITHUB_TOKEN") + `</div>` +
         `<div id="mcp-http"${local ? " hidden" : ""}>${field("mcp-url", "mcpUrl", input("mcp-url", draft.url, "https://example.com/mcp"))}` +
         pairs("headers", "mcpHeaders", "mcpHeadersHelp", "Authorization") + `</div>` +
+        field("mcp-wait", "mcpWait", `<input id="mcp-wait" inputmode="numeric" value="${escape(draft.wait)}" placeholder="15" autocomplete="off">`, "mcpWaitHelp") +
         `<div class="form-actions"><button class="btn primary" data-action="mcp-save">${escape(t("save"))}</button><button class="btn" data-action="mcp-cancel">${escape(t("cancel"))}</button></div></details>`;
     }
 
@@ -84,7 +86,7 @@ window.McpForm = (function mcpForm() {
       const form = $("#mcp-config-editor");
       if (!form) return;
       draft.open = form.open;
-      for (const [key, id] of [["name", "name"], ["transport", "transport"], ["command", "command"], ["args", "arguments"], ["url", "url"]])
+      for (const [key, id] of [["name", "name"], ["transport", "transport"], ["command", "command"], ["args", "arguments"], ["url", "url"], ["wait", "wait"]])
         draft[key] = $("#mcp-" + id).value;
       for (const kind of ["env", "headers"]) {
         if (draft.raw[kind] !== null) draft.raw[kind] = $("#mcp-" + kind).value;
@@ -98,7 +100,7 @@ window.McpForm = (function mcpForm() {
     }
     function edit(name, config) {
       start({ ...blank(), open: true, editing: name, name, transport: config.transport || "stdio", command: config.command || "",
-        args: (config.args || []).join("\n"), url: config.url || "", env: pairsOf("env", config.env), headers: pairsOf("headers", config.headers) });
+        args: (config.args || []).join("\n"), url: config.url || "", wait: String(config.start_timeout ?? ""), call: config.call_timeout, env: pairsOf("env", config.env), headers: pairsOf("headers", config.headers) });
     }
     /* A line pasted into a name, or typed there whole, becomes the lines it stands for. */
     function take(kind, number, text) {
@@ -167,6 +169,12 @@ window.McpForm = (function mcpForm() {
       });
       return result;
     }
+    /* How long its start is waited for, where the user said, and what the form has no field for. */
+    function times() {
+      const wait = draft.wait.trim();
+      if (wait && (!/^\d+$/.test(wait) || Number(wait) > LONGEST_START)) throw new Wrong("wait", "wrongMcpWait");
+      return { ...(wait ? { start_timeout: Number(wait) } : {}), ...(draft.call === undefined ? {} : { call_timeout: draft.call }) };
+    }
     /* The server as the bridge takes it; throws Wrong with the field that is not right. */
     function config(taken) {
       const name = draft.name.trim();
@@ -174,10 +182,10 @@ window.McpForm = (function mcpForm() {
       if (name !== draft.editing && taken.includes(name)) throw new Wrong("name", "wrongMcpTaken");
       if (draft.transport === "stdio") {
         if (!draft.command.trim()) throw new Wrong("command", "wrongMcpCommand");
-        return { name, config: { transport: "stdio", command: draft.command.trim(), args: draft.args.split(/\r?\n/).filter((line) => line !== ""), env: values("env") } };
+        return { name, config: { transport: "stdio", command: draft.command.trim(), args: draft.args.split(/\r?\n/).filter((line) => line !== ""), env: values("env"), ...times() } };
       }
       if (!HTTP.test(draft.url.trim())) throw new Wrong("url", "wrongAddress");
-      return { name, config: { transport: draft.transport, url: draft.url.trim(), headers: values("headers") } };
+      return { name, config: { transport: draft.transport, url: draft.url.trim(), headers: values("headers"), ...times() } };
     }
     return { markup, capture, edit, change, pasted, config, reset: () => start(blank()), editing: () => draft.editing, unsaved,
       fold: () => { draft.open = !draft.open; return draft.open; } };

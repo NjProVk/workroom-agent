@@ -235,6 +235,7 @@ Przycisk pinezki przenosi bieżącą kartę panelu obok czatu. Można przypiąć
 - **Adresy lokalne.** Narzędzia sieciowe otwierają usługę na tym komputerze lub w Twojej sieci lokalnej (router, NAS, lokalny serwer modelu) tylko za Twoją zgodą. Gdy agent po raz pierwszy chce sięgnąć pod taki adres, karta pokazuje adres i samo żądanie: wybierz „Zezwól raz”, „Zezwól w tej sesji” albo „Zawsze zezwalaj na ten adres”. Adresy dozwolone na stałe oraz te, które dodasz samodzielnie (`nas.local`, `192.168.1.20:8080` albo cała sieć, np. `192.168.1.0/24`), są wymienione w **Ustawienia → Uprawnienia → Adresy lokalne**, gdzie możesz je też usunąć. W trybie Pełny dostęp agent nie pyta. Adresy metadanych chmury pozostają zablokowane w każdym trybie.
 - Dodaj serwer z formularza lub wklejając JSON z kluczem `mcpServers`. Możesz edytować, usuwać i przywracać serwery.
 - Sprawdź stan, błąd i narzędzia każdego serwera. Restart dotyczy bieżącej sesji, a przy jej braku serwer jest sprawdzany w tle.
+- Czas na uruchomienie. Na nowy serwer pierwsza wiadomość czeka do 15 sekund, a na znany wcale: jego narzędzia są dostępne od razu, a wywołanie samo poczeka na serwer. Dla wolnego serwera wpisz własny czas w jego ustawieniach („Ile czekać na uruchomienie”).
 - „Bez pytania” dla pojedynczego narzędzia lub zezwolenie na cały serwer. Przy zezwoleniu na serwer można odznaczyć określone narzędzie, aby nadal pytało.
 - Reguły poszczególnych wywołań z dokładnym dopasowaniem argumentów.
 

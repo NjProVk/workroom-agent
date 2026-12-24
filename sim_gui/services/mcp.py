@@ -30,10 +30,18 @@ def local_url(url):
     return url
 
 
+LONGEST_START = 3600  # seconds
+
+
 def server_config(value):
     if not isinstance(value, dict):
         raise ValueError("MCP configuration must be an object")
     transport = value.get("transport", "stdio")
+    # The engine's own settings of a server (agent_sim/mcp_client/manager.py): how long the first message waits for it, how long a call may take.
+    times = {key: value[key] for key in ("start_timeout", "call_timeout") if value.get(key) not in (None, "")}
+    start = times.get("start_timeout", 0)
+    if not isinstance(start, int) or isinstance(start, bool) or not 0 <= start <= LONGEST_START:
+        raise Wrong(f"Enter whole seconds from 0 to {LONGEST_START}", "wrongMcpWait", field="wait", most=LONGEST_START)
     if transport == "stdio":
         command = value.get("command", "")
         args = value.get("args", [])
@@ -42,7 +50,7 @@ def server_config(value):
             raise Wrong("Enter a command and an array of string arguments", "wrongMcpCommand", field="command")
         if not isinstance(env, dict) or not all(isinstance(a, str) for a in env.values()):
             raise Wrong("Environment values must be strings", "wrongMcpValues", field="env")
-        return {"transport": "stdio", "command": command, "args": args, "env": env}
+        return {"transport": "stdio", "command": command, "args": args, "env": env, **times}
     if transport not in {"streamable_http", "sse"}:
         raise Wrong("Unknown MCP transport", "wrongMcpTransport")
     url = value.get("url", "")
@@ -52,7 +60,7 @@ def server_config(value):
     headers = value.get("headers", {})
     if not isinstance(headers, dict) or not all(isinstance(a, str) for a in headers.values()):
         raise Wrong("HTTP header values must be strings", "wrongMcpValues", field="headers")
-    return {"transport": transport, "url": url, "headers": headers}
+    return {"transport": transport, "url": url, "headers": headers, **times}
 
 
 def import_servers(text):

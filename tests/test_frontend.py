@@ -850,6 +850,13 @@ MORE_TEXT = r"""() => {
 }"""
 
 
+def press(page, selector):
+    """A click as a hand makes it. Playwright's own first moves the list to bring the node to the middle, which the chat takes
+    for the reader going up."""
+    box = page.locator(selector).last.bounding_box()
+    page.mouse.click(box["x"] + 40, box["y"] + box["height"] / 2)
+
+
 def test_chat_keeps_following_after_tools_are_opened(page):
     page.locator('[data-action="session"]').click()
     page.evaluate(r"""() => {
@@ -863,10 +870,14 @@ def test_chat_keeps_following_after_tools_are_opened(page):
     }""")
     page.wait_for_function(AT_END)
     # Opening a group and a tool adds far more than a screen at once.
-    page.locator('.tool-sequence > summary').last.click()
-    page.locator('.tool-block > summary').last.click()
+    press(page, '.tool-sequence > summary')
+    page.wait_for_function("document.querySelector('.tool-sequence').open")
     page.wait_for_function(AT_END)
-    page.locator('.tool-block > summary').last.click()
+    press(page, '.tool-block > summary')
+    page.wait_for_function("document.querySelector('.tool-block[open]')")
+    page.wait_for_function(AT_END)
+    press(page, '.tool-block > summary')  # closed again: the wheel is to turn the chat, not what the tool brought
+    page.wait_for_function("!document.querySelector('.tool-block[open]')")
     page.evaluate(MORE_TEXT)
     page.wait_for_function(AT_END)
     # Scrolling up stops following; returning to the end resumes it.

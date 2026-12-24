@@ -225,7 +225,7 @@ class DesktopTools:
         from agent_sim.mcp_client import client
         from agent_sim.mcp_client.manager import MCPManager
         from sim_gui.services.browser import instrument_mcp
-        from sim_gui.services.mcp import instrument_network
+        from sim_gui.services.mcp import instrument_network, is_network
 
         instrument_mcp(engine, runtime, self.options)
         instrument_network(self.options, getattr(self.worker, "render_key", ""), program=getattr(self.worker, "program", None))
@@ -254,7 +254,14 @@ class DesktopTools:
             ELSEWHERE.add(self.pilot)
             configs[self.pilot] = {**configs[self.pilot], "session_kwargs": {"client_info": Implementation(name="Workroom Agent", version=VERSION)}}  # for the journal
             enabled = [*(name for name in enabled if name != self.pilot), self.pilot]
-        tools = await client.get_mcp_tools(require_confirmation=True, enabled=enabled) if enabled else []
+        from agent_sim.mcp_client import known_tools, manager as starting
+        for name, config in configs.items():
+            if isinstance(config, dict) and is_network(config):  # what it offers depends on these
+                known_tools.DEPENDS[name] = [bool(self.options.get("web_render")), bool(self.options.get("web_render_url")),
+                                             getattr(self.worker, "program", None) is not None]
+        starting.WAITING = self.waiting_for
+        tools = await client.get_mcp_tools(require_confirmation=True, enabled=enabled,
+                                           known=not self.options.get("mcp_ask_all")) if enabled else []
         if not self.options.get("use_mcp"):  # the user has no servers here, so there are none to restart
             tools = [tool for tool in tools if (tool.metadata or {}).get("is_mcp")]
         self.manager = client.get_mcp_manager()
@@ -263,6 +270,10 @@ class DesktopTools:
             client._global_mcp_client = self.manager
             tools = self.manager.control_tools()
         return tools
+
+    def waiting_for(self, names, seconds):
+        """The page says what holds the message: these servers, for so many seconds at most."""
+        self.worker.event("telemetry", {"mcp_wait": {"names": names, "until": round(time.time() + seconds, 1)} if names else None})
 
     def own_servers(self) -> tuple:
         """(the browser's MCP servers, the app's own network server), by name: each goes out by a port of
@@ -346,6 +357,7 @@ class DesktopTools:
     async def change_owned(self, action: str, name: str, script: str = "", url: str = "") -> str:
         """Add/update, restart or remove only servers created by this conversation."""
         from agent_sim.core.permissions import get_permission_context
+        from agent_sim.mcp_client import known_tools
         from agent_sim import embed
         if embed.running_subagent() is not None or get_permission_context().mode == "plan":
             return "Error: only the primary agent in execution mode can manage session MCP."
@@ -386,6 +398,7 @@ class DesktopTools:
                 return f"{name}: {'disabled' if action == 'disable' else 'removed'}"
             with manager._snapshot_lock:
                 manager.servers[name] = config
+                manager.marks[name] = known_tools.mark(name, config, self.project)
                 manager._states.setdefault(name, {"status": "stopped", "error": "", "tools": {}})
             return await manager._restart(name)
 

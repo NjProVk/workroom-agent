@@ -177,9 +177,15 @@ All notable changes to Workroom Agent are listed here. The format follows
 - The first screen, the tab above the chat and the corner of the sidebar say whether the model works on the
   user's own computer or in a cloud.
 - The README says how to check a release file's build provenance (`gh attestation verify`).
+- How long to wait for an MCP server to start, in the settings of each (Settings → MCP servers). Left empty, the
+  first message waits up to 15 seconds for a new server and not at all for a known one. A server that needs longer
+  than a minute gets as long as you say; it used to be given up after a minute whatever it was doing.
 
 ### Changed
 
+- The first message no longer waits for the MCP servers the app knows: their tools go to the model as they were, the servers
+  start beside, and a call waits for its own. With five servers on one processor core it leaves after 2.5 seconds instead
+  of 6.9. While a new server is waited for, the line above the message box names it.
 - A chat begun with the version before keeps the agent's tools of then, word for word: its next request begins with the
   last one, and the model server reads nothing again. What came since is for new chats: the agent's watchers, the terms
   of its notes, your shown actions, and its asking you to point at a place on a page or on the screen.
@@ -213,7 +219,7 @@ All notable changes to Workroom Agent are listed here. The format follows
   it was measured on, and about 8 instead of 25 on one four times slower. The code of its libraries comes from one
   file, which the engines write themselves into the app's data folder and which is closed to agents; what a chat
   does not use is not loaded, and certificates are read with the first connection. What is sent to the model is the
-  same to the letter.
+  same to the letter. After an update of the app the code of the libraries that stayed the same is still taken from it.
 - An engine starts without the console's and SSH libraries, which are loaded when they are used. A
   long conversation no longer slows down every step of the agent before its request, and a long file
   the agent writes is not sent to the window again with every piece of it.
@@ -254,6 +260,12 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Fixed
 
+- Opening a chat could run files of its folder. A project's file named like one of Python's modules (`bisect.py`) was run
+  by every MCP server written in Python at each start, and on Windows a `git.exe` or an `npx.cmd` lying in the
+  project in place of the real one. The servers then failed, and the first message waited for them, up to a minute.
+- An MCP server that does not start says why in its own words, in the answer and in Settings, where it was “unhandled
+  errors in a TaskGroup”. A broken one no longer holds up every chat.
+- Two chats starting at the same moment could leave a new MCP server unusable in one of them.
 - Importing a settings file asks before it changes a protection, where data goes, what the agent reads as
   instructions or what it may do: each such thing is listed and taken only when ticked. Folders on other
   computers are never taken, and a scheme from a file comes without full access.

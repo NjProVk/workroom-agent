@@ -1076,6 +1076,8 @@ class Worker:
         os.environ["AGENT_WEB_ALLOW_FILE"] = str(runtime / "web_allow.txt")
         from agent_sim.mcp_client import local_access
         local_access.set_listed(options.get("web_allow_hosts") or [])
+        from agent_sim.core.child_env import programs_from_path_only
+        programs_from_path_only()
         os.chdir(project)
         # Set both environment and cached settings: core versions may differ in config precedence.
         from sim_gui.services.settings import ENGINE_KEYS

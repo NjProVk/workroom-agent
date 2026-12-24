@@ -14,11 +14,13 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import time
+import uuid
 
 ENGINE_DIR = Path(__file__).resolve().parents[1]
 
 NAMES = ("home", "sessions", "external_access", "runtime_project", "chat_dumps", "mcp_allow_list", "mcp_tool_prints",
-         "ssh_logs")
+         "mcp_known", "ssh_logs")
 _overrides: dict[str, Path] = {}
 
 
@@ -42,6 +44,24 @@ def reset() -> None:
 
 def configured() -> dict[str, Path]:
     return dict(_overrides)
+
+
+def write_whole(path: Path, text: str) -> None:
+    """A file others may read or write at the same moment (each chat has an engine of its own): whole or not at all."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f"{path.name}.{uuid.uuid4().hex[:8]}.tmp")
+    try:
+        temporary.write_text(text, encoding="utf-8")
+        for attempt in range(6):
+            try:
+                os.replace(temporary, path)
+                return
+            except PermissionError:  # Windows: another one has it open for a moment
+                if attempt == 5:
+                    raise
+                time.sleep(0.02 * (attempt + 1))
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def _existing(*candidates: Path) -> Path | None:
@@ -92,6 +112,11 @@ def mcp_allow_list_file() -> Path:
 def mcp_tool_prints_file() -> Path:
     """What each MCP tool looked like when the user last let it be (mcp_client/tool_prints.py)."""
     return _overrides.get("mcp_tool_prints") or home() / "mcp-tools.json"
+
+
+def mcp_known_dir() -> Path:
+    """What each MCP server offered when it last ran (mcp_client/known_tools.py)."""
+    return _overrides.get("mcp_known") or home() / "mcp-known"
 
 
 def ssh_logs_dir() -> Path:
