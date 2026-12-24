@@ -1,0 +1,946 @@
+"""The learning mode at work (Settings -> Schedule, "Learning"): the courses, the models that prepare the lessons, and what
+the page asks in one.
+
+The course is run by code (services/study.py), models only draw the map, compose, solve blind and explain
+(services/study_roles.py). A task reaches the learner after its form was looked at, the program counted it where it can, and
+a model with a clean page came to the same answer without the key; what did not pass is kept with the reason, for the team's
+page. Lessons are prepared on a thread, the next one while the learner is away; the chats go first at a server that
+answers one at a time.
+
+    <data>/study/<course>/            course.json, progress.sqlite3
+    <data>/library/<folder's key>/    the learner's own books of the course: the project library of that folder
+"""
+from __future__ import annotations
+
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+import hashlib
+import json
+from pathlib import Path
+import re
+import shutil
+import threading
+import time
+
+from PySide6.QtCore import QObject, QTimer, Signal
+from PySide6.QtWidgets import QFileDialog
+
+from .services import connections, external_models, library, strong_model, study, study_roles as roles
+from .services.research import quote_found
+from .services.settings import atomic_json
+from .services.study import Unfit
+from .services.wrong import Wrong, said
+
+ROLES = ("map", "compose", "check", "teach")
+THINKS = {"map": "high", "compose": "high", "check": "high", "teach": "off"}
+WAIT = 900  # seconds for one answer of a model that thinks
+ROUNDS = 4  # times the composer is asked for what is still missing
+SPARE = 2
+AT_ONCE = 4  # tasks solved blind side by side in a cloud
+THROWN = 60  # of what did not pass, how many are kept to be shown
+QUIET = 45  # seconds without a chat at work before a lesson is prepared ahead
+GONE = 30  # days a deleted course stays in the trash
+PLAIN_COURSE = re.compile(r"c[0-9a-f]{12}")
+
+
+class Trouble(ValueError):
+    """The preparing cannot go on. key: why, for the page to say (studyTrouble_<key>) and to offer what helps."""
+
+    def __init__(self, key, detail=""):
+        super().__init__(f"{key} {detail}".strip())
+        self.key, self.detail = key, str(detail)[:300]
+
+
+class Stopped(Exception):
+    pass
+
+
+class StudyHub(QObject):
+    came = Signal(object)
+
+    def __init__(self, bridge):
+        super().__init__()
+        self.bridge = bridge
+        self.folder = Path(bridge.settings.directory) / "study"
+        self.lock = threading.RLock()
+        self.courses, self.progresses = {}, {}
+        self.line = deque()        # what is to be prepared: {"kind": "map" | "lesson", "course", …}
+        self.job = None            # what is being prepared, for the page
+        self.troubles = {}         # course -> {"key", "detail"}: why the last preparing ended
+        self.worker, self.threads = None, set()
+        self.stop, self.closing = threading.Event(), threading.Event()
+        self.talks = {}            # course -> the talk with the teacher in the open lesson
+        self.told_at = 0.0
+        self.came.connect(lambda back: back())
+
+    # Courses on the disk -------------------------------------------------------------------------------------
+    @property
+    def values(self):
+        return self.bridge.settings.values
+
+    def enabled(self) -> bool:
+        return bool(self.values.get("study"))
+
+    def load(self):
+        """All there are, read once. A damaged file is left where it lies and does not take the others along."""
+        with self.lock:
+            if self.courses or not self.folder.is_dir():
+                return self.courses
+            for path in sorted(self.folder.glob("c*/course.json")):
+                try:
+                    course = json.loads(path.read_text(encoding="utf-8"))
+                    if PLAIN_COURSE.fullmatch(course["id"]) and course["id"] == path.parent.name and course["steps"]:
+                        self.courses[course["id"]] = course
+                except (OSError, ValueError, KeyError, TypeError):
+                    continue
+            return self.courses
+
+    def course(self, identifier) -> dict:
+        found = self.load().get(str(identifier or ""))
+        if found is None:
+            raise Wrong("There is no such course", "studyNoCourse")
+        return found
+
+    def save(self, course):
+        with self.lock:
+            self.load()
+            self.courses[course["id"]] = course
+            (self.folder / course["id"]).mkdir(parents=True, exist_ok=True)
+            atomic_json(self.folder / course["id"] / "course.json", course)
+
+    def progress(self, course) -> study.Progress:
+        with self.lock:
+            if course["id"] not in self.progresses:
+                self.progresses[course["id"]] = study.Progress(self.folder / course["id"])
+            return self.progresses[course["id"]]
+
+    def books(self, course) -> library.Shelf | None:
+        """The learner's own books. They are a bonus: without the library a course goes on as it would without them."""
+        try:
+            return self.bridge.library.shelf(str(self.folder / course["id"])) if self.bridge.library.enabled() else None
+        except ValueError:
+            return None
+
+    def passages(self, course, query, limit=5) -> list[dict]:
+        shelf = self.books(course)
+        if shelf is None or not any(row["status"] == "ready" for row in shelf.docs()):
+            return []
+        rows = self.bridge.library.search(str(self.folder / course["id"]), query[:500], limit)
+        return [{"name": row["name"], "page": row["page"], "text": row["text"]} for row in rows]
+
+    # Models -------------------------------------------------------------------------------------------------------
+    def model(self, course, role) -> tuple[dict, str]:
+        """(the model of a role with its address, that address's key): the one chosen for the course, else the app's own."""
+        chosen = (course.get("models") or {}).get(role) or (course.get("models") or {}).get("all") or {}
+        profile, key = self.bridge.watchers.steps.model({"model": chosen.get("model") or "", "connection": chosen.get("connection") or ""})
+        if profile is None:
+            raise Trouble("connection", chosen.get("model"))
+        if not profile.get("model") or not profile.get("host"):
+            raise Trouble("noModel")
+        return {**profile, "reasoning": chosen.get("reasoning") or THINKS[role]}, key
+
+    def team(self, course) -> list[dict]:
+        rows = []
+        for role in ROLES:
+            chosen = (course.get("models") or {}).get(role) or (course.get("models") or {}).get("all") or {}
+            try:
+                profile, _key = self.model(course, role)
+                named = {"model": profile["model"], "own": bool(self.bridge.lock_desk.own({"ollama_host": profile["host"], "model": profile["model"]}))}
+            except Trouble as trouble:
+                named = {"model": chosen.get("model") or "", "trouble": trouble.key}
+            row = connections.find(self.values, chosen.get("connection")) if chosen.get("connection") else None
+            rows.append({"role": role, "chosen": bool(chosen.get("model")), "connection": row["name"] if row else "", **named})
+        return rows
+
+    def turn(self, profile, provider, ahead):
+        """This request's turn at a server that answers one at a time; what is prepared ahead lets the chats go first."""
+        from .engine.model_gate import Gate
+        from .engine.worker import one_at_a_time
+        while ahead and self.chats_at_work():
+            if self.stop.wait(1):
+                raise Stopped
+        if not one_at_a_time(self.values, provider):
+            return lambda: None
+        server = hashlib.sha256(str(profile["host"]).rstrip("/").encode()).hexdigest()[:10]
+        return Gate(Path(self.bridge.settings.directory) / f"model-request-{server}.lock").acquire()
+
+    def chats_at_work(self) -> bool:
+        try:
+            return any(row.get("status") in {"starting", "running", "waiting"} for row in list(self.bridge.sessions.values()))
+        except RuntimeError:  # one was added at this very moment
+            return True
+
+    def ask(self, course, role, messages, *, ahead=False, spent=None) -> dict:
+        """{"text", "cut", "model"} of a role's model. What is asked goes the way everything of the app's goes out: through
+        the locks, in the server's turn, with that connection's own key."""
+        import httpx
+        from .services.goals import strip_thinking
+        profile, key = self.model(course, role)
+        way, place = self.bridge.help.exit, {"id": "", "project": ""}
+        if closed := way.closed(place, profile):
+            raise Trouble("closed", closed)
+        messages = [{**row, "content": way.clean(place, profile, row["content"])} for row in messages]
+        provider = external_models.provider_of(profile, key)
+        body = {"model": profile["model"], "stream": False, "messages": messages, **external_models.extra_body(provider, profile["reasoning"], external_models.openrouter_routing(profile))}
+        for attempt in range(4):
+            if self.stop.is_set() and ahead is not None:
+                raise Stopped
+            release = self.turn(profile, provider, ahead)
+            try:
+                response = external_models.ask(profile, key, body, httpx.Timeout(WAIT, connect=20))
+            except (httpx.ConnectError, httpx.ConnectTimeout, httpx.InvalidURL) as exc:
+                raise Trouble("offline", profile["host"]) from exc
+            except httpx.HTTPError as exc:
+                if attempt < 2:
+                    continue
+                raise Trouble("silent", type(exc).__name__) from exc
+            finally:
+                release()
+            if response.status_code == 429 or response.status_code >= 500 and attempt < 2:
+                wait = re.fullmatch(r"\d{1,3}", response.headers.get("retry-after", "").strip())
+                if attempt < 3:
+                    if self.closing.wait(min(60, int(wait[0]) if wait else 4 * 2 ** attempt)):
+                        raise Stopped
+                    continue
+            break
+        if response.status_code != 200:
+            raise Trouble({401: "key", 403: "key", 402: "money", 404: "model", 429: "busy"}.get(response.status_code, "refused"), f"HTTP {response.status_code}: {response.text[:200]}")
+        try:
+            data = response.json()
+            choice = data["choices"][0]
+            text = strip_thinking((choice.get("message") or {}).get("content"))
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
+            raise Trouble("refused", "the server's answer is not the JSON it should be") from exc
+        self.count(course, profile, data.get("usage") if isinstance(data.get("usage"), dict) else {}, spent)
+        return {"text": text or "", "cut": choice.get("finish_reason") == "length", "model": profile["model"]}
+
+    def count(self, course, profile, usage, spent=None):
+        read, written, paid = int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0), usage.get("cost")
+        if not isinstance(paid, (int, float)) or isinstance(paid, bool):
+            paid = strong_model.cost(strong_model.price(profile), read, written) or 0
+        with self.lock:
+            progress = self.progress(course) if course["id"] in self.courses else None
+            for book in filter(lambda one: one is not None, (spent, progress and (progress.kept("spent") or {}))):
+                book.update(read=book.get("read", 0) + read, written=book.get("written", 0) + written, cost=round(book.get("cost", 0) + float(paid), 6))
+                if progress and book is not spent:
+                    progress.keep("spent", book)
+
+    # Preparing ------------------------------------------------------------------------------------------------------
+    def put(self, **work):
+        """Something to prepare: once in the line, whoever asks for it."""
+        with self.lock:
+            same = [one for one in self.line if one["course"] == work["course"]]
+            if same:
+                same[0].update(work, ahead=same[0].get("ahead", False) and work.get("ahead", False))
+            elif not (self.job and self.job["course"] == work["course"]):
+                self.line.append(work)
+            elif self.job.get("ahead") and not work.get("ahead"):
+                self.job["ahead"] = False  # the learner has come: it does not wait for the chats any more
+            self.troubles.pop(work["course"], None)
+            if self.worker is None:
+                self.stop.clear()
+                self.worker = threading.Thread(target=self.work, daemon=True, name="study")
+                self.worker.start()
+        self.tell(work["course"], at_once=True)
+
+    def work(self):
+        while True:
+            with self.lock:
+                if not self.line or self.closing.is_set():
+                    self.worker = self.job = None
+                    break
+                work = self.line.popleft()
+                self.job = {"course": work["course"], "kind": work["kind"], "role": "", "step": "", "done": 0, "need": 0, "made": 0, "thrown": 0, "began": time.time(), "ahead": work.get("ahead", False)}
+                self.stop.clear()
+            trouble = None
+            try:
+                (self.draw_map if work["kind"] == "map" else self.prepare)(work)
+            except Stopped:
+                trouble = None
+            except Trouble as exc:
+                trouble = {"key": exc.key, "detail": exc.detail}
+            except Exception as exc:
+                trouble = {"key": "failed", "detail": f"{type(exc).__name__}: {exc}"[:300]}
+                print("Study: " + trouble["detail"])
+            with self.lock:
+                self.job = None
+                if trouble and not (work.get("ahead") and trouble["key"] in {"offline", "busy", "silent"}):
+                    self.troubles[work["course"]] = trouble
+            self.tell(work["course"], at_once=True)
+
+    def at(self, role, **more):
+        """Who is at work now, and on what."""
+        with self.lock:
+            if self.job is not None:
+                self.job.update(role=role, **more)
+        self.tell(self.job["course"] if self.job else "")
+
+    def going(self):
+        if self.stop.is_set() or self.closing.is_set():
+            raise Stopped
+
+    def draw_map(self, work):
+        """The map of a new course, or a new one instead of the one the learner did not like."""
+        given, spent, identifier = work["given"], {}, work["course"]
+        draft = {"id": identifier, "models": work.get("models") or {}, "language": given["language"]}
+        self.at("map")
+        passages = self.passages(draft, given["goal"], 8) if self.books(draft) else []
+        reason = None
+        for _attempt in range(3):
+            self.going()
+            got = self.ask(draft, "map", roles.ask_map(given, study.day_of(time.time()), passages), spent=spent)
+            try:
+                course = roles.read_map(got["text"], given)
+                break
+            except Unfit as unfit:
+                reason = unfit
+        else:
+            raise Trouble("map", reason.detail if reason else "")
+        self.save({**course, "id": identifier, "models": draft["models"], "state": "plan", "given": given, "made": time.time()})
+        progress = self.progress(self.courses[identifier])
+        progress.keep("spent", {key: spent.get(key, 0) + (progress.kept("spent") or {}).get(key, 0) for key in ("read", "written", "cost")})
+
+    def prepare(self, work):
+        """The next lesson: what comes back, one new step with its explanation, tasks for it that passed the check."""
+        course = self.course(work["course"])
+        progress, now, ahead = self.progress(course), time.time(), work.get("ahead", False)
+        if (progress.open_lesson() or {}).get("state") == "going" or not work.get("anew") and progress.open_lesson():
+            return
+        minutes = work.get("minutes") or course["minutes"]
+        plan = progress.plan(course, minutes, study.dawn(now, 1) + 1 if ahead and progress.lessons() and study.day_of(progress.lessons()[-1]["ended"]) == study.day_of(now) else now)
+        steps = {step["id"]: step for step in course["steps"]}
+        with self.lock:
+            if self.job:
+                self.job["need"] = sum(plan["missing"].values())
+        if plan["step"] and not progress.kept("idea:" + plan["step"]):
+            self.explain(course, progress, steps[plan["step"]], ahead)
+        for identifier, count in plan["missing"].items():
+            self.compose(course, progress, steps[identifier], count, ahead)
+        lesson = progress.lesson(course, plan, now)
+        if lesson is None:
+            raise Trouble("nothing" if not plan["missing"] else "tasks")
+        with self.lock:
+            left = progress.open_lesson()
+            if left and left["state"] == "ready":
+                progress.save_lesson({key: value for key, value in left.items() if key != "state"}, "out")
+            progress.save_lesson(lesson, "ready")
+
+    def explain(self, course, progress, step, ahead):
+        self.at("teach", step=step["title"])
+        passages = self.passages(course, f"{step['title']} {step['about']}")
+        states = progress.states(course, time.time())
+        before = [one["title"] for one in course["steps"] if states[one["id"]]["state"] != "new"][-12:]
+        for _attempt in range(3):
+            self.going()
+            got = self.ask(course, "compose", roles.ask_idea(course, step, passages, before), ahead=ahead)
+            try:
+                idea = roles.read_idea(got["text"], course)
+            except Unfit:
+                continue
+            if quote := idea.pop("quote", ""):
+                number = idea.pop("doc", 1)
+                source = passages[number - 1] if 0 < number <= len(passages) else None
+                if source and quote_found(source["text"], quote):  # a quotation that is not there says nothing at all
+                    idea["source"] = {"name": source["name"], "page": source["page"], "quote": quote}
+            progress.keep("idea:" + step["id"], {**idea, "model": got["model"]})
+            return
+        raise Trouble("idea", step["title"])
+
+    def compose(self, course, progress, step, need, ahead):
+        """Tasks for a step until there are enough that passed, or until the composer has shown that it cannot."""
+        kept, wrong = 0, [row for row in progress.mistakes(course, time.time()) if row["step"] == step["id"]]
+        harder = bool(progress.kept("harder"))
+        count = need + SPARE
+        for _round in range(ROUNDS):
+            if kept >= need:
+                return
+            self.going()
+            self.at("compose", step=step["title"])
+            asked = progress.texts(step["id"])
+            got = self.ask(course, "compose", roles.ask_tasks(course, step, min(count, 8), asked=asked, wrong=wrong, harder=harder, idea=progress.kept("idea:" + step["id"]),
+                                                              passages=self.passages(course, f"{step['title']} {step['about']}", 3)), ahead=ahead)
+            try:
+                rows = roles.read_tasks(got["text"])
+            except Unfit:
+                count = max(2, count // 2)  # too much for it at once
+                continue
+            fit = [task for task in (self.formed(course, progress, step, row, asked, got["model"]) for row in rows) if task]
+            self.at("check", step=step["title"])
+            good = self.solved(course, progress, fit, ahead)
+            progress.add(good)
+            progress.counted(got["model"], len(rows), len(good))
+            kept += len(good)
+            count = max(2, need - kept + SPARE)
+            with self.lock:
+                if self.job:
+                    self.job.update(done=self.job["done"] + min(len(good), need), made=self.job["made"] + len(rows), thrown=self.job["thrown"] + len(rows) - len(good))
+            self.tell(course["id"])
+
+    def formed(self, course, progress, step, row, asked, model) -> dict | None:
+        """A task whose form holds and whose key the program does not refute."""
+        try:
+            if row.get("kind") not in step["by"]:
+                raise Unfit("kind", row.get("kind"))
+            task = study.clean_task(row, step["id"], course)
+            plain = " ".join(task["text"].casefold().split())
+            if any(plain == " ".join(one.casefold().split()) for one in asked):
+                raise Unfit("repeat")
+            if task["kind"] == "number":
+                from .services import study_math
+                verdict, why, what = study_math.program(task["check"])
+                if verdict != "ok":
+                    raise Unfit("counted" if verdict == "wrong" else "check", what or why)
+            asked.append(task["text"])
+            return task
+        except Unfit as unfit:
+            self.throw(progress, step["id"], row.get("text") or row.get("sentence"), unfit.key, unfit.detail, model)
+            return None
+
+    def solved(self, course, progress, tasks, ahead) -> list[dict]:
+        """Those a model with a clean page solves to the same answer. An answer it holds right as well joins the key when a
+        fair teacher would take it."""
+        def look(task):
+            for _attempt in range(2):
+                if self.stop.is_set() or self.closing.is_set():
+                    return task, None, ""
+                got = self.ask(course, "check", roles.ask_blind(task, course), ahead=ahead)
+                try:
+                    told = roles.read_blind(got["text"], task)
+                except Unfit:
+                    continue
+                if told["say"] == "ask":
+                    try:
+                        fair = roles.read_fair(self.ask(course, "check", roles.ask_fair(task, told["others"], course), ahead=ahead)["text"], told["others"])
+                    except Unfit:
+                        fair = told["others"]
+                    if len(fair) > 3:
+                        return task, {"say": "out", "why": "several", "detail": ", ".join(fair)}, got["model"]
+                    # A trap that is a right answer after all is none.
+                    task = {**task, "also": [*task.get("also", []), *fair], "traps": [trap for trap in task["traps"] if study.judge({**task, "traps": [], "also": fair}, trap["answer"]) == "wrong"]}
+                    return task, {"say": "ok"}, got["model"]
+                return task, told, got["model"]
+            return task, {"say": "out", "why": "unread", "detail": ""}, ""
+        good = []
+        with ThreadPoolExecutor(AT_ONCE if self.wide(course) else 1) as pool:
+            for task, told, model in pool.map(look, tasks):
+                if told and told["say"] == "ok":
+                    good.append({**task, "checked": model})
+                elif told:
+                    self.throw(progress, task["step"], task["text"], told["why"], told.get("detail"), model)
+        self.going()
+        return good
+
+    def wide(self, course) -> bool:
+        from .engine.worker import one_at_a_time
+        profile, key = self.model(course, "check")
+        return not one_at_a_time(self.values, external_models.provider_of(profile, key))
+
+    def throw(self, progress, step, text, why, detail, model):
+        with self.lock:
+            rows = progress.kept("thrown") or []
+            progress.keep("thrown", [*rows, {"at": time.time(), "step": step, "text": study.line(text, 240), "why": why, "detail": study.line(detail, 200), "model": model}][-THROWN:])
+
+    # What the page sees ---------------------------------------------------------------------------------------------------
+    def tell(self, identifier="", at_once=False):
+        """The page hears of it, from whatever thread; not more often than twice a second."""
+        now = time.monotonic()
+        if not at_once and now - self.told_at < 0.5:
+            return
+        self.told_at = now
+        try:
+            self.came.emit(lambda: self.bridge.notify("study", self.news(identifier)))
+        except RuntimeError:
+            pass  # the window's side is gone
+
+    def news(self, identifier="") -> dict:
+        course = self.load().get(identifier)
+        return {"courses": self.listed(), "job": self.shown_job(), "waiting": [one["course"] for one in list(self.line)], "troubles": dict(self.troubles), **({"open": self.view(course)} if course else {})}
+
+    def shown_job(self) -> dict | None:
+        with self.lock:
+            return dict(self.job) if self.job else None
+
+    def listed(self) -> list[dict]:
+        now, rows = time.time(), []
+        for course in sorted(self.load().values(), key=lambda one: -float(one.get("made") or 0)):
+            progress = self.progress(course)
+            states, lesson = progress.states(course, now), progress.open_lesson()
+            following = next((step["title"] for step in course["steps"] if states[step["id"]]["state"] == "new"), "")
+            rows.append({**{key: course.get(key) for key in ("id", "title", "icon", "state", "minutes")}, "steps": len(course["steps"]), "holds": sum(row["state"] in {"holds", "firm"} for row in states.values()),
+                         "begun": sum(row["state"] != "new" for row in states.values()), "next": following, "due": len(progress.due(now)), "lesson": lesson["state"] if lesson else ""})
+        return rows
+
+    def view(self, course) -> dict:
+        now, progress = time.time(), self.progress(course)
+        states, lesson, shelf = progress.states(course, now), progress.open_lesson(), self.books(course)
+        lessons = progress.lessons()
+        return {"course": {key: value for key, value in course.items() if key not in {"given", "models"}}, "states": states, "who": study.who_checks(course), "team": self.team(course),
+                "lesson": self.lesson_view(course, progress, lesson) if lesson else None, "due": len(progress.due(now)), "week": progress.week(now), "offers": progress.offers(course, now),
+                "pace": study.pace(course, states, now), "models": progress.kept("models") or {}, "thrown": (progress.kept("thrown") or [])[-20:][::-1], "spent": progress.kept("spent") or {},
+                "ready": [step["id"] for step in course["steps"] if progress.unseen(step["id"])], "books": shelf.docs() if shelf else None, "folder": str(self.folder / course["id"]),
+                "lessons": len(lessons), "last": lessons[-1]["result"] if lessons and lessons[-1].get("result") else None, "mistakes": progress.mistakes(course, now), "progress": self.numbers(progress, now)}
+
+    @staticmethod
+    def numbers(progress, now) -> list[dict]:
+        """Week by week: what was right at the first try and without help. Only that says what is known."""
+        weeks = {}
+        for one in progress.tries():
+            if one["first"]:
+                day = datetime.fromtimestamp(study.dawn(one["at"]))
+                week = weeks.setdefault((day.date().toordinal() - day.weekday()), {"tries": 0, "right": 0, "seconds": 0.0})
+                week["tries"], week["right"], week["seconds"] = week["tries"] + 1, week["right"] + (one["verdict"] in {"right", "said"} and not one["help"]), week["seconds"] + min(600, one["seconds"] or 0)
+        return [{"from": datetime.fromordinal(key).date().isoformat(), "tries": row["tries"], "right": row["right"], "minutes": round(row["seconds"] / 60)} for key, row in sorted(weeks.items())][-12:]
+
+    def lesson_view(self, course, progress, lesson) -> dict:
+        titles = {step["id"]: step["title"] for step in course["steps"]}
+        stages = []
+        for stage in lesson["stages"]:
+            row = {"kind": stage["kind"], "step": stage.get("step", ""), "title": titles.get(stage.get("step"), "")}
+            if stage["kind"] == "new":
+                row["idea"] = progress.kept("idea:" + stage["step"])
+            if "tasks" in stage:
+                row["tasks"] = [self.task_view(task, lesson["done"].get(task["id"]), titles) for task in filter(None, map(progress.task, stage["tasks"]))]
+            stages.append(row)
+        return {**{key: lesson.get(key) for key in ("id", "minutes", "state", "at", "began")}, "stages": stages, "talk": self.talks.get(course["id"], [])}
+
+    @staticmethod
+    def task_view(task, done, titles) -> dict:
+        """Before the answer is open, nothing in it says the answer (study.shown)."""
+        done = done or {}
+        more = {"answer": study.said(task), "steps": task["solution"], **({"source_quote": task["source"]["quote"]} if task.get("source") else {})} if done.get("open") else {}
+        return {**study.shown(task), "title": titles.get(task["step"], ""), "done": {key: done.get(key) for key in ("verdict", "tries", "help", "open", "typed", "say", "shown_hints", "next") if key in done}, **more}
+
+    # What the page asks -----------------------------------------------------------------------------------------------------------
+    def request(self, identifier, args):
+        action = str(args.get("action") or "state")
+        if not self.enabled() and action != "state":
+            raise ValueError("The learning mode is switched off in Settings")
+        if action in {"say", "talk", "try", "answer_offer"} and (later := getattr(self, "later_" + action)(args)):
+            work, finish = later
+            self.answer_later(identifier, work, finish)
+            return
+        work = {"state": lambda _args: None, "open": lambda _args: None, "begin": self.begin, "redraw": self.redraw, "accept": self.accept, "edit": self.edit, "remove": self.remove, "team": self.choose,
+                "start": self.start, "anew": self.anew, "stop": self.halt, "try": self.tried, "hint": self.hint, "solution": self.solution, "bad": self.bad, "at": self.moved, "finish": self.finish,
+                "answer_offer": self.answer_offer, "save_file": self.save_file, "open_file": self.open_file, "knows": self.knows}.get(action)
+        if work is None:
+            raise ValueError("Unknown request")
+        told = work(args) or {}
+        self.bridge.reply(identifier, {**self.news(told.pop("id", None) or str(args.get("id") or "")), **told})
+
+    def answer_later(self, identifier, work, finish):
+        """A request that asks a model: its answer goes back when the model has said its word."""
+        from .bridge import LONG_WORK
+
+        def go():
+            try:
+                value, error = work(), None
+            except Trouble as exc:
+                value, error = None, Wrong(str(exc), "studyTrouble_" + exc.key, detail=exc.detail)
+            except Exception as exc:
+                value, error = None, exc
+
+            def back():
+                self.threads.discard(thread)
+                if self.closing.is_set():
+                    return
+                try:
+                    self.bridge.reply(identifier, finish(value) if error is None else None, said(error) if error else None)
+                except Exception as exc:
+                    self.bridge.reply(identifier, None, said(exc))
+            try:
+                self.came.emit(back)
+            except RuntimeError:
+                pass
+        thread = threading.Thread(target=go, daemon=True, name="study-ask")
+        self.threads.add(thread)
+        thread.start()
+        QTimer.singleShot(LONG_WORK, lambda: self.bridge.under_way(identifier) if thread in self.threads else None)
+
+    # A course --------------------------------------------------------------------------------------------------------------------------
+    def given(self, args) -> dict:
+        goal = study.line(args.get("goal"), 400)
+        if len(goal) < 3:
+            raise Wrong("Say what you want to learn", "studySayGoal", field="goal")
+        return {"goal": goal, "level": args.get("level") if args.get("level") in study.LEVELS else "new", "minutes": args.get("minutes") or 25, "days": args.get("days") or 4,
+                "until": study.line(args.get("until"), 10), "language": self.values.get("language") or "en"}
+
+    def begin(self, args) -> dict:
+        """books: the learner has their own; the course's folder is made first, the map is drawn once they are read (accept)."""
+        given = self.given(args)
+        identifier = args["id"] if PLAIN_COURSE.fullmatch(str(args.get("id") or "")) and args["id"] not in self.load() else study.fresh("c")
+        (self.folder / identifier).mkdir(parents=True, exist_ok=True)
+        if args.get("wait"):  # its library is filled first
+            return {"folder": str(self.folder / identifier), "draft": identifier}
+        self.put(kind="map", course=identifier, given=given, models=self.models_of(args.get("models")))
+        return {"draft": identifier}
+
+    def redraw(self, args) -> dict:
+        course = self.course(args.get("id"))
+        given = {**(course.get("given") or {"goal": course["asked"], "level": course["level"], "language": course["language"]}), **{key: args[key] for key in ("minutes", "days", "until", "level") if key in args}}
+        if wish := study.line(args.get("wish"), 300):
+            given["goal"] = study.line(f"{course['asked']}. {wish}", 400)
+        self.put(kind="map", course=course["id"], given=given, models=course.get("models") or {})
+        return {"id": course["id"]}
+
+    def accept(self, args) -> dict:
+        course = {**self.course(args.get("id")), "state": "going"}
+        self.save(course)
+        self.put(kind="lesson", course=course["id"])
+        return {"id": course["id"]}
+
+    def edit(self, args) -> dict:
+        """The learner's own hand on the map: a step out, another title, other times."""
+        course = json.loads(json.dumps(self.course(args.get("id"))))
+        if isinstance(args.get("steps"), list):
+            kept = [step for step in course["steps"] if step["id"] in args["steps"]]
+            if len(kept) < 3:
+                raise Wrong("A course has three steps at least", "studyFewSteps")
+            there = {step["id"] for step in kept}
+            course["steps"] = [{**step, "needs": [one for one in step["needs"] if one in there]} for step in kept]
+        for key, clean in (("title", lambda value: study.line(value, 70)), ("minutes", lambda value: min(90, max(5, int(value)))), ("days", lambda value: min(7, max(1, int(value)))),
+                           ("until", lambda value: value if re.fullmatch(r"\d{4}-\d\d-\d\d", str(value)) else ""), ("ahead", bool)):
+            if key in args:
+                course[key] = clean(args[key]) or course[key] if key == "title" else clean(args[key])
+        self.save(course)
+        return {"id": course["id"]}
+
+    def remove(self, args) -> dict:
+        """To the trash of the learning folder, for a month."""
+        course = self.course(args.get("id"))
+        with self.lock:
+            self.line = deque(one for one in self.line if one["course"] != course["id"])
+            if self.job and self.job["course"] == course["id"]:
+                self.stop.set()
+            self.courses.pop(course["id"], None)
+            self.progresses.pop(course["id"], None)
+        trash = self.folder / ".trash"
+        trash.mkdir(exist_ok=True)
+        shutil.move(str(self.folder / course["id"]), str(trash / f"{course['id']}-{int(time.time())}"))
+        self.sweep()
+        return {}
+
+    def sweep(self):
+        for path in (self.folder / ".trash").glob("c*-*"):
+            made = path.name.rpartition("-")[2]
+            if made.isdigit() and time.time() - int(made) > GONE * study.DAY:
+                shutil.rmtree(path, ignore_errors=True)
+
+    def models_of(self, given) -> dict:
+        """role -> the model with the connection it was chosen with."""
+        out = {}
+        for role, row in (given or {}).items() if isinstance(given, dict) else ():
+            if role in {*ROLES, "all"} and isinstance(row, dict) and str(row.get("model") or "").strip():
+                part = {"model": str(row["model"])[:200], "connection": str(row.get("connection") or "now")[:40], **({"reasoning": row["reasoning"]} if row.get("reasoning") in {"off", "low", "medium", "high"} else {})}
+                others = {one.get("id") for one in self.values.get("external_agents") or []}
+                part["connection"] = "" if part["model"] in others else connections.chosen_with(self.values, part)
+                out[role] = part
+        return out
+
+    def choose(self, args) -> dict:
+        course = self.course(args.get("id"))
+        role, chosen = str(args.get("role") or "all"), self.models_of({str(args.get("role") or "all"): args.get("chosen") or {}})
+        models = {key: value for key, value in (course.get("models") or {}).items() if key != role}
+        self.save({**course, "models": {} if role == "all" and not chosen else {**({} if role == "all" else models), **chosen}})
+        self.troubles.pop(course["id"], None)
+        return {"id": course["id"]}
+
+    def knows(self, args) -> dict:
+        """The learner says a step is known already, or takes that back: tasks on it come all the same and tell."""
+        course = self.course(args.get("id"))
+        if args.get("step") in {step["id"] for step in course["steps"]}:
+            self.progress(course).keep("known:" + args["step"], bool(args.get("on", True)))
+        return {"id": course["id"]}
+
+    # A lesson ----------------------------------------------------------------------------------------------------------------------------
+    def start(self, args) -> dict:
+        """The lesson that is ready, or the one left in the middle; without one it is made first."""
+        course = self.course(args.get("id"))
+        progress, lesson = self.progress(course), None
+        minutes = int(args.get("minutes") or 0)
+        with self.lock:
+            lesson = progress.open_lesson()
+            if minutes and (not lesson or lesson["state"] == "ready" and lesson["minutes"] != minutes):
+                # A short day: out of what is there, at once.
+                made = progress.lesson(course, {**progress.plan(course, minutes, time.time()), "missing": {}}, time.time())
+                if made:
+                    if lesson:
+                        progress.save_lesson({key: value for key, value in lesson.items() if key != "state"}, "out")
+                    lesson = {**made, "state": "ready"}
+            if lesson:
+                state = {**{key: value for key, value in lesson.items() if key != "state"}, "began": lesson["began"] or time.time()}
+                progress.save_lesson(state, "going")
+                self.talks.setdefault(course["id"], [])
+        if not lesson:
+            self.put(kind="lesson", course=course["id"], **({"minutes": minutes} if minutes else {}))
+        return {"id": course["id"]}
+
+    def anew(self, args) -> dict:
+        course = self.course(args.get("id"))
+        self.put(kind="lesson", course=course["id"], anew=True)
+        return {"id": course["id"]}
+
+    def halt(self, args) -> dict:
+        with self.lock:
+            self.line = deque(one for one in self.line if one["course"] != str(args.get("id") or ""))
+            if self.job and self.job["course"] == str(args.get("id") or ""):
+                self.stop.set()
+        return {"id": str(args.get("id") or "")}
+
+    def current(self, args) -> tuple:
+        """(course, progress, the open lesson, the task, what was done with it)."""
+        course = self.course(args.get("id"))
+        progress = self.progress(course)
+        lesson = progress.open_lesson()
+        identifier = str(args.get("task") or "")
+        if not lesson or lesson["state"] != "going" or not any(identifier in stage.get("tasks", ()) for stage in lesson["stages"]):
+            raise Wrong("This task is not in the lesson any more", "studyNoTask")
+        task = progress.task(identifier)
+        if task is None:
+            raise Wrong("This task is not in the lesson any more", "studyNoTask")
+        return course, progress, lesson, task, lesson["done"].setdefault(identifier, {"tries": 0, "help": 0})
+
+    def keep_lesson(self, progress, lesson):
+        progress.save_lesson({key: value for key, value in lesson.items() if key != "state"}, "going")
+
+    def later_try(self, args):
+        """An explanation in one's own words is held against its points by a model."""
+        course, _progress, _lesson, task, _done = self.current(args)
+        if study.judge(task, args.get("typed")) != "model":
+            return None
+
+        def work():
+            for _attempt in range(2):
+                try:
+                    return roles.read_explained(self.ask(course, "teach", roles.ask_explained(task, args.get("typed"), course), ahead=None)["text"], task)
+                except Unfit:
+                    continue
+            raise Trouble("unread")
+        return work, lambda told: {**self.news(course["id"]), **self.verdict(args, told["verdict"], told["say"])}
+
+    def tried(self, args) -> dict:
+        _course, _progress, _lesson, task, _done = self.current(args)
+        verdict = study.judge(task, args.get("typed"))
+        if verdict == "self":
+            verdict = "said" if args.get("typed") == "yes" else "wrong"
+        return self.verdict(args, verdict, "")
+
+    def verdict(self, args, verdict, say) -> dict:
+        """What a try amounts to. Only the first one counts; a slip of one letter is looked at again and counts as none."""
+        course, progress, lesson, task, done = self.current(args)
+        if done.get("open"):
+            return {"id": course["id"]}
+        if verdict == "unread":
+            return {"id": course["id"], "heard": {"task": task["id"], "verdict": "unread"}}
+        if verdict == "almost" and done.get("almost", 0) < 2:
+            done["almost"] = done.get("almost", 0) + 1
+            self.keep_lesson(progress, lesson)
+            return {"id": course["id"], "heard": {"task": task["id"], "verdict": "almost", "say": say}}
+        help_ = done["help"]
+        if verdict == "almost":  # the thought was there, and not the whole of it
+            verdict, help_ = "right", max(1, help_)
+        first = not done["tries"]
+        card = progress.tried(task, lesson=lesson["id"], typed=args.get("typed"), verdict=verdict, sure=args.get("sure", True) is not False, help_=help_, first=first,
+                              seconds=min(3600, float(args.get("seconds") or 0)), now=time.time(), stands_for=lesson["instead"].get(task["id"], ""))
+        trap = "" if verdict in {"right", "said"} else study.trap_of(task, args.get("typed")) or say
+        done.update(tries=done["tries"] + 1, typed=args.get("typed"), verdict=verdict, say=trap or (say if verdict == "right" else ""))
+        if first:
+            done["first"] = verdict
+        if verdict in {"right", "said"} or task["kind"] == "do":
+            done.update(open=True, next=study.ahead(card, time.time(), 1)[0] if card else 1)
+        self.keep_lesson(progress, lesson)
+        return {"id": course["id"], "heard": {"task": task["id"], "verdict": verdict, "say": trap, "ask": not trap and verdict == "wrong" and task["kind"] != "do"}}
+
+    def hint(self, args) -> dict:
+        course, progress, lesson, task, done = self.current(args)
+        given = done.setdefault("shown_hints", [])
+        if len(given) < len(task["hints"]) and not done.get("open"):
+            given.append(task["hints"][len(given)])
+            done["help"] = len(given)
+            self.keep_lesson(progress, lesson)
+        return {"id": course["id"]}
+
+    def solution(self, args) -> dict:
+        """It can always be opened. What was opened is not known yet, and comes back tomorrow."""
+        course, progress, lesson, task, done = self.current(args)
+        if not done.get("open"):
+            card = progress.tried(task, lesson=lesson["id"], typed="", verdict="opened", first=not done["tries"], now=time.time(), stands_for=lesson["instead"].get(task["id"], ""))
+            done.update(open=True, verdict=done.get("verdict") or "opened", tries=done["tries"] + 1, next=study.ahead(card, time.time(), 1)[0] if card else 1)
+            done.setdefault("first", "opened")
+            self.keep_lesson(progress, lesson)
+        return {"id": course["id"]}
+
+    def bad(self, args) -> dict:
+        """The learner says the task itself is wrong: it goes, proves nothing, and the composer's count knows."""
+        course, progress, lesson, task, _done = self.current(args)
+        for stage in lesson["stages"]:
+            if task["id"] in stage.get("tasks", ()):
+                stage["tasks"].remove(task["id"])
+        lesson["done"].pop(task["id"], None)
+        progress.drop(task["id"])
+        self.throw(progress, task["step"], task["text"], "learner", study.line(args.get("why"), 200), "")
+        self.keep_lesson(progress, lesson)
+        return {"id": course["id"]}
+
+    def moved(self, args) -> dict:
+        """Where the learner stands: the lesson goes on from there after a break."""
+        course = self.course(args.get("id"))
+        progress = self.progress(course)
+        lesson, at = progress.open_lesson(), args.get("at") if isinstance(args.get("at"), dict) else {}
+        if lesson and lesson["state"] == "going":
+            stage = min(len(lesson["stages"]) - 1, max(0, int(at.get("stage") or 0)))
+            lesson["at"] = {"stage": stage, "task": max(0, int(at.get("task") or 0))}
+            self.keep_lesson(progress, lesson)
+        return {"id": course["id"]}
+
+    def finish(self, args) -> dict:
+        course = self.course(args.get("id"))
+        progress, now = self.progress(course), time.time()
+        lesson = progress.open_lesson()
+        if not lesson or lesson["state"] != "going":
+            return {"id": course["id"]}
+        done = [row for row in lesson["done"].values() if row.get("first")]
+        step = next((stage["step"] for stage in lesson["stages"] if stage["kind"] == "new"), "")
+        cards = [card for card in map(progress.card, lesson["done"]) if card]
+        soon = study.dawn(now, 1) + 1
+        result = {"at": now, "tasks": len(done), "right": sum(row["first"] in {"right", "said"} and not row["help"] for row in done), "helped": sum(row["first"] in {"right", "said"} and row["help"] > 0 for row in done),
+                  "wrong": sum(row["first"] in {"wrong", "opened"} for row in done), "step": next((one["title"] for one in course["steps"] if one["id"] == step), ""), "minutes": max(1, round((now - lesson["began"]) / 60)) if lesson["began"] else 0,
+                  "tomorrow": sum(card["due"] <= soon for card in cards), "later": sum(card["due"] > soon for card in cards)}
+        if done:
+            progress.save_lesson({**{key: value for key, value in lesson.items() if key != "state"}, "ended": now, "result": result}, "done")
+            if step:
+                progress.keep("last_new", study.day_of(now))
+        else:  # nothing was tried: it stays as it was
+            progress.save_lesson({**{key: value for key, value in lesson.items() if key != "state"}, "began": 0.0, "at": {"stage": 0, "task": 0}}, "ready")
+        self.talks.pop(course["id"], None)
+        if done and course.get("ahead", True) and self.values.get("study_ahead", True):
+            self.put(kind="lesson", course=course["id"], ahead=True)
+        return {"id": course["id"], "result": result if done else None}
+
+    # The teacher ------------------------------------------------------------------------------------------------------------------------------
+    def later_say(self, args):
+        """What went wrong in this very answer, without the right one. Said aloud all the same, the prepared hint stands in."""
+        course, _progress, _lesson, task, done = self.current(args)
+        typed = done.get("typed")
+
+        def work():
+            for _attempt in range(2):
+                text = study.block(self.ask(course, "teach", roles.ask_say(task, typed, course), ahead=None)["text"], 700)
+                if text and roles.quiet(text, task):
+                    return text
+            return ""
+
+        def finish(text):
+            _course, progress, lesson, _task, now = self.current(args)
+            if text and not now.get("say"):
+                now["say"] = text
+                self.keep_lesson(progress, lesson)
+            elif not text:
+                self.hint(args)
+            return self.news(course["id"])
+        return work, finish
+
+    def later_talk(self, args):
+        course = self.course(args.get("id"))
+        progress = self.progress(course)
+        lesson, question = progress.open_lesson(), study.block(args.get("text"), 2000)
+        if not question:
+            raise Wrong("Write your question", "studyAskSomething", field="talk")
+        task = progress.task(str(args.get("task") or "")) if args.get("task") else None
+        tried = bool(task and ((lesson or {}).get("done") or {}).get(task["id"], {}).get("open"))
+        step = next((one for one in course["steps"] if one["id"] == (task["step"] if task else args.get("step"))), course["steps"][0])
+        words = [*self.talks.get(course["id"], []), {"role": "user", "content": question}]
+
+        def work():
+            for _attempt in range(2):
+                text = study.block(self.ask(course, "teach", roles.ask_talk(course, step, words, idea=progress.kept("idea:" + step["id"]), task=task, tried=tried), ahead=None)["text"], 3000)
+                if text and (not task or tried or roles.quiet(text, task)):
+                    return text
+            return self.bridge.settings.text("studyTeacherQuiet")
+
+        def finish(text):
+            self.talks[course["id"]] = [*words, {"role": "assistant", "content": text}][-24:]
+            return self.news(course["id"])
+        return work, finish
+
+    # What the numbers offer to change ---------------------------------------------------------------------------------------------------------------
+    def later_answer_offer(self, args):
+        course = self.course(args.get("id"))
+        kind, _, step_id = str(args.get("offer") or "").partition(":")
+        step = next((one for one in course["steps"] if one["id"] == step_id), None)
+        if kind != "split" or not args.get("yes") or step is None:
+            return None
+        progress = self.progress(course)
+        wrong = [row for row in progress.mistakes(course, time.time()) if row["step"] == step_id]
+
+        def work():
+            for _attempt in range(2):
+                try:
+                    return roles.read_split(self.ask(course, "map", roles.ask_split(course, step, wrong), ahead=None)["text"])
+                except Unfit:
+                    continue
+            raise Trouble("map")
+
+        def finish(parts):
+            self.split(self.course(course["id"]), step_id, parts)
+            progress.answer_offer(str(args.get("offer")), True, time.time())
+            return self.news(course["id"])
+        return work, finish
+
+    def split(self, course, step_id, parts):
+        """The smaller steps stand where the large one stood; whatever leaned on it leans on the last of them."""
+        steps, made = [], []
+        for step in course["steps"]:
+            if step["id"] != step_id:
+                steps.append({**step, "needs": [made[-1]["id"] if one == step_id and made else one for one in step["needs"]]})
+                continue
+            for at, part in enumerate(parts, 1):
+                new = study.clean_step({**part, "needs": [], "week": step["week"], "by": part.get("by") or step["by"], "kind": part.get("kind") or step["kind"]}, 0, [])
+                if new:
+                    made.append({**new, "id": f"{step_id}-{at}", "needs": [made[-1]["id"]] if made else step["needs"], "week": step["week"]})
+            steps += made
+        if len(made) >= 2:
+            self.save({**course, "steps": steps})
+
+    def answer_offer(self, args) -> dict:
+        course = self.course(args.get("id"))
+        progress, yes = self.progress(course), bool(args.get("yes"))
+        kind, _, step = str(args.get("offer") or "").partition(":")
+        if yes and kind == "back":
+            progress.keep("focus", [*dict.fromkeys([step, *(progress.kept("focus") or [])])][:6])
+            self.put(kind="lesson", course=course["id"], anew=True, ahead=True)
+        elif yes and kind == "slower":
+            progress.keep("tempo", {"slow": True})
+        elif yes and kind == "harder":
+            progress.keep("harder", True)
+        progress.answer_offer(str(args.get("offer") or ""), yes, time.time())
+        return {"id": course["id"]}
+
+    # A file for another person -------------------------------------------------------------------------------------------------------------------------
+    def save_file(self, args) -> dict:
+        course = self.course(args.get("id"))
+        name = re.sub(r'[\\/:*?"<>|\n]+', " ", course["title"]).strip() or "course"
+        path = QFileDialog.getSaveFileName(self.bridge.dialog_parent(), self.bridge.settings.text("studyToFile"), str(Path.home() / f"{name}.course.json"), "JSON (*.json)")[0]
+        if not path:
+            return {"id": course["id"]}
+        Path(path).write_text(json.dumps(study.shared(course, self.progress(course)), ensure_ascii=False, indent=1), encoding="utf-8")
+        return {"id": course["id"], "saved": path}
+
+    def open_file(self, _args) -> dict:
+        """Another person's course: a map and tasks, and nothing in it that could be run or opened."""
+        path = QFileDialog.getOpenFileName(self.bridge.dialog_parent(), self.bridge.settings.text("studyFromFile"), str(Path.home()), "JSON (*.json);;All files (*)")[0]
+        if not path:
+            return {}
+        try:
+            if Path(path).stat().st_size > 30_000_000:
+                raise ValueError("too large")
+            course, tasks = study.arrived(json.loads(Path(path).read_text(encoding="utf-8")))
+        except (OSError, ValueError) as exc:
+            raise Wrong("This is no course", "studyFileWrong") from exc
+        self.save({**course, "state": "plan", "made": time.time(), "foreign": True})
+        self.progress(course).add(tasks)
+        return {"id": course["id"], "draft": course["id"]}
+
+    def close(self):
+        self.closing.set()
+        self.stop.set()
