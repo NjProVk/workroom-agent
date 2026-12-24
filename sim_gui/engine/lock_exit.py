@@ -28,6 +28,7 @@ from sim_gui.services.lock_prints import squeeze
 LOOK_AGAIN = 30.0  # seconds before the project is walked again for closed files that appeared
 FIXED = {"type", "role", "id", "call_id", "tool_call_id", "model", "media_type", "detail", "format", "object", "status"}
 PICTURE = re.compile(r"^data:[\w./+-]*;base64,")
+NAMED = re.compile(r"\[\[SECRET:([^\W_][\w.-]{0,59})\]\]")
 
 
 class LockedContent(PermissionError):
@@ -164,10 +165,32 @@ class LockExit:
             return text
         parts, at = [], 0
         for start, end, lock in held:
-            found[lock.name] = lock
-            parts += [text[at:start], mark(lock)]
+            piece = self.by_name(lock.name, text[start:end])
+            if piece is None:
+                found[lock.name] = lock
+            parts += [text[at:start], mark(lock) if piece is None else piece]
             at = end
         return "".join(parts) + text[at:]
+
+    def by_name(self, name, piece) -> str | None:
+        """A piece that is no more than lines the agent added to the closed file itself, with a secret by its name
+        (lock_adds.py): the piece with that name in the value's place. So the model has read it in the code the value came
+        from, and there it still has to change it. None for any other piece."""
+        lines = [line for line in self.added.get(name, ()) if NAMED.search(line)]
+        out = []
+        for row in piece.split("\n") if lines else ():
+            for line in lines:
+                put, own = row, NAMED.sub(" ", line)
+                for secret in NAMED.findall(line):
+                    value = secret_mask.MASK.value(secret)
+                    if value and value in put:
+                        put = put.replace(value, f"[[SECRET:{secret}]]")
+                if put != row and squeeze(re.sub(r"^\s*\d+\t", "", NAMED.sub(" ", put))) in squeeze(own):
+                    out.append(put)
+                    break
+            else:
+                return None
+        return "\n".join(out) if out else None
 
     def walk(self, value, own, found, key="", user=False):
         if isinstance(value, str):
@@ -198,7 +221,7 @@ class LockExit:
             changed = {name: self.walk(item, own, found, name, user) for name, item in value.items()}
             if all(changed[name] is value[name] for name in value):
                 return value
-            if value.get("type") in {"image_url", "input_image"}:
+            if value.get("type") in {"image_url", "input_image"} and found:
                 return {"type": "text" if value["type"] == "image_url" else "input_text", "text": mark(next(reversed(found.values())))}
             return changed
         return value
@@ -287,7 +310,8 @@ class LockExit:
             changed = self.walk(body, own, found)
         if changed is body:
             return request
-        self.report("lock_cut", {"names": [lock.shown for lock in found.values()], "host": request.url.host, "own": own})
+        if found:
+            self.report("lock_cut", {"names": [lock.shown for lock in found.values()], "host": request.url.host, "own": own})
         headers = {key: value for key, value in request.headers.items() if key.lower() not in ("content-length", "transfer-encoding")}
         return httpx.Request(request.method, request.url, headers=headers, json=changed, extensions=request.extensions)
 

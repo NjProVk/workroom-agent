@@ -55,6 +55,20 @@ class Turn(asyncio.Lock):
             self.release()
 
 
+def one_picture_at_a_time(page):
+    """For a picture of a part of a page Chrome moves the page under its camera and back. Another picture begun meanwhile
+    (the app's panel asks for one every second) takes that for how the page stands and leaves it so: from then on every
+    picture shows the page shifted."""
+    send, camera = page.send, asyncio.Lock()
+
+    async def in_turn(method, *arguments, **named):
+        if method != "Page.captureScreenshot":
+            return await send(method, *arguments, **named)
+        async with camera:
+            return await send(method, *arguments, **named)
+    page.send = in_turn
+
+
 def with_tabs(base):
     """The browser server's Session with a current tab for each agent."""
 
@@ -96,6 +110,8 @@ def with_tabs(base):
             return [target for target in targets if self.owner(target["targetId"], targets) == self.agent]
 
         async def use(self, page):
+            if page.target_id not in self.tabs:
+                one_picture_at_a_time(page)
             if page.target_id not in self.owners:
                 self.owners[page.target_id] = self.agent
                 # A tab behind another's still counts as seen: its page goes on drawing and its timers

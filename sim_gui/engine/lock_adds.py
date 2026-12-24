@@ -269,7 +269,7 @@ class LockAdds:
                 data = joined(raw, lines, kind)
                 guard.locks.close_chat(guard.chat)  # the copy for "undo" lies in the chat's folder
                 known = guard.exit.added.setdefault(lock.name, [])
-                known += [line.strip() for line in asked if line.strip() and "[[SECRET" not in line and line.strip() not in known]
+                known += [line.strip() for line in asked if line.strip() and line.strip() not in known]  # a secret stays a name here
                 guard.exit.save()
                 write_bytes_with_checkpoint(target, data, expected=raw if target.is_file() else None)
             except Refused as exc:

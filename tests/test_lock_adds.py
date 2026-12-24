@@ -268,6 +268,28 @@ def test_the_copy_for_undo_is_closed_too(world):
     assert world.closed.of(copies / "1.bak") is not None  # from other chats as well
 
 
+def test_a_line_added_with_a_secrets_name_goes_by_that_name_and_what_stands_beside_it_does_not(world, monkeypatch):
+    from agent_sim import embed
+    from agent_sim.tools import file_tools
+    from sim_gui.engine import secret_mask
+    value, chat = "sk-plum-9Q2x7741zz", world.chat("y")
+    monkeypatch.setattr(secret_mask, "MASK", secret_mask.Mask())
+    secret_mask.MASK.configure("off", secrets=[{"name": "shop", "value": value, "kind": "token"}])
+    assert chat.guard.look("write_file", {"path": ".env", "content": "SHOP_KEY=[[SECRET:shop]]"}, "call-1")["behavior"] == "allow"
+    monkeypatch.setattr(embed, "current_tool_call", lambda: SimpleNamespace(call_id="call-1", name="write_file"))
+    assert "Added 1 line" in file_tools.write_file.func(path=".env", content=f"SHOP_KEY={value}")
+    # The code it is taken out of reads as before, and to look there again is no try at the closed file.
+    code = f"     2\t\n     3\tKEY = '{value}'\n     4\tURL = f'?key={value}'\n"
+    assert json.dumps(code.replace(value, "[[SECRET:shop]]"))[1:-1] in sent(code)
+    for _ in range(5):
+        chat.guard.after("read_file", {"path": "pay.py"}, code)
+    assert not chat.guard.tries and len(chat.cards) == 1
+    # The file itself is as closed as it was, and the chat keeps the name alone.
+    told = sent(world.env.read_text())
+    assert value not in told and PHRASE not in told and "[[LOCKED: .env]]" in told
+    assert value not in (world.data / "runtime" / "chat1" / "locks-chat.json").read_text(encoding="utf-8")
+
+
 # With the real engine -----------------------------------------------------------------------------------------------------
 def test_the_agent_adds_a_line_and_no_request_ever_holds_the_rest(tmp_path, api):  # noqa: F811
     api.main_script = moves(("write_file", {"path": ".env", "content": "SHOP_URL=https://shop.example.com/v2\n"}), ("read_file", {"path": ".env"}),
@@ -307,5 +329,31 @@ def test_a_secret_goes_into_it_after_one_question(tmp_path, api):  # noqa: F811
         assert [card["kind"] for card in cards] == ["lock_add"] and "[[SECRET:shop]]" in json.dumps(cards[0]["view"]) and "plum" not in json.dumps(cards)
         assert (tmp_path / "project" / ".env").read_bytes() == ENV.encode() + b"SHOP_KEY=sk-plum-9Q2x7741zz\n"
         assert "9Q2x7741zz" not in json.dumps(api.requests) and PHRASE not in json.dumps(api.requests)
+    finally:
+        client.close()
+
+
+def test_a_key_put_into_it_by_its_name_can_still_be_taken_out_of_the_code(tmp_path, api):  # noqa: F811
+    """The value is in the closed file now as well. The model has read it in the code by its name and has yet to change that
+    place: nothing it was sent before changes."""
+    old, new = "KEY = '[[SECRET:shop]]'\nMAIL = '[[SECRET:mail]]'\n", "KEY = os.environ['SHOP_KEY']\nMAIL = os.environ['MAIL_KEY']\n"
+    api.main_script = moves(("read_file", {"path": "pay.py"}), ("write_file", {"path": ".env", "content": "SHOP_KEY=[[SECRET:shop]]\nMAIL_KEY=[[SECRET:mail]]\n"}),
+                            ("grep_search", {"path": "pay.py", "query": "KEY", "output_mode": "content"}), ("edit_file", {"path": "pay.py", "old_string": old, "new_string": new}), ("read_file", {"path": "pay.py"}))
+    client = start(tmp_path, api)
+    values = {"shop": "sk-plum-9Q2x7741zz", "mail": "ml-pear-4T8v0052kk"}
+    code = tmp_path / "project" / "pay.py"
+    code.write_text("import os\n\n" + old.replace("[[SECRET:shop]]", values["shop"]).replace("[[SECRET:mail]]", values["mail"]))
+    try:
+        client.send(type="send", text="Put the keys into .env", planning=False,
+                    mask={"mode": "off", "words": "", "secrets": [{"name": name, "value": value, "kind": "token"} for name, value in values.items()]})
+        finish(client, "y")
+        assert [event["payload"]["kind"] for event in client.seen if event["type"] == "question"] == ["lock_add"]
+        assert code.read_text() == "import os\n\n" + new
+        told = json.dumps(api.requests, ensure_ascii=False)
+        assert not any(secret in told for secret in (*values.values(), PHRASE)) and "[[LOCKED" not in told
+        requests = [request["messages"] for request in api.requests if len(request["messages"]) > 1]
+        for before, after in zip(requests, requests[1:]):
+            assert after[:len(before)] == before
+        assert not [event for event in client.seen if event["type"] == "lock_cut"]
     finally:
         client.close()
