@@ -155,13 +155,13 @@ window.ShownPage = { create(host) {
     const facts = [row.usual ? filled("shownUsually", { seconds: Math.round(row.usual) }) : "", t("shownNoTokens"), row.command ? "/" + row.command : "", row.next ? Way.dots(t("shownNext"), when(row.next)) : "", row.addresses.join(", ")].filter(Boolean);
     const field = (label, body, id) => `<div class="setting-field"><label for="${id}">${escape(t(label))}</label>${body}</div>`;
     return `<header class="shown-head"><div><h3 class="shown-title">${escape(row.name)}</h3><p class="shown-facts">${facts.map((one) => `<span dir="auto">${escape(one)}</span>`).join("")}</p></div>` +
-      (row.strange || asks ? "" : row.run ? `<button class="btn" data-action="shown-stop">${icon("stop")}${escape(t("shownStop"))}</button>`
-        : `<button class="btn primary" data-action="shown-run">${icon("zap")}${escape(t("shownRun"))}</button>`) + `</header>` +
+      (row.run ? `<button class="btn" data-action="shown-stop">${icon("stop")}${escape(t("shownStop"))}</button>`
+        : row.strange ? "" : `<button class="btn primary" data-action="shown-run">${icon("zap")}${escape(t("shownRun"))}</button>`) + `</header>` +
       (row.strange ? `<section class="shown-strange">${icon("shield")}<div><strong>${escape(t("shownStrange"))}</strong><p>${escape(filled("shownStrangeHelp", { sites: row.addresses.join(", ") }))}</p><button class="btn primary" data-action="shown-trust">${escape(t("shownTrust"))}</button></div></section>` : "") +
       (asks ? `<section class="shown-asks" role="group" aria-label="${escape(t("shownAsking"))}"><p dir="auto">${escape(asks.message)}</p>${asks.picture ? `<img src="${escape(asks.picture)}" alt="${escape(t("shownPicture"))}">` : ""}` +
         (asks.options && !asks.on_page ? "" : `<div class="shown-reply">${asks.on_page ? `<button class="btn primary" data-action="shown-point">${icon("cursor")}${escape(t("pointShow"))}</button>`
           : `<input id="shown-answer" data-of="${escape(asks.id || "")}" type="${asks.secret === "password" || asks.secret === "card" ? "password" : "text"}" autocomplete="off" aria-label="${escape(asks.message)}"><button class="btn primary" data-action="shown-reply">${escape(t("answer"))}</button>`}</div>`) +
-        `<div class="shown-options">${(asks.options || []).map((words, index) => `<button class="btn${index || asks.on_page ? "" : " primary"}" data-action="shown-answer" data-value="${escape(words)}">${escape(words)}</button>`).join("")}</div></section>`
+        `<div class="shown-options">${(asks.options || []).filter((words) => words !== t("shownStop")).map((words, index) => `<button class="btn${index || asks.on_page ? "" : " primary"}" data-action="shown-answer" data-value="${escape(words)}">${escape(words)}</button>`).join("")}</div></section>`
         : row.run ? `<p class="shown-going"><span class="spinner"></span>${escape(filled("shownRunning", { n: row.run.step }))}</p>` : "") +
       (row.given.length && !row.run && !row.strange ? `<section class="shown-given"><h4>${escape(t("shownGivenTitle"))}</h4>${row.given.map((one, index) =>
         `<div class="setting-field"><label for="shown-give-${index}" dir="auto">${escape(one.name)}</label><input id="shown-give-${index}" data-shown-given="${escape(one.name)}" value="${escape(given()[one.name] ?? one.text)}"></div>`).join("")}</section>` : "") +
@@ -303,7 +303,7 @@ window.ShownPage = { create(host) {
       case "shown-drop": view.draft = null; update(view.data); break;
       case "shown-edit": view.draft = structuredClone(row); draw(); break;
       case "shown-run": update(await call("run", { id, chat, data: Object.fromEntries(row.given.map((one) => [one.name, given()[one.name] ?? one.text])) })); break;
-      case "shown-stop": update(await call("stop", { id })); break;
+      case "shown-stop": update(await call("stop", { id: data.id || id })); break; // from the question's card in a chat: by its own name
       case "shown-repair": update(await call("repair", { id, n: Number(data.n), yes: !!data.yes })); break;
       case "shown-trust": update(await call("trust", { id })); break;
       case "shown-export": await call("file", { id }); break;

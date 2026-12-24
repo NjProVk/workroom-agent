@@ -229,3 +229,35 @@ def test_a_chat_is_deleted_with_a_word_about_the_action_in_it(desk):
     page.locator('[data-action="bulk-trash"]').click()
     expect(page.locator(".modal").last).to_contain_text("в корзину")
     expect(page.locator(".modal").last).not_to_contain_text("Остановится")
+
+
+def test_it_can_be_stopped_whatever_it_asks(desk):
+    row = action(desk)
+    run = Waiting(desk, row, question())
+    desk.tell()
+    page, box = desk.page, window(desk, row)
+    stop = box.get_by_role("button", name="Остановить", exact=True)
+    expect(stop).to_have_count(1)
+    stop.click()
+    assert until(desk, lambda: run.said == ["stopped"])
+    # A question with answers to choose from has one such button too, in the same place.
+    words = desk.bridge.settings.text
+    run.asks = run.question = question("q2", secret=None, options=[words("shownYes"), words("shownStop")])
+    desk.tell()
+    expect(box.locator(".shown-options .btn")).to_have_text([words("shownYes")])
+    expect(stop).to_have_count(1)
+    expect(box.locator(".shown-head").get_by_role("button", name="Остановить")).to_be_visible()
+    page.keyboard.press("Escape")
+    # And in the chat.
+    page.locator('[data-action="session"]').first.click()
+    ask = """(more) => { const s = window.__fixture.session; s.question = { kind: 'text', message: 'Нужен пароль', shown: more.shown, shown_name: 'Счёт', ...more }; window.__fixture.emit(); }"""
+    page.evaluate(ask, {"id": "q3", "shown": row["id"], "secret": "password"})
+    card = page.locator("#question")
+    expect(card.locator("#question-answer")).to_be_visible()
+    card.get_by_role("button", name="Остановить", exact=True).click()
+    assert until(desk, lambda: run.said == ["stopped", "stopped"])
+    page.evaluate(ask, {"id": "q4", "shown": row["id"], "options": [words("shownYes"), words("shownStop")]})
+    expect(card.get_by_role("button", name="Остановить")).to_have_count(1)
+    page.evaluate(ask, {"id": "q5", "shown": None})  # the agent's own question: stopping it is the message field's button
+    expect(card.locator("#question-answer")).to_be_visible()
+    expect(card.get_by_role("button", name="Остановить")).to_have_count(0)
