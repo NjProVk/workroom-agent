@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 import subprocess
 import os
+import time
 
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, Signal
 
@@ -19,6 +20,9 @@ def worker_python(options: dict) -> str:
     if fallback.name.lower() == "pythonw.exe" and fallback.with_name("python.exe").is_file():
         fallback = fallback.with_name("python.exe")
     return str(local) if local.is_file() else str(fallback)
+
+
+START_LIMIT = 180_000  # ms: the engine's libraries and its servers may take their time on a computer just turned on
 
 
 # Processes of the window the page runs in (an Edge app window), added when it opens: with this
@@ -114,7 +118,7 @@ class AgentProcess(QObject):
         self.after = None
         if self.stopping:
             return
-        self.start_timer.start(180000)  # Model/MCP imports may take time on cold startup.
+        self.start_timer.start(START_LIMIT)
         ready = self.spare(self.options) if self.spare is not None else None
         if ready is None:
             self.process.start()
@@ -155,6 +159,10 @@ class AgentProcess(QObject):
                 for command in self.outbox:
                     self.write(command)
                 self.outbox.clear()
+            if event.get("type") == "telemetry" and "mcp_wait" in event["payload"] and not self.ready:
+                # The user may have given one of its servers longer than that.
+                until = (event["payload"]["mcp_wait"] or {}).get("until", 0)
+                self.start_timer.start(START_LIMIT + max(0, int((until - time.time()) * 1000)))
             if event.get("type") == "turn_finished":
                 self.cancel_timer.stop()
             self.event.emit(event)

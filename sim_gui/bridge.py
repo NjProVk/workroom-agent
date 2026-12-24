@@ -462,6 +462,7 @@ class Bridge(QObject):
         self.page_queue = []
         self.page_connected = lambda: True
         self.last_diagnostics = {}
+        self.servers_told = {}  # MCP server -> why it did not start, as a chat has been told
         self.process_options = {}
         self.dirty = set()
         self.ui_dirty = set()
@@ -4333,7 +4334,8 @@ class Bridge(QObject):
         if replace_builtins and catalog.get("builtins"):
             self.tool_cache["builtins"] = catalog["builtins"]
         for row in catalog.get("mcp", []):
-            if not row.get("owned"):
+            # One that a chat has only begun to start stays what it last was.
+            if not row.get("owned") and row.get("status") not in {"starting", "restarting"}:
                 self.tool_cache["mcp"][row["name"]] = {key: row.get(key) for key in ("status", "error", "tools")}
         atomic_json(self.settings.directory / "tool_catalog.json", self.tool_cache)
         self.notify("tools", self.tool_cache)
@@ -4353,6 +4355,7 @@ class Bridge(QObject):
         project = self.settings.values.get("default_project")
         if not project or not Path(project).is_dir():
             project = str(self.settings.directory)
+        options["mcp_ask_all"] = True  # what they offer now, not what they offered last time
         if servers:
             options.update(use_mcp=True, mcp_enabled=servers)
         runtime = self.settings.directory / "runtime" / "probe"
@@ -4553,6 +4556,7 @@ class Bridge(QObject):
 
     def take_process(self, session, options, process):
         self.processes[session["id"]] = process
+        (session.get("stats") or {}).pop("mcp_wait", None)  # what an engine before it waited for
         self.undoing.pop(session["id"], None)
         self.process_options[session["id"]] = dict(options)
         process.event.connect(lambda event, sid=session["id"], proc=process:
@@ -5350,6 +5354,8 @@ class Bridge(QObject):
             self.dirty_agents.setdefault(identifier, set()).add(event["payload"]["id"])
         if event["type"] == "tool_catalog" and isinstance(event.get("payload"), dict):
             self.remember_tools(event["payload"])
+        if event["type"] in {"tool_catalog", "telemetry"} and session["status"] == "running":
+            self.tell_servers(session)
         if event["type"] == "turn_finished":
             self.shown.put_again()  # an action's question the turn's end has cleared, before the page sees its card go
         self.mark(session, event["type"] in {"question", "question_resolved", "turn_finished", "worker_exit",
@@ -5366,6 +5372,17 @@ class Bridge(QObject):
             QTimer.singleShot(0, lambda sid=identifier: self.flush_schedules(sid))
             if not retrying:  # a retried turn is checked when it ends
                 QTimer.singleShot(0, lambda sid=identifier: self.goal_after_turn(sid))
+
+    def tell_servers(self, session):
+        """An answer names the MCP servers that did not start, since the agent works without their tools: each of them
+        once while the app runs, and again when it breaks after it had come up or for another reason."""
+        for row in (session.get("tool_catalog") or {}).get("mcp") or []:
+            why = re.sub(r"\d+", "", row.get("error") or "")
+            if row["status"] == "ready":
+                self.servers_told.pop(row["name"], None)
+            elif row["status"] == "failed" and not row.get("owned") and self.servers_told.get(row["name"]) != why:
+                self.servers_told[row["name"]] = why
+                apply_event(session, {"type": "notice", "payload": {"key": "mcpServerFailed", "detail": row["error"][:400], "params": {"name": row["name"]}}})
 
     # What a turn really did (Settings -> Agent, services/turn_facts.py) ----------------------
     def tell_facts(self, session, answer):
