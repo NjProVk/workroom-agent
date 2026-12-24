@@ -24,7 +24,7 @@ All notable changes to Workroom Agent are listed here. The format follows
   note says where it comes from, how long it holds (always, until a date, for one chat's task) and how
   often it was of use. What is outdated goes to Past, is no longer given to the agent and is erased with
   the trash. Under an answer, one folded line names the notes it really drew on (Settings → Agent hides
-  it). Two notes that disagree are shown side by side for you to choose. The chat's model can look for
+  it), and each can be read right there. Two notes that disagree are shown side by side for you to choose. The chat's model can look for
   repeats and disagreements when asked; the whole memory goes to a Markdown file and back.
 - Ask about anything on the screen: `Ctrl+Alt+S` in any program darkens the screen a little, a click takes the window
   under the pointer, a drag a piece, `Enter` the whole screen. A small card beside it takes the question (or one of

@@ -92,5 +92,8 @@ button.memory-mark:hover { background: var(--hover); }
 .memory-drawn-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; padding: 9px 0; border-block-end: 1px solid var(--line); }
 .memory-drawn-row > div:first-child { display: grid; flex: 1 1 220px; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .memory-drawn-row strong { color: var(--ink); font-size: calc(12.5px * var(--text-scale, 1)); font-weight: 600; }
+.memory-drawn-row strong[data-action] { cursor: pointer; }
+.memory-drawn-row strong[data-action]:hover { text-decoration: underline; text-decoration-color: var(--field-line); text-underline-offset: 3px; }
+.memory-drawn-row .memory-text { flex: 1 1 100%; margin: 2px 0 4px; padding: 10px 13px; border-radius: 9px; background: var(--hover); color: var(--ink); }
 .memory-drawn-row small { font-size: calc(11px * var(--text-scale, 1)); }
 .memory-drawn > .link-button { margin-block-start: 10px; font-size: calc(11.5px * var(--text-scale, 1)); }

@@ -290,12 +290,16 @@ window.MemoryPage = (function memoryPage() {
       const does = !now ? "" : hidden ? `<small>${escape(t("memoryHidden"))}</small>${act("show", "memoryBack")}`
         : note ? act("old", "memoryOld") + (note.scope === "global" && now.project ? act("hide", "memoryNotHere") : "")
           : `<small>${escape(t(past ? "memoryInPast" : "memoryGone"))}</small>${past ? act("back", "memoryBack") : ""}`;
-      return `<div class="memory-drawn-row"><div><strong>${escape(row.title)}</strong><small>${origin(shown, false)}</small></div><div class="memory-buttons">${does}</div></div>`;
+      // A title alone does not say what the note is about: its text unfolds right here.
+      const body = (note || past)?.body, open = !!body && !!node._read?.has(index), look = `data-action="memory-line-read" data-index="${index}"`;
+      return `<div class="memory-drawn-row"><div><strong${body ? ` ${look}` : ""}>${escape(row.title)}</strong><small>${origin(shown, false)}</small></div><div class="memory-buttons">` +
+        (body ? `<button type="button" class="btn small" ${look} id="memory-read-${index}" aria-expanded="${open}">${escape(t(open ? "promptHide" : "mediaShow"))}</button>` : "") + `${does}</div>` +
+        (open ? `<p class="memory-text whole">${escape(body)}</p>` : "") + `</div>`;
     }
     async function lineAct(node, args) {
       node._data = await rpc("memory", { id: node._chat, ...args });
       line.draw(node, node._message, node._chat);
-      node.querySelector(args.index !== undefined ? `[data-index="${args.index}"]` : ".memory-line")?.focus({ preventScroll: true });
+      node.querySelector(args.index !== undefined ? `[data-index="${args.index}"][data-what]` : ".memory-line")?.focus({ preventScroll: true });
     }
 
     /* What is pressed ------------------------------------------------------------------------------------ */
@@ -314,6 +318,13 @@ window.MemoryPage = (function memoryPage() {
           line.draw(box, box._message, box._chat);
           if (box._open) await lineAct(box, { action: "view" });
           return true;
+        case "memory-line-read": {
+          const index = Number(given.index), read = box._read ||= new Set();
+          if (!read.delete(index)) read.add(index);
+          line.draw(box, box._message, box._chat);
+          box.querySelector(`#memory-read-${index}`)?.focus({ preventScroll: true });
+          return true;
+        }
         case "memory-line-act": {
           const row = box._message.memory[Number(given.index)], { scope, title } = row;
           const past = box._data.past.find((one) => one.scope === scope && one.title === title);

@@ -367,7 +367,7 @@ def test_the_line_is_quiet_until_it_is_opened(desk):
     expect(rows.first).to_contain_text("из чата «Отчёт за ноябрь» · shop")
     expect(line).to_be_focused()
     # A project's own note has nowhere else to be offered.
-    expect(rows.nth(1).locator("button")).to_have_text(["Устарело"])
+    expect(rows.nth(1).locator("button")).to_have_text(["Показать", "Устарело"])
     rows.first.locator('[data-what="hide"]').click()
     expect(rows.first).to_contain_text("в этом проекте не предлагается")
     rows.first.locator('[data-what="show"]').click()
@@ -376,12 +376,41 @@ def test_the_line_is_quiet_until_it_is_opened(desk):
     assert desk.shared.get("Отчёты любит короткие") is None
     page.evaluate("window.__fixture.emit()")  # drawn again, it stays as it is
     rows.first.locator('[data-what="back"]').click()
-    expect(rows.first.locator("button")).to_have_text(["Устарело", "Не здесь"])
+    expect(rows.first.locator("button")).to_have_text(["Показать", "Устарело", "Не здесь"])
     page.locator(".memory-drawn > .link-button").click()
     expect(page.locator("#memory-panel")).to_be_visible()
     page.keyboard.press("Escape")
     setting(page, memory_line=False)
     expect(page.locator(".answer-memory")).to_have_count(0)
+
+
+def test_what_a_note_says_is_read_right_there(desk):
+    page = desk.page
+    answered(desk, ("global", "Отчёты любит короткие"), ("project", "Тесты запускать через .venv"), ("global", "Стёртая давно"))
+    page.locator(".memory-line").click()
+    rows, long = page.locator(".memory-drawn-row"), "Первая строка\n" + "подробности " * 60 + "\nпоследняя строка"
+    desk.shared.save("Отчёты любит короткие", long)
+    page.locator(".memory-line").click()
+    page.locator(".memory-line").click()
+    show = rows.first.get_by_role("button", name="Показать")
+    expect(show).to_have_attribute("aria-expanded", "false")
+    expect(rows.locator(".memory-text")).to_have_count(0)
+    show.focus()
+    page.keyboard.press("Enter")
+    # All of it at once, under its title, and the focus where it was.
+    expect(rows.first.locator(".memory-text")).to_contain_text("последняя строка")
+    assert rows.first.locator(".memory-text").evaluate("(node) => node.scrollHeight <= node.clientHeight + 1")
+    expect(rows.first.get_by_role("button", name="Скрыть")).to_be_focused()
+    rows.nth(1).locator("strong").click()  # its title does the same
+    expect(rows.locator(".memory-text")).to_have_count(2)
+    page.evaluate("window.__fixture.emit()")
+    rows.first.locator('[data-what="old"]').click()  # what went to Past can still be read
+    expect(rows.first.locator(".memory-text")).to_contain_text("Первая строка")
+    rows.first.get_by_role("button", name="Скрыть").click()
+    expect(rows.locator(".memory-text")).to_have_count(1)
+    # Of what is gone for good there is nothing to show.
+    expect(rows.nth(2)).to_contain_text("Стёртая давно")
+    expect(rows.nth(2).locator("button")).to_have_count(0)
 
 
 # How it reads for everyone ------------------------------------------------------------------------------------
