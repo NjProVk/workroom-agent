@@ -118,6 +118,16 @@ def test_a_task_ends_with_its_chat_and_the_past_with_the_trash(desk):
     assert {row["title"]: row["reason"] for row in desk.shared.past()} == {"Живая": "task", "Отпуск": "date"}
 
 
+def test_a_chat_begun_while_the_app_tidies_keeps_its_task(desk, monkeypatch):
+    later = []
+    monkeypatch.setattr(desk.bridge, "run_task", lambda work, done: later.append(work))  # a busy computer: the thread gets to it later
+    desk.bridge.memory.settle()
+    desk.bridge.sessions["begun-meanwhile"] = {**desk.session, "id": "begun-meanwhile"}
+    desk.shared.save("Новая", "x", until=TASK, origin={"chat": "begun-meanwhile"})
+    later[0]()
+    assert desk.shared.get("Новая") and not desk.shared.past()
+
+
 def test_the_answer_keeps_what_it_drew_on(desk):
     row = {"scope": "global", "title": "Город", "updated": "2026-12-01 10:00:00"}
     desk.session["messages"].append({"id": "a1", "role": "assistant", "blocks": [], "complete": True})

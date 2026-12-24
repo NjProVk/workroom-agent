@@ -66,10 +66,12 @@ class MemoryHub:
 
     def settle(self, books=None):
         """Ended terms and old rows of the past. Without books: all there are, away from the window's thread."""
-        alive, days, data = self.alive(), int(self.values.get("trash_days", 30)), self.data
+        days, data = int(self.values.get("trash_days", 30)), self.data
         if books is not None:
+            alive = self.alive()
             return [book.settle(alive, days) for book in books]
-        return self.bridge.run_task(lambda: [book.settle(alive, days) for book in (Notebook(data), *(book for _, book in projects(data))) if book.path.exists()],
+        # The thread asks by itself who is there: it may start late, and a chat begun meanwhile would lose its task's notes.
+        return self.bridge.run_task(lambda: [book.settle(self.alive(), days) for book in (Notebook(data), *(book for _, book in projects(data))) if book.path.exists()],
                                     lambda _value, error: print("Memory: " + str(error)) if error else None)
 
     # What the page sees -------------------------------------------------------------------------------------
