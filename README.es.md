@@ -155,6 +155,10 @@ Dale a la aplicación una página, un canal de noticias, una carpeta, un servido
 
 ![Un vigía sobre el precio de una página, el precio baja del límite y el borrador del agente está listo](docs/media/watchers.webp)
 
+### Aprende algo nuevo
+
+Escribe qué quieres aprender, por ejemplo «matemáticas para un examen» o «guitarra desde cero», y para qué día. Un modelo traza el plan, otro explica y responde a tus preguntas, un tercero escribe los ejercicios y un cuarto los resuelve sin ver las respuestas; lo que no supera la revisión no te llega nunca. El curso lo lleva la propia aplicación: vuelve a calcular todo lo que se puede calcular, recuerda lo que confundiste y trae de vuelta cada cosa antes de que se te olvide. Añade tu propio libro: las lecciones lo seguirán y dirán la página. Todo esto funciona igual de bien con un modelo tuyo que con uno en la nube.
+
 ### El modelo no ve tus claves
 
 Cierra `.env` una vez y ningún modelo en la nube verá lo que contiene, sea cual sea la herramienta o el comando que pruebe; uno tuyo, solo si lo permites. Aun así, el agente puede llevar allí una clave de tu código: una tarjeta muestra la línea que quiere añadir, el resto del archivo sigue cerrado y nada se escribe sin tu sí. ([docs/LOCKS.en.md](docs/LOCKS.en.md))
@@ -304,6 +308,7 @@ En las distribuciones de macOS y Linux, inicia el lanzador con `--cli` (`./workr
 - Memoria: las notas del agente, comunes a todos los chats y propias de cada proyecto; cada una dice de dónde viene, cuánto vale y cuántas veces ha servido. Una línea bajo la respuesta nombra las que usó; las instrucciones del proyecto están en `AGENTS.md`.
 - Mostrar una vez: graba lo que haces en un sitio en el panel del navegador y la aplicación lo repite sola, sin modelo, con un botón, según la programación o para un vigía. Las contraseñas no se graban, y antes de pagar, enviar o eliminar, pregunta.
 - Vigías: la aplicación vigila una página, un canal, un valor, una carpeta, un servidor o un comando y, cuando ocurre lo que pediste, te avisa o le da una tarea al agente ([docs/WATCHERS.en.md](docs/WATCHERS.en.md)).
+- Aprender: un curso para cualquier meta. Los modelos que elijas trazan un plan, explican y escriben los ejercicios; la aplicación revisa cada ejercicio antes de que lo veas, lleva el ritmo y trae de vuelta lo que se olvida.
 - Ayuda de un modelo más potente: cuando los registros de la propia aplicación muestran que el modelo del chat está atascado, una tarjeta ofrece preguntar a otro, con lo que costaría y el texto exacto que saldría.
 - Tus otros equipos, servidores y teléfonos (Configuración → Dispositivos): el agente ejecuta allí comandos y mueve archivos, y cada llamada pregunta con los dispositivos exactos en su tarjeta.
 - Investigar: el agente hace varias consultas a la vez, lee las páginas, toma notas con citas que la aplicación comprueba y enlaza las fuentes consultadas. Hay perfiles para preguntas técnicas, científicas, de actualidad y de otros ámbitos, buscadores integrados (DuckDuckGo, Wikipedia, arXiv, OpenAlex, GitHub, Stack Overflow) y servicios propios, como tu instancia de SearXNG o una API de pago. Antes de la primera búsqueda, el agente muestra un plan con lo que entendió y lo que va a averiguar, y espera tu respuesta.

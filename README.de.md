@@ -155,6 +155,10 @@ Geben Sie der App eine Seite, einen Feed, einen Ordner, einen Server oder einen 
 
 ![Ein Wächter für den Preis auf einer Seite, der Preis fällt unter die Grenze, und der Entwurf des Agenten liegt bereit](docs/media/watchers.webp)
 
+### Lernen Sie etwas Neues
+
+Schreiben Sie, was Sie lernen möchten, etwa „Mathematik für die Prüfung“ oder „Gitarre von Grund auf“, und bis wann. Ein Modell stellt den Plan auf, ein anderes erklärt und beantwortet Ihre Fragen, ein drittes schreibt die Aufgaben, ein viertes löst sie, ohne die Antworten zu sehen; was dabei durchfällt, bekommen Sie nie zu sehen. Den Kurs selbst führt die App: Alles, was sich nachrechnen lässt, rechnet sie nach, sie merkt sich, was Sie verwechselt haben, und holt jede Sache zurück, bevor sie in Vergessenheit gerät. Fügen Sie Ihr eigenes Lehrbuch hinzu, dann richten sich die Lektionen danach und nennen die Seite. Das alles geht mit einem eigenen Modell genauso gut wie mit einem in der Cloud.
+
 ### Schlüssel bekommt das Modell nicht zu sehen
 
 Sperren Sie `.env` einmal, und kein Cloud-Modell sieht, was darin steht, mit welchem Werkzeug oder Befehl es das auch versucht; Ihr eigenes nur, wenn Sie es erlauben. Einen Schlüssel aus Ihrem Code kann der Agent trotzdem dorthin verschieben: Eine Karte zeigt die Zeile, die er hinzufügen möchte, der Rest der Datei bleibt gesperrt, und ohne Ihr Ja wird nichts geschrieben. ([docs/LOCKS.en.md](docs/LOCKS.en.md))
@@ -304,6 +308,7 @@ Starten Sie in den Paketen für macOS und Linux den Launcher mit `--cli` (`./wor
 - Gedächtnis: die Notizen des Agenten, gemeinsam für alle Chats und eigene für jedes Projekt; bei jeder steht, woher sie kommt, wie lange sie gilt und wie oft sie geholfen hat. Eine Zeile unter der Antwort nennt die genutzten; die Projektanweisungen stehen in `AGENTS.md`.
 - Einmal zeigen: Zeichnen Sie im Browserbereich auf, was Sie auf einer Website tun, und die App macht es selbst wieder, ohne Modell, per Knopf, nach Zeitplan oder für einen Wächter. Passwörter werden nicht aufgezeichnet, und bevor sie bezahlt, sendet oder löscht, fragt sie nach.
 - Wächter: Die App behält eine Seite, einen Feed, einen Wert, einen Ordner, einen Server oder einen Befehl im Auge und sagt Ihnen Bescheid oder gibt dem Agenten eine Aufgabe, wenn eintritt, worum Sie gebeten haben ([docs/WATCHERS.en.md](docs/WATCHERS.en.md)).
+- Lernen: ein Kurs für jedes Ziel. Die Modelle, die Sie wählen, stellen einen Plan auf, erklären und schreiben die Aufgaben; die App prüft jede Aufgabe, bevor Sie sie sehen, hält das Tempo und holt zurück, was in Vergessenheit gerät.
 - Hilfe eines stärkeren Modells: Zeigen die Aufzeichnungen der App, dass das Modell des Chats feststeckt, bietet eine Karte an, ein anderes zu fragen, mit dem ungefähren Preis und genau dem Text, der hinausgeht.
 - Ihre anderen Computer, Server und Telefone (Einstellungen → Geräte): Der Agent führt dort Befehle aus und überträgt Dateien, und jeder Aufruf fragt nach und nennt auf der Karte genau die Geräte.
 - Recherche: Der Agent stellt mehrere Suchanfragen gleichzeitig, liest die Seiten, hält Zitate in Notizen fest und verweist auf die gelesenen Quellen. Die App prüft die Zitate. Es gibt Profile für technische und wissenschaftliche Fragen, Nachrichten und weitere Themen, integrierte Suchdienste (DuckDuckGo, Wikipedia, arXiv, OpenAlex, GitHub, Stack Overflow) und eigene Dienste wie Ihre SearXNG-Instanz oder eine kostenpflichtige API. Vor der ersten Suche zeigt der Agent einen Rechercheplan – wie er die Frage verstanden hat und was er klären will – und wartet auf Ihre Antwort.

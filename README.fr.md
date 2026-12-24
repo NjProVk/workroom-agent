@@ -155,6 +155,10 @@ Donnez à l’application une page, un flux, un dossier, un serveur ou une comma
 
 ![Un veilleur sur le prix d’une page, le prix passe sous le seuil, et le brouillon de l’agent est prêt](docs/media/watchers.webp)
 
+### Apprenez quelque chose de nouveau
+
+Écrivez ce que vous voulez apprendre, par exemple « les maths pour un examen » ou « la guitare depuis le début », et pour quelle date. Un modèle dresse le plan, un autre explique et répond à vos questions, un troisième écrit les exercices, un quatrième les résout sans voir les réponses ; ce qui ne passe pas ne vous parvient jamais. C’est l’application elle-même qui mène le cours : elle recalcule tout ce qui peut se calculer, se souvient de ce que vous avez confondu et fait revenir chaque chose avant qu’elle ne s’oublie. Ajoutez votre propre manuel : les leçons le suivront en citant la page. Tout cela fonctionne aussi bien avec un modèle à vous qu’avec un modèle dans le cloud.
+
 ### Le modèle ne voit pas vos clés
 
 Fermez `.env` une fois, et aucun modèle dans le cloud ne verra ce qu’il contient, quel que soit l’outil ou la commande qu’il essaie ; un modèle à vous, seulement si vous l’autorisez. L’agent peut tout de même y déplacer une clé de votre code : une carte montre la ligne qu’il veut ajouter, le reste du fichier reste fermé, et rien n’est écrit sans votre oui. ([docs/LOCKS.en.md](docs/LOCKS.en.md))
@@ -304,6 +308,7 @@ Dans les versions macOS et Linux, lancez l’application avec `--cli` (`./workro
 - Mémoire : les notes de l’agent, communes à toutes les discussions et propres à chaque projet ; chacune dit d’où elle vient, combien de temps elle vaut et combien de fois elle a servi. Une ligne sous la réponse nomme celles qu’elle a utilisées ; les instructions du projet sont dans `AGENTS.md`.
 - Montrer une fois : enregistrez ce que vous faites sur un site dans le panneau du navigateur, et l’application le refait seule, sans modèle, par un bouton, à heure fixe ou pour un veilleur. Les mots de passe ne sont pas enregistrés, et avant de payer, d’envoyer ou de supprimer, elle demande.
 - Veilleurs : l’application garde un œil sur une page, un flux, une valeur, un dossier, un serveur ou une commande et, quand se produit ce que vous avez demandé, vous prévient ou donne une tâche à l’agent ([docs/WATCHERS.en.md](docs/WATCHERS.en.md)).
+- Apprendre : un cours pour n’importe quel but. Les modèles que vous choisissez dressent un plan, expliquent et écrivent les exercices ; l’application vérifie chaque exercice avant de vous le montrer, tient le rythme et fait revenir ce qui s’oublie.
 - Aide d’un modèle plus puissant : quand ce que l’application a enregistré montre que le modèle de la discussion est bloqué, une carte propose d’en interroger un autre, avec le prix approximatif et le texte exact qui partirait.
 - Vos autres ordinateurs, serveurs et téléphones (Paramètres → Appareils) : l’agent y exécute des commandes et y déplace des fichiers, et chaque appel demande, avec les appareils exacts sur sa carte.
 - Recherche : l’agent lance plusieurs requêtes à la fois, lit les pages, prend des notes avec des citations vérifiées par l’application et cite ses sources. Des profils sont prévus pour la technique, les sciences, l’actualité et d’autres sujets. Utilisez les services intégrés (DuckDuckGo, Wikipedia, arXiv, OpenAlex, GitHub, Stack Overflow) et vos propres services, comme votre instance SearXNG ou une API payante. Avant la première recherche, l’agent affiche un plan (ce qu’il a compris, ce qu’il va établir) et attend votre réponse.
