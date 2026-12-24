@@ -10,7 +10,7 @@ import time
 from typing import Literal
 
 from sim_gui.engine.memory_use import TEMPORARY, UNTIL_DOC, Memory
-from sim_gui.services import machine_pilot
+from sim_gui.services import chat_titles, machine_pilot
 from sim_gui.services.mcp import NAME, configured_servers, local_url, matches
 from sim_gui.services.mcp_rename import without_permits
 from sim_gui.services.notebook import Notebook, project_mark, project_notebook
@@ -167,6 +167,7 @@ class DesktopTools:
             "recorded_actions": {"read_only": True},
         }.items():
             BUILTIN_TOOL_META[name] = define(name, always_load=True, **properties)
+        BUILTIN_TOOL_META["rename_chat"] = define("rename_chat", read_only=True)  # asked for once in a while: found by a search
         self.worker = worker
         self.project = project
         self.options = options
@@ -590,6 +591,21 @@ class DesktopTools:
         if self.options.get("chat_shown_tool"):
             from sim_gui.engine.shown_tool import shown_tool
             additions.append(shown_tool(self, StructuredTool))
+
+        def rename_chat(title: str) -> str:
+            """Rename this chat: the conversation you are in, its title in the app's list of chats, which the user may call
+            its tab. Only when the user asks for it. title: two to six words, in the user's language or as they gave it.
+            It has nothing to do with the tabs and page titles of a browser."""
+            if embed.running_subagent() is not None:
+                return "Error: only the main agent of a chat can rename it."
+            name = chat_titles.clean(title)
+            if not name:
+                return "Error: a title needs at least one word."
+            self.worker.event("chat_named", name)
+            return f"The chat is now called: {name}"
+
+        if self.options.get("chat_began", True):  # one more name in the prompt of an older chat would cost the server its cache
+            additions.append(StructuredTool.from_function(rename_chat, name="rename_chat"))
 
         def start_session(task: str, title: str = "", folder: str = "") -> str:
             """Start a separate chat session that works on its own task, like handing work to a colleague.

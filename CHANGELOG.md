@@ -10,7 +10,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 - The model names a new chat: a short title written at the start of its first answer and taken out of it
   before it is shown. No request is spent on it and the server's cache holds. A title of your own is never
-  touched (Settings → Agent, on).
+  touched (Settings → Agent, on). Ask the agent for another name
+  at any time, and it renames the chat itself.
 - Show it once (“Record” in the browser panel, “Actions” in the sidebar): what you do on a site is written down
   as steps and done again by the app without a model: by a button, a schedule, a watcher or a command. It checks each
   step, asks when the site has changed (in the app, Telegram or a channel) and remembers the answer. Passwords are
@@ -32,6 +33,7 @@ All notable changes to Workroom Agent are listed here. The format follows
   server for the first time the card asks. The key, and the model that looks when the chat's own cannot see, are in
   Settings → Keyboard shortcuts. On Wayland and macOS the system asks what to take, and gives the key itself, for
   the command `main.py --screen`.
+  The answer may look something up on the internet with the servers you have on for that.
 - An agent can add lines to a closed `.env` without seeing it, for instance a key it takes out of the code. A card
   shows each line, with secrets by name, and says to you alone when a name is there already. The rest of the
   file is shown to no model and stays byte for byte (docs/LOCKS.en.md).

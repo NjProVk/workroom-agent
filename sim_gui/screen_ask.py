@@ -312,10 +312,11 @@ class ScreenAsk(QObject):
     def send(self):
         bridge, looker = self.bridge, self.looker
         session = bridge.store.create(bridge.new_temporary_folder(), bridge.settings.public())
-        session.update(temporary=True, screen=True, title=self.words("screenTitle", name=self.cut.title or self.question)[:75],
+        servers = self.internet()
+        session.update(temporary=True, screen=True, title=self.words("screenTitle", name=self.cut.title or self.question)[:75], title_by="words",
                        mode={"planning_enabled": False, "deep_research": False}, pending_note=NOTE,
-                       overrides={**looker["own"], "vision_enabled": True, "disabled_tools": self.not_reading(), "use_mcp": False,
-                                  "mcp_enabled": [], "subagents_enabled": False, "devices_enabled": False})
+                       overrides={**looker["own"], "vision_enabled": True, "disabled_tools": self.not_reading(), "use_mcp": bool(servers),
+                                  "mcp_enabled": servers, "subagents_enabled": False, "devices_enabled": False})
         if looker.get("picked"):
             session["picked"] = looker["picked"]
         self.sid = session["id"]
@@ -330,6 +331,17 @@ class ScreenAsk(QObject):
             self.card.finish("", str(exc), chat=False)
             return
         self.timer.start(FOLLOW)
+
+    def internet(self) -> list[str]:
+        """The servers the user has on that look something up on the internet: the network server and a browser. Another may do
+        anything on this computer, and what is written in a picture is anybody's: it waits until the chat is opened."""
+        from .services.browser import browser_source
+        from .services.mcp import configured_servers, is_network
+        if not self.values.get("use_mcp"):
+            return []
+        servers = configured_servers(self.values.get("engine_path") or "", self.values.get("mcp_overrides") or {})
+        return [name for name in self.values.get("mcp_enabled") or [] if isinstance(server := servers.get(name), dict)
+                and (is_network(server) or any(browser_source(part) for part in server.get("args") or []))]
 
     def not_reading(self) -> list[str]:
         """The tools that change something or go somewhere, by the engine's own list, and those the user switched off."""
