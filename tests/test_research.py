@@ -566,7 +566,7 @@ def test_the_brief_comes_before_the_first_search(tmp_path, monkeypatch):
         "profile": {"id": "general", "name": "", "builtin": True}, "depth": "normal",
         "services": ["My SearXNG", "DuckDuckGo", "Wikipedia"], "sites": []}
     # The same brief in words, for a messenger or a channel.
-    assert card["message"].startswith("Research brief\nThe default timeout of the HTTP client\n\n"
+    assert card["message"].startswith("Research plan\nThe default timeout of the HTTP client\n\n"
                                       "What I will find out:\n1. Its value\n2. Where it is set\n\nFirst queries: client default timeout")
     assert "Where I search: My SearXNG, DuckDuckGo, Wikipedia" in card["message"]
     assert card["message"].endswith("Reply “Start” to start, or write what to change.")

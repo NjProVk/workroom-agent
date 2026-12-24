@@ -4,6 +4,7 @@
   const settings = {
     engine_path: "F:/work/agent_sim",
     python_path: "",
+    trash_days: 30, backup_keep: 7,
     theme: "light", theme_light: "light", theme_dark: "dark",
     language: "ru",
     font_size: 15,

@@ -212,7 +212,9 @@ def test_the_forms_of_settings(page, theme, seen):  # noqa: F811
     walk.look("rules: the list of tools")
     page.locator('.rule-option[data-value="read_file"]').click()
     walk.look("rules: a rule about files")
-    press("rule-edit")
+    press("rule-edit")  # over a rule begun and not saved
+    walk.look("rules: asked about the one begun")
+    page.locator('.settings-confirm [data-confirm="yes"]').click()
     press("rule-by-hand")
     page.locator("#rule-text").fill("a b")
     press("rule-save")
