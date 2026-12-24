@@ -81,6 +81,11 @@ class WatchHub:
                 print(f"Watchers: {exc}")
                 aside = path
             self.damaged = {"file": aside.name, "left": len(rows)}
+        old = [row for row in rows if any(part.get("model") and "connection" not in part for part in (row.get("judge") or {}, *(row.get("do") or [])))]
+        if old:  # from before there were connections: theirs is the one there is now
+            for row in old:
+                watchers.bind(row, self.values)
+            self.write(path, rows)
         return rows
 
     @staticmethod
@@ -482,6 +487,7 @@ class WatchHub:
         source = seen["source"] if seen else given.get("source") or {}
         base = {**(old or {}), "source": source} if source.get("protected_address") else old
         row = watchers.clean({**given, "source": source, "made": old["made"] if old else made or {}, "created": old["created"] if old else 0}, base)
+        watchers.bind(row, self.values, old)
         if old and not made and old["source"] != row["source"]:
             row["made"] = {**row["made"], "by": "user"}  # what it looks at is the user's own choice from here on
         if old is None:

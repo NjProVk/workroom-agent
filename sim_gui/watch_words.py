@@ -9,6 +9,7 @@ import re
 from PySide6.QtCore import QLocale
 
 from . import i18n
+from .services import connections
 
 PLAIN = re.compile(r"-?\d+(\.\d+)?")
 
@@ -60,13 +61,20 @@ class Words:
         said = self.text("watchAnd" if row["match"] == "all" else "watchOr").join(parts)
         return said + (self.text("watchIfMatters", ask=row["judge"]["ask"]) if row["judge"]["on"] else "")
 
+    def by(self, part) -> str:
+        """The model a part of a watcher names, with the connection it goes with."""
+        if not part.get("model"):
+            return ""
+        row = connections.find(self.bridge.settings.values, part.get("connection"))
+        return self.text("watchDo_by", model=part["model"], connection=row["name"] if row else "?")
+
     def step(self, step, whole=False) -> str:
         """whole: with every word of a task, for whoever is to say yes to it."""
         if step["do"] == "channel":
             name = "Telegram" if step["to"] == "telegram" else next((one["name"] for one in self.bridge.channels.rows() if one["id"] == step["to"]), "?")
             return self.text(("watchDo_channel" if step["to"] else "watchDo_channels") + ("Later" if step["after"] else ""), name=name, minutes=step["after"])
         if step["do"] == "agent":
-            return self.text("watchDo_agent", task=step["task"] if whole else short(step["task"])) + (self.text("watchDo_in", folder=step["folder"]) if whole and step["folder"] else "")
+            return self.text("watchDo_agent", task=step["task"] if whole else short(step["task"])) + (self.text("watchDo_in", folder=step["folder"]) if whole and step["folder"] else "") + (self.by(step) if whole else "")
         if step["do"] == "scheme":
             return self.text("watchDo_scheme", name=next((one["name"] for one in self.bridge.schemes.rows() if one["id"] == step["scheme"]), "?")) + (f": {step['task']}" if whole and step["task"] else "")
         if step["do"] == "shown":

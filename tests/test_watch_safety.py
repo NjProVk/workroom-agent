@@ -45,6 +45,7 @@ def test_the_card_has_the_whole_task_and_a_change_says_what_was_and_what_will_be
     assert (told["How often to look, before"], told["How often to look, after"]) == ("every 15 min", "every 30 min") and "falls by 5%" in told["Tell when, after"]
     assert "Watch, before" not in told and "declined" in results[0] and app.watchers.rows[0]["every"] == 15
     # Another source is told with everything that names it.
+    site.pages["/coin?x=2"] = site.pages["/coin"]
     results, cards = play(app, watch("change", one, kind="json", address=site.url + "/coin?x=2", path="usd"))
     assert cards[-1]["view"]["rows"][0][0] == "Watch, before" and "/coin?x=2" in rows(cards[-1])["Watch, after"] and "usd" in rows(cards[-1])["Watch, after"]
 
@@ -254,3 +255,77 @@ def test_a_tool_of_a_server_that_was_switched_off_is_not_called(world):  # noqa:
     world.bridge.settings.values["permission_deny"] = ["mcp__own__stamp"]
     assert world.hub.read(source, {}, made)[1].code == "rules"
     assert watchers.fresh()["started"] is False
+
+
+# Whose model works -----------------------------------------------------------------------------------------------------------
+@pytest.fixture
+def two(world, site):  # noqa: F811
+    """At home and in a cloud; the one at home is in use."""
+    settings = world.bridge.settings
+    settings.save({"ollama_host": site.url + "/v1", "model": "home-14b", "api_provider": "openai", "api_key": "home-key"})
+    home = settings.values["connection"]
+    settings.save_connection("Cloud", {"ollama_host": "https://cloud.example/v1", "model": "big", "api_provider": "openai", "api_key": "cloud-key"})
+    cloud = settings.values["connection"]
+    settings.use_connection(home)
+    return home, cloud
+
+
+def test_a_watchers_task_stays_with_the_connection_its_model_was_chosen_with(world, site, two, monkeypatch):  # noqa: F811
+    home, cloud = two
+    sent = []
+    monkeypatch.setattr(world.bridge, "send_message", lambda args: sent.append(args))
+    row = started(world, site, do=[{"do": "app"}, {"do": "agent", "task": "Write", "model": "home-14b", "folder": str(world.folder)}])
+    world.bridge.settings.use_connection(cloud)
+    see(world, row, price(1))
+    assert (sent[0]["model"], sent[0]["connection"]) == ("home-14b", home) and world.bridge.chosen_options(None, sent[0])["ollama_host"] == site.url + "/v1"
+    # Changed in something else, it stays where it was; another model is of the connection in use.
+    row = world.hub.save({**row, "name": "Other"}, "", {"by": "user"})
+    assert row["do"][1]["connection"] == home
+    assert world.hub.save({**row, "id": "", "do": [{**row["do"][1], "model": "big"}]}, "", {"by": "user"})["do"][0]["connection"] == cloud
+    assert "home-14b" in world.hub.view()["watchers"][0]["said"]["steps"][1]
+    # The connection is gone: nothing goes to another one, and it is said once.
+    settled(world)
+    world.told.clear()
+    world.bridge.settings.delete_connection(home)
+    for value in (99000, 2, 99000, 3):
+        see(world, row, price(value))
+    last = world.hub.state(row["id"])["journal"][-1]
+    assert len(sent) == 1 and last["did"][1]["note"] == "connection" and lines(world, row).count("connection") == 1
+    assert sum("home-14b" in event["payload"]["text"] for event in world.told if event["type"] == "watch_told") == 1
+    # Saved again by the user, it is of the connection in use now.
+    assert world.hub.save({**row, "name": "Again"}, "", {"by": "user"})["do"][1]["connection"] == cloud
+
+
+def test_the_model_that_judges_is_asked_at_its_own_address_with_its_own_key(world, site, two, monkeypatch):  # noqa: F811
+    from sim_gui import watch_steps
+    home, cloud = two
+    asked = []
+
+    def answer(profile, key, body, _timeout):
+        asked.append((profile["host"], key, body["model"]))
+        raise ValueError("no")
+    monkeypatch.setattr(watch_steps.external_models, "ask", answer)
+    row = started(world, site, judge={"on": True, "ask": "great falls", "model": "home-14b"}, most={"model": 9, "told": 9})
+    world.bridge.settings.use_connection(cloud)
+    see(world, row, price(1))
+    usual = started(world, site, name="As the app", judge={"on": True, "ask": "great falls"})
+    see(world, usual, price(1))
+    assert asked == [(site.url + "/v1", "home-key", "home-14b"), ("https://cloud.example/v1", "cloud-key", "big")]
+    world.bridge.settings.delete_connection(home)
+    see(world, row, price(99000))
+    see(world, row, price(2))
+    last = next(line for line in reversed(world.hub.state(row["id"])["journal"]) if line["kind"] == "event")
+    assert len(asked) == 2 and [one.get("note") for one in last["did"]] == ["connection", None]  # told without asking
+
+
+def test_a_watcher_from_before_the_connections_belongs_to_the_one_there_was(world, site, two):  # noqa: F811
+    from sim_gui import watch_hub
+    home, cloud = two
+    row = started(world, site, do=[{"do": "agent", "task": "Write", "model": "home-14b"}])
+    path = world.bridge.settings.directory / "watchers.json"
+    rows = json.loads(path.read_text(encoding="utf-8"))
+    rows[0]["do"][0].pop("connection", None)
+    path.write_text(json.dumps(rows), encoding="utf-8")
+    assert watch_hub.WatchHub(world.bridge).rows[0]["do"][0]["connection"] == home
+    world.bridge.settings.use_connection(cloud)
+    assert watch_hub.WatchHub(world.bridge).rows[0]["do"][0]["connection"] == home and row

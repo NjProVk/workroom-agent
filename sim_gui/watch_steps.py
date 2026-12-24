@@ -14,7 +14,7 @@ import secrets
 import time
 
 from .engine.outside_frame import framed_text
-from .services import external_models, notifications, watchers
+from .services import connections, external_models, notifications, watchers
 from .watch_words import Words
 
 APP = "Workroom Agent"
@@ -52,6 +52,10 @@ class Steps:
         line["did"] = []
         if not row["judge"]["on"]:
             self.go(row, state, event, line)
+        elif self.model(row["judge"])[0] is None:
+            line["did"].append({"do": "judge", "note": "connection"})  # no other server is asked instead
+            self.adrift(row, state, row["judge"])
+            self.go(row, state, event, line)
         elif not watchers.may(row, state, "model", datetime.now()):
             line["did"].append({"do": "judge", "note": "limit"})  # better told once too often than never
             self.go(row, state, event, line)
@@ -88,6 +92,9 @@ class Steps:
                     did.update({"note": "closed"} if closed else {"to": step["address"]})
                     if not closed:
                         self.post(row, step, event, did, state)
+                elif step["do"] == "agent" and self.lost(step):
+                    did["note"] = "connection"
+                    self.adrift(row, state, step)
                 elif not watchers.may(row, state, "model", now):
                     did["note"] = "limit"
                     if not watchers.today(state, now).get("full"):
@@ -105,6 +112,18 @@ class Steps:
             except Exception as exc:  # one step that fails does not keep the next from its turn
                 did["error"] = str(exc)[:300]
         self.hub.changed(row["id"])
+
+    def lost(self, part) -> bool:
+        """Whether the connection a model was chosen with is no longer there: what was noticed goes to no other server."""
+        values = self.bridge.settings.values
+        return bool(part.get("model") and part.get("connection")) and connections.find(values, part["connection"]) is None
+
+    def adrift(self, row, state, part):
+        if state.get("adrift") != part["connection"]:  # once, till another model is chosen
+            state["adrift"] = part["connection"]
+            words = self.text("watchNoConnection", model=part["model"])
+            watchers.write(state, "connection", time.time(), text=part["model"])
+            self.trouble(row, state, words, always=True)
 
     def closed(self, row) -> bool:
         """Whether a project this watcher has to do with is closed (Settings -> Locks): nothing of it goes out."""
@@ -274,7 +293,7 @@ class Steps:
         mode = min(step["permission_mode"], usual if usual in modes else "default", key=modes.index)  # never more than any chat has
         prompt = (f"[A watcher the user set up noticed something and gives you this task. Nobody is watching it live: do the work, "
                   f"then say in a few lines what you did.]\n\n{step['task']}\n\n{self.content(row, event)}")
-        given = {"scheduled": row["name"], "permission_mode": mode, "model": step["model"] or None}
+        given = {"scheduled": row["name"], "permission_mode": mode, "model": step["model"] or None, "connection": step.get("connection") or ""}
         session = self.bridge.sessions.get(state["chat"])
         if session is not None and session["status"] != "idle":
             state.setdefault("tasks", []).append({"text": prompt, "given": given, "line": line["at"]})
@@ -326,6 +345,9 @@ class Steps:
             waiting = state.get("tasks") or []
             if waiting and session.get("status") == "idle":
                 task = waiting.pop(0)
+                if self.lost(task["given"]):
+                    self.adrift(row, state, task["given"])
+                    continue
                 try:
                     self.bridge.send_message({"id": sid, "text": task["text"], **task["given"]})
                 except Exception as exc:  # the app is in the middle of ending the chat's turn: that goes on
@@ -357,17 +379,23 @@ class Steps:
         self.hub.aside(send, done)
 
     # "Does it matter?" --------------------------------------------------------------------------------------
-    def model(self, name) -> tuple[dict, str]:
-        """The model that is asked: one of Settings -> Other models, else the app's own."""
-        values = self.bridge.settings.values
-        profile = next((one for one in values.get("external_agents") or [] if one["id"] == name), None)
+    def model(self, judge) -> tuple[dict | None, str]:
+        """(the model that is asked with its address, that address's key): one of Settings -> Other models, one of the
+        connection it was chosen with, else the app's own. None when that connection is gone."""
+        settings, name = self.bridge.settings, judge["model"]
+        profile = next((one for one in settings.values.get("external_agents") or [] if one["id"] == name), None)
         if profile is not None:
             return profile, external_models.keys([profile]).get(profile["id"], "")
-        return ({"host": values.get("ollama_host") or "http://localhost:11434", "model": name or values.get("model") or "", "api_provider": values.get("api_provider") or "auto"},
-                self.bridge.settings.api_key())
+        if self.lost(judge):
+            return None, ""
+        row = connections.find(settings.values, judge.get("connection")) if name else None
+        values = connections.options(row) if row else settings.values
+        host = values.get("ollama_host") or connections.USUAL
+        key = connections.key_of(row) if row else self.bridge.server_of(None)[1]
+        return {"host": host, "model": name or values.get("model") or "", "api_provider": values.get("api_provider") or "auto"}, key
 
     def weigh(self, row, state, event, line):
-        profile, key = self.model(row["judge"]["model"])
+        profile, key = self.model(row["judge"])
         if self.closed(row) and not self.bridge.lock_desk.own(external_models.as_chat_model(profile)):
             line["did"].append({"do": "judge", "note": "closed"})
             self.go(row, state, event, line)

@@ -12,14 +12,18 @@ The page opens from the sidebar. **Settings → Schedule** has a switch for them
 **On the page**: *New*, then three steps.
 
 1. **Watch.** What to look at. *Check* shows what the watcher sees this very moment, before anything
-   is saved. An address of your own network works once you type it here yourself.
+   is saved. An address of your own network works once you type it here yourself. That holds for what stands
+   there now: a public name that is pointed into your network later is refused, and the journal says so.
 2. **Tell me when.** One condition or several, any of them or all at once.
 3. **Then do.** Steps, one after another; their order can be changed.
 
 **In a chat** (one begun after the switch was turned on): "Watch the AI news and write to me about new
 models". The agent looks for the source and reads it first. When nothing comes, the app sets nothing up
 and the agent tells you why; the app holds to that, not the model. In "Ask" a card shows what it will
-watch, what is there now and when it tells. The watcher then stands as a card under the answer.
+watch, what is there now, when it tells and what it does, with the whole of a task. A change shows what was
+and what will be. A command, or a tool of an MCP server, is asked about in full access too, since it goes on
+after that access is over, and before each run it is held to your rules and locks as they are that day. The
+watcher then stands as a card under the answer.
 
 | Source | What it gives |
 |---|---|
@@ -28,7 +32,7 @@ watch, what is there now and when it tells. The watcher then stands as a card un
 | Value from JSON | One value by its path, `data.rows[0].price`. Without a path *Check* lists what there is. |
 | Folder | New and changed files, by a mask (`*.pdf; *.docx`). A file is news once it is whole. |
 | Whether it answers | A site, or a name with a port (`server:22`). |
-| Command | What a shell line prints, in up to a minute. An exit code other than zero is a failure. |
+| Command | What a shell line prints, in up to a minute (PowerShell on Windows, bash elsewhere, as the agent's own commands). An exit code other than zero is a failure. |
 | MCP tool | What a tool of your own MCP server says. Choose one that only reads. |
 | Your own | A Python file, see below. |
 
@@ -47,13 +51,21 @@ The first look is where a watcher starts from, never news. Then:
 ## How it behaves
 
 - Two looks at a time at the most, on background threads. A page, a feed or JSON is read every 5 minutes
-  at the most often, "whether it answers" and a command every minute, a folder at once.
+  at the most often, "whether it answers" and a command every minute. A folder is looked at
+  every minute, together with the folders inside every 5 minutes.
 - A site that asks to come less often (429, `Retry-After`) is listened to: the pause doubles each time.
 - Three failures in a row put the mark *needs a look* on it, with one message, not a stream of them.
 - While the computer sleeps or the app is closed nobody looks. The journal says from when to when, each
   watcher then looks once, and what was missed is not made up.
 - In quiet hours messages wait and come as one afterwards. The agent's work does not wait.
-- A day has limits: 10 messages and 3 calls of a model, unless you choose others.
+- A day has limits: 10 messages, and 3 starts of a model's work (tasks, schemes, actions and the question
+  whether it matters, together), unless you choose others. The journal and one message say when it is reached.
+- Everything goes out by the proxy you chose: pages, ports, posts and MCP servers by the one for HTTP tools,
+  commands by the one for commands.
+- A model named in a watcher goes with the connection it was chosen with, whichever you use meanwhile. When that
+  connection is deleted, the model is not started, nothing goes to another one, and you are told once.
+- Closing the app does not wait for a slow site. When `watchers.json` is damaged, the copy beside it is used, the
+  damaged file is kept under another name, and the page says so.
 - Under a message in Telegram or in another channel that can answer there are two buttons, *Check now* and
   *Pause*. They work for twelve hours, under the newest message of each watcher.
 

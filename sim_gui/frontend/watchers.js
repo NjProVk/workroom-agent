@@ -195,7 +195,7 @@ window.WatchersPage = (function watchersPage() {
     }
     function entry(row, one) {
       const [text, more] = said(row, one);
-      const sort = one.kind === "event" ? "event" : ["trouble", "stepFailed"].includes(one.kind) ? "bad" : one.kind === "gap" ? "gap" : "";
+      const sort = one.kind === "event" ? "event" : ["trouble", "stepFailed", "connection"].includes(one.kind) ? "bad" : one.kind === "gap" ? "gap" : "";
       const time = one.count > 1 && one.until ? Way.along(moment(one.at), day(one.at) === day(one.until) ? clock(one.until) : moment(one.until)) : moment(one.at);
       return `<li class="${sort}"><time>${escape(time)}</time><i aria-hidden="true"></i><div><p>${text}</p>${more || ""}</div></li>`;
     }
@@ -208,6 +208,7 @@ window.WatchersPage = (function watchersPage() {
         case "trouble": return [text("watchTrouble_" + one.why, { detail: one.text || "" }) + (one.count > 1 ? ` <small>${escape(plural("watchTimes", one.count))}</small>` : "")];
         case "gap": return [text("watchGap_" + one.why, span(one.at, one.until))];
         case "slow": return [text("watchLine_slow", { time: moment(one.next) })];
+        case "connection": return [text("watchNoConnection", { model: one.text })];
         case "notSeen": return [text("watchLine_notSeen", { name: one.to })];
         case "stepFailed": return [text("watchLine_stepFailed", { text: one.text })];
         default: return [text("watchLine_" + one.kind)];
