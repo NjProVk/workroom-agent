@@ -243,6 +243,10 @@ class SecretKeeper:
                 return self.no(f"The user did not let {self.listed(new)} be written into '{path}'. " + FINAL)
         return None
 
+    def agreed(self, args, place):
+        """The card of a closed file showed these secrets among its lines (lock_adds.py), and the user let them go there."""
+        self.said.update({(name, f"file:{os.path.normcase(place)}"): True for name in self.names(args)[0]})
+
     def stands(self, name, text) -> bool:
         if name.startswith("_"):
             return (self.mask.known.get(name[1:]) or "\0") in text

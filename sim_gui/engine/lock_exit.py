@@ -48,6 +48,8 @@ class LockExit:
         self.given = set()         # and those given in one to a model of their own, for such models alone
         self.written = set()       # the files the agent wrote in this chat: a program among them is not the project's own
         self.read = set()          # the closed files a model of the user's own has read here
+        self.adds = set()          # the names the user lets lines be added to without a card (lock_adds.py)
+        self.added = {}            # name -> the lines the agent added itself: no secret to it, whatever stands beside them
         self.model_hosts = set()   # host:port of the model servers this chat may use
         self.relays = {}           # host:port -> "own" or "cloud", the user's word
         self.asked = {}            # (host, model) -> whether the server says it runs the model itself
@@ -72,6 +74,8 @@ class LockExit:
             self.cuts = {str(key): rows for key, rows in state.get("cuts", {}).items()}
             self.granted, self.sent, self.given, self.read, self.written = (
                 set(state.get(name) or ()) for name in ("granted", "sent", "given", "read", "written"))
+            self.adds = set(state.get("adds") or ())
+            self.added.update({str(name): [str(line) for line in lines] for name, lines in (state.get("added") or {}).items()})
         except (OSError, ValueError, AttributeError):
             pass
 
@@ -81,7 +85,8 @@ class LockExit:
         temporary = self.kept.with_suffix(".tmp")
         try:
             temporary.write_text(json.dumps({"cuts": self.cuts, "granted": sorted(self.granted), "sent": sorted(self.sent), "given": sorted(self.given),
-                                             "read": sorted(self.read), "written": sorted(self.written)[-2000:]}, ensure_ascii=False), encoding="utf-8")
+                                             "read": sorted(self.read), "written": sorted(self.written)[-2000:],
+                                             "adds": sorted(self.adds), "added": self.added}, ensure_ascii=False), encoding="utf-8")
             temporary.replace(self.kept)
         except OSError:
             pass

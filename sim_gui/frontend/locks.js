@@ -8,7 +8,7 @@ window.LocksPage = (function locksPage() {
   document.addEventListener("submit", (event) => {
     if (event.target.matches?.("[data-locks-form]")) event.preventDefault(); // Enter presses the form's button
   });
-  const CARDS = new Set(["lock", "lock_again", "lock_rules", "lock_net", "lock_script"]);
+  const CARDS = new Set(["lock", "lock_again", "lock_rules", "lock_net", "lock_script", "lock_add"]);
 
   return { create(host) {
     const { state, rpc, t, escape, icon, toast, ask, projectArgs, redraw } = host;
@@ -74,6 +74,10 @@ window.LocksPage = (function locksPage() {
         return { icon: "alert", tone: "warn", actions: button("n", "lockStop", true) + button("y", "lockGoOn") };
       if (question.kind === "lock")
         return { icon: "lock", tone: "", actions: button("y", "lockOnce", true) + button("a", "lockThisChat") + button("n", "lockRefuse") };
+      if (question.kind === "lock_add") {
+        const buttons = question.taken?.length ? button("y", "lockReplace", true) : button("y", "lockAdd", true) + (question.care?.length ? "" : button("a", "lockAddThisChat"));
+        return { icon: "lock", tone: question.taken?.length || question.care?.length ? "warn" : "", actions: buttons + button("n", "lockRefuse") };
+      }
       if (question.kind === "lock_script")
         return { icon: "alert", tone: "warn", actions: button("n", "lockRefuse", true) + button("y", "lockOnce") };
       return { icon: question.kind === "lock_net" ? "globe" : "lock", tone: "", actions: button("y", "lockOnce", true) + button("n", "lockRefuse") };
@@ -219,7 +223,7 @@ window.LocksPage = (function locksPage() {
       if (!data) return "";
       const time = (at) => Way.time(new Date(at).toLocaleString(state.settings.language || undefined, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }));
       const who = (name) => t(({ "own model": "lockWho_own_model", "cloud model": "lockWho_cloud_model", app: "lockWho_app" })[name] || "lockWho_agent");
-      const known = new Set(["refused", "again", "read", "cut", "sent", "allowed", "declined"]);
+      const known = new Set(["refused", "again", "read", "added", "cut", "sent", "allowed", "declined"]);
       const rows = data.rows.map((row) => `<tr><td>${escape(time(row.at))}</td><td>${escape(who(row.who))}</td><td><code title="${escape(row.target || "")}">${escape(row.target || row.kind || "")}</code></td>` +
         `<td>${escape(known.has(row.result) ? t("lockResult_" + row.result) : row.result || "")}${row.size ? " · " + escape(bytes(Number(row.size))) : ""}</td></tr>`).join("");
       return heading("lockJournalTitle") + (data.failed ? `<div class="notice-block">${escape(t("lockJournalFailed"))} ${escape(data.failed)}</div>` : "") +

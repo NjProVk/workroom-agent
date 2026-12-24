@@ -770,11 +770,17 @@ def command_path_rule(name: str, arguments: dict[str, Any], look: _Look | None =
 
 # A host program's own word on a file (Workroom Agent's locks): check(path) gives the reason it is
 # closed to the agent, or "". It holds for every tool that opens a file here, whatever the rules allow.
-CLOSED = {"check": None}
+# add(content) does what the host itself agreed with the user for this very write_file (lines put into a closed file) and
+# gives the tool's answer; None for any other call.
+CLOSED = {"check": None, "add": None}
 
 
 def closed_reason(path) -> str:
     return str(CLOSED["check"](path) or "") if CLOSED["check"] is not None else ""
+
+
+def closed_add(content) -> str | None:
+    return CLOSED["add"](content) if CLOSED.get("add") is not None else None
 
 
 def path_is_blocked(path, operation: str = "read") -> bool:

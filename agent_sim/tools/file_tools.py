@@ -1164,6 +1164,10 @@ def write_file(path: str, content: str, dry_run: bool = False) -> str:
         Diff report with absolute path and file:// URL, or an error.
     """
     try:
+        from agent_sim.core.permissions import closed_add
+        added = closed_add(content)
+        if added is not None:
+            return added
         plan = _plan_write(path, content)
         diff = plan.diff()
         if dry_run:

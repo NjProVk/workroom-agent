@@ -431,7 +431,8 @@ class LockList:
     def of_real(self, target: Path, own_chat="") -> Lock | None:
         own = self.built_in(target)
         if own is not None:
-            return None if own_chat and target.is_relative_to(Path(os.path.realpath(self.data)) / "runtime" / own_chat) else own
+            # A copy kept for "undo" may be of a closed file (engine/lock_adds.py): no chat needs one, its own neither.
+            return None if own_chat and target.suffix != ".bak" and target.is_relative_to(Path(os.path.realpath(self.data)) / "runtime" / own_chat) else own
         return self.by_list(target)
 
     def told(self, relative: str, target: Path) -> str:

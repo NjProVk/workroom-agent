@@ -265,7 +265,7 @@ class Prints:
         return bool(self.texts or self.whole)
 
     # Building -------------------------------------------------------------------------------
-    def add(self, name, raw: bytes, path=None, past=False) -> bool:
+    def add(self, name, raw: bytes, path=None, past=False, known=()) -> bool:
         """The content of a closed file; False when it is in already. past: an earlier version of it, of
         which only a settings file is looked through for values (reading each version of much code for
         them takes long, and the runs of its text are found anyway)."""
@@ -283,6 +283,8 @@ class Prints:
             self.left_out.append(name)
             raw = raw[:FILE_LIMIT] if self.size <= TOTAL_LIMIT else b""
         text = document_text(path, raw) if binary(raw) or path.suffix.lower() == ".pdf" else decoded(raw)
+        if known:
+            text = "\n".join(line for line in text.splitlines() if line.strip() not in known)
         self.size += len(text)
         variants = [text]
         if len(text) <= 200_000:
@@ -783,6 +785,7 @@ class ProjectPrints:
         """shared: the file of what open files share, one of its own where the closed files go by other names."""
         self.locks, self.prints = locks, Prints()
         self.stamps = {}
+        self.known = {}  # a file's name -> the lines of it that the model wrote itself (engine/lock_adds.py)
         self.blobs = {}  # git's own name of each version of a closed file -> the file
         self.settling, self.again = None, None  # the thread that looks for what open files share
         self.shared_path = locks.folder / shared
@@ -804,7 +807,7 @@ class ProjectPrints:
                 continue
             first = path not in self.stamps
             self.stamps[path] = stamp
-            if self.prints.add(lock.name, raw, path) or first:
+            if self.prints.add(lock.name, raw, path, known=self.known.get(lock.name, ())) or first:
                 changed.append(path)
         if changed:
             for name, raw in self.past(changed):

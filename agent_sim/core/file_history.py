@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import hashlib
 import json
 import os
+import shutil
 from pathlib import Path
 import threading
 import uuid
@@ -48,6 +49,8 @@ class FileHistory:
             temporary = path.with_name(path.name + f".tmp-{uuid.uuid4().hex[:6]}")
             try:
                 temporary.write_bytes(data)
+                if before is not None:
+                    shutil.copymode(path, temporary)  # a private file stays private, a program can be run as before
                 os.replace(temporary, path)
             except BaseException:
                 temporary.unlink(missing_ok=True)

@@ -61,11 +61,11 @@ PATH_KINDS = {"path_read_confirm", "path_write_confirm"}
 #   trifecta: a call that completes the chain a prompt injection needs (rule_of_two);
 #   mcp_change: an MCP tool its server changed since the user let it be (agent_sim/mcp_client);
 #   program: a call that goes past the checks of a security program (program_gate);
-#   lock, lock_again, lock_rules, lock_script: a closed file (lock_guard); lock_net: a way out of a closed project (home_gate);
+#   lock, lock_again, lock_rules, lock_script: a closed file (lock_guard); lock_add: lines for one (lock_adds); lock_net: a way out of a closed project (home_gate);
 #   secret_use: a hidden secret's value on its way somewhere (secret_keeper);
 #   machine, machine_add: a call to the user's other machines, and a new one of them (device_tools);
 #   watch_command: a command or a tool that a watcher will run by itself, also when this chat's access is long over (watch_tools).
-HUMAN_KINDS = {"secret", "trifecta", "mcp_change", "program", "lock", "lock_again", "lock_rules", "lock_script", "lock_net", "secret_use",
+HUMAN_KINDS = {"secret", "trifecta", "mcp_change", "program", "lock", "lock_again", "lock_rules", "lock_script", "lock_add", "lock_net", "secret_use",
                "machine", "machine_add", "watch_command"}
 # The tools of machine-pilot, also with the name of their server before them.
 MACHINE_TOOL = re.compile(r"(?:^|__)machine_(?:run|job|read|write|copy|label|add)(?:_\d+)?$")
