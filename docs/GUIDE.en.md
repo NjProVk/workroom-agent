@@ -333,7 +333,7 @@ Each of these has its place in Settings, named in brackets, with whether it is o
 
 **Memory** (in the sidebar) is what the agent keeps across chats: information about you and your projects, verified facts about tools, errors, and lessons learned. Each note says which chat and project it comes from, when it was written, and how often it was of use. The tabs show the notes about you and in general, those of the open project, those not used for over 90 days, and the past.
 
-- **How long a note holds.** Always, up to a day, or only for one chat's task; click the term to change it. A note for a task is seen only in its chat and ends when the chat is deleted or silent for 14 days.
+- **How long a note holds.** Always, until a date, or only for one chat's task; click the term to change it. A note for a task is seen only in its chat and ends when the chat is deleted or silent for 14 days.
 - **Outdated.** A note marked as outdated, replaced by the agent, or past its day goes to **Past**. The agent no longer sees it, you can bring it back, and it is erased after as many days as the trash keeps chats. “Delete for good” erases it at once.
 - **Under an answer.** One folded line, such as “From memory: 2 notes,” names the notes the agent read in full and those attached to your message whose words went into the answer. There you can mark a note as outdated or say that it is not for this project. Turn the line off in **Settings → Agent**.
 - **Two notes about the same thing.** When the agent writes a note that resembles an older one, it is told so and settles it. What it leaves, the page shows side by side. A note that always holds and is over half a year old is asked about once, on the page only.
