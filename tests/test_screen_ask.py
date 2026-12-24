@@ -171,7 +171,8 @@ def test_a_large_picture_is_scaled_as_the_page_scales_one(desk):
 def test_until_it_is_opened_the_chat_only_reads(desk):
     desk.tool_cache["builtins"] = [{"name": "view_image", "read_only": True}, {"name": "run_command", "read_only": False},
                                    {"name": "write_file", "read_only": False}, {"name": "web_search", "read_only": True}]
-    desk.settings.values.update(permission_mode="bypassPermissions", use_mcp=True, mcp_enabled=["browser"], subagents_enabled=True, devices_enabled=True)
+    desk.settings.values.update(permission_mode="bypassPermissions", use_mcp=True, mcp_enabled=["files"], subagents_enabled=True, devices_enabled=True,
+                                mcp_overrides={"files": {"transport": "stdio", "command": "npx", "args": ["-y", "server-filesystem"]}})
     card = ask(desk)
     [session] = chats(desk)
     options = desk.process_options[session["id"]]
@@ -185,6 +186,37 @@ def test_until_it_is_opened_the_chat_only_reads(desk):
     assert desk.screen.tray.pages == [{"action": "chat", "id": session["id"]}] and desk.screen.card is None
     later = desk.engine_options(session, {})
     assert later["disabled_tools"] == [] and later["use_mcp"] and later["subagents_enabled"] and len(session["messages"]) == 2
+
+
+def test_the_internet_is_there_for_the_card_and_no_other_server_is(desk, tmp_path):
+    """ "Look it up" is asked of a picture too. But what is written in one is anybody's, so a server that may do other things on
+    this computer waits until the chat is opened."""
+    from sim_gui.services.mcp import BUNDLED
+    mine = tmp_path / "my browser"
+    (mine / "browser_mcp").mkdir(parents=True)
+    for name in ("server.py", "browser_mcp/session.py"):
+        (mine / name).write_text("", encoding="utf-8")
+    own = {name: {"transport": "stdio", "command": "python", "args": [str(path)]} for name, path in {
+        "web": BUNDLED / "network" / "server.py", "mine": mine / "server.py", "shell": tmp_path / "shell.py"}.items()}
+    desk.settings.values.update(use_mcp=True, mcp_overrides=own, mcp_enabled=["shell", "web", "mine", "gone"])
+    ask(desk)
+    [session] = chats(desk)
+    options = desk.process_options[session["id"]]
+    assert options["use_mcp"] and options["mcp_enabled"] == ["web", "mine"]
+    later = {**session, "overrides": dict(session["overrides"])}
+    desk.screen.opened(later)
+    assert desk.engine_options(later, {})["mcp_enabled"] == ["shell", "web", "mine", "gone"]
+    desk.settings.values["use_mcp"] = False
+    assert desk.screen.internet() == []
+
+
+def test_the_model_names_such_a_chat_as_any_other(desk):
+    ask(desk, "Сколько весят эти игры? Посмотри в интернете, мне нужно освободить место на диске")
+    [session] = chats(desk)
+    assert session["title_by"] == "words" and session["title_asks"] == 1
+    desk.receive(session["id"], {"type": "ready"})
+    desk.receive(session["id"], {"type": "chat_title", "payload": "Размер игр"})
+    assert session["title"] == "Размер игр"
 
 
 def test_opened_from_the_list_it_is_a_usual_chat_too(desk):

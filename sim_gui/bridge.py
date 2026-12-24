@@ -5099,6 +5099,11 @@ class Bridge(QObject):
             if self.settings.values["chat_titles"] and chat_titles.take(session, event.get("payload")):
                 self.mark(session, True, full=False)
             return
+        if event["type"] == "chat_named":  # by the agent, at the user's word: it stays as a title of the user's own
+            if title := chat_titles.clean(event.get("payload")):
+                chat_titles.rename(session, title)
+                self.mark(session, True, full=False)
+            return
         if event["type"] == "research_sources":
             # What the chat's research has read, noted and asked so far (the Sources tab).
             payload = event.get("payload") if isinstance(event.get("payload"), dict) else {}

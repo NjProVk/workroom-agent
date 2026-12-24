@@ -2,6 +2,7 @@
 watcher, the user is asked as the chat's permissions say, and the tool's description never changes."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 import threading
 import time
 
@@ -191,6 +192,7 @@ def test_a_folder_is_open_to_a_watcher_as_it_is_to_the_agent(app, tmp_path):
     for folder in (outside, inside):
         folder.mkdir()
         (folder / "contract.txt").write_text("x", encoding="utf-8")
+        os.utime(folder / "contract.txt", (time.time() - 60,) * 2)  # one written this very moment is not whole yet
     app.chat["project"] = str(inside)
     look = lambda folder: watch("try", kind="folder", folder=str(folder))  # noqa: E731
     results, cards = play(app, look(outside), look("."), answers=["n"])
