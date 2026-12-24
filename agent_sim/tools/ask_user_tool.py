@@ -39,6 +39,9 @@ class AskUserArgs(BaseModel):
         description='When the answer is one of a few choices, list them (2-6 short answers, each under 60 characters), '
                     'e.g. ["Delete it", "Keep it", "Rename it to config.old"]. The user picks one with a single tap or '
                     'types their own answer. Leave it out for open questions.')
+
+
+class AskUserPlaces(AskUserArgs):
     on_page: bool = Field(
         default=False,
         description="The answer is a place on the page in your browser: the user can point at it there.")
@@ -69,6 +72,12 @@ def ask_user(question: str, reason: str = "", options: list[str] | None = None, 
     if answer.startswith("SYSTEM EVENT:"):
         return answer  # the host answered for an absent user (the question timed out)
     return f"User replied: {answer}"
+
+
+def offer_places(there: bool) -> None:
+    """For a host with a page to point at and a screen to select on. It says so before the agent is made, and the same for
+    the whole of a chat: another description would cost the model server its cache of the conversation."""
+    ask_user_tool.args_schema = AskUserPlaces if there else AskUserArgs
 
 
 async def _ask_user_async(question: str, reason: str = "", options: list[str] | None = None, on_page: bool = False, on_screen: bool = False) -> str:

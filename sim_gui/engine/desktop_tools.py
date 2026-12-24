@@ -16,6 +16,15 @@ from sim_gui.services.mcp_rename import without_permits
 from sim_gui.services.notebook import Notebook, project_mark, project_notebook
 from sim_gui.services.settings import atomic_json
 
+# What the chats of the versions before 0.10 read of these two (services/store.py, BEGAN).
+OWN_MODELS_BEFORE = """Models that would run on this computer itself, chosen for its graphics card and memory, and
+the model files and engines that are here already. Call it when the user asks which model
+their computer can run, wants a local model, or asks how a download is going."""
+OWN_MODEL_DOWNLOAD_BEFORE = """Download a model from own_models and start it on this computer, the engine with it when
+there is none. Only when the user asked for it. Pass model, build, size_gb and folder exactly
+as own_models gives them: the user sees them on the card and allows the download by them. It
+goes on in the background; the app shows it in Settings -> Model servers."""
+
 # Lets the confirmation card offer "always allow" for exactly the call being asked about.
 CURRENT_MCP_CALL = ContextVar("desktop_mcp_call", default=None)
 MAX_PAUSE = 300
@@ -558,7 +567,7 @@ class DesktopTools:
             additions.extend(self.research.tools(StructuredTool))
         # The project's library (Settings -> Research): documents the user added to answer from. Without any the
         # tools would only take up room; with the first one the prompt that names it is another anyway.
-        if (self.options.get("library") or {}).get("docs"):
+        if (self.options.get("library") or {}).get("docs") or self.options.get("library_tools") and self.options.get("library") is not None:
             additions.extend(self.library_tools(StructuredTool))
         if self.options.get("chat_model_tools"):
             additions.extend(self.model_tools(StructuredTool))
@@ -818,6 +827,8 @@ class DesktopTools:
                 return error
             return f"Started: {reply['job']['name']}, {reply['job']['size_gb']} GB. The user follows it in Settings -> Model servers; own_models tells how far it is."
 
+        if not self.options.get("chat_began", True):
+            own_models.__doc__, own_model_download.__doc__ = OWN_MODELS_BEFORE, OWN_MODEL_DOWNLOAD_BEFORE
         return [StructuredTool.from_function(own_models, name="own_models"), StructuredTool.from_function(own_model_download, name="own_model_download")]
 
     def library_hint(self):

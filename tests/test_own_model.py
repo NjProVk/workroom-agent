@@ -1405,7 +1405,7 @@ def test_the_agent_reads_the_offer_and_passes_the_size_and_folder_the_card_shows
                 return {"job": {"name": "M Q4", "size_gb": 13.9}} if payload["size_gb"] == 13.9 else {"error": "size_gb and folder do not match"}
             return {"computer": {"card": "RTX", "card_gb": 16.0, "memory_gb": 63.1}, "files": [], "engines": [], "job": None,
                     "models": [{"model": "m", "build": "Q4", "name": "M", "role": "best", "license": "MIT", "fits": "fast", "size_gb": 13.9, "folder": "F:/models", "short": False}]}
-    tools = {tool.name: tool for tool in DesktopTools.model_tools(type("Desk", (), {"worker": Worker()})(), StructuredTool)}
+    tools = {tool.name: tool for tool in DesktopTools.model_tools(type("Desk", (), {"worker": Worker(), "options": {}})(), StructuredTool)}
     assert "model=m, build=Q4, size_gb=13.9, folder=F:/models" in tools["own_models"].invoke({})
     assert tools["own_model_download"].invoke({"model": "m", "build": "Q4", "size_gb": 13.9, "folder": "F:/models"}).startswith("Started: M Q4")
     assert tools["own_model_download"].invoke({"model": "m", "build": "Q4", "size_gb": 1, "folder": "F:/models"}).startswith("Error: size_gb")

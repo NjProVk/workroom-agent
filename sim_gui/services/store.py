@@ -23,6 +23,12 @@ FINISHED = {"completed", "error", "cancelled", "timeout", "interrupted"}
 UPSERT ="INSERT INTO sessions VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET updated=excluded.updated,data=excluded.data"
 
 
+# With which tools a chat began ("began"): their descriptions stand before everything in its requests, so a chat keeps them
+# for good, or the model server would read the whole conversation again. 0: a chat of the versions before 0.10; it has the
+# tools and the descriptions of then (engine/desktop_tools.py, agent_sim/tools/ask_user_tool.py) and none that came since.
+BEGAN = 1
+
+
 class Store:
     def __init__(self, directory: Path):
         directory.mkdir(parents=True, exist_ok=True)
@@ -58,7 +64,7 @@ class Store:
     def create(self, project: str, options: dict, identifier: str = "") -> dict:
         session = {"id": identifier or uuid.uuid4().hex, "title": "", "project": str(Path(project).resolve()),
                    "created": now(), "updated": now(), "pinned": False, "archived": False,
-                   "messages": [], "stats": {}, "options": options, "status": "idle"}
+                   "messages": [], "stats": {}, "options": options, "status": "idle", "began": BEGAN}
         self.save(session)
         return session
 

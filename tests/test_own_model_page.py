@@ -333,12 +333,13 @@ def test_a_model_of_ollamas_is_deleted_with_the_server_that_ran_it(desk, tmp_pat
 def test_the_agents_tools_are_there_only_in_chats_begun_with_them(desk, monkeypatch):
     bridge = desk.bridge
     old = next(iter(bridge.sessions.values()))
-    old["messages"] += [{"id": "a1", "role": "assistant", "content": "ok", "complete": True}, {"id": "m2", "role": "user", "text": "more"}]
+    bridge.update_configuration({"own_model_tools": False})
     assert bridge.place_options({}, old)["chat_model_tools"] is False
     bridge.update_configuration({"own_model_tools": True})
     assert bridge.place_options({}, old)["chat_model_tools"] is False
     fresh = {**old, "id": "fresh", "messages": [{"id": "m1", "role": "user", "text": "hi"}]}
     fresh.pop("own_model_tools")
+    assert bridge.place_options({}, {**fresh, "began": 0})["chat_model_tools"] is False  # of a version without them
     assert bridge.place_options({}, fresh)["chat_model_tools"] is True
     listing = bridge.own_model.listing()
     row = listing["models"][0]

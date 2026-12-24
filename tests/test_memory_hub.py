@@ -128,8 +128,8 @@ def test_the_answer_keeps_what_it_drew_on(desk):
 
 
 def test_a_chat_begun_before_keeps_the_tools_it_had(desk):
-    desk.session["messages"] *= 2
-    fresh = {**desk.session, "id": "fresh", "messages": desk.session["messages"][:1]}
+    desk.session.update(began=0)
+    fresh = {**desk.session, "id": "fresh", "began": 1}
     assert desk.bridge.place_options({}, desk.session)["memory_terms"] is False
     assert desk.bridge.place_options({}, fresh)["memory_terms"] is True
 
