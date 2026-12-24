@@ -104,7 +104,7 @@ def test_a_visit_becomes_steps_and_the_password_stays_in_the_browser(office):
     assert month["option"] == "ноябрь 2026" and month["date"] == {"y": 2026, "m": 11} and month["effect"]["url"].endswith("month=2026-11")
     assert download["place"]["name"] == "Скачать" and download["effect"]["download"] == "invoice-1103.pdf"
     assert "№ 1103" in download["place"]["hints"]["row"] and download["image"].startswith("data:image/jpeg")
-    assert ask(office, "record_take") == {"on": False, "steps": []}  # nothing of it is kept there
+    assert ask(office, "record_take") == {"on": False, "steps": [], "missed": 0}  # nothing of it is kept there
 
 
 def test_a_list_of_the_page_can_be_seen_and_chosen_from(office):
