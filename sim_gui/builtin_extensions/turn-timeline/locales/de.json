@@ -149,5 +149,6 @@
   "cacheKeptRecorded": "Im aufgezeichneten Teil ging der Cache nicht verloren",
   "reads": "Neu gelesen in jeder Anfrage, höchstens {most}",
   "shortSteps": "Kurze Schritte: {count}",
+  "before": "Vor dem Durchlauf vergingen weitere {time}: Die Engine startete und bereitete sich vor.",
   "after": "Nach der Antwort noch bei der Arbeit: {names}."
 }

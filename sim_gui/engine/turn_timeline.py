@@ -86,12 +86,15 @@ class TurnTimeline:
         self.sent_at = 0.0
 
     # The turn --------------------------------------------------------------------------------
-    def begin(self, text=""):
+    def begin(self, text="", asked=None):
+        """asked: when the message was sent. Kept where the engine had to start or get ready first, which is no part of the turn."""
         if self.turn is not None and self.turn["ended"] is None:
             self.end()  # a turn that ended without saying so
         with self.lock:
             self.turn = {"id": uuid.uuid4().hex[:12], "started": time.time(), "ended": None,
                          "title": " ".join(str(text or "").split())[:120], "spans": []}
+            if type(asked) in (int, float) and self.turn["started"] - asked >= 1:
+                self.turn["asked"] = asked
             self.calls = {}
             self.live = {lane: spans for lane, spans in self.live.items() if lane != "model"}
             for identifier, name in self.working.items():  # begun in a turn before, and still at it

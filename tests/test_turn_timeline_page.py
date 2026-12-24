@@ -246,6 +246,16 @@ def test_a_subagent_that_worked_on_after_the_answer_breaks_nothing_and_is_told(p
     expect(page.locator('.ext-error:visible')).to_have_count(0)
 
 
+@pytest.mark.parametrize("view", ["steps", "lanes"])
+def test_the_wait_for_the_engine_is_told_beside_the_turns_own_time(page, view):  # noqa: F811
+    """The answer in the chat counts from the sent message, so the two differed by the engine's start and nothing said why."""
+    frame = shown(page, USUAL + " RETURN [{ ...usual, asked: t - 16 }]", view=view)
+    expect(frame.locator('main')).to_contain_text('До хода прошло ещё 16 с: движок запускался и готовился.')
+    shown(page, USUAL + " RETURN [{ ...usual, id: 'at-once', asked: t - 0.4 }]", view=view)
+    expect(frame.locator('main')).to_contain_text('Fix the parser')
+    expect(frame.locator('main')).not_to_contain_text('До хода прошло')
+
+
 @pytest.mark.parametrize("view, title, tab", [("steps", ".tl-title", ".tl-turn"), ("lanes", "h1", ".turn")])
 def test_a_record_that_makes_no_sense_costs_its_own_turn_only(page, view, title, tab):  # noqa: F811
     """Whatever is in one turn, the others open and the page stays."""

@@ -82,7 +82,7 @@
       }
     }
     const main = [...(steps.get("model") || []), ...tools.filter((tool) => !tool.twin), ...(steps.get("you") || []), ...runs].sort((x, y) => x.a - y.a || y.b - x.b);
-    const done = { key, turn, from, to, lost, spans, main, runs, steps, late: Timeline.late(turn, told) };
+    const done = { key, turn, from, to, lost, spans, main, runs, steps, around: Timeline.around(turn, told) };
     done.whole = tell(done, { lane: null, a: from, b: to });
     cached.set(turn.id, done);
     return done;
@@ -364,7 +364,7 @@
         middle > 0 && h("span", {}, t("usual", { time: length(middle) }))),
       h("div", { class: "tl-verdict" }, h("strong", { class: "tl-total" }, length(total)),
         h("p", {}, now && h("span", {}, t("doing", { what: (now.kind === "you" ? t("role_you") : now.kind === "call" ? label(doing.kind) : named({ one: now, line: [now] }).name) + ", " + length(record.to - doing.a) })),
-          [...verdict(record, record.whole, now), record.late].filter(Boolean).map((line) => h("span", {}, line)))));
+          [...verdict(record, record.whole, now), ...record.around].map((line) => h("span", {}, line)))));
   }
 
   function crumbs() {

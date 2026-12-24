@@ -149,5 +149,6 @@
   "cacheKeptRecorded": "Bộ nhớ đệm không bị mất trong phần đã ghi",
   "reads": "Đọc lại trong mỗi yêu cầu, nhiều nhất {most}",
   "shortSteps": "Các bước ngắn: {count}",
+  "before": "Trước lượt này còn mất thêm {time}: bộ máy khởi động và chuẩn bị.",
   "after": "Vẫn làm việc sau câu trả lời: {names}."
 }

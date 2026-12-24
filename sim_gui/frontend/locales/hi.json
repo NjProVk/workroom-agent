@@ -3722,7 +3722,7 @@
   "settingsExport": "सेटिंग्स निर्यात करें",
   "settingsImport": "सेटिंग्स आयात करें",
   "settingsExported": "सेटिंग्स {path} में सहेजी गईं",
-  "settingsImported": "{count} सेटिंग्स और {schemes} योजनाएँ ली गईं",
+  "settingsImported": "{count} सेटिंग्स और {schemes} वर्कफ़्लो लिए गए",
   "importAskTitle": "यह फ़ाइल ज़रूरी चीज़ें भी बदलेगी",
   "importAskText": "इनका असर सुरक्षा पर, डेटा कहाँ जाता है इस पर, और एजेंट क्या कर सकता है इस पर पड़ता है। जो लेना है उसे चुनें: सूची का बाकी हिस्सा जैसा है वैसा ही रहेगा।",
   "importAskTake": "आयात करें",

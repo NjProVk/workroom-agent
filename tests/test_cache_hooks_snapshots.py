@@ -8,6 +8,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -78,7 +79,7 @@ def test_each_answer_says_how_much_came_from_the_cache_and_the_turn_has_a_timeli
     api.tool_override = ("write_file", {"path": "result.txt", "content": "done\n"})
     client = Client(tmp_path, api, mode="agent", permission="bypassPermissions")
     try:
-        client.send(type="send", text="Write the file", planning=False)
+        client.send(type="send", text="A note of the app's.\n\nWrite the file", title="Write the file", asked=time.time() - 20, planning=False)
         client.until("turn_finished", timeout=60)
         usage = next(event["payload"] for event in reversed(client.seen) if event["type"] == "turn_usage")
         cache = usage["cache"]
@@ -86,7 +87,7 @@ def test_each_answer_says_how_much_came_from_the_cache_and_the_turn_has_a_timeli
         # The second call kept the first one's prompt: 1520 held, 1200 used again.
         assert cache["rows"][0]["cause"] == "first" and cache["rows"][1]["cause"] == "" and cache["rows"][1]["lost"] == 320
         turn = next(event["payload"] for event in reversed(client.seen) if event["type"] == "turn_timeline")
-        assert turn["ended"] and turn["title"] == "Write the file"
+        assert turn["ended"] and turn["title"] == "Write the file" and turn["started"] - turn["asked"] >= 20
         kinds = {(span["lane"], span["kind"]) for span in turn["spans"]}
         assert ("model", "prompt") in kinds and ("model", "write") in kinds and ("tools", "tool") in kinds
         prompt = next(span for span in turn["spans"] if span["kind"] == "prompt")

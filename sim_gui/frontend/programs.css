@@ -181,15 +181,27 @@
 .program-card .menu-item small { white-space: normal; }
 
 /* What a program did not let through, in the answer */
-.bounty-notice { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin-block: 14px; padding: 14px 16px; border: 1px solid color-mix(in srgb, var(--danger) 40%, var(--line)); border-radius: 11px; background: var(--card); font-size: calc(12px * var(--text-scale, 1)); line-height: calc(1.6 * var(--line-scale, 1)); }
+.bounty-notice { container: answer-notice / inline-size; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin-block: 14px; padding: 14px 16px; border: 1px solid color-mix(in srgb, var(--danger) 40%, var(--line)); border-radius: 11px; background: var(--card); font-size: calc(12px * var(--text-scale, 1)); line-height: calc(1.6 * var(--line-scale, 1)); }
 .bounty-notice > svg { width: 18px; height: 18px; margin-block-start: 1px; color: var(--danger); }
 .bounty-notice > strong { font-size: calc(12.5px * var(--text-scale, 1)); font-weight: 600; overflow-wrap: anywhere; }
 .bounty-notice em { font-style: normal; font-weight: 400; color: var(--muted); }
 .bounty-notice > :is(p, ul, .acts) { grid-column: 2; }
 .bounty-notice p { margin: 0; color: var(--muted); }
 .bounty-notice p code { color: var(--ink); }
-.bounty-notice ul { display: grid; gap: 6px; margin: 6px 0 0; padding: 0; list-style: none; }
-.bounty-notice li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px; min-height: 30px; }
+/* Every part of a row in a column of its own; without room for one line, the address stands over the rest. */
+.bounty-notice ul { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px 9px; margin: 6px 0 0; padding: 0; list-style: none; }
+.bounty-notice li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; row-gap: 3px; align-items: center; min-height: 30px; }
+.bounty-notice li > code { grid-column: 1 / -1; justify-self: start; overflow-wrap: anywhere; }
+.bounty-notice li > em { grid-column: 1; }
+.bounty-notice li > span:not(.added) { grid-column: 2; }
+.bounty-notice li > :is(.btn, .added) { grid-column: 3; }
+@container answer-notice (min-width: 560px) {
+  .bounty-notice ul { grid-template-columns: fit-content(45%) auto minmax(0, 1fr) auto; row-gap: 6px; }
+  .bounty-notice li > code { grid-column: 1; }
+  .bounty-notice li > em { grid-column: 2; }
+  .bounty-notice li > span:not(.added) { grid-column: 3; }
+  .bounty-notice li > :is(.btn, .added) { grid-column: 4; }
+}
 .bounty-notice li > span:not(.added) { color: var(--muted); }
 .bounty-notice li > :is(.btn, .added) { margin-inline-start: auto; }
 .bounty-notice .btn { padding: 6px 11px; }

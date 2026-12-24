@@ -7,6 +7,7 @@ import pytest
 pytest.importorskip("playwright.sync_api")
 from playwright.sync_api import expect  # noqa: E402
 
+from sim_gui.services.settings import Settings  # noqa: E402
 from test_connection_page import calls, open_tab  # noqa: E402
 from test_frontend import page, preload  # noqa: F401,E402 (fixture)
 from test_settings_keep import CLOSE, SAVE, asks_about, pick, put  # noqa: E402
@@ -36,6 +37,21 @@ def discard(page):  # noqa: F811
     page.locator(CLOSE).click()
     page.locator(f'{ASKED} [data-action="settings-discard"]').click()
     expect(page.locator(WINDOW)).to_have_count(0)
+
+
+def test_looking_through_every_page_changes_nothing(page, tmp_path):  # noqa: F811
+    """With the app's own values the window closes without a question: a field that reads back something else than it was
+    given would make a change of a look round."""
+    put(page, **{key: value for key, value in json.loads(json.dumps(Settings(tmp_path).values, default=str)).items() if key != "language"})
+    open_tab(page, "profiles")
+    reply(page, "return method === 'settings_import' ? { result: null } : null;")
+    page.locator('[data-action="settings-import"]').click()  # any button that may change something has the values compared
+    tabs = page.eval_on_selector_all('[data-action="settings-tab"]', "(nodes) => nodes.map((node) => node.dataset.tab)")
+    for name in tabs:
+        go(page, name)
+    page.locator(CLOSE).click()
+    expect(page.locator(WINDOW)).to_have_count(0)
+    assert len(tabs) > 30
 
 
 # Profiles, and what changes under the open window ---------------------------------------------------------------------

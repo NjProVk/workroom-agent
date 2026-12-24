@@ -2906,7 +2906,10 @@ class Bridge(QObject):
         if held:
             self.sent[session["id"]] = held
             QTimer.singleShot(max(0, min(5000, int(args["undo"]))) + UNDO_GRACE, self, lambda: self.settle(session["id"], held["id"]))
+        shown = text if not args.get("continuation") else next((row["text"] for row in reversed(session["messages"]) if row["role"] in {"user", "steering"}), text)
         process.send({"type": "command" if typed else "send", "text": prompt,
+                      # For the turn's timeline: the words the chat shows (the engine reads more), and since when the user waits.
+                      "title": shown[:1000], "asked": session["stats"]["turn_started"],
                       "undo": held["id"] if held else "",
                       "thinking_stop": {"mode": values.get("thinking_stop_mode", "auto"), "note": values.get("thinking_stop_note", ""),
                                         "close": values.get("thinking_stop_close", "")},

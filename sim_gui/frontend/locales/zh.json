@@ -3704,7 +3704,7 @@
   "settingsExport": "导出设置",
   "settingsImport": "导入设置",
   "settingsExported": "设置已保存到 {path}",
-  "settingsImported": "已导入 {count} 项设置和 {schemes} 个方案",
+  "settingsImported": "已导入 {count} 项设置和 {schemes} 个流程图",
   "importAskTitle": "此文件还会更改重要设置",
   "importAskText": "这些设置影响保护、数据发送到哪里，以及智能体可以做什么。请勾选要采用的项：列表中其余的保持现状。",
   "importAskTake": "导入",
