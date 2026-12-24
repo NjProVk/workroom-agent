@@ -130,7 +130,7 @@ def test_the_list_and_one_watcher_with_its_journal(world, page):  # noqa: F811
     detail = window.locator("#watch-detail")
     expect(detail.locator(".watch-seen strong")).to_have_text("89 500")
     expect(detail).to_contain_text("Станет ниже 90 000")
-    expect(detail).to_contain_text("если не увидишь за 15 мин, написать в Telegram")
+    expect(detail).to_contain_text("Если не увидишь за 15 мин, написать в Telegram")
     lines = detail.locator(".watch-journal li")
     expect(lines).to_have_count(8)
     expect(lines.nth(0)).to_contain_text("89 500, без изменений")
