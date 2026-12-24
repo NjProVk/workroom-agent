@@ -2,9 +2,12 @@
 remembers. record.py runs them with the others."""
 from __future__ import annotations
 
+import json
 import os
 import time
 import urllib.request
+from contextlib import closing
+from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -364,4 +367,118 @@ class Watchers(Indoors):
         stage.stop()
 
 
-PAGES = {"connections": Connections, "watchers": Watchers}
+# ---------------------------------------------------------------- the memory
+
+SALES = {"2026-11.csv": "way,orders,refunds,total\ncounter,1451,23,9139.20\npickup,419,7,2636.80\n",
+         "2025-11.csv": "way,orders,refunds,total\ncounter,1366,19,8216.70\npickup,301,5,1805.60\n"}
+# The chats of some months, and the notes they left: whose, title, text, days ago, times used, the chat.
+CHATS = {"Front page": 96, "October report": 52, "December poster": 4}
+NOTES = [("shared", "Likes short reports", "The conclusion first, then the numbers. No introduction, one screen at the most.", 52, 14, "October report"),
+         ("own", "Orders are counted without refunds", "Pickup is a line of its own. Compared with the same month a year ago.", 52, 11, "October report"),
+         ("shared", "Opening hours", "Open every day from 8 to 19.", 96, 5, "Front page"),
+         ("shared", "New opening hours", "Open from 7:30 on weekdays and from 9 at the weekend.", 4, 1, "December poster"),
+         ("shared", "Away over the holidays", "Answers once a day, in the evening.", 2, 3, "December poster")]
+# What is over: whose, title, text, why, days ago.
+OVER = [("shared", "Looking for a second barista", "Evenings and weekends.", "user", 24), ("own", "The site is built with make", "make build, then make check.", "agent", 11),
+        ("shared", "Discount for the first order", "10% off, for two weeks.", "date", 7)]
+
+
+class Memory(Indoors):
+    """What the agent remembers, in the open: an answer written the way the person likes it, the line under it with the
+    notes it drew on, and the page with all of them: two that disagree and one of them chosen, where each comes from and
+    how long it holds, and the past. The notes are written before the app starts, as months of use would have left them."""
+    settings = {"planning_enabled": False, "plan_read": False}
+    title = "November report"
+    prompt = "Draft the report for November."
+    steps = [step("style", "notebook_read", {"title": "Likes short reports", "scope": "global"}, thinking="A report: how do they like it? I have a note on that."),
+             step("orders", "notebook_read", {"title": "Orders are counted without refunds", "scope": "project"}),
+             step("now", "read_file", {"path": "sales/2026-11.csv"}, thinking="The month itself, then the same month a year ago."),
+             step("before", "read_file", {"path": "sales/2025-11.csv"})]
+    final = {"thinking": "1428 + 412 = 1840 orders against 1347 + 296 = 1643. The conclusion first.",
+             "text": "**1,840 orders in November, 12% more than a year ago.**\n\n- Pickup: 412, up 39%\n- At the counter: 1,428, up 6%\n"
+                     "- Average order: 6.40 against 6.10\n\nRefunds are left out."}
+
+    def make_projects(self, base: Path):
+        project = base / "coffee-shop"
+        (project / "sales").mkdir(parents=True, exist_ok=True)
+        for name, rows in SALES.items():
+            (project / "sales" / name).write_text(rows, encoding="utf-8", newline="\n")
+        self.project = project
+        return [("coffee-shop", project)] + other_projects(base)
+
+    def ready(self, bridge):
+        from sim_gui.services.notebook import Notebook, project_notebook
+        today, space, chats = datetime.now(timezone.utc), bridge.settings.values["active_workspace"], {}
+
+        def ago(days):
+            return (today - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
+        for title, days in CHATS.items():
+            chat = bridge.store.create(str(self.project), bridge.settings.public())
+            chat.update(title=title, workspace_id=space, updated=(today - timedelta(days=days)).isoformat(),
+                        messages=[{"id": chat["id"], "role": "user", "text": title, "attachments": [], "images": []}])
+            bridge.sessions[chat["id"]] = chat
+            bridge.store.save(chat)
+            chats[title] = chat["id"]
+        books = {"shared": Notebook(bridge.settings.directory), "own": project_notebook(bridge.settings.directory, self.project)}
+        for whose, title, body, days, used, chat in NOTES:
+            books[whose].save(title, body, origin={"project": "coffee-shop", "chat": chats[chat], "author": "agent"})
+            books[whose].set(title, updated=ago(days), used=used)
+        books["shared"].set("New opening hours", rival=json.dumps({"scope": "global", "title": "Opening hours"}))
+        books["shared"].set("Away over the holidays", until=(date.today() + timedelta(days=14)).isoformat())
+        for whose, title, body, why, days in OVER:
+            books[whose].save(title, body, origin={"project": "coffee-shop", "author": "agent"})
+            books[whose].set(title, updated=ago(days + 40))
+            books[whose].retire(title, why)
+            with closing(books[whose].connect()) as db, db:
+                db.execute("UPDATE past SET gone=? WHERE title=?", (ago(days), title))
+        bridge.ready.activate()
+
+    def run(self, stage):
+        page = stage.page
+        # The memory's window as a person may drag it: narrower, for the clip to show it large.
+        page.add_style_tag(content=".modal.memory-modal { width: 880px; }")
+        page.mouse.move(*VIEW_PARK)
+        stage.pause(2500)  # the first engine loads, as it does before anybody has typed a word
+        stage.record()
+        stage.caption("The agent remembers how you like your reports")
+        stage.pause(700)
+        stage.click("#prompt")
+        stage.type(self.prompt, delay=34)
+        stage.pause(300)
+        page.keyboard.press("Enter")
+        stage.wait("#messages article.message.assistant")
+        left, _, width, _ = stage.around("#composer")
+        stage.focus((left, 147, width, 506), zoom=1.6)
+        line = stage.wait(".memory-line", within=4)
+        stage.pause(2000)
+        stage.caption("Under the answer: the notes it drew on")
+        stage.click(line)
+        whole = stage.wait('.memory-drawn [data-action="notebook"]')
+        stage.pause(2600)
+        stage.caption("All it remembers is open to you")
+        stage.click(whole)
+        stage.wait("#memory-ask")
+        left, top, width, _ = stage.around(".memory-modal")
+        stage.focus((left, top, width, 526), zoom=1.6)
+        stage.pause(1700)
+        stage.caption("Two notes disagree: you say which is right")
+        stage.pause(1400)
+        stage.click(page.locator("#memory-ask .memory-side", has_text="New opening").locator('[data-action="memory-keep"]'))
+        page.locator("#memory-ask").wait_for(state="detached")
+        stage.pause(500)
+        stage.caption("Where each came from, how long it holds, how often it helped")
+        stage.focus((left, top + 137, width, 526), zoom=1.6)
+        note = page.locator(".memory-card", has_text="Likes short reports")
+        for mark in (".memory-origin", ".memory-mark >> text=always", ".memory-mark >> text=used"):
+            x, y, across, down = stage.around(note.locator(mark))
+            page.mouse.move(x + min(across, 150) - 8, y + down + 2, steps=18)
+            stage.pause(850)
+        stage.caption("What is outdated waits in Past, and can come back")
+        stage.click("#memory-tab-past")
+        stage.pause(1300)
+        stage.point(page.locator(".memory-card", has_text="Opening hours").locator('[data-action="memory-back"]'))
+        stage.pause(1500)
+        stage.stop()
+
+
+PAGES = {"connections": Connections, "watchers": Watchers, "memory": Memory}
