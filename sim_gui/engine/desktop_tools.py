@@ -843,6 +843,25 @@ class DesktopTools:
                 "fact you take as [n], the number of its passage. When the documents do not answer the question, say so plainly "
                 "rather than answering from memory as if they did.")
 
+    @staticmethod
+    def library_news(changes, told):
+        """The documents that came to the library or left it since the agent was last told, for the end of the conversation
+        (with the user's message): the list in the system prompt, and the cache behind it, stay as they are."""
+        changes = changes or {}
+        pages = {str(row["name"]): row.get("pages") for row in changes.get("new") or []}
+        now = (frozenset(pages), frozenset(changes.get("gone") or []))
+        new, gone = told or (frozenset(), frozenset())
+        came = [name for name in pages if name not in new] + sorted(gone - now[1])
+        left = sorted((now[1] - gone) | (new - now[0]))
+        if not came and not left:
+            return None, told
+        parts = ["This project's library has changed."]
+        for title, names in (("New in it, to search and cite like the rest:", came), ("No longer in it:", left)):
+            if names:
+                rows = [f"- {name}" + (f" ({pages[name]} pages)" if pages.get(name) else "") for name in names[:40]]
+                parts.append("\n".join([title, *rows, *([f"- and {len(names) - 40} more (library_list names them all)"] if len(names) > 40 else [])]))
+        return "<library_changes>\n" + "\n".join(parts) + "\n</library_changes>", now
+
     def publish(self):
         manager = getattr(self, "manager", None)
         mcp = []

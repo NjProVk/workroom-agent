@@ -2704,7 +2704,7 @@ class Bridge(QObject):
             current["rule_roots"] = roots
         current.update(self.chat_rules(session))
         # Settings -> Research: the project's library, by its documents' names (None: no library).
-        current["library"] = self.library.brief(session)
+        current["library"] = self.library.listed(session)
         # A chat's tools do not change under it (services/store.py, BEGAN): what is switched on in Settings when it begins
         # is what it has. One from before has its tools of then, and none of those that came since.
         began = session.setdefault("began", BEGAN)
@@ -3009,6 +3009,8 @@ class Bridge(QObject):
                       # What the user ran in the chat's console since the agent was last told.
                       "terminal": self.terminal_host.unseen(session["id"]),
                       "brief": self.brief_texts(session, args),
+                      # What came to the project's library since the list in the system prompt was made, and what left it.
+                      "library": self.library.news(session, current.get("library")),
                       # Settings -> Generation: foreign scripts in the answer and look-alike letters in calls.
                       "scripts": {"mode": values.get("script_guard", "off"), "scripts": values.get("script_guard_scripts") or [],
                                   "words": str(values.get("script_guard_words") or "").split("\n"),

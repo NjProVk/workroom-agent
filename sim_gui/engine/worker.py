@@ -221,6 +221,8 @@ class Worker:
         self.hook_notes = []
         # What the user ran in the chat's console since the agent was last told (Settings -> Console).
         self.terminal_note = ""
+        # What the project's library has beyond the list in the system prompt, and how much of it the agent was told.
+        self.library_changes = self.told_library = None
         # Deep research's brief: its texts while the user is there to answer one, else None.
         self.brief_texts = None
         # Settings -> Generation: foreign scripts found in this turn's answers and calls.
@@ -397,7 +399,7 @@ class Worker:
         emit("steering_taken", {"id": identifier, "ok": found is not None})
 
     # What a cancelled message leaves in no trace: told to the agent with it, they are told again.
-    TOLD = ("app_notes", "terminal_note", "told_titles", "told_permissions", "instructions_state", "shown_notes",
+    TOLD = ("app_notes", "terminal_note", "told_titles", "told_library", "told_permissions", "instructions_state", "shown_notes",
             "previous_tools", "next_start", "server_tokens")
 
     def remember(self, identifier):
@@ -472,6 +474,7 @@ class Worker:
         self.server_tokens = self.next_start = None
         self.told_permissions = None  # the summary may not keep it: told again with the next message
         self.told_titles = None  # so are the titles of the notes
+        self.told_library = None  # and the documents that came to the library
         if self.instructions_state is not None:
             # And what changed in the project's notes since the copy in the system prompt.
             self.instructions_state["told"] = self.instructions_state["shown"]
@@ -1729,6 +1732,9 @@ class Worker:
         index, self.told_titles = self.desktop_tools.notebook_index(self.told_titles)
         if index:
             parts.append(index)
+        library, self.told_library = self.desktop_tools.library_news(self.library_changes, self.told_library)
+        if library:
+            parts.append(library)
         permissions = self.permission_note()
         if permissions:
             parts.append(permissions)
@@ -2115,6 +2121,7 @@ class Worker:
                     if command.get("undo"):
                         self.remember(str(command["undo"]))
                     self.terminal_note = (self.terminal_note + "\n\n" + str(command.get("terminal") or "")).strip()[:100000]
+                    self.library_changes = command.get("library") if isinstance(command.get("library"), dict) else None
                     # Deep research's brief: its texts come when the user is there to answer one.
                     self.brief_texts = command.get("brief") if isinstance(command.get("brief"), dict) else None
                     await self.turn(str(command.get("text", "")), command.get("planning", True), command.get("title"), command.get("asked"))

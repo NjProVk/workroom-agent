@@ -430,6 +430,90 @@ def test_the_real_engine_searches_the_library_through_the_app(tmp_path, api):  #
         client.close()
 
 
+def test_a_new_document_reaches_the_agent_and_the_chat_is_not_read_anew(tmp_path, api):  # noqa: F811
+    """The list in the system prompt stays as the chat began with it; what came since goes with the user's message."""
+    api.main_script = lambda messages: None
+    client = Client(tmp_path, api, mode="agent", permission="default", extra_options={"library": {"docs": [{"name": "rules.md", "pages": 1}]}})
+    came = {"new": [{"name": "prices.pdf", "pages": 3}], "gone": []}
+    try:
+        for text, changes in (("one", None), ("two", came), ("three", came), ("four", {"new": [], "gone": ["rules.md"]})):
+            client.send(type="send", text=text, planning=False, library=changes)
+            client.until("turn_finished", timeout=90)
+            client.seen.clear()
+        requests = [request["messages"] for request in api.requests if request["messages"][-1]["role"] == "user"]
+        assert len(requests) == 4
+        for before, after in zip(requests, requests[1:]):
+            assert after[:len(before)] == before
+        one, two, three, four = (str(messages[-1]["content"]) for messages in requests)
+        assert "library_changes" not in one + three and two.endswith("two")
+        assert "- prices.pdf (3 pages)" in two and "rules.md" not in two
+        assert "No longer in it:\n- prices.pdf\n- rules.md" in four and "(3 pages)" not in four
+    finally:
+        client.close()
+
+
+def test_a_chat_keeps_the_list_it_began_with(tmp_path, monkeypatch):
+    from sim_gui.engine.process import AgentProcess
+    monkeypatch.setattr(AgentProcess, "start", lambda self: None)
+    app, bridge, session = bridge_with_chat(tmp_path, {"project_library": True})
+    sid, folder = session["id"], str(tmp_path)
+
+    def add(name):
+        (tmp_path / name).write_text(RULES.replace("14", str(len(name))), encoding="utf-8")
+        bridge.library.action({"action": "add", "folder": folder, "paths": [str(tmp_path / name)]})
+        wait_ready(app, bridge, folder, len(bridge.library.shelf(folder).docs()))
+
+    def send(text):
+        bridge.send_message({"id": sid, "text": text})
+        process = bridge.processes[sid]
+        sent = process.outbox[-1]
+        bridge.receive(sid, {"type": "turn_finished"})
+        session["status"] = "idle"
+        return process, sent["library"], [row["name"] for row in (session["options"]["library"] or {})["docs"]]
+    try:
+        session["messages"].clear()
+        first, changes, listed = send("before any document")
+        assert changes is None and listed == []
+        add("rules.md")
+        process, changes, listed = send("the first one brings the tools")
+        assert process is not first and changes is None and listed == ["rules.md"]
+        add("prices.md")
+        for text in ("a second one", "and another message"):
+            again, changes, listed = send(text)
+            assert again is process and listed == ["rules.md"] and changes == {"new": [{"name": "prices.md", "pages": 1}], "gone": []}
+        for row in bridge.library.shelf(folder).docs():
+            bridge.library.action({"action": "remove", "folder": folder, "doc": row["id"]})
+        again, changes, listed = send("all are gone")
+        assert again is process and listed == ["rules.md"] and changes == {"new": [], "gone": ["rules.md"]}
+        # A chat that begins now has none.
+        assert bridge.library.listed({**session, "messages": []}) == {"docs": []}
+    finally:
+        bridge.close()
+
+
+def test_a_big_library_brings_no_false_news(tmp_path, monkeypatch):
+    app, bridge, session = bridge_with_chat(tmp_path, {"project_library": True})
+    rows = [{"name": f"{n}.md", "pages": 1, "status": "ready"} for n in range(75)]
+    monkeypatch.setattr(bridge.library, "shelf", lambda folder: type("Shelf", (), {"docs": staticmethod(lambda: rows)}))
+    monkeypatch.setattr("sim_gui.library_hub.library.folder_key", lambda folder: ".")
+    (bridge.settings.directory / "library").mkdir(exist_ok=True)
+    try:
+        now = bridge.library.listed({**session, "messages": [], "options": {}})
+        assert len(now["docs"]) == 60 and bridge.library.news(session, now) is None
+        # A chat from before knew of sixty at most: the others are no news either.
+        session["options"] = {"library": {"docs": now["docs"]}}
+        old = bridge.library.listed(session)
+        assert old["docs"] == now["docs"] and bridge.library.news(session, old) is None
+        rows.append({"name": "new.md", "pages": 2, "status": "ready"})
+        rows.append({"name": "being read.md", "pages": 0, "status": "parsing"})
+        for listed in (now, old):
+            assert bridge.library.news(session, listed) == {"new": [{"name": "new.md", "pages": 2}], "gone": []}
+        rows[0]["status"] = "parsing"  # a page fetched again is not gone
+        assert bridge.library.news(session, now)["gone"] == []
+    finally:
+        bridge.close()
+
+
 def test_adding_a_file_again_leaves_no_second_copy(tmp_path):
     # The same folder picked again copied each file the library had once more, and kept the copies.
     from sim_gui.services import library

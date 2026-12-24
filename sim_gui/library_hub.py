@@ -30,6 +30,7 @@ REFRESH_TICK = 600
 def origin(url: str) -> str:
     parts = urlsplit(str(url or "").strip())
     return f"{parts.scheme}://{parts.netloc}".lower() if parts.netloc else ""
+NAMED = 60  # documents a chat's list holds with their pages
 
 
 class LibraryHub(QObject):
@@ -288,7 +289,26 @@ class LibraryHub(QObject):
             return None
         if not (self.bridge.settings.directory / "library" / library.folder_key(folder)).is_dir():
             return {"docs": []}
-        return {"docs": [{"name": row["name"], "pages": row["pages"]} for row in self.shelf(folder).docs() if row["status"] == "ready"][:60]}
+        rows = [{"name": row["name"], "pages": row["pages"]} for row in self.shelf(folder).docs() if row["status"] == "ready"]
+        return {"docs": rows[:NAMED], **({"more": [row["name"] for row in rows[NAMED:]]} if len(rows) >= NAMED else {})}
+
+    def listed(self, session) -> dict | None:
+        """The library as the chat's system prompt names it: as the chat began with it. That list stands before all that was
+        said, so with a new document in it the model server would read the whole chat anew, and its engine start again."""
+        now, began = self.brief(session), (session.get("options") or {}).get("library")
+        if not now or not (began or {}).get("docs") or not session.get("messages"):
+            return now
+        # A chat from before does not say what there was past the names it was given.
+        return began if len(began["docs"]) < NAMED or "more" in began else {**began, "more": now.get("more", [])}
+
+    def news(self, session, listed) -> dict | None:
+        """What the library has now and the chat's list does not, and the other way round: it goes with the user's message."""
+        if not (listed or {}).get("docs"):
+            return None
+        rows, known = self.shelf(self.home(session)).docs(), {*(row["name"] for row in listed["docs"]), *listed.get("more", [])}
+        new = [{"name": row["name"], "pages": row["pages"]} for row in rows if row["status"] == "ready" and row["name"] not in known]
+        gone = sorted(known - {row["name"] for row in rows})
+        return {"new": new, "gone": gone} if new or gone else None
 
     # The agent's tools ---------------------------------------------------------------------------
     def request(self, session, event):
