@@ -78,7 +78,7 @@ WORDS = r"""() => {
   for (const node of all('[role=tablist], [role=radiogroup], [role=menu], [role=dialog], [role=alertdialog]')) if (!node.hasAttribute('aria-label') && !document.getElementById(node.getAttribute('aria-labelledby'))) told.push(['no-name', mark(node), node.getAttribute('role')]);
   for (const node of all('[role=tab]')) if (document.getElementById(node.getAttribute('aria-controls'))?.getAttribute('role') !== 'tabpanel') told.push(['tab-without-panel', mark(node), '']);
   for (const list of all('[role=tablist]')) if ([...list.querySelectorAll('[role=tab]')].filter((tab) => tab.tabIndex === 0).length !== 1) told.push(['tab-stops', mark(list), 'one tab of a row is a stop']);
-  const root = [...document.querySelectorAll('#modal-root .modal, body > dialog')].pop() || (parent !== window ? document.body : null), same = {};  // a block's frame: all of it
+  const root = [...document.querySelectorAll('#modal-root .modal, #modal-root .settings-confirm, body > dialog')].pop() || (parent !== window ? document.body : null), same = {};  // a block's frame: all of it
   for (const node of root ? root.querySelectorAll('button:not([role=tab], [role=radio], [role=option]), input[type=checkbox]') : []) if (seen(node)) (same[name(node)] ||= []).push(node);
   for (const [one, nodes] of Object.entries(same)) if (nodes.filter((node) => !node.hasAttribute('aria-describedby')).length > 1) told.push(['same-name', mark(nodes[0]), nodes.length + ' times: ' + one.slice(0, 60)]);
   return told; }"""
