@@ -454,7 +454,7 @@ window.SchemesPage = (function schemesPage() {
     /* Where a line's words go: on the line, as near its middle as there is room, clear of the blocks
        and of the words already placed; on a level stretch of a way round rather than an upright one,
        and off its rounded corners. */
-    function wordsAt(way, width, all, placed, height = 16) {
+    function spotOf(way, width, all, placed, height = 16) {
       const { points } = way, lengths = [0];
       for (let index = 1; index < points.length; index++)
         lengths.push(lengths[index - 1] + Math.hypot(points[index].x - points[index - 1].x, points[index].y - points[index - 1].y));
@@ -477,10 +477,27 @@ window.SchemesPage = (function schemesPage() {
         const hidden = [...all, ...placed].reduce((sum, row) => sum + covered(box, row), 0);
         const close = all.filter((row) => meets(box, row, 4)).length + placed.filter((row) => meets(box, row, 3)).length;
         const price = hidden * 1000 + close * 50 + Math.abs(share - 0.5) * 100 + (point.upright ? 30 : 0);
-        if (!best || price < best.price) best = { point, box, price };
+        if (!best || price < best.price) best = { point, box, price, hidden };
       }
-      placed.push(best.box);
-      return best.point;
+      return best;
+    }
+    function wordsAt(way, width, all, placed, height) {
+      const spot = spotOf(way, width, all, placed, height);
+      placed.push(spot.box);
+      return spot.point;
+    }
+    /* The words on so many lines, as even as they come. A language without spaces is cut between its signs. */
+    function inLines(text, count, font) {
+      const apart = text.match(/\S+\s*/g) || [text], parts = apart.length > 2 ? apart : [...text];
+      const total = textWidth(text, font);
+      for (let width = total / count; ; width *= 1.05) {
+        const lines = [""];
+        for (const part of parts) {
+          if (lines.at(-1) && textWidth((lines.at(-1) + part).trimEnd(), font) > width) lines.push("");
+          lines[lines.length - 1] += part;
+        }
+        if (lines.length <= count || width > total) return lines;
+      }
     }
     let ruler = null;
     function textWidth(text, font) {
@@ -510,8 +527,19 @@ window.SchemesPage = (function schemesPage() {
       const words = (way, text, attributes, bold = false) => {
         // The words' own size (Settings -> Appearance makes them larger with the rest of the text).
         const size = 12 * (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--text-scale")) || 1);
-        const at = wordsAt(way, textWidth(text, `${bold ? 600 : 500} ${size}px ${family}`), all, placed, Math.ceil(size * 1.4));
-        labels.push(`<g ${attributes}><text x="${at.x}" y="${at.y}" text-anchor="middle" dominant-baseline="middle">${escape(text)}</text></g>`);
+        const font = `${bold ? 600 : 500} ${size}px ${family}`, step = Math.ceil(size * 1.3);
+        // On one line; where that would cover a block, on two or three, to fit between the blocks.
+        let best = null;
+        for (const count of [1, 2, 3]) {
+          const lines = count === 1 ? [text] : inLines(text, count, font);
+          const spot = spotOf(way, Math.max(...lines.map((line) => textWidth(line.trimEnd(), font))), all, placed, Math.ceil(size * 1.4) + step * (lines.length - 1));
+          if (!best || spot.hidden < best.hidden) best = { ...spot, lines };
+          if (!best.hidden) break;
+        }
+        placed.push(best.box);
+        const { point: at, lines } = best, first = at.y - step * (lines.length - 1) / 2;
+        labels.push(`<g ${attributes}><text x="${at.x}" y="${at.y}" text-anchor="middle" dominant-baseline="middle">` +
+          (lines.length === 1 ? escape(text) : lines.map((line, index) => `<tspan x="${at.x}" y="${first + step * index}">${escape(line)}</tspan>`).join("")) + `</text></g>`);
       };
       // The line back of a loop: how far it goes, or the round it is at, on the line; its condition and its ends under that.
       const round = (way, mark, said, attributes) => {
