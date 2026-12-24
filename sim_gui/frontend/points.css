@@ -65,6 +65,10 @@
 /* Beside the message field, and in the message */
 .point-chip .point-open { display: flex; align-items: center; gap: 6px; padding: 0; color: var(--ink); font-size: inherit; }
 .point-chip { padding-block: 1px; }
+/* Several marks stand in columns of one width: a list whose crosses are in line, however long the words. */
+#attachments:has(> .point-chip ~ .point-chip) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); }
+#attachments > .point-chip { justify-content: space-between; min-width: 0; }
+#attachments > .point-chip .point-open { min-width: 0; }
 .point-chip .point-open { min-height: 24px; }
 .point-chip > [data-action="point-remove"] { min-width: 24px; min-height: 24px; margin-inline-end: -6px; }
 .point-chip bdi { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

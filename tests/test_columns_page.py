@@ -6,8 +6,9 @@ import pytest
 
 pytest.importorskip("playwright.sync_api")
 
-from test_frontend import page  # noqa: F401,E402 (fixture)
+from test_frontend import ARTIFACTS, page  # noqa: F401,E402 (fixture)
 from test_secrets_page import filled  # noqa: E402
+from test_watch_page import world  # noqa: F401,E402 (fixture)
 
 # Rows of one kind in one place (the same element with the same parts in it), one under another, whose next part neither begins nor ends in line.
 RAGGED = r"""() => {
@@ -74,3 +75,111 @@ def test_what_follows_a_name_begins_in_line(page, width):  # noqa: F811
     page.locator(".secret-marks").first.wait_for()
     look("settings: secrets")
     assert len(tabs) > 30 and not found, json.dumps(found, ensure_ascii=False, indent=1)
+
+
+def ragged(page, where, found):  # noqa: F811
+    page.wait_for_timeout(200)
+    for kind, rows in page.evaluate(RAGGED):
+        found.setdefault(kind, [where, *rows])
+
+
+@pytest.mark.parametrize("width", [720, 1440])
+def test_actions_shown_once_and_marks_on_a_page_are_in_line(page, tmp_path, monkeypatch, width):  # noqa: F811
+    from sim_gui.services import shown
+    from test_shown import SALT, visit
+    from test_shown_page import Desk, action, side
+    desk, found = Desk(page, tmp_path, monkeypatch), {}
+    try:
+        side(desk)
+        page.locator(".shown-record").click()
+        page.wait_for_timeout(900)
+        desk.told = {"on": True, "steps": visit()}
+        page.wait_for_timeout(1500)
+        page.set_viewport_size({"width": width, "height": 860})
+        ragged(page, "the recording", found)
+        page.set_viewport_size({"width": 1440, "height": 860})
+        page.locator('[data-shown="stop"]').first.click()
+        page.locator(".shown-modal").wait_for()
+        page.set_viewport_size({"width": width, "height": 860})
+        ragged(page, "the recording put in order", found)
+        page.locator('[data-action="shown-drop"]').click()
+        page.keyboard.press("Escape")
+        rows = [action(desk, command="счёт", schedule={"repeat": "monthly", "day": 1, "time": "10:00", "enabled": True}),
+                desk.hub.save({**shown.begin(visit(), [], SALT), "name": "Отчёт для бухгалтерии за весь квартал", "command": "сводка-за-квартал"})]
+        rows[0]["runs"] = [{"at": "2026-12-01T10:00:00", "by": "schedule", "state": state, "seconds": seconds, "step": 3, "files": files, "places": [], "note": ""}
+                           for state, seconds, files in (("done", 4, ["invoice-1203.pdf"]), ("failed", 128, []), ("done", 11, ["a.pdf", "b.pdf"]))]
+        desk.tell()
+        page.evaluate("document.querySelector('#shown-link').click()")
+        for row in rows:
+            page.locator(f'.shown-list [data-id="{row["id"]}"]').click()
+            ragged(page, f"the action {row['name']}", found)
+        page.keyboard.press("Escape")
+        page.locator("#prompt").fill("")
+        page.locator("#prompt").press_sequentially("/с")
+        ragged(page, "the menu at / with actions", found)
+        assert page.locator("#command-picker .command-skill").count() >= 2
+    finally:
+        desk.bridge.close()
+    assert not found, json.dumps(found, ensure_ascii=False, indent=1)
+
+
+@pytest.mark.parametrize("width", [720, 1440])
+def test_marks_on_a_page_are_in_line(page, width):  # noqa: F811
+    from test_points_page import AFTER, PIXEL, point, side
+    found = {}
+    side(page)
+    page.locator(".point-toggle").click()
+    for selector, words in ((".cta", "Сделай зелёной"), ("h1", "Короче"), ("#cards .card:nth-child(1)", "Больше места вокруг")):
+        point(page, selector)
+        page.keyboard.type(words)
+        page.keyboard.press("Enter")
+    page.set_viewport_size({"width": width, "height": 860})
+    ragged(page, "the marks", found)
+    page.screenshot(path=str(ARTIFACTS / f"marks-{width}.png"))
+    page.evaluate("document.querySelector('#send-button').click()")  # under the panel in a narrow window
+    page.locator(".points-sent li").first.wait_for()
+    ragged(page, "the marks sent", found)
+    row = lambda label, state: {"label": label, "before": PIXEL, "after": PIXEL, "state": state}  # noqa: E731
+    page.evaluate(AFTER, [{"message": "m", "number": number, "note": note, "items": [row(label, state)]}
+                          for number, note, label, state in ((1, "Зелёная", "кнопка «Заказать»", "changed"), (2, "Короче, и без восклицания", "заголовок", "same"))])
+    ragged(page, "the places after", found)
+    assert not found, json.dumps(found, ensure_ascii=False, indent=1)
+
+
+@pytest.mark.parametrize("width", [720, 1440])
+def test_the_memory_is_in_line(tmp_path, width):
+    import test_memory_page as mem
+    made, found = mem.Desk(tmp_path), {}
+    mem.fill(made.shared, made.own)
+    with mem.playwright.sync_playwright() as pw:
+        browser, page = mem.open_page(pw)
+        made.show(page)
+        page.set_viewport_size({"width": width, "height": 860})
+        made.open()
+        for tab in page.eval_on_selector_all('[data-action="memory-tab"]', "(nodes) => nodes.map((node) => node.dataset.tab)"):
+            made.tab(tab)
+            ragged(page, f"memory: {tab}", found)
+        page.locator("#memory-new").click()
+        ragged(page, "a note being written", found)
+        browser.close()
+    made.bridge.close()
+    assert not found, json.dumps(found, ensure_ascii=False, indent=1)
+
+
+@pytest.mark.parametrize("width", [720, 1440])
+def test_the_watchers_are_in_line(world, page, width):  # noqa: F811
+    from test_watch_page import sample
+    found = {}
+    world.bridge.shown.rows = [{"id": "a1", "name": "Счёт за месяц"}]
+    rows = sample(world)
+    page.set_viewport_size({"width": width, "height": 860})
+    world.show()
+    page.evaluate("document.querySelector('#watchers-link').click()")
+    for row in rows:
+        page.locator(f'.watch-list [data-id="{row["id"]}"]').first.click()
+        ragged(page, f"the watcher {row['name']}", found)
+    page.locator("#watch-edit").click()
+    for step in ("scheme", "shown", "post"):
+        page.locator(f'[data-do="{step}"]').click()
+    ragged(page, "the form", found)
+    assert not found, json.dumps(found, ensure_ascii=False, indent=1)
