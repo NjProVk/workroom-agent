@@ -94,8 +94,10 @@ def test_telegram(chat):
     for number, question in enumerate([*HERE, *AFAR]):
         here, count = question in HERE, len(bridge.sent)
         identifier, answers = ask(bridge, session, number, question)
-        spin_until(bridge.qt, lambda: len(bridge.sent) > count, timeout=5)
-        told = bridge.sent[-1]
+        # The word on the question before this one ("Approved") may come later than this card.
+        card = lambda: next((row for row in bridge.sent[count:] if "$: reboot" in row["text"]), None)  # noqa: E731
+        spin_until(bridge.qt, card, timeout=5)
+        told = card()
         assert "$: reboot" in told["text"] and "Devices: web1" in told["text"], question
         assert (not told.get("reply_markup"), "at the computer" in told["text"]) == (here, here), question
         # A button of an earlier version of the app, or one made up, and a reply in words.

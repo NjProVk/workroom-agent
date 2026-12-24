@@ -197,8 +197,8 @@ def test_a_notification_goes_with_its_formatting_or_falls_back_to_plain_text(tel
     assert notifications.send("", "42", "hi", api=telegram)["ok"] is False
 
 
-def update(number, chat, text, reply_to=None):
-    message = {"message_id": 100 + number, "chat": {"id": chat}, "text": text}
+def update(number, chat, text, reply_to=None, by=None):
+    message = {"message_id": 100 + number, "chat": {"id": chat}, "from": {"id": by or chat}, "text": text}
     if reply_to:
         message["reply_to_message"] = {"message_id": reply_to}
     return {"update_id": number, "message": message}
@@ -214,11 +214,12 @@ def test_replies_from_the_phone_are_heard_only_from_the_users_chat(telegram):
     while not any(call[1]["offset"] == 2 for call in Telegram.calls) and clock.monotonic() < deadline:
         clock.sleep(0.05)
     Telegram.updates += [update(2, 777, "a stranger"), update(3, 42, "PostgreSQL", reply_to=55),
-                         {"update_id": 4, "message": {"chat": {"id": 42}, "photo": []}}]
-    while len(heard) < 1 and clock.monotonic() < deadline:
+                         {"update_id": 4, "message": {"chat": {"id": 42}, "photo": []}}, update(5, 42, "MySQL", reply_to=55, by=99)]
+    while len(heard) < 2 and clock.monotonic() < deadline:
         clock.sleep(0.05)
     watcher.close()
-    assert heard == [{"text": "PostgreSQL", "message_id": 103, "reply_to": 55}]
+    # In a group another member writes too: heard, and marked as not the user's own.
+    assert heard == [{"text": "PostgreSQL", "message_id": 103, "reply_to": 55}, {"text": "MySQL", "message_id": 105, "reply_to": 55, "stranger": True}]
     assert Telegram.calls[0] == (f"/bot{TOKEN}/getUpdates", {"offset": -1})  # what came before is skipped
 
 

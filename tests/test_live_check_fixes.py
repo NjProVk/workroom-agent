@@ -297,6 +297,7 @@ def worker_for_usage():
     worker.turn_speed, worker.meter, worker.turn_prompt, worker.server_tokens = 0, None, None, 0
     worker.turn_cost, worker.turn_provider = {"usd": 0.0, "calls": 0}, ""  # what the turn cost, who served it
     worker.cache_provider, worker.turn_switches = "", []
+    worker.provider, worker.model_host = "", ""  # a server of the user's own
     return worker
 
 
