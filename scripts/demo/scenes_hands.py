@@ -2,13 +2,15 @@
 again by it. record.py runs them with the others."""
 from __future__ import annotations
 
+import json
+import re
 import time
 from datetime import date
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from scenes import Scene, other_projects
+from scenes import VIEW_PARK, Scene, calls_made, other_projects, step
 from scenes_beside import serve
 
 
@@ -292,4 +294,142 @@ class Actions(Scene):
         stage.stop()
 
 
-HANDS = {"actions": Actions}
+# ---------------------------------------------------------------- a line for a closed file
+
+KEY, SECRET = "made-up-key-0123456789", "[[SECRET:Payments_key]]"  # as it stands in the code, and as a model reads it
+PAY_HEAD = f'''"""Take the payment for an order."""
+import json
+import urllib.request
+
+PAY_KEY = "{KEY}"
+'''
+PAY_HEAD_NEW = '''"""Take the payment for an order."""
+import json
+import os
+import urllib.request
+
+PAY_KEY = os.environ["PAY_KEY"]
+'''
+PAY = PAY_HEAD + '''URL = "https://pay.example/v1/charges"
+
+
+def charge(order, amount):
+    body = {"order": order, "amount": amount}
+    return urllib.request.Request(
+        URL, json.dumps(body).encode(),
+        {"Authorization": f"Bearer {PAY_KEY}"})
+'''
+PAY_TEST = '''import os
+import unittest
+
+os.environ["PAY_KEY"] = "for-the-tests"
+import pay
+
+
+class Charge(unittest.TestCase):
+    def test_the_key_goes_with_the_request(self):
+        sent = pay.charge("A-7", 12.5)
+        self.assertEqual(sent.get_header("Authorization"), "Bearer for-the-tests")
+'''
+ENV = """# this computer only
+PORT=8080
+DB_PASSWORD=made-up-as-well-42
+MAIL_TOKEN=and-this-one-too-7
+"""
+
+
+class EnvLine(Scene):
+    """A key taken out of the code by an agent that sees neither the key nor the file it goes to: .env is closed to
+    every model (Settings -> Locks), the key is one of the user's own Secrets, and the card shows the line to add."""
+    settings = {"planning_enabled": False, "plan_read": False, "permission_mode": "acceptEdits",
+                "permission_allow": ["run_command(python -m unittest*)"]}
+    title = "Payments of coffee-orders"
+    warm = "What does pay.py do?"
+    read = step("code", "read_file", {"path": "pay.py"})
+    known = {"text": "It makes the request that charges an order: `charge(order, amount)`, sent to `pay.example` with the payment key."}
+    prompt = "Take the payment key out of pay.py, it belongs in .env"
+    steps = [step("look", "read_file", {"path": ".env"}, thinking="What names does .env have already?"),
+             {**step("line", "write_file", {"path": ".env", "content": f"PAY_KEY={SECRET}"},
+                     thinking="It is closed to me. A line can be added to it unseen, so I give only the new one."), "wait": 2.2},
+             step("edit", "edit_file", {"path": "pay.py", "old_string": PAY_HEAD.replace(KEY, SECRET), "new_string": PAY_HEAD_NEW},
+                  thinking="Now the code reads it from the environment."),
+             step("tests", "run_command", {"cmd_command": "python -m unittest", "description": "Run the tests"})]
+    final = {"text": "The key is out of the code: `pay.py` reads `PAY_KEY` from the environment, and the line is in `.env`. The test passes. "
+                     "I have seen neither the key nor the rest of that file."}
+
+    def make_projects(self, base: Path):
+        project = base / "coffee-orders"
+        project.mkdir(parents=True, exist_ok=True)
+        for name, text in {"pay.py": PAY, "test_pay.py": PAY_TEST, ".env": ENV, ".gitignore": ".env\n"}.items():
+            (project / name).write_text(text, encoding="utf-8", newline="\n")
+        self.project, self.told = project, set()
+        return [("coffee-orders", project)] + other_projects(base)
+
+    def prepare(self, settings, url, base):
+        settings.values["locks_enabled"] = True
+
+    def ready(self, bridge):
+        bridge.lock_desk.secret_desk.save({"name": "Payments key", "kind": "token", "source": "kept", "value": KEY})
+        bridge.lock_desk.list(self.project).set_rules([{"rule": "/.env", "who": "nobody"}])
+
+    def answer(self, messages, request):
+        # What the clip says of every model holds for the clip's own: what it is sent is looked through (run).
+        sent = json.dumps(messages)
+        self.told |= {value for value in (KEY, "made-up-as-well-42", "and-this-one-too-7") if value in sent}
+        if request.get("tools") and self.prompt not in sent:
+            return self.known if "code" in calls_made(messages) else self.read
+        return super().answer(messages, request)
+
+    def file(self, stage, name):
+        """A file of the project in the side panel, in place of the one that is open."""
+        stage.click("#details-content .file-back", steps=12)
+        stage.click(stage.page.locator("#details-content .file-row", has_text=name), steps=8)
+        stage.wait("#details-content .file-back")
+
+    def run(self, stage):
+        page = stage.page
+        # Before the clip: a chat that has read the code, and the code beside it.
+        page.locator("#prompt").fill(self.warm)
+        page.keyboard.press("Enter")
+        stage.wait("#messages >> text=It makes the request")
+        page.locator('[data-action="toggle-details"]').first.click()
+        page.locator('[data-action="details-tab"][data-tab="files"]').click()
+        page.locator("#details-content .file-row").filter(has_text=re.compile(r"^pay\.py")).click()
+        page.mouse.move(*VIEW_PARK)
+        left, top, width, _height = stage.around(".details-tabs")
+        code = (left, top, width, 450)  # from the panel's tabs down: the whole file stands above the caption
+        stage.focus(code, zoom=1.8)
+        stage.pause(1500)
+        stage.record()
+        stage.caption("A key, written right in the code")
+        stage.pause(2400)
+        stage.focus(None)
+        stage.caption("Ask the agent to move it to .env")
+        stage.click("#prompt")
+        stage.type(self.prompt, delay=26)
+        page.keyboard.press("Enter")
+        refused = stage.wait(page.locator("#messages .lock-notice", has_text="closed to AI"), within=2.5)
+        stage.caption(".env is closed to every model: it cannot look inside")
+        stage.focus(refused.last, zoom=1.6)
+        add = stage.wait('#question [data-action="answer"][data-value="y"]')
+        stage.pause(300)
+        stage.caption("It may add a line. You see it whole, the secret by its name")
+        stage.focus("#question", zoom=1.6)
+        stage.pause(3400)
+        stage.click(add)
+        stage.caption("Then it changes the code, and runs the test")
+        stage.wait("#messages >> text=The key is out of the code", within=4)
+        stage.pause(1500)
+        stage.focus(code, zoom=1.8)
+        stage.pause(400)
+        self.file(stage, re.compile(r"^pay\.py"))
+        stage.pause(1700)
+        self.file(stage, ".env")
+        stage.caption("The line is in .env. No model has seen this file")
+        stage.pause(2200)
+        stage.stop()
+        if self.told:
+            raise RuntimeError(f"The model was sent {self.told}")
+
+
+HANDS = {"actions": Actions, "envline": EnvLine}
