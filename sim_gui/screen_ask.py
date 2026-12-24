@@ -63,7 +63,7 @@ class ScreenAsk(QObject):
     def clear(self):
         """Nothing is being asked."""
         self.timer.stop()
-        self.cut, self.question, self.kind, self.looker, self.sid, self.waits = None, "", "", None, "", False
+        self.cut, self.question, self.kind, self.looker, self.sid, self.waits, self.tried = None, "", "", None, "", False, []
 
     @property
     def values(self) -> dict:
@@ -92,8 +92,8 @@ class ScreenAsk(QObject):
         """The settings have changed, or the app has just begun."""
         if self.tray is None:
             return
-        if self.waits and self.card is not None and any(row["own"] for row in self.lookers()):
-            self.asked(self.question, self.kind)  # the model that will look has been chosen
+        if self.waits and self.card is not None and self.tried != self.names_of(self.lookers()):
+            self.asked(self.question, self.kind)  # another model or connection has been chosen: it may see
         wanted = self.values.get("screen_key") or ""
         if wanted == self.taken:
             return
@@ -241,7 +241,9 @@ class ScreenAsk(QObject):
         rows, values = [], self.values
         main = self.bridge.chosen_options(None, {})
         if values.get("vision_enabled", True) and (main.get("model") or main.get("ollama_host")):
-            rows.append({"options": main, "own": {}, "key": self.bridge.main_key()})
+            # The chat stays with this connection, whatever is in use by the time the user lets the picture go.
+            rows.append({"options": main, "own": {}, "key": self.bridge.server_of(None)[1],
+                         "picked": {"connection": main.get("connection"), "model": main.get("model")} if main.get("connection") else None})
         profile = next((row for row in values.get("external_agents") or [] if row.get("id") == values.get("screen_model")), None)
         if profile is not None:
             own = external_models.as_chat_model(profile)
@@ -254,10 +256,16 @@ class ScreenAsk(QObject):
                          "key": external_models.keys([profile]).get(profile["id"], "")})
         return rows
 
+    @staticmethod
+    def names_of(rows) -> list:
+        """Which models of which servers these are."""
+        return [(row["options"].get("connection"), row["options"].get("ollama_host"), row["options"].get("model")) for row in rows]
+
     def asked(self, question, kind=""):
         from .services import model_sight
         self.question, self.kind, self.waits = question, kind, False
         card, rows = self.card, self.lookers()
+        self.tried = self.names_of(rows)
         card.work(question)
 
         def told(row, _error):
@@ -308,6 +316,8 @@ class ScreenAsk(QObject):
                        mode={"planning_enabled": False, "deep_research": False}, pending_note=NOTE,
                        overrides={**looker["own"], "vision_enabled": True, "disabled_tools": self.not_reading(), "use_mcp": False,
                                   "mcp_enabled": [], "subagents_enabled": False, "devices_enabled": False})
+        if looker.get("picked"):
+            session["picked"] = looker["picked"]
         self.sid = session["id"]
         bridge.sessions[self.sid] = session
         bridge.fresh_sessions.add(self.sid)  # stopped before the engine is up, it goes with its message

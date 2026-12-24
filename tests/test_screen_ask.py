@@ -219,6 +219,44 @@ def test_a_model_that_cannot_see_is_not_given_the_picture(desk):
     assert desk.engine_options(session, {})["model"] == "eyes-7b"
 
 
+@pytest.mark.parametrize("change", [{"model": "new-vl"}, {"ollama_host": "http://127.0.0.1:7070/v1", "model": "new-vl"}, {"ollama_host": "http://127.0.0.1:7070/v1"}])
+def test_another_model_or_connection_is_tried_by_itself(desk, change):
+    """The card says that the model cannot see; the user goes and chooses another one."""
+    desk.screen.taken = desk.settings.values["screen_key"] = ""
+    desk.sight.update({"qwen-vl": False, "new-vl": True})
+    card = ask(desk)
+    looked = len(desk.looked)
+    REAL_APPLY(desk.screen)  # some other setting was saved
+    settle(desk)
+    assert card.now[0] == "blind" and len(desk.looked) == looked
+    desk.settings.save(change)
+    REAL_APPLY(desk.screen)
+    settle(desk)
+    assert len(desk.looked) > looked and desk.looked[-1] == (change.get("ollama_host", OWN), desk.settings.values["model"])
+    if "model" in change:
+        [session] = chats(desk)
+        assert session["messages"][0]["text"] == "Что это?" and desk.process_options[session["id"]]["model"] == "new-vl"
+    else:
+        assert card.now[0] == "blind" and not chats(desk)
+
+
+def test_the_picture_goes_with_the_key_of_the_connection_that_was_asked(desk, monkeypatch):
+    """Switched to another one while the card waits for a yes: the picture still goes where the user let it go."""
+    keys, began = [], []
+    monkeypatch.setattr(model_sight, "sees", lambda host, model, key="", timeout=3: keys.append((host, key)) or None)
+    real = AgentProcess.__init__
+    monkeypatch.setattr(AgentProcess, "__init__", lambda self, session, options, runtime, key, *args, **more:
+                        (began.append((options.get("ollama_host"), options.get("model"), key)), real(self, session, options, runtime, key, *args, **more))[1])
+    desk.settings.save({"ollama_host": CLOUD, "api_provider": "openrouter", "model": "a/eyes", "api_key": "sk-router"})
+    card = ask(desk)
+    assert keys == [(CLOUD, "sk-router")] and card.now[0] == "confirm"
+    desk.settings.save({"ollama_host": "https://api.example.com/v1", "api_provider": "openai", "model": "other", "api_key": "sk-example"})
+    card.agreed.emit(True)
+    [session] = chats(desk)
+    assert [row for row in began if row[1] != "other"][-1] == (CLOUD, "a/eyes", "sk-router") == began[-1]
+    assert (session["options"]["ollama_host"], session["options"]["model"]) == (CLOUD, "a/eyes")
+
+
 def test_with_seeing_switched_off_the_chats_model_is_not_asked(desk):
     desk.settings.values["vision_enabled"] = False
     assert ask(desk).now[0] == "blind" and desk.looked == []
