@@ -119,7 +119,7 @@
 .st-bar i { height: 14px; border-radius: 4px; background: var(--accent); }
 .st-bar .model { background: repeating-linear-gradient(135deg, var(--accent) 0 2.5px, transparent 2.5px 6.5px); box-shadow: inset 0 0 0 1.5px var(--accent); }
 .st-bar .self { background: none; box-shadow: inset 0 0 0 1.5px var(--field-line); }
-.st-bar span { min-width: 0; padding-inline-end: 6px; color: var(--muted); font-size: calc(12px * var(--text-scale, 1)); line-height: 1.35; overflow-wrap: anywhere; }
+.st-bar span { min-width: 0; padding-inline-end: 6px; color: var(--muted); font-size: calc(12px * var(--text-scale, 1)); line-height: 1.35; overflow-wrap: break-word; hyphens: auto; }
 .st-bar b { display: block; color: var(--ink); font-size: calc(14px * var(--text-scale, 1)); font-weight: 600; }
 .st-said { margin-block-start: 14px; padding-block-start: 13px; border-block-start: 1px solid var(--line); }
 .st-said ul { display: grid; gap: 6px; margin-block-start: 7px; }

@@ -105,3 +105,18 @@ def test_the_one_who_solved_it_blind_is_compared_with_the_key():
     assert m.agree(RIGHT[14], {"max": "2", "min": "-2"}) and not m.agree(RIGHT[14], {"max": "2"})
     assert m.agree(RIGHT[15], "exp(-1)") and m.agree(RIGHT[4], "3") and m.agree(RIGHT[13], [])
     assert not m.agree(RIGHT[16], None) and not m.agree(RIGHT[16], "a lot")
+
+
+@pytest.mark.parametrize("typed", ["1；-2", "1、-2", "１；－２", "١؛ -٢", "१; -२", "১; -২", "1 and -2", "x = 1; x = -2"])
+def test_roots_are_read_from_any_keyboard(typed):
+    """A Chinese keyboard types a semicolon of its own, an Arabic one digits of its own."""
+    assert m.answered({"kind": "equation", "roots": ["1", "-2"]}, typed) is True
+
+
+@pytest.mark.parametrize("typed", ["0.5", "0,5", "０．５", "٠٫٥", "०.५", "1/2"])
+def test_a_number_is_read_from_any_keyboard(typed):
+    assert m.answered({"kind": "number", "answer": "1/2"}, typed) is True
+
+
+def test_a_power_typed_small_stays_a_power():
+    assert m.answered({"kind": "same", "answer": "x^2 + 1"}, "x² + 1") is True

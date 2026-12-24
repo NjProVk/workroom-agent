@@ -22,6 +22,7 @@ import ast
 import copy
 import math
 import re
+import unicodedata
 
 LONGEST = 220
 VARIABLES = set("xyzabcdkmnpqrtuvw")
@@ -446,8 +447,20 @@ def _several(typed) -> list[list[str]]:
     return [parts, [part for one in parts for part in one.split(",") if part.strip()]]
 
 
+# Signs that stand for others on the keyboards of other languages; the wide forms and the digits are turned by their codes.
+OTHERS = str.maketrans({"、": ";", "؛": ";", "،": ",", "٫": ".", "٬": "", "。": ".", "－": "-", "＝": "=", "　": " "})
+
+
+def keyed(typed) -> str:
+    """What was typed with the signs every keyboard has: "１；-２", "٠٫٥" and "०.५" are 1;-2 and 0.5. A small ² stays."""
+    text = str(typed or "").translate(OTHERS)
+    text = "".join(chr(ord(sign) - 0xFEE0) if "！" <= sign <= "～" else sign for sign in text)
+    return "".join(str(unicodedata.digit(sign)) if unicodedata.category(sign) == "Nd" else sign for sign in text)
+
+
 def answered(check, typed) -> bool | None:
-    if not str(typed or "").strip():
+    typed = keyed(typed)
+    if not typed.strip():
         return None
     try:
         kind = check.get("kind")

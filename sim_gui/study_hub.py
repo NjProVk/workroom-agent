@@ -140,7 +140,7 @@ class StudyHub(QObject):
             raise Trouble("connection", chosen.get("model"))
         if not profile.get("model") or not profile.get("host"):
             raise Trouble("noModel")
-        return {**profile, "reasoning": chosen.get("reasoning") or THINKS[role]}, key
+        return {**profile, "reasoning": chosen.get("reasoning") or THINKS[role], "told": bool(chosen.get("reasoning"))}, key
 
     def team(self, course) -> list[dict]:
         rows = []
@@ -173,12 +173,14 @@ class StudyHub(QObject):
         except RuntimeError:  # one was added at this very moment
             return True
 
-    def ask(self, course, role, messages, *, ahead=False, spent=None) -> dict:
+    def ask(self, course, role, messages, *, ahead=False, spent=None, thinks="") -> dict:
         """{"text", "cut", "model"} of a role's model. What is asked goes the way everything of the app's goes out: through
         the locks, in the server's turn, with that connection's own key."""
         import httpx
         from .services.goals import strip_thinking
         profile, key = self.model(course, role)
+        if thinks and not profile.pop("told", None):  # what the learner chose for the role goes first
+            profile["reasoning"] = thinks
         way, place = self.bridge.help.exit, {"id": "", "project": ""}
         if closed := way.closed(place, profile):
             raise Trouble("closed", closed)
@@ -346,7 +348,7 @@ class StudyHub(QObject):
         before = [one["title"] for one in course["steps"] if states[one["id"]]["state"] != "new"][-12:]
         for _attempt in range(3):
             self.going()
-            got = self.ask(course, "compose", roles.ask_idea(course, step, passages, before), ahead=ahead)
+            got = self.ask(course, "teach", roles.ask_idea(course, step, passages, before), ahead=ahead, thinks="high")
             try:
                 idea = roles.read_idea(got["text"], course)
             except Unfit:

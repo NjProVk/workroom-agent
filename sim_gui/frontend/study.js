@@ -236,7 +236,7 @@ window.StudyPage = (function studyPage() {
     const listed = (label, rows, ic) => (rows?.length ? `<div class="st-said"><h3>${escape(t(label))}</h3><ul>${rows.map((one) => `<li>${icon(ic)}<span dir="auto">${escape(one)}</span></li>`).join("")}</ul></div>` : "");
     const paceLine = (pace) => `<p class="st-pace${pace.fits ? "" : " tight"}">${icon(pace.fits ? "check" : "alert")}<span>${escape(filled(pace.fits ? "studyPaceFits" : "studyPaceTight", { lessons: pace.lessons, left: pace.left }))}</span></p>`;
     /* Shares told apart by their pattern and not by the shade alone: whole, hatched, empty. */
-    const bar = (rows, all) => `<div class="st-bar" style="--parts:${rows.map(([, count]) => `minmax(44px, ${count}fr)`).join(" ")}">${rows.map(([kind]) => `<i class="${kind}" aria-hidden="true"></i>`).join("")}` +
+    const bar = (rows, all) => `<div class="st-bar" style="--parts:${rows.map(([, count]) => `minmax(76px, ${count}fr)`).join(" ")}">${rows.map(([kind]) => `<i class="${kind}" aria-hidden="true"></i>`).join("")}` +
       `${rows.map(([, count, name]) => `<span><b>${escape(number(count))}</b>${escape(name)}</span>`).join("")}</div>` + (all ? "" : "");
     function troubled() {
       const bad = trouble();

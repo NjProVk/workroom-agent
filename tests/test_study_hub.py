@@ -328,6 +328,13 @@ def test_each_role_may_have_its_own_model_with_its_own_key(desk, monkeypatch):
     desk.ask("accept", id=identifier)
     desk.settle()
     assert {(row["role"], row["model"], row["key"]) for row in desk.models.asked} == {("idea", "own-model", ""), ("tasks", "own-model", ""), ("blind", "strict-7b", "cloud-key")}
+    # The Teacher explains the new, the Composer writes the tasks: each by the model chosen for it.
+    desk.ask("team", id=identifier, role="teach", chosen={"model": "patient-9b", "connection": "k1"})
+    desk.models.asked.clear()
+    desk.hub.progress(desk.hub.course(identifier)).keep("idea:s1", None)
+    desk.ask("anew", id=identifier)
+    desk.settle()
+    assert {row["model"] for row in desk.models.asked if row["role"] == "idea"} == {"patient-9b"}
     told = desk.ask("team", id=identifier, role="all", chosen={})
     assert {row["model"] for row in told["open"]["team"]} == {"own-model"}
 
