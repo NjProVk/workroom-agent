@@ -229,7 +229,7 @@ window.MemoryPage = (function memoryPage() {
 
     /* Tidying up --------------------------------------------------------------------------------------- */
     async function tidy() {
-      const args = { id: state.current?.id || "", model: state.model || "" };
+      const args = { id: state.current?.id || "", model: state.model || "", ...(state.current ? {} : { connection: state.pickedConnection }) };
       view.tidying = true;
       draw();
       try {

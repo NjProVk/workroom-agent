@@ -230,3 +230,60 @@ def test_what_a_file_says_otherwise_waits_for_the_user(desk, tmp_path, monkeypat
     with pytest.raises(Wrong) as wrong:
         desk.ask("open_file")
     assert wrong.value.told["key"] == "memoryFileWrong" and len(projects(desk.data)) == 1
+
+
+# Whose key goes along --------------------------------------------------------------------------------------
+@pytest.fixture
+def servers():
+    """Three model servers that remember who asked them, and with what key."""
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    import threading
+
+    class Server(BaseHTTPRequestHandler):
+        def do_POST(self):
+            asked = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            self.server.asked.append((self.headers.get("Authorization"), asked["model"]))
+            body = json.dumps({"choices": [{"message": {"content": '{"found": []}'}}]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_):
+            pass
+    made = [ThreadingHTTPServer(("127.0.0.1", 0), Server) for _ in range(3)]
+    for server in made:
+        server.asked = []
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield made
+    for server in made:
+        server.shutdown()
+        server.server_close()
+
+
+def test_the_notes_go_to_the_chats_own_server_with_that_servers_key(desk, servers):
+    for title in ("a", "b"):
+        desk.shared.save(title, title)
+    here, there, bare = (f"http://127.0.0.1:{server.server_port}/v1" for server in servers)
+    settings = desk.bridge.settings
+    settings.save({"ollama_host": there, "api_provider": "openai", "model": "two", "api_key": "key-two"}, "new")
+    second = settings.values["connection"]
+    settings.save({"ollama_host": here, "api_provider": "openai", "model": "one", "api_key": "key-one"}, "new")
+    first = settings.values["connection"]
+
+    def tidy(**args):
+        [server.asked.clear() for server in servers]
+        desk.ask("tidy", plan=desk.ask("tidy_plan", **args)["id"])
+        return [server.asked for server in servers]
+    assert tidy() == [[("Bearer key-one", "one")], [], []]
+    desk.bridge.pick_model({"id": desk.session["id"], "connection": second})
+    assert tidy() == [[], [("Bearer key-two", "two")], []]
+    assert tidy(chat="", connection=second, model="two") == [[], [("Bearer key-two", "two")], []]  # a chat not begun yet
+    # The other way round, and a server nobody gave a key gets none.
+    desk.bridge.pick_model({"id": desk.session["id"], "connection": first})
+    settings.save({"ollama_host": bare, "api_provider": "openai", "model": "three"}, "new")
+    settings.save({"clear_api_key": True})  # servers on this computer begin with one key
+    assert not settings.api_key()
+    assert tidy() == [[("Bearer key-one", "one")], [], []]
+    desk.session.pop("picked")
+    assert tidy() == [[], [], [(None, "three")]]

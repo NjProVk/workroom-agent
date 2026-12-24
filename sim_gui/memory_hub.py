@@ -218,9 +218,11 @@ class MemoryHub:
     # Tidying up ---------------------------------------------------------------------------------------------
     def model(self, session, args):
         """The chat's model as a request outside its engine names it, and its key."""
-        options = self.bridge.chosen_options(session, {"model": args.get("model")})
-        chosen = options.get("model_profile")
-        key = external_models.keys(self.values["external_agents"]).get(chosen, "") if chosen else self.bridge.settings.api_key()
+        options = self.bridge.chosen_options(session, {"model": args.get("model"), "connection": args.get("connection")})
+        chosen, settings = options.get("model_profile"), self.bridge.settings
+        # The key of the connection this address is of, as the chat's engine is given it (Bridge.make_process).
+        key = external_models.keys(self.values["external_agents"]).get(chosen, "") if chosen \
+            else settings.connection_key(options.get("connection")) or settings.environment_key(options.get("ollama_host"))
         profile = {"host": options.get("ollama_host"), "model": options.get("model"), "api_provider": options.get("api_provider"), "reasoning": "off",
                    **{name: options.get(name) for name in ("openrouter_order", "openrouter_sort", "openrouter_fallbacks")}}
         return profile, key
