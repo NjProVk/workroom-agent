@@ -41,10 +41,11 @@ os.environ["AGENT_SIM_API_KEY"] = STAND_IN_KEY
 
 import scenes  # noqa: E402
 import scenes_beside  # noqa: E402
+import scenes_hands  # noqa: E402
 import scenes_more  # noqa: E402
 import style  # noqa: E402
 
-scenes.SCENES.update({**scenes_more.MORE, **scenes_beside.BESIDE})
+scenes.SCENES.update({**scenes_more.MORE, **scenes_beside.BESIDE, **scenes_hands.HANDS})
 
 VIEW = {"width": 1440, "height": 810}  # 16:9, as a screen is
 PRIVATE_FIELDS = """document.addEventListener("DOMContentLoaded", () => {
