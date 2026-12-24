@@ -279,6 +279,15 @@ All notable changes to Workroom Agent are listed here. The format follows
 - A long condition on a line of a scheme goes on two or three lines between the blocks; it lay over their text.
 - A site opened in the browser panel before the chat's first message stays open when that message is sent; the
   message started another engine, and the browser went with the old one.
+- The browser panel shows the page where it stands while a place on it is pictured, for “Point” or for a recorded
+  step. Two pictures taken at the same moment left the page moved into the corner on every picture after them.
+- A list of a page opens in the browser panel as wide as its longest name; a month and its year stood on two lines.
+- A key the agent has put into a closed `.env` by its name in Secrets stays in its sight, by that name, in the code
+  it came from. The line was cut out of what the model had read before, so it could not take the key out of the code
+  any more, and the server read the chat anew from that place.
+- A file or a difference open in the side panel is read again when the agent changes it, and stays at the same
+  place; the old text stood there until it was opened anew. The changes in a tab of their own also notice an edit
+  that leaves the counts as they were.
 - The button that tests the connection answers again; it did nothing.
 - A prompt or a command begun and not finished is no longer dropped without a word when the settings are saved,
   a changed shortcut counts as an unsaved change, and what is typed into an MCP server's form stays when the page

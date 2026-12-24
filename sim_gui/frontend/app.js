@@ -1679,6 +1679,8 @@
     renderConversation();
     if (path) loadChangesDiff(path);
   }
+  /* Which state of a changed file its row speaks of: another one once the file has been changed again. */
+  const stateOf = (row) => row ? [row.status, row.added, row.removed, row.new_bytes, row.mark].join() : "";
   function changesPageFiles() {
     const page = state.changesPage;
     if (page.scope === "git") return page.git?.files || null;
@@ -1713,7 +1715,7 @@
     }
     // The open file changed again while it is shown: its difference is asked for anew.
     const row = page.file && changesPageFiles()?.find((file) => file.path === page.path);
-    if (row && [row.added, row.removed, row.new_bytes, row.status].join() !== page.signature) loadChangesDiff(page.path);
+    if (row && stateOf(row) !== page.signature) loadChangesDiff(page.path);
     drawChangesPage();
   }
   function drawChangesPage() {
@@ -1757,8 +1759,7 @@
     const page = state.changesPage;
     page.path = path;
     page.file = null;
-    const row = changesPageFiles()?.find((file) => file.path === path);
-    page.signature = row ? [row.added, row.removed, row.new_bytes, row.status].join() : "";
+    page.signature = stateOf(changesPageFiles()?.find((file) => file.path === path));
     if (page.loadingPath === path) return;  // already on its way
     page.loadingPath = path;
     drawChangesPage();
@@ -1811,6 +1812,10 @@
     const list = $("#session-change-list");
     if (list && changes && !state.openFile)
       setMarkup(list, changeRows(changes));
+    // The file open in the panel was changed: it is read again.
+    const open = state.openFile;
+    if (open?.path && state.details && changedState(open.path) !== open.state)
+      openFile(open.path, open.diff, open.sessionDiff, true).catch(() => {});
     if (!changes?.count || !shown) return;
     setMarkup(
       target,
@@ -3537,8 +3542,10 @@
     }
   }
 
-  async function openFile(path, diff = false, sessionDiff = false) {
-    state.openFile = { path, diff, sessionDiff };
+  const changedState = (path) => stateOf(state.current?.changes?.files?.find((file) => file.path === path));
+  /* again: the file open now, read anew where the user is in it. */
+  async function openFile(path, diff = false, sessionDiff = false, again = false) {
+    state.openFile = { path, diff, sessionDiff, state: changedState(path) };
     const generation = ++state.panelGeneration;
     $("#details-caption").textContent = path;
     const file = await rpc(
@@ -3551,8 +3558,12 @@
     if (generation !== state.panelGeneration) return;
     const lines = file.content.split("\n");
     const tab = diff && state.current ? changesTabButton(sessionDiff ? "session" : "git", path) : "";
-    freshDetails().innerHTML =
+    const node = freshDetails(), top = node.scrollTop, aside = node.querySelector(".file-preview")?.scrollLeft;
+    node.innerHTML =
       `<div class="file-back-row"><button class="file-back" data-action="refresh-details">${icon("arrow-left")}${escape(t("back"))}</button>${tab}</div>${sessionDiff ? `<div class="diff-statline">${changedWords(file)}</div>` : ""}${file.binary ? panelEmpty("files", t("binaryFile"), Way.along(file.old_bytes || 0, `${file.new_bytes || 0} B`)) : `<pre class="file-preview">${lines.map((line, index) => (diff ? `<span class="diff-line ${line.startsWith("+++") || line.startsWith("---") || line.startsWith("@@") ? "diff-header" : line.startsWith("+") ? "diff-add" : line.startsWith("-") ? "diff-remove" : ""}">${escape(line)}</span>` : `<span class="code-line"><span class="line-number">${index + 1}</span><span class="line-text">${escape(line)}</span></span>`)).join("")}</pre>`}`;
+    if (!again) return;
+    node.scrollTop = top;
+    if (aside) node.querySelector(".file-preview")?.scrollTo({ left: aside });
   }
 
   function duration(value) {

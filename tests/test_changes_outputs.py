@@ -37,6 +37,10 @@ def test_changes_use_session_baseline_instead_of_head_and_survive_reload(tmp_pat
     assert "+new строка" in tracker.diff("old.py")["content"]
     assert "-committed" not in tracker.diff("old.py")["content"]
     assert ChangeTracker(project,tmp_path/"runtime").summary()==summary
+    # Changed once more with the same counts and the same size: the row's mark alone tells the page.
+    (project/"old.py").write_text("already dirty\nnew стокра\n",encoding="utf-8",newline="\n")
+    before,after=dict(summary["files"][0]),dict(tracker.summary()["files"][0])
+    assert before["path"]=="old.py" and before.pop("mark")!=after.pop("mark") and before==after
 
 
 def test_non_git_delete_binary_and_unchanged_file_counts(tmp_path):

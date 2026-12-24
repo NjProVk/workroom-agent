@@ -179,7 +179,7 @@ class ChangeTracker:
                     metrics = {"added": 0, "removed": 0, "chars_added": 0, "chars_removed": 0}
                     if not binary:
                         metrics = counts(previous.decode("utf-8", errors="replace"), raw.decode("utf-8", errors="replace"))
-                    files.append({"path": relative, "status": "M" if old and exists else "D" if old else "A",
+                    files.append({"path": relative, "status": "M" if old and exists else "D" if old else "A", "mark": (mark or "")[:12],
                                   "binary": bool(binary), "old_bytes": len(previous), "new_bytes": len(raw), **metrics})
                     if seen:
                         self.counted[relative] = (seen, mark, files[-1])

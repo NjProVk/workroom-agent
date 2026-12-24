@@ -149,6 +149,40 @@ def test_the_changes_open_in_a_tab_of_their_own(page):  # noqa: F811
     expect(page.locator('[data-action="changes-tab"]')).to_have_count(0)
 
 
+def test_a_file_opened_in_the_side_panel_follows_the_agent(page):  # noqa: F811
+    """Its text stood there as it was opened, however often the agent changed the file after that."""
+    open_chat(page)
+    page.locator('[data-action="view-session-changes"]').first.click()
+    page.evaluate("""() => { window.file = Array.from({length: 200}, (_, i) => 'line ' + i).join('\\n'); window.reads = [];
+      window.__fixtureReply = (method, args) => { if (!['read_file', 'session_diff'].includes(method)) return;
+        window.reads.push(args.path); return { result: { path: args.path, content: window.file } }; };
+      window.changed = (path, text, mark) => { const now = window.__fixture.session.changes, row = { path, status: 'M', added: 1, removed: 1, new_bytes: 9, mark };
+        window.file = text; window.__fixture.session.changes = { ...now, files: [...now.files.filter((one) => one.path !== path), row] }; window.__fixture.emit(); }; }""")
+    page.locator('.details-tabs [data-tab="files"]').click()
+    page.locator('#details-content [data-action="open-file"][data-path="README.md"]').click()
+    panel, lines = page.locator('#details-content'), page.locator('#details-content .line-text')
+    expect(lines).to_have_count(200)
+    panel.evaluate("(node) => { node.scrollTop = 900; }")
+    # The same counts and the same size both times: what the file holds is another thing.
+    for mark, first in (("a1", "one"), ("b2", "two")):
+        page.evaluate("([text, mark]) => changed('README.md', text, mark)", ["\n".join([first, *(f"row {i}" for i in range(199))]), mark])
+        expect(lines.first).to_have_text(first)
+    assert panel.evaluate("(node) => node.scrollTop") == 900 and page.evaluate("window.reads") == ["README.md"] * 3
+    # Another file is not this one's business, and neither is an answer that goes on being written.
+    page.evaluate("changed('src/other.py', 'none of it', 'c3')")
+    page.evaluate("window.__fixture.emit()")
+    page.wait_for_timeout(200)
+    expect(lines.first).to_have_text("two")
+    assert page.evaluate("window.reads.length") == 3
+    # A difference opened here goes the same way.
+    page.locator('#details-content [data-action="refresh-details"]').click()
+    page.locator('.details-tabs [data-tab="changes"]').click()
+    page.locator('#details-content [data-action="open-session-diff"][data-path="README.md"]').click()
+    expect(page.locator('#details-content .diff-line')).to_have_text(["none of it"])
+    page.evaluate("changed('README.md', '+new', 'd4')")
+    expect(page.locator('#details-content .diff-add')).to_have_text("+new")
+
+
 def test_view_changes_can_open_the_tab_and_a_diff_from_the_side_panel(page):  # noqa: F811
     open_chat(page)
     setting(page, changes_open_in_tab=True, changes_tab_side="right")
