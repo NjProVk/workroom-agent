@@ -272,6 +272,7 @@ All notable changes to Workroom Agent are listed here. The format follows
   missing. The same change now comes with the question to the phone's page, Telegram and the channels.
 - A scheme whose own checks have passed no longer says on its blocks that the edits were not checked, and neither does
   an answer whose edits were taken back.
+- The window that takes a turn back says that the files console commands changed go back too, as they do.
 - A long condition on a line of a scheme goes on two or three lines between the blocks; it lay over their text.
 - A site opened in the browser panel before the chat's first message stays open when that message is sent; the
   message started another engine, and the browser went with the old one.

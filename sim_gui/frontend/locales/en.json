@@ -2591,6 +2591,7 @@
   "turnFiles": "This turn's files",
   "turnFilesTitle": "What this turn changed",
   "turnFilesHelp": "The files this turn changed with the write and edit tools (its subagents included). Click a file to see how it differs from before the turn. Changes made by shell commands are not here and are not reverted.",
+  "turnFilesHelpCommands": "The files this turn changed: with the write and edit tools, by its subagents and by console commands. Click a file to see how it differs from before the turn. What background commands changed is not here and is not reverted.",
   "turnRevert": "Revert this turn",
   "turnRevertConfirm": "Sure? Press again",
   "turnRevertDone": "Reverted, files: {count}",

@@ -2643,6 +2643,7 @@
   "turnFiles": "Tệp của lượt này",
   "turnFilesTitle": "Thay đổi trong lượt này",
   "turnFilesHelp": "Tệp đổi bằng công cụ ghi và sửa trong lượt, kể cả tác nhân phụ. Nhấp để so với trước lượt. Thay đổi do shell không liệt kê và không hoàn tác.",
+  "turnFilesHelpCommands": "Các tệp thay đổi trong lượt: do công cụ ghi và sửa, do tác nhân phụ và do lệnh dòng lệnh. Nhấp để so với trước lượt. Thay đổi do lệnh nền không liệt kê và không hoàn tác.",
   "turnRevert": "Hoàn tác lượt này",
   "turnRevertConfirm": "Chắc chắn? Nhấn lại",
   "turnRevertDone": "Đã hoàn tác, số tệp: {count}",

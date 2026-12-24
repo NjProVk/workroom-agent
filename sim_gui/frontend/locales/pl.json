@@ -2694,6 +2694,7 @@
   "turnFiles": "Pliki tej tury",
   "turnFilesTitle": "Zmiany w tej turze",
   "turnFilesHelp": "Pliki zmienione narzędziami zapisu i edycji, także przez podagentów. Kliknij, aby porównać stan sprzed tury. Poleceń powłoki nie ma tutaj i ich zmiany nie są cofane.",
+  "turnFilesHelpCommands": "Pliki zmienione w tej turze: narzędziami zapisu i edycji, przez podagentów i poleceniami konsoli. Kliknij, aby porównać stan sprzed tury. Tego, co zmieniły polecenia w tle, nie ma tutaj i nie jest cofane.",
   "turnRevert": "Cofnij tę turę",
   "turnRevertConfirm": "Na pewno? Naciśnij ponownie",
   "turnRevertDone": "Przywrócono pliki: {count}",

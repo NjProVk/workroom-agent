@@ -2660,6 +2660,7 @@
   "turnFiles": "Dateien dieses Durchlaufs",
   "turnFilesTitle": "Änderungen dieses Durchlaufs",
   "turnFilesHelp": "Dateien, die Schreib- und Bearbeitungswerkzeuge geändert haben, einschließlich Unteragenten. Per Klick mit dem vorherigen Stand vergleichen. Shell-Änderungen fehlen und werden nicht rückgängig gemacht.",
+  "turnFilesHelpCommands": "Dateien, die dieser Durchlauf geändert hat: mit Schreib- und Bearbeitungswerkzeugen, durch Unteragenten und durch Konsolenbefehle. Per Klick mit dem vorherigen Stand vergleichen. Was Hintergrundbefehle geändert haben, fehlt hier und wird nicht rückgängig gemacht.",
   "turnRevert": "Diesen Durchlauf rückgängig machen",
   "turnRevertConfirm": "Sicher? Erneut drücken",
   "turnRevertDone": "Dateien wiederhergestellt: {count}",

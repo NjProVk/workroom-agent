@@ -3886,7 +3886,7 @@
       `<div class="modal-overlay"><section class="modal compact-modal wide-modal turn-files-modal" role="dialog" aria-modal="true">` +
       `<header class="modal-header"><h2>${escape(t("turnFilesTitle"))}</h2><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></header>` +
       `<div class="compact-modal-body">${message.reverted ? `<p class="notice-block">${escape(t("turnAlreadyReverted"))}</p>` : ""}` +
-      `<p class="settings-description">${escape(t("turnFilesHelp"))}</p><div class="turn-file-list">` +
+      `<p class="settings-description">${escape(t(state.settings.command_snapshots === false ? "turnFilesHelp" : "turnFilesHelpCommands"))}</p><div class="turn-file-list">` +
       files.map((row) => `<button class="change-file" data-action="turn-diff" data-message="${id}" data-path="${escape(row.path)}"><span class="change-file-name">${icon(row.backup ? "edit" : "plus")}<span>${escape(row.path)}</span></span></button>`).join("") +
       `</div><pre class="turn-diff" id="turn-diff" hidden></pre></div>` +
       `<footer class="settings-footer"><span>${later && !message.reverted ? escape(t("turnRevertLater").replace("{count}", later)) : ""}</span><div>` +

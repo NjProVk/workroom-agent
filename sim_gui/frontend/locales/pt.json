@@ -2672,6 +2672,7 @@
   "turnFiles": "Arquivos deste turno",
   "turnFilesTitle": "O que este turno alterou",
   "turnFilesHelp": "Arquivos alterados neste turno por ferramentas de gravação e edição, incluindo subagentes. Clique em um arquivo para comparar com o estado anterior ao turno. Alterações de comandos do shell ficam de fora e não são revertidas.",
+  "turnFilesHelpCommands": "Arquivos alterados neste turno: por ferramentas de gravação e edição, pelos subagentes e por comandos do console. Clique em um arquivo para comparar com o estado anterior ao turno. O que os comandos em segundo plano alteraram fica de fora e não é revertido.",
   "turnRevert": "Reverter este turno",
   "turnRevertConfirm": "Clique novamente para confirmar",
   "turnRevertDone": "Arquivos restaurados: {count}",

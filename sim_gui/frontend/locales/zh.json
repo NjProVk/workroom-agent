@@ -2643,6 +2643,7 @@
   "turnFiles": "本轮文件",
   "turnFilesTitle": "本轮更改",
   "turnFilesHelp": "显示本轮由写入和编辑工具改动的文件（含子智能体）。点击对比轮次前后的状态。Shell 命令的更改不列出，也不撤销。",
+  "turnFilesHelpCommands": "本轮更改的文件：写入和编辑工具、子智能体以及控制台命令改动的都在内。点击对比轮次前后的状态。后台命令的更改不列出，也不撤销。",
   "turnRevert": "撤销此轮更改",
   "turnRevertConfirm": "确定？再按一次",
   "turnRevertDone": "已撤销，文件数：{count}",

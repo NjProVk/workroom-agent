@@ -2672,6 +2672,7 @@
   "turnFiles": "Fichiers de ce tour",
   "turnFilesTitle": "Modifications de ce tour",
   "turnFilesHelp": "Fichiers modifiés pendant ce tour par les outils d’écriture et d’édition, sous-agents compris. Cliquez sur un fichier pour le comparer à l’état d’avant le tour. Les changements de commandes shell sont exclus et ne sont pas annulés.",
+  "turnFilesHelpCommands": "Fichiers modifiés pendant ce tour : par les outils d’écriture et d’édition, par les sous-agents et par les commandes console. Cliquez sur un fichier pour le comparer à l’état d’avant le tour. Ce que les commandes en arrière-plan ont modifié n’est pas ici et n’est pas annulé.",
   "turnRevert": "Annuler ce tour",
   "turnRevertConfirm": "Cliquez de nouveau pour confirmer",
   "turnRevertDone": "Fichiers rétablis : {count}",
