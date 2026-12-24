@@ -138,7 +138,7 @@ The agent's notes are a page you can read and change. Each one says where it cam
 how often it was of use. What is out of date goes to Past, and two notes that disagree are put side by side for
 you to choose. Under an answer, one folded line names the notes it really drew on.
 
-![The Memory page, two notes that disagree and one of them chosen, then an answer with the notes it drew on](docs/media/memory.webp)
+![An answer with a line naming the two notes behind it, then the Memory page: two notes that disagree, one of them chosen, and the outdated ones in Past](docs/media/memory.webp)
 
 ### Subagents, each in a tab of its own
 

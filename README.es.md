@@ -42,18 +42,19 @@ Mistral · Together AI · Fireworks · xAI — o cualquier dirección OpenAI-com
 - **99 % desde la caché, medido en OpenRouter.** Comprobado el 16 de diciembre de 2026: de los 617 millones de tokens de entrada enviados en un día, 611 millones salieron de la caché y solo 6,13 millones se leyeron de nuevo. La razón es la misma que con los modelos locales: el historial guarda cada mensaje tal como lo leyó el proveedor y el prompt del sistema no cambia. Además, cada chat envía a OpenRouter su propio `session_id`, que mantiene el chat con el proveedor que tiene su caché. Claude, y Qwen servido por Alibaba, solo usan la caché cuando la petición lo pide; la aplicación lo pide por sí sola.
 - **99,4 % desde la caché, también en la API propia de Anthropic.** Medido con Claude Fable 5.2 en una hora de trabajo el 15 de diciembre de 2026: de 32,6 millones de tokens de entrada, 32,4 millones (99,4 %) se leyeron de la caché, 0,2 millones (0,6 %) eran nuevos y se escribieron en ella para la siguiente solicitud, y solo 118 tokens (0,0004 %) se leyeron sin caché. La aplicación pone la marca de caché de Claude al final de cada solicitud, así que la siguiente encuentra allí todo lo anterior.
 - **Aprobaciones y deshacer.** Las ediciones y los comandos pueden esperar tu aprobación. Puedes revisar los cambios fragmento a fragmento, deshacer un turno entero (incluido lo que cambiaron sus comandos) y fijar reglas por herramienta: permitir, preguntar o denegar.
+- **Cerrado es cerrado.** Puedes cerrar archivos, carpetas y proyectos enteros a los modelos de IA. Una contraseña o un token tiene un nombre, y el modelo ve el nombre, nunca el valor ([docs/LOCKS.en.md](docs/LOCKS.en.md)).
 - **Personalizable.** Temas, iconos, extensiones con sus propias pestañas y paneles, y hooks antes y después de las llamadas a herramientas. La interfaz está traducida a 15 idiomas.
 - **Notificaciones.** Telegram, ntfy, Matrix, Zulip, Slack, Discord, Gotify, Pushover, correo, Lark, Feishu, Mattermost o un webhook. Puedes responder aprobaciones y preguntas desde ntfy, Matrix, Zulip, Telegram o tu propio servidor. Añadir otro servicio lleva un archivo de Python.
-- **Automatización.** Los webhooks inician el agente desde CI, cron o cualquier script. Los esquemas unen varios agentes en un mismo flujo, por ejemplo un desarrollador y un revisor con otro modelo. Un webhook puede ejecutar un esquema completo que convierte el informe de error de un servidor en una corrección que se revisa, se comprueba, se sube y se despliega mientras duermes. `--server` lo ejecuta todo sin ventana.
+- **Automatización.** Los webhooks inician el agente desde CI, cron o cualquier script. Los esquemas unen varios agentes en un mismo flujo, por ejemplo un desarrollador y un revisor con otro modelo. Un webhook puede ejecutar un esquema completo que convierte el informe de error de un servidor en una corrección que se revisa, se comprueba, se sube y se despliega mientras duermes. Los vigías te avisan cuando cambia una página, una carpeta o un servidor, y lo que mostraste una vez en el navegador se repite sin modelo. `--server` lo ejecuta todo sin ventana.
 
 <a name="see-it-work"></a>
 ## Ver en acción
 
 ### Listo en medio minuto
 
-En el primer inicio eliges el idioma y el aspecto, el modelo y la carpeta de trabajo. La aplicación detecta llama.cpp, Strata, Ollama, LM Studio, vLLM o Jan en tu equipo. También se conecta a servicios en la nube como OpenRouter, Claude, OpenAI, DeepSeek, Groq o Mistral con tu clave, que comprueba antes de guardarla.
+En el primer inicio eliges el idioma y el aspecto, el modelo y la carpeta de trabajo. Para el modelo, la aplicación propone uno adecuado a tu equipo, lo descarga y lo inicia con un botón. O encuentra llama.cpp, Strata, Ollama, LM Studio, vLLM o Jan si ya funcionan en él. O usa un servicio en la nube (OpenRouter, Claude, OpenAI, DeepSeek, Groq, Mistral y otros) con tu clave, que comprueba antes de guardarla.
 
-![Primer inicio: idioma, servidor de modelos detectado en este equipo, carpeta y primera tarea](docs/media/setup.webp)
+![Primer inicio: el idioma, el tamaño, un modelo elegido para este equipo, el servidor encontrado en él y la primera tarea](docs/media/setup.webp)
 
 ### Tu servidor de modelos, iniciado por la app
 
@@ -61,11 +62,23 @@ Elige el motor y un ajuste listo: un chat con todo el contexto, varios chats y s
 
 ![Un servidor de modelos: un ajuste listo, un modelo de este equipo, su nombre en Strata, iniciado](docs/media/servers.webp)
 
+### Tu propio modelo y la nube, a una pulsación
+
+Guarda cada conexión con un nombre: el modelo de tu equipo, OpenRouter, Claude. Una pulsación cambia la aplicación a otra. O toma un modelo de otra conexión para un solo chat: el menú dice cuánto de ese chat tendrá que leer primero, y los demás chats siguen con el suyo. Cada conexión recuerda su modelo, el tamaño del contexto y los parámetros de generación, y una clave solo va a su propio servidor.
+
+![Tres conexiones guardadas que se cambian con una pulsación; después, un modelo en la nube para un solo chat mientras los demás siguen igual](docs/media/connections.webp)
+
 ### Una consola compartida con el agente
 
 Cada chat tiene su propio shell (PowerShell en Windows, bash en Linux), incluso antes del primer mensaje en un chat nuevo. Ejecuta un comando y el agente lo verá junto con tu siguiente mensaje. El agente ejecuta sus comandos en el mismo shell y tú los ves al momento.
 
 ![Ejecutas un comando y el agente continúa en la misma consola](docs/media/console.webp)
+
+### Pregunta por cualquier cosa de la pantalla
+
+Pulsa `Ctrl+Alt+S` en cualquier programa. La pantalla se oscurece un poco: haz clic en una ventana o rodea una parte, pregunta, y la respuesta aparece en una tarjeta pequeña al lado. **Continuar en el chat** la convierte en un chat. La pantalla solo se mira en ese momento, y antes de que una imagen salga por primera vez hacia un servidor, la tarjeta pregunta.
+
+![Una parte de la pantalla elegida con el ratón, una pregunta en la tarjeta y la respuesta al lado](docs/media/screen.webp)
 
 ### El agente dibuja lo que no se puede decir con palabras
 
@@ -73,11 +86,29 @@ Pide opciones y el agente las dibuja en su respuesta con los colores de tu tema.
 
 ![Dos diseños de una tabla dibujados en la respuesta. Al pulsar uno, la elección se inserta en el cuadro de texto](docs/media/visuals.webp)
 
+### Señala lo que quieres cambiar
+
+Abre tu sitio en el navegador del agente, pulsa **Señalar** y haz clic en lo que quieres distinto: un botón, un título, un espacio. Di qué cambiar en cada lugar, en una página o en varias, y envíalo todo en un solo mensaje. El agente sabe qué elemento es cada uno y dónde está escrito su estilo. Bajo la respuesta ves cada lugar antes y después, y un botón lo deja todo como estaba.
+
+![Dos lugares señalados en una página con unas palabras cada uno; el agente edita el código y cada lugar se muestra antes y después](docs/media/point.webp)
+
+### Muéstralo una vez y se repite solo
+
+Pulsa **Grabar** en el navegador del agente y haz algo como siempre: entra, elige el mes, descarga la factura. La aplicación lo anota en pasos con palabras sencillas, deja fuera los clics equivocados y toma la contraseña de los «Secretos» en lugar de grabarla. Desde entonces lo hace sola, sin modelo: con un botón, según la programación o cuando lo diga un vigía. Antes de un paso que paga, envía o elimina, y cuando el sitio ha cambiado, pregunta.
+
+![Una descarga grabada una vez en un sitio, sus pasos en palabras y luego repetida por la aplicación, con la factura en el proyecto](docs/media/actions.webp)
+
 ### Investigación que primero te enseña su plan
 
 Activa la investigación y haz una pregunta que necesite fuentes. Antes de buscar, el agente muestra un plan: cómo entendió la pregunta, qué va a averiguar y dónde buscará. Puedes empezar, elegir otra profundidad o escribir qué hay que cambiar. Después lanza varias consultas a la vez, en los servicios integrados o en tu propio SearXNG o una API de pago, lee las páginas como texto, anota los hallazgos con citas que la aplicación comprueba con la página y responde citando lo que leyó.
 
 ![Una pregunta, el plan de investigación, varias consultas a la vez, páginas leídas y una respuesta con sus fuentes](docs/media/research.webp)
+
+### Una memoria a la vista
+
+Las notas del agente son una página que puedes leer y cambiar. Cada una dice de dónde viene, cuánto tiempo vale y cuántas veces ha servido. Lo que queda anticuado pasa a «Anteriores», y dos notas que se contradicen aparecen juntas para que elijas. Bajo una respuesta, una línea plegada nombra las notas en las que se apoyó de verdad.
+
+![La página «Memoria»: dos notas que se contradicen, una de ellas elegida, y una respuesta con las notas en las que se apoyó](docs/media/memory.webp)
 
 ### Cada subagente en su propia pestaña
 
@@ -117,6 +148,18 @@ Un webhook puede iniciar un esquema en lugar de un solo agente. A las 3 de la ma
 ![El analizador de un servidor falla y envía su registro. Un esquema lo corrige, revisa la corrección, ejecuta el analizador, sube y despliega los cambios y avisa en el móvil](docs/media/oncall.webp)
 
 <sub>El terminal del servidor y el móvil se han superpuesto al vídeo. Muestran la salida real del analizador antes y después de la corrección y lo que envió la aplicación a un servidor ntfy local.</sub>
+
+### Vigila las cosas por ti
+
+Dale a la aplicación una página, un canal de noticias, una carpeta, un servidor o un comando, y di cuándo importa: el precio baja de un límite, aparece algo nuevo, el servidor calla. Un código sencillo mira y compara; solo se pregunta a un modelo donde tú quieras. Cuando ocurre, la aplicación te lo dice, en la ventana o en el teléfono, y el agente puede tener listo el paso siguiente. Cada vigía lleva un diario. ([docs/WATCHERS.en.md](docs/WATCHERS.en.md))
+
+![Un vigía sobre el precio de una página, el precio baja del límite y el borrador del agente está listo](docs/media/watchers.webp)
+
+### El modelo no ve tus claves
+
+Cierra `.env` una vez y ningún modelo verá lo que contiene, sea cual sea la herramienta o el comando que pruebe. Aun así, el agente puede llevar allí una clave de tu código: una tarjeta muestra la línea que quiere añadir, el resto del archivo sigue cerrado y nada se escribe sin tu sí. ([docs/LOCKS.en.md](docs/LOCKS.en.md))
+
+![Una clave pasa del código a un .env cerrado: la tarjeta con la línea que se añade y el código que la lee desde allí](docs/media/envline.webp)
 
 ### ¿Cambiaste de idea? Deshaz todo el turno
 
@@ -228,6 +271,7 @@ En las distribuciones de macOS y Linux, inicia el lanzador con `--cli` (`./workr
 
 - Espacios de trabajo con un nombre, una o varias carpetas y sus chats en forma de árbol.
 - Varios chats a la vez, cada uno con su propio proceso del motor, permisos, memoria y conexiones MCP.
+- El propio modelo pone nombre a un chat nuevo, en la primera línea de su primera respuesta; el nombre que pongas tú no se toca nunca.
 - Dos chats en paralelo, un índice para los chats largos, marcadores y búsqueda con filtros en todos los chats.
 - Edita, elimina o vuelve a enviar un mensaje. Abre una rama de chat a partir de cualquier mensaje. Genera otra respuesta conservando las anteriores como variantes.
 - «Preguntar sobre esto»: selecciona texto de una respuesta para citarlo en tu siguiente mensaje.
@@ -235,6 +279,7 @@ En las distribuciones de macOS y Linux, inicia el lanzador con `--cli` (`./workr
 - Contenido multimedia en las respuestas: una imagen, un GIF, un vídeo o un audio que el agente nombra con una ruta o un enlace se muestra en el chat y se abre más grande con un clic. Los GIF pueden quedarse quietos hasta abrirlos; un archivo de la web solo se descarga cuando lo permites.
 - Las rutas de archivos en respuestas son enlaces. Abren el archivo en la línea indicada o muestran sus cambios.
 - Arrastra o pega imágenes y archivos.
+- Preguntas sobre cualquier cosa de la pantalla: `Ctrl+Alt+S` en cualquier programa, después una ventana o una parte, y una tarjeta pequeña responde al lado. «Continuar en el chat» lo convierte en un chat.
 - Importa sesiones de la consola del motor y exporta chats en Markdown o HTML.
 - Los chats eliminados quedan en la papelera. Se copia la base de datos a diario.
 
@@ -256,10 +301,27 @@ En las distribuciones de macOS y Linux, inicia el lanzador con `--cli` (`./workr
 - Servidores MCP, incluido el acceso a Internet (páginas web como texto limpio, API y DNS) y un navegador que maneja el agente. Puedes observarlo y tomar el control.
 - Los hooks ejecutan tus scripts antes o después de las llamadas a herramientas para comprobarlas, rechazarlas, modificar sus argumentos o ejecutar un linter.
 - Deshacer un turno recupera los archivos que escribió el agente y los que cambiaron sus comandos. Un repositorio Git oculto por chat guarda las copias. El `.git` de tu proyecto queda intacto.
-- Un bloc de notas del agente para todos los chats, otro para cada proyecto e instrucciones del proyecto en `AGENTS.md`.
+- Memoria: las notas del agente, comunes a todos los chats y propias de cada proyecto; cada una dice de dónde viene, cuánto vale y cuántas veces ha servido. Una línea bajo la respuesta nombra las que usó; las instrucciones del proyecto están en `AGENTS.md`.
+- Mostrar una vez: graba lo que haces en un sitio en el panel del navegador y la aplicación lo repite sola, sin modelo, con un botón, según la programación o para un vigía. Las contraseñas no se graban, y antes de pagar, enviar o eliminar, pregunta.
+- Vigías: la aplicación vigila una página, un canal, un valor, una carpeta, un servidor o un comando y, cuando ocurre lo que pediste, te avisa o le da una tarea al agente ([docs/WATCHERS.en.md](docs/WATCHERS.en.md)).
+- Ayuda de un modelo más potente: cuando los registros de la propia aplicación muestran que el modelo del chat está atascado, una tarjeta ofrece preguntar a otro, con lo que costaría y el texto exacto que saldría.
+- Tus otros equipos, servidores y teléfonos (Configuración → Dispositivos): el agente ejecuta allí comandos y mueve archivos, y cada llamada pregunta con los dispositivos exactos en su tarjeta.
 - Investigar: el agente hace varias consultas a la vez, lee las páginas, toma notas con citas que la aplicación comprueba y enlaza las fuentes consultadas. Hay perfiles para preguntas técnicas, científicas, de actualidad y de otros ámbitos, buscadores integrados (DuckDuckGo, Wikipedia, arXiv, OpenAlex, GitHub, Stack Overflow) y servicios propios, como tu instancia de SearXNG o una API de pago. Antes de la primera búsqueda, el agente muestra un plan con lo que entendió y lo que va a averiguar, y espera tu respuesta.
-- Funciones experimentales (Configuración → Experimental), cada una apagada hasta que la actives: escrituras ajenas quitadas de las respuestas mientras llegan (una palabra china o cirílica que un modelo local mete en otro idioma), y una llamada cuyo nombre de archivo o comando tiene letras de otro alfabeto que parecen iguales, retenida una vez; una cola de tareas que el agente hace una tras otra, con un resumen; un tablero de los chats según lo que están haciendo; la comprobación propia del proyecto (linter, pruebas, compilación) al terminar un turno, y lo que falla vuelve al agente; una línea bajo la respuesta que dice qué se comprobó tras la última edición, qué falló y qué no se hizo, según lo que registró la propia aplicación, sin preguntar a ningún modelo; una biblioteca del proyecto con PDF, Word, Markdown y páginas web que el agente busca y cita; una página para el teléfono en tu red; claves y contraseñas ocultas a los modelos fuera de tu equipo; un resumen de compactación escrito en la propia petición en caché del chat; sitios que necesitan JavaScript leídos con un Chrome oculto, con cada petición de la página comprobada como las del propio agente.
+- Y, cada una con su interruptor en su lugar de la configuración: escrituras ajenas quitadas de las respuestas mientras llegan (una palabra china o cirílica que un modelo local mete en otro idioma), y una llamada cuyo nombre de archivo o comando tiene letras de otro alfabeto que parecen iguales, retenida una vez; una cola de tareas que el agente hace una tras otra, con un resumen; un tablero de los chats según lo que están haciendo; la comprobación propia del proyecto (linter, pruebas, compilación) al terminar un turno, y lo que falla vuelve al agente; una línea bajo la respuesta que dice qué se comprobó tras la última edición, qué falló y qué no se hizo, según lo que registró la propia aplicación, sin preguntar a ningún modelo; una biblioteca del proyecto con PDF, Word, Markdown y páginas web que el agente busca y cita; una página para el teléfono en tu red; claves y contraseñas ocultas a los modelos fuera de tu equipo; un resumen de compactación escrito en la propia petición en caché del chat; sitios que necesitan JavaScript leídos con un Chrome oculto, con cada petición de la página comprobada como las del propio agente.
 - Tareas programadas y notificaciones de escritorio.
+
+</details>
+
+<details>
+<summary><b>Lo que sigue siendo tuyo</b></summary>
+
+- Candados: archivos, carpetas, patrones y proyectos enteros cerrados a los modelos de IA. Su contenido se recorta de cada solicitud justo antes de que salga; a tus propios modelos puedes permitirles leer ([docs/LOCKS.en.md](docs/LOCKS.en.md)).
+- Secretos con nombre: una contraseña o un token se anota una vez, y el modelo ve `[[SECRET:name]]` en su lugar. El valor solo se pone cuando funciona una herramienta, después de una pregunta que nombra el secreto y adónde va.
+- El agente puede añadir una línea a un `.env` cerrado sin ver el archivo.
+- Un commit o un push que llevaría una clave pregunta primero, con los archivos y las líneas en su tarjeta.
+- Una herramienta MCP que su servidor ha cambiado desde que la viste por primera vez queda retenida hasta que veas qué cambió.
+- La regla de dos: un chat que leyó contenido ajeno y tocó datos privados pregunta antes de enviar algo fuera.
+- Programas de seguridad: límites para pruebas de seguridad autorizadas, con objetivos, ritmo y un diario de cada solicitud ([docs/SECURITY_PROGRAMS.en.md](docs/SECURITY_PROGRAMS.en.md)).
 
 </details>
 
@@ -278,6 +340,7 @@ En las distribuciones de macOS y Linux, inicia el lanzador con `--cli` (`./workr
 <summary><b>Modelos locales</b></summary>
 
 - Tu propio modelo con una sola pulsación: la aplicación elige una variante del motor y un modelo para la tarjeta gráfica y la memoria de este equipo, los descarga (una interrupción o una pausa no hace perder nada), comprueba su SHA-256, inicia el modelo y le pide una respuesta y una llamada a herramienta. El motor, la variante, el modelo, las carpetas y una réplica de Hugging Face se pueden cambiar.
+- Conexiones guardadas: un modelo en tu equipo y otro en la nube, uno al lado del otro, a una pulsación, y cada chat conserva la suya.
 - Servidores de modelos que inicia la app (Configuración → Servidores de modelos): llama.cpp, Strata, Ollama, LM Studio, KoboldCpp, vLLM o un comando propio, con ajustes listos. El programa y los modelos se encuentran en este equipo, el archivo de visión de un modelo va con él y el servidor se vigila hasta que responde.
 - La solicitud de planificación repite la solicitud de trabajo, por lo que ambas comparten la caché del servidor.
 - El historial guarda cada mensaje tal como lo leyó el servidor, con su plan y sus notas de trabajo, así que la siguiente petición empieza con la anterior. Los servidores que guardan su caché solo donde terminó una petición (Strata, llama.cpp con modelos híbridos) leen solo lo nuevo.
@@ -292,7 +355,8 @@ En las distribuciones de macOS y Linux, inicia el lanzador con `--cli` (`./workr
 <details>
 <summary><b>Interfaz</b></summary>
 
-- 15 idiomas, temas claros, oscuros o propios. Pega el JSON que escriba una IA a partir de la guía de formato integrada.
+- 15 idiomas, con toda la ventana reflejada para el árabe y el urdu; temas claros, oscuros o propios. Pega el JSON que escriba una IA a partir de la guía de formato integrada.
+- Accesibilidad: la escala de la interfaz y el tamaño del texto, fuentes más fáciles de leer, alto contraste, colores para el daltonismo, una disposición para zurdos, teclas para una sola mano y lectores de pantalla ([docs/ACCESSIBILITY.en.md](docs/ACCESSIBILITY.en.md)).
 - Tus propios iconos, logotipo y animaciones (SVG, GIF, WebP o PNG mientras el modelo razona o se ejecuta una herramienta).
 - Extensiones: bloques pequeños y aislados con una pestaña, un panel o una línea debajo del cuadro de texto ([docs/EXTENSIONS.en.md](docs/EXTENSIONS.en.md)).
 - Entrada por voz a través de tu propio servidor de reconocimiento de voz (whisper.cpp o compatible con OpenAI).
@@ -316,7 +380,7 @@ Puedes desactivar en Configuración cada función que cambie el comportamiento d
 
 **¿Y macOS?** Se ejecuta con `./setup.sh` y `./start.sh` y crea su propia aplicación en Aplicaciones. Aún no se ha probado en un Mac real, así que puedes contarnos cómo te funciona.
 
-**¿Puedo responder al agente desde el móvil?** Sí. Configura Telegram, ntfy, Matrix o Zulip en «Configuración → Notificaciones» para recibir las solicitudes de permiso y las preguntas del agente y responder desde allí. Un teléfono de tu red también puede abrir una página propia (Configuración → Experimental, «Página para el teléfono»): los chats, las aprobaciones, un mensaje al agente y los archivos cambiados; entra con un código que se muestra en el equipo.
+**¿Puedo responder al agente desde el móvil?** Sí. Configura Telegram, ntfy, Matrix o Zulip en «Configuración → Notificaciones» para recibir las solicitudes de permiso y las preguntas del agente y responder desde allí. Un teléfono de tu red también puede abrir una página propia (Configuración → Teléfono): los chats, las aprobaciones, un mensaje al agente y los archivos cambiados; entra con un código que se muestra en el equipo.
 
 **¿Se ha probado con un modelo real?** Sí, una vez por ahora. En diciembre de 2026 la aplicación se ejecutó con un Qwen4 35B-A3B local (Q6, servido por Strata en una GPU, unos 100 tokens por segundo): 23 escenarios y cerca de cien turnos del agente, desde un chat sencillo hasta tareas de código con permisos, subagentes, servidores MCP, esquemas e investigación. No se colgó nada, pero la prueba encontró 13 errores. Todos están corregidos. Doce de las correcciones se comprobaron después con el mismo modelo. La decimotercera solo tiene una prueba automática. Otros modelos, Linux, macOS, los canales de notificaciones, los webhooks, la página para el móvil, el MCP del navegador y la voz no entraron en esa prueba. Aparte de eso, el autor usa Workroom Agent a diario, con modelos locales.
 
