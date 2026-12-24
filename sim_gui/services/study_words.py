@@ -91,13 +91,14 @@ def compare(typed, answer, also=(), traps=()) -> str:
 
 
 def blind(answer, also, best, more) -> tuple[bool, list[str]]:
-    """(does the one who solved it without the key say the same, which other answers they hold right)."""
+    """(does the one who solved it without the key say the same, first of all or among what they would take as well, which
+    other answers they hold right)."""
     right = known(answer, also)
     others = []
     for word in [best, *(more or [])]:
         if word and not forms(word) & right and plain(word) not in map(plain, others):
             others.append(str(word).strip())
-    return bool(forms(best) & right), others
+    return any(forms(word) & right for word in [best, *(more or [])]), others
 
 
 def spelled(text) -> list[tuple[str, int, int]]:

@@ -44,6 +44,7 @@ def test_who_solved_it_blind():
     assert words.blind("since", [], "Since", ["since"]) == (True, [])
     assert words.blind("for", [], "for", ["for", "about", "About"]) == (True, ["about"])
     assert words.blind("went", [], "has gone", []) == (False, ["has gone"])
+    assert words.blind("I'm fine, thanks", [], "I'm fine, thank you!", ["I'm good, thanks", "I'm fine, thanks"]) == (True, ["I'm fine, thank you!", "I'm good, thanks"])
     assert words.blind("have never eaten", [], "have never eaten", ["'ve never eaten"]) == (True, [])
 
 

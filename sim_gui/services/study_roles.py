@@ -594,5 +594,5 @@ The answer to the task on the screen is not open to them yet. Explain all they a
     talk = [{"role": "assistant", "content": block(row.get("content"), 2000)} if row.get("role") == "assistant" else
             {"role": "user", "content": (f"[{places[row['task']]}] " if row.get("task") in places else "") + block(row.get("content"), 2000)} for row in list(words)[-16:]]
     if task:
-        talk[-1]["content"] = f"{on_screen(task, done, written)}\n\nThey ask: {block(words[-1].get('content'), 2000)}\n(Answer in {language(course['language'])}.)"
+        talk[-1]["content"] += f"\n\n(On their screen now:\n{on_screen(task, done, written)}\nAnswer in {language(course['language'])} what they wrote above; it need not be about this task.)"
     return [{"role": "system", "content": system}, *talk]

@@ -356,7 +356,7 @@ def test_the_teacher_does_not_give_away_the_tasks_ahead(desk):
     desk.models.says = "Вторая просит написать I love music, а первая просто поздороваться."
     talk = desk.ask("talk", id=identifier, task=made[0]["id"], text="А что во второй?")["open"]["lesson"]["talk"]
     assert talk[-1] == {"role": "assistant", "content": "Вторая просит написать ___, а первая просто поздороваться.", "veiled": True}
-    assert "(Answer in Russian.)" in desk.models.asked[-1]["user"]
+    assert desk.models.asked[-1]["user"].startswith("[Практика, 1] А что во второй?") and "Answer in Russian" in desk.models.asked[-1]["user"]
 
 
 def test_the_talk_outlives_the_app_and_ends_with_the_lesson(desk):
