@@ -1,0 +1,284 @@
+"""The course as code keeps it: what a model's map and tasks become, when a thing comes back, what counts as known,
+what a lesson is made of, what is offered to change, and what leaves with a shared file."""
+from datetime import datetime, timedelta
+import json
+
+import pytest
+
+from sim_gui.services import study
+from sim_gui.services.study import Progress, Unfit
+
+NOON = datetime(2026, 12, 21, 12, 0).timestamp()  # a Monday
+DAY = 86400
+
+
+def raw_map(**more):
+    return {"title": " Математика к экзамену ", "goal": "Сдать экзамен на 14 из 20", "icon": "target", "steps": [
+        {"title": "Производная", "can": "найти производную степени", "kind": "understand", "by": ["number", "choose"], "week": 1},
+        {"title": "Произведение", "can": "найти производную произведения", "kind": "understand", "needs": [1], "by": ["number"], "week": 1, "about": "(uv)' = u'v + uv'"},
+        {"title": "Объяснить другу", "can": "сказать своими словами", "kind": "speak", "needs": [2, 9], "by": ["explain"], "week": 2},
+        {"title": "Решить вариант", "can": "решить вариант по часам", "kind": "exam?", "needs": [4, 1], "by": ["do", "magic"], "week": 9},
+        {"title": "", "can": "пусто"}], "cannot": ["Доказательства не проверю"], "promise": ["Балл не обещаю"], **more}
+
+
+@pytest.fixture
+def course():
+    return study.clean_course(raw_map(), {"goal": "сдать экзамен", "language": "ru", "minutes": 25, "days": 4, "until": "", "level": "some"})
+
+
+def number(step, answer="6", **more):
+    return study.clean_task({"kind": "number", "text": f"Сколько будет 2·3 в задаче {answer}?", "answer": answer, "check": {"kind": "number", "expr": answer, "answer": answer},
+                             "steps": ["умножь"], "hints": ["вспомни таблицу", "сложи тройку дважды"], "traps": [{"answer": "5", "say": "Это сумма, а не произведение."}], **more}, step)
+
+
+def gap(step, answer="since", **more):
+    return study.clean_task({"kind": "type", "text": "I have known her ___ 2019.", "answer": answer, "steps": ["Начало: since"], "hints": ["2019 это точка"], **more}, step, {"subject": "en"})
+
+
+# The map -----------------------------------------------------------------------------------------------------------------
+def test_a_map_is_put_in_order_whatever_the_model_wrote(course):
+    assert course["title"] == "Математика к экзамену" and course["format"] == study.FORMAT and course["id"].startswith("c")
+    steps = course["steps"]
+    assert [step["title"] for step in steps] == ["Производная", "Произведение", "Объяснить другу", "Решить вариант"]
+    ids = [step["id"] for step in steps]
+    # A step leans only on what comes before it, so the map has no circles; what is not there is left out.
+    assert steps[1]["needs"] == [ids[0]] and steps[2]["needs"] == [ids[1]] and steps[3]["needs"] == [ids[0]]
+    assert steps[3]["kind"] == "understand" and steps[3]["by"] == ["do"] and [step["week"] for step in steps] == [1, 1, 2, 4]
+    assert study.who_checks(course) == {"program": 2, "model": 1, "self": 1}
+
+
+def test_a_map_without_steps_is_refused():
+    with pytest.raises(Unfit):
+        study.clean_course({"title": "x", "steps": [{"title": "one"}]}, {"goal": "g"})
+    with pytest.raises(Unfit):
+        study.clean_course("no", {"goal": "g"})
+
+
+def test_what_is_dangerous_is_theory_whoever_says_so():
+    raw = raw_map(steps=[{"title": "Заменить розетку под напряжением 220 В", "by": ["do", "choose"]}, {"title": "Закон Ома", "by": ["number"]},
+                         {"title": "Дозы лекарств", "by": ["do"], "risk": "medicine"}, {"title": "Схема", "by": ["choose"]}])
+    course = study.clean_course(raw, {"goal": "электрик"})
+    assert [step["risk"] for step in course["steps"]] == ["electricity", "", "medicine", ""]
+    assert course["steps"][0]["by"] == ["choose"] and course["steps"][2]["by"] == ["choose"]  # nothing to do with one's hands
+
+
+# Tasks -------------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("raw, why", [
+    ({"kind": "type", "text": "I ___ here.", "answer": ""}, "noAnswer"), ({"kind": "type", "text": "Hm", "answer": "x"}, "short"), ({"kind": "plot", "text": "Draw a long line"}, "kind"),
+    ({"kind": "choose", "text": "Какой город столица?", "options": ["Париж"], "answer": 0}, "options"), ({"kind": "choose", "text": "Какой город столица?", "options": ["Париж", "Рим", "париж."], "answer": 0}, "options"),
+    ({"kind": "choose", "text": "Какой город столица?", "options": ["Париж", "Рим"], "answer": 7}, "noAnswer"), ({"kind": "type", "text": "Он пришёл since и впиши ___", "answer": "since"}, "answerInText"),
+    ({"kind": "number", "text": "Сколько будет дважды два?", "answer": "4"}, "check"), ({"kind": "order", "text": "Расставь по порядку", "items": ["один"]}, "options"),
+    ({"kind": "explain", "text": "Объясни, почему небо голубое", "points": ["одно"]}, "points"), ({"kind": "type", "text": "Впиши 你好 слово ___ сюда", "answer": "да"}, "letters"), ("нет", "kind")])
+def test_a_task_that_cannot_be_shown_is_thrown_out_with_its_reason(raw, why):
+    with pytest.raises(Unfit) as failed:
+        study.clean_task(raw, "s1", {"language": "ru"})
+    assert failed.value.key == why
+
+
+def test_a_task_keeps_only_what_does_not_say_the_answer():
+    task = gap("s1", hints=["Подумай про since", "2019 это точка"], traps=[{"answer": "since", "say": "верно"}, {"answer": "for", "say": "for говорит, как долго"}, "мусор"])
+    assert task["hints"] == ["2019 это точка"] and task["traps"] == [{"answer": "for", "say": "for говорит, как долго"}]
+    shown = study.shown(task)
+    assert "answer" not in shown and "since" not in json.dumps(shown, ensure_ascii=False) and shown["hints"] == 1 and shown["solution"] == 1
+
+
+def test_a_choice_is_shuffled_the_same_way_each_time_and_answered_by_its_words():
+    task = study.clean_task({"kind": "choose", "text": "Какой город столица Франции?", "options": ["Париж", "Рим", "Мадрид", "Берлин"], "answer": "Париж"}, "s1")
+    assert task["options"][task["answer"]] == "Париж" and study.clean_task({**task, "id": task["id"]}, "s1")["options"] == task["options"]
+    assert study.judge(task, "Париж") == "right" and study.judge(task, "Рим") == "wrong" and study.judge(task, "") == "unread"
+
+
+def test_order_and_pairs():
+    order = study.clean_task({"kind": "order", "text": "Расставь шаги по порядку", "items": ["вскипяти", "засыпь", "подожди", "перемешай"]}, "s1")
+    assert sorted(order["options"]) == sorted(order["items"]) and order["options"] != order["items"] and study.judge(order, order["items"]) == "right" and study.judge(order, order["options"]) == "wrong"
+    pairs = study.clean_task({"kind": "match", "text": "Соедини страну и столицу", "pairs": [["Франция", "Париж"], ["Италия", "Рим"], ["Испания", "Мадрид"]]}, "s1")
+    assert study.judge(pairs, {"Франция": "Париж", "Италия": "Рим", "Испания": "Мадрид"}) == "right" and study.judge(pairs, {"Франция": "Рим"}) == "wrong"
+
+
+def test_an_answer_is_judged_by_the_program():
+    task = number("s1", "1.2")
+    assert [study.judge(task, typed) for typed in ("6/5", "1,2", "1.3", "не знаю", "")] == ["right", "right", "wrong", "unread", "unread"]
+    assert study.trap_of(number("s1"), "5,0") == "Это сумма, а не произведение." and study.trap_of(number("s1"), "9") == ""
+    assert [study.judge(gap("s1"), typed) for typed in ("Since", "sicne", "for")] == ["right", "almost", "wrong"]
+
+
+# When it comes back ------------------------------------------------------------------------------------------------------
+def test_what_is_known_comes_back_later_and_later_and_what_is_not_tomorrow():
+    card, gaps = study.review(None, 3, NOON), []
+    for _ in range(5):
+        gaps.append(round((card["due"] - study.dawn(card["last"])) / DAY))
+        card = study.review(card, 3, card["due"] + 3600)
+    assert gaps[0] == 3 and gaps == sorted(gaps) and gaps[-1] > 60
+    missed = study.review(card, 1, card["due"] + 3600)
+    assert missed["due"] - study.dawn(missed["last"]) == DAY * round((missed["due"] - study.dawn(missed["last"])) / DAY) and missed["stability"] < card["stability"] and missed["lapses"] == 1
+    assert study.review(None, 1, NOON)["due"] == study.dawn(NOON) + DAY and study.review(None, 2, NOON)["due"] == study.dawn(NOON) + DAY
+    ahead = study.ahead(study.review(None, 3, NOON), NOON)
+    assert ahead[0] == 3 and ahead == sorted(ahead) and len(ahead) == 4
+
+
+def test_a_night_owl_studies_on_the_same_day():
+    late = datetime(2026, 12, 22, 1, 30).timestamp()
+    assert study.day_of(late) == "2026-12-21" and study.day_of(datetime(2026, 12, 22, 5, 0).timestamp()) == "2026-12-22"
+
+
+@pytest.fixture
+def progress(tmp_path):
+    return Progress(tmp_path)
+
+
+def tried(progress, task, at, verdict="right", sure=True, help_=0, first=True, lesson="l1"):
+    return progress.tried(task, lesson=lesson, typed="?", verdict=verdict, sure=sure, help_=help_, first=first, seconds=20, now=at)
+
+
+def test_known_means_right_on_two_days_by_two_tasks_without_help(course, progress):
+    step = course["steps"][0]["id"]
+    one, two, three = number(step), number(step, "8"), number(step, "10")
+    progress.add([one, two, three])
+    state = lambda at: progress.states(course, at)[step]["state"]  # noqa: E731
+    assert state(NOON) == "new"
+    tried(progress, one, NOON)
+    tried(progress, two, NOON + 60)
+    assert state(NOON) == "begun"  # one day is not enough, however many were right
+    tried(progress, one, NOON + DAY)
+    assert state(NOON + DAY) == "holds"
+    tried(progress, three, NOON + 8 * DAY)
+    assert state(NOON + 8 * DAY) == "firm"
+    tried(progress, one, NOON + 9 * DAY, "wrong")
+    tried(progress, two, NOON + 9 * DAY, "wrong")
+    assert state(NOON + 9 * DAY) == "shaky"
+
+
+def test_help_and_the_same_task_twice_prove_nothing(course, progress):
+    step = course["steps"][0]["id"]
+    one, two = number(step), number(step, "8")
+    progress.add([one, two])
+    tried(progress, one, NOON, help_=1)
+    tried(progress, two, NOON + DAY, help_=2)
+    assert progress.states(course, NOON + DAY)[step]["state"] == "begun"
+    tried(progress, one, NOON + 2 * DAY)
+    tried(progress, one, NOON + 3 * DAY)
+    assert progress.states(course, NOON + 3 * DAY)[step]["state"] == "begun"
+    tried(progress, two, NOON + 4 * DAY)
+    assert progress.states(course, NOON + 4 * DAY)[step]["state"] == "holds"
+
+
+def test_the_card_follows_the_first_try_only(course, progress):
+    task = number(course["steps"][0]["id"])
+    progress.add([task])
+    card = tried(progress, task, NOON, "wrong", sure=True)
+    assert card["due"] == study.dawn(NOON) + DAY
+    again = tried(progress, task, NOON + 30, "right", first=False)
+    assert again["due"] == card["due"]
+    assert progress.due(NOON) == [] and progress.due(NOON + DAY) == [task["id"]]
+
+
+# A lesson ------------------------------------------------------------------------------------------------------------------
+def test_the_first_lesson_asks_for_tasks_and_is_built_of_what_there_is(course, progress):
+    first = course["steps"][0]["id"]
+    plan = progress.plan(course, 25, NOON)
+    assert plan["step"] == first and not plan["recall"] and plan["missing"][first] >= 6
+    lesson = progress.lesson(course, plan, NOON)
+    assert lesson is None  # nothing to show yet
+    progress.add([number(first, str(answer)) for answer in range(20, 26)])
+    progress.keep("idea:" + first, {"ask": "Как меняется путь?", "say": "Производная это скорость.", "example": []})
+    lesson = progress.lesson(course, progress.plan(course, 25, NOON), NOON)
+    assert [stage["kind"] for stage in lesson["stages"]] == ["new", "practice", "result"]
+    assert 4 <= len(lesson["stages"][1]["tasks"]) <= 8
+    assert progress.plan(course, 25, NOON)["missing"] == {}
+
+
+def test_the_next_lesson_begins_with_what_is_due_and_goes_one_step_on(course, progress):
+    one, two = course["steps"][0]["id"], course["steps"][1]["id"]
+    done = [number(one, str(answer)) for answer in range(20, 24)]
+    progress.add(done + [number(two, str(answer)) for answer in range(30, 38)] + [number(one, str(answer)) for answer in range(40, 44)])
+    for task in done:
+        tried(progress, task, NOON, "wrong" if task is done[0] else "right")
+    plan = progress.plan(course, 25, NOON + DAY)
+    assert plan["step"] == two and plan["recall"]
+    stages = {stage["kind"]: stage for stage in progress.lesson(course, plan, NOON + DAY)["stages"]}
+    # What was missed yesterday comes back in another form: a task of the same step not seen before.
+    back = [progress.task(identifier) for identifier in stages["recall"]["tasks"]]
+    assert back[0]["step"] == one and back[0]["id"] not in {task["id"] for task in done}
+    shown = [identifier for stage in stages.values() for identifier in stage.get("tasks", [])]
+    assert len(shown) == len(set(shown))
+
+
+def test_after_a_break_nothing_new_until_the_debt_is_small(course, progress):
+    one = course["steps"][0]["id"]
+    done = [number(one, str(answer)) for answer in range(20, 60)]
+    progress.add(done)
+    for task in done:
+        tried(progress, task, NOON)
+    plan = progress.plan(course, 25, NOON + 20 * DAY)
+    assert plan["step"] == "" and plan["debt"] == 40 and 0 < len(plan["recall"]) < 20  # as much as fits the minutes, never the whole wall
+
+
+def test_a_short_day_is_short_and_a_trial_too(course, progress):
+    first = course["steps"][0]["id"]
+    progress.add([number(first, str(answer)) for answer in range(20, 30)])
+    lesson = progress.lesson(course, progress.plan(course, 5, NOON), NOON)
+    assert len(lesson["stages"][[stage["kind"] for stage in lesson["stages"]].index("practice")]["tasks"]) <= 3
+
+
+# What it shows ---------------------------------------------------------------------------------------------------------------
+def test_the_week_and_the_journal(course, progress):
+    one = course["steps"][0]["id"]
+    task = number(one)
+    progress.add([task])
+    for shift in (0, 1, 3):
+        tried(progress, task, NOON + shift * DAY, "wrong" if shift < 3 else "right", lesson=f"l{shift}")
+    week = progress.week(NOON + 4 * DAY)
+    assert [day["on"] for day in week] == [True, True, False, True, False, False, False] and week[4]["today"] and [day["ahead"] for day in week][5:] == [True, True]
+    row = progress.mistakes(course, NOON + 4 * DAY)[0]
+    assert row["title"] == "Производная" and row["typed"] == "?" and row["answer"] == "6" and row["count"] == 2
+
+
+def test_what_the_numbers_offer_to_change(course, progress):
+    one, two = course["steps"][0]["id"], course["steps"][1]["id"]
+    assert progress.offers(course, NOON) == []
+    tasks = [number(two, str(answer)) for answer in range(20, 26)]
+    progress.add(tasks)
+    for index, task in enumerate(tasks):
+        tried(progress, task, NOON + index, "wrong")
+    kinds = {offer["kind"]: offer for offer in progress.offers(course, NOON + 60)}
+    assert kinds["split"]["step"] == two and kinds["split"]["count"] == 6 and kinds["back"]["step"] == one
+    progress.answer_offer(kinds["split"]["id"], False, NOON + 60)
+    assert "split" not in {offer["kind"] for offer in progress.offers(course, NOON + 120)}
+    # What a model is worth here is counted, not supposed: of its tasks, how many passed.
+    progress.counted("cheap-model", made=14, kept=4)
+    assert next(offer for offer in progress.offers(course, NOON + 200) if offer["kind"] == "model")["values"] == {"model": "cheap-model", "kept": 4, "made": 14}
+
+
+def test_the_way_to_a_day(course):
+    course["until"] = (datetime.fromtimestamp(NOON) + timedelta(days=28)).date().isoformat()
+    pace = study.pace(course, {step["id"]: {"state": "new"} for step in course["steps"]}, NOON)
+    assert pace == {"days": 28, "left": 4, "lessons": 16, "fits": True}
+    course["until"] = (datetime.fromtimestamp(NOON) + timedelta(days=5)).date().isoformat()
+    assert study.pace(course, {step["id"]: {"state": "new"} for step in course["steps"]}, NOON)["fits"] is False
+
+
+# A file for another person ------------------------------------------------------------------------------------------------------
+def test_a_shared_course_carries_nothing_of_its_owner(course, progress):
+    course["models"] = {"": {"connection": "c1", "model": "secret-model"}}
+    task = number(course["steps"][0]["id"], source={"doc": "d1", "name": "Мой учебник.pdf", "page": 41, "quote": "производная это скорость"})
+    progress.add([task])
+    tried(progress, task, NOON, "wrong")
+    text = json.dumps(study.shared(course, progress), ensure_ascii=False)
+    for own in ("secret-model", "c1", "typed", "Мой учебник", "attempts"):
+        assert own not in text
+    arrived, tasks = study.arrived(json.loads(text))
+    assert arrived["title"] == course["title"] and arrived["id"] != course["id"] and len(tasks) == 1 and tasks[0]["step"] == arrived["steps"][0]["id"]
+
+
+@pytest.mark.parametrize("data", ["text", {}, {"format": "something else", "course": {}}, {"format": study.FORMAT, "course": {"steps": []}}])
+def test_a_file_that_is_no_course_is_refused(data):
+    with pytest.raises(Unfit):
+        study.arrived(data)
+
+
+def test_a_course_from_elsewhere_brings_no_more_than_a_course(course, progress):
+    data = study.shared(course, progress)
+    data["course"].update(models={"": {"model": "x"}}, command="rm -rf", ahead=True)
+    data["tasks"] = [{"kind": "type", "text": "Впиши слово ___ сюда", "answer": "да", "run": "calc.exe", "step": data["course"]["steps"][0]["id"]}, {"kind": "bad"}]
+    arrived, tasks = study.arrived(data)
+    assert "command" not in arrived and arrived["models"] == {} and arrived["ahead"] is False and len(tasks) == 1 and "run" not in tasks[0]
