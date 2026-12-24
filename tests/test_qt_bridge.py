@@ -457,7 +457,7 @@ def test_extensions_are_listed_installed_and_documented_through_the_bridge(tmp_p
         assert responses[-1]["result"]["schemes"]["intro_read"] is True
         assert responses[-1]["result"]["settings"]["width"] == 980
         bridge.request(json.dumps({"id": "t", "method": "layout", "args": {"key": "tabs", "value": {"browser": True, "terminal": "yes", "other": True}}}))
-        assert responses[-1]["result"]["tabs"] == {"browser": True, "changes": False, "terminal": False} and responses[-1]["result"]["settings"]["width"] == 980
+        assert responses[-1]["result"]["tabs"] == {"browser": True, "changes": False, "terminal": False, "study": False} and responses[-1]["result"]["settings"]["width"] == 980
         bridge.request(json.dumps({"id": "x", "method": "layout", "args": {"key": "anything", "value": {}}}))
         assert responses[-1]["error"] == "Unknown layout"
         bridge.settings.save({"pinned_panels": [{"tab": "extensions", "side": "left"}]})  # the Extensions tab can be pinned
