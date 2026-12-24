@@ -2076,6 +2076,7 @@ class Worker:
         if os.environ.pop("WORKROOM_PRELOAD", ""):
             preload()
             quick_start.ready()
+            await asyncio.sleep(0)  # a command that came meanwhile gets into the queue
             if self.queue.empty():  # the spare: it has the time now
                 self.read_certificates()
             quick_start.write_later(lambda: self.model is None and self.queue.empty())

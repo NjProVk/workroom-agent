@@ -37,8 +37,9 @@ class Loader(SourceFileLoader):
 
 
 def python() -> str:
-    """What compiled code and its place depend on."""
-    return repr((sys.implementation.cache_tag, importlib.util.MAGIC_NUMBER, sys.version, sys.flags.optimize, sys.prefix, sys.base_prefix,
+    """What compiled code and its place depend on, and the app's version: an update may give its files one fixed time."""
+    from sim_gui.version import VERSION
+    return repr((VERSION, sys.implementation.cache_tag, importlib.util.MAGIC_NUMBER, sys.version, sys.flags.optimize, sys.prefix, sys.base_prefix,
                  os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
 
 

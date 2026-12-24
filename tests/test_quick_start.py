@@ -174,6 +174,8 @@ say([pack.one.__file__, pack.one.__cached__, spec.origin, spec.cached, spec.has_
 
 def test_a_changed_module_is_read_from_its_own_file(library):
     (library / "pack" / "one.py").write_text("value = 'other'\ndef told():\n    return value\n", encoding="utf-8")  # as long as before
+    later = (library / "pack" / "one.py").stat().st_mtime + 5  # Python itself does not see a change within a second
+    os.utime(library / "pack" / "one.py", (later, later))
     assert looked(library)[:2] == ["other", "first"]
     (library / "alone.py").unlink()
     (library / "alone").mkdir()
@@ -208,6 +210,9 @@ def test_a_damaged_file_or_another_pythons_is_not_used(library, tmp_path):
     assert looked(library)[2] > 0
     path.write_bytes(whole)
     assert looked(library)[2] == 0
+    # The app was updated.
+    code = "say([pack.value, alone.value, sum('library' in path for path in opened)])#"
+    assert python("import sim_gui.version as v; v.VERSION += '-next'\n" + textwrap.dedent(LOOK) + code, library, folder=tmp_path / "code")[2] > 0
 
 
 def test_a_file_that_cannot_be_written_leaves_nothing_behind(tmp_path, monkeypatch):
