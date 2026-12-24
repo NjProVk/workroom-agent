@@ -76,9 +76,9 @@ Jeder Chat hat eine eigene Shell (PowerShell unter Windows, bash unter Linux), a
 
 ### Fragen Sie zu allem, was auf dem Bildschirm ist
 
-Drücken Sie `Ctrl+Alt+S` in einem beliebigen Programm. Der Bildschirm wird etwas dunkler: Klicken Sie ein Fenster an oder ziehen Sie einen Rahmen um einen Teil davon, fragen Sie, und die Antwort erscheint auf einer kleinen Karte daneben. **Im Chat fortsetzen** macht daraus einen Chat. Nur in diesem Moment wird auf den Bildschirm geschaut, und bevor ein Bild zum ersten Mal an einen Server geht, fragt die Karte nach.
+Drücken Sie `Ctrl+Alt+S` in einem beliebigen Programm. Der Bildschirm wird etwas dunkler: Klicken Sie ein Fenster an oder ziehen Sie einen Rahmen um einen Teil des Bildschirms, fragen Sie, und die Antwort erscheint auf einer kleinen Karte daneben. **Im Chat fortsetzen** macht daraus einen Chat. Nur in diesem Moment wird auf den Bildschirm geschaut, und bevor ein Bild zum ersten Mal an einen Server geht, fragt die Karte nach.
 
-![Ein Teil des Bildschirms mit der Maus gewählt, eine Frage auf der Karte und daneben die Antwort](docs/media/screen.webp)
+![Eine Fehlermeldung auf dem abgedunkelten Bildschirm angeklickt, eine Frage auf der Karte daneben, die Antwort gleich dort und dasselbe Gespräch als Chat geöffnet](docs/media/screen.webp)
 
 ### Der Agent zeichnet, was Worte nicht ausdrücken können
 
@@ -157,7 +157,7 @@ Geben Sie der App eine Seite, einen Feed, einen Ordner, einen Server oder einen 
 
 ### Schlüssel bekommt das Modell nicht zu sehen
 
-Sperren Sie `.env` einmal, und kein Modell sieht, was darin steht, mit welchem Werkzeug oder Befehl es das auch versucht. Einen Schlüssel aus Ihrem Code kann der Agent trotzdem dorthin verschieben: Eine Karte zeigt die Zeile, die er hinzufügen möchte, der Rest der Datei bleibt gesperrt, und ohne Ihr Ja wird nichts geschrieben. ([docs/LOCKS.en.md](docs/LOCKS.en.md))
+Sperren Sie `.env` einmal, und kein Cloud-Modell sieht, was darin steht, mit welchem Werkzeug oder Befehl es das auch versucht; Ihr eigenes nur, wenn Sie es erlauben. Einen Schlüssel aus Ihrem Code kann der Agent trotzdem dorthin verschieben: Eine Karte zeigt die Zeile, die er hinzufügen möchte, der Rest der Datei bleibt gesperrt, und ohne Ihr Ja wird nichts geschrieben. ([docs/LOCKS.en.md](docs/LOCKS.en.md))
 
 ![Ein Schlüssel zieht aus dem Code in eine gesperrte .env um: die Karte mit der neuen Zeile, dann der Code, der ihn von dort liest](docs/media/envline.webp)
 

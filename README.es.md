@@ -76,9 +76,9 @@ Cada chat tiene su propio shell (PowerShell en Windows, bash en Linux), incluso 
 
 ### Pregunta por cualquier cosa de la pantalla
 
-Pulsa `Ctrl+Alt+S` en cualquier programa. La pantalla se oscurece un poco: haz clic en una ventana o rodea una parte, pregunta, y la respuesta aparece en una tarjeta pequeña al lado. **Continuar en el chat** la convierte en un chat. La pantalla solo se mira en ese momento, y antes de que una imagen salga por primera vez hacia un servidor, la tarjeta pregunta.
+Pulsa `Ctrl+Alt+S` en cualquier programa. La pantalla se oscurece un poco: haz clic en una ventana o rodea una parte de la pantalla, pregunta, y la respuesta aparece en una tarjeta pequeña al lado. **Continuar en el chat** la convierte en un chat. La pantalla solo se mira en ese momento, y antes de que una imagen salga por primera vez hacia un servidor, la tarjeta pregunta.
 
-![Una parte de la pantalla elegida con el ratón, una pregunta en la tarjeta y la respuesta al lado](docs/media/screen.webp)
+![Un mensaje de error elegido con un clic en la pantalla oscurecida, una pregunta en la tarjeta de al lado, la respuesta allí mismo y la misma conversación abierta como chat](docs/media/screen.webp)
 
 ### El agente dibuja lo que no se puede decir con palabras
 
@@ -157,7 +157,7 @@ Dale a la aplicación una página, un canal de noticias, una carpeta, un servido
 
 ### El modelo no ve tus claves
 
-Cierra `.env` una vez y ningún modelo verá lo que contiene, sea cual sea la herramienta o el comando que pruebe. Aun así, el agente puede llevar allí una clave de tu código: una tarjeta muestra la línea que quiere añadir, el resto del archivo sigue cerrado y nada se escribe sin tu sí. ([docs/LOCKS.en.md](docs/LOCKS.en.md))
+Cierra `.env` una vez y ningún modelo en la nube verá lo que contiene, sea cual sea la herramienta o el comando que pruebe; uno tuyo, solo si lo permites. Aun así, el agente puede llevar allí una clave de tu código: una tarjeta muestra la línea que quiere añadir, el resto del archivo sigue cerrado y nada se escribe sin tu sí. ([docs/LOCKS.en.md](docs/LOCKS.en.md))
 
 ![Una clave pasa del código a un .env cerrado: la tarjeta con la línea que se añade y el código que la lee desde allí](docs/media/envline.webp)
 

@@ -88,11 +88,12 @@ in the same shell, and you watch them land.
 
 ### Ask about anything on the screen
 
-Press `Ctrl+Alt+S` in any program. The screen darkens a little: click a window or draw around a piece of it,
-ask, and the answer is written on a small card beside it. **Continue in the chat** makes a chat of it. The
-screen is looked at only then, and before a picture goes to a server for the first time, the card asks.
+Press `Ctrl+Alt+S` in any program. The screen darkens a little: click a window or draw around a piece of the
+screen, ask, and the answer is written on a small card beside it. **Continue in the chat** makes a chat of
+it. The screen is looked at only then, and before a picture goes to a server for the first time, the card
+asks.
 
-![A piece of the screen chosen with the mouse, a question typed on the card, and the answer written beside it](docs/media/screen.webp)
+![An error message clicked on the darkened screen, a question typed on the card beside it, the answer written there, and the same talk opened as a chat](docs/media/screen.webp)
 
 ### It draws what words cannot say
 
@@ -219,9 +220,10 @@ next step ready. Every watcher keeps a journal. ([docs/WATCHERS.en.md](docs/WATC
 
 ### Keys stay out of the model's sight
 
-Close `.env` once, and no model sees what is in it, whatever tool or command it tries. The agent can still move
-a key out of your code into it: a card shows the line it wants to add, the rest of the file stays closed, and
-nothing is written before your yes. ([docs/LOCKS.en.md](docs/LOCKS.en.md))
+Close `.env` once, and no cloud model ever sees what is in it, whatever tool or command it tries; a model of
+your own does only if you allow it. The agent can still move a key out of your code into it: a card shows the
+line it wants to add, the rest of the file stays closed, and nothing is written before your yes.
+([docs/LOCKS.en.md](docs/LOCKS.en.md))
 
 ![A key moved out of the code into a closed .env: the card with the line to add, then the code reading it from there](docs/media/envline.webp)
 

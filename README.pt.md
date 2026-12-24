@@ -76,9 +76,9 @@ Cada chat tem seu próprio shell (PowerShell no Windows, bash no Linux), até um
 
 ### Pergunte sobre qualquer coisa na tela
 
-Pressione `Ctrl+Alt+S` em qualquer programa. A tela escurece um pouco: clique em uma janela ou contorne uma parte, pergunte, e a resposta aparece em um pequeno cartão ao lado. **Continuar no chat** transforma isso em um chat. A tela só é vista nesse momento, e antes que uma imagem vá a um servidor pela primeira vez, o cartão pergunta.
+Pressione `Ctrl+Alt+S` em qualquer programa. A tela escurece um pouco: clique em uma janela ou contorne uma parte da tela, pergunte, e a resposta aparece em um pequeno cartão ao lado. **Continuar no chat** transforma isso em um chat. A tela só é vista nesse momento, e antes que uma imagem vá a um servidor pela primeira vez, o cartão pergunta.
 
-![Uma parte da tela escolhida com o mouse, uma pergunta no cartão e a resposta ao lado](docs/media/screen.webp)
+![Uma mensagem de erro escolhida com um clique na tela escurecida, uma pergunta no cartão ao lado, a resposta ali mesmo e a mesma conversa aberta como chat](docs/media/screen.webp)
 
 ### O agente desenha o que as palavras não conseguem dizer
 
@@ -157,7 +157,7 @@ Dê ao aplicativo uma página, um feed, uma pasta, um servidor ou um comando e d
 
 ### O modelo não vê as suas chaves
 
-Feche o `.env` uma vez, e nenhum modelo verá o que há nele, seja qual for a ferramenta ou o comando que ele tente. Mesmo assim, o agente pode levar para lá uma chave do seu código: um cartão mostra a linha que ele quer acrescentar, o resto do arquivo continua fechado, e nada é escrito sem o seu sim. ([docs/LOCKS.en.md](docs/LOCKS.en.md))
+Feche o `.env` uma vez, e nenhum modelo na nuvem verá o que há nele, seja qual for a ferramenta ou o comando que ele tente; um modelo seu, só se você permitir. Mesmo assim, o agente pode levar para lá uma chave do seu código: um cartão mostra a linha que ele quer acrescentar, o resto do arquivo continua fechado, e nada é escrito sem o seu sim. ([docs/LOCKS.en.md](docs/LOCKS.en.md))
 
 ![Uma chave sai do código e vai para um .env fechado: o cartão com a linha a acrescentar e o código que a lê de lá](docs/media/envline.webp)
 

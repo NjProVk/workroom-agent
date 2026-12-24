@@ -76,9 +76,9 @@ Chaque discussion a son propre shell (PowerShell sous Windows, bash sous Linux),
 
 ### Posez une question sur tout ce qui est à l’écran
 
-Appuyez sur `Ctrl+Alt+S` dans n’importe quel programme. L’écran s’assombrit un peu : cliquez sur une fenêtre ou entourez-en une partie, posez votre question, et la réponse s’écrit sur une petite carte à côté. **Continuer dans la discussion** en fait une discussion. L’écran n’est regardé qu’à ce moment-là, et avant qu’une image parte pour la première fois vers un serveur, la carte demande.
+Appuyez sur `Ctrl+Alt+S` dans n’importe quel programme. L’écran s’assombrit un peu : cliquez sur une fenêtre ou entourez une partie de l’écran, posez votre question, et la réponse s’écrit sur une petite carte à côté. **Continuer dans la discussion** en fait une discussion. L’écran n’est regardé qu’à ce moment-là, et avant qu’une image parte pour la première fois vers un serveur, la carte demande.
 
-![Une partie de l’écran choisie à la souris, une question sur la carte et la réponse à côté](docs/media/screen.webp)
+![Un message d’erreur choisi d’un clic sur l’écran assombri, une question sur la carte à côté, la réponse au même endroit, et la même conversation ouverte dans l’application](docs/media/screen.webp)
 
 ### L’agent dessine ce que les mots ne peuvent pas dire
 
@@ -157,7 +157,7 @@ Donnez à l’application une page, un flux, un dossier, un serveur ou une comma
 
 ### Le modèle ne voit pas vos clés
 
-Fermez `.env` une fois, et aucun modèle ne verra ce qu’il contient, quel que soit l’outil ou la commande qu’il essaie. L’agent peut tout de même y déplacer une clé de votre code : une carte montre la ligne qu’il veut ajouter, le reste du fichier reste fermé, et rien n’est écrit sans votre oui. ([docs/LOCKS.en.md](docs/LOCKS.en.md))
+Fermez `.env` une fois, et aucun modèle dans le cloud ne verra ce qu’il contient, quel que soit l’outil ou la commande qu’il essaie ; un modèle à vous, seulement si vous l’autorisez. L’agent peut tout de même y déplacer une clé de votre code : une carte montre la ligne qu’il veut ajouter, le reste du fichier reste fermé, et rien n’est écrit sans votre oui. ([docs/LOCKS.en.md](docs/LOCKS.en.md))
 
 ![Une clé passe du code à un .env fermé : la carte avec la ligne à ajouter, puis le code qui la lit là](docs/media/envline.webp)
 

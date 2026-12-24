@@ -42,18 +42,19 @@ Mistral · Together AI · Fireworks · xAI — hoặc bất kỳ địa chỉ Op
 - **99% lấy từ bộ nhớ đệm, đo trên OpenRouter.** Kiểm tra ngày 16 tháng 12 năm 2026: trong 617 triệu token đầu vào gửi đi trong một ngày, 611 triệu được lấy từ bộ nhớ đệm và chỉ 6,13 triệu phải đọc lại. Lý do cũng giống như với mô hình cục bộ: lịch sử giữ mỗi tin nhắn đúng như nhà cung cấp đã đọc, và prompt hệ thống không đổi. Ngoài ra, mỗi cuộc trò chuyện gửi cho OpenRouter một `session_id` riêng, nhờ đó cuộc trò chuyện ở lại với nhà cung cấp đang giữ bộ nhớ đệm của nó. Claude, và Qwen do Alibaba cung cấp, chỉ dùng bộ nhớ đệm khi yêu cầu đòi hỏi; ứng dụng tự thêm yêu cầu này.
 - **99,4% lấy từ bộ nhớ đệm, cả trên API riêng của Anthropic.** Đo với Claude Fable 5.2 trong một giờ làm việc ngày 15 tháng 12 năm 2026: trong 32,6 triệu token đầu vào, 32,4 triệu (99,4%) được đọc từ bộ nhớ đệm, 0,2 triệu (0,6%) là phần mới và được ghi vào đó cho yêu cầu tiếp theo, chỉ 118 token (0,0004%) được đọc không qua bộ nhớ đệm. Ứng dụng đặt dấu bộ nhớ đệm của Claude ở cuối mỗi yêu cầu, nên yêu cầu sau tìm thấy ở đó mọi thứ trước nó.
 - **Phê duyệt và hoàn tác.** Thao tác sửa và lệnh có thể chờ bạn phê duyệt. Bạn có thể xem thay đổi theo từng đoạn, hoàn tác cả một lượt (kể cả những gì lệnh của lượt đó đã thay đổi) và đặt quy tắc cho từng công cụ: cho phép, hỏi hoặc từ chối.
+- **Đã đóng là đóng hẳn.** Bạn có thể đóng tệp, thư mục và cả dự án với các mô hình AI. Mật khẩu hoặc mã thông báo có một cái tên, và mô hình chỉ thấy tên, không bao giờ thấy giá trị ([docs/LOCKS.en.md](docs/LOCKS.en.md)).
 - **Tùy biến.** Giao diện màu, biểu tượng, tiện ích mở rộng có thẻ và bảng riêng, cùng hook trước và sau khi gọi công cụ. Giao diện được dịch sang 15 ngôn ngữ.
 - **Thông báo.** Telegram, ntfy, Matrix, Zulip, Slack, Discord, Gotify, Pushover, email, Lark, Feishu, Mattermost hoặc webhook. Bạn có thể trả lời phê duyệt và câu hỏi từ ntfy, Matrix, Zulip, Telegram hoặc máy chủ của riêng bạn. Thêm một dịch vụ mới chỉ cần một tệp Python.
-- **Tự động hóa.** Webhook khởi động tác nhân từ CI, cron hay bất kỳ script nào. Sơ đồ nối nhiều tác nhân thành một quy trình, ví dụ một lập trình viên và một người duyệt chạy trên mô hình khác. Webhook có thể chạy cả một sơ đồ để biến báo cáo lỗi của máy chủ thành bản sửa được duyệt, kiểm tra, đẩy lên kho mã và triển khai trong lúc bạn ngủ. `--server` chạy mọi thứ mà không cần cửa sổ.
+- **Tự động hóa.** Webhook khởi động tác nhân từ CI, cron hay bất kỳ script nào. Sơ đồ nối nhiều tác nhân thành một quy trình, ví dụ một lập trình viên và một người duyệt chạy trên mô hình khác. Webhook có thể chạy cả một sơ đồ để biến báo cáo lỗi của máy chủ thành bản sửa được duyệt, kiểm tra, đẩy lên kho mã và triển khai trong lúc bạn ngủ. Trình theo dõi báo cho bạn khi một trang, thư mục hoặc máy chủ thay đổi, và những gì bạn đã làm mẫu một lần trong trình duyệt được làm lại mà không cần mô hình. `--server` chạy mọi thứ mà không cần cửa sổ.
 
 <a name="see-it-work"></a>
 ## Xem cách hoạt động
 
 ### Sẵn sàng sau nửa phút
 
-Ở lần chạy đầu tiên, bạn chọn ngôn ngữ và giao diện, mô hình và thư mục làm việc. Ứng dụng tìm llama.cpp, Strata, Ollama, LM Studio, vLLM hoặc Jan đang chạy trên máy. Bạn cũng có thể dùng dịch vụ đám mây như OpenRouter, Claude, OpenAI, DeepSeek, Groq hoặc Mistral. Ứng dụng kiểm tra khóa của bạn trước khi lưu.
+Ở lần chạy đầu tiên, bạn chọn ngôn ngữ và giao diện, mô hình và thư mục làm việc. Với mô hình, ứng dụng đề xuất một mô hình hợp với máy của bạn, tải xuống và khởi động chỉ bằng một nút. Hoặc nó tìm thấy llama.cpp, Strata, Ollama, LM Studio, vLLM hay Jan đang chạy sẵn trên máy. Hoặc bạn dùng dịch vụ đám mây (OpenRouter, Claude, OpenAI, DeepSeek, Groq, Mistral và nhiều dịch vụ khác) với khóa của mình, và ứng dụng kiểm tra khóa trước khi lưu.
 
-![Lần chạy đầu tiên: ngôn ngữ, máy chủ mô hình tìm thấy trên máy, thư mục và tác vụ đầu tiên](docs/media/setup.webp)
+![Lần chạy đầu tiên: ngôn ngữ, cỡ giao diện, mô hình được chọn cho máy này, máy chủ tìm thấy trên máy và tác vụ đầu tiên](docs/media/setup.webp)
 
 ### Máy chủ mô hình do ứng dụng khởi động
 
@@ -61,11 +62,23 @@ Chọn engine và một thiết lập sẵn: một cuộc trò chuyện với to
 
 ![Một máy chủ mô hình: thiết lập sẵn, một mô hình trên máy này, tên của nó trong Strata, khởi động](docs/media/servers.webp)
 
+### Mô hình của bạn và đám mây, chỉ cách nhau một lần nhấp
+
+Lưu mỗi kết nối dưới một cái tên: mô hình trên máy của bạn, OpenRouter, Claude. Một lần nhấp chuyển ứng dụng sang kết nối khác. Hoặc bạn lấy mô hình của kết nối khác cho riêng một cuộc trò chuyện: menu cho biết trước hết nó phải đọc bao nhiêu phần của cuộc trò chuyện đó, còn các cuộc khác vẫn giữ mô hình của mình. Mỗi kết nối giữ mô hình, kích thước ngữ cảnh và tham số tạo của riêng nó, và khóa chỉ được gửi đến đúng máy chủ của nó.
+
+![Ba kết nối đã lưu, chuyển đổi bằng một lần nhấp; sau đó một cuộc trò chuyện lấy mô hình đám mây, các cuộc khác giữ nguyên](docs/media/connections.webp)
+
 ### Dùng chung bảng điều khiển với tác nhân
 
 Mỗi cuộc trò chuyện có shell riêng (PowerShell trên Windows, bash trên Linux), kể cả khi bạn chưa gửi tin đầu tiên. Nếu bạn tự chạy lệnh, tác nhân sẽ thấy lệnh đó cùng tin nhắn tiếp theo. Tác nhân chạy lệnh trong cùng shell và bạn có thể theo dõi ngay.
 
 ![Bạn chạy một lệnh rồi tác nhân tiếp tục trong cùng bảng điều khiển](docs/media/console.webp)
+
+### Hỏi về bất cứ thứ gì trên màn hình
+
+Nhấn `Ctrl+Alt+S` trong bất kỳ chương trình nào. Màn hình tối đi một chút: nhấp vào một cửa sổ hoặc kéo khung quanh một phần màn hình, đặt câu hỏi, và câu trả lời hiện trên một thẻ nhỏ ngay bên cạnh. **Tiếp tục trong cuộc trò chuyện** biến nó thành một cuộc trò chuyện. Ứng dụng chỉ nhìn màn hình vào lúc đó, và trước khi ảnh được gửi đến một máy chủ lần đầu tiên, thẻ sẽ hỏi bạn.
+
+![Một thông báo lỗi được nhấp chọn trên màn hình đã tối đi, câu hỏi gõ trên thẻ bên cạnh, câu trả lời hiện ngay tại đó, và chính cuộc trao đổi ấy được mở thành cuộc trò chuyện](docs/media/screen.webp)
 
 ### Tác nhân vẽ những điều không thể diễn đạt bằng lời
 
@@ -73,11 +86,29 @@ Hãy yêu cầu các lựa chọn, tác nhân sẽ vẽ ngay trong câu trả l�
 
 ![Hai bố cục của một bảng được vẽ trong câu trả lời. Nhấp vào một bố cục sẽ đưa lựa chọn đó vào ô nhập tin nhắn](docs/media/visuals.webp)
 
+### Chỉ vào chỗ cần sửa
+
+Mở trang web của bạn trong trình duyệt của tác nhân, nhấn **Chỉ chỗ** rồi nhấp vào những gì bạn muốn khác đi: một nút, một tiêu đề, một khoảng trống. Ở mỗi chỗ, hãy viết cần sửa gì, trên một trang hoặc nhiều trang, rồi gửi tất cả trong một tin nhắn. Tác nhân biết mỗi chỗ là phần tử nào và kiểu dáng của nó được viết ở đâu. Dưới câu trả lời, bạn thấy từng chỗ trước và sau khi sửa, và một nút đưa tất cả về như cũ.
+
+![Hai chỗ trên một trang được chỉ ra kèm vài chữ cho mỗi chỗ; tác nhân sửa mã, và mỗi chỗ hiện trước và sau khi sửa](docs/media/point.webp)
+
+### Làm mẫu một lần, sau đó ứng dụng tự làm
+
+Nhấn **Ghi lại** trong trình duyệt của tác nhân và làm một việc như bạn vẫn làm: đăng nhập, chọn tháng, tải hóa đơn. Ứng dụng ghi lại thành các bước bằng lời dễ hiểu, bỏ những cú nhấp nhầm và lấy mật khẩu từ “Bí mật” thay vì ghi lại. Từ đó ứng dụng tự làm, không cần mô hình: bằng một nút, theo lịch hoặc khi một trình theo dõi báo. Trước bước thanh toán, gửi hoặc xóa, và khi trang web đã thay đổi, ứng dụng sẽ hỏi.
+
+![Một lần tải tệp trên trang web được ghi lại, các bước của nó bằng lời, rồi ứng dụng tự làm lại và hóa đơn nằm trong dự án](docs/media/actions.webp)
+
 ### Nghiên cứu cho bạn xem kế hoạch trước
 
 Bật chế độ nghiên cứu và hỏi một câu cần nguồn. Trước khi tìm kiếm, tác nhân đưa ra kế hoạch: nó hiểu câu hỏi thế nào, sẽ làm rõ những gì và sẽ tìm ở đâu. Bạn có thể bắt đầu, chọn độ sâu khác hoặc viết điều cần thay đổi. Sau đó nó gửi nhiều truy vấn cùng lúc tới các dịch vụ tích hợp, tới SearXNG của riêng bạn hoặc một API trả phí, đọc các trang dưới dạng văn bản, ghi lại phát hiện kèm trích dẫn mà ứng dụng đối chiếu với trang, rồi trả lời kèm các trang đã đọc.
 
 ![Một câu hỏi, kế hoạch nghiên cứu, nhiều truy vấn cùng lúc, các trang đã đọc và câu trả lời kèm nguồn](docs/media/research.webp)
+
+### Những gì tác nhân nhớ, bạn đều xem được
+
+Các ghi chú của tác nhân là một trang bạn có thể đọc và sửa. Mỗi ghi chú cho biết nó đến từ đâu, có hiệu lực bao lâu và đã giúp ích bao nhiêu lần. Những gì lỗi thời chuyển vào “Trước đây”, còn hai ghi chú mâu thuẫn được đặt cạnh nhau để bạn chọn. Dưới câu trả lời, một dòng thu gọn nêu những ghi chú mà câu trả lời thực sự dựa vào.
+
+![Một câu trả lời với dòng nêu hai ghi chú mà nó dựa vào, rồi trang “Bộ nhớ”: hai ghi chú mâu thuẫn, một trong hai được chọn, và những ghi chú lỗi thời nằm trong “Trước đây”](docs/media/memory.webp)
 
 ### Mỗi tác nhân phụ có một tab riêng
 
@@ -117,6 +148,18 @@ Webhook có thể khởi động một sơ đồ thay cho một tác nhân đơn
 ![Bộ phân tích cú pháp trên máy chủ gặp lỗi và gửi nhật ký. Sơ đồ sửa mã, duyệt bản sửa, chạy bộ phân tích cú pháp, đẩy thay đổi lên kho mã, triển khai và báo qua điện thoại](docs/media/oncall.webp)
 
 <sub>Hình thiết bị đầu cuối của máy chủ và hình điện thoại được chèn lên video. Chúng hiển thị đầu ra thực tế của bộ phân tích cú pháp trước và sau khi sửa, cùng nội dung ứng dụng đã gửi đến máy chủ ntfy cục bộ.</sub>
+
+### Ứng dụng để mắt đến mọi thứ giúp bạn
+
+Đưa cho ứng dụng một trang, một nguồn tin, một thư mục, một máy chủ hoặc một lệnh để xem, và nói khi nào thì đáng chú ý: giá xuống dưới một mức, có thứ mới xuất hiện, máy chủ im lặng. Mã đơn giản xem và so sánh; mô hình chỉ được hỏi ở nơi bạn muốn. Khi điều đó xảy ra, ứng dụng báo cho bạn, ngay trên máy hoặc trên điện thoại, và tác nhân có thể đã chuẩn bị sẵn bước tiếp theo. Mỗi trình theo dõi đều giữ nhật ký. ([docs/WATCHERS.en.md](docs/WATCHERS.en.md))
+
+![Một trình theo dõi giá trên một trang, giá xuống dưới mức đã đặt và bản nháp của tác nhân đã sẵn sàng](docs/media/watchers.webp)
+
+### Mô hình không nhìn thấy khóa của bạn
+
+Đóng `.env` một lần, và không mô hình đám mây nào thấy nội dung bên trong, dù nó thử công cụ hay lệnh nào; mô hình của riêng bạn chỉ thấy khi bạn cho phép. Tác nhân vẫn có thể chuyển một khóa từ mã của bạn vào tệp đó: một thẻ hiện dòng nó muốn thêm, phần còn lại của tệp vẫn đóng, và không có gì được ghi trước khi bạn đồng ý. ([docs/LOCKS.en.md](docs/LOCKS.en.md))
+
+![Một khóa được chuyển từ mã vào tệp .env đã đóng: thẻ với dòng cần thêm, rồi mã đọc khóa từ đó](docs/media/envline.webp)
 
 ### Đổi ý? Hoàn tác toàn bộ lượt
 
@@ -228,6 +271,7 @@ Trong bản dựng cho macOS và Linux, chạy trình khởi động với `--cl
 
 - Không gian làm việc có tên, một hoặc nhiều thư mục và các cuộc trò chuyện, hiển thị theo dạng cây.
 - Mở nhiều cuộc trò chuyện cùng lúc, mỗi cuộc có tiến trình bộ máy, quyền, bộ nhớ và kết nối MCP riêng.
+- Mô hình tự đặt tên cho cuộc trò chuyện mới, ở dòng đầu tiên của câu trả lời đầu tiên. Tên do bạn đặt không bao giờ bị thay.
 - Hai cuộc trò chuyện cạnh nhau, mục lục cho cuộc trò chuyện dài, dấu trang và tìm kiếm qua mọi cuộc trò chuyện với bộ lọc.
 - Chỉnh sửa, xóa hoặc gửi lại tin nhắn. Tách một cuộc trò chuyện mới từ bất kỳ tin nhắn nào. Tạo lại câu trả lời và giữ các bản trước.
 - “Hỏi về nội dung này”: chọn văn bản trong câu trả lời để trích dẫn trong tin nhắn tiếp theo.
@@ -235,6 +279,7 @@ Trong bản dựng cho macOS và Linux, chạy trình khởi động với `--cl
 - Nội dung đa phương tiện trong câu trả lời: hình ảnh, GIF, video hoặc âm thanh mà tác nhân nêu bằng đường dẫn hoặc liên kết được hiện ngay trong cuộc trò chuyện và mở lớn hơn khi nhấp. GIF có thể đứng yên cho đến khi mở; tệp từ web chỉ được tải khi bạn cho phép.
 - Đường dẫn trong câu trả lời là liên kết. Nhấp để mở tệp tại dòng cần xem hoặc xem các thay đổi.
 - Kéo thả hoặc dán hình ảnh và tệp.
+- Hỏi về bất cứ thứ gì trên màn hình: `Ctrl+Alt+S` trong bất kỳ chương trình nào, rồi một cửa sổ hoặc một phần màn hình, và một thẻ nhỏ trả lời ngay bên cạnh. “Tiếp tục trong cuộc trò chuyện” biến nó thành một cuộc trò chuyện.
 - Nhập phiên từ dòng lệnh của bộ máy, xuất cuộc trò chuyện dưới dạng Markdown hoặc HTML.
 - Cuộc trò chuyện đã xóa nằm trong thùng rác. Cơ sở dữ liệu được sao lưu mỗi ngày.
 
@@ -256,10 +301,27 @@ Trong bản dựng cho macOS và Linux, chạy trình khởi động với `--cl
 - Máy chủ MCP, bao gồm quyền truy cập Internet (trang web dưới dạng văn bản đã lọc bỏ phần thừa, API và DNS) và trình duyệt do tác nhân điều khiển mà bạn có thể theo dõi và tiếp quản.
 - Hook chạy tập lệnh của bạn trước hoặc sau lệnh gọi công cụ để kiểm tra, từ chối, đổi tham số hoặc chạy trình kiểm tra mã.
 - Hoàn tác lượt khôi phục tệp do tác nhân ghi và tệp do lệnh của nó thay đổi. Một kho Git ẩn cho mỗi cuộc trò chuyện giữ các bản sao. `.git` của dự án được giữ nguyên.
-- Tác nhân giữ một sổ ghi chú chung cho mọi cuộc trò chuyện và một sổ riêng cho mỗi dự án. Chỉ dẫn dự án nằm trong `AGENTS.md`.
+- Bộ nhớ: các ghi chú tác nhân giữ cho mọi cuộc trò chuyện và cho từng dự án, mỗi ghi chú cho biết nó đến từ đâu, có hiệu lực bao lâu và đã giúp ích bao nhiêu lần. Một dòng dưới câu trả lời nêu các ghi chú đã dùng. Chỉ dẫn dự án nằm trong `AGENTS.md`.
+- Làm mẫu một lần: ghi lại những gì bạn làm trên một trang web trong bảng trình duyệt, và ứng dụng tự làm lại, không cần mô hình, bằng một nút, theo lịch hoặc cho một trình theo dõi. Mật khẩu không được ghi lại, và trước khi thanh toán, gửi hoặc xóa, ứng dụng sẽ hỏi.
+- Trình theo dõi: ứng dụng để mắt đến một trang, một nguồn tin, một giá trị, một thư mục, một máy chủ hoặc một lệnh. Khi có thay đổi đúng như bạn đã nói, ứng dụng báo cho bạn hoặc giao tác vụ cho tác nhân ([docs/WATCHERS.en.md](docs/WATCHERS.en.md)).
+- Trợ giúp của mô hình mạnh hơn: khi ghi nhận của chính ứng dụng cho thấy mô hình của cuộc trò chuyện bị kẹt, một thẻ đề nghị hỏi mô hình khác, kèm chi phí dự kiến và đúng văn bản sẽ được gửi đi.
+- Các máy tính, máy chủ và điện thoại khác của bạn (Cài đặt → Thiết bị): tác nhân chạy lệnh và chuyển tệp ở đó, và mỗi lệnh gọi đều hỏi, với đúng các thiết bị ghi trên thẻ.
 - Nghiên cứu: tác nhân chạy nhiều truy vấn cùng lúc, đọc các trang, ghi chú kèm trích dẫn được ứng dụng kiểm tra và dẫn nguồn đã đọc. Có hồ sơ cho câu hỏi kỹ thuật, khoa học, tin tức và các chủ đề khác, cùng các dịch vụ tìm kiếm tích hợp sẵn (DuckDuckGo, Wikipedia, arXiv, OpenAlex, GitHub, Stack Overflow) và dịch vụ riêng như máy chủ SearXNG của bạn hoặc API trả phí. Trước lần tìm kiếm đầu tiên, tác nhân hiện kế hoạch (nó hiểu gì và sẽ làm rõ gì) rồi chờ bạn trả lời.
-- Tính năng thử nghiệm (Cài đặt → Thử nghiệm), mỗi tính năng tắt cho đến khi bạn bật: bỏ chữ viết lạ khỏi câu trả lời ngay khi đang truyền (một từ tiếng Trung hay chữ Kirin mà mô hình cục bộ chèn vào văn bản ngôn ngữ khác), và giữ lại một lần lệnh gọi có tên tệp hoặc câu lệnh chứa chữ cái trông giống hệt của bảng chữ khác; hàng đợi nhiệm vụ mà tác nhân làm lần lượt, kèm bản tóm tắt; bảng các cuộc trò chuyện theo việc chúng đang làm; kiểm tra riêng của dự án (linter, kiểm thử, build) khi một lượt kết thúc, phần thất bại được gửi lại cho tác nhân; một dòng dưới câu trả lời cho biết điều gì đã được kiểm tra sau lần sửa cuối, điều gì thất bại và điều gì chưa làm, theo ghi nhận của chính ứng dụng, không hỏi mô hình nào; thư viện dự án gồm PDF, Word, Markdown và trang web mà tác nhân tìm kiếm và trích dẫn; trang cho điện thoại trong mạng của bạn; khóa và mật khẩu được giấu khỏi các mô hình bên ngoài máy; bản tóm tắt khi nén được viết trong chính yêu cầu đã lưu đệm của cuộc trò chuyện; đọc trang web cần JavaScript qua Chrome ẩn, mọi yêu cầu của trang đều được kiểm tra như yêu cầu của chính tác nhân.
+- Ngoài ra, mỗi tính năng có công tắc ở đúng chỗ của nó trong Cài đặt: bỏ chữ viết lạ khỏi câu trả lời ngay khi đang truyền (một từ tiếng Trung hay chữ Kirin mà mô hình cục bộ chèn vào văn bản ngôn ngữ khác), và giữ lại một lần lệnh gọi có tên tệp hoặc câu lệnh chứa chữ cái trông giống hệt của bảng chữ khác; hàng đợi nhiệm vụ mà tác nhân làm lần lượt, kèm bản tóm tắt; bảng các cuộc trò chuyện theo việc chúng đang làm; kiểm tra riêng của dự án (linter, kiểm thử, build) khi một lượt kết thúc, phần thất bại được gửi lại cho tác nhân; một dòng dưới câu trả lời cho biết điều gì đã được kiểm tra sau lần sửa cuối, điều gì thất bại và điều gì chưa làm, theo ghi nhận của chính ứng dụng, không hỏi mô hình nào; thư viện dự án gồm PDF, Word, Markdown và trang web mà tác nhân tìm kiếm và trích dẫn; trang cho điện thoại trong mạng của bạn; khóa và mật khẩu được giấu khỏi các mô hình bên ngoài máy; bản tóm tắt khi nén được viết trong chính yêu cầu đã lưu đệm của cuộc trò chuyện; đọc trang web cần JavaScript qua Chrome ẩn, mọi yêu cầu của trang đều được kiểm tra như yêu cầu của chính tác nhân.
 - Tác vụ theo lịch và thông báo trên màn hình máy tính.
+
+</details>
+
+<details>
+<summary><b>Những gì vẫn là của bạn</b></summary>
+
+- Khóa: tệp, thư mục, mẫu tên và cả dự án đóng với các mô hình AI. Nội dung của chúng được cắt khỏi mọi yêu cầu ngay trước khi gửi đi; mô hình của riêng bạn có thể đọc những gì bạn cho phép ([docs/LOCKS.en.md](docs/LOCKS.en.md)).
+- Bí mật theo tên: mật khẩu hoặc mã thông báo chỉ cần ghi một lần, và mô hình thấy `[[SECRET:name]]` ở chỗ của nó. Giá trị chỉ được đưa vào khi một công cụ chạy, sau câu hỏi nêu rõ bí mật nào và nó đi đâu.
+- Tác nhân có thể thêm một dòng vào tệp `.env` đã đóng mà không thấy nội dung tệp.
+- Commit hoặc push có chứa khóa sẽ hỏi trước, với các tệp và dòng ghi trên thẻ.
+- Công cụ MCP đã bị máy chủ của nó thay đổi kể từ lần đầu bạn thấy sẽ bị giữ lại cho đến khi bạn xem những gì đã thay đổi.
+- Quy tắc hai điều: cuộc trò chuyện đã đọc nội dung bên ngoài và chạm vào dữ liệu riêng tư sẽ hỏi trước khi gửi bất cứ thứ gì ra ngoài.
+- Chương trình bảo mật: giới hạn cho việc kiểm thử bảo mật được cho phép, với mục tiêu, tốc độ và nhật ký của mọi yêu cầu ([docs/SECURITY_PROGRAMS.en.md](docs/SECURITY_PROGRAMS.en.md)).
 
 </details>
 
@@ -278,6 +340,7 @@ Trong bản dựng cho macOS và Linux, chạy trình khởi động với `--cl
 <summary><b>Mô hình cục bộ</b></summary>
 
 - Mô hình của riêng bạn chỉ với một lần bấm: ứng dụng chọn bản dựng engine và mô hình phù hợp với card đồ họa và bộ nhớ của máy tính này, tải xuống (ngắt hay tạm dừng đều không mất gì), kiểm tra SHA-256, khởi động mô hình rồi yêu cầu nó đưa ra một câu trả lời và một lệnh gọi công cụ. Engine, bản dựng, mô hình, các thư mục và mirror của Hugging Face đều có thể thay đổi.
+- Kết nối đã lưu: mô hình trên máy của bạn và dịch vụ đám mây nằm cạnh nhau, chuyển đổi bằng một lần nhấp, và mỗi cuộc trò chuyện giữ kết nối của mình.
 - Máy chủ mô hình do ứng dụng khởi động (Cài đặt → Máy chủ mô hình): llama.cpp, Strata, Ollama, LM Studio, KoboldCpp, vLLM hoặc lệnh của riêng bạn, với thiết lập sẵn. Chương trình và mô hình được tìm trên máy này, tệp thị giác của mô hình đi kèm, và máy chủ được theo dõi đến khi trả lời.
 - Yêu cầu lập kế hoạch lặp lại yêu cầu làm việc, nên cả hai dùng chung bộ nhớ đệm của máy chủ.
 - Lịch sử giữ mỗi tin nhắn đúng như máy chủ đã đọc, cùng kế hoạch và ghi chú làm việc, nên yêu cầu tiếp theo bắt đầu bằng yêu cầu trước. Những máy chủ chỉ giữ bộ nhớ đệm ở nơi một yêu cầu kết thúc (Strata, llama.cpp với mô hình lai) chỉ đọc phần mới.
@@ -292,7 +355,8 @@ Trong bản dựng cho macOS và Linux, chạy trình khởi động với `--cl
 <details>
 <summary><b>Giao diện</b></summary>
 
-- 15 ngôn ngữ, chủ đề sáng, tối và tùy chỉnh. Bạn có thể dán JSON do AI viết theo hướng dẫn định dạng tích hợp.
+- 15 ngôn ngữ, cả cửa sổ được đảo chiều cho tiếng Ả Rập và tiếng Urdu; chủ đề sáng, tối và tùy chỉnh. Bạn có thể dán JSON do AI viết theo hướng dẫn định dạng tích hợp.
+- Trợ năng: tỷ lệ giao diện và cỡ chữ, phông chữ dễ đọc hơn, độ tương phản cao, màu cho người mù màu, bố cục cho người thuận tay trái, phím cho một tay, trình đọc màn hình ([docs/ACCESSIBILITY.en.md](docs/ACCESSIBILITY.en.md)).
 - Biểu tượng, logo và ảnh động riêng (SVG, GIF, WebP hoặc PNG khi mô hình suy luận hoặc công cụ chạy).
 - Tiện ích mở rộng: khối nhỏ chạy cách ly có tab, bảng hoặc một dòng dưới ô soạn tin ([docs/EXTENSIONS.en.md](docs/EXTENSIONS.en.md)).
 - Nhập giọng nói qua máy chủ nhận dạng của bạn (whisper.cpp hoặc tương thích OpenAI).
@@ -316,7 +380,7 @@ Bạn có thể tắt từng tính năng thay đổi cách tác nhân làm việ
 
 **Có dùng được trên macOS không?** Ứng dụng chạy với `./setup.sh` và `./start.sh` và tự tạo ứng dụng trong Applications. Chưa kiểm thử trên máy Mac thật, nên rất mong nhận phản hồi.
 
-**Tôi có thể trả lời tác nhân từ điện thoại không?** Có. Cấu hình Telegram, ntfy, Matrix hoặc Zulip trong “Cài đặt → Thông báo” để nhận và trả lời yêu cầu cấp quyền và câu hỏi của tác nhân tại đó. Một điện thoại trong mạng của bạn cũng có thể mở trang riêng (Cài đặt → Thử nghiệm, “Trang cho điện thoại”): các cuộc trò chuyện, phê duyệt, tin nhắn cho tác nhân và các tệp đã thay đổi; vào bằng mã hiển thị trên máy tính.
+**Tôi có thể trả lời tác nhân từ điện thoại không?** Có. Cấu hình Telegram, ntfy, Matrix hoặc Zulip trong “Cài đặt → Thông báo” để nhận và trả lời yêu cầu cấp quyền và câu hỏi của tác nhân tại đó. Một điện thoại trong mạng của bạn cũng có thể mở trang riêng (Cài đặt → Điện thoại): các cuộc trò chuyện, phê duyệt, tin nhắn cho tác nhân và các tệp đã thay đổi; vào bằng mã hiển thị trên máy tính.
 
 **Đã thử với mô hình thật chưa?** Rồi, đến nay một lần. Tháng 12 năm 2026, ứng dụng được chạy với Qwen4 35B-A3B cục bộ (Q6, qua Strata trên một GPU, khoảng 100 token mỗi giây): 23 kịch bản, khoảng một trăm lượt của tác nhân, từ trò chuyện thường đến việc viết mã có cấp quyền, tác nhân phụ, máy chủ MCP, sơ đồ và nghiên cứu. Không có gì bị treo, nhưng lần chạy tìm ra 13 lỗi. Tất cả đã được sửa. Mười hai bản sửa sau đó được kiểm lại trên chính mô hình ấy. Bản thứ mười ba chỉ có kiểm thử tự động. Các mô hình khác, Linux, macOS, kênh thông báo, webhook, trang cho điện thoại, MCP trình duyệt và giọng nói không nằm trong lần chạy này. Ngoài ra, tác giả dùng Workroom Agent mỗi ngày với các mô hình cục bộ.
 

@@ -76,9 +76,9 @@ Każdy czat ma własną powłokę (PowerShell w Windows, bash w Linuxie), nawet 
 
 ### Zapytaj o cokolwiek na ekranie
 
-Naciśnij `Ctrl+Alt+S` w dowolnym programie. Ekran trochę ciemnieje: kliknij okno albo obrysuj jego część, zadaj pytanie, a odpowiedź pojawi się na małej karcie obok. **Kontynuuj w czacie** robi z tego czat. Aplikacja patrzy na ekran tylko w tej chwili, a zanim obraz po raz pierwszy trafi na jakiś serwer, karta pyta o zgodę.
+Naciśnij `Ctrl+Alt+S` w dowolnym programie. Ekran trochę ciemnieje: kliknij okno albo obrysuj część ekranu, zadaj pytanie, a odpowiedź pojawi się na małej karcie obok. **Kontynuuj w czacie** robi z tego czat. Aplikacja patrzy na ekran tylko w tej chwili, a zanim obraz po raz pierwszy trafi na jakiś serwer, karta pyta o zgodę.
 
-![Część ekranu wybrana myszą, pytanie na karcie i odpowiedź obok](docs/media/screen.webp)
+![Komunikat o błędzie kliknięty na przyciemnionym ekranie, pytanie na karcie obok, odpowiedź w tym samym miejscu i ta sama rozmowa otwarta jako czat](docs/media/screen.webp)
 
 ### Agent rysuje to, czego nie da się wyrazić słowami
 
@@ -157,7 +157,7 @@ Wskaż aplikacji stronę, kanał wiadomości, folder, serwer lub polecenie i pow
 
 ### Model nie widzi Twoich kluczy
 
-Zamknij `.env` raz, a żaden model nie zobaczy jego zawartości, bez względu na to, jakiego narzędzia lub polecenia spróbuje. Mimo to agent może przenieść tam klucz z Twojego kodu: karta pokazuje wiersz, który chce dodać, reszta pliku pozostaje zamknięta i nic nie zostanie zapisane bez Twojej zgody. ([docs/LOCKS.en.md](docs/LOCKS.en.md))
+Zamknij `.env` raz, a żaden model w chmurze nie zobaczy jego zawartości, bez względu na to, jakiego narzędzia lub polecenia spróbuje; Twój własny tylko za Twoją zgodą. Mimo to agent może przenieść tam klucz z Twojego kodu: karta pokazuje wiersz, który chce dodać, reszta pliku pozostaje zamknięta i nic nie zostanie zapisane bez Twojej zgody. ([docs/LOCKS.en.md](docs/LOCKS.en.md))
 
 ![Klucz przechodzi z kodu do zamkniętego pliku .env: karta z wierszem do dodania, a potem kod, który go stamtąd czyta](docs/media/envline.webp)
 
