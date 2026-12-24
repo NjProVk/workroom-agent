@@ -356,7 +356,7 @@ def test_the_watchers(watched, page, theme, seen):  # noqa: F811
     page.locator("#watch-kind-json").click()
     page.locator("#watch-address").fill(COIN)
     page.locator("#watch-try").click()
-    expect(page.locator(".watch-choices")).to_be_visible()
+    expect(page.locator(".watch-choices:visible")).to_have_count(1)  # under its button, or beside the form in a wide window
     for name in ("agent", "channel", "scheme", "post"):
         page.locator(f'[data-do="{name}"]').click()
     page.locator("#watch-when-add").click()
