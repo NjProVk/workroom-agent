@@ -243,7 +243,10 @@ window.ShownPage = { create(host) {
       else if (target.id === "shown-every") return plan({ every: Number(target.value) });
       else if (target.id === "shown-day") {
         const day = Number(target.value);
-        if (!Number.isInteger(day) || day < 1 || day > 31) throw new Error(t("shownDayWrong"));
+        if (!Number.isInteger(day) || day < 1 || day > 31) {
+          toast(t("shownDayWrong"), true);
+          return draw(true); // the day that holds stands in the field again
+        }
         return plan({ day });
       }
       else if (target.id === "shown-date") return plan({ date: target.value });
