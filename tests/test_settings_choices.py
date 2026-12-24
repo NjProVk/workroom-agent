@@ -143,6 +143,19 @@ def test_each_feature_stands_where_it_is_looked_for(page, tmp_path):  # noqa: F8
     expect(page.locator('.schemes-modal')).to_be_visible()
 
 
+@pytest.mark.parametrize("words, key", [("выдели на экране", "screen_key"), ("снимок экрана", "screen_key"), ("записная книжка", "global_notebook"), ("записать действия", "show_once"),
+                                        ("сильная модель", "strong_help"), ("следить за ценой", "watchers")])
+def test_a_setting_is_found_by_other_words_too(page, words, key):  # noqa: F811
+    page.locator('[data-action="settings"]').click()
+    page.locator('#settings-search').fill(words)
+    hit = page.locator(f'.settings-hit[data-key="{key}"]')
+    expect(hit).to_be_visible()
+    assert words not in hit.inner_text().lower()  # they are for the search alone
+    tab = hit.get_attribute("data-tab")
+    hit.click()
+    expect(page.locator(f'#settings-tab-{tab}')).to_have_attribute('aria-selected', 'true')
+
+
 def test_what_led_to_experimental_leads_on(page):  # noqa: F811
     page.evaluate("window.__fixture.send('page_command', { action: 'settings', tab: 'experimental' })")
     expect(page.locator('#settings-tab-agent')).to_have_attribute('aria-selected', 'true')
@@ -166,7 +179,7 @@ def test_what_left_experimental_is_on_for_whoever_had_not_chosen(tmp_path):
     assert all(before[key] is True for key in SETTLED) and before["suggest_next"] is False and before["answer_checks"][0].get("enabled", True)
     # Used and switched off: it stays off, and so does the check whose switch was off.
     mine = opened("mine", {**off, "defaults_seen": 3, "turn_facts_checks": "make smoke", "answer_check": False, "answer_checks": [check]}, "task-queue.json", "library/a/library.db", "watchers.json")
-    assert {key for key in SETTLED if not mine[key]} == {"task_queue", "project_library", "turn_facts", "watchers"} and mine["answer_checks"][0]["enabled"] is False
+    assert {key for key in SETTLED if not mine[key]} == {"task_queue", "task_board", "project_library", "turn_facts", "watchers"} and mine["answer_checks"][0]["enabled"] is False
     # Switched off since then, it is the user's word; a file of settings from before brings the old default to nobody.
     assert not any(opened("after", {**off, "defaults_seen": 4})[key] for key in SETTLED)
     old, new = ({"format": settings_transfer.FORMAT, "version": 1, "settings": {**off, "defaults_seen": seen}} for seen in (3, 4))

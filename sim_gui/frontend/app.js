@@ -4914,6 +4914,9 @@
   // These stood on the Experimental page: whoever looks for them by its name finds them.
   const MOVED = new Set(["turn_facts", "suggest_next", "answer_choices", "answer_checks", "compact_through_cache", "script_guard", "outside_frame", "rule_of_two",
     "secret_mask", "locks_strict", "web_render", "project_library", "own_model_tools", "strong_help", "phone_page", "task_queue", "task_board", "scheme_team_mode"]);
+  // Other words people look for these by; the results never show them.
+  const ALSO = { screen_key: "searchAlsoScreen", global_notebook: "searchAlsoNotebook", project_notebook: "searchAlsoNotebook", show_once: "searchAlsoShown",
+    strong_help: "searchAlsoStrong", watchers: "searchAlsoWatchers" };
   let settingsIndex = null;
   const settingsQuery = () => ($("#settings-search")?.value || "").trim();
   function buildSettingsIndex() {
@@ -4943,7 +4946,7 @@
       }
     // No setting any more: how a scheme works is chosen in the scheme itself.
     rows.push({ tab: "schemes", group: "", key: "scheme_team_mode", label: t("schemeTeamTitle"), help: t("schemeTeamHelp") });
-    for (const row of rows) if (MOVED.has(row.key)) row.before = t("experimental");
+    for (const row of rows) row.also = [MOVED.has(row.key) && t("experimental"), ALSO[row.key] && t(ALSO[row.key])].filter(Boolean).join(" ");
     return rows;
   }
   function renderSettingsSearch() {
@@ -4955,7 +4958,7 @@
     settingsIndex ||= buildSettingsIndex();
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
     const hits = settingsIndex.filter((row) => {
-      const text = [row.label, row.help, row.section, t(row.tab), row.group ? t("settingsGroup_" + row.group) : "", row.key, row.before || ""].join(" ").toLowerCase();
+      const text = [row.label, row.help, row.section, t(row.tab), row.group ? t("settingsGroup_" + row.group) : "", row.key, row.also].join(" ").toLowerCase();
       return words.every((word) => text.includes(word));
     }).slice(0, 80);
     $$("#settings-nav-tabs button").forEach((button) => { button.classList.remove("active"); button.setAttribute("aria-selected", false); });

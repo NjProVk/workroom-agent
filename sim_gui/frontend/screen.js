@@ -29,7 +29,7 @@ window.ScreenAsk = (function screenAsk() {
         return `<div class="setting-field"><label for="screen-command"><span data-label>${escape(t("screenAsk"))}</span></label>` +
           `<input id="screen-command" class="screen-command" readonly dir="ltr" value="${escape(taken.command)}"><small data-help>${escape(t("screenKeySystem"))}</small></div>`;
       }
-      return `<div class="setting-field shortcut-field screen-key"><label for="setting-screen_key"><span data-label>${escape(t("screenAsk"))}</span>${changedMark("screen_key", key)}</label>` +
+      return `<div class="setting-field shortcut-field screen-key" data-param="screen_key"><label for="setting-screen_key"><span data-label>${escape(t("screenAsk"))}</span>${changedMark("screen_key", key)}</label>` +
         `<button type="button" class="link-button" data-action="screen-key-use" data-key=""${key ? "" : " hidden"}>${escape(t("screenKeyOff"))}</button>` +
         `<input id="setting-screen_key" readonly data-screen-key value="${escape(keyName(key))}" placeholder="${escape(t("screenKeyNone"))}" aria-describedby="screen-key-help">` +
         `<span id="screen-key-wrong">${saved ? wrong(taken, key) : ""}</span></div>` +
