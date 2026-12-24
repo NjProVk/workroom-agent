@@ -194,3 +194,22 @@ def test_the_checker_has_to_find_the_very_same_several():
     # The Teacher may speak of one of them, and must not name them all.
     task = study.clean_task({"kind": "pick", "text": "Which of these are animals?", "options": ["horse", "eagle", "granite", "poplar", "copper"], "answer": ["horse", "eagle"]}, step["id"], course)
     assert roles.quiet("Think of what a horse does and a stone does not.", task) and not roles.quiet("These are the horse and the eagle.", task)
+
+
+def test_gaps_pieces_and_texts_are_checked_blind():
+    course = study.clean_course({"title": "English", "subject": "en", "steps": [{"title": f"Step {n}", "can": "says it", "about": "Present Perfect", "by": ["type", "explain"]} for n in range(4)]}, {"goal": "English", "language": "en"})
+    step = course["steps"][0]
+    asked = roles.ask_tasks(course, step, 3)[0]["content"]
+    assert all(f'"kind":"{kind}"' in asked for kind in ("type", "gaps", "build", "explain", "write"))
+    gaps = study.clean_task({"kind": "gaps", "text": "I have ___ here ___ 2019.", "answers": [["been"], ["since"]]}, step["id"], course)
+    assert roles.read_blind('{"gaps": [["been"], ["since"]], "problem": null}', gaps) == {"say": "ok"}
+    assert roles.read_blind('{"gaps": [["been", "lived"], ["since"]], "problem": null}', gaps) == {"say": "ask", "others": ["1: lived"]}
+    assert roles.read_blind('{"gaps": [["been"], ["for"]], "problem": null}', gaps)["why"] == "another" and roles.read_blind('{"gaps": [["been"]], "problem": null}', gaps)["why"] == "another"
+    build = study.clean_task({"kind": "build", "text": "Say it in English: я пошёл домой", "items": ["I", "went", "home"], "extra": ["go"]}, step["id"], course)
+    assert "Pieces:" in roles.ask_blind(build, course)[1]["content"] and roles.read_blind('{"order": ["I", "went", "home"], "others": [], "problem": null}', build) == {"say": "ok"}
+    assert roles.read_blind('{"order": ["I", "go", "home"], "others": [], "problem": null}', build)["why"] == "another"
+    write = study.clean_task({"kind": "write", "text": "Write two sentences about yesterday", "points": ["two sentences", "the past"], "sample": "I went home. I slept."}, step["id"], course)
+    assert "I slept" in roles.ask_blind(write, course)[1]["content"] and roles.read_blind('{"wrong": [2], "problem": null}', write)["why"] == "untrue"
+    told = roles.ask_explained(write, "I goed home.", course)
+    assert "nobody has to write its words" in told[0]["content"] and "I goed home." in told[1]["content"]
+    assert not roles.quiet("It is: been.", gaps) and not roles.quiet("Say: I went home!", build) and roles.quiet("Look at the time.", gaps)

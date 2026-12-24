@@ -189,6 +189,56 @@ def test_several_right_ones_are_chosen_among_others(course, progress):
     assert progress.states(course, NOON)[step]["right"] == 0
 
 
+def test_an_answer_that_can_be_copied_out_of_the_text_is_none(course):
+    """A short word stands in many an honest text; what gives it away is that it stands there among the same words."""
+    step = course["steps"][0]["id"]
+    make = lambda text, answer, **more: study.clean_task({"kind": "type", "text": text, "answer": answer, **more}, step, course)  # noqa: E731
+    for text, answer in (("Вставь в пропуск нужное слово из образца. Вопрос: What is your favourite drink? Образец: My favourite drink is tea. Ответ: My favourite drink ____ tea.", "is"),
+                         ("He is at home. Fill in: He ___ at home.", "is"), ("We go to school. They ___ to school every day.", "go")):
+        with pytest.raises(study.Unfit) as told:
+            make(text, answer)
+        assert told.value.key == "answerInText", text
+    for text, answer in (("What is your favourite drink? My favourite drink ___ tea.", "is"), ("She is a doctor. He ___ a teacher.", "is"), ("I go to school by bus. She ___ to work by car.", "goes")):
+        assert make(text, answer)["answer"] == answer
+    with pytest.raises(study.Unfit):
+        study.clean_task({"kind": "gaps", "text": "It is a cat. It ___ a cat and ___ is black.", "answers": ["is", "it"]}, step, course)
+
+
+def test_what_was_made_before_is_looked_through_again(course, progress):
+    step = course["steps"][0]["id"]
+    good = study.clean_task({"kind": "type", "text": "She is a doctor. He ___ a teacher.", "answer": "is"}, step, course)
+    bad = {**good, "id": study.fresh("t"), "text": "He is at home. Fill in: He ___ at home."}
+    progress.add([good, bad])
+    progress.weed()
+    assert [task["id"] for task in progress.unseen()] == [good["id"]]
+
+
+def test_a_text_with_gaps_and_a_phrase_out_of_pieces(course):
+    step = course["steps"][0]["id"]
+    task = study.clean_task({"kind": "gaps", "text": "I have ______ here ___ 2019.", "answers": [["been", "lived"], "since"]}, step, course)
+    assert task["text"] == "I have ___ here ___ 2019." and task["gaps"] == [["been", "lived"], ["since"]] and study.shown(task)["gaps"] == 2 and "answers" not in study.shown(task)
+    for typed, verdict in ((["been", "since"], "right"), (["Lived", " since "], "right"), (["been", "for"], "wrong"), (["been", ""], "unread"), (["been"], "unread")):
+        assert study.judge(task, typed) == verdict, typed
+    assert study.filled(task, ["been", "for"]) == [True, False] and study.said(task) == "been; since"
+    assert study.judge(study.widened(task, ["2: from"]), ["been", "from"]) == "right"
+    task = study.clean_task({"kind": "build", "text": "Say it in English: я пошёл домой вчера", "items": ["I", "went", "home", "yesterday"], "extra": ["go", "house"], "also": ["Yesterday I went home."]}, step, course)
+    assert sorted(task["options"]) == ["I", "go", "home", "house", "went", "yesterday"] and task["options"][:4] != task["items"]
+    for typed, verdict in ((["I", "went", "home", "yesterday"], "right"), (["yesterday", "I", "went", "home"], "right"), (["I", "go", "home", "yesterday"], "wrong"), (["I", "went", "home"], "wrong"), ([], "unread")):
+        assert study.judge(task, typed) == verdict, typed
+    task = study.clean_task({"kind": "write", "text": "Write a function that doubles a number", "points": ["it takes one number", "it gives twice as much"], "sample": "def twice(n):\n    return 2 * n", "code": True}, step, course)
+    assert study.judge(task, "def f(x): return x + x") == "model" and "    return" in study.said(task) and study.shown(task)["code"] is True
+    for raw, why in (({"kind": "gaps", "text": "Only one ___ is here now", "answers": ["gap"]}, "noAnswer"), ({"kind": "gaps", "text": "Take ___ of ___, the salt", "answers": ["some", "salt"]}, "answerInText"),
+                     ({"kind": "build", "text": "Put it together", "items": ["the", "cat", "the"], "extra": []}, "options"), ({"kind": "write", "text": "Write something short", "points": ["one", "two"]}, "noAnswer")):
+        with pytest.raises(study.Unfit) as told:
+            study.clean_task(raw, step, course)
+        assert told.value.key == why, raw
+
+
+def test_each_plain_way_brings_a_richer_one(course):
+    assert study.ways({"by": ["choose", "number"]}) == ["choose", "pick", "number"] and study.ways({"by": ["type", "order"]}) == ["type", "gaps", "order", "build"]
+    assert study.ways({"by": ["type"]}, {"subject": "en"}) == ["type", "gaps", "build"] and study.ways({"by": ["explain", "do"]}) == ["explain", "write", "do"]
+
+
 def test_of_the_pairs_some_may_be_unknown(course):
     task = study.clean_task({"kind": "match", "text": "Match each word with its translation", "pairs": [["cat", "кот"], ["dog", "собака"], ["bird", "птица"]]}, course["steps"][0]["id"], course)
     assert study.judge(task, {"cat": "кот", "dog": study.DUNNO, "bird": "птица"}) == "opened"

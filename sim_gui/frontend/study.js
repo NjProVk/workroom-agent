@@ -10,7 +10,8 @@ window.StudyPage = (function studyPage() {
   const STATES = { new: "", begun: "clock", shaky: "alert", holds: "check", firm: "star" };
   const IDEAS = { exam: "target", guitar: "volume", code: "code", anatomy: "layers", speak: "mic", draw: "palette" };
   const LEVELS = ["new", "some", "good"], MINUTES = [10, 15, 25, 35, 45, 60], DAYS = [1, 2, 3, 4, 5, 6, 7], SHORT = 10;
-  const ANSWERS = "#study-answer, #study-task .st-option, #study-task .st-pairs button";
+  const ANSWERS = "#study-answer, #study-task .st-option, #study-task .st-gap, #study-task .st-tile, #study-task .st-pairs button";
+  const TOLD = ["explain", "write"]; // what a model holds against its points
 
   return { create(host) {
     const { state, rpc, t, escape, icon, toast, ask, filled, plural, duration, money, lost, openBooks, inFront } = host;
@@ -120,6 +121,7 @@ window.StudyPage = (function studyPage() {
       node.hidden = !html;
       node.querySelectorAll("select").forEach(InlineSelect.attach);
       node.querySelectorAll("[data-study-text]").forEach((field) => { field.value = textOf(field.dataset.studyText); });
+      node.querySelectorAll("[data-study-gap]").forEach((field) => { field.value = gapsOf(taskHere())[field.dataset.studyGap] ?? ""; });
       const again = held && document.getElementById(held);
       if (again) {
         again.focus({ preventScroll: true });
@@ -418,6 +420,13 @@ window.StudyPage = (function studyPage() {
           return `<div class="st-options" role="group" aria-label="${escape(filled("studyKind_pick", { n: task.pick }))}">${task.options.map((one, at) => { const mine = chosen.includes(one), right = task.right?.includes(one);
             return `<button type="button" id="study-option-${at}" class="st-option many${right ? " right" : open && mine ? " wrong" : ""}" data-action="study-pick" data-value="${escape(one)}" aria-pressed="${mine}"${off}><b aria-hidden="true">${mine || right ? icon("check") : ""}</b><span dir="auto">${Way.said(one)}</span></button>`; }).join("")}</div>`;
         },
+        gaps: () => "",
+        build: () => {
+          const chosen = Array.isArray(typed) ? typed : open && Array.isArray(done.typed) ? done.typed : [], left = open ? [] : task.options.filter((one) => !chosen.includes(one));
+          const tiles = (rows, action) => rows.map((one) => `<button type="button" class="st-tile" data-action="${action}" data-value="${escape(one)}"${off}><span dir="auto">${Way.said(one)}</span></button>`).join("");
+          return `<div class="st-tray" role="group" aria-label="${escape(t("studyYourOrder"))}">${tiles(chosen, "study-unorder")}</div>` + (left.length ? `<div class="st-tiles">${tiles(left, "study-order")}</div>` : "");
+        },
+        write: () => `<textarea id="study-answer" class="st-write${task.code ? " code" : ""}" data-study-text="${task.id}" rows="8" maxlength="4000" ${task.code ? 'dir="ltr" spellcheck="false"' : 'dir="auto"'} aria-label="${escape(t("studyAnswer"))}" placeholder="${escape(t("studyAnswer"))}"${off}></textarea>`,
         order: () => {
           const chosen = Array.isArray(typed) ? typed : open && Array.isArray(done.typed) ? done.typed : [], left = task.options.filter((one) => !chosen.includes(one));
           return `<ol class="st-order" aria-label="${escape(t("studyYourOrder"))}">${chosen.map((one) => `<li><button type="button" class="st-option" data-action="study-unorder" data-value="${escape(one)}" title="${escape(t("studyPutBack"))}"${off}><span dir="auto">${Way.said(one)}</span>${open ? "" : icon("close")}</button></li>`).join("")}</ol>` +
@@ -431,9 +440,22 @@ window.StudyPage = (function studyPage() {
       const send = open ? "" : checking ? `<p class="st-work" role="status"><span class="spinner"></span>${escape(t("studyTeacherLooks"))}</p>`
         : task.kind === "do" ? `<div class="st-row">${button("study-did", "check", t("studyDid"), 'data-value="yes"', " primary")}${button("study-did", "", t("studyDidNot"), 'data-value="no"')}</div>`
           : `<div class="st-row st-send">${button("study-answer", "", t("studySure"), 'data-sure="1" id="study-sure"', " primary")}${button("study-answer", "", t("studyUnsure"), "")}${button("study-solution", "", t("studyDontKnow"), 'id="study-dunno"')}<small>${escape(t("studySureHelp"))}</small></div>`;
-      part("study-task", `<header class="st-task-head"><span class="st-eyebrow">${escape(filled("studyKind_" + task.kind, { n: task.pick }))}</span>${stage.kind === "recall" || task.step !== stage.step ? `<small dir="auto">${Way.said(task.title)}</small>` : ""}</header><div class="st-text">${words(task.text)}</div>` +
+      part("study-task", `<header class="st-task-head"><span class="st-eyebrow">${escape(filled("studyKind_" + task.kind, { n: task.pick }))}</span>${stage.kind === "recall" || task.step !== stage.step ? `<small dir="auto">${Way.said(task.title)}</small>` : ""}</header><div class="st-text">${task.gaps ? gapText(task, off) : words(task.text)}</div>` +
         (task.source ? `<p class="st-muted">${escape(filled("studyFromBook", { place: from(task.source) }))}</p>` : "") + way() + send + said(task, heard) + (open ? opened(task) : ladder(task)) +
         `<footer class="st-task-foot">${open ? nextButton() : ""}<span class="st-grow"></span>${plain("study-bad", t("studyBad"), `data-id="${task.id}"`)}</footer>`);
+    }
+    /* A text with gaps: each is filled where it stands, and says after a try whether it is right. */
+    const gapsOf = (task) => view.typed[task?.id] || (Array.isArray(task?.done.typed) ? task.done.typed : []);
+    function gapText(task, off) {
+      const { done } = task, mine = gapsOf(task);
+      let at = -1;
+      const gap = () => {
+        at += 1;
+        const right = done.marks?.[at];
+        return done.open ? `<span class="st-gap-told ${right ? "right" : "missed"}"><b dir="auto">${Way.said(task.right[at])}</b>${!right && mine[at] ? `<del dir="auto">${Way.said(mine[at])}</del>` : ""}</span>`
+          : `<input class="st-gap${done.marks ? right ? " right" : " wrong" : ""}" id="study-gap-${at}" data-study-gap="${at}" maxlength="80" dir="auto" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="${escape(filled("studyGapN", { n: at + 1 }))}"${off}>`;
+      };
+      return task.text.split(/\n{2,}/).map((part) => `<p dir="auto">${part.split("___").map((piece) => Way.said(piece).replace(/\n/g, "<br>")).reduce((all, piece) => all + gap() + piece)}</p>`).join("");
     }
     /* The pairs once they are open: what was known, what was mixed up with what, and the rest. */
     const known = (task) => task.left.filter((one) => task.done.typed?.[one] === task.pairs[one]).length;
@@ -446,15 +468,16 @@ window.StudyPage = (function studyPage() {
     function said(task, heard) {
       const done = task.done, looks = view.asking === "say:" + task.id;
       const verdict = done.open ? { right: "studyRight", said: "studySaid", opened: "studyOpened", wrong: task.kind === "do" ? "studySaid" : "studyOpened" }[done.verdict]
-        : heard.verdict === "almost" ? task.kind === "explain" ? "studyAlmostSaid" : "studyAlmost" : heard.verdict === "unread" ? task.asks ? "studyUnread_" + task.asks : task.pick ? "studyUnread_pick" : "studyUnread" : done.verdict === "wrong" ? "studyWrong" : "";
+        : heard.verdict === "almost" ? TOLD.includes(task.kind) ? "studyAlmostSaid" : "studyAlmost" : heard.verdict === "unread" ? task.asks ? "studyUnread_" + task.asks : task.pick ? "studyUnread_pick" : "studyUnread" : done.verdict === "wrong" ? "studyWrong" : "";
       if (!verdict) return '<div role="status"></div>';
-      const good = done.open && ["right", "said"].includes(done.verdict), text = done.open && task.kind !== "explain" ? "" : heard.verdict === "almost" ? heard.say : done.say;
+      const good = done.open && ["right", "said"].includes(done.verdict), text = done.open && !TOLD.includes(task.kind) ? "" : heard.verdict === "almost" ? heard.say : done.say;
       return `<div class="st-verdict ${good ? "right" : done.open ? "" : heard.verdict === "almost" || heard.verdict === "unread" ? "almost" : "wrong"}" role="status">${icon(good ? "check-circle" : done.open ? "info" : "alert")}<div><strong>${escape(filled(verdict, { n: task.pick }))}</strong>` +
         (done.open && task.pairs && done.verdict === "opened" && done.typed ? `<p>${escape(filled("studyKnownOf", { n: known(task), all: task.left.length }))}</p>` : "") +
         (text ? words(text) : looks ? `<p class="st-work"><span class="spinner"></span>${escape(t("studyTeacherLooks"))}</p>` : "") + (!done.open && heard.verdict === "wrong" && heard.sure ? `<p class="st-muted">${escape(t("studySureWrong"))}</p>` : "") + `</div></div>`;
     }
     function opened(task) {
-      const done = task.done, told = task.answer && !task.pairs && !(done.verdict === "right" && ["choose", "pick", "order", "match"].includes(task.kind));
+      const done = task.done, told = task.answer && !task.pairs && !task.gaps && !(done.verdict === "right" && ["choose", "pick", "order", "build", "match"].includes(task.kind));
+      if (task.kind === "write") return `<div class="st-answer"><small>${escape(t("studySample"))}</small>${task.code ? `<pre class="st-sample" dir="ltr">${escape(task.answer)}</pre>` : `<div class="st-sample">${words(task.answer)}</div>`}</div>`;
       return (told ? `<p class="st-answer"><small>${escape(t(task.kind === "explain" ? "studyPoints" : "studyAnswerIs"))}</small> <strong dir="auto">${Way.said(task.answer)}</strong></p>` : "") +
         (task.steps?.length ? `<details class="st-solution"${done.verdict === "right" && !view.open["steps:" + task.id] ? "" : " open"} data-study-open="steps:${task.id}"><summary>${escape(t("studySolution"))}</summary><ol>${task.steps.map((one) => `<li dir="auto"><span>${Way.said(one)}</span></li>`).join("")}</ol></details>` : "") +
         (task.source_quote ? `<blockquote class="st-source"><p dir="auto">${Way.said(task.source_quote)}</p></blockquote>` : "");
@@ -501,17 +524,17 @@ window.StudyPage = (function studyPage() {
     async function answer(sure) {
       const task = taskHere();
       if (!task || task.done.open || view.asking) return;
-      const typed = view.typed[task.id], empty = task.kind === "order" ? (typed || []).length < task.options.length : task.pick ? (typed || (Array.isArray(task.done.typed) ? task.done.typed : [])).length !== task.pick : task.kind === "match" ? task.left.some((one) => !typed?.[one]) : !String(typed ?? "").trim();
+      const typed = view.typed[task.id], empty = task.kind === "order" ? (typed || []).length < task.options.length : task.gaps ? Array.from({ length: task.gaps }, (_one, at) => String(gapsOf(task)[at] || "").trim()).some((one) => !one) : task.kind === "build" ? !typed?.length : task.pick ? (typed || (Array.isArray(task.done.typed) ? task.done.typed : [])).length !== task.pick : task.kind === "match" ? task.left.some((one) => !typed?.[one]) : !String(typed ?? "").trim();
       if (empty) {
         view.heard[task.id] = { verdict: "unread" };
         draw();
         $(ANSWERS)?.focus();
         return;
       }
-      await send(task, typed, sure);
+      await send(task, task.gaps ? [...gapsOf(task)] : typed, sure);
     }
     async function send(task, typed, sure) {
-      const told = await call("try", { task: task.id, typed, sure, seconds: Math.round((Date.now() - (view.since[task.id] || Date.now())) / 1000) }, task.kind === "explain" ? "try:" + task.id : "");
+      const told = await call("try", { task: task.id, typed, sure, seconds: Math.round((Date.now() - (view.since[task.id] || Date.now())) / 1000) }, TOLD.includes(task.kind) ? "try:" + task.id : "");
       if (!told) return;
       view.heard[task.id] = { ...told.heard, sure };
       draw();
@@ -650,6 +673,10 @@ window.StudyPage = (function studyPage() {
           grow(target);
         } else if (target.dataset.studyText === "talk") view.talk = target.value;
         else if (target.dataset.studyText === "wish") view.wish = target.value;
+        else if (target.dataset.studyGap) {
+          const task = taskHere();
+          view.typed[task.id] = Object.assign([...gapsOf(task)], { [target.dataset.studyGap]: target.value });
+        }
         else if (target.dataset.studyText) view.typed[target.dataset.studyText] = target.value;
       });
       node.addEventListener("change", async ({ target }) => {
@@ -668,6 +695,11 @@ window.StudyPage = (function studyPage() {
         if (key === "Enter" && !event.shiftKey && target.matches("#study-goal, #study-talk")) {
           event.preventDefault();
           target.form.requestSubmit();
+        } else if (key === "Enter" && target.dataset.studyGap) { // on to the next gap, and from the last one it is the answer
+          event.preventDefault();
+          const next = document.getElementById(`study-gap-${Number(target.dataset.studyGap) + 1}`);
+          if (next) next.focus();
+          else answer(true);
         } else if (key === "Enter" && target.id === "study-answer" && (target.tagName === "INPUT" || event.ctrlKey || event.metaKey)) {
           event.preventDefault();
           answer(true);

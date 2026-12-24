@@ -200,6 +200,61 @@ def test_several_right_ones_are_chosen(world, page):  # noqa: F811
     expect(card.locator(".st-option.right")).to_have_count(2)
 
 
+def test_gaps_are_filled_where_they_stand(world, page):  # noqa: F811
+    world.lesson({"kind": "gaps", "text": "I have ___ here ___ 2019.", "answers": [["been", "lived"], ["since"]], "hints": ["Когда это началось?"]})
+    card = page.locator("#study-task")
+    gaps = card.locator(".st-gap")
+    expect(gaps).to_have_count(2)
+    expect(gaps.nth(0)).to_have_accessible_name("Пропуск 1")
+    gaps.nth(0).fill("been")
+    gaps.nth(0).press("Enter")
+    expect(gaps.nth(1)).to_be_focused()
+    card.get_by_role("button", name="Точно").click()
+    expect(card.locator(".st-verdict")).to_contain_text("Сначала ответь")
+    gaps.nth(1).fill("for")
+    gaps.nth(1).press("Enter")
+    # What is right already is seen, and all that was written stays.
+    expect(card.locator(".st-verdict")).to_contain_text("Пока неверно")
+    expect(gaps.nth(0)).to_have_class(re.compile("right"))
+    expect(gaps.nth(1)).to_have_class(re.compile("wrong"))
+    expect(gaps.nth(0)).to_have_value("been")
+    gaps.nth(1).fill("since")
+    card.get_by_role("button", name="Точно").click()
+    expect(card.locator(".st-verdict")).to_contain_text("Верно")
+    expect(card.locator(".st-gap-told b")).to_have_text(["been", "since"])
+
+
+def test_a_phrase_is_built_out_of_pieces(world, page):  # noqa: F811
+    world.lesson({"kind": "build", "text": "Скажи по-английски: я пошёл домой", "items": ["I", "went", "home"], "extra": ["go", "house"], "hints": ["Это уже было."]})
+    card = page.locator("#study-task")
+    tap = lambda text: card.locator(".st-tiles .st-tile", has_text=re.compile(f"^{text}$")).click()  # noqa: E731
+    for piece in ("I", "go", "home"):
+        tap(piece)
+    expect(card.locator(".st-tray .st-tile")).to_have_text(["I", "go", "home"])
+    card.get_by_role("button", name="Точно").click()
+    expect(card.locator(".st-verdict")).to_contain_text("Пока неверно")
+    card.locator(".st-tray .st-tile", has_text="go").click()
+    card.locator(".st-tray .st-tile", has_text="home").click()
+    tap("went")
+    tap("home")
+    card.get_by_role("button", name="Точно").click()
+    expect(card.locator(".st-verdict")).to_contain_text("Верно")
+    expect(card.locator(".st-tiles")).to_have_count(0)
+
+
+def test_a_whole_answer_is_written_and_a_sample_is_shown(world, page):  # noqa: F811
+    world.lesson({"kind": "write", "text": "Напиши функцию, которая удваивает число", "points": ["принимает число", "отдаёт вдвое больше"], "sample": "def twice(n):\n    return 2 * n", "code": True, "hints": ["Умножь на два."]})
+    card = page.locator("#study-task")
+    field = card.locator("#study-answer")
+    expect(field).to_have_class(re.compile("code"))
+    field.fill("def f(x):\n    return x + x")
+    card.get_by_role("button", name="Точно").click()
+    world.settle()
+    expect(card.locator(".st-verdict")).to_contain_text("Верно")
+    expect(card.locator("pre.st-sample")).to_have_text("def twice(n):\n    return 2 * n")
+    assert world.models.asked[-1]["role"] == "explained" and "return x + x" in world.models.asked[-1]["user"]
+
+
 def test_i_dont_know_is_an_answer_too(world, page):  # noqa: F811
     """Without it one had to guess, and a guess that hit counted as learned."""
     identifier, tasks = world.lesson({"kind": "match", "text": "Соедини слово и перевод", "pairs": [["cat", "кот"], ["dog", "собака"], ["bird", "птица"]]},

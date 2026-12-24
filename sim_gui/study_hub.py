@@ -323,6 +323,7 @@ class StudyHub(QObject):
         if (progress.open_lesson() or {}).get("state") == "going" or not work.get("anew") and progress.open_lesson():
             return
         minutes = work.get("minutes") or course["minutes"]
+        progress.weed()
         plan = progress.plan(course, minutes, study.dawn(now, 1) + 1 if ahead and progress.lessons() and study.day_of(progress.lessons()[-1]["ended"]) == study.day_of(now) else now)
         steps = {step["id"]: step for step in course["steps"]}
         with self.lock:
@@ -395,7 +396,7 @@ class StudyHub(QObject):
     def formed(self, course, progress, step, row, asked, model) -> dict | None:
         """A task whose form holds and whose key the program does not refute."""
         try:
-            if row.get("kind") not in step["by"]:
+            if row.get("kind") not in study.ways(step, course):
                 raise Unfit("kind", row.get("kind"))
             task = study.clean_task(row, step["id"], course)
             plain = " ".join(task["text"].casefold().split())
@@ -432,7 +433,8 @@ class StudyHub(QObject):
                     if len(fair) > 3:
                         return task, {"say": "out", "why": "several", "detail": ", ".join(fair)}, got["model"]
                     # A trap that is a right answer after all is none.
-                    task = {**task, "also": [*task.get("also", []), *fair], "traps": [trap for trap in task["traps"] if study.judge({**task, "traps": [], "also": fair}, trap["answer"]) == "wrong"]}
+                    wide = study.widened(task, fair)
+                    task = {**wide, "traps": [trap for trap in task["traps"] if task["kind"] != "type" or study.judge({**wide, "traps": []}, trap["answer"]) == "wrong"]}
                     return task, {"say": "ok"}, got["model"]
                 return task, told, got["model"]
             return task, {"say": "out", "why": "unread", "detail": ""}, ""
@@ -524,8 +526,8 @@ class StudyHub(QObject):
         """Before the answer is open, nothing in it says the answer (study.shown)."""
         done = done or {}
         more = {"answer": study.said(task), "steps": task["solution"], **({"source_quote": task["source"]["quote"]} if task.get("source") else {}),
-                **({"pairs": dict(task["pairs"])} if task["kind"] == "match" else {"right": task["answer"]} if task["kind"] == "pick" else {})} if done.get("open") else {}
-        return {**study.shown(task), "title": titles.get(task["step"], ""), "done": {key: done.get(key) for key in ("verdict", "tries", "help", "open", "typed", "say", "shown_hints", "next") if key in done}, **more}
+                **({"pairs": dict(task["pairs"])} if task["kind"] == "match" else {"right": task["answer"]} if task["kind"] == "pick" else {"right": [row[0] for row in task["gaps"]]} if task["kind"] == "gaps" else {"points": task["points"]} if task["kind"] == "write" else {})} if done.get("open") else {}
+        return {**study.shown(task), "title": titles.get(task["step"], ""), "done": {key: done.get(key) for key in ("verdict", "tries", "help", "open", "typed", "say", "shown_hints", "next", "marks") if key in done}, **more}
 
     # What the page asks -----------------------------------------------------------------------------------------------------------
     def request(self, identifier, args):
@@ -765,6 +767,7 @@ class StudyHub(QObject):
         card = progress.tried(task, lesson=lesson["id"], typed=args.get("typed"), verdict=verdict, sure=args.get("sure", True) is not False, help_=help_, first=first,
                               seconds=min(3600, float(args.get("seconds") or 0)), now=time.time(), stands_for=lesson["instead"].get(task["id"], ""))
         trap = "" if verdict in {"right", "said"} else study.trap_of(task, args.get("typed")) or say
+        done.update({"marks": study.filled(task, args.get("typed"))} if task["kind"] == "gaps" else {})
         done.update(tries=done["tries"] + 1, typed=args.get("typed"), verdict=verdict, say=trap or (say if verdict == "right" else ""))
         if first:
             done["first"] = verdict

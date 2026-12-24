@@ -17,7 +17,8 @@ All notable changes to Workroom Agent are listed here. The format follows
   steps by weeks, the Teacher explains, the Composer writes the tasks, the Checker solves them without seeing the
   answers, each on a model of your choice; the app works out anew whatever can be calculated, and what did not hold is
   thrown out with the reason. The app itself runs the course: what comes back and when, what counts as known, what was
-  mixed up. A task may have several right answers among others. “I don't know” is an answer too, and what was hit by a guess is not counted as learned. Hints, a talk
+  mixed up. Tasks of eleven kinds: choose one or several, fill in one gap or many, count, put in order, build a phrase out
+  of pieces, match, explain, write a whole answer or a program, do. “I don't know” is an answer too, and what was hit by a guess is not counted as learned. Hints, a talk
   with the Teacher that does not give the answer away before a try, your own textbook with the
   page named, a date to be ready by, a course as a file for somebody else.
 - The model names a new chat: a short title written at the start of its first answer and taken out of it

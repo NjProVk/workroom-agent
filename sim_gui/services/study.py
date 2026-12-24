@@ -27,8 +27,9 @@ FORMAT = "workroom-course"
 VERSION = 1
 KINDS = ("remember", "understand", "computer", "hands", "speak")
 # Ways to try a thing, and who says whether it was right. Nobody but the program ever says "known".
-WAYS = {"choose": "program", "pick": "program", "type": "program", "number": "program", "order": "program", "match": "program", "explain": "model", "do": "self"}
-MINUTES = {"choose": 0.7, "pick": 1.0, "type": 0.9, "number": 2.0, "order": 1.0, "match": 1.2, "explain": 2.5, "do": 1.0}
+WAYS = {"choose": "program", "pick": "program", "type": "program", "gaps": "program", "number": "program", "order": "program", "build": "program", "match": "program", "explain": "model", "write": "model", "do": "self"}
+MINUTES = {"choose": 0.7, "pick": 1.0, "type": 0.9, "gaps": 1.4, "number": 2.0, "order": 1.0, "build": 0.9, "match": 1.2, "explain": 2.5, "write": 4.0, "do": 1.0}
+BESIDE = {"choose": "pick", "type": "gaps", "order": "build", "explain": "write"}  # the map names the plain ways; each brings a richer one
 IDEA = 4.0  # minutes of the new thing itself
 LEVELS = ("new", "some", "good")
 ICONS = ("spark", "target", "code", "layers", "mic", "palette", "speaker", "book", "globe", "edit", "activity", "star")
@@ -147,6 +148,17 @@ def who_checks(course) -> dict:
 
 
 # Tasks -----------------------------------------------------------------------------------------------------------------
+def ways(step, course=None) -> list[str]:
+    """The kinds of tasks for a step. In a foreign language sentences are built wherever words are learned."""
+    found = [way for one in step["by"] for way in (one, BESIDE.get(one)) if way]
+    return list(dict.fromkeys([*found, *(["build"] if (course or {}).get("subject") and {"type", "choose"} & set(step["by"]) else [])]))
+
+
+def squeezed(pieces) -> str:
+    """What was built out of pieces, whatever stands between them."""
+    return re.sub(r"\s+", "", study_words.plain(" ".join(pieces)))
+
+
 def shuffled(rows, seed) -> list:
     """In an order of their own that stays the same: the page may be drawn anew at any moment."""
     return sorted(rows, key=lambda row: hashlib.sha1(f"{seed}\0{row}".encode()).hexdigest())
@@ -155,6 +167,21 @@ def shuffled(rows, seed) -> list:
 def stray(text, course) -> bool:
     codes = {str((course or {}).get(key) or "")[:2] for key in ("language", "subject")}
     return bool(course) and not codes & {"zh", "ja", "ko"} and bool(STRAY.search(text))
+
+
+def copied(text, answers) -> bool:
+    """Whether a gap can be filled by copying: the answer stands elsewhere in the text among the very same words, as in
+    "My favourite drink is tea. My favourite drink ___ tea." answers: of each gap those that are right."""
+    words = [word.casefold() for word in re.findall(r"_{3,}|[\w'’-]+", text)]
+    joined = lambda some: "\0" + "\0".join(some) + "\0"  # noqa: E731
+    gaps = [at for at, word in enumerate(words) if word.startswith("___")]
+    for at, right in zip(gaps, answers):
+        before, after = words[max(0, at - 2):at], words[at + 1:at + 3]
+        for answer in right:
+            said = re.findall(r"[\w'’-]+", answer.casefold())
+            if said and any(len(left) + len(behind) > 1 and joined([*left, *said, *behind]) in joined(words) for left, behind in ((before, after), (before, []), ([], after))):
+                return True
+    return False
 
 
 def place(told, options) -> int:
@@ -202,8 +229,24 @@ def clean_task(raw, step, course=None) -> dict:
             raise Unfit("noAnswer")
         answers = [task["answer"], *task["also"]]
         outside = re.sub(r"\([^)]*\)", " ", text)  # the verb in brackets may be the very form that is asked for
-        if len(study_words.plain(task["answer"])) > 2 and study_words.leaks([task["answer"]], outside):
+        if len(study_words.plain(task["answer"])) > 2 and study_words.leaks([task["answer"]], outside) or copied(text, [answers]):
             raise Unfit("answerInText")
+    elif kind == "gaps":
+        task["text"] = text = re.sub(r"_{3,}", "___", text)
+        rows = raw.get("answers") if isinstance(raw.get("answers"), list) else []
+        task["gaps"] = [[one for one in (line(word, 80) for word in (row if isinstance(row, list) else [row])) if one][:6] for row in rows]
+        if not 2 <= len(task["gaps"]) <= 6 or text.count("___") != len(task["gaps"]) or not all(task["gaps"]):
+            raise Unfit("noAnswer")
+        answers = [row[0] for row in task["gaps"]]
+        if any(len(study_words.plain(one)) > 2 and study_words.leaks([one], re.sub(r"\([^)]*\)", " ", text)) for one in answers) or copied(text, task["gaps"]):
+            raise Unfit("answerInText")
+    elif kind == "build":
+        task["items"], task["extra"], task["also"] = lines(raw.get("items"), 12, 80), lines(raw.get("extra"), 5, 80), lines(raw.get("also"), 4, 300)
+        pieces = [*task["items"], *task["extra"]]
+        if len(task["items"]) < 3 or len({study_words.plain(one) for one in pieces}) != len(pieces):
+            raise Unfit("options")
+        mixed = shuffled(pieces, task["id"])
+        task["options"] = mixed if mixed[:len(task["items"])] != task["items"] else mixed[1:] + mixed[:1]
     elif kind == "number":
         task["answer"] = line(raw.get("answer"), 200)
         if not isinstance(raw.get("check"), dict) or not raw["check"].get("kind"):
@@ -224,10 +267,14 @@ def clean_task(raw, step, course=None) -> dict:
         if not 3 <= len(pairs) or any(not all(pair) for pair in pairs) or len({pair[0] for pair in pairs}) != len(pairs) or len({pair[1] for pair in pairs}) != len(pairs):
             raise Unfit("options")
         task["pairs"], task["options"] = pairs, shuffled([pair[1] for pair in pairs], task["id"])
-    elif kind == "explain":
+    elif kind in {"explain", "write"}:
         task["points"] = lines(raw.get("points"), 5, 240)
         if len(task["points"]) < 2:
             raise Unfit("points")
+        if kind == "write":
+            task["sample"], task["code"] = str(raw.get("sample") or "").strip()[:3000], raw.get("code") is True
+            if len(task["sample"]) < 3:
+                raise Unfit("noAnswer")
     task["solution"] = [one for one in (block(row, 600) for row in (raw.get("steps") if isinstance(raw.get("steps"), list) else raw.get("solution") if isinstance(raw.get("solution"), list) else [])) if one][:8]
     task["hints"] = [hint for hint in (block(row, 400) for row in (raw.get("hints") if isinstance(raw.get("hints"), list) else [])) if hint and not study_words.leaks(answers, hint)][:3]
     task["traps"] = []
@@ -250,6 +297,7 @@ def clean_task(raw, step, course=None) -> dict:
 def said(task) -> str:
     """The right answer in words, for whoever has tried."""
     return {"choose": lambda: task["options"][task["answer"]], "pick": lambda: "; ".join(task["answer"]), "order": lambda: " → ".join(task["items"]), "match": lambda: "; ".join(" = ".join(pair) for pair in task["pairs"]),
+            "gaps": lambda: "; ".join(row[0] for row in task["gaps"]), "build": lambda: " ".join(task["items"]), "write": lambda: task["sample"],
             "explain": lambda: "; ".join(task["points"]), "do": lambda: ""}.get(task["kind"], lambda: task["answer"])()
 
 
@@ -260,6 +308,10 @@ def shown(task) -> dict:
         out["left"] = [pair[0] for pair in task["pairs"]]
     if task["kind"] == "pick":
         out["pick"] = len(task["answer"])
+    if task["kind"] == "gaps":
+        out["gaps"] = len(task["gaps"])
+    if task["kind"] == "write":
+        out["code"] = task["code"]
     if task["kind"] == "number":
         out["asks"] = {"equation": "roots", "derivative": "formula", "same": "formula"}.get(task["check"].get("kind"), "number")
     if task.get("source"):
@@ -275,8 +327,17 @@ def judge(task, typed) -> str:
     """"right", "almost", "wrong", "unread"; "model" and "self" for what the program cannot tell; "opened" where the
     learner says of a part that they do not know it."""
     kind = task["kind"]
-    if kind == "explain":
+    if kind in {"explain", "write"}:
         return "model" if len(str(typed or "").strip()) > 2 else "unread"
+    if kind == "gaps":
+        if not isinstance(typed, list) or len(typed) != len(task["gaps"]) or not all(str(one or "").strip() for one in typed):
+            return "unread"
+        told = {study_words.compare(one, row[0], row[1:]) for one, row in zip(typed, task["gaps"])}
+        return "wrong" if "wrong" in told else "almost" if "almost" in told else "right"
+    if kind == "build":
+        if not isinstance(typed, list) or not typed:
+            return "unread"
+        return "right" if squeezed(map(str, typed)) in {squeezed(task["items"]), *(squeezed([one]) for one in task.get("also") or ())} else "wrong"
     if kind == "do":
         return "self"
     if kind == "order":
@@ -294,6 +355,23 @@ def judge(task, typed) -> str:
     if kind == "number":
         return {True: "right", False: "wrong", None: "unread"}[study_math.answered(task["check"], typed)]
     return study_words.compare(typed, task["answer"], task.get("also") or (), [trap["answer"] for trap in task.get("traps") or []])
+
+
+def filled(task, typed) -> list[bool]:
+    """Which of the gaps are right: the rest of the text need not be thought over again."""
+    return [study_words.compare(one, row[0], row[1:]) == "right" for one, row in zip(typed, task["gaps"])] if task["kind"] == "gaps" and isinstance(typed, list) else []
+
+
+def widened(task, others) -> dict:
+    """The task with other answers that are right as well. Of gaps each is written as "2: word"."""
+    if task["kind"] != "gaps":
+        return {**task, "also": [*task.get("also", []), *others]}
+    rows = [list(row) for row in task["gaps"]]
+    for one in others:
+        at, _, word = str(one).partition(": ")
+        if at.isdigit() and 0 < int(at) <= len(rows) and word:
+            rows[int(at) - 1].append(word)
+    return {**task, "gaps": rows}
 
 
 def trap_of(task, typed) -> str:
@@ -412,6 +490,12 @@ class Progress:
         with self.open() as base:
             rows = base.execute("select data from tasks where shown = 0 and state = 'ready'" + (" and step = ?" if step else "") + " order by made, id", (step,) if step else ()).fetchall()
         return [json.loads(row["data"]) for row in rows]
+
+    def weed(self):
+        """What was made by an earlier version and would be thrown out by now goes before anybody sees it."""
+        for task in self.unseen():
+            if task["kind"] == "type" and copied(task["text"], [[task["answer"], *task.get("also", ())]]):
+                self.drop(task["id"])
 
     def drop(self, identifier):
         """The learner says the task itself is wrong: it is never shown again, and proves nothing."""
