@@ -76,6 +76,7 @@ class ScreenAsk(QObject):
         """Nothing is being asked."""
         self.timer.stop()
         self.cut, self.question, self.kind, self.looker, self.sid, self.waits, self.tried = None, "", "", None, "", False, []
+        self.into = ""  # the chat of the user's own the question goes to; "": a new one
 
     @property
     def values(self) -> dict:
@@ -220,9 +221,12 @@ class ScreenAsk(QObject):
         from .screen_layer import forward
         self.clear()
         self.cut = cut
-        language = self.values.get("language") or "en"
+        language, chat = self.values.get("language") or "en", self.open_chat()
+        self.place(chat, chat is not None and self.values.get("screen_where") == "open")
         self.card = Card(cut.image, cut.spot, self.look(), self.words, self.words("screenTitle", name=cut.title) if cut.title else "",
-                         i18n.names().get(language, language))
+                         i18n.names().get(language, language), (chat["title"] or self.words("untitled"), bool(self.into)) if chat else None)
+        self.card.placed.connect(lambda here: self.place(chat, here))
+        self.card.elsewhere.connect(self.elsewhere)
         self.card.asked.connect(self.asked)
         self.card.agreed.connect(self.agreed)
         self.card.stopped.connect(self.stop)
@@ -235,10 +239,25 @@ class ScreenAsk(QObject):
     def shows(self, session) -> bool:
         return self.card is not None and session["id"] == self.sid
 
+    # Where the question goes ----------------------------------------------------------------------------------------
+    def open_chat(self) -> dict | None:
+        """The chat the window shows, once something is written in it."""
+        session = self.bridge.sessions.get(self.bridge.visible or "")
+        return session if session and session["messages"] and not session.get("archived") else None
+
+    def place(self, chat, here):
+        self.into = chat["id"] if chat is not None and here else ""
+
+    def elsewhere(self):
+        """The same question, to a new chat after all."""
+        self.into = ""
+        self.asked(self.question, self.kind)
+
     def closed(self):
-        """Nobody reads on: an answer still being written is stopped, as it costs time or money."""
+        """Nobody reads on: an answer still being written is stopped, as it costs time or money. In the user's own chat it
+        goes on: it is read there."""
         self.card = None
-        if self.timer.isActive():
+        if self.timer.isActive() and not self.into:
             self.stop()
         self.clear()
 
@@ -251,6 +270,10 @@ class ScreenAsk(QObject):
         """The model of a new chat, then the one chosen in Settings for when that one cannot see: each with its options
         and what its chat has of its own."""
         rows, values = [], self.values
+        if self.into in self.bridge.sessions:  # a message as any other there: the chat's own model reads it
+            chat = self.bridge.sessions[self.into]
+            return [{"options": self.bridge.chosen_options(chat, {}), "own": {}, "key": self.bridge.server_of(chat)[1]}]
+        self.into = ""  # deleted while the question was typed
         main = self.bridge.chosen_options(None, {})
         if values.get("vision_enabled", True) and (main.get("model") or main.get("ollama_host")):
             # The chat stays with this connection, whatever is in use by the time the user lets the picture go.
@@ -289,7 +312,8 @@ class ScreenAsk(QObject):
     def ask_of(self, looker):
         if looker is None:
             self.waits = True
-            self.card.blind(str(self.values.get("model") or "").replace("\\", "/").split("/")[-1])
+            model = self.tried[0][2] if self.into else self.values.get("model")
+            self.card.blind(str(model or "").replace("\\", "/").split("/")[-1], **({"here": True} if self.into else {}))
             return
         self.looker = looker
         if self.may_go(looker["options"]):
@@ -321,8 +345,28 @@ class ScreenAsk(QObject):
         self.send()
 
     # The chat -----------------------------------------------------------------------------------------------------
+    def picture(self) -> dict:
+        return {"name": "screen.png", "data": encoded(self.cut.image, LARGEST, "PNG"), "thumb": encoded(self.cut.image, 320, "JPEG", 80)}
+
+    def send_into(self, session):
+        """To the chat the user has open, as a message of theirs typed there: with its model, tools and permissions."""
+        busy = session["status"] != "idle"
+        try:
+            self.bridge.send_message({"id": session["id"], "text": self.question, "split": True, "images": [self.picture()]})
+        except Exception as exc:
+            self.card.finish("", str(exc), chat=False)
+            return
+        self.sid = session["id"]
+        if busy:  # it comes to this after its step, and what it writes until then answers something else
+            self.finish("", self.words("screenBusy"))
+        else:
+            self.timer.start(FOLLOW)
+
     def send(self):
         bridge, looker = self.bridge, self.looker
+        if self.into:
+            self.send_into(bridge.sessions[self.into])
+            return
         session = bridge.store.create(bridge.new_temporary_folder(), bridge.settings.public())
         servers = self.internet()
         session.update(temporary=True, screen=True, title=self.words("screenTitle", name=self.cut.title or self.question)[:75], title_by="words",
@@ -336,8 +380,7 @@ class ScreenAsk(QObject):
         bridge.fresh_sessions.add(self.sid)  # stopped before the engine is up, it goes with its message
         try:
             # split: beside the chat that is open, which stays the one the page shows.
-            bridge.send_message({"id": self.sid, "text": self.question, "permission_mode": "default", "split": True, "images": [
-                {"name": "screen.png", "data": encoded(self.cut.image, LARGEST, "PNG"), "thumb": encoded(self.cut.image, 320, "JPEG", 80)}]})
+            bridge.send_message({"id": self.sid, "text": self.question, "permission_mode": "default", "split": True, "images": [self.picture()]})
         except Exception as exc:
             self.drop()
             self.card.finish("", str(exc), chat=False)
@@ -445,7 +488,7 @@ class ScreenAsk(QObject):
         from .services import model_sight
         options = session.get("options") or {}
         model_sight.refused(options.get("ollama_host") or "", options.get("model") or "")
-        if self.card is not None and session["id"] == self.sid:
+        if self.card is not None and session["id"] == self.sid and not self.into:
             self.timer.stop()
             QTimer.singleShot(0, self, self.ask_again)  # its engine is in the middle of telling this
 

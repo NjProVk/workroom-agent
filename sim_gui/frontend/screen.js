@@ -39,7 +39,7 @@ window.ScreenAsk = (function screenAsk() {
       if (!taken) load();
       const others = (draft.external_agents || []).map((row) => [row.id, row.name]);
       const hosts = (state.settings.screen_hosts || []).map((name) => name.replace(/:443$/, ""));
-      return keyField(draft) + field("screen_model", "screenModel", "screenModelHelp", [["", t("screenModelChat")], ...others]) +
+      return keyField(draft) + field("screen_where", "screenWhere", "screenWhereHelp", [["new", t("screenWhereNew")], ["open", t("screenWhereOpen")]]) + field("screen_model", "screenModel", "screenModelHelp", [["", t("screenModelChat")], ...others]) +
         (others.length ? "" : `<p class="settings-description"><button type="button" class="link-button" data-action="settings-tab" data-tab="external">${escape(t("screenModelAdd"))}</button></p>`) +
         (hosts.length ? `<p class="settings-description">${escape(put("screenHosts", { names: hosts.join(", ") }))} <button type="button" class="link-button" data-action="screen-forget">${escape(t("screenHostsForget"))}</button></p>` : "");
     }

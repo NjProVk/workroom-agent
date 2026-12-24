@@ -42,11 +42,15 @@ def test_the_key_stands_first_among_the_keys_and_is_changed_there(page):  # noqa
     field.press("Control+n")
     expect(trouble).to_contain_text("Новая сессия")
     expect(field).to_have_value("Ctrl+Alt+Q")
+    # A chat of its own for each question, or the one that is open.
+    where = page.locator("#setting-screen_where")
+    expect(where).to_have_value("new")
+    where.select_option("open")
     # Who looks when the chat's model does not see.
     page.locator("#setting-screen_model").select_option("eyes")
     page.locator('[data-action="save-settings"]').click()
     saved = wait_call(page, "save_settings", lambda args: "screen_key" in args)
-    assert saved["screen_key"] == "Ctrl+Alt+Q" and saved["screen_model"] == "eyes"
+    assert saved["screen_key"] == "Ctrl+Alt+Q" and saved["screen_model"] == "eyes" and saved["screen_where"] == "open"
 
 
 def test_the_key_is_turned_off_and_put_back(page):  # noqa: F811
@@ -122,6 +126,7 @@ def test_a_question_about_the_screen_has_a_button_to_select_on_it(page):  # noqa
     expect(page.locator("#question-answer")).to_be_visible()
     expect(page.locator('[data-action="screen-answer"]')).to_have_count(0)
     page.evaluate("(q) => { const f = window.__fixture; f.session.question = q; f.send('session', f.session); }", {**question, "id": "q2", "on_screen": True})
+    expect(page.locator('[data-action="screen-answer"]')).to_be_visible()  # the first question's field is gone with it
     page.locator("#question-answer").fill("Вот это")
     page.get_by_role("button", name="Выделить на экране").click()
     asked = wait_call(page, "screen", lambda args: args["action"] == "answer")

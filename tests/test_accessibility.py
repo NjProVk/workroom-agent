@@ -734,6 +734,24 @@ def test_the_focus_is_seen_on_whatever_has_it(page):  # noqa: F811
         assert page.evaluate(seen), target
 
 
+def test_a_whole_window_is_not_framed_when_the_user_comes_back_to_it(page):  # noqa: F811
+    """What was pressed went away, and the focus is the window's own. A key and Alt+Tab, and the browser would draw its ring
+    around all of it, until something else is pressed. A button in the same window still gets its ring."""
+    page.locator('.sidebar [data-action="settings"]').click()
+    page.evaluate("() => { const one = document.createElement('button'); one.id = 'gone'; one.textContent = 'x'; document.querySelector('#settings-main').prepend(one); }")
+    page.locator("#gone").click()
+    page.evaluate("document.querySelector('#gone').remove()")
+    expect(page.locator(".settings-modal")).to_be_focused()
+    page.keyboard.press("Shift")
+    page.keyboard.press("a")
+    page.evaluate("() => { const one = document.activeElement; one.blur(); one.focus({ preventScroll: true }); }")
+    ring = "() => { const one = document.activeElement; return [one.matches('.modal'), one.matches(':focus-visible'), getComputedStyle(one).outlineStyle]; }"
+    assert page.evaluate(ring) == [True, True, "none"]
+    page.keyboard.press("Tab")
+    page.keyboard.press("Tab")
+    assert page.evaluate(ring)[:2] == [False, True] and page.evaluate(ring)[2] != "none"
+
+
 def test_the_focus_stays_on_a_button_that_is_drawn_anew(page):  # noqa: F811
     page.evaluate("""() => { const box = document.createElement('div'); box.id = 'box'; document.querySelector('.workspace').append(box);
       Transcript.markup(box, '<button data-action="a" data-id="1">One</button><button data-action="a" data-id="2">Two</button>'); box.lastElementChild.focus();

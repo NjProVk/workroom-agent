@@ -24,7 +24,7 @@ All notable changes to Workroom Agent are listed here. The format follows
   note says where it comes from, how long it holds (always, until a date, for one chat's task) and how
   often it was of use. What is outdated goes to Past, is no longer given to the agent and is erased with
   the trash. Under an answer, one folded line names the notes it really drew on (Settings → Agent hides
-  it). Two notes that disagree are shown side by side for you to choose. The chat's model can look for
+  it), and each can be read right there. Two notes that disagree are shown side by side for you to choose. The chat's model can look for
   repeats and disagreements when asked; the whole memory goes to a Markdown file and back.
 - Ask about anything on the screen: `Ctrl+Alt+S` in any program darkens the screen a little, a click takes the window
   under the pointer, a drag a piece, `Enter` the whole screen. A small card beside it takes the question (or one of
@@ -34,7 +34,8 @@ All notable changes to Workroom Agent are listed here. The format follows
   Settings → Keyboard shortcuts. On Wayland and macOS the system asks what to take, and gives the key itself, for
   the command `main.py --screen`.
   The answer may look something up on the internet with the servers you have on for that, and the card says what is
-  being done: which site is read, what is searched for.
+  being done: which site is read, what is searched for. A question can go to the chat that is open instead of a new one:
+  the card shows both, and which is the usual one is set in the same place.
 - An agent can add lines to a closed `.env` without seeing it, for instance a key it takes out of the code. A card
   shows each line, with secrets by name, and says to you alone when a name is there already. The rest of the
   file is shown to no model and stays byte for byte (docs/LOCKS.en.md).
@@ -266,6 +267,7 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Fixed
 
+- After Alt+Tab a whole window of the app, such as Settings, could stay framed in white until something else was pressed.
 - Opening a chat could run files of its folder. A project's file named like one of Python's modules (`bisect.py`) was run
   by every MCP server written in Python at each start, and on Windows a `git.exe` or an `npx.cmd` lying in the
   project in place of the real one. The servers then failed, and the first message waited for them, up to a minute.
