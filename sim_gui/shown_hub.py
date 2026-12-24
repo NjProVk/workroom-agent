@@ -57,7 +57,8 @@ class ShownHub(QObject):
         super().__init__()
         self.bridge, self.words = bridge, Words(bridge)
         self.path = bridge.settings.directory / "shown.json"
-        self.rows = self.load()
+        # Said once there is a page to hear it.
+        self.rows = self.load(lambda key: QTimer.singleShot(5000, self, lambda: bridge.notify("toast", self.words.text(key))))
         self.salt, self.since, self.runs = "", datetime.now(), {}
         self.waited = {}  # chat -> the actions its agent has started and waits for
         self.asked.connect(lambda work: work())
@@ -65,11 +66,22 @@ class ShownHub(QObject):
         self.timer.timeout.connect(self.put_again)
 
     # What is kept -------------------------------------------------------------------------------------
-    def load(self) -> list[dict]:
+    def load(self, say) -> list[dict]:
+        """The actions as they were kept. A damaged file gives way to the copy before it and is put aside; say(key) tells."""
+        def read(path):
+            return json.loads(path.read_text(encoding="utf-8"))["actions"]
         try:
-            rows = json.loads(self.path.read_text(encoding="utf-8"))["actions"]
+            rows = read(self.path) if self.path.exists() else []
         except (OSError, ValueError, KeyError, TypeError):
-            return []
+            try:
+                rows, told = read(self.path.with_suffix(".json.bak")), "shownRestored"
+            except (OSError, ValueError, KeyError, TypeError):
+                rows, told = [], "shownLost"
+            try:
+                shutil.copyfile(self.path, self.path.with_suffix(".json.damaged"))
+            except OSError:
+                pass
+            say(told)
         kept = []
         for row in rows if isinstance(rows, list) else []:
             try:
@@ -174,6 +186,11 @@ class ShownHub(QObject):
             self.answer(row["id"], str(args.get("value") or ""), args.get("points"))
         elif action == "file":
             self.export(row)
+        elif action == "reveal":  # a file of an earlier run, in its folder
+            file = Path(row["runs"][int(args.get("run") or 0)]["places"][int(args.get("file") or 0)])
+            if not file.is_file():
+                raise ValueError("shownFileGone")
+            self.bridge.reveal(file)
         elif action == "repair":
             self.repaired(row, int(args.get("n") or 0), args.get("yes") is True)
         else:
@@ -191,8 +208,8 @@ class ShownHub(QObject):
         desk = self.bridge.lock_desk.secret_desk
         row = shown.begin(told.get("steps") or [], [(one["id"], one["name"], desk.value(one)) for one in list(desk.rows)], salt)
         if action == "record_stop":
-            return {"on": False, "action": self.view(row) if row["steps"] else None}
-        return {"on": bool(told.get("on")), "steps": [{key: step.get(key) for key in ("n", "words", "off", "risky")} for step in map(self.shown_step, row["steps"])]}
+            return {"on": False, "action": self.view(row) if row["steps"] else None, "missed": told.get("missed") or 0}
+        return {"on": bool(told.get("on")), "missed": told.get("missed") or 0, "steps": [{key: step.get(key) for key in ("n", "words", "off", "risky")} for step in map(self.shown_step, row["steps"])]}
 
     def weigh(self, row, said) -> dict:
         """The person's few words and the steps, read once by the model: what goes, what changes. It only offers."""

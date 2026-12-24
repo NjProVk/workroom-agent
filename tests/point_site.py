@@ -40,3 +40,4 @@ def open_site(page, language="ru", scale=1, **look):
     context.close()
     page.add_script_tag(path=str(Path(__file__).with_name("point_site.js")))
     page.evaluate("(site) => window.pointSite.open(site)", {"html": html, "shots": shots, "probe": probe, "home": HOME, "size": SIZE})
+    page.evaluate("() => { window.__fixture.session.browser_connected = true; }")

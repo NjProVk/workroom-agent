@@ -90,7 +90,7 @@ window.ShownPage = { create(host) {
       : value.kind === "line" ? `<input data-shown-value="path" data-n="${step.n}" id="shown-line-${step.n}" value="${escape(value.path)}" dir="ltr" aria-label="${escape(t("shownLineFile"))}" placeholder="${escape(t("shownLineFile"))}">` : "";
     return `<div class="shown-value"><select data-shown-kind="${step.n}" aria-label="${escape(t("shownWhat"))}">${offered.map(([key, words]) => `<option value="${escape(key)}" ${key === now ? "selected" : ""}>${escape(words)}</option>`).join("")}</select>${more}</div>`;
   }
-  function stepRow(step, editing) {
+  function stepRow(step, editing, foreign) {
     const why = step.off ? step.why || t(OFF[step.off] || "shownOff_model") : "";
     let chips = [step.risky ? `<em class="shown-chip warn">${icon("shield")}${escape(t("shownAlways"))}</em>` : "",
       editing && step.offer && !step.off ? `<button type="button" class="shown-chip" data-action="shown-offer" data-n="${step.n}">${escape(filled("shownOffer", { what: step.offered }))}</button>` : ""].join("");
@@ -98,14 +98,16 @@ window.ShownPage = { create(host) {
       `<button type="button" class="btn small" data-action="shown-repair" data-n="${step.n}" aria-label="${escape(`${t("shownRepairNo")} ${step.n}`)}">${escape(t("shownRepairNo"))}</button></span>`;
     const buttons = !editing ? "" : `<button type="button" class="icon-button small" data-action="shown-careful" data-n="${step.n}" aria-pressed="${!!step.careful}" title="${escape(t("shownCareful"))}" aria-label="${escape(`${t("shownCareful")} ${step.n}`)}">${icon("shield")}</button>` +
       `<button type="button" class="btn small" data-action="shown-off" data-n="${step.n}" aria-label="${escape(`${t(step.off ? "shownBringBack" : "shownPutAside")} ${step.n}`)}">${escape(t(step.off ? "shownBringBack" : "shownPutAside"))}</button>`;
-    return `<li class="shown-step${step.off ? " off" : ""}"><b>${step.n}</b><div><p dir="auto">${escape(step.words)}</p>${why ? `<small>${escape(why)}</small>` : ""}${chips}${editing && !step.off ? values(step) : ""}</div><span class="shown-tools">${buttons}</span></li>`;
+    return `<li class="shown-step${step.off ? " off" : ""}"><b>${step.n}</b><div><p dir="auto">${escape(step.words)}</p>${step.address && foreign ? `<small class="shown-address" dir="ltr">${escape(step.address)}</small>` : ""}${why ? `<small>${escape(why)}</small>` : ""}${chips}${editing && !step.off ? values(step) : ""}</div><span class="shown-tools">${buttons}</span></li>`;
   }
+  const notes = (row) => (row.fresh ? [row.missed ? filled("shownMissed", { count: row.missed }) : "", row.steps.some((step) => step.careful) ? t("shownGuarded") : ""] : []).filter(Boolean).join(" ");
   /* The one just recorded, or one whose steps are being changed. */
   function drafted(row) {
     return `<h3 class="shown-title">${escape(t(row.fresh ? "shownWhatYouDid" : "shownChange"))}</h3>` +
       `<div class="setting-field"><label for="shown-said">${escape(t("shownSaid"))}</label><textarea id="shown-said" rows="2" maxlength="2000" placeholder="${escape(t("shownSaidExample"))}">${escape(row.said || "")}</textarea>` +
       `<div class="shown-weigh"><button class="btn" data-action="shown-weigh" ${view.busy ? "disabled" : ""}>${view.busy ? '<span class="spinner"></span>' : icon("spark")}${escape(t(view.busy ? "shownWeighing" : "shownWeigh"))}</button><small>${escape(t("shownWeighHelp"))}</small></div></div>` +
-      `<ol class="shown-rows">${row.steps.map((step) => stepRow(step, true)).join("")}</ol>` +
+      (notes(row) ? `<p class="shown-note">${escape(notes(row))}</p>` : "") +
+      `<ol class="shown-rows">${row.steps.map((step) => stepRow(step, true, row.foreign)).join("")}</ol>` +
       `<div class="setting-field"><label for="shown-name">${escape(t("shownName"))}</label><input id="shown-name" maxlength="120" value="${escape(row.name)}" autocomplete="off"></div>` +
       `<footer class="shown-foot"><button class="btn primary" data-action="shown-save">${escape(t("save"))}</button><button class="btn" data-action="shown-drop">${escape(t(row.fresh ? "shownThrow" : "cancel"))}</button></footer>`;
   }
@@ -126,7 +128,7 @@ window.ShownPage = { create(host) {
       (row.given.length && !row.run && !row.strange ? `<section class="shown-given"><h4>${escape(t("shownGivenTitle"))}</h4>${row.given.map((one, index) =>
         `<div class="setting-field"><label for="shown-give-${index}" dir="auto">${escape(one.name)}</label><input id="shown-give-${index}" data-shown-given="${escape(one.name)}" value="${escape(view.given[one.name] ?? one.text)}"></div>`).join("")}</section>` : "") +
       `<div class="setting-toggle"><span><strong>${escape(t("shownAlone"))}</strong><small>${escape(t("shownAloneHelp"))}</small></span><input class="switch" type="checkbox" id="shown-alone" ${row.alone ? "checked" : ""} aria-label="${escape(t("shownAlone"))}"></div>` +
-      `<h4>${escape(t("shownSteps"))}</h4><ol class="shown-rows">${row.steps.filter((step) => !step.off).map((step) => stepRow(step, false)).join("")}</ol>` +
+      `<h4>${escape(t("shownSteps"))}</h4><ol class="shown-rows">${row.steps.filter((step) => !step.off).map((step) => stepRow(step, false, row.foreign)).join("")}</ol>` +
       `<div class="field-pair">${field("shownFolder", `<div class="shown-folder"><input id="shown-folder" value="${escape(row.folder)}" dir="ltr" placeholder="${escape(t("shownFolderNone"))}"><button class="btn" data-action="shown-folder">${icon("folder")}${escape(t("shownChooseFolder"))}</button></div>`, "shown-folder")}` +
       `${field("shownCommand", `<input id="shown-command" value="${escape(row.command)}" maxlength="40" placeholder="${escape(t("shownCommandExample"))}">`, "shown-command")}</div>` +
       `<div class="field-pair">${field("scheduleRepeat", `<select id="shown-repeat"><option value="">${escape(t("shownByHand"))}</option>${REPEATS.map((one) => `<option value="${one}" ${plan.enabled && plan.repeat === one ? "selected" : ""}>${escape(t("scheduleRepeat_" + one))}</option>`).join("")}</select>`, "shown-repeat")}` +
@@ -135,7 +137,7 @@ window.ShownPage = { create(host) {
       (plan.enabled && plan.repeat === "monthly" ? field("shownDay", `<input id="shown-day" type="number" min="1" max="31" value="${plan.day || 1}">`, "shown-day") : "") +
       (plan.enabled && plan.repeat === "once" ? field("scheduleDate", `<input id="shown-date" type="date" value="${escape(plan.date || "")}">`, "shown-date") : "") +
       (plan.enabled && plan.repeat === "weekdays" ? `<div class="schedule-days">${[0, 1, 2, 3, 4, 5, 6].map((day) => `<span class="schedule-day"><input type="checkbox" data-shown-weekday="${day}" ${plan.days?.includes(day) ? "checked" : ""} aria-label="${escape(t("scheduleDay_" + day))}">${escape(t("scheduleDay_" + day))}</span>`).join("")}</div>` : "") +
-      (row.runs.length ? `<h4>${escape(t("shownRuns"))}</h4><ul class="shown-runs">${row.runs.slice(0, 10).map((run) => `<li class="${escape(run.state)}"><time>${escape(when(run.at))}</time><span dir="auto">${escape([ended(run), run.files.length ? filled("shownFiles", { names: run.files.join(", ") }) : "", run.note?.startsWith("shown") ? t(run.note) : run.note].filter(Boolean).join(" "))}</span></li>`).join("")}</ul>` : "") +
+      (row.runs.length ? `<h4>${escape(t("shownRuns"))}</h4><ul class="shown-runs">${row.runs.slice(0, 10).map((run, at) => `<li class="${escape(run.state)}"><time>${escape(when(run.at))}</time><span dir="auto">${escape([ended(run), run.note?.startsWith("shown") ? t(run.note) : run.note].filter(Boolean).join(" "))}${run.files.map((name, file) => ` <button type="button" class="shown-file" data-action="shown-file" data-run="${at}" data-file="${file}" title="${escape(t("shownFileShow"))}" aria-label="${escape(`${name}. ${t("shownFileShow")}`)}">${icon("folder")}${escape(name)}</button>`).join("")}</span></li>`).join("")}</ul>` : "") +
       `<p class="shown-care">${escape(t("shownCare"))}</p>` +
       `<footer class="shown-foot"><button class="btn" data-action="shown-edit">${icon("edit")}${escape(t("shownChange"))}</button><button class="btn" data-action="shown-export">${icon("export")}${escape(t("shownExport"))}</button>` +
       `<button class="btn danger" data-action="shown-remove">${icon("trash")}${escape(t("shownRemove"))}</button></footer>`;
@@ -151,8 +153,8 @@ window.ShownPage = { create(host) {
   }
   async function reword() {
     gather();
-    const { fresh } = view.draft;
-    view.draft = { ...(await call("words", { row: view.draft })).action, fresh };
+    const { fresh, missed } = view.draft;
+    view.draft = { ...(await call("words", { row: view.draft })).action, fresh, missed };
     draw();
   }
   async function change(more) {
@@ -186,11 +188,15 @@ window.ShownPage = { create(host) {
       else if (target.id === "shown-repeat") return target.value ? plan({ repeat: target.value, date: new Date(Date.now() + 864e5).toLocaleDateString("sv") }) : change({ schedule: null });
       else if (target.id === "shown-time") return plan({ time: target.value });
       else if (target.id === "shown-every") return plan({ every: Number(target.value) });
-      else if (target.id === "shown-day") return plan({ day: Number(target.value) });
+      else if (target.id === "shown-day") {
+        const day = Number(target.value);
+        if (!Number.isInteger(day) || day < 1 || day > 31) throw new Error(t("shownDayWrong"));
+        return plan({ day });
+      }
       else if (target.id === "shown-date") return plan({ date: target.value });
       else if (target.dataset.shownWeekday) return plan({ days: [...document.querySelectorAll("[data-shown-weekday]:checked")].map((box) => Number(box.dataset.shownWeekday)) });
     };
-    Promise.resolve(work()).catch((error) => {
+    Promise.resolve().then(work).catch((error) => {
       toast(error.message, true);
       draw();
     });
@@ -219,7 +225,7 @@ window.ShownPage = { create(host) {
         gather();
         view.busy = true;
         draw();
-        try { view.draft = { ...(await call("weigh", { row: view.draft, said: view.draft.said })).action, fresh: view.draft.fresh }; }
+        try { view.draft = { ...(await call("weigh", { row: view.draft, said: view.draft.said })).action, fresh: view.draft.fresh, missed: view.draft.missed }; }
         finally {
           view.busy = false;
           if (isOpen()) draw();
@@ -247,6 +253,7 @@ window.ShownPage = { create(host) {
       case "shown-stop": update(await call("stop", { id })); break;
       case "shown-repair": update(await call("repair", { id, n: Number(data.n), yes: !!data.yes })); break;
       case "shown-trust": update(await call("trust", { id })); break;
+      case "shown-file": await call("reveal", { id, run: Number(data.run), file: Number(data.file) }); break;
       case "shown-export": await call("file", { id }); break;
       case "shown-answer": update(await call("answer", { id, value: data.value })); break;
       case "shown-reply": update(await call("answer", { id, value: $("#shown-answer").value })); break;

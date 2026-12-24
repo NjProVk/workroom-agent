@@ -96,7 +96,7 @@ window.Schedules = (function schedules() {
         const key = element.dataset.schedule;
         if (key === "day") {
           if (element.checked) row.days.push(Number(element.dataset.day));
-        } else if (key === "month_day") row.day = Number(element.value);
+        } else if (key === "month_day") row.day = element.value === "" ? "" : Number(element.value);
         else if (key === "enabled") row.enabled = element.checked;
         else if (key === "every") row.every = Number(element.value);
         else if (element.value !== OTHER) row[key] = element.value;

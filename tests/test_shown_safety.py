@@ -427,3 +427,39 @@ def test_the_judge_of_a_goal_hears_the_page_as_the_page():
     text = goals.transcript({"messages": [{"role": "user", "text": "Make it blue", "points": [{"note": "this one", "url": "https://e.example/", "items": [item]}]}]})
     user, page = text.split("\n\n")
     assert user == "User: Make it blue\n1. this one" and page.startswith("Page") and "Goal reached" in page and "not the user's words" in page
+
+
+# Kept -----------------------------------------------------------------------------------------------------------------------
+
+def test_a_damaged_file_of_actions_gives_way_to_its_copy(desk):  # noqa: F811
+    keep(desk)
+    keep(desk)
+    whole = len(desk.rows)
+    for damage in ("", "\0\0\0", '{"actions": [{'):
+        desk.keep()
+        desk.keep()
+        desk.path.write_text(damage, encoding="utf-8")
+        said = []
+        assert len(desk.load(said.append)) == whole and said == ["shownRestored"], damage
+        assert desk.path.with_suffix(".json.damaged").read_text(encoding="utf-8") == damage
+    desk.path.write_text("", encoding="utf-8")
+    desk.path.with_suffix(".json.bak").write_text("", encoding="utf-8")
+    said = []
+    assert desk.load(said.append) == [] and said == ["shownLost"]
+
+
+def test_a_file_with_no_folder_goes_to_the_downloads(desk, tmp_path):  # noqa: F811
+    came = tmp_path / "came"
+    came.write_bytes(b"%PDF")
+    desk.browser.checks[8] = {"done": True, "download": {"name": "invoice-1203.pdf", "path": str(came), "size": 4}}
+    row = keep(desk)
+    done = go(desk, row)
+    until(desk, lambda: done)
+    assert done[0]["files"] == [str(tmp_path / "Downloads" / "invoice-1203.pdf")]
+    shown_files = []
+    desk.bridge.reveal = shown_files.append
+    desk.do("reveal", {"id": row["id"], "run": 0, "file": 0})
+    assert shown_files == [tmp_path / "Downloads" / "invoice-1203.pdf"]
+    Path(done[0]["files"][0]).unlink()
+    with pytest.raises(ValueError, match="shownFileGone"):
+        desk.do("reveal", {"id": row["id"], "run": 0, "file": 0})

@@ -1624,7 +1624,7 @@
       if (chat !== state.current?.id) await selectSession(chat);
       pointMode.start();
     } });
-  const shownRecord = ShownRecord.create({ state, rpc, t, escape, icon, toast, pointingOff: () => pointMode.off(), done: (action) => shownPage.draft(action) });
+  const shownRecord = ShownRecord.create({ state, rpc, t, escape, icon, toast, filled, pointingOff: () => pointMode.off(), done: (action) => shownPage.draft(action) });
   const browserOptions = {
     extras: [pointMode, shownRecord],
     rpc,

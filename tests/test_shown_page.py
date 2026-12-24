@@ -314,3 +314,54 @@ def test_a_narrow_window_from_right_to_left(page, tmp_path, monkeypatch):  # noq
         assert json.dumps(desk.hub.listing())
     finally:
         desk.bridge.close()
+
+
+def test_a_strangers_page_is_shown_by_its_whole_address(desk):
+    file = shown.pack({**shown.begin(visit(), [], SALT), "name": "Чужое"})
+    file["steps"][0].update(url="https://office.example/go?to=https://evil.example/", title="Мой банк")
+    row = desk.hub.save(shown.unpack(file))
+    desk.tell()
+    box = window(desk, row)
+    expect(box.locator(".shown-address").first).to_have_text("https://office.example/go?to=https://evil.example/")
+    expect(box).not_to_contain_text("Мой банк")
+
+
+def test_a_step_that_sends_something_comes_marked(desk):
+    side(desk)
+    page = desk.page  # noqa: F811
+    page.locator(".shown-record").click()
+    expect(page.locator(".shown-live")).to_be_visible()
+    steps = visit()
+    steps[7]["effect"]["sends"] = "POST /graphql"
+    desk.told = {"on": True, "steps": steps, "missed": 2}
+    expect(page.locator(".shown-side")).to_contain_text("Не записалось: 2")
+    page.locator('[data-shown="stop"]').click()
+    draft = page.locator(".shown-modal")
+    expect(draft.locator(".shown-note")).to_contain_text("Не записалось: 2")
+    expect(draft.locator(".shown-note")).to_contain_text("щит")
+    guard = draft.locator(".shown-step").nth(7).locator('[data-action="shown-careful"]')
+    expect(guard).to_have_attribute("aria-pressed", "true")
+    guard.click()
+    expect(guard).to_have_attribute("aria-pressed", "false")
+
+
+def test_a_file_that_came_is_shown_in_its_folder(desk, tmp_path):
+    row, opened = action(desk), []
+    desk.bridge.reveal = opened.append
+    file = tmp_path / "invoice-1184.pdf"
+    file.write_bytes(b"x")
+    desk.hub.find(row["id"])["runs"] = [{"at": "2026-12-01T10:00:06", "by": "schedule", "state": "done", "seconds": 6, "step": 8, "files": [file.name], "places": [str(file)], "note": ""}]
+    box = window(desk, row)
+    expect(box.locator("#shown-folder")).to_have_attribute("placeholder", "«Загрузки»")
+    box.locator('.shown-runs [data-action="shown-file"]').click()
+    assert until(desk, lambda: opened == [file])
+
+
+def test_an_empty_day_of_the_month_is_no_first_of_it(desk):
+    row = action(desk, schedule={"repeat": "monthly", "day": 5, "time": "10:00", "enabled": True})
+    box = window(desk, row)
+    box.locator("#shown-day").fill("")
+    box.locator("#shown-day").press("Tab")
+    expect(desk.page.locator("#toasts")).to_contain_text("от 1 до 31")
+    expect(box.locator("#shown-day")).to_have_value("5")
+    assert desk.hub.find(row["id"])["schedule"]["day"] == 5

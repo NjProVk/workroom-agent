@@ -53,6 +53,12 @@
 .shown-step > div { flex: 1; min-width: 0; }
 .shown-step p { margin: 0; font-size: calc(13px * var(--text-scale, 1)); line-height: calc(1.5 * var(--line-scale, 1)); overflow-wrap: anywhere; }
 .shown-step small { display: block; color: var(--muted); font-size: calc(11.5px * var(--text-scale, 1)); }
+.shown-step .shown-address { margin-block-start: 3px; text-align: start; overflow-wrap: anywhere; font-family: var(--mono, monospace); }
+.shown-side .shown-missed, .shown-note { color: var(--warn); }
+.shown-note { margin: 0; font-size: calc(12.5px * var(--text-scale, 1)); line-height: calc(1.5 * var(--line-scale, 1)); }
+.shown-file { display: inline-flex; align-items: center; gap: 5px; min-height: 24px; color: var(--accent); overflow-wrap: anywhere; text-align: start; }
+.shown-file:hover { text-decoration: underline; }
+.shown-file svg { flex: none; width: 13px; height: 13px; }
 .shown-step.off { border-style: dashed; background: none; }
 .shown-step.off p { color: var(--muted); text-decoration: line-through; }
 .shown-tools { flex: none; display: flex; align-items: center; gap: 4px; }
