@@ -2745,6 +2745,8 @@ summary::-webkit-details-marker {
   overflow: auto;
 }
 .command-picker {
+  display: grid;
+  grid-template-columns: fit-content(45%) minmax(0, 1fr) auto;
   position: absolute;
   bottom: 100%;
   inset-inline-start: 0;
@@ -2759,11 +2761,11 @@ summary::-webkit-details-marker {
   margin-bottom: 8px;
 }
 .command-picker button {
-  display: flex;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: 15px;
   padding: 9px 12px;
-  width: 100%;
   font-size: calc(11px * var(--text-scale, 1));
   border-radius: 5px;
   text-align: start;
@@ -2774,7 +2776,8 @@ summary::-webkit-details-marker {
 }
 /* A skill among the commands: marked, and its description may be long. */
 .command-picker .command-skill {
-  flex: none;
+  grid-area: 1 / 3;
+  margin-inline-start: 12px;
   font-style: normal;
   font-size: calc(10px * var(--text-scale, 1));
   padding: 0 6px;
@@ -2783,6 +2786,8 @@ summary::-webkit-details-marker {
   background: var(--accent-soft);
 }
 .command-picker button > small {
+  grid-area: 1 / 2;
+  margin-inline-start: 15px;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2793,6 +2798,7 @@ summary::-webkit-details-marker {
     calc(11px * var(--text-scale, 1)) Consolas,
     monospace;
   min-width: 80px;
+  overflow-wrap: anywhere;
   color: var(--accent);
 }
 .command-picker small {
@@ -8592,13 +8598,14 @@ mark,
 /* The key sheet (F1). */
 .sheet {
   display: grid;
-  gap: 2px;
+  grid-template-columns: minmax(130px, max-content) minmax(0, 1fr);
+  gap: 2px 14px;
   margin: 0 0 12px;
 }
 .sheet div {
   display: grid;
-  grid-template-columns: minmax(130px, auto) 1fr;
-  gap: 14px;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
   padding: 5px 0;
   border-bottom: 1px solid var(--line);
@@ -9843,9 +9850,26 @@ button.armed {
   color: var(--muted);
   font-size: calc(11.5px * var(--text-scale, 1));
 }
+/* One under another, the commands in a column of their own. */
+.hook-ready-list {
+  display: grid;
+  grid-template-columns: fit-content(62%) minmax(0, max-content);
+  justify-content: start;
+  gap: 8px 16px;
+  margin-top: 8px;
+}
+.hook-ready {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  gap: normal;
+  justify-content: stretch;
+  text-align: start;
+}
 .hook-ready code {
   color: var(--muted);
   font-size: calc(11px * var(--text-scale, 1));
+  overflow-wrap: anywhere;
 }
 .hook-help {
   margin-top: 20px;
@@ -15174,18 +15198,22 @@ button.facts-head:hover {
   font-size: calc(11.5px * var(--text-scale, 1));
 }
 .secret-marks {
+  display: grid;
+  grid-template-columns: max-content minmax(0, max-content) auto;
+  justify-content: start;
+  column-gap: 8px;
   list-style: none;
   margin: 2px 0 0;
   padding: 0;
   font-size: calc(11.5px * var(--text-scale, 1));
 }
 .secret-marks li {
-  display: flex;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: 8px;
 }
 .secret-marks li > span {
-  flex: none;
   color: var(--muted);
 }
 .secret-marks code {
@@ -15372,15 +15400,11 @@ button.facts-head:hover {
     grid-row: 1;
     grid-column: 2;
   }
-  .secret-marks li {
-    flex-wrap: wrap;
-    gap: 0 8px;
+  .secret-marks {
+    grid-template-columns: minmax(0, max-content) auto;
   }
   .secret-marks li > span {
-    flex: 1 0 100%;
-  }
-  .secret-marks code {
-    flex: 1;
+    grid-column: 1 / -1;
   }
 }
 @container secret-page (max-width: 520px) {
