@@ -7,7 +7,14 @@
 .st h1, .st h2, .st h3, .st p, .st dl, .st dd, .st ol, .st ul { margin: 0; }
 .st ol, .st ul { padding: 0; list-style: none; }
 .st [hidden] { display: none !important; }
-.st h1 { font-family: var(--font-serif); font-weight: 400; font-size: calc(29px * var(--text-scale, 1)); line-height: 1.2; overflow-wrap: anywhere; }
+/* The figures of a formula. Georgia's own dance up and down, and its 5² is read as 52, its a₁ as a1. */
+@font-face {
+  font-family: StudyFigures;
+  src: local("Cambria"), local("Times New Roman"), local("Liberation Serif"), local("DejaVu Serif");
+  size-adjust: 104%;
+  unicode-range: U+2B, U+30-39, U+3C-3E, U+B1-B3, U+B9, U+D7, U+F7, U+2070-209F, U+2212, U+221A, U+2260-2265;
+}
+.st h1 { font-family: StudyFigures, var(--font-serif); font-weight: 400; font-size: calc(29px * var(--text-scale, 1)); line-height: 1.2; overflow-wrap: anywhere; }
 .st h2 { font-size: calc(14.5px * var(--text-scale, 1)); font-weight: 600; line-height: 1.35; }
 .st h2 small { display: block; margin-block-start: 3px; color: var(--muted); font-size: calc(12px * var(--text-scale, 1)); font-weight: 400; }
 .st h3 { font-size: calc(13px * var(--text-scale, 1)); font-weight: 600; }
@@ -230,7 +237,7 @@
 .st-task { display: flex; flex-direction: column; gap: 16px; padding: 26px 34px 20px; }
 .st-task h1 { margin-block-start: -8px; }
 .st-task-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
-.st-text { display: grid; gap: 10px; font-family: var(--font-serif); font-size: calc(22px * var(--text-scale, 1)); line-height: 1.5; overflow-wrap: anywhere; }
+.st-text { display: grid; gap: 10px; font-family: StudyFigures, var(--font-serif); font-size: calc(22px * var(--text-scale, 1)); line-height: 1.5; overflow-wrap: anywhere; }
 .st-idea { display: grid; gap: 12px; font-size: calc(16px * var(--text-scale, 1)); line-height: calc(1.65 * var(--line-scale, 1)); }
 .st-before { display: grid; justify-items: start; gap: 10px; padding: 16px 20px; border-radius: 11px; background: var(--hover); }
 .st-before p { font-size: calc(17px * var(--text-scale, 1)); }

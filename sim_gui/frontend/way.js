@@ -36,7 +36,8 @@ window.Way = (() => {
   const TERM = String.raw`[-−+±√(\[|]*${OF_FORMULA}(?:[(\[|√]*${OF_FORMULA}|[²³¹⁰⁴-⁹₀-₉'’%°)\]|])*`;
   const BETWEEN = String.raw`(?: ?[-+−±×·*/÷=≠<>≤≥≈^→]+ ?| : )`;
   const FORMULA = new RegExp(String.raw`${TERM}(?:${BETWEEN}${TERM})+(?: ?=)?`, "g");  // "3 + 4 = ?"
-  const FORMULA_OR_SIGNED = new RegExp(String.raw`${FORMULA.source}|(?<![\p{L}\d)])[-−+±√]+${TERM}`, "gu");
+  // "-3", also where Arabic has written its "and" or "by" right before it; in "كوفيد-19" the stroke belongs to the word.
+  const FORMULA_OR_SIGNED = new RegExp(String.raw`${FORMULA.source}|(?:(?<![\p{L}\d)])|(?<=(?<!\p{L})[وفبلك]))[-−+±√]+${TERM}`, "gu");
   /* The line in its pieces: what is a formula goes through `whole`, the rest through `other`. */
   function parted(line, formula, whole, other) {
     let out = "", from = 0;

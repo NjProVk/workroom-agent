@@ -589,12 +589,13 @@ def test_a_formula_keeps_its_order(arabic):
     # In words that somebody else has written: a model's, a book's.
     for text, *whole in (("حل المعادلة 5 + 2x = 9 ثم تحقق.", "5 + 2x = 9"), ("احسب 3 + 4 = ؟ أولًا", "3 + 4 ="), ("العدد -3 أصغر من 2", "-3"), ("الجذر √16 يساوي 4", "√16"), ("بسّط 2(x + 1) - 3.", "2(x + 1) - 3"),
                          ("إذا كان |x - 2| = 3 فما x؟", "|x - 2| = 3"), ("الدالة f(x) = x² - 4x + 3 هنا", "f(x) = x² - 4x + 3"), ("النهاية lim x→0 هنا", "lim x→0"), ("المجموع 5 cm + 3 cm = 8 cm.", "5 cm + 3 cm = 8 cm"),
-                         ("إما 7 + x = 1، أو 4 - y = 2.", "7 + x = 1", "4 - y = 2"), ("القيمة 0.5 × 8 < 5", "0.5 × 8 < 5")):
+                         ("إما 7 + x = 1، أو 4 - y = 2.", "7 + x = 1", "4 - y = 2"), ("القيمة 0.5 × 8 < 5", "0.5 × 8 < 5"),
+                         ("بين +20 و-30 فرق", "+20", "-30")):
         arabic.evaluate("(text) => { document.getElementById('tried').innerHTML = Way.said(text); }", text)
         assert all(one in clean() for one in whole), text
         assert arabic.locator("#tried").text_content() == text  # what is copied is what was written
     # The first of two formulas is on the right, as the sentence is read; so are the numbers of a list.
-    for text, order in (("إما 7 + x = 1، أو 4 - y = 2", ("4 - y = 2", "7 + x = 1")), ("الأعداد 1, 2, 3 فقط", ("3 ,2 ,1",))):
+    for text, order in (("إما 7 + x = 1، أو 4 - y = 2", ("4 - y = 2", "7 + x = 1")), ("الأعداد 1, 2, 3 فقط", ("3 ,2 ,1",)), ("بعد كوفيد-19 عدنا", ("19-ديفوك",))):
         arabic.evaluate("(text) => { document.getElementById('tried').innerHTML = Way.said(text); }", text)
         found = [clean().find(one) for one in order]
         assert -1 not in found and found == sorted(found), text

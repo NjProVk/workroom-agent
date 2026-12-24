@@ -399,7 +399,7 @@ window.StudyPage = (function studyPage() {
       const idea = stage.idea || {}, seen = !idea.before || view.open["seen:" + stage.step];
       part("study-task", `<p class="st-eyebrow">${escape(t("studyStage_new"))}</p><h1 dir="auto">${Way.said(stage.title)}</h1>` +
         (idea.before ? `<div class="st-before"><h2>${escape(t("studyGuess"))}</h2><p dir="auto">${Way.said(idea.before)}</p>${seen ? "" : button("study-seen", "", t("studyShowIdea"), `data-step="${escape(stage.step)}" id="study-seen"`, " primary")}</div>` : "") +
-        (seen ? `<div class="st-idea">${words(idea.idea)}</div>` + (idea.example?.text ? `<div class="st-example"><h2>${escape(t("studyExample"))}</h2>${words(idea.example.text)}<ol>${idea.example.steps.map((one) => `<li dir="auto">${Way.said(one)}</li>`).join("")}</ol></div>` : "") +
+        (seen ? `<div class="st-idea">${words(idea.idea)}</div>` + (idea.example?.text ? `<div class="st-example"><h2>${escape(t("studyExample"))}</h2>${words(idea.example.text)}<ol>${idea.example.steps.map((one) => `<li dir="auto"><span>${Way.said(one)}</span></li>`).join("")}</ol></div>` : "") +
           (idea.trap ? `<div class="st-trap">${icon("alert")}<div><h2>${escape(t("studyTrap"))}</h2><p dir="auto">${Way.said(idea.trap)}</p></div></div>` : "") +
           (idea.source ? `<blockquote class="st-source"><p dir="auto">${Way.said(idea.source.quote)}</p><cite>${escape(filled("studyFromBook", { place: from(idea.source) }))}</cite></blockquote>` : "") + `<div class="st-row">${nextButton()}</div>` : ""));
     }
@@ -442,7 +442,7 @@ window.StudyPage = (function studyPage() {
     function opened(task) {
       const done = task.done, told = task.answer && !(done.verdict === "right" && ["choose", "order", "match"].includes(task.kind));
       return (told ? `<p class="st-answer"><small>${escape(t(task.kind === "explain" ? "studyPoints" : "studyAnswerIs"))}</small> <strong dir="auto">${Way.said(task.answer)}</strong></p>` : "") +
-        (task.steps?.length ? `<details class="st-solution"${done.verdict === "right" && !view.open["steps:" + task.id] ? "" : " open"} data-study-open="steps:${task.id}"><summary>${escape(t("studySolution"))}</summary><ol>${task.steps.map((one) => `<li dir="auto">${Way.said(one)}</li>`).join("")}</ol></details>` : "") +
+        (task.steps?.length ? `<details class="st-solution"${done.verdict === "right" && !view.open["steps:" + task.id] ? "" : " open"} data-study-open="steps:${task.id}"><summary>${escape(t("studySolution"))}</summary><ol>${task.steps.map((one) => `<li dir="auto"><span>${Way.said(one)}</span></li>`).join("")}</ol></details>` : "") +
         (task.source_quote ? `<blockquote class="st-source"><p dir="auto">${Way.said(task.source_quote)}</p></blockquote>` : "");
     }
     /* Help goes by steps: a hint, the next one, and in the end the whole solution. */
