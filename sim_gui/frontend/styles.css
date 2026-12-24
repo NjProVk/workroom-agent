@@ -3485,6 +3485,9 @@ body.settings-resizing {
   pointer-events: auto;
   cursor: pointer;
 }
+.toast > span {
+  white-space: pre-line;
+}
 .toast .toast-close {
   flex: none;
   display: grid;

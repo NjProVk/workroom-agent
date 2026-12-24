@@ -374,6 +374,12 @@ def test_a_notification_opens_its_watcher(world, page):  # noqa: F811
     expect(page.locator("#watch-title")).to_have_text("Новые модели")
 
 
+def test_a_notice_has_the_watchers_name_on_a_line_of_its_own(world, page):  # noqa: F811
+    world.show()
+    page.evaluate("window.__fixture.send('watch_told', { id: 'w1', name: 'Квартира на Лесной', text: '92 000 → 89 500' })")
+    assert page.locator(".toast span").inner_text() == "Квартира на Лесной\n92 000 → 89 500"
+
+
 @pytest.mark.parametrize("language, width", [("ru", 900), ("ar", 1000), ("ar", 1440)])
 def test_nothing_sticks_out_whichever_way_the_page_is_read(world, page, language, width):  # noqa: F811
     sample(world)
