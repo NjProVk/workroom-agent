@@ -1,0 +1,112 @@
+"""Answers in words in the learning mode: when two of them are one and the same, when one is a letter away, and whether a
+text gives the answer away before the learner has tried."""
+from __future__ import annotations
+
+import re
+import unicodedata
+
+# What a short form stands for. "'d" is both "had" and "would": forms() below.
+SHORT = {"won't": "will not", "can't": "can not", "cannot": "can not", "shan't": "shall not", "n't": " not", "'ve": " have", "'re": " are", "'ll": " will", "'m": " am"}
+EMPTY = {"", "-", "–", "—", "∅", "ø", "no article", "zero article", "без артикля", "nothing", "none"}
+QUOTES = str.maketrans({"’": "'", "‘": "'", "`": "'", "´": "'", "ʼ": "'", "“": '"', "”": '"', "„": '"', "«": '"', "»": '"'})
+SPACELESS = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\u0e00-\u0e7f]")  # written without spaces between words
+
+
+def plain(text) -> str:
+    """As it is compared: no case, no marks around it, short forms opened, "-" for nothing at all."""
+    t = unicodedata.normalize("NFKC", str(text or "")).translate(QUOTES).casefold().replace("ё", "е")
+    t = re.sub(r"\s+", " ", t).strip().strip(" .!?,;:\"()[]…।。！？、").strip()
+    t = t[1:-1] if len(t) > 2 and t[0] == t[-1] == "'" else t
+    for short, whole in SHORT.items():
+        t = t.replace(short, whole)
+    t = re.sub(r"\s+", " ", t).strip()
+    return "-" if t in EMPTY else t
+
+
+def forms(text) -> set[str]:
+    """One answer as the few texts it can be."""
+    t = str(text or "").translate(QUOTES)
+    return {plain(t.replace("'d", " had")), plain(t.replace("'d", " would"))} if "'d" in t.lower() else {plain(t)}
+
+
+def bare(text) -> str:
+    """Without the marks over and under letters: é is e."""
+    return "".join(letter for letter in unicodedata.normalize("NFD", text) if not unicodedata.combining(letter))
+
+
+def apart(one: str, other: str) -> int:
+    """How many letters to change, add, drop or swap; 3 stands for three and more."""
+    if abs(len(one) - len(other)) > 2:
+        return 3
+    rows = [list(range(len(other) + 1))]
+    for i, a in enumerate(one, 1):
+        row = [i]
+        for j, b in enumerate(other, 1):
+            row.append(min(rows[-1][j] + 1, row[j - 1] + 1, rows[-1][j - 1] + (a != b)))
+            if i > 1 and j > 1 and a == other[j - 2] and one[i - 2] == b:
+                row[j] = min(row[j], rows[-2][j - 2] + 1)
+        rows.append(row)
+    return min(3, rows[-1][-1])
+
+
+VOWELS = set("aeiouyаеиоуыэюяіїє")
+
+
+def vowel_changed(one: str, other: str) -> bool:
+    if len(one) != len(other):
+        return False
+    changed = [(a, b) for a, b in zip(one, other) if a != b]
+    return len(changed) == 1 and set(changed[0]) <= VOWELS
+
+
+def known(answer, also=()) -> set[str]:
+    return set().union(*map(forms, [answer, *(also or [])]))
+
+
+def compare(typed, answer, also=(), traps=()) -> str:
+    """"right", "almost" (a letter off, or a mark over one: worth another look, no mistake yet) or "wrong"."""
+    right, given = known(answer, also), forms(typed)
+    if given & right:
+        return "right"
+    if given & set().union(set(), *map(forms, traps)):
+        return "wrong"
+    for one in given:
+        for other in right:
+            if bare(one) == bare(other) and one != other:
+                return "almost"
+            # Another ending (arrive, arrived) or another vowel (began, begun) is another form of the word: a mistake.
+            if len(other) >= 5 and apart(one, other) == 1 and one[-1:] == other[-1:] and not vowel_changed(one, other):
+                return "almost"
+    return "wrong"
+
+
+def blind(answer, also, best, more) -> tuple[bool, list[str]]:
+    """(does the one who solved it without the key say the same, which other answers they hold right)."""
+    right = known(answer, also)
+    others = []
+    for word in [best, *(more or [])]:
+        if word and not forms(word) & right and plain(word) not in map(plain, others):
+            others.append(str(word).strip())
+    return bool(forms(best) & right), others
+
+
+def leaks(answers, text) -> bool:
+    """Does the text name one of the answers?"""
+    said = plain_line(text)
+    for answer in answers:
+        word = plain(answer)
+        if word == "-" or len(word) < 2:
+            continue
+        if SPACELESS.search(word):
+            if word in said:
+                return True
+        elif re.search(rf"(?<![\w'.,]){re.escape(word)}(?![\w']|[.,]\d)", said):
+            return True
+    return False
+
+
+def plain_line(text) -> str:
+    t = unicodedata.normalize("NFKC", str(text or "")).translate(QUOTES).casefold().replace("ё", "е")
+    for short, whole in SHORT.items():
+        t = t.replace(short, whole)
+    return re.sub(r"\s+", " ", t)
