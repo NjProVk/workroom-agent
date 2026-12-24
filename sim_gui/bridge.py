@@ -4802,7 +4802,9 @@ class Bridge(QObject):
         lines += [f"{key}: {str(value)[:2500 if key == '$' else 400]}" for key, value in rows]
         if not rows:
             lines.append(str(question.get("message") or "").strip()[:2000])
-        from .task_queue import plan_text
+        from .task_queue import change_lines, plan_text
+        if change := change_lines(question):
+            lines += ["", *change]
         if plan_text(question):
             lines += ["", plan_text(question)]  # a plan is approved as written, never unseen
         if at_computer(question):

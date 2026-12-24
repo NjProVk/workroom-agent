@@ -265,6 +265,11 @@ All notable changes to Workroom Agent are listed here. The format follows
 - The line above the message box names a tool only while it runs, not one of the turn before.
 - A lost cache is explained as it was: refused requests and a cloud that keeps no cache are named, instead of
   another chat, a subagent or a restart.
+- One of the Other models that may read or change files works again when the agent calls it; since 0.9.1 the call
+  ended with “'int' object is not callable”. Those without access to files were not affected.
+- The card that asks before a file is changed shows the change as one: line by line, with its indents, what is added
+  and taken away in their colours. A line of code with a colon in it stood among the facts, and of two like lines one was
+  missing. The same change now comes with the question to the phone's page, Telegram and the channels.
 - The button that tests the connection answers again; it did nothing.
 - A prompt or a command begun and not finished is no longer dropped without a word when the settings are saved,
   a changed shortcut counts as an unsaved change, and what is typed into an MCP server's form stays when the page

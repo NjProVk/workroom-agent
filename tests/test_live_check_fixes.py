@@ -126,6 +126,35 @@ def test_a_plan_card_keeps_the_plan_out_of_its_facts():
     assert asked({"id": "q", "kind": "confirm", "message": message, "view": view, "plan": PLAN})["partial"] is True
 
 
+EDIT = """@@ -7,4 +7,5 @@
+     return rows
+ 
+-def render(rows):
+-    pass
++def render(rows, align=""):
++    \"\"\"align: one letter per column\"\"\"
++    pass"""
+
+
+def test_an_edit_is_shown_as_its_change_with_every_line_in_its_place():
+    message = f"Change a file (diff)\nTool: edit_file\nChange the file: src/table.py\n\n--- a/src/table.py\n+++ b/src/table.py\n{EDIT}\n\n{LEGEND}"
+    view = question_view(message)
+    assert view["title"] == "Change a file (diff)" and view["rows"] == [["Tool", "edit_file"], ["Change the file", "src/table.py"]] and view["notes"] == []
+    assert view["diff"] == EDIT.split("\n") and view["options"]["y"]  # the indents, the empty line, both "pass", and the colon stays code
+    # Of several files each is named; a long change that was cut says so under it.
+    two = f"Apply the patch:\n\n--- a/one.py\n+++ b/one.py\n@@ -1 +1 @@\n-a\n+b\n--- a/two.py\n+++ /dev/null\n@@ -1,2 +0,0 @@\n--- a comment of SQL\n-x\n\n{LEGEND}"
+    assert question_view(two)["diff"] == ["— one.py", "@@ -1 +1 @@", "-a", "+b", "— two.py", "@@ -1,2 +0,0 @@", "--- a comment of SQL", "-x"]
+    cut = question_view(f"Write a file (diff)\n\n--- /dev/null\n+++ b/n.py\n@@ -0,0 +1,90 @@\n+one: 1\n+two\n... [preview truncated: 88 more line(s)] ...\n\n{LEGEND}")
+    assert cut["diff"] == ["@@ -0,0 +1,90 @@", "+one: 1", "+two", "… (+88)"] and not cut["notes"] and not cut["rows"]
+    assert "diff" not in question_view("Run?\nTool: x\n--- not a change\n" + LEGEND)
+    # A board has no room for it, so it is opened in its chat; a phone and a channel get its first lines.
+    question = {"id": "q", "kind": "confirm", "message": message, "view": view}
+    assert asked(question)["partial"] is True
+    from sim_gui.task_queue import change_lines
+    assert change_lines(question) == EDIT.split("\n") and change_lines(question, 3) == [*EDIT.split("\n")[:3], f"… (+{len(view['diff']) - 3})"]
+    assert change_lines({"view": {"rows": []}}) == []
+
+
 def test_the_engines_own_card_shows_the_call_itself():
     patch = "--- /dev/null\n+++ b/hello.txt\n@@ -0,0 +1 @@\n+привет"
     message = ("Разрешение инструмента\napply_patch\npatch:\n  --- /dev/null\n  +++ b/hello.txt\n  @@ -0,0 +1 @@\n  +привет\n"

@@ -102,16 +102,16 @@ def install_external(worker, options, keys, emit, outputs):
             if desk is not None and (can_ask or parent_answers):
                 from sim_gui.engine.subagent_questions import ASK_NOTE
                 manager.extra_tools, manager.extra_prompt = [desk.tool()], ASK_NOTE
-        manager.context_tokens = int(profile.get("context") or 0)
+        manager.window = int(profile.get("context") or 0)
         # Its conversation kept within this model's own context, not the chat's model's.
         manager.compaction = bool(options.get("subagents_compaction", True))
-        manager.context_limit = lambda manager=manager: manager.context_tokens
+        manager.context_limit = lambda manager=manager: manager.window
         # Each model keeps its finished conversations apart, for continue_model.
         manager.store_name = "model-" + "".join(c for c in str(profile.get("id") or profile["name"]) if c.isalnum())[:40]
         manager.continue_hint = 'continue_model(task_id="{id}", message=...)'
         manager.set_enabled(True)
         observe(manager, emit, outputs, "plan" if access == "read" else "inherit", can_ask, label=profile["model"],
-                context_limit=lambda manager=manager: manager.context_tokens, parent_answers=parent_answers)
+                context_limit=lambda manager=manager: manager.window, parent_answers=parent_answers)
         entries.append({"profile": profile, "manager": manager, "key": keys.get(profile["id"], "")})
 
     # Settings -> Other models, the help of a stronger model: its ceilings hold for these calls too.
@@ -151,14 +151,14 @@ def install_external(worker, options, keys, emit, outputs):
                                      extra_body=extra_body(provider, profile.get("reasoning", "default"),
                                                            openrouter_routing(profile)),
                                      max_retries=1, timeout=manager.timeout or None)
-            if not manager.context_tokens:
+            if not manager.window:
                 # Its panel shows how full its context is; the server says how much it holds.
                 from sim_gui.engine.turn_support import detect_context
                 try:
-                    manager.context_tokens = int(await asyncio.to_thread(detect_context, chat_base(profile["host"]),
+                    manager.window = int(await asyncio.to_thread(detect_context, chat_base(profile["host"]),
                                                                          entry["key"], profile["model"]) or 0)
                 except Exception:
-                    manager.context_tokens = 0
+                    manager.window = 0
         return manager
 
     async def call_model(model: str, task: str, background: bool = False) -> str:

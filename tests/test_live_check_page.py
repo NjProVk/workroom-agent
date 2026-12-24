@@ -67,6 +67,19 @@ def test_a_plan_is_shown_as_it_is_written(page):  # noqa: F811
     assert card.evaluate("node => node.scrollWidth <= node.clientWidth + 1")
 
 
+def test_an_edit_waits_with_its_change_in_colours(page):  # noqa: F811
+    lines = ["@@ -1,3 +1,3 @@", " def f():", "-    return {'a': 1}", "+    return {'a': 2}", " "]
+    message = "Правка файла (diff)\nИнструмент: edit_file\nИзменить файл: a.py\n\n--- a/a.py\n+++ b/a.py\n" + "\n".join(lines) + "\n\n" + LEGEND
+    open_chat(page)
+    page.evaluate(ASK, {"id": "q-edit", "kind": "tool_confirm", "message": message, "view": question_view(message)})
+    card = page.locator('#question[data-id="q-edit"]')
+    expect(card.locator('.question-facts dt')).to_have_text(['Инструмент', 'Изменить файл'])
+    change = card.locator('.question-diff')
+    assert change.evaluate("(node) => [...node.children].map((line) => [line.className, line.textContent])") == [
+        ["head", lines[0]], ["", lines[1]], ["del", lines[2]], ["add", lines[3]], ["", lines[4]]]
+    expect(card.locator('[data-action="answer"][data-value="y"]')).to_be_in_viewport()
+
+
 def test_the_engines_own_card_names_the_tool_and_shows_the_call(page):  # noqa: F811
     patch = "--- /dev/null\n+++ b/hello.txt\n@@ -0,0 +1,2 @@\n+привет\n+мир"
     message = ("Разрешение инструмента\napply_patch\npatch:\n  --- /dev/null\n  +++ b/hello.txt\n  @@ -0,0 +1,2 @@\n  +привет\n  +мир\n\n"

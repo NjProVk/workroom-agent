@@ -240,9 +240,9 @@ class ChannelHub(QObject):
             lines += ["", str(view.get("title") or "").strip()]
             rows_view = [row for row in view.get("rows") or [] if isinstance(row, (list, tuple)) and len(row) == 2][:10]
             lines += [f"{key}: {str(value)[:2500 if key == '$' else 400]}" for key, value in rows_view] or [str(question.get("message") or "").strip()[:2000]]
-            diff = [str(line) for line in view.get("notes") or [] if re.match(r"^(\+\+\+ |--- |@@ |[+-])", str(line))]
-            lines += [""] + diff[:30] if diff else []
-            from sim_gui.task_queue import plan_text
+            from sim_gui.task_queue import change_lines, plan_text
+            if change := change_lines(question):
+                lines += ["", *change]
             if plan_text(question):
                 lines += ["", plan_text(question)]  # a plan is approved as written, never unseen
         if at_computer(question):

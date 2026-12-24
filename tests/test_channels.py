@@ -425,11 +425,11 @@ def test_an_approval_card_is_the_engines_own_in_the_interface_language(tmp_path)
         bridge.channels.start_listener = lambda row: None
         question = {"id": "q1", "kind": "tool_confirm", "call": {"name": "edit_file", "args": {"path": "x.py"}},
                     "view": {"title": "Change a file (diff)", "rows": [["Tool", "edit_file"]],
-                             "notes": ["Change the file: x.py", "--- a/x.py", "+++ b/x.py", "+fixed"]}}
+                             "notes": ["Change the file: x.py"], "diff": ["@@ -1 +1 @@", "-broken", "+fixed"]}}
         bridge.channels.ask(session, question)
         lines = sent[0].text.splitlines()
         assert "Change a file (diff)" in lines and "Tool: edit_file" in lines
-        assert {"--- a/x.py", "+++ b/x.py", "+fixed"} <= set(lines) and "Change the file: x.py" not in lines
+        assert {"@@ -1 +1 @@", "-broken", "+fixed"} <= set(lines) and "Change the file: x.py" not in lines
     finally:
         bridge.close()
 

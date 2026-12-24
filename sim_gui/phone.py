@@ -475,7 +475,7 @@ class PhoneServer(QObject):
             view = question.get("view") or {}
             card = {**task_queue.asked(question), "rows": [[str(key), str(value)[:4100 if key == "$" else 600]] for key, value in (view.get("rows") or [])[:6]],
                     "notes": [str(note)[:400] for note in (view.get("notes") or [])[:3]],
-                    "plan": task_queue.plan_text(question, 6000),
+                    "plan": task_queue.plan_text(question, 6000), "diff": task_queue.change_lines(question, 200),
                     "options": [str(option)[:200] for option in (question.get("options") or [])[:6]],
                     "local_only": at_computer(question)}
         errors = [block.get("text") for block in blocks if block.get("type") == "error"]

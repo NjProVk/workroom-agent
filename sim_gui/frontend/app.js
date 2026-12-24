@@ -2288,15 +2288,18 @@
     const reason = isText && question.purpose === "deny_reason";
     // The last rows of an MCP call's card are its arguments: each whole, with its lines kept.
     const argsFrom = view ? view.rows.length - (view.args || 0) : 0;
+    // An edit's change, or what an MCP server changed in a tool: each line as it is, those added and taken away in their colours.
+    const changed = (lines) => `<pre class="question-diff">${lines.map((line) =>
+      `<span class="${/^\+/.test(line) ? "add" : /^-/.test(line) ? "del" : /^(—|@@|…)/.test(line) ? "head" : ""}">${escape(line)}</span>`).join("")}</pre>`;
     const body = view
       ? (view.rows.length ? `<dl class="question-facts">${view.rows.map(([key, value], index) =>
           `<div${index >= argsFrom ? ` class="question-arg${question.purpose === "lock_add" ? " whole" : ""}"` : ""}><dt>${escape(Way.text(key))}</dt><dd${key === "$" ? ' class="question-command"' : ""}>${/^watch/.test(question.purpose || "") && key !== "$" ? WatchersPage.whole(value, { t, escape }) : escape(value)}</dd></div>`).join("")}</dl>` : "") +
         // A plan to approve is shown as it is written: its lists, its code, every line in its place.
         (question.plan ? `<div class="question-plan markdown">${safeMarkdown(question.plan)}</div>` : "") +
+        (view.diff?.length ? changed(view.diff) : "") +
         view.notes.map((note) => `<p>${escape(Way.text(note))}</p>`).join("") +
         // What an MCP server changed in a tool since it was allowed: was (−) and is now (+).
-        (question.change_lines?.length ? `<pre class="question-diff">${question.change_lines.map((line) =>
-          `<span class="${/^\+/.test(line) ? "add" : /^-/.test(line) ? "del" : /^—/.test(line) ? "head" : ""}">${escape(line)}</span>`).join("")}</pre>` : "")
+        (question.change_lines?.length ? changed(question.change_lines) : "")
       : escape(reason ? t("denyReasonAsk") : question.message);
     // What the agent says the command is for: a line above the command, which stays the main thing.
     const purpose = !isText ? Transcript.commandPurpose(question.call) : "";

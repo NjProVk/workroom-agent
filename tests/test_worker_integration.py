@@ -708,6 +708,26 @@ def test_agent_hands_a_task_to_another_model(tmp_path, api, other_api):
         client.close()
 
 
+@pytest.mark.parametrize("access, context", [("read", 0), ("read", 32000), ("tools", 0)])
+def test_another_model_works_in_the_project_with_its_tools(tmp_path, api, other_api, access, context):
+    """One that may read or change files runs as a subagent of its own, with its own context's size."""
+    api.tool_override = ("call_model", {"model": "Helper", "task": "Say in one sentence what this project is, by its files."})
+    profile = {"id": "helper01", "name": "Helper", "host": f"http://127.0.0.1:{other_api.server_port}/v1", "model": "helper-model",
+               "api_provider": "llamacpp", "access": access, "context": context}
+    client = Client(tmp_path, api, mode="agent", permission="bypassPermissions",
+                    extra_options={"external_agents_enabled": True, "external_agents": [profile]})
+    try:
+        client.send(type="send", text="Ask the helper", planning=False)
+        client.until("turn_finished", timeout=90)
+        result = next(event["payload"] for event in client.seen if event["type"] == "tool_result" and event["payload"].get("name") == "call_model")
+        assert "failed" not in result["content"] and "Error" not in result["content"], result["content"]
+        statuses = [event["payload"] for event in client.seen if event["type"] == "subagent_status"]
+        assert statuses[-1]["status"] == "completed" and (statuses[0]["ctx_limit"] == context or not context)
+        assert "read_file" in {tool["function"]["name"] for tool in other_api.requests[0]["tools"]}
+    finally:
+        client.close()
+
+
 def test_other_models_stay_off_until_enabled(tmp_path, api):
     profile = {"id": "helper01", "name": "Helper", "host": "http://127.0.0.1:9/v1", "model": "m", "access": "none"}
     client = Client(tmp_path, api, mode="agent", extra_options={"external_agents": [profile]})

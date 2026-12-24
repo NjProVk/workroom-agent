@@ -205,6 +205,10 @@ def test_a_phone_sees_the_chats_answers_an_approval_writes_and_stops(phone_app):
     session["question"] = {**session["question"], "plan": "1. Читать `data.csv`\n2. Написать count.py"}
     assert call("GET", "/api/chat?id=" + sid, cookie=key)["json"]["question"]["plan"] == "1. Читать `data.csv`\n2. Написать count.py"
     session["question"].pop("plan")
+    # So does the change of an edit.
+    session["question"]["view"]["diff"] = ["@@ -1 +1 @@", "-a: 1", "+a: 2"]
+    assert call("GET", "/api/chat?id=" + sid, cookie=key)["json"]["question"]["diff"] == ["@@ -1 +1 @@", "-a: 1", "+a: 2"]
+    session["question"]["view"].pop("diff")
     # The approval, answered from the phone: yes or no and nothing else; an old card answers nothing.
     assert call("POST", "/api/answer", {"id": sid, "question": "q1", "value": "always"}, cookie=key)["status"] == 400
     assert call("POST", "/api/answer", {"id": sid, "question": "old", "value": "y"}, cookie=key)["json"]["error"] == "Этот вопрос уже закрыт."

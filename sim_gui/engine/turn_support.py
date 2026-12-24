@@ -154,6 +154,39 @@ def shown_argument(value):
     return text if len(text) <= COMMAND_SHOWN else text[:COMMAND_SHOWN] + f"\n… (+{len(text) - COMMAND_SHOWN})"
 
 
+CUT = re.compile(r"\.\.\. \[preview truncated: (\d+) more line")  # agent_sim/tools/file_tools.py, _clip
+HUNK = re.compile(r"@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@")
+
+
+def change_of(text):
+    """(the text without the change of a file in it, the lines of that change as they are). A line of code with a colon
+    is no fact of the card, two like ones are two, and an indent says something. The name of the file is among the facts;
+    of several files each stands before its lines."""
+    lines, rest, files, at = text.split("\n"), [], [], 0
+    while at < len(lines):
+        if not (lines[at].startswith("--- ") and at + 2 < len(lines) and lines[at + 1].startswith("+++ ") and HUNK.match(lines[at + 2])):
+            rest.append(lines[at])
+            at += 1
+            continue
+        before, after = (re.sub(r"^(?:---|\+\+\+) (?:[ab]/)?", "", line).split("\t")[0] for line in lines[at:at + 2])
+        files.append((before if after == "/dev/null" else after, []))
+        at += 2
+        while at < len(lines) and (hunk := HUNK.match(lines[at])):
+            old, new = (1 if count is None else int(count) for count in hunk.groups())
+            files[-1][1].append(lines[at])
+            at += 1
+            while at < len(lines) and (lines[at].startswith("\\ ") or (old > 0 or new > 0) and lines[at][:1] in ("", "+", "-", " ")):
+                mark = lines[at][:1]
+                old -= mark not in ("+", "\\")
+                new -= mark not in ("-", "\\")
+                files[-1][1].append(lines[at])
+                at += 1
+        if at < len(lines) and (cut := CUT.match(lines[at])):
+            files[-1][1].append(f"… (+{cut[1]})" if cut[1] != "0" else "…")
+            at += 1
+    return "\n".join(rest), [line for name, rows in files for line in ([f"— {name}"] if len(files) > 1 else []) + rows]
+
+
 def question_view(message, command=None, mcp=None, call=None, reason="", plan=None, plan_id=""):
     """The engine writes approvals for a console: key legends, reset commands, call ids.
     The card keeps the facts; what each key does becomes the matching button's tooltip.
@@ -170,12 +203,16 @@ def question_view(message, command=None, mcp=None, call=None, reason="", plan=No
     own (a patch, a console command, a deletion). The card names the tool in its title and shows
     every argument whole, as the MCP card does; reason: why it is asked, when the engine said.
 
+    diff: an edit's change, line by line, drawn as one (change_of).
+
     plan: the plan a plan-approval card asks about. The page shows it as written; here it only
     leaves the text, so that its lines are not taken for facts, notes and repeated lines. plan_id:
     its id, whose line ("Plan 1a2b…") says nothing to the reader and goes too."""
-    text = str(message or "")
+    text, change = str(message or ""), []
     arguments = None
     own = isinstance(call, dict) and bool(call.get("name"))
+    if not (own or command or plan or mcp):
+        text, change = change_of(text)
     if own:
         given = [line for line in text.splitlines() if line.strip()]
         legend = [line for line in given[1:]
@@ -256,7 +293,7 @@ def question_view(message, command=None, mcp=None, call=None, reason="", plan=No
         rows = [row for row in rows if row[1] != tool and not row[1].endswith("__" + tool)]
     if arguments is not None:
         rows += [[str(name), shown_argument(value)] for name, value in arguments.items()]
-    return {"title": title, "rows": rows, "notes": notes, "options": options, "args": len(arguments or ())}
+    return {"title": title, "rows": rows, "notes": notes, "options": options, "args": len(arguments or ()), **({"diff": change} if change else {})}
 
 
 def result_text(content) -> str | None:

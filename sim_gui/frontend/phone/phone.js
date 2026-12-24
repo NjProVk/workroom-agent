@@ -13,6 +13,13 @@
   const state = { texts: {}, viewOnly: false, language: "en", timer: 0, route: "", drawn: "", drafts: {}, answered: new Set() };
   const t = (key, values = {}) => Object.entries(values).reduce((text, [name, value]) => text.replace("{" + name + "}", value), Way.text(state.texts[key] || key));
 
+  /* A file's change, line by line. */
+  function changed(rows) {
+    const lines = el("div", "diff");
+    for (const text of rows)
+      lines.append(el("code", text.startsWith("+") ? "plus" : text.startsWith("-") ? "minus" : /^(@@|—|…)/.test(text) ? "hunk" : "", text || " "));
+    return lines;
+  }
   /* An element with a class, text and children; attributes whose value is null are left out. */
   function el(tag, className = "", text = "", attributes = {}) {
     const node = document.createElement(tag);
@@ -169,6 +176,7 @@
     for (const [name, value] of card.rows) box.append(add(el("div", "fact"), el("small", "", Way.text(name)), el("code", "", value)));
     // A plan to approve, as the agent wrote it.
     if (card.plan) box.append(el("pre", "plan", card.plan));
+    if (card.diff?.length) box.append(changed(card.diff)); // an edit is approved as it will be written, never unseen
     for (const text of card.notes) box.append(el("p", "", Way.text(text)));
     if (state.viewOnly) return box;
     if (card.local_only) return add(box, el("small", "", t("phoneAnswerAtComputer")));
@@ -308,10 +316,7 @@
     for (const file of data.files) {
       const box = add(el("section", "file"), add(el("div", "file-name"), el("strong", "", file.path), el("small", "", `+${file.added} −${file.removed}`)));
       if (file.binary) box.append(el("small", "", t("phoneBinary")));
-      const lines = el("div", "diff");
-      for (const text of file.lines)
-        lines.append(el("code", text.startsWith("+") ? "plus" : text.startsWith("-") ? "minus" : text.startsWith("@@") ? "hunk" : "", text || " "));
-      if (file.lines.length) box.append(lines);
+      if (file.lines.length) box.append(changed(file.lines));
       if (file.more) box.append(el("small", "", t("phoneMore", { n: file.more })));
       parts.push(box);
     }

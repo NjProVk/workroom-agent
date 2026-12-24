@@ -96,6 +96,12 @@ def plan_text(question, limit=PLAN_SHOWN) -> str:
     return plan if len(plan) <= limit else plan[:limit] + f"\n… (+{len(plan) - limit})"
 
 
+def change_lines(question, most=30) -> list[str]:
+    """An edit's change where there is little room (a phone, a channel): its first lines, and how many more there are."""
+    lines = [str(line)[:400] for line in (question.get("view") or {}).get("diff") or []]
+    return lines if len(lines) <= most else [*lines[:most], f"… (+{len(lines) - most})"]
+
+
 def asked(question) -> dict:
     """A chat's open question, as a card shows it: an approval by its first two facts.
 
@@ -108,8 +114,8 @@ def asked(question) -> dict:
     detail = "" if text else " ".join(" · ".join(str(value) for _key, value in rows[:2]).split())
     arguments = int(view.get("args") or 0)
     unseen = arguments > max(0, 2 - (len(rows) - arguments))
-    # A plan is read whole before it is approved, and the card has no room for it.
-    partial = not text and (len(detail) > 200 or unseen or bool(str(question.get("plan") or "").strip()))
+    # A plan and an edit's change are read whole before they are approved, and the card has no room for them.
+    partial = not text and (len(detail) > 200 or unseen or bool(str(question.get("plan") or "").strip() or view.get("diff")))
     return {"id": question.get("id"), "kind": "text" if text else "approval", "title": " ".join(title.split())[:200],
             "detail": detail[:200] + ("…" if len(detail) > 200 else ""), "partial": partial,
             "subagent": str(question.get("subagent_name") or "")[:80]}

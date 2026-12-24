@@ -405,8 +405,7 @@ def observe(manager, emit, outputs, permission_mode="inherit", can_ask=False, la
         job = next((job for job in self.jobs.values() if job.get("control") is control), None)
         identifier = job["id"] if job else __import__("uuid").uuid4().hex[:12]
         definition = embed.running_subagent()
-        limit = context_limit() if callable(context_limit) else context_limit
-        limit = int(limit or getattr(self, "context_tokens", 0) or 0)
+        limit = int((context_limit() if callable(context_limit) else context_limit) or 0)
         # A follow-up (more holds the earlier conversation) keeps its tab: the first task stays in
         # the header, the follow-up joins the transcript, and "run" tells this run from the last.
         followup = task if more else ""
