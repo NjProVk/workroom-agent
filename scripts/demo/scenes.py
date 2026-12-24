@@ -182,6 +182,7 @@ class Scene:
     final = {"text": "Done."}
     plan_text = {"text": "<plan>\n1. Do what the message asks.\n</plan>"}
     side = "csv2md: right-aligned columns"
+    title = "Right-aligned columns"  # what the model calls the chat ("": it leaves the title out)
 
     def make_projects(self, base: Path):
         return [("csv2md", csv2md(base / "csv2md"))] + other_projects(base)
@@ -310,6 +311,7 @@ class Console(Scene):
     prompt = "Run that again with the price column right-aligned."
     command = "python -m csv2md.cli examples/prices.csv"
     side = "csv2md: aligned prices"
+    title = "Prices, right-aligned"
     plan_text = {"thinking": "The user ran csv2md in the console. Same command with --align lr, in their console.",
                  "text": "<plan>\n1. terminal_run the user's command with --align lr.\n</plan>"}
     steps = [step("again", "terminal_run", {"command": "python -m csv2md.cli examples/prices.csv --align lr"},
@@ -369,6 +371,7 @@ class Languages(Scene):
             page.locator('[data-setting="language"]').select_option(language)
             page.locator('[data-action="save-settings"]').click()
             page.locator(".modal").wait_for(state="detached")
+            page.evaluate("document.querySelectorAll('#toasts > *').forEach((row) => row.remove())")
             stage.pause(400)
             # A beat on the first and the last; the rest go by fast.
             stage.slide(1.4 if index in (0, len(self.order) - 1) else 0.55)
@@ -437,6 +440,7 @@ class Agents(Scene):
              thinking="The command line goes to the other model, as asked."),
     ]
     answered = "Only tests/test_table.py: the command line has a reviewer of its own."
+    title = "Two reviews of csv2md"
 
     def prepare(self, settings, url, base):
         # Settings -> Other models: a model on another server (the demo's server stands in for it).
@@ -545,6 +549,7 @@ class Customize(Scene):
     "thinking" animation, and the chat going on in the new look."""
     order = ["polar-pulse", "signal-orange", "graphite-ultraviolet", "night-edition", "strata-volt-lime"]
     warm = "What is in this project?"
+    title = "What csv2md does"
     prompt = "Explain render() in two sentences."
     plan_text = {"text": "<plan>\n1. Answer from what I know of the project.\n</plan>"}
 
@@ -668,6 +673,7 @@ class Visuals(Scene):
     prompt = "Show me two ways the price table in the README could look."
     settings = {"planning_enabled": False, "plan_read": False}
     side = "csv2md: two table layouts"
+    title = "Two looks for the table"
     steps = [step("guide", "visual_guide", {},
                   thinking="Two layouts are easier to compare when seen side by side. I'll draw them.")]
     final = {"thinking": "Two small tables side by side, a button for each.",

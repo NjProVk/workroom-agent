@@ -40,10 +40,11 @@ STAND_IN_KEY = "demo-key-not-a-secret"
 os.environ["AGENT_SIM_API_KEY"] = STAND_IN_KEY
 
 import scenes  # noqa: E402
+import scenes_beside  # noqa: E402
 import scenes_more  # noqa: E402
 import style  # noqa: E402
 
-scenes.SCENES.update(scenes_more.MORE)
+scenes.SCENES.update({**scenes_more.MORE, **scenes_beside.BESIDE})
 
 VIEW = {"width": 1440, "height": 810}  # 16:9, as a screen is
 PRIVATE_FIELDS = """document.addEventListener("DOMContentLoaded", () => {
@@ -92,18 +93,31 @@ class Model(BaseHTTPRequestHandler):
             # A key other than the stand-in reached the demo: stop, without showing it.
             state["foreign_key"] = True
         messages = request.get("messages") or []
-        move = state["scene"].answer(messages, request)
+        move = self.named(state["scene"], messages, state["scene"].answer(messages, request))
         prompt = [json.dumps(request.get("tools") or [], sort_keys=True)] + \
                  [json.dumps(row, sort_keys=True, ensure_ascii=False) for row in messages]
-        previous, cached = state.get("prompt") or [], 0
-        for old, new in zip(previous, prompt):
-            if old != new:
-                break
-            cached += tokens(old)
-        state["prompt"] = prompt
+        # The best of the earlier prompts, as llama.cpp keeps them in memory: a subagent's requests in
+        # between do not cost the chat its cache.
+        earlier, best = state.setdefault("prompts", []), []
+        for previous in earlier:
+            same = next((index for index, (old, new) in enumerate(zip(previous, prompt)) if old != new), min(len(previous), len(prompt)))
+            best = max(best, previous[:same], key=len)
+        cached = sum(tokens(part) for part in best)
+        earlier[:] = [previous for previous in earlier if previous != prompt[:len(previous)]][-12:] + [prompt]
         total = sum(tokens(part) for part in prompt)
         cached = min(cached, total - 1)
         self.stream(move, request, cached, total)
+
+    @staticmethod
+    def named(scene, messages, move):
+        """The chat's title before the first words of the first answer, where the app asks for it
+        (sim_gui/services/chat_titles.py)."""
+        asked = scenes.last_user(messages)
+        after = max((index for index, row in enumerate(messages) if row.get("role") == "user"), default=0)
+        if (not scene.title or "<name_this_chat>" not in asked or "PLANNING PHASE" in asked
+                or any("<chat_title>" in str(row.get("content")) for row in messages[after + 1:])):
+            return move
+        return {**move, "text": f"<chat_title>{scene.title}</chat_title>\n{move.get('text', '')}"}
 
     def stream(self, move, request, cached, total):
         streaming = bool(request.get("stream"))
@@ -264,9 +278,13 @@ def start_app(base: Path, scene):
     if hasattr(scene, "prepare"):
         scene.prepare(settings, f"http://127.0.0.1:{model.server_port}/v1", base)
     bridge = Bridge(settings)
-    if hasattr(scene, "ready"):
-        scene.ready(bridge)
-    host = WebHost(bridge, FRONTEND, app_icon(), scene.theme, settings.directory)
+    try:
+        if hasattr(scene, "ready"):
+            scene.ready(bridge)
+        host = WebHost(bridge, FRONTEND, app_icon(), scene.theme, settings.directory)
+    except BaseException:
+        bridge.close()  # it holds the data folder's files, and the recording's folder goes away
+        raise
     host.idle.timeout.disconnect()
     return app, model, bridge, host, projects
 
@@ -307,7 +325,11 @@ def run_scene(name, out: Path, keep_frames: bool, folder: Path | None):
         raise SystemExit(f"{folder} exists already: choose a folder that does not")
     folder.mkdir(parents=True)
     base = folder
-    app, model, bridge, host, projects = start_app(base, scene)
+    try:
+        app, model, bridge, host, projects = start_app(base, scene)
+    except BaseException:
+        remove(base)
+        raise
     done, failures = threading.Event(), []
 
     def drive():
@@ -415,6 +437,15 @@ class Stage:
         x, y = self.point(target, steps)
         self.pause(before)
         self.page.mouse.click(x, y)
+
+    def link(self, action):
+        """A link of the sidebar; in a window this low some of them are folded into its menu."""
+        link = self.page.locator(f'.sidebar [data-action="{action}"]').first
+        if not link.is_visible():
+            self.click("#sidebar-more")
+            link = self.wait(f'#popover [data-action="{action}"]').first
+            self.pause(350)
+        self.click(link)
 
     def caption(self, text):
         """The step's caption on the styled clip, from now until the next (None: none)."""

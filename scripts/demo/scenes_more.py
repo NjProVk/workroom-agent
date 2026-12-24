@@ -30,6 +30,7 @@ class Setup(Scene):
     computer, the folder, and the first task, all in half a minute."""
     theme = "dark"
     prompt = "What does this project do?"
+    title = "About csv2md"
     plan_text = {"text": "<plan>\n1. Look at the files, then answer in a few lines.\n</plan>"}
     steps = [step("listing", "list_directory", {"path": "."}, thinking="A quick look at the files first.")]
     final = {"thinking": "A CLI for CSV to Markdown; a table of the files says it best.",
@@ -45,6 +46,18 @@ class Setup(Scene):
         from sim_gui.services import providers
         providers.PRESETS = [{**row, "url": url} if row["id"] == "llamacpp" else row
                              for row in providers.PRESETS if row["id"] == "llamacpp" or not row.get("local")]
+        # The computer a model is picked for is made up too, and nothing of this one's is found on it.
+        from sim_gui.services import model_catalog
+        from sim_gui.services.own_model import hardware
+        gigabyte = 2 ** 30
+        hardware.detect = lambda: {
+            "os": "windows", "arch": "x64", "processor": "x64", "unified": False, "memory": {"total": 32 * gigabyte, "free": 21 * gigabyte},
+            "cards": [{"vendor": "nvidia", "name": "GeForce RTX 4070", "driver": "580.88", "memory": 12 * gigabyte,
+                       "used": gigabyte, "compute": 8.9}]}
+        hardware.places = lambda: [{"folder": "D:\\Workroom Agent", "free": 412 * gigabyte}]
+        hardware.free_space = lambda folder: 412 * gigabyte
+        model_catalog.find_programs = lambda engine, given="": {"found": []}
+        model_catalog.gguf_files = lambda roots, limit=0: []
 
     def run(self, stage):
         page = stage.page
@@ -73,13 +86,21 @@ class Setup(Scene):
             stage.pause(300)
         stage.pause(500)
         stage.click('[data-action="setup-next"]')
+        stage.wait(".own-card >> text=To download")
         stage.wait(".setup-server.chosen")
-        stage.caption("It finds the model server on this computer")
+        stage.caption("A model of your own, picked for this computer: one button")
+        stage.focus(".own-card", zoom=1.5)
+        stage.pause(2800)
+        stage.caption("…or the model server you already run: it is found")
+        shown = "(selector) => document.querySelector(selector).scrollIntoView({ block: 'end', behavior: 'smooth' })"
+        page.evaluate(shown, ".setup-columns")
+        stage.pause(500)
         stage.focus(".setup-columns", zoom=1.45)
-        stage.pause(1900)
+        stage.pause(1700)
         stage.caption("…or a cloud: paste a key, it checks it")
         stage.click('[data-action="setup-cloud"][data-id="openrouter"]')
-        stage.pause(1500)
+        page.evaluate(shown, ".setup-cloud-form")
+        stage.pause(2200)
         stage.click('[data-action="setup-server"][data-id="llamacpp"]')
         stage.pause(700)
         stage.focus(None)
@@ -178,7 +199,7 @@ class Schemes(Scene):
         stage.record()
         stage.caption("Schemes: a team of agents you draw")
         stage.pause(500)
-        stage.click('[data-action="schemes-open"]')
+        stage.link("schemes-open")
         canvas = page.locator("#scheme-canvas")
         blocks = canvas.locator(".scheme-block:not(.scheme-finish)")
         stage.wait(blocks.nth(2))
@@ -590,7 +611,7 @@ class OnCall(Scene):
 
     def open_schemes(self, stage):
         page = stage.page
-        stage.click('[data-action="schemes-open"]')
+        stage.link("schemes-open")
         canvas = page.locator("#scheme-canvas")
         stage.wait(canvas.locator(".scheme-finish"))
         return canvas
@@ -869,7 +890,7 @@ class Access(Scene):
         page.keyboard.press("Escape")
         page.locator(".modal").wait_for(state="detached")
         stage.record()
-        stage.click('[data-action="schemes-open"]')
+        stage.link("schemes-open")
         canvas = page.locator("#scheme-canvas")
         stage.wait(canvas.locator(".scheme-finish"))
         scheme = canvas.locator(".scheme-block, .scheme-finish")  # the camera shows all of it, never half a card
@@ -922,7 +943,7 @@ class Access(Scene):
         stage.caption("The researcher's answer to the coder, from the docs it read")
         stage.focus(answered, zoom=1.9)
         stage.pause(3000)
-        stage.click('[data-action="schemes-open"]')
+        stage.link("schemes-open")
         stage.wait(canvas.locator(".scheme-finish"))
         stage.pause(300)
         stage.caption("Done: the coder never had the internet")
@@ -1002,6 +1023,7 @@ class Research(Scene):
     cites what was read. The search service and the pages are served on this computer (Web)."""
     prompt = "Files saved from Excel show a stray character before the first header in csv2md. Find out why and how to fix it."
     side = "csv2md: a stray character from Excel"
+    title = "A stray character from Excel"
     steps = [
         step("brief", "research_brief", {
             "question": "Why csv2md prints a stray character before the first header of a CSV file saved from Excel, and the right fix.",
