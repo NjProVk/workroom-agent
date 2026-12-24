@@ -42,11 +42,15 @@ def test_the_key_stands_first_among_the_keys_and_is_changed_there(page):  # noqa
     field.press("Control+n")
     expect(trouble).to_contain_text("Новая сессия")
     expect(field).to_have_value("Ctrl+Alt+Q")
+    # A chat of its own for each question, or the one that is open.
+    where = page.locator("#setting-screen_where")
+    expect(where).to_have_value("new")
+    where.select_option("open")
     # Who looks when the chat's model does not see.
     page.locator("#setting-screen_model").select_option("eyes")
     page.locator('[data-action="save-settings"]').click()
     saved = wait_call(page, "save_settings", lambda args: "screen_key" in args)
-    assert saved["screen_key"] == "Ctrl+Alt+Q" and saved["screen_model"] == "eyes"
+    assert saved["screen_key"] == "Ctrl+Alt+Q" and saved["screen_model"] == "eyes" and saved["screen_where"] == "open"
 
 
 def test_the_key_is_turned_off_and_put_back(page):  # noqa: F811

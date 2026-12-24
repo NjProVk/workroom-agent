@@ -6,7 +6,7 @@ from __future__ import annotations
 from PySide6.QtCore import QPoint, QRect, QRectF, QSize, Qt, QUrl, Signal
 from PySide6.QtGui import (QAccessible, QAccessibleAnnouncementEvent, QColor, QDesktopServices, QGuiApplication, QImage, QPainter, QPalette,
                            QPixmap, QTextCharFormat, QTextCursor, QTextDocument, QTextFormat, QTextOption)
-from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QTextBrowser, QToolTip, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QButtonGroup, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QTextBrowser, QToolTip, QVBoxLayout, QWidget
 
 from .screen_layer import OVER_ALL
 from .services.native_look import Look
@@ -101,13 +101,15 @@ class Answer(QTextBrowser):
 class Card(QWidget):
     asked = Signal(str, str)  # the question; which of the ready ones it is, or ""
     agreed = Signal(bool)  # the picture may go to the server named, or not
-    stopped, continued, choosing, closed = Signal(), Signal(), Signal(), Signal()
+    placed = Signal(bool)  # whether the question goes to the chat that is open in the window
+    stopped, continued, choosing, closed, elsewhere = Signal(), Signal(), Signal(), Signal(), Signal()
 
-    def __init__(self, picture: QImage, spot: QRect | None, look: Look, words, title="", language=""):
+    def __init__(self, picture: QImage, spot: QRect | None, look: Look, words, title="", language="", place=None):
+        """place: (the title of the chat that is open in the window, whether the question goes there), or None."""
         super().__init__(None, OVER_ALL | Qt.WindowType.NoDropShadowWindowHint)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        self.look, self.words, self.title, self.language = look, words, title, language
+        self.look, self.words, self.title, self.language, self.place = look, words, title, language, place
         self.picture, self.moved, self.held = picture, False, None
         screen = QGuiApplication.screenAt(spot.center()) if spot is not None else None
         self.area = (screen or QGuiApplication.primaryScreen()).availableGeometry()
@@ -147,6 +149,8 @@ class Card(QWidget):
             QPushButton[kind="main"] {{ background: {css('accent')}; color: {css('on-accent')}; border-color: {css('accent')}; font-weight: 600; }}
             QPushButton[kind="main"]:hover {{ background: {css('accent-hover')}; }}
             QPushButton[kind="main"]:disabled {{ background: {css('hover')}; color: {css('muted')}; border-color: {css('line')}; }}
+            QPushButton[kind="where"] {{ padding: 3px 11px; border-color: {css('line')}; color: {css('muted')}; font-size: {look.small()}px; }}
+            QPushButton[kind="where"]:checked {{ border-color: {css('accent')}; color: {css('ink')}; background: {css('hover')}; }}
             QPushButton[kind="cross"] {{ background: transparent; border: 2px solid transparent; padding: 0; min-width: 24px; min-height: 24px;
                                          font-size: {round(look.size * 1.3)}px; color: {css('muted')}; }}
             QPushButton[kind="cross"]:hover {{ background: {css('hover')}; color: {css('ink')}; }}
@@ -248,7 +252,30 @@ class Card(QWidget):
             button = self.button(self.words("screen" + name), lambda name=name: self.asked.emit(
                 self.words(f"screen{name}Ask", name=self.language), name))
             quick.addWidget(button, place // 2, place % 2)
-        self.stage(self.thumbnail(), row, quick, focus=field)
+        self.stage(self.thumbnail(), row, *([self.where()] if self.place else []), quick, focus=field)
+
+    def where(self) -> QGridLayout:
+        """A new chat, or the one that is open in the window: seen before the question goes, and changed by one press."""
+        title, here = self.place
+        group = QButtonGroup(self)
+        new, there = (self.button(text, lambda value=value: self.choose(value), "where") for text, value in ((self.words("screenToNew"), False), (self.words("screenToChat", name=title), True)))
+        for button, value in ((new, False), (there, True)):
+            button.setCheckable(True)
+            button.setParent(self)
+            button.ensurePolished()
+            group.addButton(button)
+            button.setChecked(value == here)
+        there.setToolTip(title)
+        there.setAccessibleName(there.text())
+        room = self.width() - 2 * SHADOW - 36 - new.sizeHint().width() - 8 - 30
+        # A button's words are laid from left to right: the mark at the end keeps its closing quote on its own side.
+        end = "\u200f" if self.look.direction == Qt.LayoutDirection.RightToLeft else ""
+        there.setText(there.fontMetrics().elidedText(there.text(), Qt.TextElideMode.ElideRight, max(room, 60)) + end)
+        return self.buttons(new, there)
+
+    def choose(self, here):
+        self.place = (self.place[0], here)
+        self.placed.emit(here)
 
     def send(self, text):
         if text.strip():
@@ -262,11 +289,14 @@ class Card(QWidget):
                    self.label(self.words("screenLeavesHelp"), "small"), self.buttons(send, keep), focus=keep)
         self.say(self.words("screenLeaves", name=name))
 
-    def blind(self, model):
-        """Nobody here can look at the picture: it waits until the user has chosen who will."""
+    def blind(self, model, here=False):
+        """Nobody here can look at the picture: it waits until the user has chosen who will. here: it was for the chat that
+        is open, whose model does not see; a new chat may have one that does."""
         said = self.words("screenBlind", model=model) if model else self.words("screenNoModel")
         choose = self.button(self.words("screenChoose"), self.choosing.emit, "main")
-        self.stage(self.thumbnail(), self.label(said, "strong"), self.label(self.words("screenBlindHelp"), "small"), self.buttons(choose), focus=choose)
+        if here:
+            choose = self.button(self.words("screenToNew"), self.elsewhere.emit, "main")
+        self.stage(self.thumbnail(), self.label(said, "strong"), *([] if here else [self.label(self.words("screenBlindHelp"), "small")]), self.buttons(choose), focus=choose)
         self.say(said)
 
     def work(self, question):

@@ -376,7 +376,7 @@ DEFAULTS = {
     # "Select on the screen and ask" (sim_gui/screen_ask.py): its key in any program ("" for none) and the key the user
     # was told is taken; the model of Settings -> Other models that looks when the chat's own cannot see; the servers a
     # picture of the screen goes to without asking.
-    "screen_key": "Ctrl+Alt+S", "screen_key_told": "", "screen_model": "", "screen_hosts": [],
+    "screen_key": "Ctrl+Alt+S", "screen_key_told": "", "screen_where": "new", "screen_model": "", "screen_hosts": [],
     # The user's own animations (Settings -> Appearance): SVG, GIF, WebP or APNG as data URLs, shown
     # while the model reasons and while a tool works, in place of the spinner; their size in px.
     "anim_thinking": "", "anim_tool": "", "anim_size": 18,
@@ -420,7 +420,7 @@ MANAGED_KEYS = {"defaults_seen", "key_host", "library_before", "connections", "c
 SETTLED = ("task_queue", "task_board", "project_library", "turn_facts", "own_model_tools", "watchers")
 # A version before 0.10 throws away at its first save what it does not know. A copy of that waits in a file of its own
 # (settings.json.new), so whoever went back to such a version and came again finds it as it was.
-SINCE = ("chat_titles", "memory_line", "watchers", "point_edit", "show_once", "screen_key", "screen_key_told", "screen_model", "screen_hosts",
+SINCE = ("chat_titles", "memory_line", "watchers", "point_edit", "show_once", "screen_key", "screen_key_told", "screen_where", "screen_model", "screen_hosts",
          "connections", "connection", "env_key_host", "library_before", "schedules_monthly")
 PANELS = {"activity", "files", "changes", "subagents", "browser", "extensions", "findings"}
 ENGINE_KEYS = {"ollama_host", "model", "api_provider", "reasoning_effort", "model_context_tokens",
@@ -1027,6 +1027,8 @@ class Settings:
             raise Wrong("The fallback model is not among Other models", "", field="fallback_model")
         if candidate["goal_judge"] and candidate["goal_judge"] not in {row["id"] for row in candidate["external_agents"]}:
             raise Wrong("The model that checks goals is not among Other models", "wrongGoalJudge", field="goal_judge")
+        if candidate["screen_where"] not in {"new", "open"}:
+            raise ValueError("screen_where: new or open")
         if candidate["screen_model"] not in {"", *(row["id"] for row in candidate["external_agents"])}:
             if candidate["screen_model"] != self.values["screen_model"]:
                 raise Wrong("The model that looks at the screen is not among Other models", "", field="screen_model")

@@ -24,14 +24,14 @@ SEEING = {"id": "seeing-one", "name": "Eyes", "host": "http://127.0.0.1:9090/v1"
 
 class Card(QObject):
     """What screen_ask tells the card, without a window."""
-    asked, agreed = Signal(str, str), Signal(bool)
-    stopped, continued, choosing, closed = Signal(), Signal(), Signal(), Signal()
+    asked, agreed, placed = Signal(str, str), Signal(bool), Signal(bool)
+    stopped, continued, choosing, closed, elsewhere = Signal(), Signal(), Signal(), Signal(), Signal()
     last = None
 
-    def __init__(self, image, spot, look, words, title="", language=""):
+    def __init__(self, image, spot, look, words, title="", language="", place=None):
         super().__init__()
         Card.last = self
-        self.title, self.language, self.told = title, language, []
+        self.title, self.language, self.place, self.told = title, language, place, []
 
     def __getattr__(self, name):
         if name in {"ask", "confirm", "blind", "work", "write", "finish"}:
@@ -446,6 +446,114 @@ def test_a_question_of_the_agents_is_answered_in_the_chat(desk):
     desk.receive(session["id"], {"type": "question", "payload": {"id": "q", "kind": "text", "message": "Какой диск?"}})
     desk.screen.follow()
     assert Card.last.now == ("finish", "Нужно", "Агенту нужен твой ответ: открой чат.")
+
+
+# In the chat that is open ----------------------------------------------------------------------------------------------
+def at_work(bridge, **more):
+    """A chat of the user's own, with a turn behind it, which the page shows."""
+    session = bridge.store.create(bridge.new_temporary_folder(), bridge.settings.public())
+    session.update({"title": "Стоимость игр", "messages": [{"id": "u", "role": "user", "text": "привет", "attachments": [], "images": []},
+                                                           {"id": "a", "role": "assistant", "blocks": [{"type": "content", "text": "Привет!"}], "complete": True}], **more})
+    bridge.sessions[session["id"]] = session
+    bridge.store.save(session)
+    bridge.visible = session["id"]
+    return session
+
+
+def test_the_card_offers_the_chat_that_is_open_and_the_question_goes_there(desk):
+    session = at_work(desk)
+    desk.screen.selected(cut())
+    card = Card.last
+    assert card.place == ("Стоимость игр", False)  # as it was: a new chat each time, until the user says otherwise
+    card.placed.emit(True)
+    card.asked.emit("Это из нашего чата?", "")
+    settle(desk)
+    assert not chats(desk) and len(desk.sessions) == 1
+    message = session["messages"][-1]
+    assert (message["role"], message["text"]) == ("user", "Это из нашего чата?") and Path(message["images"][0]["copy"]).is_file()
+    # It stays a chat as any other: its own model, tools and folder.
+    assert not session.get("screen") and not session.get("overrides") and session["title"] == "Стоимость игр" and desk.visible == session["id"]
+    desk.receive(session["id"], {"type": "ready"})
+    desk.screen.follow()
+    assert card.now == ("write", "", "Смотрю на снимок…")  # and not the answer that was there before
+    turn(desk, session["id"], "Да, это последний ответ")
+    assert card.now == ("finish", "Да, это последний ответ", "")
+    card.close()
+    assert session["id"] in desk.sessions
+
+
+def test_the_open_chat_may_be_the_usual_place(desk):
+    desk.settings.values["screen_where"] = "open"
+    ask(desk)
+    assert Card.last.place is None and len(chats(desk)) == 1  # no chat is open: a new one, and nothing to choose from
+    Card.last.close()
+    session = at_work(desk)
+    ask(desk, "А это?")
+    assert Card.last.place == ("Стоимость игр", True) and session["messages"][-1]["text"] == "А это?"
+    # For this question alone, another place.
+    Card.last.close()
+    desk.screen.selected(cut())
+    Card.last.placed.emit(False)
+    Card.last.asked.emit("В сторонке", "")
+    settle(desk)
+    assert session["messages"][-1]["text"] == "А это?" and "В сторонке" in [chat["messages"][0]["text"] for chat in chats(desk)]
+    assert desk.settings.values["screen_where"] == "open"
+
+
+def test_the_users_own_chat_is_neither_stopped_nor_deleted_with_the_card(desk):
+    desk.settings.values["screen_where"] = "open"
+    session = at_work(desk)
+    card, stopped = ask(desk), []
+    turn(desk, session["id"], "Начало", end=False)
+    desk.processes[session["id"]].stop_turn = lambda: stopped.append(1)
+    card.close()
+    assert not stopped and not desk.screen.timer.isActive()  # it goes on in its chat
+    desk.receive(session["id"], {"type": "turn_finished"})
+    # A server that turns the picture away, and a message that cannot go: the chat is there all the same.
+    ask(desk)
+    desk.receive(session["id"], {"type": "ready"})
+    desk.receive(session["id"], {"type": "vision_refused"})
+    settle(desk)
+    desk.receive(session["id"], {"type": "turn_finished"})
+    assert session["id"] in desk.sessions and not chats(desk)
+    Card.last.close()
+    model_sight.known.clear()
+    session["project"] = str(Path(session["project"]) / "gone")
+    session.pop("temporary", None)
+    ask(desk)
+    assert Card.last.now[0] == "finish" and Card.last.now[2] and session["id"] in desk.sessions
+    # Pressed on purpose, Stop stops.
+    session["project"] = desk.new_temporary_folder()
+    card = ask(desk)
+    desk.receive(session["id"], {"type": "ready"})
+    desk.processes[session["id"]].stop_turn = lambda: stopped.append(2)
+    card.stopped.emit()
+    assert stopped == [2]
+
+
+def test_a_chat_at_work_gets_it_after_its_step_and_answers_in_the_chat(desk):
+    desk.settings.values["screen_where"] = "open"
+    session = at_work(desk)
+    desk.send_message({"id": session["id"], "text": "Считай дальше"})
+    desk.receive(session["id"], {"type": "ready"})
+    written = []
+    desk.processes[session["id"]].write = written.append
+    card = ask(desk, "Взгляни сюда")
+    assert [row["type"] for row in written if row["type"] == "inject"] == ["inject"]
+    assert card.now[0] == "finish" and card.now[1] == "" and "после текущего шага" in card.now[2] and not desk.screen.timer.isActive()
+    card.continued.emit()
+    assert desk.screen.tray.pages[-1] == {"action": "chat", "id": session["id"]} and session["status"] != "idle"
+
+
+def test_the_open_chats_own_model_is_the_one_that_has_to_see(desk):
+    desk.settings.values["screen_where"] = "open"
+    session = at_work(desk, options={"model": "blind-3b", "ollama_host": OWN, "permission_mode": "default"})
+    desk.sight["blind-3b"] = False
+    card = ask(desk, "Что это?")
+    assert card.now[:2] == ("blind", "blind-3b") and card.now[2] == {"here": True} and len(session["messages"]) == 2
+    card.elsewhere.emit()  # the same question to a new chat, whose model sees
+    settle(desk)
+    assert len(chats(desk)) == 1 and len(session["messages"]) == 2
 
 
 # Selecting -----------------------------------------------------------------------------------------------------------

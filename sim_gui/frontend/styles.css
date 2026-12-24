@@ -256,6 +256,13 @@ a:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 3px;
 }
+/* A window, or a page of it, has the focus itself when what was pressed there is gone (access.js): Tab goes on from it,
+   and a ring around all of it, which the browser draws after Alt+Tab, would show nothing. */
+.modal:focus-visible,
+.modal-overlay:focus-visible,
+.modal [role="tabpanel"]:focus-visible {
+  outline: none;
+}
 input:focus,
 select:focus {
   border-color: var(--accent) !important;
