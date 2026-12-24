@@ -332,6 +332,21 @@ def test_the_stop_tool_link_is_there_only_while_a_tool_works(page):  # noqa: F81
     expect(page.locator('#run-status [data-action="stop-tool"]')).to_have_count(1)
 
 
+def test_a_command_the_turn_stands_still_for_can_be_sent_to_the_background(page):  # noqa: F811
+    open_chat(page)
+    button = page.locator('#run-status [data-action="tool-background"]')
+    change(page, """(s) => { s.status = 'running'; s.messages.push({ id: 'r1', role: 'assistant', complete: false,
+      blocks: [{ type: 'tool', id: 't8', name: 'read_file', state: 'running', args: { path: 'a.py' } }] }); }""")
+    expect(page.locator('#run-status [data-action="stop-tool"]')).to_have_count(1)
+    expect(button).to_have_count(0)  # only a command goes on without the agent
+    change(page, """(s) => { s.messages.at(-1).blocks = [{ type: 'tool', id: 't9', name: 'run_command', state: 'running', args: { cmd_command: 'npm test' } }]; }""")
+    expect(button).to_have_text('В фон')
+    button.click()
+    assert page.evaluate("window.__fixture.calls.filter((call) => call.method === 'tool_background').length") == 1
+    change(page, """(s) => { s.messages.at(-1).blocks[0].args.background = true; }""")
+    expect(button).to_have_count(0)  # it is there already
+
+
 def test_an_answer_cut_off_by_the_engine_says_so(page):  # noqa: F811
     open_chat(page)
     change(page, """(s) => { s.messages.push({ id: 'cut1', role: 'assistant', complete: true, interrupted: true,

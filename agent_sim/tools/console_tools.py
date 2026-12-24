@@ -366,7 +366,7 @@ def _decode(raw: bytes) -> str:
 # OUTPUT CAPTURE: streamed through read1, with a memory ceiling
 # ======================================================================================
 class _Capture:
-    __slots__ = ("_parts", "_size", "dropped", "limit", "_lock")
+    __slots__ = ("_parts", "_size", "dropped", "limit", "_lock", "_write")
 
     def __init__(self, limit: int):
         self._parts: List[bytes] = []
@@ -374,9 +374,19 @@ class _Capture:
         self.dropped = 0
         self.limit = limit
         self._lock = threading.Lock()
+        self._write = None
+
+    def hand_over(self, write) -> None:
+        """What was captured, and all that comes from now on, goes to write()."""
+        with self._lock:
+            write(b"".join(self._parts))
+            self._parts, self._write = [], write
 
     def feed(self, data: bytes) -> None:
         with self._lock:
+            if self._write is not None:
+                self._write(data)
+                return
             room = self.limit - self._size
             if room <= 0:
                 self.dropped += len(data)
@@ -392,6 +402,61 @@ class _Capture:
     def raw(self) -> bytes:
         with self._lock:
             return b"".join(self._parts)
+
+
+def _wait(proc: subprocess.Popen, timeout: float) -> bool:
+    """Until the command ends; True when the user has sent it to the background first. TimeoutExpired as proc.wait()."""
+    from agent_sim.core.tool_control import _current_tool_call
+    call, until = _current_tool_call.get(), time.monotonic() + timeout
+    if call is None:
+        proc.wait(timeout=timeout)
+        return False
+    call.movable = True
+    try:
+        while True:
+            try:
+                proc.wait(timeout=min(0.15, max(0.0, until - time.monotonic())))
+                return False
+            except subprocess.TimeoutExpired:
+                if call.move_requested.is_set():
+                    return True
+                if time.monotonic() >= until:
+                    raise
+    finally:
+        call.movable = False
+
+
+def _to_background(proc, caps, readers, let_go, started, label, description, where) -> str:
+    """The command goes on as a background task, the same process with the output it has written so far. let_go: what the
+    foreground held of it."""
+    from agent_sim.core.background_tasks import background_tasks
+    from agent_sim.core.tool_results import get_session_dir
+    import uuid
+    folder = get_session_dir() / "background-tasks"
+    folder.mkdir(parents=True, exist_ok=True)
+    output, one_at_a_time = folder / (uuid.uuid4().hex[:12] + ".txt"), threading.Lock()
+    destination = output.open("ab", buffering=0)
+
+    def write(data: bytes) -> None:
+        with one_at_a_time:
+            if data and not destination.closed:
+                destination.write(data)
+    for cap in caps:
+        cap.hand_over(write)
+
+    def finish():
+        for thread in readers:
+            thread.join(timeout=2.0)
+        let_go()
+        with one_at_a_time:
+            destination.close()
+    task = background_tasks.adopt(proc, output, BACKGROUND_MAX_SECONDS, label=label, description=description, started=started, finish=finish)
+    said = clean_ansi(background_tasks.tail(task, 3000)).strip()
+    told = "You will be told automatically when it ends, with its status and last output. " if background_tasks.notifies else ""
+    return (f"$ {label if len(label) <= 400 else label[:400] + ' ...[command truncated]'}\n[cwd: {where}]\n\n{said or '(no output yet)'}\n\n"
+            f"[The user moved this command to the background after {time.monotonic() - started:.0f}s; it goes on as background task {task.id}. "
+            f"Go on with the rest of the work meanwhile. {told}To block until it ends, like a normal call: task_wait(\"{task.id}\"); "
+            f"to look in on it: task_output(\"{task.id}\"); to stop it: task_stop(\"{task.id}\").]")
 
 
 def _pump(pipe, cap: _Capture) -> None:
@@ -1241,7 +1306,19 @@ def run_command(cmd_command: str, timeout: Optional[float] = None, cwd: Optional
         timed_out = False
         orphan_pipes = False
         try:
-            proc.wait(timeout=timeout)      # safe: the threads already drain the pipes
+            if _wait(proc, timeout):      # safe: the threads already drain the pipes
+                kept, kept_handle, over = proc, handle, release
+
+                def let_go():
+                    for pipe in (kept.stdout, kept.stderr):
+                        if pipe is not None:
+                            pipe.close()
+                    kept_handle.close()
+                    if over is not None:
+                        over()
+                reply = _to_background(proc, [out_cap] if merge else [out_cap, err_cap], readers, let_go, started, cmd, description, _short(work_dir, base_dir))
+                proc = handle = release = None  # the task's from here on
+                return reply
         except subprocess.TimeoutExpired:
             timed_out = True
             _kill_tree(handle)

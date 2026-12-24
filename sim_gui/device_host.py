@@ -14,6 +14,7 @@ import asyncio
 from concurrent.futures import TimeoutError as Late
 import contextlib
 import os
+import re
 import threading
 import time
 
@@ -26,6 +27,12 @@ JOURNAL = 200  # entries at a time
 QUICK = 90.0  # the longest that a request of the page waits for the hub; what takes longer is told by an event
 # What the page may ask that needs no hub.
 OWN = {"state", "enable", "dismiss", "reveal"}
+
+
+def spelled(name) -> str:
+    """A name as the hub takes one, a single word of letters, digits, dots, hyphens and underscores, out of what was typed:
+    "my laptop" is my-laptop, and nobody is sent back for a space."""
+    return "-".join(re.findall(r"[\w.\-]+", str(name or "")))[:40].strip("-.")
 
 
 def trouble(exc) -> dict:
@@ -246,7 +253,7 @@ class DeviceHost(QObject):
         request, yes = str(payload.get("request") or ""), bool(payload.get("yes"))
         self.answered.update([request] if yes else [])
         try:
-            told = await following.hub.call("pair/answer", request=request, yes=yes, name=str(payload.get("name") or ""), labels=list(payload.get("labels") or []))
+            told = await following.hub.call("pair/answer", request=request, yes=yes, name=spelled(payload.get("name")), labels=list(payload.get("labels") or []))
             machine = told["machine"]
             value = {"machine": machine and {"name": machine["name"], "labels": machine["labels"], "system": (machine.get("info") or {}).get("system", "")}}
         except following.refused as exc:
@@ -338,8 +345,8 @@ class DeviceHost(QObject):
         if now is None:
             return {"trouble": {"reason": "removed", "text": "", "words": ""}}
         try:
-            if args.get("name") and args["name"].strip() != now["name"]:
-                hub.ask("machine/rename", machine=machine, name=args["name"])
+            if (name := spelled(args.get("name"))) and name != now["name"]:
+                hub.ask("machine/rename", machine=machine, name=name)
             if args.get("labels") is not None:
                 wanted = [str(label).strip().lower() for label in args["labels"] if str(label).strip()]
                 add, remove = [one for one in wanted if one not in now["labels"]], [one for one in now["labels"] if one not in wanted]
@@ -411,7 +418,7 @@ class DeviceHost(QObject):
             self.answered.add(request)
 
         async def answer():
-            told = await hub.call("pair/answer", request=request, yes=yes, name=str(args.get("name") or ""), labels=list(args.get("labels") or []))
+            told = await hub.call("pair/answer", request=request, yes=yes, name=spelled(args.get("name")), labels=list(args.get("labels") or []))
             return told["machine"]
         self.later(answer(), row["name"], lambda: self.answered.discard(request))
         return self.view()
@@ -420,7 +427,7 @@ class DeviceHost(QObject):
         target, hub = str(args.get("target") or "").strip(), self.following.hub
 
         async def add():
-            return (await hub.call("server/add", target=target, name=str(args.get("name") or ""), labels=list(args.get("labels") or [])))["machine"]
+            return (await hub.call("server/add", target=target, name=spelled(args.get("name")), labels=list(args.get("labels") or [])))["machine"]
         self.trying = {"kind": "server", "target": target}
         self.later(add(), target, self.tried)
         return self.view()
@@ -430,7 +437,7 @@ class DeviceHost(QObject):
         code, hub = str(args.get("code") or "").strip(), self.following.hub
 
         async def add():
-            request = (await hub.call("pair/code", code=code, name=str(args.get("name") or ""), labels=list(args.get("labels") or [])))["request"]
+            request = (await hub.call("pair/code", code=code, name=spelled(args.get("name")), labels=list(args.get("labels") or [])))["request"]
             return (await hub.call("pair/answer", request=request["id"], yes=True))["machine"]
         self.trying = {"kind": "code", "target": code}
         self.later(add(), code, self.tried)

@@ -2025,7 +2025,7 @@ class Bridge(QObject):
             elif method == "retry_cancel":
                 self.cancel_retry(self.session(args["id"]))
                 self.reply(identifier, True)
-            elif method in {"stop_tool", "end_pause", "stop_thinking"}:
+            elif method in {"stop_tool", "tool_background", "end_pause", "stop_thinking"}:
                 process = self.processes.get(args["id"])
                 if process:
                     # A subagent's reasoning is stopped from its own tab.

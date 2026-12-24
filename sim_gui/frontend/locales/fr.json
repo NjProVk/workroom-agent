@@ -44,6 +44,8 @@
   "steerHint": "Entrée pour orienter l’agent · ■ pour arrêter",
   "steerPlaceholder": "Ajoutez du contexte ou précisez la tâche en cours…",
   "stopTool": "Arrêter l’outil en cours",
+  "toolBackground": "En arrière-plan",
+  "toolBackgroundHelp": "La commande continue, et l’agent poursuit sans l’attendre. Sa sortie et son bouton d’arrêt se trouvent parmi les commandes en arrière-plan.",
   "thinking": "Réflexion",
   "done": "Terminé",
   "interrupted": "Interrompu",

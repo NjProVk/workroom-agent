@@ -969,10 +969,15 @@
     // The tool whose call the model writes, or the one at work; before the model has the request there is neither.
     const tool = status !== "running" || waitNow() ? "" : state.current.activity || (anim === "tool" ? toolRunning().name : "");
     setMarkup($("#run-status"),
-      `<span class="spinner"${anim ? ` data-anim="${anim}"` : ""}></span><span>${escape(label)}${tool ? " · " + escape(tool) : ""}${phase ? `<em class="server-phase"> · ${escape(phase)}</em>` : ""}</span>${stopThinking}${status === "running" && toolRunning() ? `<button data-action="stop-tool">${escape(t("stopTool"))}</button>` : ""}<em class="run-silent" data-run-silent hidden></em>${status === "starting" ? `<button data-action="withdraw" title="${escape(t("withdrawHelp"))}">${escape(t("withdraw"))}</button>` : ""}`);
+      `<span class="spinner"${anim ? ` data-anim="${anim}"` : ""}></span><span>${escape(label)}${tool ? " · " + escape(tool) : ""}${phase ? `<em class="server-phase"> · ${escape(phase)}</em>` : ""}</span>${stopThinking}${status === "running" && commandHeld() ? `<button data-action="tool-background" title="${escape(t("toolBackgroundHelp"))}">${escape(t("toolBackground"))}</button>` : ""}${status === "running" && toolRunning() ? `<button data-action="stop-tool">${escape(t("stopTool"))}</button>` : ""}<em class="run-silent" data-run-silent hidden></em>${status === "starting" ? `<button data-action="withdraw" title="${escape(t("withdrawHelp"))}">${escape(t("withdraw"))}</button>` : ""}`);
     renderSilent();
   }
 
+  /* Whether the turn stands still for a command of the console: the user may send it to the background. */
+  function commandHeld() {
+    const { name, args = {} } = toolRunning() || {};
+    return name === "run_command" && !args.background && !args.run_in_background && !args.wait_for;
+  }
   /* The tool of the open answer that works right now. */
   function toolRunning() {
     const last = state.current?.messages?.at(-1);
@@ -6521,6 +6526,10 @@
           break;
         case "stop-tool":
           await rpc("stop_tool", { id: state.current.id });
+          break;
+        case "tool-background":
+          button.disabled = true;
+          await rpc("tool_background", { id: state.current.id });
           break;
         case "stop-thinking":
           thinkingStopAt = Date.now();

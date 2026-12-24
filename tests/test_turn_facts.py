@@ -255,6 +255,18 @@ def test_a_check_left_in_the_background(status, code, state):
     assert tell(edit(), block, edit("src/b.py"), tasks=tasks)["state"] == "stale"
 
 
+def test_a_check_the_user_sent_to_the_background_is_still_at_work():
+    from agent_sim.tools.console_tools import _to_background  # its words are what this goes by
+    import inspect
+    from sim_gui.services import turn_facts
+    assert turn_facts.MOVED in inspect.getsource(_to_background)
+    block = {**run("npm test", ""), "result": f"$ npm test\n\n(no output yet)\n\n[{turn_facts.MOVED} after 9s; it goes on as background task 0123456789ab. Go on …]"}
+    tasks = lambda status, code=None: [{"id": "0123456789ab", "label": "npm test", "status": status, "exit_code": code, "output": "x"}]  # noqa: E731
+    found = tell(edit(), block, tasks=tasks("running"))
+    assert found["state"] == "running" and [row["text"] for row in found["running"]] == ["npm test"]
+    assert tell(edit(), block, tasks=tasks("error", 1))["state"] == "failed"
+
+
 def test_a_subagents_checks_and_edits_count_by_the_clock():
     def at(block, started, ended):
         return {**block, "started": started, "ended": ended}

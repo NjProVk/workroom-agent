@@ -36,6 +36,9 @@ All notable changes to Workroom Agent are listed here. The format follows
   The answer may look something up on the internet with the servers you have on for that, and the card says what is
   being done: which site is read, what is searched for. A question can go to the chat that is open instead of a new one:
   the card shows both, and which is the usual one is set in the same place.
+- “To the background” beside “Stop current tool”: a console command the turn stands still for goes on as it is, the same
+  process with its whole output, and the agent goes on with its work. It has the command's number, waits for it when it
+  needs the result, and hears of its end.
 - An agent can add lines to a closed `.env` without seeing it, for instance a key it takes out of the code. A card
   shows each line, with secrets by name, and says to you alone when a name is there already. The rest of the
   file is shown to no model and stays byte for byte (docs/LOCKS.en.md).
@@ -267,6 +270,9 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Fixed
 
+- The chat could stand still in its middle under a turning wheel, as if it ended there: the browser gives a whole turn
+  to the block it began over, and an opened tool result or thought kept it at its very end. Now the chat goes on.
+- A device's name can be typed with spaces ("my laptop" becomes `my-laptop`); it was refused in English, away from its field.
 - After Alt+Tab a whole window of the app, such as Settings, could stay framed in white until something else was pressed.
 - Opening a chat could run files of its folder. A project's file named like one of Python's modules (`bisect.py`) was run
   by every MCP server written in Python at each start, and on Windows a `git.exe` or an `npx.cmd` lying in the

@@ -44,6 +44,8 @@
   "steerHint": "Enter doprecyzowuje zadanie · ■ zatrzymuje",
   "steerPlaceholder": "Dodaj kontekst lub doprecyzuj bieżące zadanie…",
   "stopTool": "Zatrzymaj bieżące narzędzie",
+  "toolBackground": "W tle",
+  "toolBackgroundHelp": "Polecenie działa dalej, a agent idzie dalej, nie czekając na nie. Jego wyjście i przycisk zatrzymania są wśród poleceń w tle.",
   "thinking": "Rozumowanie",
   "done": "Gotowe",
   "interrupted": "Przerwano",
