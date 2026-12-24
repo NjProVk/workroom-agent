@@ -331,13 +331,16 @@ class StudyHub(QObject):
         if wish:  # what there is was made without it
             progress.put_aside([task["id"] for task in progress.unseen()])
         self.from_notes(course, progress, ahead)
-        plan = progress.plan(course, minutes, study.dawn(now, 1) + 1 if ahead and progress.lessons() and study.day_of(progress.lessons()[-1]["ended"]) == study.day_of(now) else now, chosen)
+        plan = progress.plan(course, minutes, study.dawn(now, 1) + 1 if ahead and progress.lessons() and study.day_of(progress.lessons()[-1]["ended"]) == study.day_of(now) else now, chosen,
+                             # The very first lesson, and one that is waited for while one's own model works, is not kept waiting for more.
+                             1 if not progress.lessons() or not ahead and not self.wide(course) else 0)
         steps = {step["id"]: step for step in course["steps"]}
         with self.lock:
             if self.job:
                 self.job["need"] = sum(plan["missing"].values())
-        if plan["fresh"] and (wish or not progress.kept("idea:" + plan["step"])):
-            self.explain(course, progress, steps[plan["step"]], ahead, wish)
+        for part in plan["parts"]:
+            if part["fresh"] and (wish or not progress.kept("idea:" + part["step"])):
+                self.explain(course, progress, steps[part["step"]], ahead, wish)
         for identifier, count in plan["missing"].items():
             self.compose(course, progress, steps[identifier], count, ahead, wish=wish)
         lesson = progress.lesson(course, plan, now)
@@ -608,7 +611,7 @@ class StudyHub(QObject):
             if "tasks" in stage:
                 row["tasks"] = [self.task_view(task, lesson["done"].get(task["id"]), titles) for task in filter(None, map(progress.task, stage["tasks"]))]
             stages.append(row)
-        return {**{key: lesson.get(key) for key in ("id", "minutes", "state", "at", "began")}, "stages": stages, "talk": self.talk_view(progress, lesson)}
+        return {**{key: lesson.get(key) for key in ("id", "minutes", "takes", "state", "at", "began")}, "stages": stages, "talk": self.talk_view(progress, lesson)}
 
     def talk_view(self, progress, lesson) -> list[dict]:
         """The talk with the teacher. Before an answer is open a gap stands in its place, and is filled once it is."""
@@ -989,15 +992,15 @@ class StudyHub(QObject):
         if not lesson or lesson["state"] != "going":
             return {"id": course["id"]}
         done = [row for row in lesson["done"].values() if row.get("first")]
-        step = next((stage["step"] for stage in lesson["stages"] if stage["kind"] == "new"), "")
+        new = [stage["step"] for stage in lesson["stages"] if stage["kind"] == "new"]
         cards = [card for card in map(progress.card, lesson["done"]) if card]
         soon = study.dawn(now, 1) + 1
         result = {"at": now, "tasks": len(done), "right": sum(row["first"] in {"right", "said"} and not row["help"] for row in done), "helped": sum(row["first"] in {"right", "said"} and row["help"] > 0 for row in done),
-                  "wrong": sum(row["first"] in {"wrong", "opened"} for row in done), "step": next((one["title"] for one in course["steps"] if one["id"] == step), ""), "minutes": max(1, round((now - lesson["began"]) / 60)) if lesson["began"] else 0,
+                  "wrong": sum(row["first"] in {"wrong", "opened"} for row in done), "step": ", ".join(one["title"] for one in course["steps"] if one["id"] in new), "minutes": max(1, round((now - lesson["began"]) / 60)) if lesson["began"] else 0,
                   "tomorrow": sum(card["due"] <= soon for card in cards), "later": sum(card["due"] > soon for card in cards)}
         if done:
             progress.save_lesson({**{key: value for key, value in lesson.items() if key != "state"}, "ended": now, "result": result}, "done")
-            if step:
+            if new:
                 progress.keep("last_new", study.day_of(now))
         else:  # nothing was tried: it stays as it was
             progress.save_lesson({**{key: value for key, value in lesson.items() if key != "state"}, "began": 0.0, "at": {"stage": 0, "task": 0}}, "ready")
@@ -1073,7 +1076,9 @@ class StudyHub(QObject):
         step = next((one for one in course["steps"] if one["id"] == (task["step"] if task else args.get("step"))), course["steps"][0])
         at, written, name = {"task": task["id"]} if task else {}, study.in_words(args.get("written")), self.bridge.settings.text
         words = [*self.talk(progress, lesson), {"role": "user", "content": question, "written": written, **at}]
-        stages = [(name("studyStage_" + stage["kind"]), [(row, lesson["done"].get(row["id"], {})) for row in filter(None, map(progress.task, stage["tasks"]))]) for stage in lesson["stages"] if stage.get("tasks")]
+        titles = {one["id"]: one["title"] for one in course["steps"]}
+        several = sum(stage["kind"] == "practice" for stage in lesson["stages"]) > 1
+        stages = [(name("studyStage_" + stage["kind"]) + (f" «{titles[stage['step']]}»" if several and stage.get("step") in titles else ""), [(row, lesson["done"].get(row["id"], {})) for row in filter(None, map(progress.task, stage["tasks"]))]) for stage in lesson["stages"] if stage.get("tasks")]
 
         def work():
             asked = roles.ask_talk(course, step, words, idea=progress.kept("idea:" + step["id"]), task=task, stages=stages, written=written, solution=name("studySolution"), wishes=name("studyWishes"))

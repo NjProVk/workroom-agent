@@ -108,7 +108,7 @@ def test_from_a_goal_to_a_lesson(world, page):  # noqa: F811
     expect(tab.locator("#study-today")).to_contain_text("Урок готов")
     # What the lesson is about, and what comes of it.
     expect(tab.locator("#study-today h2")).to_have_text("Сложение")
-    expect(tab.locator("#study-today")).to_contain_text("После него умеешь: складывает числа")
+    expect(tab.locator("#study-today")).to_contain_text("Результат: складывает числа")
     expect(tab.locator("#study-today")).to_contain_text("новая тема")
     tab.get_by_role("button", name="Начать урок").click()
     expect(tab.locator("#study-task h1")).to_have_text("Сложение")

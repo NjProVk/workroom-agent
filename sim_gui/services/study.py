@@ -31,11 +31,11 @@ KINDS = ("remember", "understand", "computer", "hands", "speak")
 WAYS = {"choose": "program", "pick": "program", "type": "program", "gaps": "program", "number": "program", "order": "program", "build": "program", "match": "program", "explain": "model", "write": "model", "do": "self"}
 MINUTES = {"choose": 0.7, "pick": 1.0, "type": 0.9, "gaps": 1.4, "number": 2.0, "order": 1.0, "build": 0.9, "match": 1.2, "explain": 2.5, "write": 4.0, "do": 1.0}
 BESIDE = {"choose": "pick", "type": "gaps", "order": "build", "explain": "write"}  # the map names the plain ways; each brings a richer one
-IDEA = 4.0  # minutes of the new thing itself
+IDEA = 2.5  # minutes of the new thing itself
 LEVELS = ("new", "some", "good")
 ICONS = ("spark", "target", "code", "layers", "mic", "palette", "speaker", "book", "globe", "edit", "activity", "star")
 WEEKS = 4
-MOST_STEPS, MOST_NEW = 40, 6
+MOST_STEPS, MOST_NEW, MOST_AGAIN = 40, 8, 18  # steps of a course; in one lesson, tasks for a new step and tasks that come back
 # What must not be learned by trying alone at home: theory only, and a word about it. A model may add to this, never take away.
 RISKS = {
     "electricity": r"\b(?:220|230|380|400|110)\s*(?:v|в|volts?|вольт\w*)\b|розетк|электропровод|проводк|электрощит|outlet|socket wiring|\bmains\b|electrical (?:wiring|panel)|steckdose|enchufe|prise électrique|gniazdk",
@@ -684,13 +684,21 @@ class Progress:
         return out
 
     # A lesson ----------------------------------------------------------------------------------------------
-    def plan(self, course, minutes, now, chosen="") -> dict:
-        """What the next lesson is to be made of, and how many tasks it still lacks: {"recall", "step", "practice",
-        "mixed", "missing", "debt"}. Repeating comes first; a large debt is shared out over days, with nothing new. chosen: the
-        step the learner picked for this lesson themselves; "fresh" says whether it is new to them."""
-        states, due = self.states(course, now), self.due(now)
+    def tempo(self) -> float:
+        """How long the learner takes beside what a task takes usually: that is what a lesson's minutes are worth to them."""
+        with self.open() as base:
+            rows = base.execute("select kind, seconds from tries join tasks on tasks.id = tries.task where first = 1 and seconds between 2 and 900 order by at desc limit 40").fetchall()
+        told = sorted(row["seconds"] / 60 / MINUTES[row["kind"]] for row in rows if row["kind"] in MINUTES)
+        return min(2.0, max(0.25, told[len(told) // 2])) if len(told) >= 6 else 0.6
+
+    def plan(self, course, minutes, now, chosen="", parts=0) -> dict:
+        """What the next lesson is to be made of, and how many tasks it still lacks: {"recall", "parts": [{"step", "fresh",
+        "practice"}], "mixed", "missing", "debt"}; "step", "fresh" and "practice" are those of the first part. Repeating comes
+        first; a large debt is shared out over days, with nothing new. chosen: the step the learner picked for this lesson
+        themselves; parts: no more new steps than that, else as many as the minutes hold."""
+        states, due, speed = self.states(course, now), self.due(now), self.tempo()
         tasks = {identifier: self.task(identifier) for identifier in due}
-        cost = lambda task: MINUTES[task["kind"]]  # noqa: E731
+        cost = lambda task: MINUTES[task["kind"]] * speed  # noqa: E731
         debt = sum(cost(task) for task in tasks.values())
         slow = (self.kept("tempo") or {}).get("slow") and (self.kept("last_new") or "") == day_of(now - DAY)
         order = [step for step in course["steps"] if step["id"] in (self.kept("focus") or [])] + course["steps"]
@@ -698,29 +706,35 @@ class Progress:
         step = chosen if chosen in states else "" if debt > minutes * 0.6 or slow else next((one["id"] for one in order if states[one["id"]]["state"] == "new" and set(one["needs"]) <= started), "")
         room, recall = minutes * (0.4 if step else 0.75), []
         for identifier in due:
-            if recall and room < cost(tasks[identifier]):
+            if recall and room < cost(tasks[identifier]) or len(recall) == MOST_AGAIN:
                 break
             recall.append(identifier)
             room -= cost(tasks[identifier])
-        left = minutes - sum(cost(tasks[identifier]) for identifier in recall) - (IDEA if step else 0)
-        usual = {one["id"]: sum(MINUTES[way] for way in one["by"]) / len(one["by"]) for one in course["steps"]}
-        need = min(MOST_NEW, max(3, round(left / max(1.0, usual[step]) * 0.8))) if step else 0
+        left, plans = minutes - sum(cost(tasks[identifier]) for identifier in recall), []
+        usual = {one["id"]: speed * sum(MINUTES[way] for way in ways(one, course)) / len(ways(one, course)) for one in course["steps"]}
+        most, following = parts or (1 if minutes <= 12 else 2 if minutes <= 35 else 3), step
+        while following and len(plans) < most and (not plans or left >= IDEA + 4 * usual[following]):
+            fresh_ = states[following]["state"] == "new"
+            count = min(MOST_NEW, max(3, round((left - (IDEA if fresh_ else 0)) / usual[following] * 0.9)))
+            plans.append({"step": following, "fresh": fresh_, "practice": count})
+            left -= count * usual[following] + (IDEA if fresh_ else 0)
+            started.add(following)
+            following = next((one["id"] for one in order if states[one["id"]]["state"] == "new" and one["id"] not in {row["step"] for row in plans} and set(one["needs"]) <= started), "")
+        taught = {row["step"] for row in plans}
         # Something older in between, so that the way has to be chosen each time and not only followed.
-        weak = sorted((one["id"] for one in course["steps"] if states[one["id"]]["state"] in {"begun", "shaky", "holds"} and one["id"] != step), key=lambda one: {"shaky": 0, "begun": 1}.get(states[one]["state"], 2))
-        mixed = [task["id"] for one in weak for task in self.unseen(one)[:1]][:2 if step and minutes > 10 else 4 if not step else 0]
+        weak = sorted((one["id"] for one in course["steps"] if states[one["id"]]["state"] in {"begun", "shaky", "holds"} and one["id"] not in taught), key=lambda one: {"shaky": 0, "begun": 1}.get(states[one]["state"], 2))
+        mixed = [task["id"] for one in weak for task in self.unseen(one)[:1]][:4 if not step else min(4, max(2, int(left / speed))) if minutes > 10 else 0]
         # What the learner asked for with a note of their own comes first.
         noted = [task["id"] for task in self.unseen() if task.get("note")][:NOTED]
         mixed = [*noted, *(one for one in mixed if one not in noted)]
-        missing = {}
-        if step and (have := len(self.unseen(step))) < need:
-            missing[step] = need - have
+        missing = {row["step"]: row["practice"] - have for row in plans if (have := len(self.unseen(row["step"]))) < row["practice"]}
         # What was missed is to come back in another form, not word for word.
         for one in dict.fromkeys(tasks[identifier]["step"] for identifier in recall if (self.card(identifier) or {}).get("reps", 0) and self.missed(identifier)):
             if not self.unseen(one):
                 missing[one] = missing.get(one, 0) + 2
         if not step and not recall and not mixed and weak:
             missing[weak[0]] = 4
-        return {"recall": recall, "step": step, "fresh": bool(step) and states[step]["state"] == "new", "practice": need, "mixed": mixed, "missing": missing, "debt": len(due), "minutes": minutes}
+        return {"recall": recall, "parts": plans, **(plans[0] if plans else {"step": "", "fresh": False, "practice": 0}), "mixed": mixed, "missing": missing, "debt": len(due), "minutes": minutes}
 
     def missed(self, identifier) -> bool:
         with self.open() as base:
@@ -729,12 +743,15 @@ class Progress:
 
     def lesson(self, course, plan, now) -> dict | None:
         """The lesson itself, out of tasks that are there. None when there is nothing to show."""
-        taken, instead, recall = set(), {}, []
+        taken, instead, recall, parts = set(), {}, [], []
 
         def another(step):
             return next((task["id"] for task in self.unseen(step) if task["id"] not in taken), None)
-        new = [task["id"] for task in self.unseen(plan["step"])][:plan["practice"]] if plan["step"] else []
-        taken.update(new)
+        for part in plan["parts"]:
+            new = [task["id"] for task in self.unseen(part["step"])][:part["practice"]]
+            if len(new) >= min(2, part["practice"]):
+                parts.append((part, new))
+                taken.update(new)
         for identifier in plan["recall"]:
             task = self.task(identifier)
             other = another(task["step"]) if self.missed(identifier) else None
@@ -742,21 +759,21 @@ class Progress:
                 instead[other] = identifier
             recall.append(other or identifier)
             taken.add(recall[-1])
-        if plan["step"] and len(new) < min(2, plan["practice"]):
-            new = []
         mixed = [identifier for identifier in plan["mixed"] if identifier not in taken]
         stages = [{"kind": "recall", "tasks": recall}] if recall else []
-        if new:
-            stages += [{"kind": "new", "step": plan["step"]}] if plan.get("fresh", True) else []
+        for number, (part, new) in enumerate(parts):
+            stages += [{"kind": "new", "step": part["step"]}] if part["fresh"] else []
             # The older ones go in between, never first and never two in a row.
-            for at, identifier in enumerate(mixed, 1):
+            for at, identifier in enumerate(mixed[number::len(parts)], 1):
                 new.insert(min(len(new), at * 3 - 1), identifier)
-            stages.append({"kind": "practice", "step": plan["step"], "tasks": new})
-        elif mixed:
+            stages.append({"kind": "practice", "step": part["step"], "tasks": new})
+        if mixed and not parts:
             stages.append({"kind": "practice", "step": "", "tasks": mixed})
         if not stages:
             return None
-        return {"id": fresh("l"), "minutes": plan["minutes"], "made": now, "began": 0.0, "spent": 0.0, "at": {"stage": 0, "task": 0}, "done": {}, "instead": instead, "stages": [*stages, {"kind": "result"}]}
+        shown_ = [self.task(identifier)["kind"] for stage in stages for identifier in stage.get("tasks", ())]
+        takes = max(1, round(self.tempo() * sum(MINUTES[kind] for kind in shown_) + IDEA * sum(stage["kind"] == "new" for stage in stages)))
+        return {"id": fresh("l"), "minutes": plan["minutes"], "takes": takes, "made": now, "began": 0.0, "spent": 0.0, "at": {"stage": 0, "task": 0}, "done": {}, "instead": instead, "stages": [*stages, {"kind": "result"}]}
 
     def save_lesson(self, lesson, state):
         with self.open() as base:

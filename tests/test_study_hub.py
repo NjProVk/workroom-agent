@@ -346,6 +346,7 @@ def test_the_talk_outlives_the_app_and_ends_with_the_lesson(desk):
     desk.models.before = []
     desk.ask("try", id=identifier, task=tasks[0]["id"], typed=desk.right(tasks[0]))
     desk.ask("finish", id=identifier)
+    desk.ask("start", id=identifier)
     desk.settle()
     assert desk.ask("start", id=identifier)["open"]["lesson"]["talk"] == []
 

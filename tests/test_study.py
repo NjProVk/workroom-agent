@@ -320,12 +320,12 @@ def test_the_first_lesson_asks_for_tasks_and_is_built_of_what_there_is(course, p
     assert plan["step"] == first and not plan["recall"] and plan["missing"][first] >= 6
     lesson = progress.lesson(course, plan, NOON)
     assert lesson is None  # nothing to show yet
-    progress.add([number(first, str(answer)) for answer in range(20, 26)])
+    progress.add([number(first, str(answer)) for answer in range(20, 28)])
     progress.keep("idea:" + first, {"ask": "Как меняется путь?", "say": "Производная это скорость.", "example": []})
-    lesson = progress.lesson(course, progress.plan(course, 25, NOON), NOON)
+    lesson = progress.lesson(course, progress.plan(course, 25, NOON, parts=1), NOON)
     assert [stage["kind"] for stage in lesson["stages"]] == ["new", "practice", "result"]
     assert 4 <= len(lesson["stages"][1]["tasks"]) <= 8
-    assert progress.plan(course, 25, NOON)["missing"] == {}
+    assert progress.plan(course, 25, NOON, parts=1)["missing"] == {}
 
 
 def test_the_next_lesson_begins_with_what_is_due_and_goes_one_step_on(course, progress):
@@ -385,6 +385,24 @@ def test_a_wish_changes_the_map_of_a_course_under_way(course, progress):
     with pytest.raises(Unfit):
         study.change({"add": [], "out": [], "every": "", "say": ""}, course, states)
     assert "wishes" not in study.shared(made, progress)["course"]
+
+
+def test_a_lesson_is_as_long_as_it_says_for_whoever_learns_it(course, progress):
+    """What a lesson holds goes by the learner's own pace, and what it says of its length is true."""
+    ids = [step["id"] for step in course["steps"]]
+    assert [row["step"] for row in progress.plan(course, 10, NOON)["parts"]] == ids[:1] and progress.tempo() == 0.6
+    plan = progress.plan(course, 25, NOON)
+    assert [row["step"] for row in plan["parts"]] == ids[:2] and set(plan["missing"]) == set(ids[:2])
+    assert len(progress.plan(course, 25, NOON, parts=1)["parts"]) == 1
+    progress.add([number(ids[0], str(n)) for n in range(20, 40)] + [number(ids[1], str(n)) for n in range(40, 60)])
+    usual = progress.lesson(course, plan, NOON)
+    assert [stage["kind"] for stage in usual["stages"]] == ["new", "practice", "new", "practice", "result"] and 15 <= usual["takes"] <= 27
+    # A quick learner is told that the same takes them less.
+    for task in [number(ids[0], str(n)) for n in range(60, 70)]:
+        progress.add([task])
+        progress.tried(task, seconds=30, now=NOON - 9 * DAY)
+    quick = progress.lesson(course, {**plan, "recall": [], "mixed": []}, NOON)
+    assert progress.tempo() == 0.25 and quick["takes"] < usual["takes"]
 
 
 def test_after_a_break_nothing_new_until_the_debt_is_small(course, progress):

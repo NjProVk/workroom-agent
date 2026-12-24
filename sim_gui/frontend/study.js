@@ -360,9 +360,9 @@ window.StudyPage = (function studyPage() {
         (rows.length ? `<ul class="st-notes">${shown.map(row).join("")}</ul>` : "") + (rows.length > shown.length ? plain("study-notes-all", filled("studyNotesMore", { n: rows.length - shown.length })) : ""));
     }
     /* What a lesson is about: its new step, or the one that is practised further. */
-    const topic = (one) => {
-      const stage = one.stages.find((row) => row.kind === "new") || one.stages.find((row) => row.kind === "practice" && row.title);
-      return view.course.course.steps.find((step) => step.id === stage?.step);
+    const topics = (one) => {
+      const about = new Set(one.stages.filter((row) => row.kind === "new" || row.kind === "practice").map((row) => row.step));
+      return view.course.course.steps.filter((step) => about.has(step.id));
     };
     /* Another lesson than the one that is ready: about what the learner picks, with what they ask of it. */
     const another = (chosen) => !view.open.another ? "" : `<form class="st-another" id="study-another-form"><label><span>${escape(t("studyTopic"))}</span>` +
@@ -375,13 +375,13 @@ window.StudyPage = (function studyPage() {
       if (waits()) return `<section class="st-card st-today"><div><h2>${escape(t("studyWaitsTurn"))}</h2></div>${button("study-stop", "", t("cancel"))}</section>`;
       if (bad && !one) return troubled();
       if (!one) return `<section class="st-card st-today"><div><h2>${escape(t("studyNoLesson"))}</h2><p>${escape(t("studyMakingHelp"))}</p></div><div class="st-row">${button("study-another", "list", t("studyTopicPick"), `aria-expanded="${!!view.open.another}"`)}${button("study-start", "", t("studyPrepare"), "", " primary")}</div>${another()}</section>`;
-      const fresh = one.stages.some((stage) => stage.kind === "new"), step = topic(one), tasks = (kind) => one.stages.find((stage) => stage.kind === kind)?.tasks || [];
+      const fresh = one.stages.some((stage) => stage.kind === "new"), steps = topics(one), tasks = (kind) => one.stages.filter((stage) => stage.kind === kind).flatMap((stage) => stage.tasks), takes = one.takes || one.minutes;
       const recalled = [...new Set(tasks("recall").map((task) => task.title))].join(", ");
       const rows = [tasks("recall").length && filled("studyRecallCount", { n: tasks("recall").length }) + (recalled ? ` (${recalled})` : ""), fresh && t("studyNewTopic"), tasks("practice").length && filled("studyPracticeCount", { n: tasks("practice").length })].filter(Boolean);
-      return (bad ? troubled() : "") + `<section class="st-card st-today now"><span class="st-mark">${courseIcon(course)}</span><div><p class="st-eyebrow">${Way.dots(escape(t(one.state === "going" ? "studyLessonOpen" : "studyToday")), escape(plural("studyMinutes", one.minutes)))}</p>` +
-        `<h2 dir="auto">${Way.said(step ? step.title : t("studyLessonRepeat"))}</h2>${step?.can ? `<p>${escape(t("studyStepCan"))} <span dir="auto">${Way.said(step.can)}</span></p>` : ""}<p class="st-parts">${rows.map((row) => `<span dir="auto">${Way.said(row)}</span>`).join("<i>·</i>")}</p></div>` +
-        `<div class="st-row">${one.state === "ready" && one.minutes > SHORT ? button("study-short", "clock", t("studyShort")) : ""}${one.state === "ready" ? button("study-another", "refresh", t("studyAnew"), `aria-expanded="${!!view.open.another}"`) : ""}` +
-        button("study-start", "", t(one.state === "going" ? "watchResume" : "studyStart"), "", " primary") + `</div>${one.state === "ready" ? another(step?.id) : ""}</section>`;
+      return (bad ? troubled() : "") + `<section class="st-card st-today now"><span class="st-mark">${courseIcon(course)}</span><div><p class="st-eyebrow">${Way.dots(escape(t(one.state === "going" ? "studyLessonOpen" : "studyToday")), escape(plural("studyMinutes", takes)))}</p>` +
+        `<h2 dir="auto">${steps.length ? Way.dots(...steps.map((step) => Way.said(step.title))) : escape(t("studyLessonRepeat"))}</h2>${steps.map((step) => step.can ? `<p>${escape(t("studyStepCan"))} <span dir="auto">${Way.said(step.can)}</span></p>` : "").join("")}<p class="st-parts">${rows.map((row) => `<span dir="auto">${Way.said(row)}</span>`).join("<i>·</i>")}</p></div>` +
+        `<div class="st-row">${one.state === "ready" && takes > SHORT + 2 ? button("study-short", "clock", t("studyShort")) : ""}${one.state === "ready" ? button("study-another", "refresh", t("studyAnew"), `aria-expanded="${!!view.open.another}"`) : ""}` +
+        button("study-start", "", t(one.state === "going" ? "watchResume" : "studyStart"), "", " primary") + `</div>${one.state === "ready" ? another(steps[0]?.id) : ""}</section>`;
     }
     function making(at) {
       const now = { teach: 0, compose: 1, check: 2 }[at.role] ?? -1, course = view.course.course;
@@ -420,7 +420,7 @@ window.StudyPage = (function studyPage() {
     };
     function drawLesson() {
       const at = place(), rows = stages(), stage = rows[at.stage], task = taskHere();
-      part("study-name", `<strong dir="auto">${Way.said(topic(lesson())?.title || t("studyLessonRepeat"))}</strong><span dir="auto">${Way.said(view.course.course.title)}</span>`);
+      part("study-name", `<strong dir="auto">${Way.said((stage.kind !== "recall" && stage.title) || topics(lesson()).map((step) => step.title).join(", ") || t("studyLessonRepeat"))}</strong><span dir="auto">${Way.said(view.course.course.title)}</span>`);
       part("study-stages", rows.map((one, index) => {
         const all = one.tasks?.length || 0, done = one.tasks?.filter((row) => row.done.open).length || 0, whole = all ? done === all : index < at.stage;
         return `<button type="button" id="study-stage-${index}" data-action="study-stage" data-stage="${index}" class="${index === at.stage ? "now" : whole ? "done" : ""}"${index === at.stage ? ' aria-current="step"' : ""} style="flex-grow:${Math.max(2, all)}">` +
