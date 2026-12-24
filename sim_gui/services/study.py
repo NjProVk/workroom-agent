@@ -18,8 +18,8 @@ import json
 import math
 from pathlib import Path
 import re
-import unicodedata
 import sqlite3
+import unicodedata
 import uuid
 
 from . import study_math, study_words
@@ -132,6 +132,38 @@ def clean_course(raw, given) -> dict:
             "steps": steps[:MOST_STEPS], "cannot": lines(raw.get("cannot"), 4, 220), "promise": lines(raw.get("promise"), 3, 220), "models": {}, "ahead": True}
 
 
+def change(raw, course, states) -> dict:
+    """What a wish would change in a course under way, before the learner has agreed: {"say", "every": what all lessons follow
+    from now on, "out": steps that go, "add": new ones, each with the step it comes "after"}."""
+    raw, steps, out, add = raw if isinstance(raw, dict) else {}, course["steps"], [], []
+    number = lambda value: int(str(value).strip()) if str(value).strip().isdigit() else -1  # noqa: E731
+    for one in raw.get("out") if isinstance(raw.get("out"), list) else []:
+        at = number(one)
+        if 0 < at <= len(steps) and states[steps[at - 1]["id"]]["state"] == "new" and steps[at - 1]["id"] not in out and len(steps) - len(out) > 3:
+            out.append(steps[at - 1]["id"])
+    for row in (raw.get("add") if isinstance(raw.get("add"), list) else [])[:max(0, min(6, MOST_STEPS - len(steps)))]:
+        at = number(row.get("after")) if isinstance(row, dict) else -1
+        before = steps[:at] if 0 <= at <= len(steps) else steps
+        step = clean_step(row, 0, before)
+        if step and step["title"].casefold() not in {one["title"].casefold() for one in [*steps, *add]}:
+            add.append({**step, "id": fresh("s"), "week": (before or steps)[-1 if before else 0]["week"], "after": before[-1]["id"] if before else ""})
+    told = {"say": block(raw.get("say"), 500), "every": line(raw.get("every"), 200), "out": out, "add": add}
+    if not any(told.values()):
+        raise Unfit("unread")
+    return told
+
+
+def changed(course, change) -> dict:
+    """The course with that change made."""
+    steps, out = [], set(change["out"])
+    for step in [{"id": ""}, *course["steps"]]:
+        steps += [step] if step["id"] and step["id"] not in out else []
+        steps += [{key: value for key, value in new.items() if key != "after"} for new in change["add"] if new["after"] == step["id"]]
+    steps = [{**step, "needs": [one for one in step["needs"] if one not in out]} for step in steps]
+    every = [change["every"]] if change["every"] and change["every"] not in (course.get("wishes") or []) else []
+    return {**course, "steps": steps, "wishes": [*(course.get("wishes") or []), *every][-12:]}
+
+
 def subject(value) -> str:
     """The language that is being learned, by its code; "" for any other subject."""
     code = line(value, 12).casefold()
@@ -153,7 +185,7 @@ def ways(step, course=None) -> list[str]:
     """The kinds of tasks for a step. In a foreign language phrases are built, and written wherever more than words is learned."""
     found = [way for one in step["by"] for way in (one, BESIDE.get(one)) if way]
     if (course or {}).get("subject") and {"type", "choose"} & set(step["by"]):
-        found += ["build"] if step["kind"] == "remember" else ["build", "write"]
+        found += ["build", "order"] if step["kind"] == "remember" else ["build", "order", "write"]
     return list(dict.fromkeys(found))
 
 
@@ -346,6 +378,7 @@ def shown(task) -> dict:
 
 
 NOTED = 4  # tasks on the learner's own notes in one lesson
+FREE = {"type", "gaps", "build"}  # answers in one's own words, which may be right in another way than the key
 GUESSED = {"choose", "pick", "order", "match"}  # ways in which a guess may hit
 DUNNO = "?dunno"  # in the place of an answer to one of the pairs: "I don't know"
 
@@ -390,13 +423,14 @@ def filled(task, typed) -> list[bool]:
 
 
 def widened(task, others) -> dict:
-    """The task with other answers that are right as well. Of gaps each is written as "2: word"."""
+    """The task with other answers that are right as well. Of gaps each is written as "2: word", or all of them as a list."""
+    others = [told for one in others for told in ([f"{at}: {word}" for at, word in enumerate(one, 1)] if isinstance(one, list) and task["kind"] == "gaps" else [" ".join(one) if isinstance(one, list) else one])]
     if task["kind"] != "gaps":
         return {**task, "also": [*task.get("also", []), *others]}
     rows = [list(row) for row in task["gaps"]]
     for one in others:
         at, _, word = str(one).partition(": ")
-        if at.isdigit() and 0 < int(at) <= len(rows) and word:
+        if at.isdigit() and 0 < int(at) <= len(rows) and word and study_words.compare(word, rows[int(at) - 1][0], rows[int(at) - 1][1:]) != "right":
             rows[int(at) - 1].append(word)
     return {**task, "gaps": rows}
 
@@ -428,6 +462,10 @@ def dawn(now, days=0) -> float:
     """When the study day of a moment began, or one so many days after it."""
     first = (datetime.fromtimestamp(now) - timedelta(hours=DAY_BEGINS)).date() + timedelta(days=days)
     return datetime(first.year, first.month, first.day, DAY_BEGINS).timestamp()
+
+
+def graded(verdict, help_, sure) -> int:
+    return 1 if verdict in {"wrong", "opened"} or help_ > 1 else 2 if help_ or not sure else 3
 
 
 def review(card, grade, now) -> dict:
@@ -513,10 +551,15 @@ class Progress:
             rows = base.execute("select data from tasks" + (" where step = ?" if step else "") + " order by made desc limit 60", (step,) if step else ()).fetchall()
         return [json.loads(row["data"])["text"] for row in rows]
 
+    def put_aside(self, identifiers):
+        """Tasks that were offered and not wanted now. Lessons are made without them until the next one is over."""
+        self.keep("aside", sorted({*(self.kept("aside") or []), *identifiers}) if identifiers else [])
+
     def unseen(self, step=None) -> list[dict]:
+        aside = set(self.kept("aside") or [])
         with self.open() as base:
             rows = base.execute("select data from tasks where shown = 0 and state = 'ready'" + (" and step = ?" if step else "") + " order by made, id", (step,) if step else ()).fetchall()
-        return [json.loads(row["data"]) for row in rows]
+        return [task for task in (json.loads(row["data"]) for row in rows) if task["id"] not in aside]
 
     def weed(self, course) -> list[str]:
         """What was made by an earlier version and would be thrown out by now goes before anybody sees it."""
@@ -542,7 +585,7 @@ class Progress:
     def tried(self, task, *, lesson="", typed="", verdict="right", sure=True, help_=0, first=True, seconds=0, now, stands_for=""):
         """A try written down. Only the first one of a day moves the card: what is right after a hint is not yet known.
         stands_for: the task that was due, when another of its step was shown in its place."""
-        grade = 1 if verdict in {"wrong", "opened"} or help_ > 1 else 2 if help_ or not sure else 3
+        grade = graded(verdict, help_, sure)
         with self.open() as base:
             base.execute("insert into tries (at, day, lesson, task, step, typed, verdict, sure, help, first, seconds) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                          (now, day_of(now), lesson, task["id"], task["step"], typed if isinstance(typed, str) else json.dumps(typed, ensure_ascii=False), verdict, bool(sure), int(help_), bool(first), float(seconds)))
@@ -556,6 +599,53 @@ class Progress:
                     base.execute("insert or replace into cards (task, step, due, last, stability, difficulty, reps, lapses) values (?, ?, ?, ?, ?, ?, ?, ?)",
                                  (identifier, task["step"], card["due"], card["last"], card["stability"], card["difficulty"], card["reps"], card["lapses"]))
         return self.card(task["id"])
+
+    def pardon(self, identifier, lesson):
+        """The last answer to a task in a lesson was right after all and only written otherwise: it is right, and the cards are
+        as if it had been from the beginning."""
+        with self.open() as base:
+            row = base.execute("select id, first, verdict from tries where task = ? and lesson = ? order by id desc limit 1", (identifier, lesson)).fetchone()
+            if not row or row["verdict"] != "wrong":
+                return
+            base.execute("update tries set verdict = 'right' where id = ?", (row["id"],))
+            if row["first"]:
+                told = base.execute("select data from lessons where id = ?", (lesson,)).fetchone()
+                for one in filter(None, (identifier, (json.loads(told["data"]).get("instead") or {}).get(identifier) if told else None)):
+                    self.recount(base, one)
+
+    @staticmethod
+    def recount(base, identifier):
+        """A card out of all the tries it has seen: those of its task, and those of tasks that were shown in its place."""
+        stood = {(row["id"], other) for row in base.execute("select id, data from lessons") for other, was in (json.loads(row["data"]).get("instead") or {}).items() if was == identifier}
+        card, step = None, base.execute("select step from tasks where id = ?", (identifier,)).fetchone()
+        for one in base.execute("select * from tries where first = 1 order by at, id"):
+            grade = graded(one["verdict"], one["help"], one["sure"])
+            if (one["task"] == identifier or (one["lesson"], one["task"]) in stood) and not (card and day_of(card["last"]) == day_of(one["at"]) and grade > 1):
+                card = review(card, grade, one["at"])
+        if card and step:
+            base.execute("insert or replace into cards (task, step, due, last, stability, difficulty, reps, lapses) values (?, ?, ?, ?, ?, ?, ?, ?)",
+                         (identifier, step["step"], card["due"], card["last"], card["stability"], card["difficulty"], card["reps"], card["lapses"]))
+
+    def reconsider(self):
+        """What an earlier version took for a mistake and the program knows better by now."""
+        with self.open() as base:
+            rows = [dict(row) for row in base.execute("select tries.*, tasks.data from tries join tasks on tasks.id = tries.task where verdict = 'wrong'")]
+            for row in rows:
+                task, typed = json.loads(row["data"]), row["typed"]
+                if task["kind"] in {"gaps", "build"}:
+                    try:
+                        typed = json.loads(typed)
+                    except ValueError:
+                        continue
+                if task["kind"] in FREE and judge(task, typed) == "right":
+                    base.execute("update tries set verdict = 'right' where id = ?", (row["id"],))
+                    if row["first"]:
+                        self.recount(base, row["task"])
+
+    def rewrite(self, task):
+        """The task itself as it is now; what was done with it stays."""
+        with self.open() as base:
+            base.execute("update tasks set data = ? where id = ?", (json.dumps(task, ensure_ascii=False), task["id"]))
 
     def due(self, now) -> list[str]:
         """What comes back today, the forgotten first."""
@@ -594,9 +684,10 @@ class Progress:
         return out
 
     # A lesson ----------------------------------------------------------------------------------------------
-    def plan(self, course, minutes, now) -> dict:
+    def plan(self, course, minutes, now, chosen="") -> dict:
         """What the next lesson is to be made of, and how many tasks it still lacks: {"recall", "step", "practice",
-        "mixed", "missing", "debt"}. Repeating comes first; a large debt is shared out over days, with nothing new."""
+        "mixed", "missing", "debt"}. Repeating comes first; a large debt is shared out over days, with nothing new. chosen: the
+        step the learner picked for this lesson themselves; "fresh" says whether it is new to them."""
         states, due = self.states(course, now), self.due(now)
         tasks = {identifier: self.task(identifier) for identifier in due}
         cost = lambda task: MINUTES[task["kind"]]  # noqa: E731
@@ -604,7 +695,7 @@ class Progress:
         slow = (self.kept("tempo") or {}).get("slow") and (self.kept("last_new") or "") == day_of(now - DAY)
         order = [step for step in course["steps"] if step["id"] in (self.kept("focus") or [])] + course["steps"]
         started = {identifier for identifier, row in states.items() if row["state"] != "new"}
-        step = "" if debt > minutes * 0.6 or slow else next((one["id"] for one in order if states[one["id"]]["state"] == "new" and set(one["needs"]) <= started), "")
+        step = chosen if chosen in states else "" if debt > minutes * 0.6 or slow else next((one["id"] for one in order if states[one["id"]]["state"] == "new" and set(one["needs"]) <= started), "")
         room, recall = minutes * (0.4 if step else 0.75), []
         for identifier in due:
             if recall and room < cost(tasks[identifier]):
@@ -629,7 +720,7 @@ class Progress:
                 missing[one] = missing.get(one, 0) + 2
         if not step and not recall and not mixed and weak:
             missing[weak[0]] = 4
-        return {"recall": recall, "step": step, "practice": need, "mixed": mixed, "missing": missing, "debt": len(due), "minutes": minutes}
+        return {"recall": recall, "step": step, "fresh": bool(step) and states[step]["state"] == "new", "practice": need, "mixed": mixed, "missing": missing, "debt": len(due), "minutes": minutes}
 
     def missed(self, identifier) -> bool:
         with self.open() as base:
@@ -656,7 +747,7 @@ class Progress:
         mixed = [identifier for identifier in plan["mixed"] if identifier not in taken]
         stages = [{"kind": "recall", "tasks": recall}] if recall else []
         if new:
-            stages.append({"kind": "new", "step": plan["step"]})
+            stages += [{"kind": "new", "step": plan["step"]}] if plan.get("fresh", True) else []
             # The older ones go in between, never first and never two in a row.
             for at, identifier in enumerate(mixed, 1):
                 new.insert(min(len(new), at * 3 - 1), identifier)
@@ -758,12 +849,12 @@ def pace(course, states, now) -> dict | None:
 # A file for another person ---------------------------------------------------------------------------------------------------
 def shared(course, progress) -> dict:
     """The map and the tasks. Not the learner's: no tries, no models and connections, no word of their own books."""
-    own = {"id", "models", "ahead", "asked", "given", "made", "state", "foreign"}
+    own = {"id", "models", "ahead", "asked", "given", "made", "state", "foreign", "wishes"}
     with progress.open() as base:
         tasks = [json.loads(row["data"]) for row in base.execute("select data from tasks where state = 'ready' order by step, made")]
     ideas = {step["id"]: {key: value for key, value in idea.items() if key not in {"source", "model"}} for step in course["steps"] if (idea := progress.kept("idea:" + step["id"]))}
     return {"format": FORMAT, "version": VERSION, "course": {key: value for key, value in course.items() if key not in own},
-            "tasks": [{key: value for key, value in task.items() if key not in {"id", "source", "checked"}} for task in tasks[:2000]], "ideas": ideas}
+            "tasks": [{key: value for key, value in task.items() if key not in {"id", "source", "checked"}} for task in tasks[:2000] if not task.get("note")], "ideas": ideas}
 
 
 def arrived(data) -> tuple[dict, list[dict]]:

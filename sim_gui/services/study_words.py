@@ -25,9 +25,18 @@ def plain(text) -> str:
 
 
 def forms(text) -> set[str]:
-    """One answer as the few texts it can be."""
+    """One answer as the few texts it can be. How its parts are kept apart is no part of it: "2, 3, 1", "2 3 1" and "231" are
+    one, and so are "Hi! I'm Anna." and "Hi I'm Anna"; a decimal comma and the signs of a formula or a program stay."""
     t = str(text or "").translate(QUOTES)
-    return {plain(t.replace("'d", " had")), plain(t.replace("'d", " would"))} if "'d" in t.lower() else {plain(t)}
+    told = {plain(t.replace("'d", " had")), plain(t.replace("'d", " would"))} if "'d" in t.lower() else {plain(t)}
+    for one in list(told):
+        parts = re.sub(r"[;、،؛]|,(?!\d)|(?<!\d),|[.!?:。！？](?=\s|$)", " ", one).split()
+        if len(parts) == 1 and one.count(",") > 1 and re.fullmatch(r"\d(?:,\d)+", one):
+            parts = one.split(",")
+        told.add(" ".join(parts) or one)
+        if len(parts) > 2 and all(len(part) == 1 and part.isalnum() for part in parts):
+            told.add("".join(parts))
+    return told
 
 
 def bare(text) -> str:

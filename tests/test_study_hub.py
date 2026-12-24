@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from sim_gui.services import external_models
+from sim_gui.services import external_models, study
 from sim_gui.study_hub import StudyHub
 from test_qt_bridge import bridge_with_chat, spin_until
 
@@ -32,11 +32,13 @@ class Models:
         self.slips = True  # one key in each batch is wrong, and one text cannot be understood
         self.says = "Посмотри, что стоит в скобках."
         self.explained = {"said": [True, True], "wrong": "", "say": "Верно."}
+        self.fair = False  # whether the Teacher takes an answer that the program did not
+        self.changed = {"add": [], "out": [], "every": "", "say": "Менять нечего."}
 
     def __call__(self, profile, key, body, timeout):
         system, user = body["messages"][0]["content"], body["messages"][-1]["content"]
         role = next((name for name, words in {"map": "You draw the map", "split": "turned out too large", "idea": "You explain one small thing", "tasks": "You write tasks", "blind": "You check a task",
-                                              "fair": "strict but fair", "say": "just answered wrongly", "more": "want to understand it better", "explained": "Hold it against the points", "talk": "Answer their question"}.items() if words in system), "?")
+                                              "fair": "strict but fair", "change": "look after the map", "say": "went wrong in this very answer", "more": "want to understand it better", "explained": "Hold it against the points", "talk": "Answer their question"}.items() if words in system), "?")
         with self.lock:
             self.asked.append({"role": role, "model": profile["model"], "key": key, "system": system, "user": user, "body": body})
             if self.before:
@@ -82,10 +84,13 @@ class Models:
         things = re.findall(r"^- (.+)$", user, re.M)
         return json.dumps({"order": sorted(things, key=lambda one: ["ск", "ум", "сл"].index(one[:2])), "also": False}, ensure_ascii=False)
 
-    def say(self, _system, _user):
-        return self.says
+    def say(self, system, _user):
+        return '{"right": true, "say": ""}' if self.fair and '"right"' in system else self.says
 
     talk = more = say
+
+    def change(self, _system, _user):
+        return json.dumps(self.changed, ensure_ascii=False)
 
     def explained_(self):
         return self.explained
@@ -276,6 +281,25 @@ def test_a_mistake_nobody_foresaw_is_explained_by_the_teacher_who_does_not_say_t
     assert not told["open"]["lesson"]["stages"][1]["tasks"][1]["done"].get("more")
 
 
+def test_an_answer_that_is_right_after_all_is_no_mistake(desk):
+    desk.identifier = identifier = desk.course()
+    course = desk.hub.course(identifier)
+    progress = desk.hub.progress(course)
+    row = study.clean_task({"kind": "type", "text": "Поздоровайся по-английски одним словом", "answer": "Hello"}, course["steps"][0]["id"], course)
+    progress.add([row])
+    lesson = progress.open_lesson()
+    progress.save_lesson({**{key: value for key, value in lesson.items() if key != "state"}, "stages": [{"kind": "practice", "step": row["step"], "tasks": [row["id"]]}, {"kind": "result"}]}, "going")
+    told = desk.ask("try", id=identifier, task=row["id"], typed="Hi")
+    assert told["heard"]["verdict"] == "wrong" and told["heard"]["ask"] and told["open"]["mistakes"]
+    desk.models.fair = True
+    told = desk.ask("say", id=identifier, task=row["id"])["open"]
+    done = told["lesson"]["stages"][0]["tasks"][0]["done"]
+    assert done["open"] and done["verdict"] == "right" and done["pardoned"] and not told["mistakes"] and progress.tries()[-1]["verdict"] == "right"
+    # The next time the program knows it by itself.
+    assert study.judge(progress.task(row["id"]), "hi!") == "right" and progress.unseen() == [one for one in progress.unseen() if one["id"] != row["id"]]
+    assert desk.ask("finish", id=identifier)["result"]["right"] == 1
+
+
 def test_a_question_to_the_teacher_before_the_try_gives_nothing_away(desk):
     desk.identifier = identifier = desk.course()
     _lesson, tasks = desk.lesson(identifier)
@@ -398,6 +422,52 @@ def test_a_step_that_does_not_come_is_cut_into_smaller_ones_at_the_learners_word
     assert [step["title"] for step in steps][:3] == ["Сложение до десяти", "Сложение через десяток", STEPS[1][0]]
     assert steps[1]["needs"] == [steps[0]["id"]] and steps[2]["needs"] == [steps[1]["id"]]
     assert not any(row["kind"] == "split" for row in desk.ask("open", id=identifier)["open"]["offers"])
+
+
+def practised(told):
+    return {task["id"] for stage in told["open"]["lesson"]["stages"] for task in stage.get("tasks", [])}
+
+
+def test_another_lesson_is_made_anew_about_what_the_learner_picks(desk):
+    desk.identifier = identifier = desk.course()
+    told = desk.ask("open", id=identifier)
+    was, steps = practised(told), told["open"]["course"]["steps"]
+    desk.ask("anew", id=identifier)
+    desk.settle()
+    told = desk.ask("open", id=identifier)
+    assert told["open"]["lesson"]["state"] == "ready" and not practised(told) & was
+    desk.ask("anew", id=identifier, step=steps[3]["id"], wish="Про деньги")
+    desk.settle()
+    told = desk.ask("open", id=identifier)
+    assert told["open"]["lesson"]["stages"][0] == {**told["open"]["lesson"]["stages"][0], "kind": "new", "step": steps[3]["id"], "title": "Удвоение"}
+    assert {"idea", "tasks"} <= {row["role"] for row in desk.models.asked if "Про деньги" in row["user"]}
+    # A wish for one lesson stays with that lesson.
+    desk.ask("anew", id=identifier)
+    count = len(desk.models.asked)
+    desk.settle()
+    assert not any("Про деньги" in row["user"] for row in desk.models.asked[count:])
+
+
+def test_a_wish_changes_a_course_that_is_under_way_once_it_is_agreed(desk):
+    desk.identifier = identifier = desk.course()
+    was = practised(desk.ask("open", id=identifier))
+    assert desk.refused("wish", id=identifier, text=" ")["field"] == "wishes"
+    desk.models.changed = {"add": [{"after": 1, "title": "Вычитание", "can": "вычитает", "about": "до ста", "by": ["number"], "needs": [1]}], "out": [3], "every": "Больше про деньги", "say": "Добавлю вычитание."}
+    told = desk.ask("wish", id=identifier, text="Хочу ещё вычитание и больше про деньги")["open"]
+    # Nothing is changed before the learner has said yes.
+    assert [step["title"] for step in told["course"]["steps"]] == [row[0] for row in STEPS] and practised({"open": told}) == was
+    assert told["change"] == {"wish": "Хочу ещё вычитание и больше про деньги", "say": "Добавлю вычитание.", "every": "Больше про деньги", "add": [{"title": "Вычитание", "after": "Сложение"}], "out": ["Порядок действий"]}
+    told = desk.ask("wish_answer", id=identifier, yes=True)["open"]
+    assert [step["title"] for step in told["course"]["steps"]] == ["Сложение", "Вычитание", "Почему от перестановки не меняется", "Удвоение"] and told["course"]["wishes"] == ["Больше про деньги"] and told["change"] is None
+    desk.settle()
+    told = desk.ask("open", id=identifier)
+    assert not practised(told) & was and "Больше про деньги" in [row for row in desk.models.asked if row["role"] == "tasks"][-1]["user"]
+    # One no longer wanted goes; one turned down leaves everything as it was.
+    assert desk.ask("wish_out", id=identifier, wish="Больше про деньги")["open"]["course"]["wishes"] == []
+    desk.models.changed = {"add": [], "out": [2], "every": "", "say": "Уберу."}
+    desk.ask("wish", id=identifier, text="Без объяснений")
+    told = desk.ask("wish_answer", id=identifier, yes=False)["open"]
+    assert told["change"] is None and len(told["course"]["steps"]) == 4
 
 
 def test_a_course_goes_to_another_person_without_anything_of_ones_own(desk, monkeypatch):

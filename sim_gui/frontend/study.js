@@ -12,6 +12,7 @@ window.StudyPage = (function studyPage() {
   const LEVELS = ["new", "some", "good"], MINUTES = [10, 15, 25, 35, 45, 60], DAYS = [1, 2, 3, 4, 5, 6, 7], SHORT = 10;
   const ANSWERS = "#study-answer, #study-task .st-option, #study-task .st-gap, #study-task .st-tile, #study-task .st-pairs button";
   const TOLD = ["explain", "write"]; // what a model holds against its points
+  const FREE = ["type", "gaps", "build"]; // services/study.py: answers in one's own words
 
   return { create(host) {
     const { state, rpc, t, escape, icon, toast, ask, filled, plural, duration, money, lost, openBooks, inFront } = host;
@@ -467,13 +468,15 @@ window.StudyPage = (function studyPage() {
     /* What the last answer was worth, in a word and in the teacher's words. */
     function said(task, heard) {
       const done = task.done, looks = view.asking === "say:" + task.id;
+      // In one's own words an answer may be right in another way than the key: it is not called wrong before somebody has looked.
+      if (looks && FREE.includes(task.kind)) return `<div class="st-verdict" role="status"><span class="spinner"></span><div><strong>${escape(t("studyTeacherLooks"))}</strong></div></div>`;
       const verdict = done.open ? { right: "studyRight", said: "studySaid", opened: "studyOpened", wrong: task.kind === "do" ? "studySaid" : "studyOpened" }[done.verdict]
         : heard.verdict === "almost" ? TOLD.includes(task.kind) ? "studyAlmostSaid" : "studyAlmost" : heard.verdict === "unread" ? task.asks ? "studyUnread_" + task.asks : task.pick ? "studyUnread_pick" : "studyUnread" : done.verdict === "wrong" ? "studyWrong" : "";
       if (!verdict) return '<div role="status"></div>';
       const good = done.open && ["right", "said"].includes(done.verdict), text = done.open && !TOLD.includes(task.kind) ? "" : heard.verdict === "almost" ? heard.say : done.say;
       return `<div class="st-verdict ${good ? "right" : done.open ? "" : heard.verdict === "almost" || heard.verdict === "unread" ? "almost" : "wrong"}" role="status">${icon(good ? "check-circle" : done.open ? "info" : "alert")}<div><strong>${escape(filled(verdict, { n: task.pick }))}</strong>` +
         (done.open && task.pairs && done.verdict === "opened" && done.typed ? `<p>${escape(filled("studyKnownOf", { n: known(task), all: task.left.length }))}</p>` : "") +
-        (text ? words(text) : looks ? `<p class="st-work"><span class="spinner"></span>${escape(t("studyTeacherLooks"))}</p>` : "") + further(task, looks) + (!done.open && heard.verdict === "wrong" && heard.sure ? `<p class="st-muted">${escape(t("studySureWrong"))}</p>` : "") + `</div></div>`;
+        (text ? words(text) : looks ? `<p class="st-work"><span class="spinner"></span>${escape(t("studyTeacherLooks"))}</p>` : "") + further(task, looks) + (done.pardoned ? `<p>${escape(t("studyPardoned"))}</p>` : "") + (!done.open && heard.verdict === "wrong" && heard.sure ? `<p class="st-muted">${escape(t("studySureWrong"))}</p>` : "") + `</div></div>`;
     }
     /* Shortly said is not always understood: the same mistake in more words, still without the answer. */
     function further(task, looks) {

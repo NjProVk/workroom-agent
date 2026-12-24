@@ -254,8 +254,8 @@ def test_a_text_with_gaps_and_a_phrase_out_of_pieces(course):
 def test_each_plain_way_brings_a_richer_one(course):
     assert study.ways({"by": ["choose", "number"]}) == ["choose", "pick", "number"] and study.ways({"by": ["type", "order"]}) == ["type", "gaps", "order", "build"]
     # In a foreign language phrases are built and written, not only words filled in.
-    assert study.ways({"by": ["type"], "kind": "understand"}, {"subject": "en"}) == ["type", "gaps", "build", "write"] and study.ways({"by": ["explain", "do"]}) == ["explain", "write", "do"]
-    assert study.ways({"by": ["type"], "kind": "remember"}, {"subject": "en"}) == ["type", "gaps", "build"]
+    assert study.ways({"by": ["type"], "kind": "understand"}, {"subject": "en"}) == ["type", "gaps", "build", "order", "write"] and study.ways({"by": ["explain", "do"]}) == ["explain", "write", "do"]
+    assert study.ways({"by": ["type"], "kind": "remember"}, {"subject": "en"}) == ["type", "gaps", "build", "order"]
 
 
 def test_of_the_pairs_some_may_be_unknown(course):
@@ -289,6 +289,31 @@ def test_the_card_follows_the_first_try_only(course, progress):
 
 
 # A lesson ------------------------------------------------------------------------------------------------------------------
+def test_a_mistake_that_was_none_is_taken_back(course, progress):
+    step = course["steps"][0]["id"]
+    one, other, due = gap(step), gap(step, text="I have lived here ___ May."), gap(step, text="He has been ill ___ Monday.")
+    progress.add([one, other, due])
+    progress.tried(due, now=NOON - 3 * DAY)
+    progress.save_lesson({"id": "l1", "made": NOON, "stages": [], "instead": {one["id"]: due["id"]}}, "going")
+    progress.tried(one, lesson="l1", typed="ever since then", verdict="wrong", now=NOON, stands_for=due["id"])
+    assert progress.mistakes(course, NOON) and progress.card(one["id"])["lapses"] == 0 and progress.card(due["id"])["lapses"] == 1
+    progress.pardon(one["id"], "l1")
+    # The try is right, and both cards are as if it had been from the beginning.
+    assert not progress.mistakes(course, NOON) and progress.tries()[-1]["verdict"] == "right"
+    progress.tried(other, lesson="l1", typed="since", now=NOON)
+    assert progress.card(one["id"])["due"] == progress.card(other["id"])["due"] and progress.card(due["id"])["lapses"] == 0 and progress.card(due["id"])["reps"] == 2
+
+
+def test_what_an_earlier_version_took_for_a_mistake_is_looked_at_again(course, progress):
+    step = course["steps"][0]["id"]
+    listed, one = gap(step, answer="2, 3, 1", text="Расставь по порядку: 1) tea 2) Hi 3) Anna"), gap(step)
+    progress.add([listed, one])
+    progress.tried(listed, typed="231", verdict="wrong", now=NOON)
+    progress.tried(one, typed="for", verdict="wrong", now=NOON)
+    progress.reconsider()
+    assert [one["verdict"] for one in progress.tries()] == ["right", "wrong"]
+
+
 def test_the_first_lesson_asks_for_tasks_and_is_built_of_what_there_is(course, progress):
     first = course["steps"][0]["id"]
     plan = progress.plan(course, 25, NOON)
@@ -317,6 +342,49 @@ def test_the_next_lesson_begins_with_what_is_due_and_goes_one_step_on(course, pr
     assert back[0]["step"] == one and back[0]["id"] not in {task["id"] for task in done}
     shown = [identifier for stage in stages.values() for identifier in stage.get("tasks", [])]
     assert len(shown) == len(set(shown))
+
+
+def test_another_lesson_has_other_tasks_and_may_be_about_what_the_learner_picks(course, progress):
+    first, second = (step["id"] for step in course["steps"][:2])
+    progress.add([number(first, str(n)) for n in range(20, 32)])
+    plan = progress.plan(course, 25, NOON)
+    shown = {one for stage in progress.lesson(course, plan, NOON)["stages"] for one in stage.get("tasks", ())}
+    progress.put_aside(shown)
+    again = progress.lesson(course, progress.plan(course, 25, NOON), NOON)
+    other = {one for stage in again["stages"] for one in stage.get("tasks", ())}
+    assert other and not other & shown
+    # The learner's own choice goes before the order of the map, whatever it leans on.
+    plan = progress.plan(course, 25, NOON, chosen=second)
+    assert plan["step"] == second and plan["fresh"] and plan["missing"][second] == plan["practice"]
+    # What was begun already is practised further, and is not told as new.
+    progress.tried(progress.task(next(iter(shown))), now=NOON)
+    plan = progress.plan(course, 25, NOON + DAY, chosen=first)
+    assert plan["step"] == first and not plan["fresh"]
+    lesson = progress.lesson(course, plan, NOON + DAY)
+    assert [stage["kind"] for stage in lesson["stages"] if stage["kind"] != "recall"] == ["practice", "result"] and next(stage for stage in lesson["stages"] if stage["kind"] == "practice")["step"] == first
+    progress.put_aside([])
+    assert shown - {one["task"] for one in progress.tries()} <= {task["id"] for task in progress.unseen()}
+
+
+def test_a_wish_changes_the_map_of_a_course_under_way(course, progress):
+    ids = [step["id"] for step in course["steps"]]
+    progress.add([number(ids[0])])
+    progress.tried(progress.unseen()[0], now=NOON)
+    states = progress.states(course, NOON)
+    change = study.change({"add": [{"after": 1, "title": "Корни", "can": "считает корни", "by": ["number"], "needs": [1, 3]}, {"after": "", "title": "Производная"}, {"title": "В конце", "after": 99, "by": ["choose"]}, "x"],
+                           "out": [1, "3", 77, "нет"], "every": " Побольше  про игры ", "say": "Добавлю корни."}, course, states)
+    # Only what is not begun goes; what is there already is not added again.
+    assert change["out"] == [ids[2]] and [step["title"] for step in change["add"]] == ["Корни", "В конце"] and change["every"] == "Побольше про игры" and change["say"] == "Добавлю корни."
+    assert change["add"][0]["needs"] == [ids[0]] and change["add"][0]["after"] == ids[0]
+    made = study.changed(course, change)
+    assert [step["title"] for step in made["steps"]] == ["Производная", "Корни", "Произведение", "Решить вариант", "В конце"] and made["wishes"] == ["Побольше про игры"]
+    assert len({step["id"] for step in made["steps"]}) == 5 and all("after" not in step for step in made["steps"]) and [step["week"] for step in made["steps"]] == sorted(step["week"] for step in made["steps"])
+    assert not any(ids[2] in step["needs"] for step in made["steps"]) and [step["title"] for step in course["steps"]][1] == "Произведение"
+    # A course keeps three steps at least.
+    assert len(study.change({"out": [2, 3, 4], "say": "Уберу."}, course, states)["out"]) == 1
+    with pytest.raises(Unfit):
+        study.change({"add": [], "out": [], "every": "", "say": ""}, course, states)
+    assert "wishes" not in study.shared(made, progress)["course"]
 
 
 def test_after_a_break_nothing_new_until_the_debt_is_small(course, progress):

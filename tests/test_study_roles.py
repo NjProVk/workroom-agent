@@ -1,6 +1,7 @@
 """What the models of a course are asked and how their replies are read (sim_gui/services/study_roles.py). No model here:
 the replies are what models of several sizes have really sent, broken in the ways they break them."""
 import json
+import re
 
 import pytest
 
@@ -105,7 +106,7 @@ def test_the_one_who_solves_blind_sees_no_key(kind):
     if kind == "number":
         assert "sqrt(49)" not in asked and '"7"' not in asked
     if kind == "order":
-        assert "Первый, Второй, Третий" not in asked and asked.index("Третий") < asked.rindex("Первый") or task(kind)["options"][0] != "Первый"
+        assert re.findall(r"^- (.+)$", asked, re.M) != KEYS[kind]["items"]
     if kind == "match":
         assert "dog = собака" not in asked
 
@@ -253,6 +254,31 @@ def test_a_task_that_trains_nothing_is_thrown_out():
     assert "makes the learner do the thing itself" in composed and step["can"] in composed
 
 
+def test_the_teacher_may_find_that_it_was_no_mistake():
+    one = task("type")
+    asked = said(roles.ask_say(one, "ever since", course()))
+    assert '"right"' in asked and "another way" in asked and '"right"' not in said(roles.ask_say(task("choose"), "Площадь", course()))
+    assert roles.read_say('{"right": true, "say": ""}', one) == (True, "") and roles.read_say('{"right": false, "say": "Это длительность."}', one) == (False, "Это длительность.")
+    assert roles.read_say("Это длительность.", one) == (False, "Это длительность.") and roles.read_say('{"right": tr', one) == (False, "")
+    # Where there is nothing to be written another way it is not for a model to say.
+    assert roles.read_say('{"right": true, "say": ""}', task("choose"))[0] is False
+    assert "never tells how to write it down" in said(roles.ask_tasks(course(), course()["steps"][0], 3))
+
+
 def test_more_about_a_mistake_is_the_thing_behind_it():
     asked = said(roles.ask_more(task("type"), "for", "Это точка на оси, а не отрезок.", course(), {"idea": "Момент и длительность."}))
     assert all(word in asked for word in ("for", "Это точка на оси", "Момент и длительность", "since", "an example of your own"))
+
+
+def test_what_the_learner_asks_of_the_lessons_reaches_whoever_makes_them():
+    made = {**course(), "wishes": ["Побольше про игры"]}
+    step = made["steps"][0]
+    for asked in (roles.ask_tasks(made, step, 3, wish="посложнее"), roles.ask_idea(made, step, wish="посложнее")):
+        assert "Побольше про игры" in said(asked) and "посложнее" in said(asked)
+    assert "Побольше про игры" in said(roles.ask_talk(made, step, [{"role": "user", "content": "Что дальше?"}]))
+    states = {one["id"]: {"state": "begun" if at == 0 else "new"} for at, one in enumerate(made["steps"])}
+    asked = said(roles.ask_change(made, states, "Добавь тему про корни"))
+    assert f"1. {step['title']}" in asked and "(begun)" in asked and "(not begun)" in asked and all(word in asked for word in ("Добавь тему про корни", "Побольше про игры", '"every"', "2 to 6 words", "theory only"))
+    assert roles.read_change('{"add": [], "out": [], "every": "Короче", "say": "Хорошо."}', made, states)["every"] == "Короче"
+    with pytest.raises(Unfit):
+        roles.read_change("Хорошо, сделаю.", made, states)

@@ -19,6 +19,18 @@ def test_a_letter_off_is_worth_another_look_and_another_form_is_a_mistake(typed,
     assert words.compare(typed, answer) == told
 
 
+@pytest.mark.parametrize("typed, answer, told", [
+    ("2 3 1", "2, 3, 1", "right"), ("231", "2, 3, 1", "right"), ("2,3,1", "2, 3, 1", "right"), ("2; 3; 1.", "2, 3, 1", "right"), ("b a c", "B, A, C", "right"),
+    ("Hi I'm Anna", "Hi! I'm Anna.", "right"), ("red green", "red, green", "right"), ("一、二、三", "一，二，三", "right")])
+def test_how_an_answer_is_written_down_is_no_mistake(typed, answer, told):
+    assert words.compare(typed, answer) == told
+
+
+@pytest.mark.parametrize("typed, answer", [("15", "1,5"), ("1.5", "1,5"), ("print x", "print(x)"), ("x = 5", "x == 5"), ("12", "1, 2"), ("1234", "1, 234"), ("213", "2, 3, 1")])
+def test_where_the_signs_are_the_answer_they_count(typed, answer):
+    assert words.compare(typed, answer) != "right"
+
+
 def test_a_known_mistake_is_a_mistake_even_one_letter_away():
     assert words.compare("affection", "affecting", traps=["affection"]) == "wrong"
     assert words.compare("practise", "practice") == "almost" and words.compare("practise", "practice", traps=["practise"]) == "wrong"

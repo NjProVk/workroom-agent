@@ -385,6 +385,20 @@ def test_the_teacher_is_asked_and_gives_nothing_away(world, page):  # noqa: F811
     expect(lines).not_to_contain_text("___")
 
 
+def test_what_is_right_in_other_words_is_taken_by_the_teacher(world, page):  # noqa: F811
+    world.lesson({"kind": "type", "text": "Поздоровайся по-английски одним словом", "answer": "Hello"})
+    world.models.fair = True
+    page.evaluate("""() => { window.__said = []; new MutationObserver(() => window.__said.push(document.querySelector("#study-task .st-verdict")?.innerText || "")).observe(document.getElementById("study-task"), { childList: true, subtree: true }); }""")
+    page.locator("#study-answer").fill("Hi")
+    page.locator("#study-task").get_by_role("button", name="Точно").click()
+    verdict = page.locator("#study-task .st-verdict")
+    expect(verdict).to_contain_text("Верно")
+    expect(verdict).to_contain_text("Ошибкой не считается")
+    # It was not called wrong for a moment before somebody had looked.
+    seen = page.evaluate("window.__said")
+    assert any("Учитель смотрит" in one for one in seen) and not any("Пока неверно" in one for one in seen), seen
+
+
 def test_a_mistake_is_explained_further_at_a_press(world, page):  # noqa: F811
     world.lesson({"kind": "type", "text": "Впиши перевод слова «кошка» на английский", "answer": "kitten"})
     card = page.locator("#study-task")
