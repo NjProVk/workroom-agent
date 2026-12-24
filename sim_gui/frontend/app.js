@@ -916,12 +916,16 @@
     return (last.blocks || []).reduce((sum, block) => sum + String(block.text || "").length + String(block.result || "").length, 0)
       + Number(state.current.stats?.out_tok || 0);
   }
-  /* Where the message is until the model's first word, and since when: the engine starts and nothing has been sent, or the
-     request is made, on its way, at the server (engine/model_gate.py, Waiting). */
+  /* Where the message is until the model's first word, and since when: the engine starts and nothing has been sent, MCP
+     servers it does not know yet come up, or the request is made, on its way, at the server (engine/model_gate.py, Waiting). */
   const WAITS = { preparing: "waitPreparing", sending: "waitSending", sent: "waitSent", heard: "waitHeard" };
   function waitNow() {
     const { status, stats = {} } = state.current || {}, wait = stats.model_wait;
-    if (status === "starting") return { key: "waitEngine", at: stats.turn_started };
+    if (status === "starting") {
+      const servers = stats.mcp_wait?.until > Date.now() / 1000 ? stats.mcp_wait.names : [];
+      const named = servers.length > 3 ? [...servers.slice(0, 2), "+" + formatNumber(servers.length - 2)] : servers;
+      return { key: servers.length ? "waitServers" : "waitEngine", names: named.join(", "), at: stats.turn_started };
+    }
     return status === "running" && WAITS[wait?.state] && !stats.model_queued ? { key: WAITS[wait.state], at: wait.at } : null;
   }
   function silentText() {
@@ -954,7 +958,7 @@
     if (checking) setMarkup($("#run-status"), checking);
     if (!running) return;
     const status = state.current.status;
-    const label = t(waitNow()?.key || (status === "waiting" ? "waiting" : state.current.stats?.model_queued ? "modelQueued" : "running"));
+    const label = t(waitNow()?.key || (status === "waiting" ? "waiting" : state.current.stats?.model_queued ? "modelQueued" : "running")).replace("{names}", () => waitNow().names);
     const phase = status === "running" && server.metrics && Date.now() - server.at < 5000 ? serverPhase(server.metrics.live) : "";
     const stopThinking = status === "running" && thinkingNow() && Date.now() > thinkingStopAt + 3000
       ? `<button data-action="stop-thinking" title="${escape(t("stopThinkingHelp"))}">${escape(t("stopThinking"))}</button>` : "";

@@ -617,7 +617,7 @@ window.Transcript = (() => {
           // About a closed file or a hidden secret (Settings -> Locks): the same sign as in the panels.
           node.classList.add("lock-notice");
           markup(node, `${icon(block.key === "secretsMissing" ? "alert" : /^s/.test(block.key) ? "key" : "lock")}<span>${escape(text)}</span>`);
-        } else if (act) markup(node, `${escape(text)} <button class="btn small" data-action="${act[0]}">${escape(t(act[1]))}</button>`);
+        } else if (act) markup(node, `${escape(text)} <button class="btn small" data-action="${act[0]}"${act[2] ? ` data-tab="${act[2]}"` : ""}>${escape(t(act[1]))}</button>`);
         else if (node.textContent !== text || node.firstElementChild) {
           node.textContent = text;
           node._markup = null;
@@ -753,8 +753,9 @@ window.Transcript = (() => {
     }
 
     /* A retry still to come can be called off where it is told of; a chat too long for its model is
-       compacted there. */
+       compacted there; a server that did not start is one step from its settings. */
     function noticeAct(message, block, context) {
+      if (block.key === "mcpServerFailed") return ["settings", "mcpSetUp", "mcp"];
       const newest = () => message.blocks.findLast((row) => row.key === block.key) === block;
       if (block.key === "retryScheduled" && context.retry === message.id && newest()) return ["retry-cancel", "retryCancel"];
       if (block.key === "contextTooLong" && context.editable && context.continuation === message.id && newest()) return ["compact-chat", "paletteCompact"];
