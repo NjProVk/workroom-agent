@@ -43,11 +43,11 @@ def can_preload(options: dict) -> bool:
 
 def launch(options: dict, parent, data: Path | None = None) -> QProcess:
     """An engine's process, ready to be started. data: the app's data folder, where the engines keep
-    their code in one file (code_file.py)."""
+    their code in one file (code_file.py). It finds the app's modules by the folder it starts in; PYTHONPATH stays the
+    user's own, since the servers, the hooks and the agent's commands inherit it and run in the project's folder."""
     process = QProcess(parent)
     environment = QProcessEnvironment.systemEnvironment()
     root = str(Path(__file__).resolve().parents[2])
-    environment.insert("PYTHONPATH", root + (";" if sys.platform == "win32" else ":") + environment.value("PYTHONPATH"))
     environment.insert("PYTHONIOENCODING", "utf-8")
     environment.insert("PYTHONUNBUFFERED", "1")
     if can_preload(options):

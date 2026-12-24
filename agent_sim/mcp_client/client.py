@@ -5,6 +5,7 @@ from agent_sim.core.i18n import t
 
 import asyncio
 import os
+import re
 import time
 from pathlib import Path
 from typing import Any
@@ -370,6 +371,32 @@ def wrap_mcp_tool(tool: BaseTool, require_confirmation: bool = True, server_name
     ))
 
 
+_PYTHON = re.compile(r"(python|pythonw|py)[\d.]*(\.exe)?", re.I)
+_MODULE = re.compile(r"-[bBdEhiIOPqRsSuvVx]*[mc]")  # python -m, -um, -mserver, -c: the folder it runs in goes first
+
+
+def keep_modules_apart(entry: dict, env: dict, own: dict) -> None:
+    """A server runs in the project's folder, so nothing may put that folder on Python's module path: a file there named
+    like a module (bisect.py) would be run in its place at every start. An empty or a relative entry of PYTHONPATH
+    means that folder, and "python -m" looks there first. own: what the user wrote for this server, left as it is."""
+    if "PYTHONPATH" in env and "PYTHONPATH" not in own:
+        kept = [part for part in env["PYTHONPATH"].split(os.pathsep) if os.path.isabs(part)]
+        if kept:
+            env["PYTHONPATH"] = os.pathsep.join(kept)
+        else:
+            del env["PYTHONPATH"]
+    if "PYTHONSAFEPATH" not in own and _PYTHON.fullmatch(re.split(r"[\\/]", str(entry.get("command") or ""))[-1]):
+        arguments = iter(map(str, entry.get("args") or []))
+        for argument in arguments:
+            if argument in {"-X", "-W"}:
+                next(arguments, None)
+            elif _MODULE.match(argument):
+                env["PYTHONSAFEPATH"] = "1"
+                break
+            elif not argument.startswith("-"):
+                break
+
+
 def _prepare_mcp_servers(servers: dict[str, Any]) -> dict[str, Any]:
     """Inject project cwd/env so MCP tools (flake8, format, files) use /set-project."""
     from agent_sim.core import get_files_base_path
@@ -399,6 +426,7 @@ def _prepare_mcp_servers(servers: dict[str, Any]) -> dict[str, Any]:
                         "AGENT_WEB_ALLOW_HOSTS", "AGENT_WEB_SSRF_POLICY", local_access.ENV):
                 if key in os.environ and key not in env:
                     env[key] = os.environ[key]
+            keep_modules_apart(entry, env, cfg.get("env") or {})
             # The windows a desktop-control server must never operate (the program that runs this
             # engine: its approval cards, its settings), when that program names them here.
             protected = dict.fromkeys(
