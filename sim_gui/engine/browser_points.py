@@ -124,13 +124,13 @@ async def origin(page, reference):
     return found
 
 
-async def picture(page, clip, side):
+async def picture(page, clip, side, about=None):
     """A part of the page without what a person typed there: it goes to a model, to a phone, to a channel. When that cannot
-    be covered there is no picture: the callers do without."""
+    be covered there is no picture: the callers do without. about: the place in it to draw a line around."""
     scale, hidden = min(1, side / max(clip["width"], clip["height"])), await ask(page, "covers", clip)
     data = await page.send("Page.captureScreenshot", {"format": "jpeg", "quality": 82, "captureBeyondViewport": False, "clip": {**clip, "scale": scale}})
     hidden += [place for place in await ask(page, "covers", clip) if place not in hidden]  # the page may have moved meanwhile
-    return "data:image/jpeg;base64," + (await ask(page, "covered", data["data"], clip, hidden) if hidden else data["data"])
+    return "data:image/jpeg;base64," + (await ask(page, "covered", data["data"], clip, hidden, about) if hidden or about else data["data"])
 
 
 async def pick(page, reference):

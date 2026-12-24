@@ -20,7 +20,7 @@ window.BrowserPanel = {
        otherwise scroll, click or type in the page the agent is working on. Taking over is an
        explicit choice; it lasts until the turn ends or the user hands control back. */
     const agentWorking = () => ["starting", "running", "waiting"].includes(session()?.status);
-    const locked = () => agentWorking() && shared.takenOver !== session()?.id;
+    const locked = () => agentWorking() && shared.takenOver !== session()?.id && !parts.some((part) => part.mine?.()); // a tab that is recorded is the person's: the agent works in another
     const call = (action, args = {}) =>
       rpc("browser", { id: session()?.id, action, args });
     // Input waits for the input before it, but a backlog of clicks on a page that does not

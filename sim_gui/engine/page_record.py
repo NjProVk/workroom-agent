@@ -37,6 +37,7 @@ class Recorder:
     def __init__(self, session, salt):
         self.session, self.salt = session, str(salt).encode()
         self.steps, self.field, self.watching, self.look = [], None, None, None  # field: the one being written in
+        self.missed = 0  # what the person did while the page answered nobody, and no step says so
 
     def add(self, do, **more):
         step = {"n": len(self.steps) + 1, "do": do, "at": round(time.time(), 1), "effect": {}, **more}

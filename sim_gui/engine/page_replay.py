@@ -80,7 +80,7 @@ class Run:
         async with self.session.turn.of(self.agent):
             await self.session.leave(ended=True)
 
-    async def shown(self, area):
+    async def shown(self, area, about=None):
         """A picture of the place for the person's question; its tab comes to the front for that moment."""
         session, page = self.session, self.page
         with suppress(Exception):
@@ -88,7 +88,7 @@ class Run:
                 before = session.front
                 await page.send("Page.bringToFront")
                 try:
-                    return await points.picture(page, area, PICTURE)
+                    return await points.picture(page, area, PICTURE, about)
                 finally:
                     if before in session.tabs and before != self.tab:
                         await session.tabs[before].page.send("Page.bringToFront")
@@ -126,10 +126,10 @@ class Run:
                 found = found or {"state": "none"}
                 break
             await asyncio.sleep(0.15)
-        area = found.pop("area", None)
+        area, about = found.pop("area", None), found.pop("about", None)
         if found["state"] != "sure" or found.get("risky"):
             area = area or await ask(self.page, "window")
-            found["picture"] = await self.shown(area) if picture and area else ""
+            found["picture"] = await self.shown(area, about) if picture and area else ""
         return {**found, "url": url}
 
     async def act(self, step, value=None, place=None, sites=None):

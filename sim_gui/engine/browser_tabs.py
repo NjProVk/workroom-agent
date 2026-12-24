@@ -15,6 +15,8 @@ from contextlib import asynccontextmanager, suppress
 import os
 
 AGENT = "workroom/agent"  # in a call's _meta: the subagent that makes it (none: the main agent)
+PERSON = "show:you"  # whoever records their own steps: the tab is theirs meanwhile, not the agent's
+RECORDS = "The user is recording their own steps in this browser: it stays as it is until they stop. You may work in a tab of your own."
 DONE = "workroom/done"    # with browser_close: the subagent has ended, the app closes its tabs
 
 
@@ -64,6 +66,7 @@ def with_tabs(base):
             self.others = {}   # agent -> (its current tab, what it captures of the network) meanwhile
             self.owners = {}   # tab -> its agent
             self.front = None  # the tab Chrome shows
+            self.lent = {}     # a tab the person records in -> the agent it is taken from
             self.left = {}     # an ended subagent -> the address it was at, should it be continued
 
         def take(self, agent):
@@ -116,6 +119,39 @@ def with_tabs(base):
                 await self.page.send("Page.bringToFront")
                 self.front = self.active
 
+        async def lend(self, tab):
+            """The tab is the person's from now on; its agent goes on in another, at the same address. Under the lock."""
+            targets = await self.targets()
+            agent = self.owner(tab, targets)
+            if agent == PERSON:
+                return
+            self.owners[tab], self.lent[tab] = PERSON, agent
+            if self.current(agent) != tab:
+                return
+            address = next((target["url"] for target in targets if target["targetId"] == tab), "")
+            if address.startswith(("http://", "https://")):
+                self.left[agent] = address
+            if agent == self.agent:
+                self.take(PERSON)
+                self.active = tab
+                self._dialog_changed()
+            self.others[agent] = (None, self.others[agent][1])
+
+        async def give_back(self, tab):
+            """The recording is over: every tab of it is the agent's again, and an agent that needed none meanwhile is where
+            it was. Under the lock."""
+            agent = next(iter(self.lent.values()), "")
+            for one, owner in list(self.owners.items()):
+                if owner == PERSON:
+                    self.owners[one] = self.lent.get(one, agent)
+            self.lent.clear()
+            self.take(agent)
+            self.others.pop(PERSON, None)
+            if self.active is None and tab in self.tabs:
+                self.left.pop(agent, None)
+                self.active = tab
+                self._dialog_changed()
+
         async def open_tab(self):
             await self.use(await self.browser.new_page())
             address = self.left.pop(self.agent, "")
@@ -154,6 +190,7 @@ def with_tabs(base):
             await super().close()
             self.others.clear()
             self.owners.clear()
+            self.lent.clear()
             self.front = None
 
     return Session
@@ -184,7 +221,7 @@ class Own:
 
     async def initialize(self, *positional, **named):
         session = self._session
-        if not session.agent or session.browser is None or not session.browser.browser_started:
+        if not (session.agent or session.lent) or session.browser is None or not session.browser.browser_started:
             return await session.initialize(*positional, **named)
         await session.ensure()
         return {"status": "success", "message": "The browser of this chat is already running, and you have a tab of your "
@@ -192,6 +229,8 @@ class Own:
 
     async def close(self):
         session = self._session
+        if session.lent and not session.agent and serving() is not None:
+            raise ValueError(RECORDS)
         # Outside a call the server ends: session.agent is only who called last, and the browser goes too.
         if not session.agent or serving() is None:
             await session.close()

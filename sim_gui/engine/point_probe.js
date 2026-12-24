@@ -317,13 +317,18 @@
     }
     return places;
   }
-  /* A picture with those places covered, put together here: the page itself is not touched. */
-  async function covered(picture, area, places) {
+  /* A picture with those places covered, and a line around what it is about, put together here: the page itself is not touched. */
+  async function covered(picture, area, places, about) {
     const bytes = Uint8Array.from(atob(picture), (one) => one.charCodeAt(0)), image = await createImageBitmap(new Blob([bytes], { type: "image/jpeg" }));
     const canvas = new OffscreenCanvas(image.width, image.height), pen = canvas.getContext("2d"), scale = image.width / area.width;
     pen.drawImage(image, 0, 0);
     pen.fillStyle = "#8a8f99";
     for (const [x, y, w, h] of places) pen.fillRect(Math.floor((x - area.x) * scale) - 1, Math.floor((y - area.y) * scale) - 1, Math.ceil(w * scale) + 2, Math.ceil(h * scale) + 2);
+    if (about) for (const [color, width] of [["#fff", 7], ["#e65100", 3]]) {
+      pen.strokeStyle = color;
+      pen.lineWidth = width;
+      pen.strokeRect((about.x - area.x) * scale - 4, (about.y - area.y) * scale - 4, about.width * scale + 8, about.height * scale + 8);
+    }
     const made = new Uint8Array(await (await canvas.convertToBlob({ type: "image/jpeg", quality: 0.82 })).arrayBuffer());
     let text = "";
     for (let at = 0; at < made.length; at += 30000) text += String.fromCharCode(...made.subarray(at, at + 30000));

@@ -96,7 +96,9 @@ def ask(site, action, **args):
 
 
 def js(site, code):
-    return asyncio.run(site.panel.ask("", "browser_execute_js", js_code=code))["result"]
+    # The tab the person records in is theirs meanwhile (browser_tabs.PERSON).
+    whose = "show:you" if ask(site, "record_take")["on"] else ""
+    return asyncio.run(site.panel.ask(whose, "browser_execute_js", js_code=code))["result"]
 
 
 def at(site, code):

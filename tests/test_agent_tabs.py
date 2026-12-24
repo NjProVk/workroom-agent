@@ -142,7 +142,7 @@ class Ending:
     """The server's session as the server ends: a subagent made the last call."""
 
     def __init__(self, started):
-        self.agent, self.done = "one", []
+        self.agent, self.done, self.lent = "one", [], {}
         self.browser = None if started is None else type("Browser", (), {"browser_started": started})()
 
     async def close(self):

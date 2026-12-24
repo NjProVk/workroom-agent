@@ -25,12 +25,12 @@ from urllib.parse import urlsplit
 if __package__:
     from . import browser_points as points
     from . import page_record, page_replay
-    from .browser_tabs import Own, with_proxy, with_tabs
+    from .browser_tabs import PERSON, Own, with_proxy, with_tabs
 else:  # run as a script: its own folder is on the path
     import browser_points as points
     import page_record
     import page_replay
-    from browser_tabs import Own, with_proxy, with_tabs
+    from browser_tabs import PERSON, Own, with_proxy, with_tabs
 
 
 INPUT = {"click", "move", "scroll", "text", "key", "press", "drag", "release", "choose"}
@@ -165,9 +165,12 @@ def main():
     async def noted(what, *arguments):
         """The recorder's part of an input. Whatever goes wrong with it, the person's click arrives all the same."""
         if registry["recorder"] is not None:
-            with suppress(Exception):
-                async with asyncio.timeout(3):
-                    await getattr(registry["recorder"], what)(*arguments)
+            recorder = registry["recorder"]
+            try:
+                async with asyncio.timeout(4):
+                    await getattr(recorder, what)(*arguments)
+            except Exception:
+                recorder.missed += what == "before" and arguments[1] in {"click", "text", "key", "choose"}
 
     async def record(kind, arguments):
         session, recorder = registry["session"], registry["recorder"]
@@ -175,15 +178,21 @@ def main():
             shown = viewed(session) if session.browser is not None else None
             if shown is None:
                 raise ValueError("No open tab")
-            registry["recorder"] = page_record.Recorder(session, arguments.get("salt"))
+            async with session.turn.of(session.owner(shown, await session.targets())):
+                await session.lend(shown)
+            registry.update(picked=shown, recorder=page_record.Recorder(session, arguments.get("salt")))
             await registry["recorder"].begin(session.tabs[shown].page)
         elif kind == "record_stop" and recorder is not None:
             tab = viewed(session) if session.browser is not None else None
             if tab in session.tabs:
                 await noted("end", session.tabs[tab].page)
             registry["recorder"] = None
+            if session.browser is not None:
+                async with session.turn.of(PERSON):
+                    await session.give_back(tab)
+                registry["picked"] = tab if tab != session.current("") else None  # the page they worked in stays before them
         recorder = recorder or registry["recorder"]
-        return {"on": registry["recorder"] is not None, "steps": recorder.steps if recorder else []}
+        return {"on": registry["recorder"] is not None, "steps": recorder.steps if recorder else [], "missed": recorder.missed if recorder else 0}
 
     async def replay(kind, arguments):
         """A step of an action that was shown once (page_replay.py), in its own tab."""
@@ -278,7 +287,7 @@ def main():
         wanted = None if kind == "new_tab" or session.browser is None else \
             str(arguments["id"]) if kind == "tab" else viewed(session)
         targets = await session.targets() if wanted else []
-        agent = session.owner(wanted, targets) if wanted else ""
+        agent = session.owner(wanted, targets) if wanted else PERSON if kind == "new_tab" and session.lent else ""
         left = viewed(session) if session.browser is not None else None
         await noted("before", session.tabs[left].page if left in session.tabs else None, kind, arguments)
         async with session.turn.of(agent):
@@ -286,6 +295,9 @@ def main():
             if wanted and wanted != session.active:
                 await session.switch(wanted)
             registry["picked"] = session.active if agent else None
+            if kind == "tab" and session.lent:
+                await session.lend(session.active)
+                registry["picked"] = session.active
             if kind == "navigate":
                 url = str(arguments.get("url", ""))
                 if urlsplit(url).scheme not in {"http", "https", "about", "file"}:

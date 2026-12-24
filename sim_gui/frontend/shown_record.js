@@ -3,9 +3,9 @@
    side and the browser's own tab show one recording; that it goes on is said on both, whatever else is there. */
 window.ShownRecord = { create(host) {
   "use strict";
-  const { state, rpc, t, escape, icon, toast } = host;
+  const { state, rpc, t, escape, icon, toast, filled } = host;
   const views = new Set();
-  const live = { chat: "", steps: [], count: -1, asking: false }; // chat: whose browser is recorded, while it is
+  const live = { chat: "", steps: [], missed: 0, asking: false }; // chat: whose browser is recorded, while it is
   const enabled = () => state.settings.show_once !== false;
   const drawAll = () => { for (const view of views) view.draw(); };
 
@@ -15,7 +15,7 @@ window.ShownRecord = { create(host) {
     host.pointingOff();
     try {
       await rpc("shown", { action: "record_start", chat });
-      Object.assign(live, { chat, steps: [], count: -1 });
+      Object.assign(live, { chat, steps: [], missed: 0 });
       drawAll();
       await ask();
     } catch (error) {
@@ -27,9 +27,9 @@ window.ShownRecord = { create(host) {
     live.chat = "";
     drawAll();
     try {
-      const { action } = await rpc("shown", { action: "record_stop", chat });
-      if (action && action.steps.length > 1) host.done(action);
-      else toast(t("shownNothing"));
+      const { action, missed } = await rpc("shown", { action: "record_stop", chat });
+      if (action && action.steps.length > 1) host.done({ ...action, missed });
+      else toast(missed ? filled("shownMissed", { count: missed }) : t("shownNothing"));
     } catch (error) {
       toast(error.message, true);
     }
@@ -41,6 +41,7 @@ window.ShownRecord = { create(host) {
     try {
       const told = await rpc("shown", { action: "record_state", chat: live.chat });
       live.steps = told.steps;
+      live.missed = told.missed || 0;
       if (!told.on) live.chat = ""; // the browser was closed meanwhile
     } catch { /* the next picture asks again */ }
     live.asking = false;
@@ -86,13 +87,13 @@ window.ShownRecord = { create(host) {
       list.hidden = !on;
       if (!on) return;
       write(list, `<h3>${escape(t("shownSteps"))}</h3><ol class="shown-steps">${live.steps.map((step) =>
-        `<li class="${step.off ? "off" : ""}"><b>${step.n}</b><span dir="auto">${escape(step.words)}</span></li>`).join("")}</ol><p>${escape(t("shownGoAhead"))}</p>`);
+        `<li class="${step.off ? "off" : ""}"><b>${step.n}</b><span dir="auto">${escape(step.words)}</span></li>`).join("")}</ol>${live.missed ? `<p class="shown-missed">${escape(filled("shownMissed", { count: live.missed }))}</p>` : ""}<p>${escape(t("shownGoAhead"))}</p>`);
       if (list._count !== live.steps.length) {
         list._count = live.steps.length;
         list.scrollTop = list.scrollHeight;
       }
     }
-    const view = { mount, stop, draw };
+    const view = { mount, stop, draw, mine: () => !!here() };
     return view;
   }
   return { attach, draw: drawAll, begin, on: () => !!live.chat };

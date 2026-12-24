@@ -167,7 +167,14 @@
     const sure = best.named && best.now.role === place.role && best.figure >= 0.66 && lone;
     if (!sure && robot()) return { state: "robot" };
     reveal(best.el);
-    return { state: sure ? "sure" : "unsure", figure: Math.round(best.figure * 100) / 100, place: { ...kept(best.el), kind: what }, secret: secret(best.el), risky: danger.test(best.now.name), area: clip(best.el, 60) };
+    return { state: sure ? "sure" : "unsure", figure: Math.round(best.figure * 100) / 100, place: { ...kept(best.el), kind: what }, secret: secret(best.el), risky: danger.test(best.now.name), area: around(best.el), about: clip(best.el, 0) };
+  }
+  /* For a picture a person is asked about: the element with the whole of the row it stands in, "No 1103" and all. */
+  function around(el) {
+    const own = clip(el, 60), row = el.closest(HOLDS), whole = row && rect(row).h < innerHeight * 0.6 ? clip(row, 14) : null;
+    if (!own || !whole) return own;
+    const x = Math.min(own.x, whole.x), y = whole.y, right = Math.max(own.x + own.width, whole.x + whole.width);
+    return { x, y, width: right - x, height: whole.height };
   }
   /* A check that is for a person to pass. */
   function robot() {
