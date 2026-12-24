@@ -17,7 +17,7 @@ from __future__ import annotations
 import time
 from typing import NamedTuple
 
-from . import watchers
+from . import connections, watchers
 from .settings import SETTLED
 from .workspace import remote_path
 
@@ -30,7 +30,7 @@ LOCAL = {"engine_path", "python_path", "default_project", "workspaces", "active_
          "telegram_chat_id", "setup_done", "update_skipped", "update_checked", "active_profile", "tab_order",
          "pinned_tabs", "split_width", "sidebar_menu_fold",
          # Commands that start model servers: a command from someone else's file would run here.
-         "model_servers", "key_host",
+         "model_servers", "key_host", "connection", "env_key_host",
          # Commands a project's check runs, for folders of this computer; and a server other
          # devices reach is opened by the user here, never by a file.
          "answer_checks", "turn_facts_checks", "phone_page", "phone_port",
@@ -107,6 +107,7 @@ ASKED = (
         "ollama_host": ("baseUrl", elsewhere), "api_provider": ("providerType", other), "model": ("model", other),
         "openrouter_sort": ("orSort", other), "openrouter_order": ("orOrder", other), "openrouter_fallbacks": ("orFallbacksOthers", other),
         "sampling_extra": ("samplingExtra", other)}),
+    Asked("connections", "connections", {"connections": ("connections", lambda new, now: len(connections.taken_from({"connections": now}, new)) > len(now))}),
     Asked("models", "external", {
         "external_agents": ("external", other), "external_agents_enabled": ("externalEnable", on), "fallback_model": ("fallbackModel", other), "screen_model": ("screenModel", other),
         "goal_judge": ("goalJudge", other), "strong_help": ("helpTitle", on), "strong_help_model": ("helpModel", other),
@@ -251,6 +252,8 @@ def said(value):
     """A value for the user to read: a switch as it is, a list by its rows, each with all that is in it."""
     if isinstance(value, (bool, int, float)):
         return value
+    if isinstance(value, list) and value and all(isinstance(row, dict) and isinstance(row.get("values"), dict) for row in value):
+        value = [{"name": row.get("name"), "host": row["values"].get("ollama_host"), "model": row["values"].get("model")} for row in value]  # connections
     if isinstance(value, (list, dict)):
         rows = value if isinstance(value, list) else [f"{key}: {item}" for key, item in value.items()]
         value = "\n".join(" · ".join(str(item) for key, item in row.items() if key != "id" and item)

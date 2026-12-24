@@ -63,7 +63,7 @@ def clean_helpers(raw, block_name: str) -> list[dict]:
             "mcp_servers": sorted({str(item)[:100] for item in row.get("mcp_servers") or [] if str(item).strip()})[:50],
             "permission_mode": mode, "max_parallel": max(1, min(8, parallel)),
             "profile": "" if subagent else str(row.get("profile") or "")[:64],
-            "model": str(row.get("model") or "")[:200], "reasoning": reasoning,
+            "model": str(row.get("model") or "")[:200], "connection": str(row.get("connection") or "")[:40], "reasoning": reasoning,
             "subagents": False if subagent else bool(row.get("subagents"))})
     return helpers
 
@@ -845,6 +845,7 @@ def helper_overrides(runner, block: dict, helper: dict) -> dict:
                 "reasoning": helper["reasoning"], "mcp_servers": list(helper["mcp_servers"])}
     pseudo = {"name": helper["name"], "tools": helper["tools"], "tool_list": helper["tool_list"], "mcp": helper["mcp"],
               "subagents": helper["subagents"], "model": helper["model"] or (block.get("model") if not helper["profile"] else ""),
+              "connection": (helper if helper["model"] else block).get("connection") or "",
               "advanced": advanced}
     result = runner.overrides(pseudo)
     result.update(scheme_block=False, turn_limit_enabled=False)

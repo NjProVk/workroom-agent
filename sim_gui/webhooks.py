@@ -31,6 +31,7 @@ from urllib.parse import parse_qs, urlparse
 
 from PySide6.QtCore import QObject, Signal
 
+from .services import connections
 from .services.secrets import forget_key, protect, unprotect
 from .services.workspace import SAFE_GIT
 from .services.wrong import Wrong
@@ -245,10 +246,11 @@ class WebhookServer(QObject):
         row = {"id": identifier or secrets.token_hex(5), "name": name, "enabled": bool(args.get("enabled", True)),
                "scheme": scheme, "project": str(folder.resolve()) if folder and folder.is_dir() else "",
                "instructions": str(args.get("instructions") or "")[:20000],
-               "permission_mode": mode, "model": str(args.get("model") or "")[:200], "git": git,
+               "permission_mode": mode, "model": str(args.get("model") or "").strip()[:200], "git": git,
                "after_command": str(args.get("after_command") or "")[:2000], "notify": bool(args.get("notify", True)),
                "worktree": bool(args.get("worktree")),
                "close_engine": bool(args.get("close_engine", True))}
+        row["connection"] = connections.chosen_with(self.settings.values, row, old)
         token = ""
         stored = dict(self.settings.values.get("protected_hook_tokens") or {})
         if old is None or args.get("new_token"):
@@ -370,7 +372,7 @@ class WebhookServer(QObject):
                                     # What was already changed: the Git step afterwards leaves it out.
                                     "git_before": changed_files(str(project)) if hook.get("git") in {"commit", "push"} else None}
         self.bridge.send_message({"id": session["id"], "text": "\n\n".join(parts), "scheduled": "webhook " + hook["name"],
-                                  "permission_mode": hook["permission_mode"], "model": hook.get("model") or None})
+                                  "permission_mode": hook["permission_mode"], "model": hook.get("model") or None, "connection": hook.get("connection") or ""})
         self.bridge.channels.notify("webhook", f"Workroom Agent · {hook['name']}",
                                     self.settings.text("webhookStarted").replace("{name}", hook["name"]) + "\n\n" + first,
                                     session, "low")
