@@ -285,8 +285,8 @@ class Watchers(Indoors):
     @staticmethod
     def scroll(stage, target):
         """The form turned, as by the wheel, until target stands at its top."""
-        stage.page.evaluate("""(target) => { const form = document.querySelector('.watch-detail'), at = document.querySelector(target).getBoundingClientRect().top;
-          form.scrollBy({ top: at - form.getBoundingClientRect().top - 22, behavior: 'smooth' }); }""", target)
+        stage.page.evaluate("""(target) => { const form = document.querySelector('.watch-detail'), top = (node) => node.getBoundingClientRect().top;
+          form.scrollBy({ top: top(document.querySelector(target)) - top(form) - 22, behavior: 'smooth' }); }""", target)
         stage.pause(600)
 
     def run(self, stage):
@@ -379,7 +379,8 @@ NOTES = [("shared", "Likes short reports", "The conclusion first, then the numbe
          ("shared", "New opening hours", "Open from 7:30 on weekdays and from 9 at the weekend.", 4, 1, "December poster"),
          ("shared", "Away over the holidays", "Answers once a day, in the evening.", 2, 3, "December poster")]
 # What is over: whose, title, text, why, days ago.
-OVER = [("shared", "Looking for a second barista", "Evenings and weekends.", "user", 24), ("own", "The site is built with make", "make build, then make check.", "agent", 11),
+OVER = [("shared", "Looking for a second barista", "Evenings and weekends.", "user", 24),
+        ("own", "The site is built with make", "make build, then make check.", "agent", 11),
         ("shared", "Discount for the first order", "10% off, for two weeks.", "date", 7)]
 
 
@@ -390,7 +391,8 @@ class Memory(Indoors):
     settings = {"planning_enabled": False, "plan_read": False}
     title = "November report"
     prompt = "Draft the report for November."
-    steps = [step("style", "notebook_read", {"title": "Likes short reports", "scope": "global"}, thinking="A report: how do they like it? I have a note on that."),
+    steps = [step("style", "notebook_read", {"title": "Likes short reports", "scope": "global"},
+                  thinking="A report: how do they like it? I have a note on that."),
              step("orders", "notebook_read", {"title": "Orders are counted without refunds", "scope": "project"}),
              step("now", "read_file", {"path": "sales/2026-11.csv"}, thinking="The month itself, then the same month a year ago."),
              step("before", "read_file", {"path": "sales/2025-11.csv"})]
