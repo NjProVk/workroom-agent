@@ -133,7 +133,9 @@ class Panel:
 
     def shows(self, words):
         """Until the panel's picture is of a page whose address has these words."""
+        started = time.time()
         self.page.wait_for_function("(words) => document.querySelector('#browser-tab-content .browser-url').value.includes(words)", arg=words)
+        self.stage.shorten(started, 0.5)
 
 
 BESIDE_SITE = (1400, 560)  # where the pointer rests: by the site's picture, on nothing
@@ -148,7 +150,6 @@ class Actions(Scene):
     on done by the app itself, with no model. The browser is the agent's own (a hidden Chrome), the site is a supplier's
     made up for the clip and served on this computer."""
     name = "Paper invoice"
-    gif = {"width": 1200, "fps": 9}
 
     def __init__(self):
         self.site = serve(Supplier, far=0)
@@ -245,7 +246,7 @@ class Actions(Scene):
         # What was written down, put in order: the camera stays on the lower part of the window, and what matters is
         # scrolled into it.
         rows = page.locator(".shown-modal .shown-step")
-        stage.wait(rows.nth(7))
+        stage.wait(rows.nth(7), within=0.4)
         left, top, width, height = stage.around(".shown-modal .shown-main")
         stage.focus((left, top + height - 444, width, 444), zoom=1.7)
         rows.nth(6).evaluate(SCROLL, 725)
@@ -280,14 +281,14 @@ class Actions(Scene):
         page.wait_for_function("document.querySelector('#browser-tab-content .browser-tabs').selectedOptions[0]?.text.startsWith('Action')")
         stage.click('.shown-modal [data-action="close-modal"]', steps=8)
         page.mouse.move(*BESIDE_SITE, steps=10)
-        stage.wait("#toasts >> text=Done in", timeout=60_000)
+        stage.wait("#toasts >> text=Done in", timeout=60_000, within=5)
         stage.pause(1000)
         stage.click('[data-action="toggle-details"]')
         came = page.locator("#details-content .file-row", has_text=f"invoice-{year}-{month:02}.pdf")
         stage.wait(came)
         stage.caption("The invoice is in the project, now and every month")
         stage.focus(stage.around(page.locator(".details-tabs").or_(came)), zoom=1.8)
-        stage.pause(1100)
+        stage.pause(900)
         stage.stop()
 
 
