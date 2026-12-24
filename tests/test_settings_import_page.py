@@ -49,3 +49,11 @@ def test_cancel_takes_nothing(page):  # noqa: F811
     expect(rows).to_have_count(0)
     page.wait_for_timeout(200)
     assert taken(page) == []
+
+
+def test_connections_that_were_left_out_are_named(page):  # noqa: F811
+    tab(page, "profiles")
+    page.evaluate("""() => { window.__fixtureReply = (method) => method === "settings_import"
+      ? { result: { settings: window.__fixture.settings, count: 2, schemes: 0, skipped: ["Work", "Lab"] } } : null; }""")
+    page.locator('[data-action="settings-import"]').click()
+    expect(page.locator(".toast.error")).to_contain_text("Не взяты подключения: Work, Lab")

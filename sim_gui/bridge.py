@@ -1145,9 +1145,14 @@ class Bridge(QObject):
             raise ValueError("Choose the settings file again")
         self.settings_file = None
         updates, schemes = settings_transfer.read(data, DEFAULTS, self.settings.values, agreed)
+        before, left = self.settings.values["connections"], []
         if rows := updates.pop("connections", None):
-            self.settings.values["connections"] = connections.taken_from(self.settings.values, rows)
-        self.update_configuration(updates)
+            self.settings.values["connections"], left = connections.taken_from(self.settings.values, rows)
+        try:
+            self.update_configuration(updates)
+        except Exception:
+            self.settings.values["connections"] = before
+            raise
         taken = 0
         for row in schemes:
             # A folder of the other computer: the scheme then works in the default one.
@@ -1158,7 +1163,7 @@ class Bridge(QObject):
                 taken += 1
             except ValueError:
                 continue
-        return {"settings": self.settings.public(), "count": len(updates), "schemes": taken, "watchers": self.watchers.arrive(data.get("watchers"))}
+        return {"settings": self.settings.public(), "count": len(updates), "schemes": taken, "skipped": left, "watchers": self.watchers.arrive(data.get("watchers"))}
 
     # Updates from GitHub Releases --------------------------------------------------------------
     def start_update_checks(self):

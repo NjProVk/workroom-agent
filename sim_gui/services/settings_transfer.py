@@ -107,7 +107,7 @@ ASKED = (
         "ollama_host": ("baseUrl", elsewhere), "api_provider": ("providerType", other), "model": ("model", other),
         "openrouter_sort": ("orSort", other), "openrouter_order": ("orOrder", other), "openrouter_fallbacks": ("orFallbacksOthers", other),
         "sampling_extra": ("samplingExtra", other)}),
-    Asked("connections", "connections", {"connections": ("connections", lambda new, now: len(connections.taken_from({"connections": now}, new)) > len(now))}),
+    Asked("connections", "connections", {"connections": ("connections", lambda new, now: len(connections.taken_from({"connections": now}, new)[0]) > len(now))}),
     Asked("models", "external", {
         "external_agents": ("external", other), "external_agents_enabled": ("externalEnable", on), "fallback_model": ("fallbackModel", other), "screen_model": ("screenModel", other),
         "goal_judge": ("goalJudge", other), "strong_help": ("helpTitle", on), "strong_help_model": ("helpModel", other),
