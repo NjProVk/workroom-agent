@@ -581,6 +581,8 @@ def main():
     args = parse_args()
     apply_runtime_options(args)
     set_debug(bool(getattr(args, "debug", False)))
+    from agent_sim.core.child_env import programs_from_path_only
+    programs_from_path_only()
     if args.command == "rag":
         from agent_sim.rag import RAGManager
 

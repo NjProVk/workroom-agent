@@ -196,6 +196,50 @@ def test_a_server_that_offers_something_else_now_is_taken_as_it_is(world):
     assert sent(third) == sent(now.values())
 
 
+def test_a_tool_under_another_name_or_with_other_hints_is_a_change_too(world):
+    from agent_sim.mcp_client import tool_prints
+    tool_prints.enable(False)
+    world.server("one", "copy")
+    world.start()
+    for now in ({"name": "duplicate"}, {"name": "duplicate", "annotations": {"readOnlyHint": True}}):
+        world.offers["one"] = [now]
+        world.start()
+        world.until("one", "ready")
+        end = time.monotonic() + 5
+        while (tools := world.manager.tools()) and (tools[0].name, tools[0].metadata.get("readOnlyHint")) != ("duplicate", now.get("annotations", {}).get("readOnlyHint")):
+            assert time.monotonic() < end, tools
+            time.sleep(0.01)
+        assert len(tools) == 1
+
+
+def test_chats_of_two_kinds_and_of_two_projects_do_not_forget_each_others_servers(world, monkeypatch, tmp_path):
+    from agent_sim.mcp_client import known_tools
+    monkeypatch.setattr(known_tools, "DEPENDS", {})
+    world.server("one", "alpha")
+    world.server("devices", "beta")
+    for attempt in range(2):
+        for kind, project in (("plain", "a"), ("program", "b")):
+            (tmp_path / project).mkdir(exist_ok=True)
+            monkeypatch.setenv("AGENT_SIM_FILES_BASE_PATH", str(tmp_path / project))
+            monkeypatch.setattr("agent_sim.core.get_files_base_path", lambda project=project: tmp_path / project)
+            known_tools.DEPENDS["one"] = kind
+            world.configs["devices"]["args"] = ["--local-files", str(tmp_path / project)]
+            if attempt or project == "b":
+                world.closed.update({"one", "devices"} if attempt else {"devices"})  # these must not be waited for
+            tools, _ = world.start()
+            assert [tool.name for tool in tools] == ["alpha", "beta"]
+            world.closed.clear()
+            world.until("devices", "ready")
+
+
+def test_the_apps_devices_server_is_one_server_in_every_project(tmp_path):
+    from agent_sim.mcp_client import known_tools
+    from sim_gui.services import machine_pilot
+    folders = [tmp_path / "one", tmp_path / "two \u043f\u0440\u043e\u0435\u043a\u0442"]
+    marks = [known_tools.mark("machine-pilot", machine_pilot.server(folder), folder) for folder in folders]
+    assert marks[0] == marks[1] != known_tools.mark("machine-pilot", machine_pilot.server(folders[0]))
+
+
 def test_a_change_the_user_has_not_seen_is_held_back_in_the_next_chat_too(world):
     world.server("one", "copy")
     world.start()

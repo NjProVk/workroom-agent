@@ -1,9 +1,9 @@
 """What each MCP server offered when it last ran, so that a chat need not wait for it: its tools go to the model as they
 were then, the server comes up meanwhile, and a call waits for it (manager.py).
 
-One file a server in paths.mcp_known_dir(), with a mark of the configuration it ran with. Another command, another
-address or an edited script is another server: that one is waited for. One that did not start is not waited for either:
-its tools stay on offer after one failure, which may be the network's, and not after the next, until it is up again."""
+One file in paths.mcp_known_dir() for a server and the configuration it ran with. Another command, another address or an
+edited script is another server: that one is waited for. One that did not start is not waited for either: its tools stay
+on offer after one failure, which may be the network's, and not after the next, until it is up again."""
 from __future__ import annotations
 
 import hashlib
@@ -25,9 +25,9 @@ DEPENDS: dict = {}
 write = paths.write_whole
 
 
-def mark(name: str, config: dict) -> str:
+def mark(name: str, config: dict, project="") -> str:
     """The server as it is configured, with the size and the time of the files its command names. Its secrets are in
-    here only as a part of the checksum."""
+    here only as a part of the checksum. project: a server told which folder is open is the same one in each of them."""
     files = []
     for part in [config.get("command"), *(config.get("args") or [])]:
         try:
@@ -38,19 +38,27 @@ def mark(name: str, config: dict) -> str:
             files.append((found.st_size, found.st_mtime_ns))
     plain = json.dumps([config, files, DEPENDS.get(name)], sort_keys=True,
                        default=lambda value: getattr(value, "__qualname__", None) or repr(value))
+    if str(project):
+        plain = plain.replace(json.dumps(str(project))[1:-1], "<project>")
     return hashlib.sha256(plain.encode("utf-8", "surrogatepass")).hexdigest()
 
 
-def place(name: str) -> Path:
-    return paths.mcp_known_dir() / (hashlib.sha256(name.encode("utf-8", "surrogatepass")).hexdigest()[:20] + ".json")
+def shown(tool) -> list:
+    """All that a tool is to the model and to the rules about it."""
+    schema = tool.args_schema
+    if not isinstance(schema, dict):
+        schema = schema.model_json_schema() if hasattr(schema, "model_json_schema") else {}
+    return [tool.name, tool.description or "", schema, tool.metadata]
+
+
+def place(name: str, marked: str) -> Path:
+    return paths.mcp_known_dir() / (hashlib.sha256(f"{name}\n{marked}".encode("utf-8", "surrogatepass")).hexdigest()[:24] + ".json")
 
 
 def read(name: str, marked: str) -> dict | None:
     """{"tools": what to offer, "failed": how many times in a row it did not start}; None for a server not seen as it is now."""
     try:
-        kept = json.loads(place(name).read_text(encoding="utf-8"))
-        if kept["mark"] != marked:
-            return None
+        kept = json.loads(place(name, marked).read_text(encoding="utf-8"))
         failed = int(kept["failed"])
         rows = kept["tools"] if failed <= FORGIVEN else []
         return {"tools": [as_tool(row) for row in rows], "failed": failed}
@@ -67,28 +75,21 @@ def as_tool(row: dict) -> StructuredTool:
 
 
 def came_up(name: str, marked: str, tools) -> None:
-    rows = []
-    for tool in tools:
-        schema = tool.args_schema
-        if not isinstance(schema, dict):
-            schema = schema.model_json_schema() if hasattr(schema, "model_json_schema") else {}
-        rows.append({"name": tool.name, "description": tool.description or "", "schema": schema, "metadata": tool.metadata})
-    _keep(name, {"server": name, "mark": marked, "failed": 0, "tools": rows})
+    rows = [dict(zip(("name", "description", "schema", "metadata"), shown(tool))) for tool in tools]
+    _keep(place(name, marked), {"server": name, "failed": 0, "tools": rows})
 
 
 def did_not_start(name: str, marked: str) -> None:
     try:
-        kept = json.loads(place(name).read_text(encoding="utf-8"))
-        assert kept["mark"] == marked
+        kept = json.loads(place(name, marked).read_text(encoding="utf-8"))
         kept = {**kept, "failed": int(kept["failed"]) + 1}
-    except (OSError, ValueError, KeyError, TypeError, AssertionError):
-        kept = {"server": name, "mark": marked, "failed": FORGIVEN + 1, "tools": []}
-    _keep(name, kept)
+    except (OSError, ValueError, KeyError, TypeError):
+        kept = {"server": name, "failed": FORGIVEN + 1, "tools": []}
+    _keep(place(name, marked), kept)
 
 
-def _keep(name: str, kept: dict) -> None:
+def _keep(path: Path, kept: dict) -> None:
     """Written only when something is new. It is a help, not a need: a server never fails over it."""
-    path = place(name)
     try:
         text = json.dumps(kept, ensure_ascii=False)
         try:

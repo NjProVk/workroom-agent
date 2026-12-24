@@ -258,7 +258,7 @@ class MCPManager:
                         tell_stop(session)
                     raw = await load_mcp_tools(session)
                 self._state(name, status="ready", error="", tools={tool.name: tool for tool in raw})
-                if [definition(tool) for tool in raw] != [definition(tool) for tool in offered or ()]:
+                if [known_tools.shown(tool) for tool in raw] != [known_tools.shown(tool) for tool in offered or ()]:
                     self._publish(name, raw)
                 if name in self.marks:
                     known_tools.came_up(name, self.marks[name], raw)

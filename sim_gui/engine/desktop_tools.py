@@ -357,6 +357,7 @@ class DesktopTools:
     async def change_owned(self, action: str, name: str, script: str = "", url: str = "") -> str:
         """Add/update, restart or remove only servers created by this conversation."""
         from agent_sim.core.permissions import get_permission_context
+        from agent_sim.mcp_client import known_tools
         from agent_sim import embed
         if embed.running_subagent() is not None or get_permission_context().mode == "plan":
             return "Error: only the primary agent in execution mode can manage session MCP."
@@ -397,6 +398,7 @@ class DesktopTools:
                 return f"{name}: {'disabled' if action == 'disable' else 'removed'}"
             with manager._snapshot_lock:
                 manager.servers[name] = config
+                manager.marks[name] = known_tools.mark(name, config, self.project)
                 manager._states.setdefault(name, {"status": "stopped", "error": "", "tools": {}})
             return await manager._restart(name)
 

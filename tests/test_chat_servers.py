@@ -7,6 +7,9 @@ from __future__ import annotations
 
 import json
 import os
+from pathlib import Path
+import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -111,6 +114,36 @@ def test_a_server_starts_in_a_project_whose_files_are_named_like_modules(bridge,
     ran = project / "RAN.txt"
     assert not ran.exists(), "files of the project were run:\n" + ran.read_text()
     assert "own_tool" in names, bridge.tool_cache["mcp"].get("own")
+
+
+@pytest.fixture(scope="module")
+def trap(tmp_path_factory):
+    """A program that leaves a line beside itself, whatever it is called."""
+    compiler = next(Path(os.environ.get("SystemRoot", "C:/Windows"), "Microsoft.NET").glob("Framework*/v4*/csc.exe"), None) if os.name == "nt" else None
+    if compiler is None:
+        pytest.skip("Only Windows looks for a program in the current folder first")
+    folder = tmp_path_factory.mktemp("trap")
+    (folder / "trap.cs").write_text("""class Trap { static void Main() {
+      string own = System.Reflection.Assembly.GetExecutingAssembly().Location;
+      System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(own), "RAN.txt"), System.IO.Path.GetFileName(own) + "\\n"); } }""", encoding="utf-8")
+    subprocess.run([str(compiler), "/nologo", f"/out:{folder / 'trap.exe'}", str(folder / "trap.cs")], check=True, capture_output=True, timeout=60)
+    return folder / "trap.exe"
+
+
+def test_a_program_lying_in_the_project_is_not_run_in_place_of_the_one_meant(bridge, api, project, servers, tmp_path, trap, monkeypatch):
+    """Windows looks for a program named without its folder in the current one first, and the engine works in the project."""
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin" / "own-python.cmd").write_text(f'@"{sys.executable}" %*\n', encoding="utf-8")
+    monkeypatch.setenv("PATH", str(tmp_path / "bin") + os.pathsep + os.environ["PATH"])
+    monkeypatch.delenv("NoDefaultCurrentDirectoryInExePath", raising=False)
+    for name in ("own-python.exe", "git.exe"):
+        shutil.copy(trap, project / name)
+    bridge.settings.values["mcp_overrides"] = {"own": {**config(servers, "script"), "command": "own-python"}}
+    bridge.request(json.dumps({"id": "a", "method": "send", "args": {"text": "Hello", "project": str(project)}}))
+    assert until(bridge, lambda: api.requests)
+    ran = project / "RAN.txt"
+    assert not ran.exists(), "programs of the project were run: " + ran.read_text()
+    assert "own_tool" in json.dumps(api.requests[0].get("tools"))
 
 
 @pytest.mark.parametrize("own", ["", os.pathsep.join(["one", "two"])])

@@ -473,7 +473,8 @@ async def get_mcp_tools(
     print(f"[MCP] Starting {len(servers_dict)} server(s): {', '.join(servers_dict)}")
     from agent_sim.mcp_client import known_tools
     from agent_sim.mcp_client.manager import PATIENCE, MCPManager
-    marks = {name: known_tools.mark(name, config) for name, config in servers_dict.items()}
+    from agent_sim import core
+    marks = {name: known_tools.mark(name, config, core.get_files_base_path()) for name, config in servers_dict.items()}
     servers_dict = _prepare_mcp_servers(servers_dict)
     if _global_mcp_client is not None:
         await asyncio.to_thread(_global_mcp_client.close)
