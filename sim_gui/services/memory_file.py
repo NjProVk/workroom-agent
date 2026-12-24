@@ -41,7 +41,7 @@ def read(text):
             continue
         if not ours and FENCE.match(line):
             fenced = not fenced  # a "# comment" in a piece of code is no heading
-        heading = None if fenced else HEADING.match(line.rstrip().rstrip("#").rstrip())  # "## Title ##" is one as well
+        heading = None if fenced else HEADING.match(line.rstrip() if ours else unclosed(line.rstrip()))
         if heading and (not ours or line.startswith("### ")):
             note = {"scope": scope, "name": name, "title": heading[1][:TITLE_LIMIT], "lines": []}
             notes.append(note)
@@ -52,6 +52,12 @@ def read(text):
     for note in notes:
         note["body"] = "\n".join(note.pop("lines")).strip()[:BODY_LIMIT]
     return [note for note in notes if note["body"]]
+
+
+def unclosed(line):
+    """"## Title ##" without the marks at its end, which others may write; the one of "## C#" is the title's own."""
+    bare = line.rstrip("#")
+    return bare.rstrip() if bare != line and bare[-1:].isspace() else line
 
 
 def details(text):
@@ -69,6 +75,6 @@ def details(text):
         found["until"] = ""
     if not re.fullmatch(r"\d{4}-\d\d-\d\d(?: \d\d:\d\d:\d\d)?", found.get("updated", "")):
         found.pop("updated", None)
-    if found.get("author") not in {"agent", "user"}:
+    if found.get("author") not in {"agent", "user", "file"}:
         found.pop("author", None)
     return found
