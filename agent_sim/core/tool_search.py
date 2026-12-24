@@ -16,6 +16,16 @@ from agent_sim.core.tool_meta import get_tool_meta, register_tools
 STABLE_TOOLS = {"enabled": False}
 USE_TOOL = "use_tool"
 FIXED = {"tool_search", USE_TOOL}
+# What the host has and the user has not switched on here, "name (what it is for)": told when something of the kind is
+# looked for, in a tool's answer, so that no request changes with it.
+SWITCHED_OFF = []
+
+
+def switched_off_note(query="", found=()) -> str:
+    words = [word for word in re.findall(r"[\w-]+", query.lower()) if len(word) > 2]
+    rows = [row for row in SWITCHED_OFF if not found or any(word in row.lower() for word in words)]
+    return ("\nThe app has more, switched off by the user: " + "; ".join(rows) + ". If one of these is what is needed, say so, and where it is "
+            "switched on: Settings -> MCP servers.") if rows else ""
 
 
 def format_tool_catalog_for_prompt(tools) -> str:
@@ -69,9 +79,9 @@ class ToolCatalog:
             note = (f"\nCall these through {USE_TOOL}: name is the tool's name, arguments an object that matches "
                     "its parameters, e.g. " + USE_TOOL + '(name="' + (selected[0] if selected else "tool")
                     + '", arguments={...}).') if selected else "\nNo deferred tool matched."
-            return "<functions>\n" + json.dumps(schemas, ensure_ascii=False) + "\n</functions>" + note
+            return "<functions>\n" + json.dumps(schemas, ensure_ascii=False) + "\n</functions>" + note + switched_off_note(query, selected)
         self.active.update(selected)
-        return "<functions>\n" + json.dumps(schemas, ensure_ascii=False) + "\n</functions>"
+        return "<functions>\n" + json.dumps(schemas, ensure_ascii=False) + "\n</functions>" + switched_off_note(query, selected)
 
     def make_search_tool(self):
         return StructuredTool.from_function(

@@ -359,6 +359,45 @@ def test_the_fallback_model_gets_no_picture_the_user_did_not_let_go(desk):
     assert desk.after_network_failure(session, "Connection refused") is True
 
 
+def test_the_card_says_what_is_being_done_this_moment(desk):
+    ask(desk, "Сколько стоят эти игры? Посмотри в интернете")
+    [session] = chats(desk)
+    sid, step = session["id"], iter(range(99))
+
+    def now(kind, payload):
+        desk.receive(sid, {"type": kind, "payload": payload})
+        desk.screen.follow()
+        return Card.last.now
+
+    def tool(name, **args):
+        call = f"c{next(step)}"
+        shown = now("tool_call", {"name": name, "args": args, "call_id": call})
+        # While the model reads what came, the words stay: they change with the next step, and do not blink in between.
+        assert now("tool_result", {"name": name, "call_id": call, "content": "ok"}) == shown == now("thinking", "…")
+        return shown
+    desk.receive(sid, {"type": "ready"})
+    desk.screen.follow()
+    assert Card.last.now == ("write", "", "Смотрю на снимок…")
+    assert now("thinking", "Это список игр") == ("write", "", "Думаю…")
+    assert tool("tool_search", query="browser") == ("write", "", "Думаю…")
+    assert tool("browser_search", query="цена Barotrauma в Steam") == ("write", "", "Ищу в интернете: цена Barotrauma в Steam")
+    assert tool("browser_navigate", url="https://www.store.example.com/app/602960?l=ru") == ("write", "", "Читаю store.example.com…")
+    assert tool("browser_execute_js", code="document.title") == ("write", "", "Читаю store.example.com…")  # still that page
+    assert tool("http_request", urls=["https://api.example.org/price"]) == ("write", "", "Читаю api.example.org…")
+    assert now("content", "Смотрю дальше.") == ("write", "Смотрю дальше.", "")
+    assert tool("browser_click", selector="a") == ("write", "", "Читаю api.example.org…")
+    assert now("content", "Вместе 5 400 ₽") == ("write", "Вместе 5 400 ₽", "")
+
+
+def test_what_is_being_done_is_told_without_an_address_when_there_is_none(desk):
+    ask(desk)
+    [session] = chats(desk)
+    desk.receive(session["id"], {"type": "ready"})
+    desk.receive(session["id"], {"type": "tool_call", "payload": {"name": "browser_get_state", "args": {"url": ["not", "one"]}, "call_id": "a"}})
+    desk.screen.follow()
+    assert Card.last.now == ("write", "", "Смотрю в интернете…")
+
+
 def test_stop_keeps_what_is_written(desk):
     card = ask(desk)
     [session] = chats(desk)

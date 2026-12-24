@@ -14,6 +14,7 @@ import uuid
 
 from langchain_core.tools import StructuredTool
 
+from agent_sim.core.tool_search import switched_off_note
 from agent_sim.mcp_client import known_tools
 from agent_sim.mcp_client.error_output import ErrorOutput, listen
 from agent_sim.mcp_client.tool_prints import definition
@@ -164,7 +165,7 @@ class MCPManager:
             return "[MCP]\n" + "\n".join(
                 f"{name}: {state['status']} ({len(state['tools'])} tools)"
                 + (f" — {state['error']}" if state["error"] else "")
-                for name, state in self._states.items())
+                for name, state in self._states.items()) + switched_off_note()
 
     def tools(self):
         """In the order of the servers and of what each offers, however they came up: the next start gives the same list."""

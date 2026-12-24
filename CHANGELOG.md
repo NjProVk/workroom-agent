@@ -33,7 +33,8 @@ All notable changes to Workroom Agent are listed here. The format follows
   server for the first time the card asks. The key, and the model that looks when the chat's own cannot see, are in
   Settings → Keyboard shortcuts. On Wayland and macOS the system asks what to take, and gives the key itself, for
   the command `main.py --screen`.
-  The answer may look something up on the internet with the servers you have on for that.
+  The answer may look something up on the internet with the servers you have on for that, and the card says what is
+  being done: which site is read, what is searched for.
 - An agent can add lines to a closed `.env` without seeing it, for instance a key it takes out of the code. A card
   shows each line, with secrets by name, and says to you alone when a name is there already. The rest of the
   file is shown to no model and stays byte for byte (docs/LOCKS.en.md).
@@ -188,6 +189,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 - The first message no longer waits for the MCP servers the app knows: their tools go to the model as they were, the servers
   start beside, and a call waits for its own. With five servers on one processor core it leaves after 2.5 seconds instead
   of 6.9. While a new server is waited for, the line above the message box names it.
+- Asked for something the app has and you keep switched off (HTTP requests, a browser, control of programs), the agent
+  says so and where to switch it on, instead of that there is no such tool.
 - A chat begun with the version before keeps the agent's tools of then, word for word: its next request begins with the
   last one, and the model server reads nothing again. What came since is for new chats: the agent's watchers, the terms
   of its notes, your shown actions, and its asking you to point at a place on a page or on the screen.

@@ -149,6 +149,23 @@ def proxy_env(options):
     return env
 
 
+# What each server that comes with the app is for, as the agent is told.
+FOR = {"network": "http_request: web pages and APIs over HTTP as clean text, DNS, a check of the connection", "browser": "a real browser: opens sites, clicks, fills in forms",
+       "desktop-pilot": "sees the screen and controls the programs on it"}
+
+
+def switched_off(servers, options, folder=BUNDLED) -> list[str]:
+    """What comes with the app and is not on in this chat. Asked for such a thing the agent has none, and would say that there
+    is none; servers: all that are set up, by their names."""
+    from .browser import browser_source
+    names = (options.get("mcp_enabled") or []) if options.get("use_mcp") else []
+    on = [servers[name] for name in names if isinstance(servers.get(name), dict)]
+
+    def there(kind):
+        return kind in names or any(is_own(config, kind, folder) or kind == "browser" and any(browser_source(part) for part in config.get("args") or []) for config in on)
+    return [f"{kind} ({FOR[kind]})" for kind in bundled_servers(folder) if kind in FOR and not there(kind)]
+
+
 def names_of_own(kind, configs) -> list:
     """What the app's own browser or network server goes by: the user may have given it another name."""
     return [name for name, config in configs.items() if isinstance(config, dict) and is_own(config, kind)] or [kind]

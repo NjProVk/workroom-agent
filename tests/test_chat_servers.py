@@ -276,3 +276,33 @@ def test_the_app_gives_an_engine_as_long_as_its_servers_were_given(bridge, tmp_p
         return process.start_timer.remainingTime()
     assert says(mcp_wait={"names": ["slow"], "until": time.time() + 900}) > START_LIMIT + 800_000
     assert says(mcp_wait=None) <= START_LIMIT
+
+
+# What the app has and this chat has not ------------------------------------------------------------------------------
+def test_a_server_of_the_apps_that_is_off_is_known_to_be_there():
+    from sim_gui.services import mcp
+    servers = mcp.configured_servers("", {"my_net": {"command": "python", "args": [str(mcp.BUNDLED / "network" / "server.py")]},
+                                          "my_browser": {"command": "python", "args": ["C:/tools/browser_tools_server.py"]}, "notes": {"command": "notes", "args": []}})
+    named = lambda **options: [row.split(" ")[0] for row in mcp.switched_off(servers, options)]  # noqa: E731
+    all_of_them = [name for name in mcp.bundled_servers() if name in {"network", "browser", "desktop-pilot"}]
+    assert named(use_mcp=True, mcp_enabled=["notes"]) == named(use_mcp=False, mcp_enabled=["network", "browser"]) == all_of_them
+    assert "network" not in named(use_mcp=True, mcp_enabled=["network"]) and "browser" in named(use_mcp=True, mcp_enabled=["network"])
+    # On under a name the user gave it.
+    assert "network" not in named(use_mcp=True, mcp_enabled=["my_net"])
+
+
+def test_asked_for_what_is_only_switched_off_the_agent_can_say_where(monkeypatch):
+    from langchain_core.tools import StructuredTool
+    from agent_sim.core import tool_search
+    monkeypatch.setattr(tool_search, "SWITCHED_OFF", ["network (http_request: web pages and APIs over HTTP)", "browser (a real browser: opens sites)"])
+
+    def browser_navigate(url: str) -> str:
+        """Open a page."""
+        return url
+    catalog = tool_search.ToolCatalog([StructuredTool.from_function(browser_navigate)])
+    for query in ("http request", "select:http_request", "+http fetch"):
+        told = catalog.search(query)
+        assert "network (http_request" in told and "Settings -> MCP servers" in told, query
+    assert "network" not in catalog.search("navigate") and "browser_navigate" in catalog.search("navigate")
+    monkeypatch.setattr(tool_search, "SWITCHED_OFF", [])
+    assert "Settings" not in catalog.search("http request")
