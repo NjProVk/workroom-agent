@@ -66,11 +66,15 @@ window.TurnFacts = (function turnFacts() {
 
     /* node: the line's own element, kept with the answer, so it stays open when the chat is drawn again. */
     function draw(node, message, last) {
-      const facts = message.facts, [level, mark] = STATES[facts.state], state = last ? asked(facts) : "";
+      const facts = message.facts;
+      // Edits that were taken back are gone: nothing of them waits for a check.
+      const states = [facts.state, ...facts.also].filter((one) => !message.reverted || !["unchecked", "stale"].includes(one));
+      const [level, mark] = STATES[states[0] || facts.state], state = last && states.length ? asked({ state: states[0], also: states.slice(1) }) : "";
       node._message = message;
       node._last = last;
+      node.style.display = states.length ? "" : "none";
       node.className = "turn-facts " + level;
-      const said = [facts.state, ...facts.also].map((one) => `<span class="facts-said ${STATES[one][0]}${one === "undone" && one !== facts.state ? " more" : ""}">${phrase(facts, one)}</span>`);
+      const said = states.map((one) => `<span class="facts-said ${STATES[one][0]}${one === "undone" && one !== states[0] ? " more" : ""}">${phrase(facts, one)}</span>`);
       const words = `<span class="facts-mark">${icon(mark)}</span><span class="facts-words" dir="auto">${said.join(" · ")}</span>`;
       const more = ["checks", "edits", "undone", "running", "named"].some((part) => facts[part].length);
       setMarkup(node, `<div class="facts-line">` + (more ? `<button type="button" class="facts-head" data-action="facts-open" aria-expanded="${!!node._open}">` +

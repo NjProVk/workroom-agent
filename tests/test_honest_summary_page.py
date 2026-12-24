@@ -63,6 +63,14 @@ def test_the_line_says_what_was_checked_and_only_trouble_stands_out(page):  # no
     assert marks[0] not in marks[1:] and marks[1] != marks[2]
 
 
+def test_edits_that_were_taken_back_wait_for_no_check(page):  # noqa: F811
+    show(page, {"facts": facts("unchecked", check=None, checks=[]), "reverted": True}, {"facts": facts("stale", also=["undone"], undone=[{"block": 0, "name": "x", "text": "x"}]), "reverted": True})
+    lines = page.locator(".turn-facts")
+    expect(lines.nth(0)).to_be_hidden()
+    expect(lines.nth(1).locator(".facts-head")).to_have_text("1 действие не выполнено")
+    expect(page.locator('.turn-facts [data-action="facts-ask"]')).to_have_count(0)
+
+
 def test_a_problem_has_a_button_beside_it_in_the_last_answer_alone(page):  # noqa: F811
     show(page, {"facts": facts("unchecked", check=None)}, {"facts": facts("failed")})
     ask = page.locator('.turn-facts [data-action="facts-ask"]')
