@@ -12939,6 +12939,9 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
 .feature-body > :last-child {
   margin-block-end: 0;
 }
+[data-check-list] {
+  margin-block-start: 10px;
+}
 .check-add {
   margin-block-start: 12px;
 }

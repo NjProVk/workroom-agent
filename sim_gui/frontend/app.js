@@ -5474,9 +5474,8 @@
       case "schedules":
         html += schedulePage.page(toggle, indexing) +
           // What else goes on by itself, each in a window of its own in the sidebar.
-          `<h4 class="settings-subheading">${icon("eye")}${escape(t("watchersTitle"))}</h4>` + toggle("watchers", "watchersTitle", "watchersHelp") +
-          `<h4 class="settings-subheading">${icon("board")}${escape(t("tasks"))}</h4>` +
-          toggle("task_queue", "queueTitle", "queueHelp") + toggle("task_board", "boardTitle", "boardHelp");
+          [["watchers", "eye", "watchersTitle", "watchersHelp"], ["task_queue", "list", "queueTitle", "queueHelp"], ["task_board", "board", "boardTitle", "boardHelp"]]
+            .map(([key, glyph, title, help]) => features.frame(key, glyph, title, help, !!draft[key], () => "")).join("");
         break;
       case "tray":
         html += personalPages.trayPage(toggle);
