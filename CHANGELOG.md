@@ -32,6 +32,9 @@ All notable changes to Workroom Agent are listed here. The format follows
   server for the first time the card asks. The key, and the model that looks when the chat's own cannot see, are in
   Settings → Keyboard shortcuts. On Wayland and macOS the system asks what to take, and gives the key itself, for
   the command `main.py --screen`.
+- An agent can add lines to a closed `.env` without seeing it, for instance a key it takes out of the code. A card
+  shows each line, with secrets by name, and says to you alone when a name is there already. The rest of the
+  file is shown to no model and stays byte for byte (docs/LOCKS.en.md).
 - “+” beside the message field has a menu: a file, as before, or a screenshot for the message.
 - Saved connections (Settings → Connection): each remembers its address, key, model, context size, reasoning
   and generation parameters, and one press switches between them. Every chat keeps its own: the model menu

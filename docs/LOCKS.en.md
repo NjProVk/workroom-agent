@@ -59,6 +59,25 @@ stays closed until you agree. The agent cannot change such a file without asking
 A chat in which your own model read a closed file is marked and cannot go on with a cloud model: a
 retelling in other words cannot be recognised. Its notes are kept from cloud models too.
 
+## Adding lines to a closed file
+
+An agent that takes a key or an address out of the code has to put it into `.env`, and `.env` is closed. It
+gives only the new lines to its usual writing tool, and a card shows you every one of them, with secrets by
+their names. The lines go to the end of the file. What else is in it is shown to no model, the file is never
+replaced, and every other byte of it stays.
+
+- When a name has a value there already, the card says so to you alone: let the value be replaced, or refuse.
+  The agent gets the same answer either way, so it cannot find out which names the file has.
+- The card comes in full access too, and for models of your own, until you press “Add in this chat”. A line that
+  replaces a value is asked about every time, and so is one that decides what programs load and where they
+  connect: `HTTPS_PROXY`, `NODE_OPTIONS`, `PATH`, a value with a command in it.
+- It works for files made of lines: `.env` and its kinds, `.properties`, lists such as `.gitignore`, and `.txt`.
+  JSON, YAML, TOML, INI, scripts, keys and certificates stay refused.
+- Characters nobody can see, a value over several lines and more than 40 lines at once are refused.
+- Nothing is added under strict locks, after repeated tries to get at a closed file, to a hidden file, and when
+  nobody is there to answer.
+- Putting back the files of a turn puts this one back too. The copy kept for that is closed like the file itself.
+
 ## The whole project: nothing leaves
 
 Settings → Locks closes a whole project. Then:
