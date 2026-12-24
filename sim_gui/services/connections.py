@@ -10,10 +10,11 @@ from __future__ import annotations
 
 from copy import deepcopy
 import hashlib
+import re
 from urllib.parse import urlsplit
 import uuid
 
-from . import providers
+from . import providers, sampling
 from .wrong import Wrong
 
 # What depends on the server. The mode, the permissions, the tools and the rest of the agent stay as they are.
@@ -25,10 +26,114 @@ USUAL = "http://localhost:11434"  # where the engine looks when no address is gi
 NAMES = {"openrouter": "OpenRouter", "anthropic": "Claude", "ollama": "Ollama", "llamacpp": "llama.cpp", "strata": "Strata"}
 
 
+# What each value may be: for a save, a settings file and the file on the disk alike -----------------------------------------
+def address(key, value) -> str:
+    try:
+        text = value.strip()
+        parts = urlsplit(text)
+        fine = parts.scheme in {"http", "https"} and bool(parts.hostname) and "@" not in parts.netloc and not re.search(r"[\s\\\x00-\x1f\x7f]", text) \
+            and (parts.port is None or parts.port > 0)
+    except (AttributeError, ValueError):
+        text, fine = value, False
+    if text != "" and not fine:
+        raise Wrong("Enter an HTTP(S) API URL without embedded credentials", "wrongAddress", field=key)
+    return text
+
+
+def number(low, high):
+    def checked(key, value):
+        try:
+            whole = int(value)
+        except (TypeError, ValueError, OverflowError):
+            whole = low - 1
+        if not low <= whole <= high:
+            raise Wrong(f"{key}: expected {low}–{high}", "wrongNumber", field=key, low=low, high=high)
+        return whole
+    return checked
+
+
+def one_of(choices):
+    def checked(key, value):
+        if not isinstance(value, str) or value not in choices:
+            raise ValueError(f"Invalid {key}")
+        return value
+    return checked
+
+
+def flag(key, value):
+    if not isinstance(value, bool):
+        raise ValueError(f"{key} must be a boolean")
+    return value
+
+
+def model_name(key, value):
+    if not isinstance(value, str) or len(value) > 1000:
+        raise ValueError(f"Invalid {key}")
+    return value
+
+
+def parameters(_key, values):
+    """sampling.clean, one number at a time, for the page to know which is wrong."""
+    for key, value in values.items() if isinstance(values, dict) else ():
+        try:
+            sampling.clean({key: value})
+        except (ValueError, OverflowError) as exc:
+            if key not in sampling.FIELDS:
+                raise
+            _kind, low, high = sampling.FIELDS[key]
+            raise Wrong(str(exc), "wrongNumber", field=key, low=low, high=high) from None
+    return sampling.clean(values)
+
+
+def own_fields(key, value):
+    try:
+        if not isinstance(value, str):
+            raise ValueError("The request's own fields are written as JSON")
+        sampling.extra(value)
+    except ValueError as exc:
+        raise Wrong(str(exc), "samplingExtraTaken" if "cannot change" in str(exc) else "samplingExtraInvalid", field=key) from None
+    return value
+
+
+def companies(_key, order):
+    """OpenRouter's provider tags, as its endpoint list names them ("deepinfra/turbo", "groq")."""
+    if not isinstance(order, list) or len(order) > 30 or not all(isinstance(row, str) and COMPANY.fullmatch(row.strip()) for row in order):
+        raise ValueError("Invalid OpenRouter providers")
+    return list(dict.fromkeys(row.strip().lower() for row in order))
+
+
+COMPANY = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,80}")
+RULES = {"ollama_host": address, "api_provider": one_of(providers.PROVIDERS), "model": model_name, "model_context_tokens": number(1024, 10_000_000),
+         "reasoning_effort": one_of({"low", "medium", "high"}), "sampling": parameters, "sampling_extra": own_fields,
+         "openrouter_sort": one_of({"", "throughput", "price", "latency"}), "openrouter_order": companies,
+         "slot_save_min_tokens": number(0, 10_000_000), "model_silence_timeout": number(0, 3600)}
+
+
+def checked(values) -> dict:
+    """What a connection holds, as it may be kept; raises for the first value that may not."""
+    return {key: RULES.get(key, flag)(key, values[key]) for key in KEYS if key in values}
+
+
+def mended(values, usual) -> tuple[dict, list]:
+    """The same of a file on the disk: a wrong value gives way to the usual one. (the values, the keys that were wrong)."""
+    good, wrong = {}, []
+    for key in KEYS:
+        if key in values:
+            try:
+                good[key] = RULES.get(key, flag)(key, values[key])
+            except (ValueError, OverflowError):
+                good[key] = deepcopy(usual[key])
+                wrong.append(key)
+    return good, wrong
+
+
 def same(first, second) -> bool:
     """One server, by scheme, name and port. Two servers on this computer are two."""
     first, second = (str(url or "").strip().rstrip("/") or USUAL for url in (first, second))
-    return first == second or providers.same_origin(first, second)
+    try:
+        return first == second or providers.same_origin(first, second)
+    except ValueError:
+        return False  # not an address at all
 
 
 def find(values, identifier):
@@ -151,9 +256,33 @@ def aimed(values, updates, how="match") -> tuple[dict, bool]:
 
 
 def key_fits(row, host) -> bool:
-    from agent_sim.core.hosts import same_server
+    """Another port of this computer may be another's program: a key goes there only when the user says so (offer)."""
     kept, host = row.get("key_host"), host or USUAL
-    return bool(row.get("protected_key")) and (not kept or kept == host or same_server(kept, host))
+    return bool(row.get("protected_key") and kept) and (kept == host or same(kept, host) or here(kept) and here(kept) == here(host))
+
+
+def here(url):
+    """(scheme, port) of a server of this computer, under any of its names; None for one elsewhere."""
+    from agent_sim.core.hosts import is_loopback
+    if not is_loopback(url):
+        return None
+    try:
+        parts = urlsplit(url)
+        return parts.scheme, parts.port or {"http": 80, "https": 443}.get(parts.scheme)
+    except ValueError:
+        return None
+
+
+def offer(values):
+    """A key the connection in use may take over, when it has none that fits: one typed for another port of this computer.
+    Its own from before it moved comes first."""
+    now, host = active(values), values.get("ollama_host") or USUAL
+    if now is None or here(host) is None or key_fits(values, host):
+        return None
+    for row in (now, *(row for row in values["connections"] if row is not now)):
+        if row.get("protected_key") and here(row.get("key_host") or ""):
+            return {"connection": row["id"], "name": row["name"], "host": row["key_host"], "own": row is now}
+    return None
 
 
 def key_of(row) -> str:
@@ -178,24 +307,39 @@ def public(values) -> list[dict]:
     """What the page may see: no key, only whether there is one."""
     return [{"id": row["id"], "name": row["name"], "host": row["values"].get("ollama_host") or "", "model": row["values"].get("model") or "",
              "provider": row["values"].get("api_provider") or "auto", "has_key": key_fits(row, row["values"].get("ollama_host")),
+             "imported": bool(row.get("imported")),
              "window": row.get("window") or (0 if row["values"].get("context_auto", True) else int(row["values"].get("model_context_tokens") or 0))}
             for row in values.get("connections") or []]
 
 
-def clean(rows) -> list[dict]:
-    """Rows as a settings file on the disk or from another computer has them."""
-    result, seen = [], set()
+# Those turn what is read around; a name is shown beside an address.
+TURNS = re.compile("[\x00-\x1f\x7f\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+
+
+def plain_name(row) -> str:
+    return " ".join(TURNS.sub("", row["name"]).split())[:NAME] if isinstance(row.get("name"), str) else ""
+
+
+def clean(rows, usual) -> tuple[list[dict], bool]:
+    """The rows of the file on the disk; whether anything in them had to give way to the usual."""
+    result, seen, wrong = [], set(), not isinstance(rows, list)
     for row in rows if isinstance(rows, list) else []:
-        if not isinstance(row, dict) or not isinstance(row.get("values"), dict) or not isinstance(row.get("id"), str) or not row["id"] or row["id"] in seen:
+        identifier = row["id"][:40] if isinstance(row, dict) and isinstance(row.get("id"), str) else ""
+        if not identifier or identifier in seen or not isinstance(row.get("values"), dict):
+            wrong = True
             continue
-        seen.add(row["id"])
-        kept = {"id": row["id"][:40], "name": str(row.get("name") or "")[:NAME], "values": {key: value for key, value in row["values"].items() if key in KEYS}}
+        seen.add(identifier)
+        values, bad = mended(row["values"], usual)
+        wrong = wrong or bool(bad)
+        kept = {"id": identifier, "name": plain_name(row), "values": values}
         kept.update({key: row[key] for key in ("protected_key", "key_host") if isinstance(row.get(key), str)})
-        if isinstance(row.get("window"), int):
+        if isinstance(row.get("window"), int) and row["window"] > 0:
             kept["window"] = row["window"]
+        if row.get("imported") is True:
+            kept["imported"] = True
         kept["name"] = kept["name"] or named({**kept["values"], "connections": result})
         result.append(kept)
-    return result[:LIMIT]
+    return result[:LIMIT], wrong
 
 
 def bind(values, identifier) -> None:
@@ -210,20 +354,73 @@ def bind(values, identifier) -> None:
                     one.setdefault("connection", identifier)
 
 
+NOW, ELSEWHERE = "now", "elsewhere:"
+
+
 def chosen_with(values, row, before=None) -> str:
-    """Whose a model named somewhere is: as it was while the name is the same, else of the connection in use."""
+    """Whose a model named somewhere is: as it was while the name is the same, else of the connection in use. One that is
+    gone stays named, for the work to say so, until the user chooses the model anew (NOW)."""
     if not row.get("model"):
         return ""
-    return before["connection"] if before and before.get("model") == row["model"] and before.get("connection") else values.get("connection") or ""
+    given = str(row.get("connection") or "")
+    if given != NOW:
+        if before and before.get("model") == row["model"] and before.get("connection"):
+            return before["connection"]
+        if before is None and (given.startswith(ELSEWHERE) or find(values, given)):
+            return given  # a copy of a block, or a scheme that came with a file
+    return values.get("connection") or ""
 
 
-def taken_from(values, rows) -> list[dict]:
-    """The connections of a settings file beside those there are: without keys, and none that is here already."""
-    mine = list(values.get("connections") or [])
-    for row in clean(rows):
-        if any(same(one["values"].get("ollama_host"), row["values"].get("ollama_host")) and one["values"].get("model") == row["values"].get("model") for one in mine):
+def users(values, identifier, tasks=(), watched=()) -> list[dict]:
+    """What names a model of this connection: [{"kind" (a word of the interface), "names"}]."""
+    def named_in(parts):
+        return any(isinstance(part, dict) and part.get("model") and part.get("connection") == identifier for part in parts)
+    found = {"schemes": [scheme.get("name") for scheme in values.get("schemes") or [] if named_in(
+                 one for block in scheme.get("blocks") or [] for one in (block, *(row for row in block.get("helpers") or [] if row.get("kind") != "subagent")))],
+             "webhooks": [hook.get("name") for hook in values.get("webhook_hooks") or [] if not hook.get("scheme") and named_in([hook])],
+             "queueTitle": [str(task.get("text") or "").strip().split("\n")[0][:80] for task in tasks if task.get("status") == "waiting" and named_in([task])],
+             "watchersTitle": [row.get("name") for row in watched if named_in([row.get("judge"), *(row.get("do") or [])])]}
+    return [{"kind": kind, "names": [str(name or "?") for name in names]} for kind, names in found.items() if names]
+
+
+def carried_over(value, theirs, values):
+    """Schemes and watchers of a settings file, each connection they name turned into the one with that server here. An id
+    is of the computer it was made on; one whose server is not here stays without, and its work says so."""
+    known = {}
+    for row in theirs if isinstance(theirs, list) else []:
+        if isinstance(row, dict) and isinstance(row.get("values"), dict) and isinstance(row.get("id"), str):
+            host = str(row["values"].get("ollama_host") or "")
+            here = [one for one in values.get("connections") or [] if same(one["values"].get("ollama_host"), host)]
+            if here:
+                known[row["id"]] = next((one for one in here if one["values"].get("model") == row["values"].get("model")), here[0])["id"]
+
+    def walk(part):
+        if isinstance(part, dict):
+            return {key: known.get(item, ELSEWHERE + item[:20]) if key == "connection" and isinstance(item, str) and item else walk(item)
+                    for key, item in part.items()}
+        return [walk(item) for item in part] if isinstance(part, list) else part
+    return walk(value)
+
+
+def taken_from(values, rows) -> tuple[list[dict], list[str]]:
+    """The connections of a settings file beside those there are: without keys, and none that is here already. One that
+    Save would refuse is left out, as is one there is no room for: (all the connections, the names of those left out)."""
+    mine, left = list(values.get("connections") or []), []
+    for row in rows if isinstance(rows, list) else []:
+        name = plain_name(row) if isinstance(row, dict) else ""
+        try:
+            if not isinstance(row, dict) or not isinstance(row.get("values"), dict):
+                raise ValueError("Not a connection")
+            held = checked(row["values"])
+        except (ValueError, OverflowError):
+            left.append(name or "?")
             continue
-        fresh = {"id": uuid.uuid4().hex[:12], "values": row["values"]}
-        fresh["name"] = free({"connections": mine}, row["name"])
+        if any(same(one["values"].get("ollama_host"), held.get("ollama_host")) and one["values"].get("model") == held.get("model") for one in mine):
+            continue
+        if len(mine) >= LIMIT:
+            left.append(name or "?")
+            continue
+        fresh = {"id": uuid.uuid4().hex[:12], "values": held, "imported": True}  # until it is used: its name says what its author wished
+        fresh["name"] = free({"connections": mine}, name or named({**held, "connections": []}))
         mine.append(fresh)
-    return mine[:LIMIT]
+    return mine, left

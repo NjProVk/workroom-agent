@@ -750,8 +750,8 @@ class Worker:
                 elif kind == "keep":
                     self.compaction_keep(command.get("keep"))
                 elif kind == "inject" and self.control:
-                    if self.locks is not None and command.get("locks_sent"):
-                        self.locks.sent_by_user(command["locks_sent"])
+                    if self.locks is not None and (command.get("locks_sent") or command.get("locks_given")):
+                        self.locks.sent_by_user(command.get("locks_sent"), command.get("locks_given") or ())
                     if command.get("wait"):
                         self.hold(command.get("text", ""), command.get("id"))
                     else:
@@ -1081,7 +1081,8 @@ class Worker:
             os.environ["AGENT_SIM_SKILLS_PATH"] = str(folder)
         # Before the model is built: its request options depend on the provider.
         await self.resolve_provider(settings)
-        from sim_gui.engine.model_gate import THINKING, USAGE, WAITING, Gate, install, set_attribution, set_main_host
+        from sim_gui.engine.model_gate import REDIRECTED, THINKING, USAGE, WAITING, Gate, install, set_attribution, set_main_host
+        REDIRECTED["told"] = lambda detail: emit("notice", {"key": "modelRedirected", "detail": detail})
         WAITING.listener = lambda state, at: emit("telemetry", {"model_wait": {"state": state, "at": at} if state else None})
         set_attribution(options.get("openrouter_attribution", True))
         # One request at a time to one server: chats of another connection wait for nobody here.
@@ -2109,7 +2110,7 @@ class Worker:
                     self.mask_secrets(command.get("mask"))
                     self.attended = command.get("attended", True) is not False
                     if self.locks is not None:
-                        self.locks.sent_by_user(command.get("locks_sent"))
+                        self.locks.sent_by_user(command.get("locks_sent"), command.get("locks_given") or ())
                     await self.use_slots(command.get("slots"))
                     self.guard.configure(command.get("guard"))
                     self.follow_language((command.get("guard") or {}).get("language"))

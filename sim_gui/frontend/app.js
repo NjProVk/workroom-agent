@@ -1422,13 +1422,13 @@
   // Tasks in the sidebar, and what goes with them: a project's check before
   // the answer, its library, the page for a phone.
   const settingsRedraw = () => { captureSettings(); renderSettings(); };
-  const tasksPage = TasksPage.create({ state, rpc, t, escape, icon, toast, plural, duration, ask, closeModal: () => closeModal(),
+  const tasksPage = TasksPage.create({ state, rpc, t, escape, icon, toast, plural, duration, ask, lost: (row) => connections.lost(row), closeModal: () => closeModal(),
     openChat: (id) => selectSession(id) });
   const answerChecks = AnswerChecks.create({ state, rpc, t, escape, icon, toast, renderSettings: settingsRedraw,
     closePopover: () => closePopover() });
   const projectLibrary = ProjectLibrary.create({ state, rpc, t, escape, icon, toast, ask, openSettings: (tab) => settingsModal(tab) });
   // What the app keeps an eye on by itself, around the clock (Settings -> Schedule).
-  const watchersPage = WatchersPage.create({ state, rpc, t, escape, icon, toast, ask, filled, plural, closeModal: () => closeModal(),
+  const watchersPage = WatchersPage.create({ state, rpc, t, escape, icon, toast, ask, filled, plural, lost: (row) => connections.lost(row), closeModal: () => closeModal(),
     openChat: (id) => selectSession(id), openSettings: (tab) => settingsModal(tab) });
   const phonePage = PhonePage.create({ state, rpc, t, escape, icon, toast, field, toggle, renderSettings: settingsRedraw });
   // What is a switch with a few settings under it, on whichever page it stands; and what is only being tried out.
@@ -1505,7 +1505,7 @@
     field: (...args) => field(...args), toggle: (...args) => toggle(...args), more: (...args) => settingsMore(...args) });
   const answerText = (message) => (message.blocks || []).filter((block) => block.type === "content").map((block) => block.text).join("\n\n");
   const channelsPage = ChannelsPage.create({ state, rpc, t, escape, icon, toast, ask });
-  const webhooksPage = WebhooksPage.create({ state, rpc, t, escape, icon, toast, ask, modelField });
+  const webhooksPage = WebhooksPage.create({ state, rpc, t, escape, icon, toast, ask, modelField, lost: (row) => connections.lost(row) });
   const hooksPage = HooksPage.create({ state, rpc, t, escape, icon, toast, toggle: (...args) => toggle(...args), offNote: (key) => offNote(key), projectArgs: () => projectArgs(), redraw: () => renderSettings() });
   // Settings -> Bug bounty: what may be tested, from where and how fast, and what was done.
   const programsPage = ProgramsPage.create({ state, rpc, t, escape, icon, toast, ask, plural, listed, dotted, filled, openTab: showSettingsTab,
@@ -1536,7 +1536,7 @@
       renderComposer();
       if (state.details && !state.openFile && ["files", "changes"].includes(state.tab)) refreshDetails();
     } });
-  const schemesPage = SchemesPage.create({ state, rpc, t, escape, icon, toast, ask, plural, listed, dotted, filled, closeModal: () => closeModal(),
+  const schemesPage = SchemesPage.create({ state, rpc, t, escape, icon, toast, ask, plural, lost: (row) => connections.lost(row), listed, dotted, filled, closeModal: () => closeModal(),
     openChat: (chat) => selectSession(chat), openSettings: (tab) => settingsModal(tab), reason: programsPage.reason,
     openProgram: async (program) => { programsPage.openProgram(program); await settingsModal("bounty"); },
     // A team helper that opened a browser: its chat, on the browser's tab.
@@ -5137,7 +5137,7 @@
             : originOf(draft.ollama_host) === originOf(state.settings.ollama_host) ? "keyStored" : "keyElsewhere"))}">${
             // Where the key is kept on this computer; without a keyring the page says so plainly.
             draft.key_storage === "file" ? `<div class="notice-block key-storage-file">${escape(t("keyHelpFile"))}</div>`
-              : `<small>${escape(t(draft.key_storage === "keyring" ? "keyHelpKeyring" : "keyHelp"))}</small>`}</div>` +
+              : `<small>${escape(t(draft.key_storage === "keyring" ? "keyHelpKeyring" : "keyHelp"))}</small>`}${connections.offered()}</div>` +
           (draft.has_api_key ? toggle("clear_api_key", "clearKey") : "") +
           `<div class="field-pair">` +
           field("api_provider", "providerType", "", [

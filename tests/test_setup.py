@@ -193,7 +193,7 @@ def test_settings_go_to_another_computer_without_secrets_or_paths(tmp_path, monk
     app, bridge, _session = bridge_with_chat(tmp_path, {"language": "en"})
     try:
         values = bridge.settings.values
-        values.update(theme="dark", font_size=17, protected_key=protect("sk-private"), external_agents=[
+        values.update(theme="dark", font_size=17, protected_key=protect("sk-private"), key_host=values["ollama_host"] or "http://localhost:11434", external_agents=[
             {"id": "cloud", "name": "Cloud", "host": "https://api.example.com/v1", "model": "m", "api_provider": "auto",
              "reasoning": "default", "access": "none", "protected_key": protect("sk-other")}])
         bridge.schemes.save({"name": "Team", "project": str(tmp_path), "blocks": [{"name": "Solo"}]})

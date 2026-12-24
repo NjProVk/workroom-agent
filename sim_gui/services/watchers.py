@@ -242,11 +242,10 @@ def public(value):
 
 
 def bind(row, values, old=None) -> dict:
-    """Each model a watcher names goes with the connection it was chosen with (connections.chosen_with): the one it had
-    while that is there and the name is the same, else the one in use. A model of Settings -> Other models has its own."""
+    """Each model a watcher names goes with the connection it was chosen with (connections.chosen_with), a gone one
+    too, until the user chooses the model anew. A model of Settings -> Other models has its own."""
     others = {one.get("id") for one in values.get("external_agents") or []}
-    there = {one["id"] for one in values.get("connections") or []}
-    before = [part for part in ([old["judge"], *old["do"]] if old else []) if part.get("connection") in there]
+    before = [part for part in ([old["judge"], *old["do"]] if old else []) if part.get("connection")]
     for part in (row["judge"], *(step for step in row["do"] if step["do"] == "agent")):
         same = next((one for one in before if one.get("model") == part.get("model")), None)
         part["connection"] = "" if part.get("model") in others else chosen_with(values, part, same)

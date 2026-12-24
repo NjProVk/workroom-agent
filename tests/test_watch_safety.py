@@ -281,7 +281,7 @@ def test_a_watchers_task_stays_with_the_connection_its_model_was_chosen_with(wor
     # Changed in something else, it stays where it was; another model is of the connection in use.
     row = world.hub.save({**row, "name": "Other"}, "", {"by": "user"})
     assert row["do"][1]["connection"] == home
-    assert world.hub.save({**row, "id": "", "do": [{**row["do"][1], "model": "big"}]}, "", {"by": "user"})["do"][0]["connection"] == cloud
+    assert world.hub.save({**row, "id": "", "do": [{**row["do"][1], "model": "big", "connection": "now"}]}, "", {"by": "user"})["do"][0]["connection"] == cloud
     assert "home-14b" in world.hub.view()["watchers"][0]["said"]["steps"][1]
     # The connection is gone: nothing goes to another one, and it is said once.
     settled(world)
@@ -292,8 +292,11 @@ def test_a_watchers_task_stays_with_the_connection_its_model_was_chosen_with(wor
     last = world.hub.state(row["id"])["journal"][-1]
     assert len(sent) == 1 and last["did"][1]["note"] == "connection" and lines(world, row).count("connection") == 1
     assert sum("home-14b" in event["payload"]["text"] for event in world.told if event["type"] == "watch_told") == 1
-    # Saved again by the user, it is of the connection in use now.
-    assert world.hub.save({**row, "name": "Again"}, "", {"by": "user"})["do"][1]["connection"] == cloud
+    # Changed in something else it still goes nowhere; with the model chosen again it is of the connection in use now.
+    row = world.hub.save({**row, "name": "Again"}, "", {"by": "user"})
+    assert row["do"][1]["connection"] == home
+    row["do"][1]["connection"] = "now"
+    assert world.hub.save(row, "", {"by": "user"})["do"][1]["connection"] == cloud
 
 
 def test_the_model_that_judges_is_asked_at_its_own_address_with_its_own_key(world, site, two, monkeypatch):  # noqa: F811

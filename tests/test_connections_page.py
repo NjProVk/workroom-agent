@@ -166,6 +166,100 @@ def test_a_new_chat_takes_what_was_picked_before_its_first_message(page):  # noq
     assert (calls(page, "send")[-1]["connection"], calls(page, "send")[-1]["model"]) == ("c3", "claude-opus-5-5")
 
 
+def test_the_menu_says_who_answers_now_and_reads_what_is_added(page):  # noqa: F811
+    have(page)
+    chat(page)
+    page.evaluate("() => { const f = window.__fixture; f.session.status = 'running'; f.emit(); }")
+    menu(page).locator('[data-value="claude-opus-5-5"]').click()
+    menu(page)
+    note = page.locator(".popover > .menu-note")
+    expect(note).to_contain_text("Сейчас отвечает qwen/qwen4-coder")
+    expect(note).to_contain_text("со следующего ответа")
+    page.keyboard.press("Escape")
+    page.evaluate("() => { const f = window.__fixture; f.session.status = 'idle'; f.emit(); }")
+    menu(page)
+    expect(note).to_have_count(0)
+
+
+def test_who_uses_it_is_said_before_it_is_deleted(page):  # noqa: F811
+    have(page)
+    page.evaluate("""window.__fixtureReply = (method) => method === 'connection_users'
+      ? { result: [{ kind: 'schemes', names: ['Разбор', 'Отчёт'] }, { kind: 'watchersTitle', names: ['Новости'] }] } : null""")
+    open_tab(page, "provider")
+    page.locator('[data-action="connection-delete"][data-connection="c2"]').click()
+    expect(page.locator(ASKED)).to_contain_text("Им пользуются: Схемы: Разбор, Отчёт; Дозорные: Новости.")
+    page.locator(f'{ASKED} [data-confirm="no"]').click()
+    assert not calls(page, "connection_delete")
+
+
+def test_a_webhook_whose_connection_is_gone_says_so_until_its_model_is_chosen_anew(page):  # noqa: F811
+    have(page)
+    hook = {"id": "h1", "name": "Parser", "scheme": "", "project": "F:/work", "instructions": "", "permission_mode": "acceptEdits", "model": "Home-14B", "connection": "gone",
+            "git": "none", "after_command": "", "notify": True, "close_engine": True, "enabled": True, "worktree": False, "running": []}
+    page.evaluate("""(hook) => { window.__fixtureReply = (method, args) => (method.startsWith('webhook') ? { result: { enabled: false, host: '127.0.0.1', port: 8787, schemes: [], hooks: [hook], id: 'h1' } } : null); }""", hook)
+    open_tab(page, "webhooks")
+    page.locator('[data-action="webhook-edit"]').click()
+    lost = page.locator("#webhooks-root .connection-lost")
+    expect(lost).to_contain_text("с которым выбрана модель Home-14B, больше нет")
+    page.locator("#hook-name").fill("Parser 2")
+    page.locator('[data-action="webhook-save"]').click()
+    page.wait_for_function("window.__fixture.calls.some((call) => call.method === 'webhook_save')")
+    assert calls(page, "webhook_save")[-1]["connection"] == "gone"  # another change does not send the work elsewhere
+    page.locator('[data-action="webhook-edit"]').click()
+    page.locator("#hook-model").fill("qwen/qwen4-coder")
+    page.locator("#hook-model").press("Tab")
+    expect(lost).to_have_count(0)
+    page.locator('[data-action="webhook-save"]').click()
+    page.wait_for_function("window.__fixture.calls.filter((call) => call.method === 'webhook_save').length === 2")
+    assert calls(page, "webhook_save")[-1]["connection"] == "now"
+
+
+def test_a_block_whose_connection_is_gone_says_so(page):  # noqa: F811
+    have(page)
+    block = {"id": "a", "name": "One", "prompt": "", "x": 40, "y": 60, "start": True, "main": True, "tools": "all", "tool_list": [], "mcp": False, "subagents": False,
+             "model": "Home-14B", "connection": "gone", "permission_mode": "", "helpers": []}
+    page.evaluate("""(block) => { const scheme = { id: 's1', name: 'Разбор', project: 'F:/work', blocks: [block], links: [], permission_mode: 'acceptEdits', max_steps: 20, mode: 'chain', checks: { commands: [] }, after: { commands: [] } };
+      window.__fixtureReply = (method, args) => (method === 'schemes' ? { result: { schemes: [scheme], runs: [], tools: [], profiles: [], mcp: [] } } : method === 'scheme_save' ? { result: { id: 's1', schemes: [scheme], runs: [], tools: [], profiles: [], mcp: [] } } : null); }""", block)
+    page.locator('[data-action="schemes-open"]').first.click()
+    page.locator('[data-block="a"] .scheme-block-head').click()
+    form = page.locator("#scheme-inspector")
+    for part in form.locator("details").all():
+        part.evaluate("(node) => { node.open = true; }")
+    expect(form.locator(".connection-lost")).to_contain_text("Home-14B")
+    form.locator('[data-scheme-field="block.model"]').fill("qwen4")
+    expect(form.locator(".connection-lost")).to_have_count(0)
+    page.locator('[data-action="scheme-save"]').first.click()
+    page.wait_for_function("window.__fixture.calls.some((call) => call.method === 'scheme_save')")
+    assert calls(page, "scheme_save")[-1]["blocks"][0]["connection"] == "now"
+
+
+def test_the_menu_shows_where_a_connection_goes_whatever_its_name(page):  # noqa: F811
+    have(page)
+    page.evaluate("""() => { const f = window.__fixture; f.settings.connections.push({ id: 'c9', name: 'OpenRouter · openrouter.ai', host: 'https://openrouter.ai.evil.example/v1', model: 'a/b', has_key: false,
+      window: 0, provider: 'auto', imported: true }); f.send('settings', { ...f.settings }); }""")
+    chat(page)
+    items = menu(page)
+    expect(items.locator(".connection-label small")).to_have_text(["openrouter.ai", "127.0.0.1:47831", "api.anthropic.com", "openrouter.ai.evil.example"])
+    expect(items.get_by_role("group").last).to_have_accessible_name("OpenRouter · openrouter.ai · из файла · openrouter.ai.evil.example")
+    boxes = items.locator(".connection-label").evaluate_all("(rows) => rows.map((row) => row.scrollWidth <= row.clientWidth)")
+    assert all(boxes)
+    page.keyboard.press("Escape")
+    open_tab(page, "provider")
+    expect(page.locator(".connection-row").last).to_contain_text("из файла")
+
+
+def test_a_key_of_another_port_is_taken_only_by_its_button(page):  # noqa: F811
+    have(page, key_offer={"connection": "c2", "name": "Локальная Strata", "host": "http://127.0.0.1:47831/v1", "own": False}, has_api_key=False)
+    open_tab(page, "provider")
+    button = page.locator('[data-action="connection-key-take"]')
+    expect(button).to_have_text("Взять ключ подключения «Локальная Strata» (127.0.0.1:47831)")
+    page.evaluate("""window.__fixtureReply = (method) => method === 'connection_key_take'
+      ? { result: { ...window.__fixture.settings, key_offer: null, has_api_key: true } } : null""")
+    button.click()
+    expect(button).to_have_count(0)
+    assert calls(page, "connection_key_take") == [{"connection": "c2"}]
+
+
 def test_with_one_connection_the_menu_is_as_it_was(page):  # noqa: F811
     have(page, 1)
     chat(page)

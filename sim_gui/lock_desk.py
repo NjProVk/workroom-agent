@@ -404,6 +404,12 @@ class LockDesk:
     def home_on(locks) -> bool:
         return bool(locks.home_lock.get("on"))
 
+    def given(self, session, names):
+        """The user gave closed files to a model of their own: from here on the chat stays with such models."""
+        read = session.get("locks_read") or []
+        if fresh := [name for name in names if name not in read]:
+            self.event(session, {"type": "lock_read", "payload": {"names": [*read, *fresh]}})
+
     # What a chat's engine tells ------------------------------------------------------------------------
     def event(self, session, event):
         payload = event.get("payload") or {}

@@ -21,7 +21,7 @@ window.WatchersPage = (function watchersPage() {
   }
 
   return { whole, create(host) {
-    const { state, rpc, t, escape, icon, toast, ask, filled, plural, openChat, openSettings } = host;
+    const { state, rpc, t, escape, icon, toast, ask, filled, plural, lost, openChat, openSettings } = host;
     const view = { data: null, options: null, open: "", journal: [], stamp: "", all: false, form: null, tried: null, busy: "", drawn: {} };
     const $ = (selector) => document.querySelector(selector);
     const isOpen = () => !!$(".watchers-modal");
@@ -254,6 +254,8 @@ window.WatchersPage = (function watchersPage() {
     const field = (id, label, control, help = "") => `<div class="setting-field"><label for="watch-${id}">${escape(label)}</label>${control}${help ? `<small id="watch-${id}-help">${escape(help)}</small>` : ""}</div>`;
     const input = (id, path, value, more = "") => `<input id="watch-${id}" data-watch="${path}" value="${escape(value ?? "")}" autocomplete="off" spellcheck="false" ${more}>`;
     const select = (id, path, rows, chosen, label = "") => `<select id="watch-${id}" data-watch="${path}"${label ? ` aria-label="${escape(label)}"` : ""}>${rows.map(([value, name]) => `<option value="${escape(value)}"${String(value) === String(chosen) ? " selected" : ""}>${escape(name)}</option>`).join("")}</select>`;
+    const modelField = (id, path, one, rows) => field(id, t("model"), select(id, path,
+      [["", t("watchMainModel")], ...(one.model && !rows.some(([value]) => value === one.model) ? [[one.model, one.model]] : []), ...rows], one.model || "")) + lost(one);
     const check = (id, path, on, label, help = "") => `<label class="watch-check"><input type="checkbox" id="watch-${id}" data-watch="${path}"${on ? " checked" : ""}><span>${escape(label)}${help ? `<small>${escape(help)}</small>` : ""}</span></label>`;
 
     function form(focus = "") {
@@ -333,7 +335,7 @@ window.WatchersPage = (function watchersPage() {
       return `<div data-watch-field="when">${both}${rows}</div>${near}<button type="button" class="watch-add" data-action="watch-when-add" id="watch-when-add">${icon("plus")}${escape(t("watchWhenAdd"))}</button>` +
         check("judge", "judge.on", one.judge.on, t("watchJudge"), t("watchJudgeHelp")) +
         (one.judge.on ? `<div class="watch-inset"><label class="sr-only" for="watch-judge-ask">${escape(t("watchJudgeAsk"))}</label><textarea id="watch-judge-ask" data-watch="judge.ask" rows="2" placeholder="${escape(t("watchJudgeHint"))}">${escape(one.judge.ask)}</textarea>` +
-          field("judge-model", t("model"), select("judge-model", "judge.model", [["", t("watchMainModel")], ...(view.options?.models || []).map((row) => [row.id, row.name])], one.judge.model)) + `</div>` : "");
+          modelField("judge-model", "judge.model", one.judge, (view.options?.models || []).map((row) => [row.id, row.name])) + `</div>` : "");
     }
 
     /* 3. What is done, one after another. */
@@ -355,7 +357,7 @@ window.WatchersPage = (function watchersPage() {
       agent: (row, index) => `<textarea id="watch-do-${index}" data-watch="do.${index}.task" rows="3" aria-label="${escape(t("watchStep_agent"))}" placeholder="${escape(t("watchTaskHint"))}">${escape(row.task || "")}</textarea>` +
         `<div class="watch-two">` + field(`do-${index}-folder`, t("watchTaskFolder"), select(`do-${index}-folder`, `do.${index}.folder`, [["", t("temporaryFolder")], ...folders(row.folder)], row.folder || "")) +
         field(`do-${index}-mode`, t("permissions"), select(`do-${index}-mode`, `do.${index}.permission_mode`, [["default", t("askPermission")], ["plan", t("lookOnly")], ["acceptEdits", t("acceptEdits")], ["bypassPermissions", t("bypass")]], row.permission_mode || "default")) + `</div>` +
-        field(`do-${index}-model`, t("model"), select(`do-${index}-model`, `do.${index}.model`, [["", t("watchMainModel")], ...[...new Set([row.model, ...(state.models || [])].filter(Boolean))].map((name) => [name, name])], row.model || "")) + `<small>${escape(t("watchTaskHelp"))}</small>`,
+        modelField(`do-${index}-model`, `do.${index}.model`, row, [...new Set(state.models || [])].map((name) => [name, name])) + `<small>${escape(t("watchTaskHelp"))}</small>`,
       scheme: (row, index) => select(`do-${index}`, `do.${index}.scheme`, [["", "—"], ...(view.options?.schemes || []).map((one) => [one.id, one.name])], row.scheme || "", t("watchStep_scheme")) +
         `<textarea data-watch="do.${index}.task" id="watch-do-${index}-task" rows="2" aria-label="${escape(t("watchSchemeTask"))}" placeholder="${escape(t("watchSchemeTask"))}">${escape(row.task || "")}</textarea>`,
       shown: (row, index) => select(`do-${index}`, `do.${index}.action`, [["", "—"], ...(view.options?.actions || []).map((one) => [one.id, one.name])], row.action || "", t("watchStep_shown")) +
@@ -384,6 +386,10 @@ window.WatchersPage = (function watchersPage() {
       if (!path) return;
       put(path, event.target.type === "checkbox" ? event.target.checked : event.target.value);
       if (path.startsWith("source.")) view.tried = view.saving = null; // what was seen was of another source
+      if (event.type === "change" && path.endsWith(".model")) { // chosen anew: of the connection in use
+        put(path.replace(/model$/, "connection"), "now");
+        event.target.closest(".setting-field").parentElement.querySelector(".connection-lost")?.remove();
+      }
       if (event.type === "change" && (event.target.type === "checkbox" || event.target.matches("select")) && /(\.on|\.is)$/.test(path)) form();
     }
     document.addEventListener("input", typed);

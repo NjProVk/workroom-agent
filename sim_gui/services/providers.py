@@ -254,7 +254,7 @@ def detect_provider(url: str, timeout: float = 1.5) -> str:
         try:
             request = urllib.request.Request(address, headers={"Accept": "application/json", "User-Agent": "WorkroomAgent"})
             app_requests.told(request.full_url)
-            with urllib.request.urlopen(request, timeout=timeout) as answer:
+            with KEYED.open(request, timeout=timeout) as answer:
                 return json.loads(answer.read(1_000_000))
         except (OSError, ValueError):
             return None

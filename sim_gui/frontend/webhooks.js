@@ -6,7 +6,7 @@
 window.WebhooksPage = (function webhooksPage() {
   "use strict";
   const HERE = "127.0.0.1", EVERYWHERE = "0.0.0.0";
-  const FIELDS = ["id", "name", "scheme", "project", "instructions", "permission_mode", "model", "git", "after_command", "notify", "close_engine",
+  const FIELDS = ["id", "name", "scheme", "project", "instructions", "permission_mode", "model", "connection", "git", "after_command", "notify", "close_engine",
     "enabled", "new_token", "worktree"];
   return { create(host) {
     const { state, rpc, t, escape, icon, toast, ask, modelField } = host;
@@ -167,7 +167,10 @@ window.WebhooksPage = (function webhooksPage() {
       return true;
     }
     async function changed(target) {
-      if (target?.matches?.("[data-hook-place]")) {
+      if (target?.dataset?.hook === "model" && view.editing) { // chosen anew: of the connection in use
+        view.editing.connection = "now";
+        target.closest(".webhook-editor").querySelector(".connection-lost")?.remove();
+      } else if (target?.matches?.("[data-hook-place]")) {
         const input = document.getElementById("webhooks-host");
         input.hidden = !!target.value;
         input.value = target.value;
@@ -196,7 +199,7 @@ window.WebhooksPage = (function webhooksPage() {
         `<div class="webhook-agent-only"><div class="webhook-grid halves"><div class="setting-field"><label for="hook-permission_mode">${escape(t("webhookPermission"))}</label>${select("permission_mode", MODES.map((mode) => [mode, t("webhookMode_" + mode)]), draft.permission_mode)}</div>` +
         // A call works on the app's own server, so its models are the ones to choose from.
         modelField.markup("webhook", { id: "hook-model", attributes: 'data-hook="model"', value: draft.model, label: escape(t("webhookModel")), fill: false,
-          placeholder: t("webhookModelPlaceholder"), source: () => ({ url: state.settings.ollama_host || "", key: "", saved_key: true }) }) + `</div>` +
+          placeholder: t("webhookModelPlaceholder"), source: () => ({ url: state.settings.ollama_host || "", key: "", saved_key: true }) }) + host.lost(draft) + `</div>` +
         `<h4 class="settings-subheading">${icon("check")}${escape(t("webhookAfter"))}</h4>` +
         `<div class="setting-field"><label for="hook-git">${escape(t("webhookGit"))}</label>${select("git", [["none", t("webhookGit_none")], ["commit", t("webhookGit_commit")], ["push", t("webhookGit_push")]], draft.git)}</div>` +
         `<div class="setting-field"><label for="hook-after_command">${escape(t("webhookCommand"))}</label><input id="hook-after_command" data-hook="after_command" value="${escape(draft.after_command)}" spellcheck="false" placeholder="python parser.py --once"><small>${escape(t("webhookCommandHelp"))}</small></div>` +
@@ -215,7 +218,7 @@ window.WebhooksPage = (function webhooksPage() {
     function collect() {
       const root = document.getElementById("webhooks-root");
       const value = (name) => root.querySelector(`[data-hook="${name}"]`);
-      const args = { id: view.editing.id };
+      const args = { id: view.editing.id, connection: view.editing.connection || "" };
       ["name", "scheme", "project", "instructions", "permission_mode", "model", "git", "after_command"].forEach((name) => { args[name] = value(name).value; });
       ["notify", "close_engine", "enabled", "new_token", "worktree"].forEach((name) => { args[name] = !!value(name)?.checked; });
       return args;

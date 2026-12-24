@@ -278,6 +278,47 @@ def test_a_form_is_left_only_at_the_users_word(world, page):  # noqa: F811
     expect(page.locator("#watch-title")).to_have_text("Квартира на Лесной")
 
 
+def test_a_model_whose_connection_is_gone_is_chosen_anew(world, page):  # noqa: F811
+    from sim_gui.services import connections
+    settings, made = world.bridge.settings, []
+    for name, host in (("Home", "http://127.0.0.1:9/v1"), ("Cloud", "https://cloud.example/v1")):
+        settings.save_connection(name, {"ollama_host": host, "model": "home-14b", "api_provider": "openai"})
+        made.append(settings.values["connection"])
+    settings.use_connection(made[0])
+    row = world.save(name="Flat", source={"kind": "page", "address": FLAT}, judge={"on": True, "ask": "cheap", "model": "home-14b"},
+                     do=[{"do": "agent", "task": "Write", "model": "home-14b"}])
+    settings.use_connection(made[1])
+    settings.delete_connection(made[0])
+    parts = lambda: [world.hub.rows[0][key] for key in ("judge",)] + world.hub.rows[0]["do"]  # noqa: E731
+    world.show(connections=connections.public(settings.values), connection=made[1]).click()
+    form, lost = page.locator("#watch-form"), page.locator("#watch-form .connection-lost")
+
+    def edit():
+        page.locator(".watch-row").first.click()
+        page.locator("#watch-edit").click()
+
+    def choose(node, value):
+        form.locator(f"select#{node}").evaluate("(node, value) => { node.value = value; node.dispatchEvent(new Event('change', { bubbles: true })); }", value)
+
+    def saved():
+        form.locator("#watch-save").click()
+        expect(page.locator("#watch-title")).to_be_visible()
+        expect(form).to_have_count(0)
+    edit()
+    expect(lost).to_have_count(2)
+    expect(lost.first).to_contain_text("home-14b")
+    expect(form.locator("select#watch-judge-model")).to_have_value("home-14b")
+    saved()  # changed in nothing, it still goes nowhere
+    assert [part["connection"] for part in parts()] == [made[0]] * 2
+    edit()
+    for node in ("watch-judge-model", "watch-do-0-model"):
+        choose(node, "")
+        choose(node, "home-14b")
+    expect(lost).to_have_count(0)
+    saved()
+    assert [(part["model"], part["connection"]) for part in parts()] == [("home-14b", made[1])] * 2 and row["id"] == world.hub.rows[0]["id"]
+
+
 def test_a_look_that_is_no_longer_wanted_changes_nothing(world, page):  # noqa: F811
     """The answer to "Check" comes after "Cancel", or after the address was put right."""
     page.evaluate("""() => { const ask = window.fixtureAnswer; window.held = [];

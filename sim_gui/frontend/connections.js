@@ -27,7 +27,7 @@ window.Connections = (function connections() {
       const now = row.id === state.settings.connection, at = `data-connection="${escape(row.id)}"`;
       const small = (action, ic, label) => `<button class="icon-button small" data-action="${action}" ${at} title="${escape(t(label))}" aria-label="${escape(`${t(label)}: ${row.name}`)}">${icon(ic)}</button>`;
       return `<li class="connection-row${now ? " now" : ""}"${now ? ' aria-current="true"' : ""}>${icon(near(row.host) ? "cpu" : "globe")}<div class="connection-name"><strong>${escape(row.name)}</strong>` +
-        `${now ? `<em>${escape(t("connectionNow"))}</em>` : ""}<small>${words(row)}</small></div><div class="connection-tools">` +
+        `${now ? `<em>${escape(t("connectionNow"))}</em>` : row.imported ? `<em>${escape(t("connectionImported"))}</em>` : ""}<small>${words(row)}</small></div><div class="connection-tools">` +
         (now ? "" : `<button class="btn" data-action="connection-use" ${at} aria-label="${escape(`${t("connectionUse")}: ${row.name}`)}">${escape(t("connectionUse"))}</button>`) +
         small("connection-rename", "edit", "profileRename") + (all().length > 1 ? small("connection-delete", "trash", "profileDelete") : "") + `</div></li>`;
     }
@@ -46,6 +46,16 @@ window.Connections = (function connections() {
           `<input id="connection-name" maxlength="60" value="${escape(naming)}" placeholder="${escape(t("connectionNameExample"))}" autocomplete="off"><button class="btn primary" data-action="connection-save">${escape(t("save"))}</button>` +
           `<button class="btn" data-action="connection-cancel">${escape(t("cancel"))}</button></div></div></div>`);
     }
+    /* Under the empty key: one typed for another port of this computer, which goes nowhere by itself. */
+    function offered() {
+      const one = state.settings.key_offer;
+      if (!one || origin(state.settingsDraft.ollama_host) !== origin(state.settings.ollama_host)) return "";
+      return `<div class="connection-key"><button class="btn" data-action="connection-key-take" data-connection="${escape(one.connection)}">${icon("key")}<span>` +
+        `${escape(t(one.own ? "connectionKeyOwn" : "connectionKeyTake").replace("{name}", () => one.name).replace("{host}", () => place(one.host)))}</span></button></div>`;
+    }
+    /* Beside a model chosen with a connection that is gone: its work does not begin. "" while all is well. */
+    const lost = (row) => (row?.model && row.connection && row.connection !== "now" && all().length && !find(row.connection)
+      ? `<small class="connection-lost" role="note">${icon("alert")}<span>${escape(t("connectionWorkGone").replace("{model}", () => row.model))}</span></small>` : "");
     // On the other pages that hold some of a connection's settings.
     const note = () => (all().length > 1 && inUse() ? `<p class="settings-description">${escape(t("connectionRemembers").replace("{name}", () => inUse().name))}</p>` : "");
     const capture = () => { if ($("#connection-name")) naming = $("#connection-name").value; };
@@ -76,8 +86,9 @@ window.Connections = (function connections() {
     // The model menu ----------------------------------------------------------------------------------------------------
     const listOf = (row) => { const kept = lists.get(row.id); return kept?.host === row.host ? kept : { host: row.host, models: [] }; };
     function menu(anchor) {
-      const now = current(), others = all().filter((row) => row !== now), many = others.length > 0;
-      popover(anchor, `<div class="menu-label">${escape(t("model"))}</div><input id="model-search" placeholder="${escape(t("modelSearch"))}" aria-label="${escape(t("modelSearch"))}" value="${escape(state.model)}">` +
+      const now = current(), others = all().filter((row) => row !== now), many = others.length > 0, busy = state.current && state.current.status !== "idle";
+      // What answers now goes on with its model, and reads what is written meanwhile.
+      popover(anchor, `<div class="menu-label">${escape(t("model"))}</div>` + (busy ? `<p class="menu-note">${escape(t("connectionNext").replace("{model}", () => state.current.options?.model || ""))}</p>` : "") + `<input id="model-search" placeholder="${escape(t("modelSearch"))}" aria-label="${escape(t("modelSearch"))}" value="${escape(state.model)}">` +
         `<div class="menu-list${many ? " connection-models" : ""}" id="model-list"></div><div class="menu-separator"></div>` +
         `<button class="menu-item" data-action="refresh-models">${icon("refresh")}<span>${escape(t("refreshModels"))}</span></button><button class="menu-item" data-action="provider-settings">${icon("settings")}<span>${escape(t("configureProvider"))}</span></button>`);
       filter();
@@ -98,7 +109,10 @@ window.Connections = (function connections() {
       const own = query && !mine.includes(query) && !other.some(({ models }) => models.includes(query))
         ? `<button class="menu-item" data-action="set-model" data-value="${escape(query)}"${now ? ` data-connection="${escape(now.id)}"` : ""}>${icon("plus")}<span>${escape(t("useModel"))} ${escape(query)}</span></button>` : "";
       const failed = (list) => (list?.failed ? `<div class="sidebar-empty">${escape(t("modelsFailed"))}</div>` : "");
-      const group = (name, inner) => `<div role="group" aria-label="${escape(name)}"><div class="menu-label" aria-hidden="true">${name.split(" · ").map((part) => `<bdi>${escape(part)}</bdi>`).join(" · ")}</div>${inner}</div>`;
+      // A name says what its author wished; the address says where the words go.
+      const group = (row, marks, inner) => `<div role="group" aria-label="${escape([row.name, ...marks, place(row.host)].join(" · "))}"><div class="menu-label connection-label" aria-hidden="true">` +
+        `<span>${[row.name, ...marks].map((part) => `<bdi>${escape(part)}</bdi>`).join(" · ")}</span><small dir="ltr">${escape(place(row.host))}</small></div>${inner}</div>`;
+      const marks = (row) => (row.imported ? [t("connectionImported")] : []);
       const read = usage(), chat = state.current?.messages?.length > 0 && read.used > 0;
       const list = (kept?.failed && !other.length ? failed(kept) : "") + own + mine.map((model) => item(model, now, model === state.model)).join("") +
         (!mine.length && !query && !kept?.failed ? `<div class="sidebar-empty">${escape(t("noModels"))}</div>` : "");
@@ -106,9 +120,9 @@ window.Connections = (function connections() {
         target.innerHTML = list;
         return;
       }
-      target.innerHTML = (mine.length || own || !query ? group(`${now.name} · ${t("connectionNow")}`, failed(kept) + list) : "") +
+      target.innerHTML = (mine.length || own || !query ? group(now, [t("connectionNow"), ...marks(now)], failed(kept) + list) : "") +
         (chat && other.some(({ models }) => models.length) ? `<p class="menu-note">${escape(t("connectionReads").replace("{count}", number(read.used)))}</p>` : "") +
-        other.filter(({ models }) => models.length || !query).map(({ row, list: known, models }) => group(row.name,
+        other.filter(({ models }) => models.length || !query).map(({ row, list: known, models }) => group(row, marks(row),
           (chat && row.window && read.used > row.window ? `<p class="menu-note">${escape(t("connectionLonger").replace("{window}", number(row.window)))}</p>` : "") +
           models.map((model) => item(model, row, false)).join("") + failed(known) +
           (known.models.length || query ? "" : `<button class="menu-item connection-more" data-action="connection-models" data-connection="${escape(row.id)}"${known.busy ? " disabled" : ""}>` +
@@ -162,6 +176,12 @@ window.Connections = (function connections() {
           await apply("connection_use", { connection: row.id });
           $(`[data-action="connection-rename"][data-connection="${CSS.escape(row.id)}"]`)?.focus({ preventScroll: true });
           Access.say(t("connectionOn").replace("{name}", () => row.name));
+          return true;
+        case "connection-key-take":
+          if (!await leaveFields()) return true;
+          await apply("connection_key_take", { connection: row.id });
+          $("#setting-api_key")?.focus({ preventScroll: true });
+          toast(t("connectionKeyTaken"));
           return true;
         case "connection-new":
           naming = "";
@@ -222,7 +242,9 @@ window.Connections = (function connections() {
           return true;
         }
         case "connection-delete": {
-          if (!await ask({ title: t("connectionDeleteAsk").replace("{name}", () => row.name), text: t("connectionDeleteText"), yes: t("profileDelete") })) return true;
+          const users = await rpc("connection_users", { connection: row.id });
+          const text = t("connectionDeleteText") + (users.length ? " " + t("connectionDeleteUsers").replace("{list}", () => users.map((one) => `${t(one.kind)}: ${one.names.join(", ")}`).join("; ")) : "");
+          if (!await ask({ title: t("connectionDeleteAsk").replace("{name}", () => row.name), text, yes: t("profileDelete") })) return true;
           if (row.id === state.settings.connection && !await leaveFields()) return true;
           await apply("connection_delete", { connection: row.id });
           $('.connection-row [data-action="connection-rename"]')?.focus({ preventScroll: true });
@@ -238,7 +260,7 @@ window.Connections = (function connections() {
       $(`[data-action="connection-${event.key === "Enter" ? "save" : "cancel"}"]`)?.click();
     }, true);
     // The palette: the other connections, for the open chat.
-    const commands = () => (all().length > 1 ? all().filter((row) => row !== current()).map((row) => ["globe", `${t("provider")}: ${row.name}`, "", () => pick(row.model, row.id)]) : []);
-    return { of, current, section, heading, note, capture, newAddress, menu, filter, load, pick, handle, commands, reset: () => { naming = null; } };
+    const commands = () => (all().length > 1 ? all().filter((row) => row !== current()).map((row) => ["globe", `${t("provider")}: ${row.name}`, place(row.host), () => pick(row.model, row.id)]) : []);
+    return { of, current, section, heading, note, lost, offered, capture, newAddress, menu, filter, load, pick, handle, commands, reset: () => { naming = null; } };
   } };
 })();

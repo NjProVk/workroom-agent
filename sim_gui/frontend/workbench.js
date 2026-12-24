@@ -247,7 +247,8 @@ window.Workbench = (function workbench() {
           });
           if (!taken) return true;
           renderSettings();
-          toast(t("settingsImported").replace("{count}", taken.count).replace("{schemes}", taken.schemes));
+          const left = taken.skipped || [];
+          toast(t("settingsImported").replace("{count}", taken.count).replace("{schemes}", taken.schemes) + (left.length ? " " + t("connectionsSkipped").replace("{names}", () => left.join(", ")) : ""), left.length > 0);
           return true;
         }
         case "profile-save": {

@@ -12,7 +12,7 @@ window.SchemesPage = (function schemesPage() {
     const uid = () => Math.random().toString(36).slice(2, 10);
     const cut = (text, size) => (text.length > size ? text.slice(0, size - 1) + "…" : text);
     // The team mode (chosen in the scheme): helpers, their form, and a team's run on the canvas.
-    const team = SchemeTeam.create({ t, escape, icon, uid, field: (...args) => field(...args), select: (...args) => select(...args),
+    const team = SchemeTeam.create({ t, escape, icon, uid, lost: host.lost, field: (...args) => field(...args), select: (...args) => select(...args),
       check: (...args) => check(...args), modes: () => modes() });
     const isTeam = () => view.scheme?.mode === "team";
     // The security program of the scheme's folder (Settings -> Bug bounty), a loop's ends and the strip of runs.
@@ -780,7 +780,7 @@ window.SchemesPage = (function schemesPage() {
       const reasoning = inherited.reasoning === "off" ? t("reasoningOff") : effort()[inherited.reasoning] || "";
       const model = heading("cpu", t("schemeSectionModel")) +
         field(t("external"), select("adv.profile", choices, adv.profile), t("schemeProfileHelp")) +
-        field(t("webhookModel"), `<input data-scheme-field="block.model" value="${escape(block.model)}" placeholder="${escape(profile ? profile.model : t("webhookModelPlaceholder"))}">`) +
+        field(t("webhookModel"), `<input data-scheme-field="block.model" value="${escape(block.model)}" placeholder="${escape(profile ? profile.model : t("webhookModelPlaceholder"))}">`) + (profile ? "" : host.lost(block)) +
         field(t("reasoning"), select("adv.reasoning", [["", `${t("inherit")}${reasoning ? ` (${reasoning})` : ""}`], ["off", t("reasoningOff")],
           ...Object.entries(effort())], adv.reasoning)) +
         `<div class="scheme-grid">${NUMBERS.model.map(number).join("")}</div>`;
@@ -936,6 +936,10 @@ window.SchemesPage = (function schemesPage() {
         if (!block) return;
         if ((key === "start" || key === "main") && value) view.scheme.blocks.forEach((row) => { row[key] = false; });
         block[key] = value;
+        if (key === "model") { // chosen anew: of the connection in use
+          block.connection = "now";
+          document.querySelector("#scheme-inspector .connection-lost")?.remove();
+        }
         if (["tools", "mcp", "subagents"].includes(key)) drawInspector();
       } else if (scope === "link") {
         const link = view.scheme.links.find((row) => row.id === view.selected.id);

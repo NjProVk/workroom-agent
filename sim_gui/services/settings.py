@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from .secrets import forget_key, protect, storage, unprotect
-from . import connections, external_models, icons, providers, research, sampling, schedules, themes
+from . import connections, external_models, icons, providers, research, schedules, themes
 from .skills import list_skills, test_dir
 from .mcp import approval_rules, bundled_servers, configured_servers, is_own
 from .wrong import Wrong
@@ -382,7 +382,9 @@ DEFAULTS = {
     "anim_thinking": "", "anim_tool": "", "anim_size": 18,
 }
 HOOK_EVENTS = {"pre_tool_use", "post_tool_use"}
-OPENROUTER_TAG = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,80}")
+# Lists of the user's own rows, and what each row has at the least: one that has not is left out when the file is read.
+ROWS = {"external_agents": {"id": str}, "research_services": {"id": str}, "webhook_hooks": {"id": str}, "schemes": {"id": str},
+        "proxies": {"id": str}, "settings_profiles": {"id": str, "name": str, "values": dict}}
 # What a settings profile holds: how the chat reaches its model and how the agent works. Not the
 # user's own things (workspaces, prompts, themes, schedules, icons), and not other profiles.
 PROFILE_KEYS = ("ollama_host", "api_provider", "model", "reasoning_effort", "use_think", "model_context_tokens",
@@ -475,17 +477,14 @@ def clean_tray_items(rows):
     return result
 
 
-def clean_sampling(values):
-    """sampling.clean, one number at a time, for the page to know which is wrong."""
-    for key, value in values.items() if isinstance(values, dict) else ():
-        try:
-            sampling.clean({key: value})
-        except ValueError as exc:
-            if key not in sampling.FIELDS:
-                raise
-            _kind, low, high = sampling.FIELDS[key]
-            raise Wrong(str(exc), "wrongNumber", field=key, low=low, high=high) from None
-    return sampling.clean(values)
+def of_its_kind(key, value) -> bool:
+    """Whether a value read from the disk is of the kind the setting is."""
+    usual = DEFAULTS[key] if key in DEFAULTS else {"protected_channel_secrets": {}, "protected_hook_tokens": {}, "protected_own_secrets": {}, "protected_phone_devices": []}.get(key, "")
+    if usual is None:
+        return True
+    if isinstance(usual, bool) or isinstance(value, bool):
+        return isinstance(usual, bool) and isinstance(value, bool)
+    return isinstance(value, (int, float) if isinstance(usual, (int, float)) else type(usual))
 
 
 def clean_hooks(rows):
@@ -640,7 +639,7 @@ class Settings:
         self.directory = directory.resolve()
         self.path = self.directory / "settings.json"
         self.values = dict(DEFAULTS)
-        saved = {}
+        saved, whole = {}, True
         if self.path.exists():
             try:
                 saved = json.loads(self.path.read_text(encoding="utf-8"))
@@ -663,11 +662,26 @@ class Settings:
             saved.setdefault(key, value)
         engine = Path(engine_path) if engine_path else saved_engine(str(saved.get("engine_path") or ""))
         self.values.update(engine_defaults(engine))
-        self.values.update({k: v for k, v in saved.items() if k in DEFAULTS or k in SECRET_KEYS})
+        usual = dict(self.values)
+        kept = {k: v for k, v in saved.items() if k in DEFAULTS or k in SECRET_KEYS}
+        # A value of another kind than the setting's (a file edited by hand, or written half) gives way to the usual one.
+        for key in [key for key, value in kept.items() if not of_its_kind(key, value)]:
+            kept.pop(key)
+            whole = False
+        for key, needed in ROWS.items():
+            if any(not all(isinstance(row, dict) and isinstance(row.get(name), kind) for name, kind in needed.items()) for row in kept.get(key) or []):
+                kept[key] = [row for row in kept[key] if isinstance(row, dict) and all(isinstance(row.get(name), kind) for name, kind in needed.items())]
+                whole = False
+        self.values.update(kept)
+        held, wrong = connections.mended(self.values, usual)
+        self.values.update(held)
         if self.values.get("protected_key") and not self.values["key_host"]:
-            self.values["key_host"] = self.values["ollama_host"]  # saved before the app kept this
+            # Saved before the app kept this; one kept empty was typed while there was no address.
+            self.values["key_host"] = ("" if "key_host" in saved else self.values["ollama_host"]) or connections.USUAL
         self.values["schedules"] = with_monthly(self.values["schedules"], saved.get("schedules_monthly"))
-        self.values["connections"] = connections.clean(self.values["connections"])
+        self.values["connections"], bad = connections.clean(self.values["connections"], usual)
+        if (wrong or bad or not whole) and self.path.exists():
+            shutil.copyfile(self.path, self.path.with_suffix(".json.damaged"))
         if connections.active(self.values) is None and self.values["connections"]:
             self.values["connection"] = self.values["connections"][0]["id"]
         if back:
@@ -753,7 +767,7 @@ class Settings:
         values = {k: v for k, v in self.values.items() if k not in SECRET_KEYS | {"mcp_overrides"}}
         values.pop("own_secrets", None)  # Settings -> Locks -> Secrets asks for its list itself (secret_desk.py)
         values["external_agents"] = external_models.public(self.values["external_agents"])
-        values.update(connections=connections.public(self.values), connection_keys=list(connections.KEYS))
+        values.update(connections=connections.public(self.values), connection_keys=list(connections.KEYS), key_offer=connections.offer(self.values))
         values["research_services"] = research.public_services(self.values["research_services"])
         values["research_catalog"] = research.catalog()
         # A profile's key never reaches the page: only whether it has one, and whether the
@@ -843,9 +857,7 @@ class Settings:
         elif how == "change" and "ollama_host" in updates and self.environment_key(values["ollama_host"]):
             values["env_key_host"] = updates["ollama_host"] or connections.USUAL
         if moved and not values.get("protected_key") and not str(updates.get("api_key") or "").strip():
-            # The server's key may be kept with another connection to it; and a server on this computer has the same owner at any port.
-            known = self.key_for(updates["ollama_host"]) or (self.api_key() if connections.key_fits(self.values, updates["ollama_host"]) else "")
-            updates = {**updates, "api_key": known}
+            updates = {**updates, "api_key": self.key_for(updates["ollama_host"])}  # kept with another connection to that server
         before = values.get("protected_key", "")
         candidate = {**values, **{k: v for k, v in updates.items() if k in DEFAULTS and k not in MANAGED_KEYS}}
         # Checked first: the theme setting may name one of them.
@@ -857,9 +869,7 @@ class Settings:
             "language": set(i18n.names()),
             "permission_mode": {"default", "acceptEdits", "plan", "bypassPermissions"},
             "worktree_mode": {"off", "chat", "shared"},
-            "api_provider": providers.PROVIDERS,
-            "reasoning_effort": {"low", "medium", "high"}, "external_access_mode": {"ask", "allow", "deny"},
-            "openrouter_sort": {"", "throughput", "price", "latency"},
+            "external_access_mode": {"ask", "allow", "deny"},
             "skills_install_target": {"test", "user", "engine", "custom"},
             "subagents_permission_mode": {"inherit", "plan", "default", "acceptEdits", "bypassPermissions"},
             "turn_limit_default": {"continue", "stop", "answer"},
@@ -875,8 +885,8 @@ class Settings:
         }.items():
             if candidate[key] not in choices:
                 raise ValueError(f"Invalid {key}")
-        for key, low, high in [("font_size", 10, 24), ("ui_scale", 70, 200), ("line_spacing", 80, 200), ("model_context_tokens", 1024, 10000000), ("max_tool_concurrency", 1, 64), ("subagents_max_concurrent", 1, 8), ("render_fps", 5, 60), ("send_delay_ms", 0, 5000), ("external_agents_timeout", 30, 3600),
-                                ("model_silence_timeout", 0, 3600), ("compact_trigger_percent", 50, 95),
+        for key, low, high in [("font_size", 10, 24), ("ui_scale", 70, 200), ("line_spacing", 80, 200), ("max_tool_concurrency", 1, 64), ("subagents_max_concurrent", 1, 8), ("render_fps", 5, 60), ("send_delay_ms", 0, 5000), ("external_agents_timeout", 30, 3600),
+                                ("compact_trigger_percent", 50, 95),
                                 ("subagents_max_turns", 0, 1000000), ("subagents_timeout", 0, 604800),
                                 ("trash_days", 1, 365), ("backup_keep", 0, 90), ("ask_user_timeout", 0, 86400), ("unattended_approval_timeout", 0, 86400),
                                 ("turn_limit_minutes", 1, 1440), ("turn_limit_calls", 5, 10000), ("turn_limit_timeout", 30, 86400),
@@ -884,7 +894,7 @@ class Settings:
                                 ("auto_retry_attempts", 0, 10), ("auto_retry_delay", 2, 600),
                                 ("goal_max_turns", 0, 1000), ("goal_stall_turns", 2, 20),
                                 ("cache_warn_tokens", 500, 1000000), ("split_width", 320, 1600), ("sidebar_menu_fold", 0, 20),
-                                ("command_snapshot_max_files", 100, 500000), ("slot_save_min_tokens", 0, 10000000),
+                                ("command_snapshot_max_files", 100, 500000),
                                 ("terminal_share_chars", 500, 100000), ("terminal_timeout", 5, 86400),
                                 ("anim_size", 10, 96), ("speech_rate", 50, 200), ("phone_port", 1024, 65535)]:
             candidate[key] = int(candidate[key])
@@ -991,12 +1001,6 @@ class Settings:
         for key in ("permission_allow", "permission_ask", "permission_deny", "collapsed_workspaces"):
             if not isinstance(candidate[key], list) or not all(isinstance(row, str) and len(row) <= 400 for row in candidate[key]):
                 raise ValueError(f"Invalid {key}")
-        # OpenRouter's provider tags, as its endpoint list names them ("deepinfra/turbo", "groq").
-        order = candidate["openrouter_order"]
-        if not isinstance(order, list) or len(order) > 30 or not all(
-                isinstance(row, str) and OPENROUTER_TAG.fullmatch(row.strip()) for row in order):
-            raise ValueError("Invalid OpenRouter providers")
-        candidate["openrouter_order"] = list(dict.fromkeys(row.strip().lower() for row in order))
         hosts = candidate["web_allow_hosts"]
         if not isinstance(hosts, list) or len(hosts) > 200 or not all(
                 isinstance(row, str) and LOCAL_ADDRESS.fullmatch(row.strip()) for row in hosts):
@@ -1031,11 +1035,7 @@ class Settings:
             from .screen_key import parse
             if parse(candidate["screen_key"]) is None:
                 raise Wrong("The key for asking about the screen needs Ctrl or Alt", "shortcutNeedsModifier", field="screen_key")
-        candidate["sampling"] = clean_sampling(candidate["sampling"])
-        try:
-            sampling.extra(candidate["sampling_extra"])
-        except ValueError as exc:
-            raise Wrong(str(exc), "samplingExtraTaken" if "cannot change" in str(exc) else "samplingExtraInvalid", field="sampling_extra") from None
+        candidate.update(connections.checked(candidate))
         if not isinstance(candidate["disabled_tools"], list) or not all(isinstance(n, str) and n.isidentifier() for n in candidate["disabled_tools"]):
             raise ValueError("Invalid tool selection")
         if not isinstance(candidate["shortcuts"], dict) or not all(isinstance(v, str) and len(v) <= 40 for v in candidate["shortcuts"].values()):
@@ -1046,10 +1046,6 @@ class Settings:
         candidate["engine_path"] = str(engine)
         if candidate["mode"] not in self.modes(engine):
             raise ValueError("Unknown agent mode")
-        if candidate["ollama_host"]:
-            parsed = urlparse(candidate["ollama_host"])
-            if parsed.scheme not in {"http", "https"} or not parsed.netloc or parsed.username or parsed.password:
-                raise Wrong("Enter an HTTP(S) API URL without embedded credentials", "wrongAddress", field="ollama_host")
         if updates.get("clear_api_key"):
             candidate.pop("protected_key", "")
         if updates.get("api_key", "").strip():
@@ -1094,6 +1090,20 @@ class Settings:
         except Exception:
             self.values = old
             raise
+
+    def take_key(self, identifier):
+        """The key offered for the connection in use (connections.offer), at the user's word."""
+        offered = connections.offer(self.values)
+        if not offered or offered["connection"] != identifier:
+            raise ValueError("This key is not for this server")
+        return self.save({"api_key": unprotect(connections.find(self.values, identifier)["protected_key"])})
+
+    def connection_works(self, identifier):
+        """A message goes to it: it is the user's from now on, whatever file it came with."""
+        row = connections.find(self.values, identifier)
+        if row and row.get("imported"):
+            self.values["connections"] = [{key: value for key, value in one.items() if key != "imported"} if one is row else one for one in self.values["connections"]]
+            self.keep()
 
     def rename_connection(self, identifier, name):
         name = connections.clean_name(self.values, name, identifier)
@@ -1157,7 +1167,7 @@ class Settings:
             key, before = unprotect(row["protected_key"]), self.values.get("protected_key", "")
             if key != self.api_key():
                 self.values["protected_key"] = protect(key)
-                self.values["key_host"] = self.values["ollama_host"]
+                self.values["key_host"] = self.values["ollama_host"] or connections.USUAL
                 connections.sync(self.values)
                 connections.let_go(self.values, before)
         self.values["active_profile"] = identifier

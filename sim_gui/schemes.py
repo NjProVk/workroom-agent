@@ -502,6 +502,8 @@ class SchemeRunner(QObject):
         for block in scheme["blocks"]:
             if (block.get("advanced") or {}).get("profile") and block["advanced"]["profile"] not in known:
                 raise ValueError(f"Block {block['name']}: its model is no longer in Settings -> Other models; choose another")
+            for one in (block, *(row for row in block.get("helpers") or [] if scheme.get("mode") == "team" and row.get("kind") != "subagent")):
+                self.bridge.its_connection(one, f"{scheme['name']}, {one['name']}")
             line, program = self.bridge.program_hub.beyond(project, block.get("program"))
             if line:
                 raise ValueError(f"Block {block['name']}: \"{line}\" is not in the program \"{program}\": a block has a part of it and nothing more")

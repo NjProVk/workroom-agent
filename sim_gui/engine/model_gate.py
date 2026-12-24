@@ -730,6 +730,36 @@ def closing_think():
     return b"data: " + json.dumps(chunk).encode() + b"\n\n"
 
 
+class Redirected(ConnectionError):
+    """The model's server sent a request on to another one. final: asking again changes nothing (model_retry.py)."""
+    final = True
+
+
+REDIRECTED = {"told": lambda detail: None}  # the chat hears where its words did not go
+
+
+def to_a_model(request) -> bool:
+    return request.method == "POST" and request.url.path.rstrip("/").endswith((*GENERATION_PATHS, "/embeddings", "/api/chat", "/api/generate"))
+
+
+def next_there(request, response):
+    """The request a server asks to repeat at another path of its own; None when it answered. The user chose a server, and
+    the locks look at its address: to another one nothing goes on."""
+    following = getattr(response, "next_request", None)
+    if following is None:
+        return None
+
+    def origin(url):
+        return url.scheme, url.host.lower(), url.port or {"http": 80, "https": 443}.get(url.scheme)
+    first, then = origin(request.url), origin(following.url)
+    if first == then:
+        return following
+    detail = " → ".join(f"{scheme}://{host}:{port}" for scheme, host, port in (first, then))
+    REDIRECTED["told"](detail)
+    raise Redirected(f"The model server sent the request on to another address ({detail}). It was not sent there. If the server has "
+                     "moved, change its address in Settings -> Connection.")
+
+
 def install(gate=None, *, claude_cache=True):
     """Wrap the HTTP clients that model requests go through: httpx, and httpx2, the fork the
     OpenAI client 3.x uses. claude_cache: cache marks in the requests to Anthropic. With a gate, a streamed answer holds it until its response is
@@ -765,9 +795,19 @@ def patch(httpx, gate, *, claude_cache=True, rejected=None):
         request = EXIT.request(httpx, request, agent_key())
         request, hosts = MASK.masked(httpx, request)
         target = claude_messages.request_for(httpx, request, rejected, cache=claude_cache)
-        if target is not request:
-            kwargs["follow_redirects"] = False  # never forward x-api-key
+        if model := target is not request or to_a_model(target):
+            kwargs["follow_redirects"] = False
         response = plain_sync(self, target, *args, **kwargs)
+        for _step in range(5 if model else 0):
+            try:
+                following = next_there(target, response)
+            except Redirected:
+                response.close()
+                raise
+            if following is None:
+                break
+            response.close()
+            response = plain_sync(self, following, *args, **kwargs)
         if target is not request and response.status_code == 400:
             response.read()
             retry = claude_messages.retry_for_binding(httpx, target, response, rejected)
@@ -784,9 +824,19 @@ def patch(httpx, gate, *, claude_cache=True, rejected=None):
             request = await asyncio.to_thread(EXIT.request, httpx, request, agent_key())
         request, hosts = MASK.masked(httpx, request)
         target = claude_messages.request_for(httpx, request, rejected, cache=claude_cache)
-        if target is not request:
-            kwargs["follow_redirects"] = False  # never forward x-api-key
+        if model := target is not request or to_a_model(target):
+            kwargs["follow_redirects"] = False
         response = await plain_async(self, target, *args, **kwargs)
+        for _step in range(5 if model else 0):
+            try:
+                following = next_there(target, response)
+            except Redirected:
+                await response.aclose()
+                raise
+            if following is None:
+                break
+            await response.aclose()
+            response = await plain_async(self, following, *args, **kwargs)
         if target is not request and response.status_code == 400:
             await response.aread()
             retry = claude_messages.retry_for_binding(httpx, target, response, rejected)

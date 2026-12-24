@@ -200,7 +200,7 @@ def test_a_settings_file_brings_them_without_keys_and_only_when_ticked(tmp_path)
     row = next(row for row in settings_transfer.asked(data, DEFAULTS, here.values) if row["name"] == "connections")
     assert "OpenRouter" in row["changes"][0]["to"] and "protected" not in json.dumps(row)
     assert "connections" not in settings_transfer.read(data, DEFAULTS, here.values)[0]
-    rows = connections.taken_from(here.values, settings_transfer.read(data, DEFAULTS, here.values, {"connections"})[0]["connections"])
+    rows = connections.taken_from(here.values, settings_transfer.read(data, DEFAULTS, here.values, {"connections"})[0]["connections"])[0]
     assert [row["name"] for row in rows] == ["Strata", "OpenRouter"] and "protected_key" in rows[0] and "protected_key" not in rows[1]
 
 

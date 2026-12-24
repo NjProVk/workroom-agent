@@ -107,7 +107,7 @@ ASKED = (
         "ollama_host": ("baseUrl", elsewhere), "api_provider": ("providerType", other), "model": ("model", other),
         "openrouter_sort": ("orSort", other), "openrouter_order": ("orOrder", other), "openrouter_fallbacks": ("orFallbacksOthers", other),
         "sampling_extra": ("samplingExtra", other)}),
-    Asked("connections", "connections", {"connections": ("connections", lambda new, now: len(connections.taken_from({"connections": now}, new)) > len(now))}),
+    Asked("connections", "connections", {"connections": ("connections", lambda new, now: len(connections.taken_from({"connections": now}, new)[0]) > len(now))}),
     Asked("models", "external", {
         "external_agents": ("external", other), "external_agents_enabled": ("externalEnable", on), "fallback_model": ("fallbackModel", other), "screen_model": ("screenModel", other),
         "goal_judge": ("goalJudge", other), "strong_help": ("helpTitle", on), "strong_help_model": ("helpModel", other),
@@ -240,12 +240,26 @@ def asked(data, defaults: dict, current: dict) -> list:
         keys = matters(row, updates, current)
         if keys:
             rows.append({"name": row.name, "label": row.label, "changes": [
-                {"label": row.settings[key][0], "from": said(scrub(current[key])), "to": said(updates[key])} for key in keys]})
+                {"label": row.settings[key][0], "from": said(scrub(current[key])), "to": said(updates[key])} for key in keys] + (own_fields(updates["connections"], current["connections"]) if row.name == "connections" else [])})
     for index, scheme in enumerate(scheme_rows(raw)):
         changes = scheme_powers(scheme)
         if changes:
             rows.append({"name": f"scheme-{index}", "title": str(scheme.get("name") or "")[:60], "changes": changes})
     return rows
+
+
+def own_fields(rows, present) -> list:
+    """What the connections of a file would add to every request, and which companies would answer: nothing of it is seen
+    in their names."""
+    new = connections.taken_from({"connections": present}, rows)[0][len(present):]
+    shown = (("sampling_extra", "samplingExtra"), ("openrouter_order", "orOrder"), ("openrouter_sort", "orSort"), ("openrouter_fallbacks", "orFallbacksOthers"))
+    found = []
+    for key, label in shown:
+        told = [f"{row['name']}: {', '.join(value) if isinstance(value, list) else value or '–'}" for row in new
+                for value in [row["values"].get(key)] if (value is False if key == "openrouter_fallbacks" else value)]
+        if told:
+            found.append({"label": label, "from": "", "to": said("\n".join(told))})
+    return found
 
 
 def said(value):
