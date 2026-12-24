@@ -1621,7 +1621,7 @@
       if (state.surfaceBrowser && !state.points.length) toast(t("pointSent"));
     } });
   // What the person shows once in the browser and the app does again: the recording there, and the window of actions.
-  const shownPage = ShownPage.create({ state, rpc, t, escape, icon, toast, ask, plural, filled, closeModal: () => closeModal(),
+  const shownPage = ShownPage.create({ state, rpc, t, escape, icon, toast, ask, plural, filled, closeModal: () => closeModal(), renderSidebar: () => renderSidebar(),
     record: () => { openBrowserTab(); shownRecord.begin(); },
     showIn: async (chat) => {
       if (chat !== state.current?.id) await selectSession(chat);

@@ -5108,6 +5108,10 @@
   "shownBegin": "Start recording",
   "shownRun": "Run",
   "shownRunning": "At step {n}",
+  "shownToAnswer": {
+    "one": "action waits for an answer",
+    "other": "actions wait for an answer"
+  },
   "shownAsking": "Waits for an answer",
   "shownNext": "next",
   "shownStepCount": {

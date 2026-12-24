@@ -18,15 +18,25 @@ window.ShownPage = { create(host) {
   const OFF = { wandered: "shownOff_wandered", again: "shownOff_again", hand: "shownOff_hand" };
   const REPEATS = ["once", "daily", "weekdays", "monthly", "interval"];
 
+  /* The sidebar: how many actions wait for an answer, and a sign at the chats their questions stand in (sidebar.js). */
   function link() {
     const button = $("#shown-link");
-    if (button) button.hidden = !enabled();
+    if (!button) return;
+    button.hidden = !enabled();
+    const chats = (view.data?.actions || []).filter((row) => row.run?.asks).map((row) => row.run.chat), mark = button.querySelector(".watch-mark");
+    mark.hidden = !chats.length;
+    mark.innerHTML = chats.length ? `<span aria-hidden="true">${chats.length}</span><span class="sr-only">${escape(plural("shownToAnswer", chats.length))}</span>` : "";
+    const now = new Set(chats);
+    if ([...now].join() === [...(state.actionsAsk || [])].join()) return;
+    state.actionsAsk = now;
+    host.renderSidebar();
   }
   async function load() {
     if (enabled()) update(await call("list").catch(() => ({ actions: [] })));
   }
   function update(data) {
     view.data = data;
+    link();
     if (!isOpen()) return;
     if (!view.draft && !chosen()) view.id = data.actions[0]?.id || "";
     draw();

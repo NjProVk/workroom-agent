@@ -5245,6 +5245,12 @@
   "shownBegin": "Начать запись",
   "shownRun": "Запустить",
   "shownRunning": "Идёт шаг {n}",
+  "shownToAnswer": {
+    "one": "действие ждёт ответа",
+    "few": "действия ждут ответа",
+    "many": "действий ждут ответа",
+    "other": "действия ждут ответа"
+  },
   "shownAsking": "Ждёт ответа",
   "shownNext": "дальше",
   "shownStepCount": {

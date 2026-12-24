@@ -174,3 +174,24 @@ def test_what_is_said_at_the_start_waits_while_another_action_is_looked_at(desk)
     expect(box.locator(".shown-title")).to_have_text("Второе")
     box.locator(f'.shown-list [data-id="{row["id"]}"]').click()
     expect(box.locator("#shown-give-0")).to_have_value(typed)
+
+
+def test_how_many_wait_for_an_answer_is_seen_with_the_window_closed(desk):
+    row, other = action(desk), action(desk, name="Второе")
+    page = desk.page
+    mark, chat = page.locator("#shown-link .watch-mark"), page.locator(f'.session-row[data-id="{page.evaluate("window.__fixture.session.id")}"]')
+    expect(mark).to_be_hidden()
+    first, second = Waiting(desk, row, question()), Waiting(desk, other, question("q2"))
+    first.chat, second.chat = page.evaluate("window.__fixture.session.id"), "elsewhere"
+    desk.tell()
+    expect(mark).to_be_visible()
+    expect(mark).to_have_text("22 действия ждут ответа")
+    expect(chat.locator(".row-state")).to_have_attribute("title", "Ждёт ответа")
+    # Answered: both go.
+    first.asks = None
+    desk.tell()
+    expect(mark).to_have_text("11 действие ждёт ответа")
+    expect(chat.locator(".row-state")).to_have_count(0)
+    second.asks = None
+    desk.tell()
+    expect(mark).to_be_hidden()

@@ -15,6 +15,7 @@ window.Sidebar = (() => {
     function row(session, nested) {
       const status = session.status === "waiting"
         ? `<span class="row-state waiting" title="${escape(t("waiting"))}">${icon("shield")}</span>`
+        : state.actionsAsk?.has(session.id) ? `<span class="row-state waiting" title="${escape(t("shownAsking"))}">${icon("question")}</span>`
         : running(session) ? `<span class="row-running" title="${escape(t("running"))}"></span>` : "";
       const place = nested ? "" : `<small>${escape(session.temporary ? t("temporaryFolder") : basename(session.project))}</small>`;
       // Several chats chosen at once (Ctrl or Shift and a click): each row shows a tick box.
