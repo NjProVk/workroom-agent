@@ -27,6 +27,8 @@ from .engine import process as engine_process
 FREE_MEMORY = 1_500_000_000
 # How long after one engine starts the next spare does, in milliseconds: not at the same moment.
 NEXT_SPARE = 6000
+# ... and how long after the page got what it draws first.
+PAGE_DRAWN = 200
 # Events that write into the chat; the rest (the tools, the context's size) only describe the engine.
 SPOKEN = {"content", "thinking", "thinking_done", "tool_args", "tool_call", "tool_result", "error", "cancelled", "done",
           "notice", "thinking_stopped"}
@@ -61,6 +63,11 @@ class ReadyEngines(QObject):
         self.active = True
         self.prepare(delay)
 
+    def page_ready(self):
+        """The window shows its page: the spare need not wait any longer."""
+        if self.timer.isActive():
+            self.timer.start(min(self.timer.remainingTime(), PAGE_DRAWN))
+
     def settings_changed(self):
         if not self.on():
             self.drop_spare()
@@ -75,7 +82,7 @@ class ReadyEngines(QObject):
         options = {"python_path": self.bridge.settings.values.get("python_path"), "engine_path": self.bridge.settings.values.get("engine_path")}
         if not self.on() or self.spare is not None or not engine_process.can_preload(options) or not memory_to_spare():
             return
-        self.spare = engine_process.launch(options, self)
+        self.spare = engine_process.launch(options, self, Path(self.bridge.settings.directory))
         self.spare_program = self.spare.program()
         self.spare.finished.connect(self.spare_gone)
         self.spare.start()

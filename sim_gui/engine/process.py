@@ -41,8 +41,9 @@ def can_preload(options: dict) -> bool:
     return not given or Path(given).resolve() == DEFAULT_ENGINE.resolve()
 
 
-def launch(options: dict, parent) -> QProcess:
-    """An engine's process, ready to be started."""
+def launch(options: dict, parent, data: Path | None = None) -> QProcess:
+    """An engine's process, ready to be started. data: the app's data folder, where the engines keep
+    their code in one file (code_file.py)."""
     process = QProcess(parent)
     environment = QProcessEnvironment.systemEnvironment()
     root = str(Path(__file__).resolve().parents[2])
@@ -51,6 +52,8 @@ def launch(options: dict, parent) -> QProcess:
     environment.insert("PYTHONUNBUFFERED", "1")
     if can_preload(options):
         environment.insert("WORKROOM_PRELOAD", "1")
+    if data is not None:
+        environment.insert("WORKROOM_CODE_FILES", str(data / "engine-code"))
     process.setProcessEnvironment(environment)
     process.setWorkingDirectory(root)
     process.setProgram(worker_python(options))
@@ -67,7 +70,7 @@ class AgentProcess(QObject):
         """spare(options): a process that waits with its libraries loaded, or None. after: the chat's
         engine before this one, on its way out: this one starts when that one is gone."""
         super().__init__(parent)
-        self.process = launch(options, self)
+        self.process = launch(options, self, Path(directory).parent.parent)
         self.buffer = bytearray()
         self.diagnostics = ""
         self.ready = False

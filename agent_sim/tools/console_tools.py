@@ -83,7 +83,9 @@ def _num(name: str) -> float:
 # ======================================================================================
 def _detect_shell() -> Tuple[str, str]:
     if IS_WINDOWS:
-        pwsh = shutil.which("pwsh") or shutil.which("pwsh.exe")
+        # Not shutil.which: it tries every ending Windows knows in every folder, a thousand questions to the disk.
+        pwsh = next((path for folder in os.get_exec_path() for ending in (".exe", ".cmd", ".bat")
+                     if os.path.isfile(path := os.path.join(folder, "pwsh" + ending))), None)
         if pwsh:
             return pwsh, "pwsh"
         return "powershell", "powershell"

@@ -5,6 +5,11 @@ for exactly one conversation. A stdin thread can answer blocking tool questions.
 """
 from __future__ import annotations
 
+from sim_gui.engine import quick_start
+
+if __name__ == "__main__":  # before every other import: it decides where their code comes from
+    quick_start.begin()
+
 import asyncio
 import inspect
 import json
@@ -109,6 +114,15 @@ def preload():
         import agent_sim.core.working_memory, agent_sim.ui.prompt_bridge  # noqa: E401,F401
         import sim_gui.engine.desktop_tools, sim_gui.engine.subagents, sim_gui.engine.external_agents  # noqa: E401,F401
         import sim_gui.engine.model_gate, sim_gui.engine.turn_support, sim_gui.services.changes  # noqa: E401,F401
+        # What a chat's start and its first request load in any case (initialize, turn).
+        import sim_gui.engine.program_gate, sim_gui.engine.device_tools, sim_gui.engine.secret_guard  # noqa: E401,F401
+        import sim_gui.engine.secret_keeper, sim_gui.engine.cache_summary, sim_gui.engine.compaction  # noqa: E401,F401
+        import sim_gui.engine.subagent_questions, sim_gui.engine.script_guard, sim_gui.engine.command_snapshots  # noqa: E401,F401
+        import sim_gui.engine.context_breakdown, sim_gui.engine.slot_keeper, sim_gui.engine.turn_timeline  # noqa: E401,F401
+        import sim_gui.services.outputs, sim_gui.services.proxies  # noqa: E401,F401
+        import agent_sim.core.model_info, agent_sim.core.session_io, agent_sim.core.plan_mode  # noqa: E401,F401
+        import agent_sim.core.tool_args_stream, agent_sim.core.model_retry, agent_sim.core.session_history  # noqa: E401,F401
+        import httpcore, openai.resources.chat.completions  # noqa: E401,F401
         from agent_sim.core import hosts
         from agent_sim.core.config import get_settings
         hosts.tls()
@@ -123,7 +137,11 @@ def load_vocabulary():
     the text's length."""
     try:
         import tiktoken
-        tiktoken.get_encoding("cl100k_base")
+        restore = quick_start.vocabulary()
+        try:
+            tiktoken.get_encoding("cl100k_base")
+        finally:
+            restore()
     except Exception:  # not on this computer, and no network to fetch it
         traceback.print_exc(file=sys.stderr)
 
@@ -980,6 +998,12 @@ class Worker:
             from agent_sim import embed
             embed.set_language(str(language))
 
+    @staticmethod
+    def read_certificates():
+        from agent_sim.core import hosts
+        from sim_gui.engine import late_certificates
+        late_certificates.read_ahead(hosts.tls())
+
     async def initialize(self, command):
         emit("status", {"startup": "Loading engine configuration"})
         os.environ.update(command.get("environment") or {})
@@ -1069,6 +1093,8 @@ class Worker:
             folder.mkdir(parents=True, exist_ok=True)
             settings.skills_path = str(folder)
             os.environ["AGENT_SIM_SKILLS_PATH"] = str(folder)
+        if str(settings.ollama_host or "").lower().startswith("https:"):
+            self.read_certificates()
         # Before the model is built: its request options depend on the provider.
         await self.resolve_provider(settings)
         from sim_gui.engine.model_gate import THINKING, USAGE, WAITING, Gate, install, set_attribution, set_main_host
@@ -2046,8 +2072,13 @@ class Worker:
         self.loop = asyncio.get_running_loop()
         self.queue = asyncio.Queue()
         threading.Thread(target=self.read_commands, args=(command_stream(),), daemon=True).start()
+        quick_start.libraries()
         if os.environ.pop("WORKROOM_PRELOAD", ""):
             preload()
+            quick_start.ready()
+            if self.queue.empty():  # the spare: it has the time now
+                self.read_certificates()
+            quick_start.write_later(lambda: self.model is None and self.queue.empty())
         try:
             while not self.shutting_down:
                 command = await self.queue.get()
@@ -2056,6 +2087,7 @@ class Worker:
                     break
                 if kind == "init":
                     await self.initialize(command)
+                    quick_start.ready()
                 elif kind == "send" and self.model:
                     from sim_gui.engine.model_gate import set_overrides, set_thinking_stop
                     set_overrides(command.get("sampling") or {})
@@ -2085,6 +2117,7 @@ class Worker:
                     # Deep research's brief: its texts come when the user is there to answer one.
                     self.brief_texts = command.get("brief") if isinstance(command.get("brief"), dict) else None
                     await self.turn(str(command.get("text", "")), command.get("planning", True), command.get("title"), command.get("asked"))
+                    quick_start.over()
                 elif kind == "mcp_control" and self.model:
                     server = command.get("server")
                     if server:
