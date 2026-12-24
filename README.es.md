@@ -108,7 +108,7 @@ Activa la investigación y haz una pregunta que necesite fuentes. Antes de busca
 
 Las notas del agente son una página que puedes leer y cambiar. Cada una dice de dónde viene, cuánto tiempo vale y cuántas veces ha servido. Lo que queda anticuado pasa a «Anteriores», y dos notas que se contradicen aparecen juntas para que elijas. Bajo una respuesta, una línea plegada nombra las notas en las que se apoyó de verdad.
 
-![La página «Memoria»: dos notas que se contradicen, una de ellas elegida, y una respuesta con las notas en las que se apoyó](docs/media/memory.webp)
+![Una respuesta con una línea que nombra las dos notas en las que se apoya; después, la página «Memoria»: dos notas que se contradicen, una de ellas elegida, y las obsoletas en «Anteriores»](docs/media/memory.webp)
 
 ### Cada subagente en su propia pestaña
 

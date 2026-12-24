@@ -108,7 +108,7 @@ Schalten Sie die Recherche ein und stellen Sie eine Frage, die Quellen braucht. 
 
 Die Notizen des Agenten sind eine Seite, die Sie lesen und ändern können. Bei jeder steht, woher sie kommt, wie lange sie gilt und wie oft sie geholfen hat. Veraltetes kommt zu „Frühere“, und zwei Notizen, die sich widersprechen, stehen nebeneinander, damit Sie wählen. Unter einer Antwort nennt eine eingeklappte Zeile die Notizen, auf die sie sich wirklich stützt.
 
-![Die Seite „Gedächtnis“: zwei widersprüchliche Notizen, eine davon gewählt, dann eine Antwort mit den genutzten Notizen](docs/media/memory.webp)
+![Eine Antwort mit einer Zeile, die die zwei genutzten Notizen nennt, dann die Seite „Gedächtnis“: zwei widersprüchliche Notizen, eine davon gewählt, und die veralteten unter „Frühere“](docs/media/memory.webp)
 
 ### Jeder Unteragent hat einen eigenen Tab
 
