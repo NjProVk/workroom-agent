@@ -2285,7 +2285,7 @@
     const argsFrom = view ? view.rows.length - (view.args || 0) : 0;
     const body = view
       ? (view.rows.length ? `<dl class="question-facts">${view.rows.map(([key, value], index) =>
-          `<div${index >= argsFrom ? ' class="question-arg"' : ""}><dt>${escape(Way.text(key))}</dt><dd${key === "$" ? ' class="question-command"' : ""}>${escape(value)}</dd></div>`).join("")}</dl>` : "") +
+          `<div${index >= argsFrom ? ' class="question-arg"' : ""}><dt>${escape(Way.text(key))}</dt><dd${key === "$" ? ' class="question-command"' : ""}>${/^watch/.test(question.purpose || "") && key !== "$" ? WatchersPage.whole(value, { t, escape }) : escape(value)}</dd></div>`).join("")}</dl>` : "") +
         // A plan to approve is shown as it is written: its lists, its code, every line in its place.
         (question.plan ? `<div class="question-plan markdown">${safeMarkdown(question.plan)}</div>` : "") +
         view.notes.map((note) => `<p>${escape(Way.text(note))}</p>`).join("") +

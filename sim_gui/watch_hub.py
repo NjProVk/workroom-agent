@@ -14,6 +14,7 @@ from pathlib import Path
 import secrets
 import threading
 import time
+from urllib.parse import urlsplit
 
 from PySide6.QtCore import QFileSystemWatcher, QTimer
 
@@ -22,6 +23,7 @@ from .services import watch_sources, watchers
 from .services.channels import schema
 from .services.settings import atomic_json
 from .services.watch_sources import Context, Reading, Trouble
+from .services.watch_sources.web import stands
 from .watch_steps import Steps
 
 AT_ONCE = 2
@@ -154,13 +156,15 @@ class WatchHub:
             from .services.watch_sources.render import drawn
             sent = {**options, "proxies": self.proxies()}
             render = lambda address, local: drawn(address, local, sent, settings.web_render_key())  # noqa: E731
-        return Context(data=str(settings.directory), proxy=self.bridge.http_proxy(), kept=dict(kept), render=render, stop=self.closing,
-                       **({"closed": self.closed_path()} if kind == "folder" else {"servers": self.servers()} if kind == "mcp" else {}))
+        return Context(data=str(settings.directory), proxy=self.bridge.http_proxy(), kept=dict(kept), render=render, stop=self.closing, proxies=self.proxies(),
+                       **({"closed": self.closed_path()} if kind == "folder" else {"servers": self.ready_servers()} if kind == "mcp" else {}))
 
-    def read(self, source, kept) -> tuple:
-        """On a pool thread: (the reading or None when nothing changed, the trouble or None, what to keep)."""
+    def read(self, source, kept, made=None) -> tuple:
+        """On a pool thread: (the reading or None when nothing changed, the trouble or None, what to keep). made: who set
+        the watcher up; what the agent did is held to the rules as they are now."""
         context = self.context(source["kind"], kept)
         try:
+            self.still_allowed(source, made or {})
             address = watchers.address(source)
             listed = {row.casefold() for row in self.values.get("web_allow_hosts") or []}
             reading = watch_sources.read({**source, "local": source.get("local") or bool(listed & places(address))}, address, context)
@@ -173,6 +177,40 @@ class WatchHub:
             return None, trouble, {}
         except Exception as exc:
             return None, Trouble("failed", f"{type(exc).__name__}: {exc}"), {}
+
+    def still_allowed(self, source, made):
+        """A command or a tool the agent set to run by itself outlives the chat and its permissions: before each run it
+        is held to the user's rules and locks as they stand today. The user's own watchers are their own word."""
+        if made.get("by") != "agent" or source["kind"] not in {"command", "mcp"}:
+            return
+        from agent_sim.core.permissions import PermissionContext, check_tool_permission, isolated_permissions
+        values, project = self.values, made.get("project") or source.get("cwd") or ""
+        names, given = ["run_command"], {"cmd_command": source.get("command"), "cwd": source.get("cwd")}
+        if source["kind"] == "mcp":
+            names, given = [f"mcp__{source['server']}__{source['tool']}", source["tool"]], source.get("args") or {}
+            if not values.get("use_mcp") or source["server"] not in (values.get("mcp_enabled") or []) or set(names) & set(values.get("disabled_tools") or []):
+                raise Trouble("rules", f"{source['server']} / {source['tool']}")
+        with isolated_permissions(PermissionContext(deny_rules=list(values.get("permission_deny") or []), rule_roots=[Path(project)] if project else [])):
+            refused = next((found for found in (check_tool_permission(name, given) for name in names) if found.behavior == "deny"), None)
+        if refused:
+            raise Trouble("rules", refused.reason.split(". ")[0].removeprefix("Denied by rule: "))
+        desk = self.bridge.lock_desk
+        if desk.enabled() and project and (desk.closed({"id": "", "project": project}) or desk.list(project).active()):
+            raise Trouble("locks", Path(project).name)
+
+    @staticmethod
+    def placed(source, was=False) -> dict:
+        """The user's word for an address opens their own network only when that is where it leads now: a name of
+        somebody else's may be pointed there later. was: it stood there before; a server that is off has not moved."""
+        if source["kind"] not in {"page", "feed", "json", "alive"}:
+            return source
+        address = watchers.address(source)
+        try:
+            host = urlsplit(address if "://" in address else "//" + address).hostname or ""
+        except ValueError:
+            host = ""
+        where = stands(host) if host else "nowhere"
+        return {**source, "local": bool(source.get("local")) and (where == "near" or where == "nowhere" and was)}
 
     def start(self, row):
         identifier, source = row["id"], row["source"]
@@ -188,7 +226,7 @@ class WatchHub:
             for then in self.after.pop(identifier, []):
                 then()
             self.go_on()
-        self.bridge.run_task(lambda: self.read(source, kept), done)
+        self.bridge.run_task(lambda: self.read(source, kept, row["made"]), done)
         self.bridge.notify("watchers", self.view())
 
     def looked(self, row, reading: Reading | None, trouble: Trouble | None, kept, now=None):
@@ -225,6 +263,8 @@ class WatchHub:
 
     def could_not(self, row, state, trouble, now):
         state["at"], state["kept"] = now, {}
+        if trouble.code == "local" and state["started"]:
+            trouble = Trouble("home", trouble.detail)  # it led outside before: that was not the user's word
         if trouble.code == "offline":  # this computer's own network is not there: nothing is known of the other end
             watchers.write(state, "offline", now)
             watchers.plan(row, state, now)
@@ -251,6 +291,12 @@ class WatchHub:
             return configured_servers(self.values["engine_path"], self.values.get("mcp_overrides") or {})
         except (KeyError, ValueError):
             return {}
+
+    def ready_servers(self) -> dict:
+        """The same with the way out each gets in a chat (services/mcp.way_out)."""
+        from .services.mcp import way_out
+        options = {**self.values, "proxies": self.proxies()}
+        return {name: {**config, "env": way_out(config, options, self.bridge.settings.web_render_key())} for name, config in self.servers().items()}
 
     def closed_path(self):
         """Whether a file is closed to the models (Settings -> Locks), asked from the look's own thread."""
@@ -290,12 +336,25 @@ class WatchHub:
         """The page's "watchers" request."""
         action = str(args.get("action") or "state")
         if action == "try":
-            source = watchers.clean_source({**(args.get("source") or {}), "local": True}, (self.find(args.get("id")) or {}).get("source"))  # the user's own word
-            self.bridge.background(identifier, lambda: self.read(source, {}), lambda value: self.tried(source, *value))
+            source, was = self.users_source(args.get("source"), args.get("id"))
+
+            def look():
+                found = self.placed(source, was)
+                return found, *self.read(found, {})
+            self.bridge.background(identifier, look, lambda value: self.tried(*value))
             return
         if action == "save":
-            row = self.save(args.get("watcher") or {}, str(args.get("trial") or ""))
-            self.bridge.reply(identifier, {**self.view(), "saved": row["id"]})
+            given, trial = args.get("watcher") or {}, str(args.get("trial") or "")
+
+            def keep(source=None):
+                row = self.save({**given, **({"source": source} if source else {})}, trial)
+                return {**self.view(), "saved": row["id"]}
+            if trial in self.tries:
+                self.bridge.reply(identifier, keep())
+            else:
+                source, was = self.users_source(given.get("source"), given.get("id"))
+                watchers.clean({**given, "source": source}, {**(self.find(given.get("id")) or {}), "source": source})  # what is wrong is said before the name is looked up
+                self.bridge.background(identifier, lambda: self.placed(source, was), keep)
             return
         work = {"state": lambda _id: None, "open": self.seen, "remove": self.remove, "look": self.look_now,
                 "pause": lambda one: self.pause(one, True), "resume": lambda one: self.pause(one, False)}.get(action)
@@ -304,6 +363,12 @@ class WatchHub:
         one = str(args.get("id") or "")
         work(one)
         self.bridge.reply(identifier, {**self.view(), **({"options": self.options()} if args.get("options") else {}), **({"journal": self.state(one)["journal"]} if self.find(one) else {})})
+
+    def users_source(self, given, identifier) -> tuple[dict, bool]:
+        """(a source as the user gave it, whether it was in their own network before)."""
+        old = (self.find(identifier) or {}).get("source") or {}
+        source = watchers.clean_source({**(given or {}), "local": True}, old)
+        return source, bool(old.get("local")) and watchers.address(old) == watchers.address(source)
 
     def view(self) -> dict:
         rows = [{**watchers.public(row), "said": self.steps.words.all(row), "state": self.shown(row)} for row in self.rows]
@@ -360,8 +425,11 @@ class WatchHub:
         old, seen = self.find(given.get("id")), self.tries.get(trial)
         if old is None and len(self.rows) >= watchers.LIMIT:
             raise ValueError(f"At most {watchers.LIMIT} watchers")
-        source = seen["source"] if seen else {**(given.get("source") or {}), **({} if made else {"local": True})}
-        row = watchers.clean({**given, "source": source, "made": old["made"] if old else made or {}, "created": old["created"] if old else 0}, {**(old or {}), "source": seen["source"]} if seen else old)
+        source = seen["source"] if seen else given.get("source") or {}
+        base = {**(old or {}), "source": source} if source.get("protected_address") else old
+        row = watchers.clean({**given, "source": source, "made": old["made"] if old else made or {}, "created": old["created"] if old else 0}, base)
+        if old and not made and old["source"] != row["source"]:
+            row["made"] = {**row["made"], "by": "user"}  # what it looks at is the user's own choice from here on
         if old is None:
             self.rows.append(row)
             self.states[row["id"]] = watchers.fresh()
@@ -450,7 +518,12 @@ class WatchHub:
             if payload.get("action") == "try":
                 old = self.find(payload.get("watcher"))
                 source = watchers.clean_source({**(payload.get("source") or {}), "local": bool(payload.get("local"))}, (old or {}).get("source"))
-                self.bridge.run_task(lambda: self.read(source, {}), lambda value, error: answer(self.told(source, *value) if error is None else None, error))
+                made = {"by": "agent", "project": session.get("project") or ""}
+
+                def look():
+                    found = self.placed(source)
+                    return found, *self.read(found, {}, made)
+                self.bridge.run_task(look, lambda value, error: answer(self.told(*value) if error is None else None, error))
                 return
             answer(self.agents_word(session, payload))
         except Exception as exc:
@@ -505,7 +578,15 @@ class WatchHub:
         if row is None and not (action == "ask" and payload.get("name")):
             raise ValueError("There is no such watcher; action list names them.")
         if action == "ask":  # what the card says before a change, a removal, a command, an address of the user's own network
-            return {"card": self.steps.text("watchAsk_" + str(payload.get("what")), name=payload.get("name") or row["name"])}
+            words, what = self.steps.words, str(payload.get("what"))
+            title = self.steps.text("watchAsk_" + what, name=payload.get("name") or row["name"])
+            if what == "change":
+                source = (self.tries.get(payload.get("trial")) or row)["source"]
+                facts = words.changes(row, watchers.clean({**row, **{key: value for key, value in (payload.get("given") or {}).items() if key != "source"}, "source": source}, {**row, "source": source}))
+            else:
+                facts = words.facts(row) if what == "resume" else [["$", str(payload["name"])], [self.steps.text("watchCwd"), str(payload.get("cwd") or "")]] if what == "command" else \
+                    [[self.steps.text("watchArgs"), json.dumps(payload["args"], ensure_ascii=False)]] if payload.get("args") else []
+            return {"card": {"title": title, "rows": [fact for fact in facts if fact[1]]}}
         if action == "change":
             given = payload.get("given") or {}
             if "source" in given and payload.get("trial") not in self.tries:

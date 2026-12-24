@@ -62,7 +62,7 @@ def world(tmp_path):
 
 
 def coin(site, path="/coin", **more):
-    return {"name": "Coin", "source": {"kind": "json", "address": site.url + path, "path": "usd"}, "when": [{"is": "below", "value": 90000}], "do": [{"do": "app"}], "every": 5, **more}
+    return {"name": "Coin", "source": {"kind": "json", "address": site.url + path, "path": "usd", "local": True}, "when": [{"is": "below", "value": 90000}], "do": [{"do": "app"}], "every": 5, **more}
 
 
 def settled(world):
@@ -530,7 +530,7 @@ def test_a_closed_project_and_a_security_program_have_no_watchers(world, monkeyp
 def test_a_settings_file_brings_watchers_without_keys_and_paused(world, site):
     from sim_gui.services import settings_transfer
     from sim_gui.services.settings import DEFAULTS
-    started(world, site, source={"kind": "json", "address": site.url + "/coin?api_key=s3cretvalue", "path": "usd"})
+    started(world, site, source={"kind": "json", "address": site.url + "/coin?api_key=s3cretvalue", "path": "usd", "local": True})
     data = settings_transfer.export(world.bridge.settings.values, DEFAULTS, "1", world.hub.rows)
     assert "s3cretvalue" not in json.dumps(data) and "protected" not in json.dumps(data["watchers"]) and data["watchers"][0]["name"] == "Coin"
     assert world.hub.arrive(data["watchers"]) == 1

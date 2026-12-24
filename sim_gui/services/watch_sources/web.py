@@ -60,6 +60,8 @@ def fetch(url, accept, source, context: Context, remember=True) -> dict | None:
 
 def stands(host) -> str:
     """Where a name leads: "far", "near" (this computer or its network) or "nowhere"."""
+    if research.near(host):
+        return "near"
     if asyncio.run(research.public_host(host)):
         return "far"
     try:

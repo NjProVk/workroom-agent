@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 from fnmatch import fnmatch
+import ipaddress
 import os
 from pathlib import Path
 import re
 import socket
 import time
+from urllib.parse import urlsplit
 
 from .base import Context, Reading, Trouble
 from .web import fetch, stands
@@ -70,15 +72,47 @@ def alive(source, address, context: Context) -> Reading:
                 return Reading(up=False, text=trouble.detail)
             raise
         return Reading(up=True, text=f"HTTP {answer['status']} · {took()}")
-    host, _, port = address.rpartition(":")
-    host = host.strip("[]")
-    if not source.get("local") and stands(host) == "near":
-        raise Trouble("local", address)
     try:
-        with socket.create_connection((host, int(port)), timeout=ANSWER_TIME):
-            return Reading(up=True, text=took())
+        knock(address, bool(source.get("local")), context.proxy)
+        return Reading(up=True, text=took())
     except OSError as exc:
         return Reading(up=False, text=type(exc).__name__)
+
+
+def knock(address, local, proxy):
+    """Opens a port and closes it; OSError when nothing is there. It is opened at the very address that was looked at,
+    or through the user's proxy, which is asked for it by name."""
+    from .. import research
+    host, _, port = address.rpartition(":")
+    host = host.strip("[]")
+    if not local and stands(host) == "near":
+        raise Trouble("local", address)
+    if proxy and not research.near(host):
+        way = urlsplit(proxy)
+        with socket.create_connection((way.hostname, way.port), timeout=ANSWER_TIME) as line:
+            line.sendall(f"CONNECT {address} HTTP/1.1\r\nHost: {address}\r\n\r\n".encode("idna" if not address.isascii() else "ascii"))
+            answer = line.recv(200).split(b" ")
+            if len(answer) < 2 or answer[1] != b"200":
+                raise ConnectionRefusedError
+        return
+    places = list(dict.fromkeys(row[4][0] for row in socket.getaddrinfo(host, int(port), type=socket.SOCK_STREAM)))[:3]
+    if not local and not all(ipaddress.ip_address(place.split("%")[0]).is_global for place in places):
+        raise Trouble("local", address)
+    for place in places:
+        try:
+            socket.create_connection((place, int(port)), timeout=ANSWER_TIME).close()
+            return
+        except OSError:
+            if place == places[-1]:
+                raise
+
+
+def shell(line, rows) -> tuple[list, dict]:
+    """A line as the agent's own commands run it, PowerShell on Windows: by the proxy the user chose for commands."""
+    from agent_sim.tools import console_tools
+    from ..proxies import console_env, console_setup
+    console_tools.POWERSHELL_SETUP = console_setup(rows)
+    return console_tools._build_args(line), {**os.environ, **console_env(rows)}
 
 
 def command(source, _address, context: Context) -> Reading:
@@ -87,7 +121,8 @@ def command(source, _address, context: Context) -> Reading:
     cwd = source.get("cwd") or str(Path.home())
     if not Path(cwd).is_dir():
         raise Trouble("noFolder", cwd)
-    done = run_command(cwd, source["command"], COMMAND_TIME, context.stop)
+    line, env = shell(source["command"], context.proxies)
+    done = run_command(cwd, line, COMMAND_TIME, context.stop, env)
     if not done["ok"]:
         raise Trouble("command", f"{done['code']}: {(done['output'].splitlines() or [''])[-1]}")
     return Reading(text=done["output"], number=number(done["output"]) if len(done["output"]) < 200 else None, title=source["command"][:60])

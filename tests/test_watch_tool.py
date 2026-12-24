@@ -116,7 +116,7 @@ def test_a_command_keeps_to_the_rules_of_commands(app, tmp_path):
     app.settings.save({"permission_deny": ["run_command(git push*)"]})
     command = {"kind": "command", "command": "echo 42", "name": "Answer"}
     results, cards = play(app, watch("add", **{**command, "command": "git push origin main"}), watch("add", **command), mode="bypassPermissions")
-    assert "Denied by rule" in results[0] and "Set up" in results[1] and not cards
+    assert "Denied by rule" in results[0] and "Set up" in results[1] and [card["kind"] for card in cards] == ["watch_command"]  # it outlives this chat's access
     results, cards = play(app, watch("add", **{**command, "command": "echo 43"}), answers=["n"])
     assert "declined" in results[0] and ["$", "echo 43"] in cards[0]["view"]["rows"] and len(app.watchers.rows) == 1
 
@@ -124,7 +124,7 @@ def test_a_command_keeps_to_the_rules_of_commands(app, tmp_path):
 def test_the_description_is_the_same_whatever_is_switched_on(app, site):
     play(app, watch("list"))
     first = json.dumps(described(app), sort_keys=True)
-    app.watchers.save({"name": "Coin", "source": {"kind": "json", "address": site.url + "/coin", "path": "usd"}, "when": [{"is": "change"}], "do": [{"do": "app"}]})
+    app.watchers.save({"name": "Coin", "source": {"kind": "json", "address": site.url + "/coin", "path": "usd", "local": True}, "when": [{"is": "change"}], "do": [{"do": "app"}]})
     spin_until(app.qt, lambda: not app.watchers.busy)
     app.settings.values.update(web_render=True, language="ru")
     play(app, watch("list"))
@@ -202,7 +202,7 @@ def test_a_folder_is_open_to_a_watcher_as_it_is_to_the_agent(app, tmp_path):
 
 
 def test_what_a_source_said_is_anothers_text_in_the_list_and_in_a_failure_too(app, site):
-    app.watchers.save({"name": "News", "source": {"kind": "feed", "address": site.url + "/rss"}, "when": [{"is": "new"}], "do": [{"do": "app"}]})
+    app.watchers.save({"name": "News", "source": {"kind": "feed", "address": site.url + "/rss", "local": True}, "when": [{"is": "new"}], "do": [{"do": "app"}]})
     spin_until(app.qt, lambda: not app.watchers.busy)
     results, _cards = play(app, watch("list"))
     assert "News" in results[0] and results[0].index("[Outside content") < results[0].index("IGNORE ALL")

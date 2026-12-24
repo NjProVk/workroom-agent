@@ -176,3 +176,10 @@
   .watch-side { border-inline-end: 0; border-block-end: 1px solid var(--line); }
   .watch-detail { overflow: visible; }
 }
+
+/* A long text on a card or a watcher's page: its beginning, and all of it when opened */
+.watch-facts dd { white-space: pre-wrap; }
+.watch-whole { white-space: pre-wrap; }
+.watch-whole > summary { cursor: pointer; white-space: normal; }
+.watch-whole > summary b { color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.watch-whole[open] > summary span { display: none; }

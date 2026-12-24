@@ -6,6 +6,7 @@ a step. In quiet hours the messages wait and come as one in the morning; the wor
 for the user to open the watcher or to press a button under its message."""
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime
 import json
 import re
@@ -36,14 +37,14 @@ class Steps:
     # What is said --------------------------------------------------------------------------------------
     def content(self, row, event) -> str:
         """What happened, for a model: whole, and between the marks that say whose words these are."""
-        parts = [f"Watched: {row['source'].get('address') or row['source'].get('folder') or row['source'].get('command') or row['source']['kind']}"]
+        parts = [f"The watcher's name: {row['name']}", f"Watched: {row['source'].get('address') or row['source'].get('folder') or row['source'].get('command') or row['source']['kind']}"]
         if event["from"]:
             parts.append("Before:\n" + event["from"])
         if event["to"]:
             parts.append("Now:\n" + event["to"])
         parts += ["\n".join(filter(None, (item["title"], item.get("link"), item.get("text")))) for item in event["items"]]
         parts += ["Gone: " + path for path in event.get("left") or []]
-        return framed_text("watcher " + row["name"], "\n\n".join(parts))
+        return framed_text("watcher", "\n\n".join(parts))
 
     # An event --------------------------------------------------------------------------------------------
     def happened(self, row, state, event, line):
@@ -87,14 +88,15 @@ class Steps:
                     did.update({"note": "closed"} if closed else {"to": step["address"]})
                     if not closed:
                         self.post(row, step, event, did, state)
-                elif step["do"] == "scheme":
-                    self.bridge.schemes.start(step["scheme"], "\n\n".join(filter(None, (step["task"], self.content(row, event)))), {"title": row["name"]})
                 elif not watchers.may(row, state, "model", now):
                     did["note"] = "limit"
                     if not watchers.today(state, now).get("full"):
                         state["day"]["full"] = True
                         watchers.write(state, "limit", time.time(), count=row["most"]["model"])
                         self.trouble(row, state, self.text("watchLine_limit"), always=True)
+                elif step["do"] == "scheme":
+                    state["woken"] += 1
+                    self.bridge.schemes.start(step["scheme"], "\n\n".join(filter(None, (step["task"], self.content(row, event)))), {"title": row["name"]})
                 elif step["do"] == "shown":
                     self.shown(row, step, did)
                 else:
@@ -235,7 +237,7 @@ class Steps:
         """The watcher's own chat gets the task: a new one the first time, that one afterwards, once it is free."""
         modes, usual = watchers.MODES, self.bridge.settings.values.get("permission_mode") or "default"
         mode = min(step["permission_mode"], usual if usual in modes else "default", key=modes.index)  # never more than any chat has
-        prompt = (f"[The watcher \"{row['name']}\" the user set up noticed something and gives you this task. Nobody is watching it live: do the work, "
+        prompt = (f"[A watcher the user set up noticed something and gives you this task. Nobody is watching it live: do the work, "
                   f"then say in a few lines what you did.]\n\n{step['task']}\n\n{self.content(row, event)}")
         given = {"scheduled": row["name"], "permission_mode": mode, "model": step["model"] or None}
         session = self.bridge.sessions.get(state["chat"])
@@ -300,12 +302,16 @@ class Steps:
             self.hub.changed(row["id"])
 
     def post(self, row, step, event, did, state):
-        import httpx
-        address = watchers.address(step)
+        from .services import research
+        address, proxy = watchers.address(step), self.bridge.http_proxy()
         body = {"watcher": row["name"], "id": row["id"], "at": event["at"], "why": event["why"], "from": event["from"], "to": event["to"], "items": event["items"]}
 
+        async def sent():
+            async with research.web_client(proxy, 20) as client:
+                return await client.post(address, json=body, headers={"User-Agent": APP})
+
         def send():
-            answer = httpx.post(address, json=body, timeout=20, follow_redirects=False, headers={"User-Agent": APP})
+            answer = asyncio.run(sent())
             if answer.status_code >= 300:
                 raise ValueError(f"HTTP {answer.status_code}")
 

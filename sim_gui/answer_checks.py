@@ -97,12 +97,12 @@ def stop_tree(process) -> None:
     stop(process)
 
 
-def run_command(folder: str, line: str, timeout: int, stop: threading.Event) -> dict:
-    """One command in the project's folder, through the system's shell: how it ended and the end
-    of what it printed."""
+def run_command(folder: str, line: str | list, timeout: int, stop: threading.Event, env: dict | None = None) -> dict:
+    """One command in the project's folder, through the system's shell (a list is a program of its own with its
+    arguments): how it ended and the end of what it printed."""
     started = time.time()
     try:
-        process = subprocess.Popen(line, cwd=folder, shell=True, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        process = subprocess.Popen(line, cwd=folder, shell=isinstance(line, str), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                    stderr=subprocess.STDOUT, **quiet())
     except OSError as exc:
         return {"command": line, "ok": False, "output": f"The command could not be started: {exc}", "seconds": 0, "code": None}

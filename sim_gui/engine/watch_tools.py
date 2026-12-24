@@ -7,7 +7,9 @@ short, as every request carries it: the fields are told by "help"."""
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import urlsplit
 
 from pydantic import BeforeValidator
 
@@ -25,7 +27,7 @@ You find the source: a feed or a JSON address is better than a page, a place on 
 - page: address, and for one place on it near (words that stand beside the value) or selector (CSS).
 - folder: folder, mask ("*.pdf; *.docx").
 - alive: whether an address (https://...) or a port ("server:22") answers.
-- command: command (a shell line, up to a minute), folder it runs in. It runs unattended each time.
+- command: command (a line as run_command takes it, up to a minute), folder it runs in. It runs unattended each time.
 - mcp: server, tool, arguments: a read-only tool of the user's own MCP server.
 when: a list of conditions, each {"is": ..., "value": ...}: "change"; "below", "above" a number; "moved", "fell", "rose" by value percent; "appears", "gone" a word; "new" entry of a feed or file of a folder; "down" (times: so many times in a row), "up" again. match: "any" or "all" of them.
 matters: only when needed, what matters in the user's own words ("only new models, no reviews"); a model then reads just what changed, up to 3 times a day.
@@ -39,6 +41,7 @@ FIELDS = {**dict.fromkeys(TEXTS, str), "arguments": dict, "when": list, "tell": 
 READS = {"try", "list"}
 USUAL = {"feed": 60, "page": 60, "json": 15, "alive": 5, "folder": 5, "command": 30, "mcp": 60}
 FIRST = {"feed": "new", "folder": "new", "alive": "down"}
+SEEN_FAR = (6, 400)  # rows of a card, and letters of one, that a phone shows (sim_gui/phone.py, channel_hub.py)
 LOOK = 130  # seconds a source may take: a page that Chrome draws, a command
 
 
@@ -57,9 +60,22 @@ def watch_tool(tools, StructuredTool):
         reply = worker.ask_app("watch", {"action": action, **payload}, seconds)
         return reply if isinstance(reply, dict) else {"error": "the app did not answer"}
 
-    def agreed(card) -> bool:
+    def agreed(card, kind="watch") -> bool:
+        """The card's rows go as they are, not by the console's text, which drops and cuts lines. A phone shows only the
+        beginning of a long one: such a card is answered at the computer."""
         from sim_gui.engine.lock_guard import said_yes
-        return said_yes(worker.question("watch", card, extra={"purpose": "watch"}))
+        screen = worker.secrets.screen if getattr(worker, "secrets", None) is not None else str
+        title, rows = screen(card["title"]), [[name, screen(value)] for name, value in card["rows"]]
+        far = len(rows) > SEEN_FAR[0] or any(len(value) > SEEN_FAR[1] for _name, value in rows)
+        return said_yes(worker.question(kind, "\n".join([title, *(f"{name}: {value}" for name, value in rows)]), extra={
+            "purpose": kind, "view": {"title": title, "rows": rows, "notes": [], "options": {}, "args": 0}, **({"at_computer": True} if far else {})}))
+
+    def lasting(words) -> str:
+        """"" once the user has said yes to what will run by itself: asked in full access too, for it outlives that."""
+        card = ask(**words)
+        if card.get("error"):
+            return f"Error: {card['error']}"
+        return "" if agreed(card["card"], "watch_command") else "The user declined: nothing was changed."
 
     def allowed(arguments, words) -> str:
         """"" once the call may go on: the rules and the mode of the chat, and the user's yes where they ask for one."""
@@ -104,14 +120,17 @@ def watch_tool(tools, StructuredTool):
             refused = f"Error: the user switched off the tool {tool!r}." if published in (tools.options.get("disabled_tools") or []) else ""
             decision, name = check_tool_permission(published, given, read_only=False), f"{server} / {tool}"
             if decision.behavior == "ask" and not decision.explicit and matches(tools.rules, server, tool, given):
-                return ""  # the user lets this call pass without a question (Settings -> MCP)
+                return ""  # the user lets this call pass without a question (Settings -> MCP), at any time
         else:
             return ""
         if refused or decision.behavior == "deny":
             return refused or f"Error: {decision.reason}"
         if worker.locks is not None and tools.options.get("locks_enabled"):
             return "Error: some files are closed to models here (Settings -> Locks), so only the user can set up a watcher with a command or a tool of a server, on the Watchers page."
-        return allowed(arguments, {"action": "ask", "what": "command" if kind == "command" else "tool", "name": name}) if decision.behavior == "ask" else ""
+        words = {"action": "ask", "what": "command" if kind == "command" else "tool", "name": name, **({"cwd": source["cwd"]} if kind == "command" else {"args": source["args"]})}
+        if arguments["action"] in {"add", "change"}:
+            return lasting(words)
+        return allowed(arguments, words) if decision.behavior == "ask" else ""
 
     def look(source, watcher, arguments) -> tuple[dict, str]:
         """(what the app read, "" or why there is nothing): the user's network and a command need the user's word first."""
@@ -148,7 +167,7 @@ def watch_tool(tools, StructuredTool):
         if action in {"pause", "resume", "remove"}:
             said = allowed(call, {"action": "ask", "what": action, "watcher": watcher})
             done = {} if said else ask(action, watcher=watcher)
-            return said or (f"Error: {done['error']}" if done.get("error") else f"Done: {action} \"{done['name']}\".")
+            return said or (f"Error: {done['error']}" if done.get("error") else f"Done: {action}, watcher {done['id']}.")
         source = {"kind": kind, "address": address, "path": path, "folder": folder, "mask": mask, "command": command, "cwd": folder or str(tools.project),
                   "server": server, "tool": tool, "args": arguments or {}, "place": {"near": near, "selector": selector}}
         found = {}
@@ -160,11 +179,11 @@ def watch_tool(tools, StructuredTool):
             return f"{found['seen']}\nNothing is set up yet: call \"add\" with the same source to do it."
         given = {"name": name, "when": when, "match": match or "any", "every": every, "judge": {"on": bool(matters), "ask": matters}, "do": steps(tell, task, tools)}
         if action == "add":
-            given.update(name=name or found["summary"][:60], when=when or [{"is": FIRST.get(kind, "change")}], every=every or USUAL.get(kind, 30))
+            given.update(name=name or usual_name(source), when=when or [{"is": FIRST.get(kind, "change")}], every=every or USUAL.get(kind, 30))
         else:  # only what was named
             given = {key: value for key, value in given.items() if {"name": name, "when": when, "match": match or when, "every": every, "judge": matters, "do": tell or task}[key]}
             given.update({"source": source} if found else {})
-        words = {"action": "card", "trial": found["trial"], "given": given} if action == "add" else {"action": "ask", "what": "change", "watcher": watcher}
+        words = {"action": "card", "trial": found["trial"], "given": given} if action == "add" else {"action": "ask", "what": "change", "watcher": watcher, "trial": found.get("trial", ""), "given": given}
         said = allowed(call, words)
         if said:
             return said
@@ -172,11 +191,24 @@ def watch_tool(tools, StructuredTool):
         if done.get("error"):
             return f"Error: {done['error']}\n{HELP}"
         if action == "change":
-            return f"Changed: \"{done['name']}\" (watcher {done['id']}). {done['note']}".rstrip()
+            return f"Changed: watcher {done['id']}. {done['note']}".rstrip()
         now = " The condition holds already, so it tells the next time it comes true: say so to the user." if done["holds"] else ""
-        return f"Set up: \"{done['name']}\" (watcher {done['id']}). {found['seen']}\n{now} {done['note']}\nThe user has its card under this answer, to change or pause it. Say in a line or two what it watches and when they will hear of it."
+        return f"Set up: watcher {done['id']}. {found['seen']}\n{now} {done['note']}\nThe user has its card under this answer, to change or pause it. Say in a line or two what it watches and when they will hear of it."
 
     return StructuredTool.from_function(watch, name="watch", description=DOC)
+
+
+def usual_name(source) -> str:
+    """For a watcher the model gave no name: what the user or it wrote, never a word of what was read."""
+    if source["kind"] == "folder":
+        return Path(source["folder"]).name or source["folder"]
+    if source["kind"] in {"command", "mcp"}:
+        return (source["command"] or source["tool"])[:60]
+    address = source["address"]
+    try:
+        return urlsplit(address if "://" in address else "//" + address).hostname or address[:60]
+    except ValueError:
+        return address[:60]
 
 
 def read_spec(spec) -> tuple[dict, str]:

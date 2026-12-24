@@ -45,7 +45,8 @@ class Context:
     kept: dict = field(default_factory=dict)
     render: Callable | None = None      # address -> the page as Chrome draws it; None: switched off
     closed: Callable = lambda path: False  # Settings -> Locks: whether a file or a folder is closed
-    servers: dict = field(default_factory=dict)  # the user's MCP servers, by name
+    servers: dict = field(default_factory=dict)  # the user's MCP servers, by name, with their way out in their environment
+    proxies: list = field(default_factory=list)  # the user's proxies, for what a command asks of the network
     stop: threading.Event = field(default_factory=threading.Event)  # set when the app closes
 
 

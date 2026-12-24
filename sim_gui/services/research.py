@@ -765,13 +765,14 @@ async def fetch(client, url, *, method="GET", headers=None, content=None, limit=
             raise Blocked(f"{host} is in a private network: the app does not open it for a page's sake. "
                           "The user can give this address themselves.")
         # A public name checked above may answer with a private address when it is asked again to
-        # connect (DNS rebinding): the address really connected to is checked once more.
+        # connect (DNS rebinding): the address really connected to is checked once more. What a cloud
+        # keeps for its machines (169.254.…) is closed under any name, one of the user's own network too.
         public = allowed is not None and told is None and await public_host(host)
         async with asked(client, leave, told, method, url, headers=headers, content=content) as response:
-            if public and not response.extensions.get("proxied"):  # there the address is the proxy's
+            if allowed is not None and told is None and not response.extensions.get("proxied"):  # there the address is the proxy's
                 stream = response.extensions.get("network_stream")
                 peer = stream.get_extra_info("server_addr") if stream is not None else None
-                if peer and not await public_host(str(peer[0])):
+                if peer and (public and not await public_host(str(peer[0])) or ipaddress.ip_address(str(peer[0]).split("%")[0]).is_link_local):
                     raise Blocked(f"{host} led to an address in a private network: the app does not open it for a page's sake.")
             if response.status_code in (301, 302, 303, 307, 308) and response.headers.get("location"):
                 before, url = url, urljoin(url, response.headers["location"])

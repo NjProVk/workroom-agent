@@ -13,7 +13,14 @@ window.WatchersPage = (function watchersPage() {
   const EVERY = [1, 5, 10, 15, 30, 60, 120, 360, 720, 1440, 10080], USUAL = { page: 60, feed: 60, json: 15, folder: 5, alive: 5, command: 30, mcp: 60 };
   const SHOWN = 40; // lines of the journal before "show all"
 
-  return { create(host) {
+  /* A text somebody is to say yes to, all of it: a long one is opened, and says that there is more. */
+  function whole(text, { t, escape }) {
+    const line = String(text);
+    if (line.length <= 400) return escape(Way.text(line));
+    return `<details class="watch-whole"><summary><span>${escape(Way.text(line.slice(0, 160).trimEnd()))}…</span> <b>${escape(t("watchShowWhole").replace("{n}", line.length))}</b></summary>${escape(Way.text(line))}</details>`;
+  }
+
+  return { whole, create(host) {
     const { state, rpc, t, escape, icon, toast, ask, filled, plural, openChat, openSettings } = host;
     const view = { data: null, options: null, open: "", journal: [], stamp: "", all: false, form: null, tried: null, busy: "", drawn: {} };
     const $ = (selector) => document.querySelector(selector);
@@ -151,15 +158,15 @@ window.WatchersPage = (function watchersPage() {
     /* One watcher ------------------------------------------------------------------------------------------- */
     function detail(row) {
       const id = `data-id="${escape(row.id)}"`, hours = row.quiet.on ? filled("watchQuietIs", { from: row.quiet.from, to: row.quiet.to }) : "";
-      const usesModel = row.judge.on || row.do.some((step) => ["agent", "shown"].includes(step.do));
+      const usesModel = row.judge.on || row.do.some((step) => ["agent", "scheme", "shown"].includes(step.do));
       const limits = [usesModel ? filled("watchMostModel", { n: row.most.model }) : "", filled("watchMostTold", { n: row.most.told })];
-      const facts = [["watchFactWhen", row.said.when], ["watchFactDo", row.said.do], ["watchFactOften", Way.dots(row.said.every, hours)], ["watchFactMost", Way.dots(...limits)]];
+      const facts = [["watchFactWhen", row.said.when], ["watchFactDo", row.said.steps.join("\n")], ["watchFactOften", Way.dots(row.said.every, hours)], ["watchFactMost", Way.dots(...limits)]];
       return `<header class="watch-head"><h3 id="watch-title" tabindex="-1"><bdi>${escape(row.name)}</bdi></h3><div class="watch-actions">` +
         button("watch-look", "refresh", "watchCheckNow", `${id} id="watch-look"${row.state.looking ? " disabled" : ""}`) +
         button(row.paused ? "watch-resume" : "watch-pause", row.paused ? "play" : "pause", row.paused ? "watchResume" : "watchPause", `${id} id="watch-pause"`) +
         button("watch-edit", "edit", "watchEdit", `${id} id="watch-edit"`) + small("watch-remove", "trash", t("watchRemove"), id) + `</div></header>` +
         (row.state.trouble ? `<div class="watch-trouble" role="status">${icon("alert")}<div><strong>${escape(Way.text(row.state.why))}</strong><small>${escape(filled("watchTroubleSince", { time: moment(row.state.trouble.since) }))}</small></div></div>` : "") +
-        sees(row) + `<dl class="watch-facts">${facts.filter(([, said]) => said).map(([key, said]) => `<div><dt>${escape(t(key))}</dt><dd>${escape(Way.text(said))}</dd></div>`).join("")}</dl>` +
+        sees(row) + `<dl class="watch-facts">${facts.filter(([, said]) => said).map(([key, said]) => `<div><dt>${escape(t(key))}</dt><dd>${whole(said, { t, escape })}</dd></div>`).join("")}</dl>` +
         `<h4 class="watch-heading">${escape(t("watchJournal"))}</h4>${journal(row)}`;
     }
     /* What it looks at, and what stands there now. */
@@ -387,7 +394,7 @@ window.WatchersPage = (function watchersPage() {
           throw Object.assign(new Error(t("watchWrongArgs")), { wrong: { field: "args" } });
         }
       }
-      if (!one.name.trim()) one.name = view.tried?.title || one.source.address?.replace(/^https?:\/\/([^/]+).*$/, "$1") || one.source.folder?.split(/[\\/]/).filter(Boolean).pop() || "";
+      if (!one.name.trim()) one.name = one.source.address?.replace(/^https?:\/\/([^/]+).*$/, "$1") || one.source.folder?.split(/[\\/]/).filter(Boolean).pop() || one.source.command || one.source.tool || "";
       return one;
     }
     /* What is wrong is said at its field. */
@@ -409,7 +416,6 @@ window.WatchersPage = (function watchersPage() {
           if (seen.address && !seen.address.includes("***")) view.form.source.address = seen.address; // with a key in it, it stays as it was typed
           view.form.source.path = seen.path ?? view.form.source.path;
         }
-        if (!view.form.name && view.tried.title) view.form.name = view.tried.title.slice(0, 60);
       } catch (error) {
         view.tried = null;
         view.busy = "";

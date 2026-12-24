@@ -18,7 +18,7 @@ def call(source, _address, context: Context) -> Reading:
     if not config:
         raise Trouble("noServer", source["server"])
     try:
-        answer = asyncio.run(asyncio.wait_for(asked(config, source["tool"], source.get("args") or {}), TIME))
+        answer = asyncio.run(asyncio.wait_for(asked(config, source["tool"], source.get("args") or {}, context.proxy), TIME))
     except Exception as exc:
         while getattr(exc, "exceptions", None):  # the library's task groups wrap what went wrong
             exc = exc.exceptions[0]
@@ -29,7 +29,20 @@ def call(source, _address, context: Context) -> Reading:
     return Reading(text=text, number=number(text) if len(text) < 200 else None, title=f"{source['server']} / {source['tool']}")
 
 
-async def asked(config, tool, arguments):
+def client(proxy):
+    """What a server behind an address is asked with: the app's own client, by the user's proxy."""
+    def make(headers=None, timeout=None, auth=None):
+        from .. import research
+        made = research.web_client(proxy)
+        made.headers.update(headers or {})
+        made.auth, made.follow_redirects = auth, True
+        if timeout is not None:
+            made.timeout = timeout
+        return made
+    return make
+
+
+async def asked(config, tool, arguments, proxy):
     from mcp import ClientSession
     async with AsyncExitStack() as stack:
         if config.get("url"):
@@ -37,7 +50,7 @@ async def asked(config, tool, arguments):
                 from mcp.client.sse import sse_client as reach
             else:
                 from mcp.client.streamable_http import streamablehttp_client as reach
-            streams = await stack.enter_async_context(reach(config["url"], headers=config.get("headers") or None))
+            streams = await stack.enter_async_context(reach(config["url"], headers=config.get("headers") or None, httpx_client_factory=client(proxy)))
         else:
             from mcp import StdioServerParameters, stdio_client
             errors = stack.enter_context(open(os.devnull, "w", encoding="utf-8"))
