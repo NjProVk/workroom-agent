@@ -5,9 +5,11 @@ from __future__ import annotations
 import os
 import urllib.request
 from http.server import BaseHTTPRequestHandler
+from pathlib import Path
 from urllib.parse import urlsplit
 
-from scenes import (CLI_NEW, CLI_OLD, TABLE_NEW, TABLE_OLD, TESTS_NEW, TESTS_OLD, VIEW_PARK, Scene, calls_made, last_user, step)
+from scenes import (CLI_NEW, CLI_OLD, TABLE_NEW, TABLE_OLD, TESTS_NEW, TESTS_OLD, VIEW_PARK, Scene, calls_made, last_user, other_projects,
+                    step)
 from scenes_beside import serve
 
 
@@ -191,4 +193,152 @@ class Connections(Indoors):
         stage.stop()
 
 
-PAGES = {"connections": Connections}
+# ---------------------------------------------------------------- a watcher
+
+FLAT = "https://homes.example.com/flat/12"
+FLAT_PAGE = """<!doctype html>
+<html lang="en">
+<title>2-bedroom flat, 12 Cedar Street</title>
+<main>
+  <h1>2-bedroom flat, 12 Cedar Street</h1>
+  <dl><dt>Price</dt><dd>{price}</dd><dt>Area</dt><dd>58 m²</dd><dt>Floor</dt><dd>3 of 5</dd></dl>
+  <p>A quiet street, the tram stop is five minutes away.</p>
+</main>
+</html>
+"""
+FLAT_NOTES = """# Looking for a flat
+
+- two bedrooms, up to $200,000
+- a quiet street, a tram close by
+- viewings: at the weekend, or after 6 pm
+- we could move in from March
+"""
+FALLEN = """The price went from $214,000 to **$198,500**, so it is within your limit now. The letter is ready, nothing was sent:
+
+> Hello,
+>
+> I saw that the flat at 12 Cedar Street is now $198,500. Is it still for sale? Could we see it on Saturday, or on a weekday after 6 pm? We could move in from March.
+>
+> Thank you!
+
+Shall I change anything in it?"""
+
+
+class Watchers(Indoors):
+    """A watcher on the price of a flat: set up in the form, which looks at the page first and shows what it saw; then
+    the price falls below the line, the app says so and the agent has a letter ready. The site is played: the app's own
+    reading of pages gets its answers from here. Two days go by between two moments of the clip (later)."""
+    settings = {"planning_enabled": False, "plan_read": False}
+    price = "$214,000"
+    steps = [step("notes", "read_file", {"path": "notes.md"}, thinking="Within reach now. What did they note about viewings?")]
+    final = {"thinking": "Short and polite, with the times from the notes. I send nothing.", "text": FALLEN}
+
+    def make_projects(self, base: Path):
+        project = base / "new-flat"
+        project.mkdir(parents=True, exist_ok=True)
+        (project / "notes.md").write_text(FLAT_NOTES, encoding="utf-8", newline="\n")
+        return [("new-flat", project)] + other_projects(base)
+
+    def prepare(self, settings, url, base):
+        import httpx
+        from sim_gui.services import research
+        super().prepare(settings, url, base)
+
+        def site(request):
+            if str(request.url) != FLAT:
+                self.outside.asked.append(f"{request.method} {request.url}")
+                return httpx.Response(404)
+            return httpx.Response(200, html=FLAT_PAGE.format(price=self.price))
+
+        async def public(_host):
+            return True
+        # No name is looked up and no address opened: every page the app reads by itself comes from site().
+        research.public_host = public
+        research.web_client = lambda *_args, **_options: httpx.AsyncClient(transport=httpx.MockTransport(site))
+
+    def ready(self, bridge):
+        bridge.ready.activate()
+        self.hub = bridge.watchers
+
+    def later(self):
+        """Two days of looks that found the same price, written down as they would have been, and the one that finds another."""
+        row, hour = self.hub.rows[0], 3600
+        journal, last = self.hub.state(row["id"])["journal"], self.hub.state(row["id"])["last"]
+        since = journal[0]["at"] = journal[0]["at"] - 48 * hour
+        journal.append({"kind": "same", "at": since + hour, "until": since + 47 * hour, "to": last, "count": 47})
+        self.price = "$198,500"
+        self.hub.look_now(row["id"])
+
+    @staticmethod
+    def scroll(stage, target):
+        """The form turned, as by the wheel, until target stands at its top."""
+        stage.page.evaluate("""(target) => { const form = document.querySelector('.watch-detail'), at = document.querySelector(target).getBoundingClientRect().top;
+          form.scrollBy({ top: at - form.getBoundingClientRect().top - 22, behavior: 'smooth' }); }""", target)
+        stage.pause(600)
+
+    def run(self, stage):
+        page = stage.page
+        stage.record()
+        stage.caption("A watcher keeps an eye on a page for you")
+        stage.pause(700)
+        stage.click("#watchers-link")
+        stage.pause(700)
+        stage.click('.watch-empty [data-action="watch-new"]')
+        stage.wait("#watch-form")
+        left, top, _, _ = stage.around(".watch-detail")
+        stage.focus((left, top, 830, 498), zoom=1.6)
+        stage.pause(500)
+        stage.type("Flat on Cedar Street", delay=28)
+        stage.click("#watch-address")
+        page.keyboard.insert_text(FLAT)
+        stage.pause(350)
+        stage.click("#watch-near")
+        stage.type("Price", delay=60)
+        self.scroll(stage, "#watch-step-1")
+        stage.caption("It looks at once and shows what it saw")
+        stage.click("#watch-try")
+        stage.wait(".watch-found")
+        stage.pause(2300)
+        stage.caption("You say when to tell you")
+        self.scroll(stage, "#watch-step-2")
+        stage.click(".watch-condition .inline-select-trigger")
+        stage.pause(500)
+        stage.click(page.locator(".inline-select-menu button", has_text="goes below"))
+        stage.click("#watch-when-0-value")
+        stage.type("200000", delay=60)
+        stage.pause(500)
+        stage.caption("And what the agent should do then")
+        stage.click('[data-do="agent"]')
+        self.scroll(stage, "#watch-step-3")
+        stage.type("Draft a letter to the seller. Do not send it.", delay=28)
+        stage.pause(900)
+        stage.focus(None)
+        stage.click("#watch-save")
+        stage.wait("#watch-title")
+        stage.caption("From now on it looks by itself, no model needed")
+        stage.pause(2300)
+        stage.click('.watchers-modal [data-action="close-modal"]')
+        stage.caption("Two days later the price falls below your line")
+        page.mouse.move(*VIEW_PARK, steps=14)
+        stage.pause(500)
+        self.hub.mail.came.emit(self.later)
+        stage.wait("#toasts .toast")
+        stage.focus(stage.around("#watchers-link, #toasts .toast, .session-row"), zoom=1.5)
+        while "tokens" not in self.hub.state(self.hub.rows[0]["id"])["journal"][-1]:
+            stage.pause(200)  # the agent at work on the letter, in a chat of its own
+        stage.pause(500)
+        stage.caption("The journal: what it saw, and what it did")
+        stage.click("#watchers-link")
+        chip = stage.wait(".watch-chip.link").first
+        stage.focus((550, 165, 862, 500), zoom=1.6)
+        stage.pause(2600)
+        stage.click(chip)
+        letter = stage.wait("#messages article.message.assistant").last
+        stage.caption("The letter is ready. Sending it is up to you")
+        stage.focus(letter, zoom=1.6)
+        page.mouse.move(*VIEW_PARK, steps=10)
+        stage.pause(3600)
+        stage.stop()
+
+
+PAGES = {"connections": Connections, "watchers": Watchers}
