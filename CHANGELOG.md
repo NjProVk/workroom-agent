@@ -156,6 +156,11 @@ All notable changes to Workroom Agent are listed here. The format follows
 - The window opens while the app is still loading, with its logo and a word in the user's language until the
   page is there, which starts with its own language and English instead of all fifteen. After a restart of
   the computer the chats are read from the disk in half the time.
+- An engine starts four times faster: 1.7 seconds from its start to the first request instead of 7 on the computer
+  it was measured on, and about 8 instead of 25 on one four times slower. The code of its libraries comes from one
+  file, which the engines write themselves into the app's data folder and which is closed to agents; what a chat
+  does not use is not loaded, and certificates are read with the first connection. What is sent to the model is the
+  same to the letter.
 - An engine starts without the console's and SSH libraries, which are loaded when they are used. A
   long conversation no longer slows down every step of the agent before its request, and a long file
   the agent writes is not sent to the window again with every piece of it.
@@ -201,6 +206,12 @@ All notable changes to Workroom Agent are listed here. The format follows
   computers are never taken, and a scheme from a file comes without full access.
 - Drawings in answers and extension blocks can no longer reach the network by any way the browser has (another
   page, a call, a link's early connection), and the page's own server never turns a request into a path on the disk.
+- A closed file goes by the model that really hears the message. With another server chosen in Settings while an answer
+  was being written, with subagents still at work or with the fallback model in place, it could reach a cloud model
+  without the question. A closed file given to a model of your own now keeps the chat with such models.
+- The line above the message box names a tool only while it runs, not one of the turn before.
+- A lost cache is explained as it was: refused requests and a cloud that keeps no cache are named, instead of
+  another chat, a subagent or a restart.
 - The button that tests the connection answers again; it did nothing.
 - A prompt or a command begun and not finished is no longer dropped without a word when the settings are saved,
   a changed shortcut counts as an unsaved change, and what is typed into an MCP server's form stays when the page
