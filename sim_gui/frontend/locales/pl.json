@@ -5245,6 +5245,5 @@
   "pointWhileRecording": "Trwa nagrywanie. Najpierw je zatrzymaj.",
   "shownRepair": "Agent proponuje: teraz to „{name}”.",
   "shownRepairNo": "Nie",
-  "shownAsks": "Akcja „{name}”",
-  "shownWhy_site": "To inna strona niż przy pokazywaniu. Hasło nie zostanie tu wpisane."
+  "shownAsks": "Akcja „{name}”"
 }

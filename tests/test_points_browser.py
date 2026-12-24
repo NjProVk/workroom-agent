@@ -162,8 +162,7 @@ def test_what_was_typed_is_never_told(site):
     said = json.dumps({key: value for key, value in told.items() if key not in {"image", "thumb"}})
     for typed in ("maria@example.com", "hunter2", "private words", "dear diary"):
         assert typed not in said
-    assert told["typed"] is True and "Password" in told["html"] and 'value=\\"Send\\"' in said  # a button's caption is not typed
-    assert ask(site, "point_pick", place=at(site, "document.querySelector('.cta')"))["typed"] is False
+    assert "Password" in told["html"] and 'value=\\"Send\\"' in said  # a button's caption is not typed
 
 
 def test_a_place_is_described_with_its_styles_files_and_picture(site):

@@ -359,7 +359,8 @@ class PhoneServer(QObject):
                 raise ValueError("An approval is answered with yes or no")
             process = bridge.processes.get(session["id"])
             if process:
-                bridge.answer_from_afar(session, question["id"], str(value)[:20000] if value is not None else "")
+                if not bridge.answer_from_afar(session, question["id"], str(value)[:20000] if value is not None else ""):
+                    raise ValueError(self.settings.text("shownPickButton"))
         elif name == "send":
             text = str(data.get("text") or "").strip()
             if not text or len(text) > 20000:

@@ -57,6 +57,7 @@ def desk(tmp_path, monkeypatch):
     session["browser_connected"] = True
     hub = bridge.shown
     hub.PAUSE = 0.01
+    hub.downloads = lambda: tmp_path / "Downloads"  # never the real one
     hub.app, hub.session, hub.browser, hub.sent = app, session, browser, sent
     yield hub
     hub.close()

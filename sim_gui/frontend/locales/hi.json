@@ -5175,6 +5175,5 @@
   "pointWhileRecording": "रिकॉर्डिंग चल रही है। पहले उसे रोकें।",
   "shownRepair": "एजेंट का सुझाव: अब यह “{name}” है।",
   "shownRepairNo": "नहीं",
-  "shownAsks": "ऐक्शन “{name}”",
-  "shownWhy_site": "यह वह साइट नहीं है जो दिखाते समय थी। पासवर्ड यहाँ नहीं लिखा जाएगा।"
+  "shownAsks": "ऐक्शन “{name}”"
 }

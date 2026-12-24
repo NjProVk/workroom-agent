@@ -5205,6 +5205,5 @@
   "pointWhileRecording": "Uma gravação está em andamento. Pare-a primeiro.",
   "shownRepair": "O agente sugere: agora é “{name}”.",
   "shownRepairNo": "Não",
-  "shownAsks": "Ação “{name}”",
-  "shownWhy_site": "Este não é o site que foi mostrado. A senha não é digitada aqui."
+  "shownAsks": "Ação “{name}”"
 }

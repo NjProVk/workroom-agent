@@ -74,14 +74,14 @@ def send(token: str, chat_id: str, text: str, fmt: str = "text", silent: bool = 
         return data
 
     def pictured():
-        body = {"chat_id": str(chat_id), "caption": text if len(text) <= CAPTION else text[:CAPTION - 1] + "…", "disable_notification": "true" if silent else "false",
+        body = {"chat_id": str(chat_id), "caption": text, "disable_notification": "true" if silent else "false",
                 **({"reply_markup": json.dumps(reply_markup)} if reply_markup else {})}
         return httpx.post(f"{api.rstrip('/')}/bot{token}/sendPhoto", data=body, files={"photo": ("page.jpg", photo, "image/jpeg")}, timeout=timeout, follow_redirects=False).json()
 
     def sent(data):
         return (data.get("result") or {}).get("message_id") if isinstance(data.get("result"), dict) else None
 
-    if photo:
+    if photo and len(text) <= CAPTION:  # a longer text goes whole and alone: a question cut short is another question
         try:
             data = pictured()
             if data.get("ok"):
@@ -244,6 +244,7 @@ class ReplyWatcher:
                 if str((message.get("chat") or {}).get("id")) != chat or not isinstance(message.get("text"), str):
                     continue
                 self.deliver({"text": message["text"], "message_id": message.get("message_id"),
+                              **({"stranger": True} if str((message.get("from") or {}).get("id")) != chat else {}),  # another member of a group
                               "reply_to": (message.get("reply_to_message") or {}).get("message_id")})
         with self.lock:
             # A later watch skips what arrived meanwhile.

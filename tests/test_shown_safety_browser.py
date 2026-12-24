@@ -43,7 +43,7 @@ class Site(BaseHTTPRequestHandler):
     def do_GET(self):
         site, path = self.server, urlsplit(self.path).path
         pages = {"/": FORM, "/form": FORM, "/card": CARD, "/frame": FRAME,
-                 "/pop": LOOK.format("Pop") + f"<a id=pop target=_blank href='{site.leads or site.address}/form' style='font-size:30px'>To the transfer</a>",
+                 "/pop": LOOK.format("Pop") + f"<a id=pop target=_blank href='{site.leads or site.address}/form' style='font-size:30px'>To the form</a>",
                  "/shop": LOOK.format("Shop") + f"<div id=pay style='width:340px'><h3>Payment</h3><iframe src='{site.other}/frame' style='width:300px;height:50px;border:0'></iframe><button>Buy</button></div>",
                  "/files": LOOK.format("Files") + "<a id=get href=/file style='font-size:30px'>Get the invoice</a>",
                  "/start": LOOK.format("Start") + f"<a id=via href='{site.other}/sign'>Sign in through the other site</a>",
@@ -87,6 +87,7 @@ def hub(two, tmp_path, monkeypatch):
     monkeypatch.setattr(shown_hub, "relay_request", lambda runtime, action="frame", arguments=None: ask(two[0], action, **(arguments or {})))
     made = bridge.shown
     made.FIND, made.LOAD, made.PAUSE = 3, 6, 0.1
+    made.downloads = lambda: tmp_path / "Downloads"
     bridge.processes[session["id"]] = FakeProcess()
     session["browser_connected"] = True
     made.app, made.session, made.asks = app, session, []
@@ -168,6 +169,7 @@ def test_a_link_that_opens_a_tab(two, hub):
     assert "tab" in [step["do"] for step in row["steps"]]
     office.posts.clear()
     done = play(hub, row)
+    assert not hub.asks, ([question["message"] for question in hub.asks], [(step["do"], step["url"], step["effect"], step["careful"]) for step in row["steps"]])
     assert (done["state"], hub.asks, office.posts) == ("done", [], [("/next", {"iban": "DE00 1234"})])  # with no question at all
     office.leads = other.address
     done = play(hub, row)

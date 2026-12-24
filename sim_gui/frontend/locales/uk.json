@@ -5245,6 +5245,5 @@
   "pointWhileRecording": "Триває запис. Спершу зупиніть його.",
   "shownRepair": "Агент пропонує: тепер це «{name}».",
   "shownRepairNo": "Ні",
-  "shownAsks": "Дія «{name}»",
-  "shownWhy_site": "Це інший сайт, не той, що під час показу. Пароль сюди не вводиться."
+  "shownAsks": "Дія «{name}»"
 }

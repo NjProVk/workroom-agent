@@ -3,7 +3,8 @@ the channels alike (shown_hub.py)."""
 from __future__ import annotations
 
 from pathlib import Path
-from urllib.parse import urlsplit
+
+from .services import shown
 
 
 class Words:
@@ -34,10 +35,10 @@ class Words:
         text = str(value.get("text") or "")
         return self.text("shownQuoted").format(text=text if len(text) <= 80 else text[:79] + "…")
 
-    def step(self, step) -> str:
+    def step(self, step, foreign=False) -> str:
         do, place = step["do"], self.place(step["place"]) if step.get("place") else ""
         if do == "open":
-            return self.text("shownOpen").format(page=step["title"] or urlsplit(step["url"]).netloc)
+            return self.text("shownOpen").format(page=not foreign and step["title"] or shown.site(step["url"]))
         if do in {"type", "choose"}:
             return self.text("shownType" if do == "type" else "shownChoose").format(text=self.value(step["value"]), place=place)
         if do == "click":
@@ -50,7 +51,7 @@ class Words:
         return self.text("shown_" + do)
 
     def failed(self, step, told) -> str:
-        why = self.text("shownWhy_" + told["why"]) if told.get("why") in {"covered", "gone", "disabled", "option", "value", "address", "site"} else ""
+        why = self.text("shownWhy_" + told["why"]) if told.get("why") in {"covered", "gone", "disabled", "option", "value", "address"} else ""
         return self.text("shownQFailed").format(n=step["n"], step=self.step(step), why=why).strip()
 
     def result(self, result) -> str:

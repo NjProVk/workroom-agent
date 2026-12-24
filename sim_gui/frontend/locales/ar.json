@@ -5315,6 +5315,5 @@
   "pointWhileRecording": "التسجيل جارٍ. أوقفه أولًا.",
   "shownRepair": "يقترح الوكيل: أصبح الآن «{name}».",
   "shownRepairNo": "لا",
-  "shownAsks": "الإجراء «{name}»",
-  "shownWhy_site": "هذا موقع غير الذي كان وقت العرض. لن تُكتب كلمة المرور هنا."
+  "shownAsks": "الإجراء «{name}»"
 }

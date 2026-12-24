@@ -5175,6 +5175,5 @@
   "pointWhileRecording": "রেকর্ডিং চলছে। আগে সেটি থামান।",
   "shownRepair": "এজেন্টের প্রস্তাব: এখন এটি “{name}”।",
   "shownRepairNo": "না",
-  "shownAsks": "অ্যাকশন “{name}”",
-  "shownWhy_site": "এটি দেখানোর সময়ের সাইট নয়, অন্য সাইট। পাসওয়ার্ড এখানে লেখা হবে না।"
+  "shownAsks": "অ্যাকশন “{name}”"
 }
