@@ -1362,7 +1362,7 @@
       // A test's own answer: { result } instead of the one above, { error }, { delay } in milliseconds.
       // Or a promise of one: from the app's own code, which a test has exposed to the page.
       const tell = (own) => setTimeout(() => {
-        const answer = JSON.stringify({ id, result: own.error ? null : "result" in own ? own.result : result, error: own.error || null });
+        const answer = JSON.stringify({ id, result: own.error ? null : "result" in own ? own.result : result, error: own.error || null, ...(own.wrong && { wrong: own.wrong }) });
         for (const callback of callbacks.response) callback(answer);
       }, own.delay || 0);
       const own = window.__fixtureReply?.(method, args) || {};

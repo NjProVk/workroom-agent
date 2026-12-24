@@ -52,6 +52,11 @@ class Words:
             return self.text("shownKey").format(key=step["key"])
         return self.text("shown_" + do)
 
+    def why(self, exc) -> str:
+        """An error of ours by its key (services/wrong.py, or the key alone), another's as it came."""
+        told = getattr(exc, "told", None) or {}
+        return self.text(told["key"]).format(**told["values"]) if told.get("key") else self.text(str(exc)) if str(exc).startswith("shown") else str(exc)
+
     def failed(self, step, told) -> str:
         why = self.text("shownWhy_" + told["why"]) if told.get("why") in {"covered", "gone", "disabled", "option", "value", "address", "site"} else ""
         return self.text("shownQFailed").format(n=step["n"], step=self.step(step), why=why).strip()

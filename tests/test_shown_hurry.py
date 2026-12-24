@@ -261,3 +261,15 @@ def test_it_can_be_stopped_whatever_it_asks(desk):
     page.evaluate(ask, {"id": "q5", "shown": None})  # the agent's own question: stopping it is the message field's button
     expect(card.locator("#question-answer")).to_be_visible()
     expect(card.get_by_role("button", name="Остановить")).to_have_count(0)
+
+
+def test_a_second_start_is_refused_in_words(desk):
+    row = action(desk, command="раз")
+    Waiting(desk, row)
+    desk.bridge.processes[desk.session["id"]] = object()
+    page = desk.page
+    page.locator('[data-action="session"]').first.click()
+    page.locator("#prompt").fill("/раз")
+    page.locator("#send-button").click()
+    expect(page.locator("#toasts")).to_contain_text("Это действие уже идёт")
+    desk.bridge.processes.clear()

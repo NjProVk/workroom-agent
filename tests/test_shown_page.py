@@ -55,7 +55,7 @@ class Desk:
                 return {"result": {"action": self.hub.view({**row, "said": args["said"], "name": "Счёт за прошлый месяц"})}}
             return {"result": self.hub.do(action, args)}
         except ValueError as exc:
-            return {"error": str(exc)}
+            return {"error": str(exc), "wrong": getattr(exc, "told", None)}  # as Bridge.reply says it
 
     def tell(self):
         self.page.evaluate("(payload) => window.__fixture.send('shown', payload)", self.hub.listing())

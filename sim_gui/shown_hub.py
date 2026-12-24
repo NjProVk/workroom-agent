@@ -95,7 +95,7 @@ class ShownHub(QObject):
     def find(self, identifier) -> dict:
         row = next((row for row in self.rows if row["id"] == identifier), None)
         if row is None:
-            raise ValueError("This action is gone")
+            raise Wrong("This action is gone", "shownGone")
         return row
 
     def save(self, raw) -> dict:
@@ -104,7 +104,7 @@ class ShownHub(QObject):
         if not row["name"]:
             raise Wrong("Give the action a name", "wrongNoName", field="name")
         if not shown.live(row):
-            raise ValueError("An action needs steps")
+            raise Wrong("An action needs steps", "shownNoSteps")
         if row["command"] in RESERVED | self.persons() or any(one["command"] == row["command"] and one is not old for one in self.rows if row["command"]):
             row["command"] = ""
         if row["schedule"]:
@@ -116,7 +116,7 @@ class ShownHub(QObject):
             self.rows[self.rows.index(old)] = row
         else:
             if len(self.rows) >= ACTIONS:
-                raise ValueError(f"At most {ACTIONS} actions")
+                raise Wrong(f"At most {ACTIONS} actions", "wrongTooMany", most=ACTIONS)
             self.rows.insert(0, row)
         self.keep()
         return row
@@ -207,10 +207,17 @@ class ShownHub(QObject):
         body = {"model": profile["model"], "stream": False, "messages": [{"role": "system", "content": WEIGH}, {"role": "user", "content":
                 f"What the person said: {said[:2000]}\n\n<steps>\n{listed[:24_000]}\n</steps>"}],
                 **external_models.extra_body(external_models.provider_of(profile, key), profile.get("reasoning") or "default", external_models.openrouter_routing(profile))}
-        answer = external_models.ask(profile, key, body, 180)
+        try:
+            answer = external_models.ask(profile, key, body, 180)
+        except Exception as exc:
+            raise Wrong(str(exc), "shownModelAway", why=type(exc).__name__) from None
         if answer.status_code != 200:
-            raise ValueError(f"HTTP {answer.status_code}")
-        told = parsed(((answer.json().get("choices") or [{}])[0].get("message") or {}).get("content"))
+            raise Wrong(f"HTTP {answer.status_code}", "shownModelAway", why=f"HTTP {answer.status_code}")
+        try:
+            content = answer.json()["choices"][0]["message"]["content"]
+        except (ValueError, LookupError, TypeError):
+            content = ""
+        told = parsed(content)
         steps = {step["n"]: step for step in row["steps"]}
         for one in told.get("drop") if isinstance(told.get("drop"), list) else []:
             step = steps.get(one.get("step")) if isinstance(one, dict) else None
@@ -240,7 +247,7 @@ class ShownHub(QObject):
         called on the window's thread; state: done, stopped, unanswered or failed."""
         row = self.find(identifier)
         if identifier in self.runs:
-            raise ValueError("This action is running already")
+            raise Wrong("This action is running already", "shownAlready")
         if row["strange"]:
             raise ValueError("shownLookFirst")
         session = self.bridge.sessions.get(chat)
@@ -402,7 +409,7 @@ class ShownHub(QObject):
                 try:
                     self.run(row["id"], by="schedule")
                 except ValueError as exc:
-                    run = shown_journal.entry("failed", row["last"], note=str(exc))
+                    run = shown_journal.entry("failed", row["last"], note=str(exc) if str(exc).startswith("shown") else self.words.why(exc))
                     row["runs"] = [run, *row["runs"]][:RUNS]
                     self.nobody_saw(row, run)
                 self.keep()
@@ -502,12 +509,12 @@ class ShownHub(QObject):
         if not path:
             return None
         if Path(path).stat().st_size > 5_000_000:
-            raise ValueError("This is not a file of an action")
+            raise Wrong("This is not a file of an action", "shownNotAFile")
         try:
-            data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+            row = shown.unpack(json.loads(Path(path).read_text(encoding="utf-8-sig")))
         except (OSError, ValueError):
-            raise ValueError("This is not a file of an action") from None
-        return self.save(shown.unpack(data))
+            raise Wrong("This is not a file of an action", "shownNotAFile") from None
+        return self.save(row)
 
     def close(self):
         self.timer.stop()
@@ -560,7 +567,7 @@ class Run(threading.Thread):
         except Stopped as exc:
             state = str(exc)
         except Exception as exc:
-            state, note = "failed", str(exc)[:300]
+            state, note = "failed", self.hub.words.why(exc)[:300]
         finally:
             for action, needed in (("replay_close", opened), ("close", self.own)):
                 if needed:
@@ -579,7 +586,7 @@ class Run(threading.Thread):
             if told.get("connected") or told.get("available") and not told.get("starting"):
                 break
             if time.monotonic() > end:
-                raise ValueError("The browser did not start")
+                raise Wrong("The browser did not start", "shownNotStarted")
             time.sleep(0.4)
         if not told.get("connected"):
             self.relay("init")
@@ -751,4 +758,4 @@ def parsed(text) -> dict:
             continue
         if isinstance(told, dict):
             return told
-    raise ValueError("The model did not answer in the form it was asked for")
+    raise Wrong("The model did not answer in the form it was asked for", "shownModelWords")
