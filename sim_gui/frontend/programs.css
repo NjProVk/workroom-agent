@@ -330,7 +330,7 @@
 /* The findings, in the side panel */
 .findings { font-size: calc(11.5px * var(--text-scale, 1)); line-height: calc(1.6 * var(--line-scale, 1)); }
 .findings > .notice-block { margin: 14px 15px; }
-.fd-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 14px; border-block-end: 1px solid var(--line); font-size: calc(11px * var(--text-scale, 1)); }
+.fd-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px; border-block-end: 1px solid var(--line); font-size: calc(11px * var(--text-scale, 1)); }
 .fd-tools > span { flex: 1; min-width: 90px; }
 .fd-tools .btn, .fd-acts .btn, .findings .fd-body > .btn { padding: 6px 10px; }
 .fd-item { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 10px; width: 100%; padding: 12px 15px; border-block-end: 1px solid var(--line); text-align: start; }

@@ -194,7 +194,9 @@ class DeviceHost(QObject):
 
     def row(self, one) -> dict:
         info = one.get("info") or {}
-        if one["online"]:
+        if one.get("off"):
+            state = "off"  # by the user: it stays in the list, and the hub lets nobody do a thing on it
+        elif one["online"]:
             state = "online"
         elif one["problem"]:
             state = "trouble"
@@ -361,6 +363,11 @@ class DeviceHost(QObject):
                     hub.ask("machine/label", on=[machine], add=add, remove=remove)
         finally:
             self.look()
+        return self.view()
+
+    def do_switch(self, args):
+        self.following.ask("machine/switch", on=[str(args.get("id") or "")], off=not args.get("on"))
+        self.look()
         return self.view()
 
     def do_remove(self, args):

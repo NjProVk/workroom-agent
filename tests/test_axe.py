@@ -71,6 +71,21 @@ EDGES = r"""() => {
   }
   return told; }"""
 
+# Two controls with an edge or a ground of their own, side by side and closer than 8 px: they look like one, and are easy to miss.
+CLOSE = r"""() => {
+  const clear = (colour) => colour === 'transparent' || /,\s*0\)$/.test(colour), told = [];
+  const mark = (node) => node.localName + (node.id ? '#' + node.id : [...node.classList].slice(0, 2).map((name) => '.' + name).join(''));
+  const there = (node) => { const box = node.getBoundingClientRect(), style = getComputedStyle(node); if (box.width < 5 || box.height < 5 || !node.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+    return !clear(style.backgroundColor) || (parseFloat(style.borderTopWidth) > 0 && style.borderTopStyle !== 'none' && !clear(style.borderTopColor)); };
+  const root = [...document.querySelectorAll('#modal-root .modal, #modal-root .settings-confirm')].pop() || document.body;
+  const controls = [...root.querySelectorAll('button, input:not([type=hidden], [type=checkbox], [type=radio], [type=range]), textarea, a.btn')].filter(there);
+  for (const one of controls) for (const next of controls) {
+    if (one === next || one.contains(next) || next.contains(one)) continue;
+    const a = one.getBoundingClientRect(), b = next.getBoundingClientRect(), apart = b.left - a.right, beside = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+    if (beside > 0.6 * Math.min(a.height, b.height) && apart > -1 && apart < 7.5) told.push(['too-close', `${mark(one)} | ${mark(next)}`, `${Math.round(apart * 10) / 10} px between them, in ${mark(one.parentElement)}`]);
+  }
+  return told; }"""
+
 # What a checker does not look at: a choice told by its look alone, tabs without their panel, buttons that sound the same.
 WORDS = r"""() => {
   const seen = (node) => { const box = node.getBoundingClientRect(); return box.width && box.height && getComputedStyle(node).visibility !== 'hidden' && !node.closest('[aria-hidden=true], [inert]'); };
@@ -97,7 +112,7 @@ class Walk:
 
     def look(self, screen):
         self.page.wait_for_timeout(250)  # colours fade in
-        for rule, what, why in self.page.evaluate(RUN, RULES) + self.page.evaluate(EDGES) + self.page.evaluate(PALE_HINTS) + self.page.evaluate(WORDS):
+        for rule, what, why in self.page.evaluate(RUN, RULES) + self.page.evaluate(EDGES) + self.page.evaluate(PALE_HINTS) + self.page.evaluate(WORDS) + self.page.evaluate(CLOSE):
             self.found.setdefault(f"{rule}: {what}", f"on the screen \"{screen}\": {why}")
 
     def settle(self, theme):
@@ -582,9 +597,9 @@ def test_what_is_shown_once(page, tmp_path, monkeypatch, theme, seen):  # noqa: 
 
 def test_the_check_sees_a_fault(page):  # noqa: F811
     walk = Walk(page)
-    page.evaluate("""() => document.querySelector('.topbar').insertAdjacentHTML('beforeend', '<button class="planted"></button><p class="pale" style="color: #c0c4cc">Too pale</p><input class="bare" aria-label="x" style="border: 1px solid #e2e8f0">')""")
+    page.evaluate("""() => document.querySelector('.topbar').insertAdjacentHTML('beforeend', '<button class="planted"></button><p class="pale" style="color: #c0c4cc">Too pale</p><input class="bare" aria-label="x" style="border: 1px solid #e2e8f0"><span style="display: flex; gap: 6px"><button class="near btn">One</button><button class="nearer btn">Two</button></span>')""")
     walk.look("planted")
-    assert {"button-name: button.planted", "color-contrast: p.pale", "field-edge: input.bare"} <= set(walk.found)
+    assert {"button-name: button.planted", "color-contrast: p.pale", "field-edge: input.bare", "too-close: button.near.btn | button.nearer.btn"} <= set(walk.found)
 
 
 def test_the_list_of_known_faults_holds_nothing_that_is_gone(seen):

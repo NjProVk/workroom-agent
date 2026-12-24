@@ -46,7 +46,7 @@
 .point-done { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; background: var(--accent); color: var(--on-accent); }
 .point-done svg { width: 15px; height: 15px; }
 .point-done:hover { background: var(--accent-hover); }
-.point-quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.point-quick { display: flex; flex-wrap: wrap; gap: 8px; }
 .point-quick button { min-height: 26px; padding: 3px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--ink); font-size: calc(11.5px * var(--text-scale, 1)); }
 .point-quick button:hover { background: var(--hover); }
 .point-editor small { color: var(--muted); font-size: calc(10.5px * var(--text-scale, 1)); line-height: calc(1.5 * var(--line-scale, 1)); }

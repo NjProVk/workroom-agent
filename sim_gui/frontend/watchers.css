@@ -35,7 +35,7 @@
 .watch-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-block-end: 16px; }
 .watch-head h3, .watch-form h3 { margin: 0; font-size: calc(18px * var(--text-scale, 1)); font-weight: 600; overflow-wrap: anywhere; }
 .watch-head h3:focus { outline: none; }
-.watch-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.watch-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .watch-actions .btn svg, .watch-form .btn svg { width: 14px; height: 14px; }
 .watch-sees { display: grid; grid-template-columns: minmax(170px, 0.8fr) minmax(0, 1.2fr); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--card); }
 .watch-seen { display: flex; flex-direction: column; justify-content: center; gap: 5px; min-width: 0; padding: 16px 20px; background: color-mix(in srgb, var(--accent-soft) 55%, var(--card)); }
@@ -147,7 +147,7 @@
 .watch-add { display: inline-flex; align-items: center; gap: 6px; width: fit-content; padding: 6px 10px; border: 1px dashed var(--field-line); border-radius: 8px; color: var(--muted); font-size: calc(11.5px * var(--text-scale, 1)); }
 .watch-add:hover { border-color: var(--accent); color: var(--accent); }
 .watch-add svg { width: 12px; height: 12px; }
-.watch-adds { display: flex; flex-wrap: wrap; gap: 6px; }
+.watch-adds { display: flex; flex-wrap: wrap; gap: 8px; }
 .watch-check { display: flex; align-items: flex-start; gap: 9px; font-size: calc(12.5px * var(--text-scale, 1)); line-height: calc(1.45 * var(--line-scale, 1)); cursor: pointer; }
 .watch-check input { flex: none; width: 15px; height: 15px; margin: 1px 0 0; accent-color: var(--accent); }
 .watch-check small { display: block; color: var(--muted); font-size: calc(11.5px * var(--text-scale, 1)); }

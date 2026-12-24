@@ -123,7 +123,7 @@ class DeviceGate:
         """The ids of the machines a call means, in its order. SelectionError with the names there are when one fits nothing."""
         machine_pilot.load()
         from machine_pilot.selection import select
-        machines = [SimpleNamespace(id=row["id"], name=row["name"], labels=row["labels"]) for row in self.rows.values()]
+        machines = [SimpleNamespace(id=row["id"], name=row["name"], labels=row["labels"], off=row["state"] == "off") for row in self.rows.values()]
         wanted = listed(given)
         if not wanted or any(item.casefold() != LOCAL for item in wanted):
             select(machines, [item for item in wanted if item.casefold() != LOCAL])  # one name that fits nothing spoils the call
@@ -153,7 +153,7 @@ class DeviceGate:
                     return no("source names one machine, or \"local\" for this computer. Copy from each of them by itself.")
                 args[key] = found[0] if key == "source" else found
         except ValueError as exc:
-            return no(str(exc))
+            return no(str(exc) + (", in Settings -> Devices." if "switched off by the user" in str(exc) else ""))
         call = embed.current_tool_call()
         if call is not None:
             call.on_machines = SimpleNamespace(name=name, args=args, agreed=False)

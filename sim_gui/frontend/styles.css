@@ -3137,7 +3137,7 @@ body.settings-resizing {
 }
 .field-with-button {
   display: flex;
-  gap: 7px;
+  gap: 8px;
 }
 .field-with-button > input {
   flex: 1;
@@ -4012,7 +4012,7 @@ body.scrollbar-drag iframe {
 }
 .subagent-selector {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   padding: 12px;
   flex-wrap: wrap;
   border-bottom: 1px solid var(--line);
@@ -4287,7 +4287,7 @@ body.scrollbar-drag iframe {
 }
 .browser-input {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   padding: 8px;
   border-top: 1px solid var(--line);
 }
@@ -7892,6 +7892,10 @@ mark,
   align-items: center;
   gap: 4px;
 }
+/* A button with words keeps away from the cross beside it. */
+.modal-header-actions > .btn {
+  margin-inline-end: 8px;
+}
 .settings-modal .modal-header {
   cursor: default;
   user-select: none;
@@ -8708,7 +8712,7 @@ mark,
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   padding: 8px 14px;
   border-bottom: 1px solid var(--line);
 }
@@ -10860,7 +10864,10 @@ a.path-link:hover {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+}
+.channel-actions {
+  gap: 10px;
 }
 .channel-editor {
   display: flex;
@@ -10930,7 +10937,7 @@ a.path-link:hover {
 }
 .webhook-folder {
   display: flex;
-  gap: 6px;
+  gap: 8px;
 }
 .webhook-folder input {
   flex: 1;
@@ -11503,7 +11510,7 @@ body.scheme-linking * {
 .scheme-start .channel-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 10px;
   margin: 0;
 }
 .scheme-hook {
@@ -14792,7 +14799,7 @@ button.facts-head:hover {
 /* Locks: files closed to the models (locks.js). */
 .lock-chips {
   display: flex;
-  gap: 7px;
+  gap: 8px;
   margin-inline: auto 6px;
   flex: none;
 }
@@ -15188,7 +15195,7 @@ button.facts-head:hover {
 .secret-send {
   grid-column: 1 / -1;
   display: flex;
-  gap: 6px;
+  gap: 10px;
 }
 .secret-advice {
   margin-top: 7px;
@@ -15224,7 +15231,7 @@ button.facts-head:hover {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   margin: 2px 0 12px;
   color: var(--muted);
   font-size: calc(11.5px * var(--text-scale, 1));

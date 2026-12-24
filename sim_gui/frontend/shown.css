@@ -71,7 +71,7 @@
 .shown-value { display: flex; flex-wrap: wrap; gap: 7px; margin-block-start: 8px; }
 .shown-value .inline-select, .shown-value input { flex: 1 1 180px; max-width: 320px; }
 .shown-foot { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 20px; }
-.shown-folder { display: flex; gap: 7px; }
+.shown-folder { display: flex; gap: 8px; }
 .shown-folder input { flex: 1; min-width: 0; }
 .shown-asks { padding: 14px 16px; margin-block-end: 16px; border: 1px solid var(--accent); border-radius: 12px; background: var(--card); }
 .shown-asks p { white-space: pre-line; margin: 0 0 11px; font-size: calc(13.5px * var(--text-scale, 1)); line-height: calc(1.55 * var(--line-scale, 1)); overflow-wrap: anywhere; }

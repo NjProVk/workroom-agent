@@ -170,6 +170,14 @@ def test_without_the_app_or_machines_nothing_runs(chat):
         assert ran is None and words in reason and not worker.asked
 
 
+def test_nothing_is_done_on_a_machine_the_user_has_switched_off(chat):
+    resting = [{**one, "state": "off"} if one["id"] == WEB2 else one for one in rows()]
+    worker = chat("y", mode=FULL, machines=resting)
+    assert call(worker, "machine_run", command="uptime", on="label:web")[0]["on"] == [WEB1]
+    ran, reason = call(worker, "machine_run", command="uptime", on=["web2"])
+    assert ran is None and "web2 is switched off by the user" in reason and "Settings -> Devices" in reason and len(worker.asked) == 1
+
+
 def test_a_command_waits_for_no_machine_that_is_away(chat):
     worker = chat("y")
     ran, reason = call(worker, "machine_run", command="uptime", on="all")

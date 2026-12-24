@@ -28,7 +28,7 @@
 
 /* The tabs, the search and whose notes */
 .memory-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-block-end: 14px; }
-.memory-tabs { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.memory-tabs { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .memory-tabs button { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 6px 12px; border: 1px solid transparent; border-radius: 999px; background: var(--hover); color: var(--muted); font-size: calc(12px * var(--text-scale, 1)); }
 .memory-tabs button:hover { color: var(--ink); }
 .memory-tabs button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

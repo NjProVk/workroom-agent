@@ -136,12 +136,14 @@ window.DevicesPage = (function devicesPage() {
       const tried = view.tried[item.id];
       const facts = [item.system, item.user && item.hostname ? `${item.user}@${item.hostname}` : item.user || item.hostname];
       const badge = (text, more = "") => `<span class="channel-badge${more}">${escape(text)}</span>`;
+      const on = item.state !== "off", turn = t(on ? "devicesSwitchOff" : "devicesSwitchOn");
       return `<div class="channel-row device-row ${item.state}"><span class="device-mark">${icon(picture(item))}<i></i></span><div class="channel-main"><strong>${escape(item.name)}</strong>` +
         (item.kind === "ssh" ? badge("SSH") : item.via === "bluetooth" ? badge("Bluetooth") : "") + (item.limited ? badge(t("devicesLimited")) : "") +
         (item.trust === "full" ? badge(t("devicesTrusted"), " open") : "") + item.labels.map((label) => `<span class="device-label">${escape(label)}</span>`).join("") +
         `<small><span class="device-state">${tried?.busy ? escape(t("devicesTrying")) : status(item)}</span> · <bdi>${escape(dotted(facts))}</bdi></small>` +
         (item.state === "trouble" && !tried?.busy ? `<div class="device-trouble">${explained(item, item.address)}</div>` : "") + `</div>` +
-        `<div class="channel-buttons">` + button("devices-try", item.id, "activity", "devicesTry") + button("devices-edit", item.id, "edit", "devicesSetUp") +
+        `<div class="channel-buttons"><input class="switch" type="checkbox" id="devices-switch-${escape(item.id)}" data-devices-switch="${escape(item.id)}"${on ? " checked" : ""} title="${escape(turn)}" aria-label="${escape(words("devicesSwitch", { name: item.name }))}">` +
+        (on ? button("devices-try", item.id, "activity", "devicesTry") : "") + button("devices-edit", item.id, "edit", "devicesSetUp") +
         button("devices-remove", item.id, "trash", "devicesRemove") + `</div></div>`;
     }
     function ago(seconds) {
@@ -543,6 +545,11 @@ window.DevicesPage = (function devicesPage() {
           await call("enable", { on: target.checked });
           Object.assign(view, { tab: "list", adding: false, edit: null, log: null, report: null });
           draw("devices-on");
+        } else if (data.devicesSwitch) {
+          target.disabled = true;
+          delete view.tried[data.devicesSwitch];
+          await call("switch", { id: data.devicesSwitch, on: target.checked });
+          draw(target.id);
         } else if ("devicesTrust" in data) view.edit.trust = target.value;
         else if ("devicesOnly" in data) {
           view.only = target.value;

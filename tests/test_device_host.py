@@ -261,6 +261,16 @@ def test_names_labels_trust_and_the_end_of_a_machine(app, other):
     assert ask(app, "remove", id=row["id"])["machines"] == [] and app.settings.values["device_trust"] == {}
 
 
+def test_a_machine_is_switched_off_and_on(app, other):
+    switch_on(app)
+    _laptop, row = by_line(app, other)
+    (off,) = ask(app, "switch", id=row["id"], on=False)["machines"]
+    assert off["state"] == "off" and app.devices.for_engine()["machines"][0]["state"] == "off"
+    assert ask(app, "try", id=row["id"])["tried"]["trouble"]["reason"] == "off"
+    (on,) = ask(app, "switch", id=row["id"], on=True)["machines"]
+    assert on["state"] == "online"  # a paired one was there all the while
+
+
 def test_a_server_that_does_not_let_us_in_says_so_by_a_name(app, tmp_path):
     told = "import sys; sys.exit(sys.stderr.write('maria@web1: Permission denied (publickey).\\n') and 255)"
     if sys.platform == "win32":

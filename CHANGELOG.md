@@ -10,6 +10,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 - A watcher can be asked for in your own words, at the top of its window: the agent finds where to look, checks it and
   sets the watcher up in a chat of its own.
+- A device can be switched off and stays in the list with all its settings: nothing is done on it, whoever asks, until you
+  switch it on.
 - A command on another of your devices comes with a few words on what it is for, as one on this computer does.
 - Learning (in the sidebar; Settings → Schedule, on): courses for any goal in a tab of their own. The Planner sets out the
   steps by weeks, the Teacher explains, the Composer writes the tasks, the Checker solves them without seeing the
@@ -281,6 +283,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 - The chat could stand still in its middle under a turning wheel, as if it ended there: the browser gives a whole turn
   to the block it began over, and an opened tool result or thought kept it at its very end. Now the chat goes on.
+- Buttons side by side stood too close in eighteen places, some only 3 or 4 pixels apart. A drop-down list is as wide as
+  its longest line, not only as the field it opens from.
 - In a chat with full access a device asked about every new command. The card itself now has “Don't ask again” for the
   device, and “Until the end of the session” there is for everything on it, not for that one command.
 - A Windows computer over SSH is added even when Python is not in the PATH its SSH server gives (the usual case after

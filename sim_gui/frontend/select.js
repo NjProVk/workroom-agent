@@ -59,8 +59,9 @@ window.InlineSelect = (() => {
     const wide = page(innerWidth), high = page(innerHeight);
     const below = high - rect.bottom - 8;
     const up = below < 180 && rect.top > below;
-    // As wide as the field it opens from. A place of a page (browser.js) is no field: its longest name says how wide.
-    Object.assign(menu.style, rect.width > 9 ? { width: Math.max(100, Math.min(rect.width, wide - 16)) + "px" } : { width: "max-content", maxWidth: Math.min(420, wide - 16) + "px" });
+    // As wide as its longest line, and no narrower than the field it opens from. A place of a page (browser.js) is no field.
+    const least = rect.width > 9 ? Math.max(100, Math.min(rect.width, wide - 16)) : 0;
+    Object.assign(menu.style, { width: "max-content", minWidth: least + "px", maxWidth: Math.max(least, Math.min(420, wide - 16)) + "px" });
     // Its beginning at the button's own: the left edge, or the right one in a page read from right to left.
     const from = window.Way.rtl() ? rect.left + rect.width - menu.offsetWidth : rect.left;
     menu.style.left = Math.max(8, Math.min(from, wide - menu.offsetWidth - 8)) + "px";

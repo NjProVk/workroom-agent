@@ -37,7 +37,7 @@
 .device-mark i { position: absolute; inset-block-end: -2px; inset-inline-end: -2px; width: 11px; height: 11px; border: 2px solid var(--card); border-radius: 50%; background: var(--subtle); }
 :is(.device-row, .devices-title-row):is(.online, .ready) .device-mark { background: var(--accent-soft); color: var(--accent); }
 .online .device-mark i { background: var(--green); }
-.ready .device-mark i, .connecting .device-mark i { display: none; }
+.ready .device-mark i, .connecting .device-mark i, .off .device-mark i { display: none; }
 .trouble .device-mark i { background: var(--danger); }
 .device-row { align-items: flex-start; padding: 11px 14px; gap: 12px; }
 .device-row .channel-main { gap: 2px 7px; }

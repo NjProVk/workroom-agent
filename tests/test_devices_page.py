@@ -61,6 +61,8 @@ class Hub:
         elif method == "machine/label":
             row = next(one for one in self.machines if one["id"] == params["on"][0])
             row["labels"] = [label for label in row["labels"] if label not in params["remove"]] + params["add"]
+        elif method == "machine/switch":
+            next(one for one in self.machines if one["id"] == params["on"][0])["off"] = params["off"]
         elif method == "machine/remove":
             self.machines.remove(row)
         elif method == "machine/try":
@@ -439,3 +441,20 @@ def test_a_card_of_a_device_has_the_lasting_answer_only_with_full_access(page): 
     card.locator('[data-value="t"]').click()
     assert page.evaluate("window.__fixture.calls.findLast((call) => call.method === 'answer').args.value") == "t"
 
+
+def test_a_device_is_switched_off_and_stays_in_the_list(tab):
+    root = tab.show(machines=[machine("web1"), machine("laptop", "device")])
+    rows = root.locator(".device-row")
+    switch = rows.nth(1).get_by_role("checkbox", name="Использовать устройство laptop")
+    expect(switch).to_be_checked()
+    switch.uncheck()
+    expect(rows.nth(1)).to_have_class(re.compile(r"\boff\b"))
+    expect(rows.nth(1).locator(".device-state")).to_have_text("Выключено, агент им не пользуется")
+    expect(switch).to_be_focused()
+    # There is nothing to try there now; the rest stays: its settings, and taking it off the list.
+    expect(rows.nth(1).locator('[data-action="devices-try"]')).to_have_count(0)
+    expect(rows.nth(1).locator('[data-action="devices-edit"], [data-action="devices-remove"]')).to_have_count(2)
+    expect(rows.nth(0).locator('[data-action="devices-try"]')).to_have_count(1)
+    switch.check()
+    expect(rows.nth(1).locator(".device-state")).to_have_text("На связи")
+    assert asked(tab, "machine/switch") == [{"on": ["m-laptop"], "off": True}, {"on": ["m-laptop"], "off": False}]
