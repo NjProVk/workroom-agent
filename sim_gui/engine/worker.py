@@ -1829,7 +1829,8 @@ class Worker:
                            "ctx_limit": self.control.ctx_limit, "tps": 0, "elapsed": 0})
         set_active_control(self.control)
         partial, cancelled_event, failed = [], False, False
-        titles, cut_short = chat_titles.TitleCutter(), False
+        # A title is taken out of the answer it was asked of; in any other one the user sees all that the model wrote.
+        titles, cut_short = chat_titles.TitleCutter() if self.name_chat else None, False
         started = time.monotonic()
         last_telemetry = started
         streamed_chars, received_stats = 0, False
@@ -1842,7 +1843,9 @@ class Worker:
         def close_plan():
             plan["open"] = False
             if plan["id"]:
-                text, names = chat_titles.split("".join(plan["text"]))
+                text, names = "".join(plan["text"]), []
+                if titles:
+                    text, names = chat_titles.split(text)
                 for name in names[:1]:
                     self.event("chat_title", name)
                 self.event("tool_result", {"name": "planning", "call_id": plan["id"], "content": text.strip()})
@@ -1928,9 +1931,9 @@ class Worker:
                     if plan["open"] and event.type == "thinking_done":
                         close_plan()
                     # The page gets the answer without the chat's title; the history and the counts above have it.
-                    for kind, payload in titles.events(event.type, event.payload):
+                    for kind, payload in titles.events(event.type, event.payload) if titles else [(event.type, event.payload)]:
                         self.event(kind, payload)
-                    if event.type == "done" and titles.alone and not cut_short:
+                    if event.type == "done" and titles and titles.alone and not cut_short:
                         self.event("notice", ended_notice({"reason": "empty"}))
 
         producer = asyncio.create_task(produce())
