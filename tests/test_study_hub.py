@@ -35,7 +35,7 @@ class Models:
         self.fair = False  # whether the Teacher takes an answer that the program did not
         self.changed = {"add": [], "out": [], "every": "", "say": "Менять нечего."}
 
-    def __call__(self, profile, key, body, timeout):
+    def __call__(self, profile, key, body, timeout, stop=None):
         system, user = body["messages"][0]["content"], body["messages"][-1]["content"]
         role = next((name for name, words in {"map": "You draw the map", "split": "turned out too large", "idea": "You explain one small thing", "tasks": "You write tasks", "blind": "You check a task",
                                               "fair": "strict but fair", "change": "look after the map", "say": "went wrong in this very answer", "more": "want to understand it better", "explained": "Hold it against the points", "talk": "Answer their question"}.items() if words in system), "?")

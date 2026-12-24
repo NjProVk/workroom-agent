@@ -131,12 +131,14 @@ def problem(got) -> str:
 LEVELS = {"new": "new to this, starts from the beginning", "some": "knows some of it, with gaps", "good": "knows it well and wants more"}
 
 
-FIELDS = '''- "title": 2 to 6 words. "can": what the learner will be able to do after it, something that can be seen being done ("finds the roots on a segment", not "understands trigonometry"). "about": one to three sentences on what exactly is in it, for the one who will write the tasks.
-- "kind": remember (words, facts), understand (ideas, methods), computer (done on a computer), hands (done with the hands, the body, an instrument), speak (said aloud).
-- "by": how it can be tried, one to three of: number (anything that is counted: mathematics, physics, money), type (one word or form is written), choose, order (things are put in order), match (pairs), explain (a thought in one's own words), do (done away from the computer). Take the ones a program can check wherever they fit: number, type, choose, order, match. "explain" and "do" only where nothing else shows it.'''
+def fields(after) -> str:
+    """What a step is made of. after: the words of the page that stand before what the learner can do then."""
+    return f'''- "title": 2 to 6 words. "can": what the learner will be able to do after it, something that can be seen being done ("finds the roots on a segment", not "understands trigonometry"){f'. The page shows it right after the words "{after}": it goes on from them in grammar and begins with a small letter' if after else ""}. "about": one to three sentences on what exactly is in it, for the one who will write the tasks.
+- "kind": remember (words, facts), understand (ideas, methods), computer (a program or code is what is learned; to write in a chat or to type an answer is none), hands (done with the hands, the body, an instrument), speak (said aloud).
+- "by": how it can be tried, two or three of them wherever they fit, so that the tasks are not all alike: number (anything that is counted: mathematics, physics, money), type (one word or form is written), choose, order (things are put in order), match (pairs), explain (a thought in one's own words), do (done away from the computer). Take the ones a program can check wherever they fit: number, type, choose, order, match. "explain" and "do" only where nothing else shows it.'''
 
 
-def ask_map(given, today, passages=()) -> list[dict]:
+def ask_map(given, today, passages=(), after="") -> list[dict]:
     days, minutes = int(given.get("days") or 4), int(given.get("minutes") or 25)
     most = min(40, max(10, days * WEEKS))
     words = language(given.get("language"))
@@ -144,8 +146,8 @@ def ask_map(given, today, passages=()) -> list[dict]:
 
 Rules:
 - A step is one thing that can be learned in one lesson of {minutes} minutes and then tried. Between 8 and {most} steps for {WEEKS} weeks of {days} lessons a week.
-- Begin where the learner is, end at what they asked for or as near to it as this time allows.
-{FIELDS}
+- Begin where the learner is, end at what they asked for or as near to it as this time allows. The first step is the thing itself already: no introduction, no getting ready, and nothing that anybody at this screen can do anyway (to type, to switch the keyboard to another language, to open a page).
+{fields(after)}
 - "needs": the numbers of the earlier steps this one cannot do without. "week": 1 to {WEEKS}.
 - What can hurt somebody when it is learned alone (mains electricity, gas, medicines, weapons, heights, diving, wild plants, driving) is theory only, never "do", and "cannot" says that a teacher is needed for it.
 - "cannot": one to three honest sentences on what this course will not give. "promise": one to three on what the learner will be able to do at the end, nothing that the time does not allow.
@@ -172,12 +174,12 @@ def asks(course, wish="") -> str:
     return "\nWhat the learner asks of the lessons; follow it as far as the rules allow:\n" + "\n".join(f"- {one}" for one in rows) if rows else ""
 
 
-def ask_change(course, states, wish) -> list[dict]:
+def ask_change(course, states, wish, after="") -> list[dict]:
     """A course under way, and what the learner would like otherwise. states: study.Progress.states()."""
     system = f"""You look after the map of a course that is under way; a program makes the lessons by it. The learner asks for a change. Do what they ask for and nothing else.
 
 - "add": new steps, where the wish needs them; at most 6, each one thing for one lesson of {course["minutes"]} minutes, none that the map has already. "after": the number of the step it comes after, 0 for the very beginning. "needs": the numbers of the steps it cannot do without.
-{FIELDS}
+{fields(after)}
 - "out": the numbers of the steps that go. Only those not begun.
 - "every": when the wish is about how the lessons are made (themes, difficulty, kinds of tasks, length of explanations): what all of them follow from now on, as one short sentence for the one who writes them. Else "".
 - "say": one or two sentences to the learner: what you change, or why it cannot be done.

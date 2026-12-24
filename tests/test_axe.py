@@ -396,7 +396,18 @@ def test_the_learning_tab(learning, page, theme, seen):  # noqa: F811
     page.locator('[data-action="study-accept"]').click()
     learning.heard()
     walk.look("a course")
-    page.locator("#study-today .primary").click()
+    page.locator('[data-action="study-another"]').first.click()
+    learning.models.changed = {"add": [{"after": 1, "title": "Вычитание", "can": "вычитает", "about": "до ста", "by": ["number"]}], "out": [4], "every": "Больше про деньги", "say": "Добавлю вычитание."}
+    page.locator("#study-wishes-text").fill("Хочу вычитание")
+    page.locator("#study-wishes-text").press("Enter")
+    expect(page.locator("#study-wish-yes")).to_be_visible()
+    for note in ("Сначала дойди до десяти", "Потом прибавь остаток"):
+        page.locator("#study-note").fill(note)
+        page.locator("#study-note").press("Enter")
+    page.locator("#study-notes [data-action='study-note-edit']").first.click()
+    walk.look("another lesson, a wish and notes")
+    page.locator('#study-wishes [data-action="study-wish-answer"]').last.click()
+    page.locator("#study-today .st-row .primary").first.click()
     page.locator("#study-seen").click()
     walk.look("the new thing of a lesson")
     page.locator("#study-next").click()
@@ -404,7 +415,11 @@ def test_the_learning_tab(learning, page, theme, seen):  # noqa: F811
     page.locator("#study-sure").click()
     learning.settle()
     page.locator("#study-hint").click()
-    walk.look("a task with a mistake and a hint")
+    page.locator("#study-more").click()
+    page.locator("#study-talk").fill("Почему?")
+    page.locator("#study-talk").press("Enter")
+    learning.settle()
+    walk.look("a task with a mistake, a hint and the Teacher")
     seen.setdefault("study", set()).update(walk.settle(theme))
 
 

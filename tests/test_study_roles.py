@@ -68,6 +68,8 @@ def test_an_idea_is_read_whole_or_not_at_all():
 def test_the_map_is_asked_for_in_the_time_there_is_and_the_learners_language():
     asked = said(roles.ask_map({**GIVEN, "until": "2027-06-01"}, today="2026-12-24", passages=[{"name": "Учебник", "text": "Глава 1. Производная"}]))
     assert "Сдать профильную математику" in asked and "Russian" in asked and "Глава 1. Производная" in asked and "2027-06-01" in asked and '"ты"' in asked
+    assert "nothing that anybody at this screen can do anyway" in asked
+    assert "«После него умеешь:»" not in asked and '"После него умеешь:"' in said(roles.ask_map(GIVEN, today="2026-12-24", after="После него умеешь:"))
     few, many = (said(roles.ask_map({**GIVEN, "days": days}, today="2026-12-24")) for days in (1, 7))
     assert few != many and "Between 8 and" in few
 

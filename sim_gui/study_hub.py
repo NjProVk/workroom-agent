@@ -187,13 +187,13 @@ class StudyHub(QObject):
             raise Trouble("closed", closed)
         messages = [{**row, "content": way.clean(place, profile, row["content"])} for row in messages]
         provider = external_models.provider_of(profile, key)
-        body = {"model": profile["model"], "stream": False, "messages": messages, **external_models.extra_body(provider, profile["reasoning"], external_models.openrouter_routing(profile))}
+        body = {"model": profile["model"], "stream": True, "messages": messages, **external_models.extra_body(provider, profile["reasoning"], external_models.openrouter_routing(profile))}
         for attempt in range(4):
             if self.stop.is_set() and ahead is not None:
                 raise Stopped
             release = self.turn(profile, provider, ahead)
             try:
-                response = external_models.ask(profile, key, body, httpx.Timeout(WAIT, connect=20))
+                response = external_models.ask(profile, key, body, httpx.Timeout(WAIT, connect=20), stop=self.going if ahead is not None else None)
             except (httpx.ConnectError, httpx.ConnectTimeout, httpx.InvalidURL) as exc:
                 raise Trouble("offline", profile["host"]) from exc
             except httpx.HTTPError as exc:
@@ -295,7 +295,7 @@ class StudyHub(QObject):
         reason = None
         for _attempt in range(3):
             self.going()
-            got = self.ask(draft, "map", roles.ask_map(given, study.day_of(time.time()), passages), spent=spent)
+            got = self.ask(draft, "map", roles.ask_map(given, study.day_of(time.time()), passages, self.bridge.settings.text("studyStepCan")), spent=spent)
             try:
                 course = roles.read_map(got["text"], given)
                 break
@@ -455,13 +455,13 @@ class StudyHub(QObject):
         kept, wrong = 0, [row for row in progress.mistakes(course, time.time()) if row["step"] == step["id"]]
         harder = bool(progress.kept("harder"))
         count = need + SPARE
-        for _round in range(ROUNDS):
+        for _round in range(ROUNDS if self.wide(course, "compose") else 2 * ROUNDS):
             if kept >= need:
                 return
             self.going()
             self.at("compose", step=step["title"])
             asked = progress.texts(step["id"])
-            got = self.ask(course, "compose", roles.ask_tasks(course, step, min(count, 8), asked=asked, wrong=[] if note else wrong, harder=harder, idea=None if note else progress.kept("idea:" + step["id"]), note=note, wish=wish,
+            got = self.ask(course, "compose", roles.ask_tasks(course, step, min(count, 8 if self.wide(course, "compose") else 4), asked=asked, wrong=[] if note else wrong, harder=harder, idea=None if note else progress.kept("idea:" + step["id"]), note=note, wish=wish,
                                                               passages=self.passages(course, f"{step['title']} {step['about']}", 3)), ahead=ahead)
             try:
                 rows = roles.read_tasks(got["text"])
@@ -535,9 +535,10 @@ class StudyHub(QObject):
         self.going()
         return good
 
-    def wide(self, course) -> bool:
+    def wide(self, course, role="check") -> bool:
+        """Whether a role's server answers several at once: one's own model takes them one by one."""
         from .engine.worker import one_at_a_time
-        profile, key = self.model(course, "check")
+        profile, key = self.model(course, role)
         return not one_at_a_time(self.values, external_models.provider_of(profile, key))
 
     def throw(self, progress, step, text, why, detail, model):
@@ -819,7 +820,7 @@ class StudyHub(QObject):
         def work():
             for _attempt in range(2):
                 try:
-                    return roles.read_change(self.ask(course, "map", roles.ask_change(course, states, wish), ahead=None)["text"], course, states)
+                    return roles.read_change(self.ask(course, "map", roles.ask_change(course, states, wish, self.bridge.settings.text("studyStepCan")), ahead=None)["text"], course, states)
                 except Unfit:
                     continue
             raise Trouble("unread")

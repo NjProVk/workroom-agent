@@ -7,6 +7,7 @@ they never reach the page or the saved chats.
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import time
 import uuid
@@ -178,19 +179,63 @@ def extra_body(provider, reasoning, routing=None):
     return {"reasoning_effort": reasoning} if on else {}
 
 
-def ask(profile, api_key, body, timeout):
+class Gathered:
+    """An answer that came in pieces, in the form of one given at once."""
+
+    def __init__(self, status_code, headers, text="", data=None):
+        self.status_code, self.headers, self.text, self.data = status_code, headers, text, data
+
+    def json(self):
+        return json.loads(self.text) if self.data is None else self.data
+
+
+def gather(httpx, url, body, headers, timeout, stop):
+    """Asks for a stream and puts it together. A server, or a proxy on the way, that drops a request after a few minutes of
+    silence lets it live, and the model's work ends as soon as stop() raises."""
+    with httpx.stream("POST", url, json=body, headers=headers, timeout=timeout, follow_redirects=False) as response:
+        if response.status_code != 200 or "text/event-stream" not in response.headers.get("content-type", ""):
+            return Gathered(response.status_code, response.headers, response.read().decode("utf-8", "replace"))
+        said, end, usage, model = [], None, {}, ""
+        for line in response.iter_lines():
+            if stop:
+                stop()
+            if not line.startswith("data:"):
+                continue
+            if line[5:].strip() == "[DONE]":
+                end = end or "stop"
+                break
+            try:
+                part = json.loads(line[5:])
+            except ValueError:
+                continue
+            if isinstance(part, dict) and part.get("error"):
+                code = part["error"].get("code") if isinstance(part["error"], dict) else None
+                return Gathered(code if isinstance(code, int) and 400 <= code < 600 else 502, response.headers, json.dumps(part, ensure_ascii=False))
+            usage, model = part.get("usage") or usage, part.get("model") or model
+            for choice in part.get("choices") or ():
+                said.append((choice.get("delta") or choice.get("message") or {}).get("content") or "")
+                end = choice.get("finish_reason") or end
+        if end is None:
+            return Gathered(502, response.headers, "The answer broke off")
+        return Gathered(200, response.headers, data={"choices": [{"message": {"content": "".join(said)}, "finish_reason": end}], "usage": usage, "model": model})
+
+
+def ask(profile, api_key, body, timeout, stop=None):
     """One answer in the Chat Completions form, outside a chat's engine: Claude's own API behind
-    Anthropic's address, and without the fields another server's model refuses."""
+    Anthropic's address, and without the fields another server's model refuses. With "stream" in the
+    body it is gathered as it comes, and stop() is asked at every piece whether anybody still waits."""
     import httpx
 
     url = chat_base(profile.get("host")) + "/chat/completions"
     if claude.is_anthropic(url):
         from sim_gui.engine import claude_messages
-        return claude_messages.post(httpx, url, api_key, body, timeout)
-    body, refused = dict(body), set()
+        return claude_messages.post(httpx, url, api_key, {**body, "stream": False}, timeout)
+    body, refused, headers = dict(body), set(), {"Authorization": "Bearer " + api_key} if api_key else {}
+    if body.get("stream"):
+        body["stream_options"] = {"include_usage": True}
     while True:
-        response = httpx.post(url, json=body, headers={"Authorization": "Bearer " + api_key} if api_key else {},
-                              timeout=timeout, follow_redirects=False)
+        response = gather(httpx, url, body, headers, timeout, stop) if body.get("stream") else \
+            httpx.post(url, json=body, headers=headers, timeout=timeout, follow_redirects=False)
         field = refused_fields.refused_field(response, body) if response.status_code in (400, 422) else None
         if field is None or field in refused:
             return response
