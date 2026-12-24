@@ -729,7 +729,11 @@ class StudyHub(QObject):
                 except Unfit:
                     continue
             raise Trouble("unread")
-        return work, lambda told: {**self.news(course["id"]), **self.verdict(args, told["verdict"], told["say"])}
+
+        def finish(told):
+            heard = self.verdict(args, told["verdict"], told["say"])  # first: the page is told how it is after it
+            return {**self.news(course["id"]), **heard}
+        return work, finish
 
     def tried(self, args) -> dict:
         _course, _progress, _lesson, task, _done = self.current(args)

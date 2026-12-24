@@ -92,8 +92,10 @@ window.ProjectLibrary = (function projectLibrary() {
       node.innerHTML = html;
     }
 
-    async function open() {
+    /* folder, name: a library that belongs to no project of the chat's, a course's own books. */
+    async function open(folder = "", name = "") {
       view.drawn = {};
+      view.name = folder ? name : "";
       view.results = null;
       view.urlError = "";
       $("#modal-root").innerHTML =
@@ -107,7 +109,7 @@ window.ProjectLibrary = (function projectLibrary() {
         `<button class="btn" data-action="library-search" id="library-find">${escape(t("libraryFind"))}</button></div><div class="library-results" id="library-results"></div></section></div></section></div>`;
       if (window.WindowFrame) WindowFrame.attach($(".library-modal"));
       try {
-        view.data = await rpc("library", { action: "state", id: state.current?.id || "" });
+        view.data = await rpc("library", { action: "state", id: folder ? "" : state.current?.id || "", folder });
       } catch (error) {
         toast(error.message, true);
         return;
@@ -134,7 +136,7 @@ window.ProjectLibrary = (function projectLibrary() {
     function draw() {
       if (!isOpen() || !view.data) return;
       const data = view.data;
-      $("#library-project").textContent = data.folder ? basename(data.folder) : "";
+      $("#library-project").textContent = view.name || (data.folder ? basename(data.folder) : "");
       const all = data.docs?.length || 0;
       $(".library-docs").classList.toggle("empty", !!data.folder && !all);
       $(".library-try").classList.toggle("idle", !all);

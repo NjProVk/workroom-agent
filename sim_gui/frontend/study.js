@@ -96,7 +96,7 @@ window.StudyPage = (function studyPage() {
       plan: () => `<div id="study-top"></div><div id="study-trouble"></div><div class="st-two"><div class="st-col"><section class="st-card" id="study-road"></section><section class="st-card" id="study-who"></section></div>` +
         `<div class="st-col"><section class="st-card" id="study-team"></section><section class="st-card" id="study-books"></section></div></div><div class="st-actions" id="study-actions"></div>`,
       course: () => `<div id="study-top"></div><div id="study-today"></div><div class="st-two"><div class="st-col"><section class="st-card" id="study-numbers"></section><section class="st-card" id="study-road"></section>` +
-        `<section class="st-card" id="study-mistakes"></section></div><div class="st-col"><section class="st-card" id="study-offers"></section><section class="st-card" id="study-team"></section><section class="st-card" id="study-books"></section>` +
+        `<section class="st-card" id="study-mistakes"></section></div><div class="st-col"><section class="st-card" id="study-offers"></section><section class="st-card" id="study-books"></section><section class="st-card" id="study-team"></section>` +
         `<section class="st-card" id="study-thrown"></section><section class="st-card" id="study-own"></section></div></div>`,
       lesson: () => `<div class="st-stages" id="study-stages"></div><div class="st-lesson"><section class="st-card st-task" id="study-task"></section><aside><section class="st-card" id="study-again"></section>` +
         `<section class="st-card" id="study-idea"></section><section class="st-card st-talk" id="study-teacher"></section></aside></div>`,
@@ -133,7 +133,8 @@ window.StudyPage = (function studyPage() {
       if (view.screen !== name) {
         view.screen = name;
         view.drawn = {};
-        root.className = "st st-" + (now || "wait");
+        root.className = "st";
+        root.dataset.screen = now;
         root.innerHTML = now ? FRAMES[now]() : `<div class="st-making"><span class="spinner"></span></div>`;
         root.scrollTop = 0;
         if (now === "start") {
@@ -392,7 +393,7 @@ window.StudyPage = (function studyPage() {
       } else part("study-task", `<p>${escape(t("studyNoTasksLeft"))}</p><div class="st-row">${nextButton()}</div>`);
       teacher(task);
     }
-    const nextButton = () => button("study-next", "", t(isLast() ? "studyFinish" : "shownNext"), 'id="study-next"', " primary");
+    const nextButton = () => button("study-next", "", t(isLast() ? "studyFinish" : "setupNext"), 'id="study-next"', " primary");
     /* The new thing: first a guess, then the thing itself. */
     function newThing(stage) {
       const idea = stage.idea || {}, seen = !idea.before || view.open["seen:" + stage.step];
@@ -556,7 +557,7 @@ window.StudyPage = (function studyPage() {
         case "study-stop-map": await call("stop"); await open(course ? view.id : ""); break;
         case "study-connection": await host.openSettings("connection"); break;
         case "study-step": view.step = view.step === data.step ? "" : data.step; draw(); break;
-        case "study-step-out": view.step = ""; await call("edit", { steps: course.steps.map((step) => step.id).filter((id) => id !== data.step) }); break;
+        case "study-step-out": await call("edit", { steps: course.steps.map((step) => step.id).filter((id) => id !== data.step) }); break;
         case "study-known": await call("knows", { step: data.step, on: !!data.on }); break;
         case "study-wish": view.open.wish = true; draw(); $("#study-wish")?.focus(); break;
         case "study-accept": await call("accept"); break;

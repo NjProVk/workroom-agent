@@ -54,6 +54,8 @@
     // The chat's console in a tab beside Code (Settings -> Console).
     terminalTab: false,
     surfaceTerminal: false,
+    studyTab: false,
+    surfaceStudy: false,
     surfaceChanges: false,
     changesPage: { scope: "session", path: null },
     selectedSubagent: null,
@@ -480,6 +482,7 @@
     shownPage.link();
     projectLibrary.link();
     watchersPage.link();
+    studyPage.link();
     sidebarMenu.fit();
     $("#prompt").placeholder = t(
       isRunning() ? "steerPlaceholder" : "placeholder",
@@ -1436,6 +1439,9 @@
   // What the app keeps an eye on by itself, around the clock (Settings -> Schedule).
   const watchersPage = WatchersPage.create({ state, rpc, t, escape, icon, toast, ask, filled, plural, lost: (row) => connections.lost(row), closeModal: () => closeModal(),
     openChat: (id) => selectSession(id), openSettings: (tab) => settingsModal(tab) });
+  // The learning mode: courses, in a tab of their own (Settings -> Schedule).
+  const studyPage = StudyPage.create({ state, rpc, t, escape, icon, toast, ask, filled, plural, duration, money: (usd) => costs.money(usd), inFront: () => studyShown(),
+    openBooks: (folder, name) => projectLibrary.open(folder, name), openSettings: (tab) => settingsModal(tab) });
   const phonePage = PhonePage.create({ state, rpc, t, escape, icon, toast, field, toggle, renderSettings: settingsRedraw });
   // What is a switch with a few settings under it, on whichever page it stands; and what is only being tried out.
   const features = Features.create({ state, t, escape, icon, field, textArea, toggle, phone: phonePage, help });
@@ -1560,10 +1566,22 @@
     state.surfaceBrowser = false;
     state.surfaceChanges = false;
     state.surfaceExtension = null;
+    state.surfaceStudy = false;
     keepTab("terminal", true);
     state.surfaceTerminal = true;
     renderConversation();
   }
+  /* The courses, in a tab of their own: they belong to no chat. */
+  function openStudyTab() {
+    if (!state.settings.study) return;
+    state.surfaceAgent = null;
+    state.surfaceExtension = null;
+    state.surfaceBrowser = state.surfaceChanges = state.surfaceTerminal = false;
+    keepTab("study", true);
+    state.surfaceStudy = true;
+    renderConversation();
+  }
+  const studyShown = () => !!state.surfaceStudy && !!state.studyTab && !!state.settings.study;
   /* The console's key (Ctrl+`): open it, or back to the chat when it is in front. */
   function toggleTerminal() {
     if (state.surfaceTerminal && state.terminalTab) {
@@ -1613,7 +1631,7 @@
     if (!state.current || !extensionBlocks.inPlace("tab").some((row) => row.id === id)) return;
     state.surfaceExtension = id;
     state.surfaceAgent = null;
-    state.surfaceBrowser = state.surfaceChanges = state.surfaceTerminal = false;
+    state.surfaceBrowser = state.surfaceChanges = state.surfaceTerminal = state.surfaceStudy = false;
     renderConversation();
   }
   // Who drives the browser, shared by the side panel and the browser tab.
@@ -1665,7 +1683,7 @@
     keepTab("browser", true);
     state.surfaceAgent = null;
     state.surfaceBrowser = true;
-    state.surfaceChanges = state.surfaceTerminal = false;
+    state.surfaceChanges = state.surfaceTerminal = state.surfaceStudy = false;
     renderConversation();
   }
 
@@ -1678,7 +1696,7 @@
     keepTab("changes", true);
     state.surfaceChanges = true;
     state.surfaceAgent = null;
-    state.surfaceBrowser = state.surfaceTerminal = false;
+    state.surfaceBrowser = state.surfaceTerminal = state.surfaceStudy = false;
     state.surfaceExtension = null;
     renderConversation();
     if (path) loadChangesDiff(path);
@@ -1832,7 +1850,7 @@
   /* The extension whose tab is shown, if it is still switched on and a chat is open. */
   function extensionSurface() {
     const id = state.surfaceExtension;
-    return id && state.current && !state.surfaceAgent && !state.surfaceBrowser && !state.surfaceChanges && !state.surfaceTerminal
+    return id && state.current && !state.surfaceAgent && !state.surfaceBrowser && !state.surfaceChanges && !state.surfaceTerminal && !studyShown()
       && extensionBlocks.inPlace("tab").some((row) => row.id === id) ? id : null;
   }
   /* Tabs above the chat. The browser and the file changes keep to their side of the row
@@ -1863,6 +1881,8 @@
     if (state.terminalTab && state.settings.terminal_enabled !== false)
       add("terminal", state.surfaceTerminal, `<button data-action="terminal-tab">${icon("terminal")}<span>${escape(t("terminalTab"))}</span></button>`,
         closeButton("terminal-tab-close"), "terminal-tab");
+    if (state.studyTab && state.settings.study)
+      add("study", studyShown(), `<button data-action="study-tab">${icon("cap")}<span>${escape(t("study"))}</span></button>`, closeButton("study-tab-close"), "study-tab");
     // Extensions with a tab of their own; switching one off in Settings removes its tab.
     if (state.current)
       for (const row of extensionBlocks.inPlace("tab"))
@@ -1900,7 +1920,7 @@
       state.settings = settings;
       renderAgentTray();
     }).catch((error) => toast(error.message, true)));
-    $("#code-tab").classList.toggle("active", !state.surfaceAgent && !state.surfaceBrowser && !state.surfaceChanges && !state.surfaceTerminal && !extensionSurface());
+    $("#code-tab").classList.toggle("active", !state.surfaceAgent && !state.surfaceBrowser && !state.surfaceChanges && !state.surfaceTerminal && !studyShown() && !extensionSurface());
   }
   /* The right-click menu of a tab above the chat: which side it keeps to, or pin it there. */
   function tabMenu(tab, event) {
@@ -1914,7 +1934,7 @@
         ? item("tab-pin", side === "left" ? "arrow-right" : "arrow-left", side === "left" ? "tabMoveRight" : "tabMoveLeft",
             ` data-side="${side === "left" ? "right" : "left"}"`) + item("tab-unpin", "pin", "tabUnpin")
         : item("tab-pin", "pin", "tabPinLeft", ' data-side="left"') + item("tab-pin", "pin", "tabPinRight", ' data-side="right"');
-    const close = key === "browser" ? "browser-tab-close" : key === "changes" ? "changes-tab-close" : key === "terminal" ? "terminal-tab-close"
+    const close = key === "browser" ? "browser-tab-close" : key === "changes" ? "changes-tab-close" : key === "terminal" ? "terminal-tab-close" : key === "study" ? "study-tab-close"
       : key.startsWith("agent:") ? "agent-tab-close" : "";
     const agent = key.startsWith("agent:") ? tab.querySelector('[data-action="agent-tab"]')?.dataset.id || "" : "";
     if (agent && state.settings.split_view !== false)
@@ -2221,7 +2241,11 @@
     // The console needs no chat yet: a new chat's console waits for its first message.
     const terminal = !surface && !browser && !changes && !!state.surfaceTerminal && !!state.terminalTab
       && state.settings.terminal_enabled !== false;
-    const extension = !surface && !browser && !changes && !terminal ? extensionSurface() : null;
+    const study = !surface && !browser && !changes && !terminal && studyShown();
+    const extension = !surface && !browser && !changes && !terminal && !study ? extensionSurface() : null;
+    $("#conversation").classList.toggle("study-surface", study);
+    $("#study-tab-content").classList.toggle("hidden", !study);
+    if (study) studyPage.mount($("#study-tab-content"));
     $("#conversation").classList.toggle("terminal-surface", terminal);
     $("#terminal-tab-content").classList.toggle("hidden", !terminal);
     if (terminal) terminalPage.mount($("#terminal-tab-content"));
@@ -2485,7 +2509,7 @@
     if (listed) listed.unread = false; // seen now
     state.surfaceAgent = null;
     // The tabs of the browser, the changes and the console stay for the next chat, which opens on its conversation.
-    state.surfaceBrowser = state.surfaceChanges = state.surfaceTerminal = false;
+    state.surfaceBrowser = state.surfaceChanges = state.surfaceTerminal = state.surfaceStudy = false;
     terminalPage.unmount();
     state.closedAgents = new Set();
     state.current = session;
@@ -2601,7 +2625,7 @@
     if (state.current || loading) rpc("show_session", { id: null }).catch(() => {});
     state.current = null;
     state.surfaceAgent = null;
-    state.surfaceBrowser = state.surfaceChanges = state.surfaceTerminal = false;
+    state.surfaceBrowser = state.surfaceChanges = state.surfaceTerminal = state.surfaceStudy = false;
     state.closedAgents = new Set();
     state.archive = false;
     state.pickedConnection = ""; // what the model menu chose for the chat the next message makes
@@ -4028,6 +4052,7 @@
       state.settings.show_once !== false && ["zap", t("shownTitle"), "", () => shownPage.open()],
       state.settings.project_library && ["books", t("library"), "", () => projectLibrary.open()],
       state.settings.watchers && ["eye", t("watchers"), "", () => watchersPage.open()],
+      state.settings.study && ["cap", t("study"), "", () => openStudyTab()],
       ["files", t("projectInstructions"), "", () => clickAction("instructions")],
       ["import", t("importSession"), "", () => clickAction("import")],
     ].filter(Boolean).map(([ic, label, hint, run]) => ({ icon: ic, label, hint, run, group: "" }));
@@ -4948,7 +4973,7 @@
     "secret_mask", "locks_strict", "web_render", "project_library", "own_model_tools", "strong_help", "phone_page", "task_queue", "task_board", "scheme_team_mode"]);
   // Other words people look for these by; the results never show them.
   const ALSO = { screen_key: "searchAlsoScreen", global_notebook: "searchAlsoNotebook", project_notebook: "searchAlsoNotebook", show_once: "searchAlsoShown",
-    strong_help: "searchAlsoStrong", watchers: "searchAlsoWatchers" };
+    strong_help: "searchAlsoStrong", watchers: "searchAlsoWatchers", study: "searchAlsoStudy" };
   let settingsIndex = null;
   const settingsQuery = () => ($("#settings-search")?.value || "").trim();
   function buildSettingsIndex() {
@@ -5479,8 +5504,9 @@
       case "schedules":
         html += schedulePage.page(toggle, indexing) +
           // What else goes on by itself, each in a window of its own in the sidebar.
-          [["watchers", "eye", "watchersTitle", "watchersHelp"], ["task_queue", "list", "queueTitle", "queueHelp"], ["task_board", "board", "boardTitle", "boardHelp"]]
-            .map(([key, glyph, title, help]) => features.frame(key, glyph, title, help, !!draft[key], () => "")).join("");
+          [["watchers", "eye", "watchersTitle", "watchersHelp"], ["study", "cap", "study", "studyHelp", () => toggle("study_ahead", "studyAheadTitle", "studyAheadHelp")],
+            ["task_queue", "list", "queueTitle", "queueHelp"], ["task_board", "board", "boardTitle", "boardHelp"]]
+            .map(([key, glyph, title, help, more]) => features.frame(key, glyph, title, help, !!draft[key], more || (() => ""))).join("");
         break;
       case "tray":
         html += personalPages.trayPage(toggle);
@@ -5933,7 +5959,7 @@
           await modelServers.handle(action, button.dataset) || await ownModel.handle(action, button.dataset) ||
           await tasksPage.handle(action, button.dataset) || await answerChecks.handle(action, button.dataset) || await turnFacts.handle(action, button.dataset, button) ||
           await help.handle(action, button.dataset, button) || points.handle(action, button.dataset) || await shownPage.handle(action, button.dataset) ||
-          await projectLibrary.handle(action, button.dataset) || await watchersPage.handle(action, button.dataset) || await memoryPage.handle(action, button.dataset, button) || await phonePage.handle(action, button.dataset) ||
+          await projectLibrary.handle(action, button.dataset) || await watchersPage.handle(action, button.dataset) || !["study-tab", "study-tab-close"].includes(action) && await studyPage.handle(action, button.dataset) || await memoryPage.handle(action, button.dataset, button) || await phonePage.handle(action, button.dataset) ||
           await screenAsk.handle(action, button.dataset, button) ||
           await externals.handle(action, button.dataset) ||
           await research.handle(action, button.dataset) || chatMedia.handle(action, button.dataset, button) ||
@@ -5970,13 +5996,13 @@
           await agentReady(button.dataset.id);
           state.closedAgents.delete(button.dataset.id);
           state.surfaceAgent = button.dataset.id;
-          state.surfaceBrowser = state.surfaceChanges = state.surfaceTerminal = false;
+          state.surfaceBrowser = state.surfaceChanges = state.surfaceTerminal = state.surfaceStudy = false;
           state.surfaceExtension = null;
           renderConversation();
           break;
         case "code-tab":
           state.surfaceAgent = null;
-          state.surfaceBrowser = state.surfaceChanges = state.surfaceTerminal = false;
+          state.surfaceBrowser = state.surfaceChanges = state.surfaceTerminal = state.surfaceStudy = false;
           state.surfaceExtension = null;
           renderConversation();
           break;
@@ -5999,6 +6025,17 @@
         case "terminal-tab":
           closePopover();
           openTerminalTab();
+          break;
+        case "study-tab":
+          closePopover();
+          openStudyTab();
+          break;
+        case "study-tab-close":
+          studyPage.unmount();
+          keepTab("study", false);
+          state.surfaceStudy = false;
+          closePopover();
+          renderConversation();
           break;
         case "terminal-tab-close":
           terminalPage.unmount();
@@ -7445,7 +7482,11 @@
     else if (event.type === "shown") shownPage.update(event.payload);
     else if (event.type === "shown_done") shownPage.finished(event.payload);
     else if (event.type === "queue_done") tasksPage.finished(event.payload);
-    else if (event.type === "library") projectLibrary.update(event.payload);
+    else if (event.type === "library") {
+      projectLibrary.update(event.payload);
+      studyPage.read(event.payload);
+    }
+    else if (event.type === "study") studyPage.update(event.payload);
     else if (event.type === "watchers") watchersPage.update(event.payload);
     else if (event.type === "watch_told") watchersPage.told(event.payload);
     else if (event.type === "phone") phonePage.update(event.payload);
@@ -7546,7 +7587,7 @@
     translateStatic();
     document.documentElement.dataset.ready = "";  // the page takes the place of the starting screen (.first-look)
     state.layout = initial.layout || {};
-    for (const name of ["browser", "changes", "terminal"]) state[name + "Tab"] = !!state.layout.tabs?.[name];
+    for (const name of ["browser", "changes", "terminal", "study"]) state[name + "Tab"] = !!state.layout.tabs?.[name];
     state.defaults = initial.defaults || {};
     restoreDraft();
     renderConversation();

@@ -1,0 +1,347 @@
+"""The learning tab over the app's own code: from a goal to a plan with its team, a lesson with its tasks, and what holds.
+Only the models are played here, and they make mistakes (test_study_hub.Models)."""
+import json
+import re
+import time
+
+import pytest
+
+playwright = pytest.importorskip("playwright.sync_api")
+from playwright.sync_api import expect  # noqa: E402
+
+from sim_gui.services import external_models, study  # noqa: E402
+from test_frontend import page, preload  # noqa: F401,E402 (fixture)
+from test_qt_bridge import bridge_with_chat, spin_until  # noqa: E402
+from test_study_hub import STEPS, Models  # noqa: E402
+
+DAY = 86400
+
+
+class World:
+    """The page, the app behind it, and the models of the team."""
+
+    def __init__(self, page, app, bridge):  # noqa: F811
+        self.page, self.app, self.bridge, self.hub, self.models = page, app, bridge, bridge.study, Models()
+        self.told, self.answers = [], {}
+        bridge.changed.connect(lambda raw: self.told.append(json.loads(raw)))
+        bridge.response.connect(lambda raw: self.answers.update({json.loads(raw)["id"]: json.loads(raw)}))
+        page.expose_function("fixtureAnswer", self.answer)
+
+    def answer(self, method, args):
+        self.answers.pop("p", None)
+        self.bridge.request(json.dumps({"id": "p", "method": method, "args": json.loads(args)}))
+        spin_until(self.app, lambda: "p" in self.answers, timeout=20)
+        answer = self.answers["p"]
+        return json.dumps({"error": answer.get("error"), "result": answer.get("result"), "wrong": answer.get("wrong")})
+
+    def settle(self):
+        spin_until(self.app, lambda: self.hub.worker is None and not self.hub.threads, timeout=30)
+
+    def heard(self):
+        """What the app told the page meanwhile."""
+        self.settle()
+        for event in [one for one in self.told if one["type"] == "study"][-1:]:
+            self.page.evaluate("(payload) => window.__fixture.send('study', payload)", event["payload"])
+
+    def show(self, **settings):
+        self.page.evaluate("(more) => { window.fixtureAnswers = ['study', 'library']; const f = window.__fixture; Object.assign(f.settings, { study: true, project_library: true, ...more }); f.send('settings', f.settings); }", settings)
+        return self.page.locator("#study-link")
+
+    def course(self, begin=True):
+        """A course whose first lesson is ready."""
+        identifier = self.hub.begin({"goal": "Считать в уме", "level": "new", "minutes": 25, "days": 4})["draft"]
+        self.settle()
+        if begin:
+            self.hub.accept({"id": identifier})
+            self.settle()
+        return identifier
+
+    def lesson(self, *rows, **course):
+        """A lesson of these very tasks, begun."""
+        identifier = self.course(begin=False)
+        kept = {**self.hub.course(identifier), "state": "going", **course}
+        self.hub.save(kept)
+        progress = self.hub.progress(kept)
+        tasks = [study.clean_task(row, "s1", kept) for row in rows]
+        progress.add(tasks)
+        progress.save_lesson({"id": study.fresh("l"), "minutes": 25, "made": time.time(), "began": time.time(), "spent": 0.0, "at": {"stage": 0, "task": 0}, "done": {}, "instead": {},
+                              "stages": [{"kind": "practice", "step": "s1", "tasks": [task["id"] for task in tasks]}, {"kind": "result"}]}, "going")
+        self.show().click()
+        self.page.locator(f'[data-id="{identifier}"]').click()
+        self.page.locator("#study-today").get_by_role("button", name="Продолжить").click()
+        return identifier, tasks
+
+    def last(self, identifier):
+        return self.hub.progress(self.hub.course(identifier)).tries()[-1]
+
+
+@pytest.fixture
+def world(page, tmp_path, monkeypatch):  # noqa: F811
+    app, bridge, _session = bridge_with_chat(tmp_path, {"language": "ru", "ollama_host": "http://127.0.0.1:9/v1", "model": "qwen3.6-27b", "api_provider": "llamacpp", "study_ahead": False})
+    bridge.schedule_timer.stop()
+    made = World(page, app, bridge)
+    monkeypatch.setattr(external_models, "ask", made.models)
+    monkeypatch.setattr(external_models, "provider_of", lambda *_args, **_more: "llamacpp")
+    yield made
+    bridge.close()
+
+
+def test_from_a_goal_to_a_lesson(world, page):  # noqa: F811
+    world.show().click()
+    tab = page.locator("#study-tab-content")
+    expect(page.locator(".study-tab")).to_have_class("surface-tab agent-tab study-tab active")
+    expect(tab.locator("h1")).to_have_text("Чему хочешь научиться?")
+    expect(tab.locator("#study-courses")).to_contain_text("Курсов пока нет")
+    tab.locator("#study-goal").press("Enter")
+    expect(tab.locator(".field-wrong")).to_contain_text("Напиши, чему хочешь научиться")
+    tab.locator("#study-goal").fill("Считать в уме")
+    tab.locator("#study-goal").press("Enter")
+    expect(tab.locator("h1")).to_have_text("Составляю план")
+    world.heard()
+    expect(tab.locator("h1")).to_have_text("Устный счёт")
+    expect(tab.locator(".st-step")).to_have_count(len(STEPS))
+    expect(tab.locator(".st-role")).to_have_count(4)
+    expect(tab.locator("#study-who")).to_contain_text("само приложение")
+    tab.get_by_role("button", name="Начать учиться").click()
+    world.heard()
+    expect(tab.locator("#study-today")).to_contain_text("Урок готов")
+    expect(tab.locator("#study-today")).to_contain_text("новое: Сложение")
+    tab.get_by_role("button", name="Начать урок").click()
+    expect(tab.locator("#study-task h1")).to_have_text("Сложение")
+    expect(tab.locator(".st-idea")).to_have_count(0)
+    tab.get_by_role("button", name="Открыть объяснение").click()
+    expect(tab.locator(".st-idea")).to_contain_text("Сложить значит собрать вместе")
+
+
+# Each way of trying a thing ------------------------------------------------------------------------------------------------
+def test_an_answer_is_chosen_and_the_keys_work_too(world, page):  # noqa: F811
+    identifier, [task] = world.lesson({"kind": "choose", "text": "Что больше всего?", "options": ["одна вторая", "две трети", "три четверти"], "answer": 2, "hints": ["Приведи к двенадцатым"], "steps": ["6/12, 8/12, 9/12"]})
+    card = page.locator("#study-task")
+    expect(card.locator(".st-option")).to_have_count(3)
+    # Nothing on the page says which one it is.
+    assert "6/12" not in card.inner_html() and "Приведи" not in card.inner_html()
+    card.get_by_role("button", name="Точно").click()
+    expect(card.locator(".st-verdict")).to_contain_text("Сначала ответь")
+    card.locator(".st-option", has_text="две трети").click()
+    card.get_by_role("button", name="Точно").click()
+    expect(card.locator(".st-verdict")).to_contain_text("Пока неверно")
+    expect(card.locator(".st-verdict")).to_contain_text("Казалось, что точно")
+    world.settle()
+    expect(card.locator(".st-verdict")).to_contain_text("Посмотри, что стоит в скобках")  # nobody foresaw it: the Teacher
+    expect(card.locator(".st-option.wrong")).to_have_text(re.compile("две трети"))
+    page.locator("#study-root").press(str(task["options"].index("три четверти") + 1))
+    expect(card.locator('.st-option[aria-pressed="true"]')).to_contain_text("три четверти")
+    card.get_by_role("button", name="Кажется").click()
+    expect(card.locator(".st-verdict")).to_contain_text("Верно")
+    expect(card.locator(".st-option.right")).to_contain_text("три четверти")
+    expect(page.locator("#study-next")).to_be_focused()
+    first, second = world.hub.progress(world.hub.course(identifier)).tries()
+    assert (first["verdict"], first["first"], first["sure"]) == ("wrong", 1, 1) and (second["verdict"], second["first"], second["sure"]) == ("right", 0, 0)
+
+
+def test_things_are_put_in_order_and_taken_back(world, page):  # noqa: F811
+    identifier, _tasks = world.lesson({"kind": "order", "text": "Расставь действия по порядку", "items": ["скобки", "умножение", "сложение"], "steps": []})
+    card = page.locator("#study-task")
+    pool, chosen = card.locator(".st-pool .st-option"), card.locator(".st-order .st-option")
+    expect(pool).to_have_count(3)
+    for name in ("умножение", "скобки", "сложение"):
+        pool.filter(has_text=name).click()
+    expect(chosen).to_have_text(["умножение", "скобки", "сложение"])
+    chosen.first.click()
+    expect(chosen).to_have_text(["скобки", "сложение"])
+    chosen.last.click()
+    pool.filter(has_text="умножение").click()
+    pool.filter(has_text="сложение").click()
+    expect(page.locator("#study-sure")).to_be_focused()  # all are placed: Enter answers
+    page.keyboard.press("Enter")
+    expect(card.locator(".st-verdict")).to_contain_text("Верно")
+    assert json.loads(world.last(identifier)["typed"]) == ["скобки", "умножение", "сложение"]
+
+
+def test_pairs_are_found(world, page):  # noqa: F811
+    world.lesson({"kind": "match", "text": "Соедини слово и перевод", "pairs": [["cat", "кот"], ["dog", "собака"], ["bird", "птица"]]})
+    card = page.locator("#study-task")
+
+    def choose(left, right):
+        card.locator(".st-pairs > div", has_text=left).locator(".inline-select-trigger").click()
+        page.get_by_role("option", name=right, exact=True).click()
+    choose("cat", "кот")
+    card.get_by_role("button", name="Точно").click()
+    expect(card.locator(".st-verdict")).to_contain_text("Сначала ответь")
+    choose("dog", "птица")
+    choose("bird", "собака")
+    card.get_by_role("button", name="Точно").click()
+    expect(card.locator(".st-verdict")).to_contain_text("Пока неверно")
+    # What was chosen stays in its place for the next try.
+    expect(card.locator(".inline-select-trigger")).to_have_text([re.compile("кот"), re.compile("птица"), re.compile("собака")])
+    choose("dog", "собака")
+    choose("bird", "птица")
+    card.get_by_role("button", name="Точно").click()
+    expect(card.locator(".st-verdict")).to_contain_text("Верно")
+
+
+def test_a_word_with_a_slip_a_number_that_is_none_and_the_whole_solution(world, page):  # noqa: F811
+    identifier, _tasks = world.lesson(
+        {"kind": "type", "text": "Впиши перевод слова «кошка» на английский", "answer": "kitten", "steps": ["Просто слово"]},
+        {"kind": "number", "text": "Сколько будет 40 + 2?", "answer": "42", "check": {"kind": "number", "expr": "40+2", "answer": "42"}, "hints": ["Сначала десятки"], "steps": ["40 + 2 = 42"]})
+    card = page.locator("#study-task")
+    page.locator("#study-answer").fill("kiten")
+    page.keyboard.press("Enter")
+    expect(card.locator(".st-verdict")).to_contain_text("посмотри ещё раз на буквы")
+    assert not world.hub.progress(world.hub.course(identifier)).tries()  # a slip of a letter is no try
+    page.locator("#study-answer").fill("kitten")
+    page.keyboard.press("Enter")
+    expect(card.locator(".st-verdict")).to_contain_text("Верно")
+    expect(page.locator("#study-again")).to_contain_text("Когда это вернётся")
+    page.keyboard.press("Enter")  # the focus is on "next"
+    expect(card.locator(".st-text")).to_contain_text("40 + 2")
+    expect(page.locator("#study-answer")).to_be_focused()
+    page.keyboard.type("сорок два")
+    page.keyboard.press("Enter")
+    expect(card.locator(".st-verdict")).to_contain_text("Тут нужно число")
+    card.locator("#study-hint").click()
+    expect(card.locator(".st-help .open")).to_contain_text("Сначала десятки")
+    card.locator("#study-solution").click()
+    expect(card.locator(".st-verdict")).to_contain_text("Вот решение")
+    expect(card.locator(".st-solution li")).to_have_text(["40 + 2 = 42"])
+    expect(card.locator(".st-answer")).to_contain_text("42")
+    page.get_by_role("button", name="Закончить урок").click()
+    result = page.locator("#study-result")
+    expect(result).to_contain_text("Урок пройден")
+    expect(result.locator("dd")).to_have_text(["1", "0", "1", "1", "1"])
+    page.keyboard.press("Enter")
+    expect(page.locator("#study-numbers")).to_contain_text("50 %")
+    expect(page.locator("#study-mistakes")).to_contain_text("Сложение")
+
+
+def test_a_thought_in_ones_own_words_and_a_thing_done_away_from_the_screen(world, page):  # noqa: F811
+    identifier, _tasks = world.lesson({"kind": "explain", "text": "Почему от перестановки сумма не меняется?", "points": ["Порядок не важен", "Считаем одно и то же"]},
+                                      {"kind": "do", "text": "Сосчитай ступеньки до своей двери", "steps": []})
+    card = page.locator("#study-task")
+    world.models.explained = {"said": [True, False], "wrong": "", "say": "А что именно мы считаем?"}
+    page.locator("#study-answer").fill("Потому что порядок не важен")
+    page.locator("#study-answer").press("Control+Enter")
+    expect(card.locator(".st-verdict")).to_contain_text("чего-то не хватает")
+    expect(card.locator(".st-verdict")).to_contain_text("А что именно мы считаем?")
+    world.models.explained = {"said": [True, True], "wrong": "", "say": "Верно, и коротко."}
+    page.locator("#study-answer").fill("Порядок не важен: считаем одно и то же")
+    card.get_by_role("button", name="Точно").click()
+    expect(card.locator(".st-verdict")).to_contain_text("Верно, и коротко.")
+    expect(card.locator(".st-answer")).to_contain_text("Считаем одно и то же")
+    page.locator("#study-next").click()
+    expect(card.locator(".st-row button").first).to_have_text("Получилось")
+    card.get_by_role("button", name="Получилось").click()
+    expect(card.locator(".st-verdict")).to_contain_text("Отмечено")
+    assert world.last(identifier)["verdict"] == "said"
+
+
+def test_a_wrong_task_is_thrown_out_and_the_lesson_goes_on(world, page):  # noqa: F811
+    row = {"kind": "type", "text": "Впиши перевод слова «кошка»", "answer": "cat"}
+    world.lesson(row, {**row, "text": "Впиши перевод слова «собака»", "answer": "dog"})
+    page.locator("#study-task").get_by_role("button", name="В задании ошибка").click()
+    page.get_by_role("button", name="Выбросить").click()
+    expect(page.locator("#study-task .st-text")).to_contain_text("собака")
+    page.get_by_role("button", name="Пауза").click()
+    expect(page.locator("#study-thrown")).to_contain_text("Не прошло проверку")
+    expect(page.locator("#study-today")).to_contain_text("Урок не закончен")
+
+
+def test_the_teacher_is_asked_and_gives_nothing_away(world, page):  # noqa: F811
+    world.lesson({"kind": "type", "text": "Впиши перевод слова «кошка» на английский", "answer": "kitten"})
+    world.models.says = "Это слово kitten."
+    page.locator("#study-talk").fill("Просто скажи")
+    page.locator("#study-talk").press("Enter")
+    lines = page.locator("#study-lines")
+    expect(lines).to_contain_text("Просто скажи")
+    world.settle()
+    expect(lines).to_contain_text("Сначала попробуй")
+    expect(lines).not_to_contain_text("kitten")
+    expect(page.locator("#study-talk")).to_have_value("")
+    # What was being typed as the answer stays while the Teacher talks.
+    page.locator("#study-answer").fill("kit")
+    page.locator("#study-talk").fill("А на что похоже?")
+    page.locator("#study-talk").press("Enter")
+    world.settle()
+    expect(lines.locator(".mine")).to_have_count(2)
+    expect(page.locator("#study-answer")).to_have_value("kit")
+
+
+# The course in the learner's hands ----------------------------------------------------------------------------------------------
+def test_the_plan_is_changed_by_hand_and_gets_other_models(world, page):  # noqa: F811
+    identifier = world.course(begin=False)
+    world.show(external_agents=[{"id": "strict", "name": "Строгая модель", "model": "strict-7b", "host": "https://cloud.example/v1"}]).click()
+    page.locator(f'[data-id="{identifier}"]').click()
+    steps = page.locator(".st-step")
+    steps.nth(3).click()
+    page.get_by_role("button", name="Убрать из плана").click()
+    expect(steps).to_have_count(3)
+    steps.first.click()
+    page.get_by_role("button", name="Убрать из плана").click()
+    expect(page.locator(".toast")).to_contain_text(["хотя бы три шага"])
+    page.get_by_role("button", name="Это я уже знаю").click()
+    expect(page.get_by_role("button", name="Вернуть в уроки")).to_be_visible()
+    world.bridge.settings.values["external_agents"] = [{"id": "strict", "name": "Строгая модель", "model": "strict-7b", "host": "https://cloud.example/v1"}]
+    role = page.locator(".st-role").nth(2)
+    role.locator(".inline-select-trigger").click()
+    page.get_by_role("option", name="Строгая модель").click()
+    expect(role).to_contain_text("strict-7b · Облачная модель")
+    expect(page.locator(".st-role").nth(1)).to_contain_text("qwen3.6-27b")
+    page.get_by_role("button", name="Переделать план").click()
+    page.locator("#study-wish").fill("больше практики")
+    page.locator("#study-wish").press("Enter")
+    world.heard()
+    expect(steps).to_have_count(len(STEPS))
+    assert "больше практики" in world.models.asked[-1]["user"]
+
+
+def test_what_went_wrong_is_said_with_what_helps(world, page):  # noqa: F811
+    from test_study_hub import Reply
+    world.models.before = [Reply("no", status=401)]
+    world.show().click()
+    page.locator("#study-goal").fill("Считать в уме")
+    page.locator("#study-goal").press("Enter")
+    world.heard()
+    making = page.locator("#study-making")
+    expect(making).to_contain_text("План не получился")
+    expect(making).to_contain_text("Сервер не принял ключ API")
+    expect(making.get_by_role("button", name="Настройки подключения")).to_be_visible()
+    making.get_by_role("button", name="Попробовать ещё раз").click()
+    world.heard()
+    expect(page.locator("#study-tab-content h1")).to_have_text("Устный счёт")
+
+
+def test_the_tab_stays_where_it_was_and_the_chat_is_a_click_away(world, page):  # noqa: F811
+    identifier = world.course()
+    world.show().click()
+    page.locator(f'[data-id="{identifier}"]').click()
+    expect(page.locator("#study-numbers")).to_be_visible()
+    page.locator("#code-tab").click()
+    expect(page.locator("#study-tab-content")).to_be_hidden()
+    expect(page.locator("#composer")).to_be_visible()
+    page.locator('.study-tab [data-action="study-tab"]').click()
+    expect(page.locator("#study-numbers")).to_be_visible()
+    page.locator('.study-tab [data-action="study-tab-close"]').click()
+    expect(page.locator(".study-tab")).to_have_count(0)
+    expect(page.locator("#composer")).to_be_visible()
+    # Switched off, there is neither the tab nor the link.
+    page.locator("#study-link").click()
+    world.show(study=False)
+    expect(page.locator("#study-link")).to_be_hidden()
+    expect(page.locator(".study-tab")).to_have_count(0)
+    expect(page.locator("#composer")).to_be_visible()
+
+
+def test_the_books_of_a_course_are_its_own(world, page):  # noqa: F811
+    identifier = world.course(begin=False)
+    world.bridge.settings.values["project_library"] = True
+    world.show().click()
+    page.locator(f'[data-id="{identifier}"]').click()
+    page.locator("#study-books").get_by_role("button", name="Добавить").click()
+    window = page.locator(".library-modal")
+    expect(window.locator("#library-project")).to_have_text("Устный счёт")
+    folder = str(world.hub.folder / identifier)
+    world.bridge.library.shelf(folder).add_file(__file__.replace("test_study_page.py", "layout_probe.js"))
+    page.evaluate("(payload) => window.__fixture.send('library', payload)", world.bridge.library.view(folder))
+    expect(window.locator(".library-row")).to_have_count(1)
+    window.locator('[data-action="close-modal"]').click()
+    expect(page.locator("#study-books")).to_contain_text("layout_probe.js")

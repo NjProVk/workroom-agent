@@ -293,6 +293,8 @@ def test_an_explanation_in_own_words_is_held_against_its_points(desk):
     desk.models.explained = {"said": [True, True], "wrong": "", "say": "Верно."}
     told = desk.ask("try", id=identifier, task=tasks[0]["id"], typed="порядок не важен, считаем одно и то же")
     assert told["heard"]["verdict"] == "right"
+    done = told["open"]["lesson"]["stages"][-2]["tasks"][0]["done"]  # and the page is told of it in the same answer
+    assert done["open"] and done["say"] == "Верно."
 
 
 def test_a_lesson_left_in_the_middle_goes_on_after_the_app_was_closed(desk):
