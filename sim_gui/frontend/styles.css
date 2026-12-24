@@ -8377,6 +8377,9 @@ mark,
 .setting-field small.server-warn {
   color: var(--warn);
 }
+.connection-key {
+  margin-top: 8px;
+}
 .connection-label {
   display: flex;
   gap: 8px;

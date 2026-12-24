@@ -248,6 +248,18 @@ def test_the_menu_shows_where_a_connection_goes_whatever_its_name(page):  # noqa
     expect(page.locator(".connection-row").last).to_contain_text("из файла")
 
 
+def test_a_key_of_another_port_is_taken_only_by_its_button(page):  # noqa: F811
+    have(page, key_offer={"connection": "c2", "name": "Локальная Strata", "host": "http://127.0.0.1:47831/v1", "own": False}, has_api_key=False)
+    open_tab(page, "provider")
+    button = page.locator('[data-action="connection-key-take"]')
+    expect(button).to_have_text("Взять ключ подключения «Локальная Strata» (127.0.0.1:47831)")
+    page.evaluate("""window.__fixtureReply = (method) => method === 'connection_key_take'
+      ? { result: { ...window.__fixture.settings, key_offer: null, has_api_key: true } } : null""")
+    button.click()
+    expect(button).to_have_count(0)
+    assert calls(page, "connection_key_take") == [{"connection": "c2"}]
+
+
 def test_with_one_connection_the_menu_is_as_it_was(page):  # noqa: F811
     have(page, 1)
     chat(page)

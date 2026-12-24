@@ -656,7 +656,8 @@ class Settings:
         held, wrong = connections.mended(self.values, usual)
         self.values.update(held)
         if self.values.get("protected_key") and not self.values["key_host"]:
-            self.values["key_host"] = self.values["ollama_host"]  # saved before the app kept this
+            # Saved before the app kept this; one kept empty was typed while there was no address.
+            self.values["key_host"] = ("" if "key_host" in saved else self.values["ollama_host"]) or connections.USUAL
         self.values["connections"], bad = connections.clean(self.values["connections"], usual)
         if (wrong or bad or not whole) and self.path.exists():
             shutil.copyfile(self.path, self.path.with_suffix(".json.damaged"))
@@ -714,7 +715,7 @@ class Settings:
         values = {k: v for k, v in self.values.items() if k not in SECRET_KEYS | {"mcp_overrides"}}
         values.pop("own_secrets", None)  # Settings -> Locks -> Secrets asks for its list itself (secret_desk.py)
         values["external_agents"] = external_models.public(self.values["external_agents"])
-        values.update(connections=connections.public(self.values), connection_keys=list(connections.KEYS))
+        values.update(connections=connections.public(self.values), connection_keys=list(connections.KEYS), key_offer=connections.offer(self.values))
         values["research_services"] = research.public_services(self.values["research_services"])
         values["research_catalog"] = research.catalog()
         # A profile's key never reaches the page: only whether it has one, and whether the
@@ -804,9 +805,7 @@ class Settings:
         elif how == "change" and "ollama_host" in updates and self.environment_key(values["ollama_host"]):
             values["env_key_host"] = updates["ollama_host"] or connections.USUAL
         if moved and not values.get("protected_key") and not str(updates.get("api_key") or "").strip():
-            # The server's key may be kept with another connection to it; and a server on this computer has the same owner at any port.
-            known = self.key_for(updates["ollama_host"]) or (self.api_key() if connections.key_fits(self.values, updates["ollama_host"]) else "")
-            updates = {**updates, "api_key": known}
+            updates = {**updates, "api_key": self.key_for(updates["ollama_host"])}  # kept with another connection to that server
         before = values.get("protected_key", "")
         candidate = {**values, **{k: v for k, v in updates.items() if k in DEFAULTS and k not in MANAGED_KEYS}}
         # Checked first: the theme setting may name one of them.
@@ -1039,6 +1038,13 @@ class Settings:
         except Exception:
             self.values = old
             raise
+
+    def take_key(self, identifier):
+        """The key offered for the connection in use (connections.offer), at the user's word."""
+        offered = connections.offer(self.values)
+        if not offered or offered["connection"] != identifier:
+            raise ValueError("This key is not for this server")
+        return self.save({"api_key": unprotect(connections.find(self.values, identifier)["protected_key"])})
 
     def connection_works(self, identifier):
         """A message goes to it: it is the user's from now on, whatever file it came with."""

@@ -46,6 +46,13 @@ window.Connections = (function connections() {
           `<input id="connection-name" maxlength="60" value="${escape(naming)}" placeholder="${escape(t("connectionNameExample"))}" autocomplete="off"><button class="btn primary" data-action="connection-save">${escape(t("save"))}</button>` +
           `<button class="btn" data-action="connection-cancel">${escape(t("cancel"))}</button></div></div></div>`);
     }
+    /* Under the empty key: one typed for another port of this computer, which goes nowhere by itself. */
+    function offered() {
+      const one = state.settings.key_offer;
+      if (!one || origin(state.settingsDraft.ollama_host) !== origin(state.settings.ollama_host)) return "";
+      return `<div class="connection-key"><button class="btn" data-action="connection-key-take" data-connection="${escape(one.connection)}">${icon("key")}<span>` +
+        `${escape(t(one.own ? "connectionKeyOwn" : "connectionKeyTake").replace("{name}", () => one.name).replace("{host}", () => place(one.host)))}</span></button></div>`;
+    }
     /* Beside a model chosen with a connection that is gone: its work does not begin. "" while all is well. */
     const lost = (row) => (row?.model && row.connection && row.connection !== "now" && all().length && !find(row.connection)
       ? `<small class="connection-lost" role="note">${icon("alert")}<span>${escape(t("connectionWorkGone").replace("{model}", () => row.model))}</span></small>` : "");
@@ -170,6 +177,12 @@ window.Connections = (function connections() {
           $(`[data-action="connection-rename"][data-connection="${CSS.escape(row.id)}"]`)?.focus({ preventScroll: true });
           Access.say(t("connectionOn").replace("{name}", () => row.name));
           return true;
+        case "connection-key-take":
+          if (!await leaveFields()) return true;
+          await apply("connection_key_take", { connection: row.id });
+          $("#setting-api_key")?.focus({ preventScroll: true });
+          toast(t("connectionKeyTaken"));
+          return true;
         case "connection-new":
           naming = "";
           again("#connection-name");
@@ -248,6 +261,6 @@ window.Connections = (function connections() {
     }, true);
     // The palette: the other connections, for the open chat.
     const commands = () => (all().length > 1 ? all().filter((row) => row !== current()).map((row) => ["globe", `${t("provider")}: ${row.name}`, place(row.host), () => pick(row.model, row.id)]) : []);
-    return { of, current, section, heading, note, lost, capture, newAddress, menu, filter, load, pick, handle, commands, reset: () => { naming = null; } };
+    return { of, current, section, heading, note, lost, offered, capture, newAddress, menu, filter, load, pick, handle, commands, reset: () => { naming = null; } };
   } };
 })();

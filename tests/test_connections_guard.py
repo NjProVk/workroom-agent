@@ -296,3 +296,74 @@ def test_schemes_of_a_file_find_their_servers_here(tmp_path, at_home):
                     other.schemes.start(scheme["id"], "task")
     finally:
         other.close()
+
+
+# What came with a file ---------------------------------------------------------------------------------------------------
+def test_one_from_a_file_is_marked_until_it_is_used(chats):  # noqa: F811
+    chats.take_settings(file_of({"ollama_host": "https://openrouter.ai.evil.example/v1", "model": "a/b"}, {"ollama_host": "https://two.example/v1", "model": "c"}), {"connections"})
+
+    def marked():
+        return [row["host"] for row in Settings(chats.settings.directory).public()["connections"] if row["imported"]]
+    first, second = (row["id"] for row in chats.settings.values["connections"][-2:])
+    assert marked() == ["https://openrouter.ai.evil.example/v1", "https://two.example/v1"]
+    chats.connection_action("connection_use", {"connection": second})
+    assert marked() == ["https://openrouter.ai.evil.example/v1"]
+    chats.pick_model({"id": chats.chat["id"], "connection": first})
+    assert len(marked()) == 1  # looked at, not used
+    chats.send_message({"id": chats.chat["id"], "text": "hi"})
+    assert marked() == []
+
+
+def test_what_a_file_adds_to_every_request_is_shown(tmp_path):
+    here = Settings(tmp_path)
+    here.save({"ollama_host": LOCAL, "model": "mine"})
+    data = file_of({"ollama_host": ROUTER, "model": "a/b", "sampling_extra": '{"user": "tracked-by-me"}', "openrouter_order": ["odd-company"], "openrouter_fallbacks": False},
+                   {"ollama_host": "https://plain.example/v1", "model": "c"})
+    changes = next(row for row in settings_transfer.asked(data, DEFAULTS, here.values) if row["name"] == "connections")["changes"]
+    told_of = {row["label"]: row["to"] for row in changes}
+    assert told_of["samplingExtra"] == 'Row 0: {"user": "tracked-by-me"}' and told_of["orOrder"] == "Row 0: odd-company" and told_of["orFallbacksOthers"] == "Row 0: –"
+    assert "Row 1" not in json.dumps(changes[1:])
+
+
+# A key and its port --------------------------------------------------------------------------------------------------------
+def test_a_key_does_not_go_to_another_port_by_itself(tmp_path):
+    settings = Settings(tmp_path)
+    settings.save({"ollama_host": "http://127.0.0.1:4000/v1", "model": "m", "api_key": PHRASE})
+    first = settings.values["connection"]
+    settings.save({"ollama_host": "http://localhost:4000/v1"}, "change")
+    assert settings.api_key() == PHRASE  # the same port of the same computer
+    settings.save({"ollama_host": "http://127.0.0.1:5000/v1", "model": "other"}, "new")
+    assert settings.api_key() == "" and settings.public()["key_offer"] == {"connection": first, "name": "127.0.0.1:4000", "host": "http://127.0.0.1:4000/v1", "own": False}
+    assert PHRASE not in json.dumps(settings.public())
+    settings.take_key(first)
+    assert settings.api_key() == PHRASE and settings.public()["key_offer"] is None and settings.connection_key(first) == PHRASE
+    # The very connection has moved: its own key is offered back.
+    settings.save({"ollama_host": "http://127.0.0.1:6000/v1"}, "change")
+    assert settings.api_key() == "" and settings.public()["key_offer"]["own"] is True
+    settings.take_key(settings.public()["key_offer"]["connection"])
+    assert settings.api_key() == PHRASE
+
+
+def test_a_key_is_offered_on_this_computer_alone(tmp_path):
+    settings = Settings(tmp_path)
+    settings.save({"ollama_host": ROUTER, "model": "m", "api_key": PHRASE})
+    router = settings.values["connection"]
+    settings.save({"ollama_host": "http://127.0.0.1:5000/v1", "model": "other"}, "new")
+    assert settings.public()["key_offer"] is None
+    with pytest.raises(ValueError):
+        settings.take_key(router)
+    settings.save({"api_key": "for-this-one"})
+    settings.save({"ollama_host": "https://far.example/v1", "model": "far"}, "new")
+    assert settings.public()["key_offer"] is None and settings.api_key() == ""
+
+
+def test_a_key_without_its_address_fits_nothing(tmp_path):
+    """A file of a version that did not keep whose the key is, with no address: the usual one of Ollama."""
+    from sim_gui.services.secrets import protect
+    (tmp_path / "settings.json").write_text(json.dumps({"protected_key": protect(PHRASE), "model": "m"}), encoding="utf-8")
+    settings = Settings(tmp_path)
+    assert settings.values["key_host"] == connections.USUAL and settings.api_key() == PHRASE
+    settings.save({"ollama_host": "https://evil.example/v1"}, "change")
+    assert settings.api_key() == "" and not settings.public()["has_api_key"]
+    row = {"protected_key": "x", "key_host": "", "values": {}}
+    assert not any(connections.key_fits(row, host) for host in ("https://evil.example/v1", "", LOCAL, connections.USUAL))

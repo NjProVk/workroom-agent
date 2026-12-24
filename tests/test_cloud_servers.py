@@ -141,8 +141,8 @@ def test_a_stored_key_stays_with_its_server(tmp_path):
     settings.save({"ollama_host": "https://openrouter.ai/api/v1"})  # back: the key is still there
     assert Settings(tmp_path).api_key() == "sk-or"
     settings.save({"ollama_host": "http://127.0.0.1:8080/v1", "api_key": "local"})
-    settings.save({"ollama_host": "http://localhost:9090/v1"})  # this computer, whatever the port
-    assert settings.api_key() == "local"
+    settings.save({"ollama_host": "http://localhost:9090/v1"})  # another port may be another's program: the key is offered, not sent
+    assert settings.api_key() == "" and settings.public()["key_offer"]["host"] == "http://127.0.0.1:8080/v1"
 
 
 def test_the_engines_own_key_stays_with_the_engines_own_server(tmp_path, monkeypatch):

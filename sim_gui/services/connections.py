@@ -246,9 +246,33 @@ def aimed(values, updates, how="match") -> tuple[dict, bool]:
 
 
 def key_fits(row, host) -> bool:
-    from agent_sim.core.hosts import same_server
+    """Another port of this computer may be another's program: a key goes there only when the user says so (offer)."""
     kept, host = row.get("key_host"), host or USUAL
-    return bool(row.get("protected_key")) and (not kept or kept == host or same_server(kept, host))
+    return bool(row.get("protected_key") and kept) and (kept == host or same(kept, host) or here(kept) and here(kept) == here(host))
+
+
+def here(url):
+    """(scheme, port) of a server of this computer, under any of its names; None for one elsewhere."""
+    from agent_sim.core.hosts import is_loopback
+    if not is_loopback(url):
+        return None
+    try:
+        parts = urlsplit(url)
+        return parts.scheme, parts.port or {"http": 80, "https": 443}.get(parts.scheme)
+    except ValueError:
+        return None
+
+
+def offer(values):
+    """A key the connection in use may take over, when it has none that fits: one typed for another port of this computer.
+    Its own from before it moved comes first."""
+    now, host = active(values), values.get("ollama_host") or USUAL
+    if now is None or here(host) is None or key_fits(values, host):
+        return None
+    for row in (now, *(row for row in values["connections"] if row is not now)):
+        if row.get("protected_key") and here(row.get("key_host") or ""):
+            return {"connection": row["id"], "name": row["name"], "host": row["key_host"], "own": row is now}
+    return None
 
 
 def key_of(row) -> str:

@@ -1258,6 +1258,8 @@ class Bridge(QObject):
             self.settings.use_connection(identifier)
         elif method == "connection_save":
             self.settings.save_connection(args.get("name"), args.get("values") if isinstance(args.get("values"), dict) else {})
+        elif method == "connection_key_take":
+            self.settings.take_key(identifier)
         elif method == "connection_rename":
             self.settings.rename_connection(identifier, args.get("name"))
         else:
@@ -2060,7 +2062,7 @@ class Bridge(QObject):
                 self.reply(identifier, True)
             elif method in {"profile_save", "profile_apply", "profile_rename", "profile_delete"}:
                 self.reply(identifier, self.profile_action(method, args))
-            elif method in {"connection_use", "connection_save", "connection_rename", "connection_delete", "connection_users"}:
+            elif method in {"connection_use", "connection_save", "connection_rename", "connection_delete", "connection_users", "connection_key_take"}:
                 self.reply(identifier, self.connection_action(method, args))
             elif method == "pick_model":
                 self.reply(identifier, self.pick_model(args))

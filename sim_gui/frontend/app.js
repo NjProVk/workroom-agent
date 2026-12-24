@@ -5134,7 +5134,7 @@
             : originOf(draft.ollama_host) === originOf(state.settings.ollama_host) ? "keyStored" : "keyElsewhere"))}">${
             // Where the key is kept on this computer; without a keyring the page says so plainly.
             draft.key_storage === "file" ? `<div class="notice-block key-storage-file">${escape(t("keyHelpFile"))}</div>`
-              : `<small>${escape(t(draft.key_storage === "keyring" ? "keyHelpKeyring" : "keyHelp"))}</small>`}</div>` +
+              : `<small>${escape(t(draft.key_storage === "keyring" ? "keyHelpKeyring" : "keyHelp"))}</small>`}${connections.offered()}</div>` +
           (draft.has_api_key ? toggle("clear_api_key", "clearKey") : "") +
           `<div class="field-pair">` +
           field("api_provider", "providerType", "", [
