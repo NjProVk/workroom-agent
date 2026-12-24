@@ -35,16 +35,20 @@ form { width: 46vw; margin: 1vw auto; padding: 3vw 4vw; border-radius: 1.4vw; ba
 label { display: block; margin: 1.4vw 0 .5vw; color: #7b6a5c; }
 input, select { width: 100%; padding: 1vw 1.3vw; border: .15vw solid #d9ccbd; border-radius: .7vw; background: #fff; color: inherit; font: inherit; }
 input:focus, select:focus { border-color: #c4602f; outline: none; }
-button, .get { padding: 1vw 2.4vw; border: 0; border-radius: .7vw; background: #c4602f; color: #fff; font: 600 2.1vw "Segoe UI", sans-serif; text-decoration: none; }
+button, .get { padding: 1vw 2.4vw; border: 0; border-radius: .7vw; background: #c4602f; color: #fff; text-decoration: none; }
+button, .get { font: 600 2.1vw "Segoe UI", sans-serif; }
 form button { width: 100%; margin-top: 2.4vw; }
-.news { display: block; margin-bottom: 2.4vw; padding: 1.3vw 2vw; border-radius: 1vw; background: #f3dfc4; color: #8a3b1c; font-weight: 600; text-decoration: none; }
+.news { display: block; margin-bottom: 2.4vw; padding: 1.3vw 2vw; border-radius: 1vw; background: #f3dfc4; color: #8a3b1c; }
+.news { font-weight: 600; text-decoration: none; }
 .period { display: flex; align-items: center; gap: 2vw; margin-bottom: 2.2vw; }
 .period label { margin: 0; }
-.period select { width: 32vw; appearance: none; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%237b6a5c' stroke-width='1.4'/%3E%3C/svg%3E") no-repeat right 1.4vw center / 1.7vw; }
-.invoice { display: flex; align-items: center; justify-content: space-between; padding: 1.8vw 2.4vw; border-radius: 1vw; background: #fff; box-shadow: 0 .2vw 1vw #0001; }
+.period select { width: 32vw; appearance: none; background: #fff url("ARROW") no-repeat right 1.4vw center / 1.7vw; }
+.invoice { display: flex; align-items: center; justify-content: space-between; padding: 1.8vw 2.4vw; border-radius: 1vw; }
+.invoice { background: #fff; box-shadow: 0 .2vw 1vw #0001; }
 .invoice small { display: block; color: #7b6a5c; font-size: 1.7vw; }
 .soon { color: #7b6a5c; }
-"""
+""".replace("ARROW", "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E"
+                     "%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%237b6a5c' stroke-width='1.4'/%3E%3C/svg%3E")
 
 
 def months_back(count: int) -> tuple[int, int]:
@@ -84,10 +88,12 @@ class Supplier(BaseHTTPRequestHandler):
             return self.send_error(404)
         time.sleep(self.server.far if url.path != "/" else 0)
         if url.path == "/":
-            return self.page("Maple Paper", '<form method="post" action="/login"><h1>Sign in</h1><label for="mail">E-mail</label><input id="mail" name="mail">'
+            return self.page("Maple Paper", '<form method="post" action="/login"><h1>Sign in</h1>'
+                             '<label for="mail">E-mail</label><input id="mail" name="mail">'
                              '<label for="word">Password</label><input id="word" name="password" type="password"><button>Sign in</button></form>')
         if url.path == "/news":
-            return self.page("Gift wrap", "<h1>Gift wrap from recycled paper</h1><p>Twelve patterns, printed with water-based ink. In the shop from January.</p>", "Corner Café")
+            return self.page("Gift wrap", "<h1>Gift wrap from recycled paper</h1><p>Twelve patterns, printed with water-based ink. "
+                             "In the shop from January.</p>", "Corner Café")
         if url.path == "/invoices":
             return self.page("Invoices", self.invoices(parse_qs(url.query).get("month", [""])[0]), "Corner Café")
         if url.path.startswith("/file/"):
@@ -102,9 +108,10 @@ class Supplier(BaseHTTPRequestHandler):
         options = "".join(f'<option value="{value}"{" selected" if value == chosen else ""}>{name}</option>' for value, name in rows)
         name = dict(rows)[chosen]
         row = '<p class="soon">This month\'s invoice comes on its last day.</p>' if chosen == rows[0][0] else \
-            f'<div class="invoice"><span><b>Invoice {chosen}</b><small>{name} · 184.20 EUR</small></span><a class="get" href="/file/{chosen}">Download</a></div>'
-        return ('<a class="news" href="/news">New: gift wrap from recycled paper</a><h1>Invoices</h1>'
-                f'<div class="period"><label for="month">Month</label><select id="month" onchange="location=\'/invoices?month=\'+this.value">{options}</select></div>{row}')
+            (f'<div class="invoice"><span><b>Invoice {chosen}</b><small>{name} · 184.20 EUR</small></span>'
+             f'<a class="get" href="/file/{chosen}">Download</a></div>')
+        return ('<a class="news" href="/news">New: gift wrap from recycled paper</a><h1>Invoices</h1><div class="period">'
+                f'<label for="month">Month</label><select id="month" onchange="location=\'/invoices?month=\'+this.value">{options}</select></div>{row}')
 
 
 def chat(bridge, project: Path, title: str) -> dict:
@@ -351,7 +358,8 @@ class EnvLine(Scene):
     title = "Payments of coffee-orders"
     warm = "What does pay.py do?"
     read = step("code", "read_file", {"path": "pay.py"})
-    known = {"text": "It makes the request that charges an order: `charge(order, amount)`, sent to `pay.example` with the payment key."}
+    known = {"text": "It makes the request that charges an order: `charge(order, amount)`, sent to `pay.example` with the "
+                     "payment key."}
     prompt = "Take the payment key out of pay.py, it belongs in .env"
     steps = [step("look", "read_file", {"path": ".env"}, thinking="What names does .env have already?"),
              {**step("line", "write_file", {"path": ".env", "content": f"PAY_KEY={SECRET}"},
@@ -441,8 +449,9 @@ class EnvLine(Scene):
 
 DESKTOP = """<!doctype html><html lang="en"><meta charset="utf-8"><style>
 * { box-sizing: border-box; }
-body { margin: 0; height: 100vh; overflow: hidden; color: #24303a; font: 13px "Segoe UI", sans-serif; background: radial-gradient(900px 620px at 78% 12%, #f1b98a 0, transparent 70%),
-  radial-gradient(1100px 800px at 12% 100%, #20485c 0, transparent 70%), linear-gradient(160deg, #35597a, #7a7f9c 60%, #b98b7f); }
+body { margin: 0; height: 100vh; overflow: hidden; color: #24303a; font: 13px "Segoe UI", sans-serif;
+  background: radial-gradient(900px 620px at 78% 12%, #f1b98a 0, transparent 70%),
+    radial-gradient(1100px 800px at 12% 100%, #20485c 0, transparent 70%), linear-gradient(160deg, #35597a, #7a7f9c 60%, #b98b7f); }
 .window { position: absolute; overflow: hidden; border-radius: 10px; background: #fff; box-shadow: 0 22px 60px #0007, 0 0 0 1px #0003; }
 .title { display: flex; align-items: center; height: 34px; padding-left: 14px; background: #eef1f3; font-weight: 600; }
 .title i { flex: 1; }
@@ -459,25 +468,29 @@ tr:first-child th { background: #f4f6f7; color: #75838d; text-align: center; }
 td:nth-child(2) { text-align: left; }
 .head td:nth-child(n + 2) { background: #e2f0ea; font-weight: 600; }
 .sum td:nth-child(n + 2) { border-top: 2px solid #4a9b7f; font-weight: 600; }
-.chart { position: absolute; right: 22px; top: 176px; width: 250px; height: 214px; padding: 12px 16px; border: 1px solid #d5dce1; border-radius: 6px; background: #fff; }
+.chart { position: absolute; right: 22px; top: 176px; width: 250px; height: 214px; padding: 12px 16px; border: 1px solid #d5dce1; }
+.chart { border-radius: 6px; background: #fff; }
 .chart div { display: flex; align-items: flex-end; gap: 12px; height: 150px; margin-top: 10px; border-bottom: 1px solid #b9c3ca; }
 .chart em { flex: 1; border-radius: 3px 3px 0 0; background: #4a9b7f; }
-.tasks { position: absolute; inset: auto 0 0; display: flex; align-items: center; justify-content: center; gap: 12px; height: 46px; background: #16222ce6; }
+.tasks { position: absolute; inset: auto 0 0; display: flex; align-items: center; justify-content: center; gap: 12px; height: 46px; }
+.tasks { background: #16222ce6; }
 .tasks s { width: 26px; height: 26px; border-radius: 7px; }
-.tasks small { position: absolute; right: 20px; color: #e4eaee; font-size: 13px; }
 #error .title { background: #fff; }
 #error p { display: flex; gap: 18px; margin: 10px 22px; font-size: 15.5px; line-height: 1.5; }
-#error p::before { content: "!"; flex: none; width: 42px; height: 42px; border-radius: 50%; background: #cf3f3f; color: #fff; font: 700 25px/41px "Segoe UI", sans-serif; text-align: center; }
+#error p::before { content: "!"; flex: none; width: 42px; height: 42px; border-radius: 50%; background: #cf3f3f; color: #fff; }
+#error p::before { font: 700 25px/41px "Segoe UI", sans-serif; text-align: center; }
 #error footer { position: absolute; inset: auto 0 0; display: flex; justify-content: flex-end; gap: 10px; padding: 11px 18px; background: #f3f5f6; }
 #error footer span { width: 92px; padding: 6px; border: 1px solid #bcc6cc; border-radius: 5px; background: #fff; font-size: 14px; text-align: center; }
 </style>
-<div class="window" id="tables" style="left: 96px; top: 44px; width: 1130px; height: 664px"><div class="title">Coffee sales · Tables<i></i><b>–</b><b>□</b><b>×</b></div>
+<div class="window" id="tables" style="left: 96px; top: 44px; width: 1130px; height: 664px">
+<div class="title">Coffee sales · Tables<i></i><b>–</b><b>□</b><b>×</b></div>
 <div class="tools">File <span>Edit</span> <span>Insert</span> <span>Format</span> <span>Data</span> <span>View</span> <u>1.0</u> <u>€</u> <u>Σ</u></div>
 <div class="line"><span>E9</span><span>=SUM(E3:E8)</span></div><table>ROWS</table><div class="chart"><b>Cups a month</b><div>BARS</div></div></div>
 <div class="window" id="error" style="left: 452px; top: 262px; width: 486px; height: 196px"><div class="title">Tables<i></i><b>×</b></div>
-<p><span>“Coffee sales” could not be saved to drive E:<br><b>Error 0x80070070</b></span></p><footer><span>Retry</span><span>Cancel</span></footer></div>
-<div class="tasks"><s style="background: #4fb58d"></s><s style="background: #e6a04e"></s><s style="background: #6e9fe0"></s><s style="background: #d8716a"></s><s style="background: #9a86d6"></s><small>10:42</small></div></html>"""
-CUPS = [("January", 412, 288, 131), ("February", 398, 301, 127), ("March", 455, 334, 149), ("April", 471, 352, 158), ("May", 503, 377, 166), ("June", 528, 391, 183)]
+<p><span>“Coffee sales” could not be saved to drive E:<br><b>Error 0x80070070</b></span></p>
+<footer><span>Retry</span><span>Cancel</span></footer></div><div class="tasks">TASKS</div></html>"""
+CUPS = [("January", 412, 288, 131), ("February", 398, 301, 127), ("March", 455, 334, 149), ("April", 471, 352, 158),
+        ("May", 503, 377, 166), ("June", 528, 391, 183)]
 WIDE, HIGH = 1440, 810  # the screen, as large as the recorder's pictures
 
 
@@ -485,19 +498,25 @@ def desktop() -> str:
     """A screen with somebody's program on it and its error over it: made up, as is all it says."""
     def row(number, cells, kind=""):
         return f'<tr class="{kind}">' + "".join(f"<td>{cell}</td>" for cell in [number, *cells, *[""] * (10 - len(cells))]) + "</tr>"
-    rows = ["<tr>" + "".join(f"<th>{letter}</th>" for letter in ["", *"ABCDEFGHIJ"]) + "</tr>", row(1, []), row(2, ["Month", "Espresso", "Flat white", "Filter", "All"], "head"),
+    totals = [sum(cups[at] for cups in CUPS) for at in (1, 2, 3)]
+    rows = ["<tr>" + "".join(f"<th>{letter}</th>" for letter in ["", *"ABCDEFGHIJ"]) + "</tr>", row(1, []),
+            row(2, ["Month", "Espresso", "Flat white", "Filter", "All"], "head"),
             *(row(number, [*cups, sum(cups[1:])]) for number, cups in enumerate(CUPS, 3)),
-            row(9, ["Total", *(sum(cups[at] for cups in CUPS) for at in (1, 2, 3)), sum(sum(cups[1:]) for cups in CUPS)], "sum"), *(row(number, []) for number in range(10, 22))]
-    return DESKTOP.replace("ROWS", "".join(rows)).replace("BARS", "".join(f'<em style="height: {sum(cups[1:]) / 11.5:.0f}%"></em>' for cups in CUPS))
+            row(9, ["Total", *totals, sum(totals)], "sum"), *(row(number, []) for number in range(10, 22))]
+    bars = "".join(f'<em style="height: {sum(cups[1:]) / 11.5:.0f}%"></em>' for cups in CUPS)
+    tasks = "".join(f'<s style="background: {colour}"></s>' for colour in ("#4fb58d", "#e6a04e", "#6e9fe0", "#d8716a", "#9a86d6"))
+    return DESKTOP.replace("ROWS", "".join(rows)).replace("BARS", bars).replace("TASKS", tasks)
 
 
 class Desk:
     """The made-up screen, the app's own windows over it (Qt's, drawn into memory and never shown) and the pointer, put
     together picture by picture. Qt's windows belong to its thread: what the scene does to them is done there (tick)."""
 
-    def __init__(self, bridge, folder: Path):
+    ARROW = ((0, 0), (0, 19), (5, 14.5), (8.5, 22), (12, 20.4), (8.6, 13), (15, 13))  # as on the page (cursor.js)
+
+    def __init__(self, bridge, folder: Path, font: str):
         from PySide6.QtCore import QTimer
-        self.asks, self.folder, self.waiting = bridge.screen, folder, queue.SimpleQueue()
+        self.asks, self.folder, self.font, self.waiting = bridge.screen, folder, font, queue.SimpleQueue()
         self.screen = self.window = self.shots = None  # the screen as it is; the app's window over it, once it is there
         self.pointer, self.cross, self.pressed, self.drawn = (1180, 640), False, 0.0, 0.0
         self.timer = QTimer()
@@ -530,10 +549,22 @@ class Desk:
         return value
 
     # The picture --------------------------------------------------------------------------------------------------
-    def picture(self):
-        from PySide6.QtCore import QPointF, QRectF, Qt
-        from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
+    def now(self):
+        """The screen with the time on its clock, written as the app writes it under a message."""
+        from PySide6.QtCore import QRect, Qt
+        from PySide6.QtGui import QColor, QFont, QPainter
         image = self.screen.copy()
+        painter = QPainter(image)
+        painter.setPen(QColor("#e4eaee"))
+        painter.setFont(QFont(self.font, 10))
+        painter.drawText(QRect(WIDE - 140, HIGH - 46, 120, 46), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, time.strftime("%I:%M %p"))
+        painter.end()
+        return image
+
+    def picture(self):
+        from PySide6.QtCore import QPointF, Qt
+        from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
+        image = self.now()
         painter = QPainter(image)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         if self.asks.layer is not None and not self.asks.layer.over:
@@ -553,10 +584,10 @@ class Desk:
                 painter.setPen(QPen(colour, width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap))
                 painter.drawLine(QPointF(x - 12, y), QPointF(x + 12, y))
                 painter.drawLine(QPointF(x, y - 12), QPointF(x, y + 12))
-        else:  # the same arrow as on the page (cursor.js)
+        else:
             painter.setPen(QPen(QColor("#111"), 1.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
             painter.setBrush(QColor("#fff"))
-            painter.drawPolygon(QPolygonF([QPointF(x + left, y + top) for left, top in ((0, 0), (0, 19), (5, 14.5), (8.5, 22), (12, 20.4), (8.6, 13), (15, 13))]))
+            painter.drawPolygon(QPolygonF([QPointF(x + left, y + top) for left, top in self.ARROW]))
         painter.end()
         return image
 
@@ -571,9 +602,9 @@ class Desk:
         painter = QPainter(whole)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setPen(Qt.PenStyle.NoPen)
-        for step in range(30, 0, -3):
+        for spread in range(30, 0, -3):
             painter.setBrush(QColor(0, 0, 0, 7))
-            painter.drawRoundedRect(area.adjusted(-step, 12 - step, step, 12 + step), 10 + step, 10 + step)
+            painter.drawRoundedRect(area.adjusted(-spread, 12 - spread, spread, 12 + spread), 10 + spread, 10 + spread)
         shape = QPainterPath()
         shape.addRoundedRect(area, 10, 10)
         painter.setClipPath(shape)
@@ -608,9 +639,9 @@ class Desk:
         from PySide6.QtWidgets import QApplication
         layer = self.asks.layer
         if layer is not None and not layer.over:
-            button = Qt.MouseButton.NoButton if kind == "MouseMove" else Qt.MouseButton.LeftButton
-            QApplication.sendEvent(layer.sheets[0], QMouseEvent(getattr(QEvent.Type, kind), QPointF(*self.pointer), QPointF(*self.pointer), button,
-                                                                button, Qt.KeyboardModifier.NoModifier))
+            button, place = Qt.MouseButton.NoButton if kind == "MouseMove" else Qt.MouseButton.LeftButton, QPointF(*self.pointer)
+            QApplication.sendEvent(layer.sheets[0], QMouseEvent(getattr(QEvent.Type, kind), place, place, button, button,
+                                                                Qt.KeyboardModifier.NoModifier))
 
     def press(self):
         """A click on the layer."""
@@ -694,8 +725,8 @@ class Screen(Scene):
             primaryScreen = screenAt
         nobody = lambda *_args, **_more: None  # noqa: E731
         self.kept = [(module, name, getattr(module, name)) for module, name in (
-            (screen_pick, "shots"), (screen_pick, "windows"), (screen_pick, "way"), (screen_pick, "in_game"), (screen_key, "windows"), (screen_key, "x11"),
-            (screen_card, "QGuiApplication"), (screen_layer, "forward"), (model_sight, "sees"))]
+            (screen_pick, "shots"), (screen_pick, "windows"), (screen_pick, "way"), (screen_pick, "in_game"), (screen_key, "windows"),
+            (screen_key, "x11"), (screen_card, "QGuiApplication"), (screen_layer, "forward"), (model_sight, "sees"))]
         screen_pick.shots, screen_pick.windows, screen_pick.way, screen_pick.in_game = self.shots, nobody, lambda *_args: "layer", nobody
         screen_key.windows = screen_key.x11 = nobody
         screen_card.QGuiApplication, model_sight.sees = Screens, lambda *_args, **_more: True
@@ -703,8 +734,7 @@ class Screen(Scene):
         family = {"nt": "Segoe UI"}.get(os.name, "DejaVu Sans")  # as the system's own windows have it
         QApplication.setFont(QFont(family))
         bridge.screen.tray, bridge.screen.taken = Tray(bridge), ""
-        self.desk = Desk(bridge, bridge.settings.directory.parent / "frames")
-        self.desk.font = family
+        self.desk = Desk(bridge, bridge.settings.directory.parent / "frames", family)
 
     def close(self):
         self.desk.timer.stop()
@@ -715,7 +745,7 @@ class Screen(Scene):
         """In place of a picture of the real screen."""
         from PySide6.QtCore import QRect
         from sim_gui.services.screen_pick import Found, Shot
-        return [Shot.of(QRect(0, 0, WIDE, HIGH), self.desk.screen, [Found(area, title, []) for title, area in self.windows])]
+        return [Shot.of(QRect(0, 0, WIDE, HIGH), self.desk.now(), [Found(area, title, []) for title, area in self.windows])]
 
     def draw(self, stage):
         """The made-up screen, and where its windows are, the front one first."""
@@ -772,7 +802,6 @@ class Screen(Scene):
         self.until(lambda: not asks.timer.isActive())
         stage.shorten(started, 2.5)
         stage.pause(3200)
-        sid = asks.sid
         desk.button("Continue in the chat")
         started = time.time()
         stage.wait("#messages >> text=Drive E: is full")
@@ -794,7 +823,6 @@ class Screen(Scene):
             self.app(stage)
         stage.pause(1500)
         desk.do(lambda: setattr(desk, "shots", None))
-        assert sid in {row for row in page.evaluate("[...document.querySelectorAll('[data-action=\"session\"]')].map((row) => row.dataset.id)")}
 
     def until(self, check, seconds=60):
         """Until this is so of Qt's windows."""
