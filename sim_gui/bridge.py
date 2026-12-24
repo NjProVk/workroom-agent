@@ -2636,7 +2636,24 @@ class Bridge(QObject):
         session = self.session(args["id"]) if args.get("id") else None
         profile = self.fallback_profile() if session and session["id"] in self.fallback_chats else None
         options = external_models.as_chat_model(profile) if profile else self.chosen_options(session, {"model": args.get("model")})
+        if session and session["status"] in {"running", "starting", "waiting"}:
+            options = self.process_options.get(session["id"]) or options  # what is written meanwhile is read by the model that answers
         return {"own": self.lock_desk.own(options)}
+
+    def hearer(self, session, current, args) -> tuple[dict, bool]:
+        """(the options of the engine a message really goes to, whether that one is kept though others were chosen).
+        The engine that answers now takes what is written meanwhile, whatever model was picked since; one whose
+        subagents still work goes on as it is; and a server that does not answer has the fallback model in its place."""
+        if session is None:
+            return current, False
+        engine = self.process_options.get(session["id"]) or {}
+        if session["status"] in {"running", "starting", "waiting"}:
+            return engine or current, False
+        wanted = self.place_options(dict(current), session)
+        if args.get("background") != "stop" and self.needs_restart({**engine, "permission_mode": current.get("permission_mode")}, wanted) \
+                and self.end_work(session, args, engine):
+            return {**engine, "permission_mode": current.get("permission_mode")}, True
+        return wanted, False
 
     def engine_options(self, session, args):
         """The options the next message would start this chat's engine with (sim_gui/ready_engines.py)."""
@@ -2696,8 +2713,12 @@ class Bridge(QObject):
         prompt = goals.directive(goal[1]) if goal else skills.skill_prompt(skill, call[1]) if skill else text
         if own:
             prompt = commands.prompt(own[0], own[1], text, self.command_context(args, project))
-        # Settings -> Locks: a closed file goes to a cloud model only at the user's word, once.
-        locks_sent = self.lock_desk.check_message(session, project, current, args.get("attachments", [])[:8], args.get("locks_agreed"))
+        # Settings -> Locks: a closed file goes to a cloud model only at the user's word, once. One given to a model of
+        # their own needs no word, and the chat stays with such models from then on.
+        hears, stays = self.hearer(session, current, args)
+        locks_sent, locks_given = self.lock_desk.check_message(session, project, hears, args.get("attachments", [])[:8], args.get("locks_agreed")), []
+        if self.lock_desk.own(hears):
+            locks_sent, locks_given = [], locks_sent
         for relative in args.get("attachments", [])[:8]:
             self.require_file(Path(project) / str(relative), relative)
             file = workspace.read_file(project, str(relative))
@@ -2706,11 +2727,12 @@ class Bridge(QObject):
         if len(prompt) > 700000:
             raise ValueError("Attachments exceed 700,000 characters; attach fewer files")
         staying = None
-        if session is not None and session["status"] == "idle":
-            engine = self.process_options.get(session["id"])
-            if self.needs_restart({**(engine or {}), "permission_mode": current.get("permission_mode")}, self.place_options(dict(current), session)) \
-                    and self.end_work(session, args, engine or {}):
-                current = staying = {**engine, "permission_mode": current.get("permission_mode")}  # the engine at work goes on as it is
+        if stays:
+            current = staying = hears  # the engine at work goes on as it is
+        elif session is not None and session["status"] == "idle" and args.get("background") == "stop":
+            engine = self.process_options.get(session["id"]) or {}
+            if self.needs_restart({**engine, "permission_mode": current.get("permission_mode")}, hears):
+                self.end_work(session, args, engine)
         if session is None:
             space = "" if temporary else self.settings.values["active_workspace"]
             # A git project's new chat may work on a branch of its own (Settings -> Agent).
@@ -2735,6 +2757,8 @@ class Bridge(QObject):
             self.terminal_host.adopt(str(args.get("terminal_draft") or ""), session["id"])
         if not args.get("automatic") and not args.get("scheduled") and not args.get("split"):
             self.visible = session["id"]
+        if locks_given:
+            self.lock_desk.given(session, locks_given)
         self.place_options(current, session)
         if staying:
             current = staying
@@ -2798,7 +2822,7 @@ class Bridge(QObject):
             # then the user can take it back.
             wait = bool(self.settings.values.get("steering_wait", True))
             message_id = uuid.uuid4().hex
-            process.write({"type": "inject", "text": prompt, "wait": wait, "id": message_id, "locks_sent": locks_sent})
+            process.write({"type": "inject", "text": prompt, "wait": wait, "id": message_id, "locks_sent": locks_sent, "locks_given": locks_given})
             if wait and (sent_with["images"] or sent_with["files"]):
                 self.steering_files[message_id] = sent_with
             session["messages"].append({"id": message_id, "role": "steering", "text": text, "attachments": attachments,
@@ -2899,7 +2923,7 @@ class Bridge(QObject):
                       # Settings -> Experimental: secrets kept from a model on someone else's server.
                       "mask": self.mask_of(session),
                       "guard": {key: self.settings.values.get(key) for key in GUARD_KEYS},
-                      "locks_sent": locks_sent, "attended": not (args.get("scheduled") or self.unattended(session["id"])),
+                      "locks_sent": locks_sent, "locks_given": locks_given, "attended": not (args.get("scheduled") or self.unattended(session["id"])),
                       "sampling": sampling.request_fields(current.get("sampling") or self.settings.values["sampling"],
                                                           self.settings.values["sampling_extra"])})
         for event in said:  # what its engine, started ahead, had to say

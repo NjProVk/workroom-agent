@@ -86,9 +86,17 @@ class LockGuard:
         self.private_notes()
         self.exit.refresh(0.0)
 
-    def sent_by_user(self, names):
-        """The user attached closed files to their message and said yes to sending them."""
+    def sent_by_user(self, names, given=()):
+        """The user attached closed files to their message: said yes to sending them to a cloud model, or gave them to
+        a model of their own, and the chat stays with such models (the app has told so)."""
         self.exit.sent.update(str(name) for name in names or ())
+        if given:
+            self.exit.given.update(str(name) for name in given)
+            self.exit.read.update(str(name) for name in given)
+            try:
+                self.locks.close_chat(self.chat)
+            except OSError:
+                pass
         self.exit.save()
 
     def own(self) -> bool:

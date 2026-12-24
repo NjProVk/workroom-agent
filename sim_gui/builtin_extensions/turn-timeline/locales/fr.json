@@ -114,6 +114,8 @@
   "cause_history": "L’historique a changé : compaction ou modification",
   "cause_slot": "Le slot du serveur a changé",
   "cause_evicted": "Le serveur a perdu son cache : une autre discussion, un sous-agent ou un redémarrage",
+  "cause_refused": "Après des refus du serveur, une autre machine sans ce cache a sans doute répondu",
+  "cause_cloud": "Le cloud n’a pas retrouvé son cache : il est gardé peu de temps et pas sur toutes les machines",
   "slotSaved": "enregistré sur le disque du serveur : {count}",
   "slotRestored": "chargé depuis le disque du serveur : {count}",
   "seconds": "s",

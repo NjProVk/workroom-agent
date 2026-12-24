@@ -114,6 +114,8 @@
   "cause_history": "O histórico mudou: compactação ou edição",
   "cause_slot": "O slot do servidor mudou",
   "cause_evicted": "O servidor perdeu o cache: outro chat, um subagente ou um reinício",
+  "cause_refused": "Após as recusas do servidor, provavelmente outra máquina sem este cache respondeu",
+  "cause_cloud": "A nuvem não encontrou o cache: ele é mantido por pouco tempo e não em todas as máquinas",
   "slotSaved": "salvo no disco do servidor: {count}",
   "slotRestored": "carregado do disco do servidor: {count}",
   "seconds": "s",

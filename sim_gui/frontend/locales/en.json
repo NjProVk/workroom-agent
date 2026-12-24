@@ -2464,6 +2464,8 @@
   "cacheCause_slot": "the server slot changed",
   "cacheCause_provider": "OpenRouter gave the request to another company",
   "cacheCause_evicted": "the server lost the cache: another chat, a subagent or a restart took it",
+  "cacheCause_refused": "after the server's refusals another machine probably took the request, without this cache",
+  "cacheCause_cloud": "the cloud did not find its cache: it is kept for a short time and not on every machine",
   "cacheSettingsTitle": "Server cache",
   "showCacheStats": "Show the cache on answers",
   "showCacheStatsHelp": "Beside an answer's tokens: how much the server took from its cache and how much it read anew, with each request in the tooltip. Shown when the server reports it (llama.cpp does).",

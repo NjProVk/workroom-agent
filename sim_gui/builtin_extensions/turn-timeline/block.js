@@ -108,8 +108,9 @@ const Timeline = (() => {
     }
     spans.sort((a, b) => a.start - b.start || b.end - a.end);
     // What the server should have kept is the same agent's prompt before this one.
-    const held = new Map();
+    const held = new Map(), refused = new Set();
     for (const span of spans) {
+      if (span.kind === "retry") refused.add(span.lane);
       if (span.kind === "steps") held.delete(span.lane); // its calls are told as sums only
       if (span.kind !== "prompt" || span.summary || (span.cached === undefined && span.fresh === undefined)) continue;
       if (span.cause === undefined && !span.twin) continue; // a summary of the time before they were marked
@@ -117,6 +118,8 @@ const Timeline = (() => {
       // With nothing to compare it with and nothing changed, much read anew may be just a long message.
       const again = span.cause === "first" ? 0 : before !== undefined ? Math.min(fresh, before - cached) : span.cause ? fresh : 0;
       // A turn's end alone costs a few thousand tokens: that is usual, and nothing to tell about.
+      if (span.cause === "" && (refused.has(span.lane) || turn.cloud)) span.why = refused.has(span.lane) ? "refused" : "cloud";
+      refused.delete(span.lane);
       if (span.again === undefined) span.again = again > 2000 && again > 0.1 * (cached + fresh) ? again : 0;
       held.set(span.lane, cached + fresh);
     }
@@ -157,7 +160,7 @@ const Timeline = (() => {
   /* Why a prompt was read again. The app notes what had changed in it; when nothing had, the server lost its cache itself. */
   function causeOf(span) {
     if (span.causes) return Object.keys(span.causes).map((cause) => causeOf({ cause })).join(", ");
-    const key = "cause_" + (span.cause || (span.cause === "" ? "evicted" : "other")), found = text(key);
+    const key = "cause_" + (span.cause || span.why || (span.cause === "" ? "evicted" : "other")), found = text(key);
     return found === key ? text("cause_other") : found;
   }
   /* How many times the server refused: a refusal and the pause after it are two spans of one try. */

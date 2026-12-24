@@ -114,6 +114,8 @@
   "cause_history": "Lịch sử đã đổi: nén hoặc chỉnh sửa",
   "cause_slot": "Slot của máy chủ đã đổi",
   "cause_evicted": "Máy chủ mất bộ nhớ đệm: cuộc trò chuyện khác, tác nhân phụ hoặc khởi động lại",
+  "cause_refused": "Sau khi máy chủ từ chối, có lẽ một máy khác không có bộ đệm này đã trả lời",
+  "cause_cloud": "Đám mây không tìm thấy bộ đệm: nó chỉ được giữ một thời gian ngắn và không có trên mọi máy",
   "slotSaved": "đã lưu lên đĩa máy chủ: {count}",
   "slotRestored": "đã nạp từ đĩa máy chủ: {count}",
   "seconds": "giây",

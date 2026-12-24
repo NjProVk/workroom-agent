@@ -2542,6 +2542,8 @@
   "cacheCause_slot": "l’emplacement serveur a changé",
   "cacheCause_provider": "OpenRouter a confié la requête à une autre société",
   "cacheCause_evicted": "le serveur a perdu le cache à cause d’un autre chat, d’un sous-agent ou d’un redémarrage",
+  "cacheCause_refused": "après des refus du serveur, une autre machine sans ce cache a sans doute répondu",
+  "cacheCause_cloud": "le cloud n’a pas retrouvé son cache : il est gardé peu de temps et pas sur toutes les machines",
   "cacheSettingsTitle": "Cache du serveur",
   "showCacheStats": "Afficher le cache à côté des réponses",
   "showCacheStatsHelp": "À côté des jetons de la réponse, affiche les jetons repris du cache et ceux relus. L’infobulle détaille chaque requête. Visible si le serveur fournit ces données, comme llama.cpp.",
