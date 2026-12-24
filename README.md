@@ -43,9 +43,10 @@ the clip short ([scripts/demo](scripts/demo)).</sub>
 - **99% from the cache, measured on OpenRouter.** Checked on 16 December 2026: of the 617M input tokens sent in one day, 611M came from the cache and only 6.13M were read anew. The reason is the same as with local models: the history keeps each message as the provider read it, and the system prompt stays the same. Each chat also sends OpenRouter a `session_id` of its own, which keeps the chat with the provider that holds its cache. Claude, and Qwen served by Alibaba, cache only when the request asks for it; the app asks by itself.
 - **99.4% from the cache on Anthropic's own API too.** Measured with Claude Fable 5.2 in an hour of work on 15 December 2026: of 32.6M input tokens, 32.4M (99.4%) were read from the cache, 0.2M (0.6%) were new and were written into it for the next request, and only 118 tokens (0.0004%) were read without the cache. The app marks the end of each request for Claude's cache, so the next one finds everything before it there.
 - **Approvals and undo.** Edits and commands can wait for your approval. You can review changes hunk by hunk, undo a whole turn (including what its commands changed) and set rules per tool: allow, ask or deny.
+- **Closed means closed.** Files, folders and whole projects can be closed to AI models. A password or a token has a name, and the model sees the name, never the value ([docs/LOCKS.en.md](docs/LOCKS.en.md)).
 - **Customizable.** Themes, icons, extensions with their own tabs and panels, and hooks before and after tool calls. The interface is translated into 15 languages.
 - **Notifications.** Telegram, ntfy, Matrix, Zulip, Slack, Discord, Gotify, Pushover, e-mail, Lark, Feishu, Mattermost or a webhook. Approvals and questions can be answered from ntfy, Matrix, Zulip, Telegram or your own server. Adding another service takes one Python file.
-- **Automation.** Webhooks start the agent from CI, cron or any script. Schemes connect several agents into one workflow, for example a developer and a reviewer on another model. A webhook can run a whole scheme: a server's error report becomes a fix that is reviewed, checked, pushed and deployed while you sleep. `--server` runs everything without a window.
+- **Automation.** Webhooks start the agent from CI, cron or any script. Schemes connect several agents into one workflow, for example a developer and a reviewer on another model. A webhook can run a whole scheme: a server's error report becomes a fix that is reviewed, checked, pushed and deployed while you sleep. Watchers tell you when a page, a folder or a server changes, and what you showed once in the browser is done again without a model. `--server` runs everything without a window.
 
 ## See it work
 
@@ -68,6 +69,15 @@ answers and stops it when the app closes.
 
 ![A model server: a ready setting, a model found on this computer, Strata's own name for it, started](docs/media/servers.webp)
 
+### Your own model and a cloud, one press apart
+
+Save each connection under a name: the model on your computer, OpenRouter, Claude. One press switches the
+app to another, or you take a model of another connection for one chat alone: the menu says how much of that
+chat it has to read first, and the other chats stay with theirs. Each connection keeps its own model, context
+size and generation settings, and a key goes to its own server only.
+
+![Three saved connections, switched with one press; then a cloud model taken for one chat while the others stay](docs/media/connections.webp)
+
 ### A console you share with the agent
 
 Every chat has its own shell (PowerShell on Windows, bash on Linux) — even a new chat before its first
@@ -75,6 +85,14 @@ message. Run something yourself and the agent sees it with your next message; it
 in the same shell, and you watch them land.
 
 ![You run a command, the agent goes on from it in the same console](docs/media/console.webp)
+
+### Ask about anything on the screen
+
+Press `Ctrl+Alt+S` in any program. The screen darkens a little: click a window or draw around a piece of it,
+ask, and the answer is written on a small card beside it. **Continue in the chat** makes a chat of it. The
+screen is looked at only then, and before a picture goes to a server for the first time, the card asks.
+
+![A piece of the screen chosen with the mouse, a question typed on the card, and the answer written beside it](docs/media/screen.webp)
 
 ### It draws what words cannot say
 
@@ -94,6 +112,16 @@ after, and one button puts it all back.
 
 ![Two places of a page pointed at with a few words each; the agent edits the code, and each place is shown before and after](docs/media/point.webp)
 
+### Show it once, and it is done again
+
+Press **Record** in the agent's browser and do something the way you always do: sign in, choose the month,
+download the invoice. The app writes it down as steps in plain words, leaves out the wrong clicks, and takes the
+password from its Secrets instead of recording it. From then on it does it by itself, without a model: by a
+button, on a schedule, or when a watcher says so. Before a step that pays, sends or deletes, and when the site
+has changed, it asks.
+
+![A download recorded once on a site, its steps in words, then done again by the app with the invoice in the project](docs/media/actions.webp)
+
 ### Research that shows you its plan first
 
 Switch research on and ask a question that needs sources. Before it searches, the agent shows a
@@ -103,6 +131,14 @@ services or on your own SearXNG or paid API, reads the pages as text, notes find
 app checks against the page, and answers with the pages it read.
 
 ![A question, the research brief, several queries at once, pages read, and an answer with its sources](docs/media/research.webp)
+
+### What it remembers, in the open
+
+The agent's notes are a page you can read and change. Each one says where it came from, how long it holds and
+how often it was of use. What is out of date goes to Past, and two notes that disagree are put side by side for
+you to choose. Under an answer, one folded line names the notes it really drew on.
+
+![The Memory page, two notes that disagree and one of them chosen, then an answer with the notes it drew on](docs/media/memory.webp)
 
 ### Subagents, each in a tab of its own
 
@@ -171,6 +207,23 @@ awake. ([docs/WEBHOOKS.en.md](docs/WEBHOOKS.en.md#a-scheme-instead-of-the-agent)
 
 <sub>The server's terminal and the phone are drawn over the clip; what they show happened: the
 parser's own output before and after the fix, and what the app sent to a local ntfy server.</sub>
+
+### It keeps an eye on things for you
+
+Give the app a page, a feed, a folder, a server or a command to look at, and say when it matters: the price
+falls below a line, something new appears, the server is silent. Plain code looks and compares; a model is asked
+only where you want one. When it happens, the app tells you, there or on your phone, and the agent can have the
+next step ready. Every watcher keeps a journal. ([docs/WATCHERS.en.md](docs/WATCHERS.en.md))
+
+![A watcher set up on a page's price, the price falling below the line, and the agent's draft ready](docs/media/watchers.webp)
+
+### Keys stay out of the model's sight
+
+Close `.env` once, and no model sees what is in it, whatever tool or command it tries. The agent can still move
+a key out of your code into it: a card shows the line it wants to add, the rest of the file stays closed, and
+nothing is written before your yes. ([docs/LOCKS.en.md](docs/LOCKS.en.md))
+
+![A key moved out of the code into a closed .env: the card with the line to add, then the code reading it from there](docs/media/envline.webp)
 
 ### Changed your mind? Take the whole turn back
 
