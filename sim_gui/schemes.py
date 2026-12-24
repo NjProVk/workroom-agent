@@ -313,15 +313,21 @@ class SchemeRunner(QObject):
                 "default_project": values.get("default_project", "")}
 
     def facts_of(self, run: dict) -> dict:
-        """What each block's last turn really did, in one line (services/turn_facts.py)."""
+        """What each block's last turn really did, in one line (services/turn_facts.py). The scheme's own checks run
+        after every edit: once they have passed, none is called unchecked."""
+        passed = bool(run.get("checks")) and all(row["ok"] for row in run["checks"])
         team = run.get("team")
         chats = {block: row.get("chat") for block, row in team["blocks"].items()} if team is not None else \
             {step["block"]: step.get("chat") for step in run["steps"]}
         found = {}
         for block, chat in chats.items():
             last = next((row for row in reversed((self.bridge.sessions.get(chat) or {}).get("messages") or []) if row.get("role") == "assistant"), {})
-            if last.get("facts"):
-                found[block] = self.bridge.facts_line(last)
+            facts = last.get("facts")
+            if not facts:
+                continue
+            states = [state for state in (facts["state"], *facts["also"]) if not passed or state not in {"unchecked", "stale"}]
+            if states:
+                found[block] = self.bridge.facts_line({"facts": {**facts, "state": states[0], "also": states[1:]}})
         return found
 
     def run_view(self, run: dict) -> dict:

@@ -826,6 +826,25 @@ def test_a_run_started_elsewhere_shows_in_the_open_window():
             browser.close()
 
 
+def test_the_schemes_own_checks_count_for_its_blocks_edits(tmp_path, no_engine):
+    app, bridge, _session = bridge_with_chat(tmp_path, {"language": "en"})
+    try:
+        saved = bridge.schemes.save({"name": "Checked", "project": str(tmp_path), "blocks": [{"id": "code", "name": "Coder", "start": True, "main": True}]})
+        run = bridge.schemes.runs[bridge.schemes.start(saved["id"], "Ship it")["run"]]
+        facts = {"state": "unchecked", "also": [], "edits": [], "checks": [], "check": None, "running": []}
+        bridge.sessions[run["chats"]["code"]]["messages"].append({"id": "a", "role": "assistant", "blocks": [], "facts": facts})
+        said = lambda: {block: row["level"] for block, row in bridge.schemes.facts_of(run).items()}
+        assert said() == {"code": "warn"}
+        run["checks"] = [{"step": "pytest", "ok": True}, {"step": "build", "ok": False}]
+        assert said() == {"code": "warn"}
+        run["checks"] = [{"step": "pytest", "ok": True}]
+        assert said() == {}
+        facts["also"] = ["cut"]  # what a check cannot settle stays
+        assert said() == {"code": "bad"}
+    finally:
+        bridge.close()
+
+
 def test_only_the_main_blocks_done_finishes_the_scheme(tmp_path, no_engine):
     app, bridge, _session = bridge_with_chat(tmp_path, {"language": "en"})
     try:

@@ -270,6 +270,7 @@ All notable changes to Workroom Agent are listed here. The format follows
 - The card that asks before a file is changed shows the change as one: line by line, with its indents, what is added
   and taken away in their colours. A line of code with a colon in it stood among the facts, and of two like lines one was
   missing. The same change now comes with the question to the phone's page, Telegram and the channels.
+- A scheme whose own checks have passed no longer says on its blocks that the edits were not checked.
 - A long condition on a line of a scheme goes on two or three lines between the blocks; it lay over their text.
 - A site opened in the browser panel before the chat's first message stays open when that message is sent; the
   message started another engine, and the browser went with the old one.
