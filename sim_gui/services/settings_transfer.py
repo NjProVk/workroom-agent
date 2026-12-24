@@ -110,7 +110,7 @@ ASKED = (
     Asked("connections", "connections", {"connections": ("connections", lambda new, now: len(connections.taken_from({"connections": now}, new)[0]) > len(now))}),
     Asked("models", "external", {
         "external_agents": ("external", other), "external_agents_enabled": ("externalEnable", on), "fallback_model": ("fallbackModel", other), "screen_model": ("screenModel", other),
-        "goal_judge": ("goalJudge", other), "strong_help": ("helpTitle", on), "strong_help_model": ("helpModel", other),
+        "goal_judge": ("goalJudge", other), "study_ahead": ("studyAheadTitle", on), "strong_help": ("helpTitle", on), "strong_help_model": ("helpModel", other),
         "strong_help_chat_limit": ("helpChatLimit", other), "strong_help_day_limit": ("helpDayLimit", other),
         "strong_help_month_limit": ("helpMonthLimit", other), "strong_help_calls": ("helpCallsLimit", larger)}),
     Asked("research", "researchServices", {"research_services": ("researchServices", other)}),

@@ -31,8 +31,7 @@
 .st-hero { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 26px 0; }
 .st-hero h1 { font-size: calc(38px * var(--text-scale, 1)); margin-block: 6px 0; }
 .st-hero > p:not(.st-eyebrow) { max-width: 620px; margin-block: 12px 24px; color: var(--muted); font-size: calc(15px * var(--text-scale, 1)); text-wrap: balance; }
-.st-ask { width: min(780px, 100%); display: flex; align-items: flex-end; gap: 12px; padding: 11px 11px 11px 20px; border: 1px solid var(--field-line); border-radius: 15px; background: var(--card); box-shadow: 0 14px 40px #0002; }
-[dir="rtl"] .st-ask { padding: 11px 20px 11px 11px; }
+.st-ask { width: min(780px, 100%); display: flex; align-items: flex-end; gap: 12px; padding: 11px; padding-inline-start: 20px; border: 1px solid var(--field-line); border-radius: 15px; background: var(--card); box-shadow: 0 14px 40px #0002; }
 .st-ask:focus-within { border-color: var(--accent); }
 .st .st-ask textarea { flex: 1; min-width: 0; padding: 7px 0; border: 0; background: none; color: var(--ink); resize: none; font-size: calc(16px * var(--text-scale, 1)); line-height: 1.45; outline: none; }
 .st-ask .btn { padding: 10px 17px; font-size: calc(13.5px * var(--text-scale, 1)); }
@@ -180,8 +179,8 @@
 .st-changes small { font-size: calc(12.5px * var(--text-scale, 1)); }
 .st summary { display: flex; align-items: center; gap: 9px; cursor: pointer; list-style: none; }
 .st summary::-webkit-details-marker { display: none; }
-.st summary::after { content: ""; width: 7px; height: 7px; margin-inline-start: auto; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
-.st details[open] > summary::after { transform: rotate(225deg); margin-block-start: 5px; }
+.st summary::after { content: ""; width: 7px; height: 7px; margin-inline-start: auto; border: 0 solid var(--muted); border-inline-end-width: 1.5px; border-block-end-width: 1.5px; transform: rotate(calc(45deg * var(--way))); }
+.st details[open] > summary::after { transform: rotate(calc(225deg * var(--way))); margin-block-start: 5px; }
 .st details[open] > summary { margin-block-end: 10px; }
 .st-out li { display: flex; gap: 10px; padding: 10px 0; border-block-start: 1px solid var(--line); }
 .st-out svg { flex: none; width: 15px; height: 15px; margin-block-start: 2px; color: var(--danger); }
@@ -212,8 +211,7 @@
 .st-scheme .wait .st-mark { background: var(--hover); color: var(--muted); }
 .st-scheme .wait strong, .st-scheme .wait p { color: var(--muted); }
 .st-scheme article:not(:last-child)::before { content: ""; position: absolute; inset-inline-start: calc(100% + 5px); inset-block-start: 50%; width: calc(var(--g) - 12px); height: 1.5px; background: var(--field-line); }
-.st-scheme article:not(:last-child)::after { content: ""; position: absolute; inset-inline-start: calc(100% + var(--g) - 14px); inset-block-start: calc(50% - 3px); width: 7px; height: 7px; border: solid var(--field-line); border-width: 1.5px 1.5px 0 0; transform: rotate(calc(45deg * var(--way))); }
-[dir="rtl"] .st-scheme article:not(:last-child)::after { border-width: 1.5px 0 0 1.5px; }
+.st-scheme article:not(:last-child)::after { content: ""; position: absolute; inset-inline-start: calc(100% + var(--g) - 14px); inset-block-start: calc(50% - 3px); width: 7px; height: 7px; border: 0 solid var(--field-line); border-inline-end-width: 1.5px; border-block-start-width: 1.5px; transform: rotate(calc(45deg * var(--way))); }
 .st-line { flex: 0 0 74px; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; }
 .st-line u { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
 

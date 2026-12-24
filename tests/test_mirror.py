@@ -19,7 +19,7 @@ KEPT = [
     (r"\.changes-page-file \.file-dir|\.term-cwd", "direction", "a path cut at its start: its end is what tells two apart"),
     (r"\.scheme-port\.(in|out)", "left|right", "a scheme's canvas is not turned: where its blocks lie is the person's own"),
     (r"\.setup-swatch\.\w+", "background", "a slanted sample of two colours, with no side of its own"),
-    (r"i\.k-retry|\.k-lost|(i|\.bar)\.r-(server|you|lost)|\.folded\.lost", "background", "slanted stripes, with no side of their own"),
+    (r"i\.k-retry|\.k-lost|(i|\.bar)\.r-(server|you|lost)|\.folded\.lost|\.st-bar \.model", "background", "slanted stripes, with no side of their own"),
 ]
 SIDE = re.compile(r"(margin|padding|border|scroll-margin|scroll-padding)-(left|right)(-\w+)?|left|right|border-(top|bottom)-(left|right)-radius")
 

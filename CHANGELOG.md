@@ -8,6 +8,12 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Added
 
+- Learning (in the sidebar; Settings → Schedule, on): courses for any goal in a tab of their own. The Planner sets out the
+  steps by weeks, the Teacher explains, the Composer writes the tasks, the Checker solves them without seeing the
+  answers, each on a model of your choice; the app works out anew whatever can be calculated, and what did not hold is
+  thrown out with the reason. The app itself runs the course: what comes back and when, what counts as known, what was
+  mixed up. Hints, a talk with the Teacher that does not give the answer away before a try, your own textbook with the
+  page named, a date to be ready by, a course as a file for somebody else.
 - The model names a new chat: a short title written at the start of its first answer and taken out of it
   before it is shown. No request is spent on it and the server's cache holds. A title of your own is never
   touched (Settings → Agent, on). Ask the agent for another name
