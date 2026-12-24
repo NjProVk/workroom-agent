@@ -50,8 +50,8 @@ window.DesktopControls = (function desktopControls() {
     }
     // A question before something goes for good, over the window it was asked from (the trash), which
     // stays open under it; Cancel or Esc changes nothing.
-    async function confirm(title, description, action, data) {
-      if (await ask({ title: t(title), text: t(description), yes: t(title) })) await handle(action, data);
+    async function confirm(title, description, action, data, more = "") {
+      if (await ask({ title: t(title), text: [t(description), more].filter(Boolean).join(" "), yes: t(title) })) await handle(action, data);
     }
 
     /* Trash and daily database copies ------------------------------------------- */
@@ -513,10 +513,12 @@ window.DesktopControls = (function desktopControls() {
             ...($("#session-name").value !== $("#session-name").defaultValue && { title: value("session-name") }) });
           closeModal();
           return true;
-        case "session-delete":
+        case "session-delete": {
           closePopover();
-          await confirm("deleteSession", "deleteSessionConfirm", "session-delete-confirm", { id: data.id || state.current.id });
+          const id = data.id || state.current.id;
+          await confirm("deleteSession", "deleteSessionConfirm", "session-delete-confirm", { id }, host.stopsWith([id]));
           return true;
+        }
         case "session-delete-confirm":
           state.sessions = await rpc("session_action", { id: data.id, action: "delete" });
           closeModal();

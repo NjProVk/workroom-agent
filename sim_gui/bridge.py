@@ -578,6 +578,7 @@ class Bridge(QObject):
     def trash_session(self, session):
         """Delete from the list, not for good: the chat and its engine folder wait in the trash."""
         sid = session["id"]
+        self.shown.chat_gone(sid)
         self.stop_process(sid)
         self.store.trash(sid)
         self.forget_session(sid)

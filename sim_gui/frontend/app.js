@@ -1185,7 +1185,7 @@
     renderConversation();
   }
   const controls = DesktopControls.create({
-    ask, engineRpc, afterPress: (work) => afterPress(work),
+    ask, engineRpc, afterPress: (work) => afterPress(work), stopsWith: (ids) => shownPage.stopsWith(ids),
     state, rpc, t, escape, icon, plural, fileSize, closeModal, renderSettings, captureSettings, newSession, showSession, toast,
     saveDraft, selectSession, renderSidebar, renderProject, basename, dateLabel, setPrompt, popover, closePopover, formatNumber,
     refreshDetails, updateSummary, transcript: () => transcript, projectArgs: () => projectArgs(),
@@ -6173,7 +6173,7 @@
           await bulkAction("move", button.dataset.workspace);
           break;
         case "bulk-trash":
-          $("#modal-root").innerHTML = `<div class="modal-overlay"><section class="modal compact-modal" role="dialog" aria-modal="true"><header class="modal-header"><h2>${escape(t("bulkTrash"))}</h2><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></header><div class="compact-modal-body"><p>${escape(t("bulkTrashConfirm").replace("{count}", state.selected.size))}</p></div><footer class="settings-footer"><span></span><div><button class="btn" data-action="close-modal">${escape(t("cancel"))}</button><button class="btn danger" data-action="bulk-trash-confirm">${escape(t("bulkTrash"))}</button></div></footer></section></div>`;
+          $("#modal-root").innerHTML = `<div class="modal-overlay"><section class="modal compact-modal" role="dialog" aria-modal="true"><header class="modal-header"><h2>${escape(t("bulkTrash"))}</h2><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></header><div class="compact-modal-body"><p>${escape([t("bulkTrashConfirm").replace("{count}", state.selected.size), shownPage.stopsWith([...state.selected])].filter(Boolean).join(" "))}</p></div><footer class="settings-footer"><span></span><div><button class="btn" data-action="close-modal">${escape(t("cancel"))}</button><button class="btn danger" data-action="bulk-trash-confirm">${escape(t("bulkTrash"))}</button></div></footer></section></div>`;
           $('#modal-root [data-action="bulk-trash-confirm"]').focus();
           break;
         case "bulk-trash-confirm":

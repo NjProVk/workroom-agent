@@ -205,3 +205,27 @@ def test_earlier_runs_say_what_nobody_saw(desk):
     runs = window(desk, row).locator(".shown-runs li span")
     expect(runs).to_have_text(["Приложение закрыли на шаге 3. Сделано ли дальше, неизвестно.", "Пропустил: в это время приложение было закрыто.",
                                "Не запустилось. Включи браузер для агента: «Настройки → Браузер».", "Остановлено до первого шага."])
+
+
+def test_a_chat_is_deleted_with_a_word_about_the_action_in_it(desk):
+    row, other = action(desk), action(desk, name="Второе")
+    page = desk.page
+    chat = page.evaluate("window.__fixture.session.id")
+    Waiting(desk, row, question()).chat = chat
+    desk.tell()
+    page.locator(f'.session-row[data-id="{chat}"]').click(button="right")
+    page.locator('[data-action="session-delete"]').click()
+    asks = page.locator("[role=alertdialog], .ask-modal, .modal").last
+    expect(asks).to_contain_text("Остановится и то, что сейчас идёт в «Действиях»: «Счёт за прошлый месяц».")
+    page.keyboard.press("Escape")
+    expect(page.locator(f'.session-row[data-id="{chat}"]')).to_be_visible()
+    # Several at once.
+    page.locator(f'.session-row[data-id="{chat}"]').click(modifiers=["Control"])
+    page.locator('[data-action="bulk-trash"]').click()
+    expect(page.locator(".modal").last).to_contain_text("«Счёт за прошлый месяц»")
+    page.keyboard.press("Escape")
+    desk.hub.runs.clear()
+    desk.tell()
+    page.locator('[data-action="bulk-trash"]').click()
+    expect(page.locator(".modal").last).to_contain_text("в корзину")
+    expect(page.locator(".modal").last).not_to_contain_text("Остановится")

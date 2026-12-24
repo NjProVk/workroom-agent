@@ -5141,6 +5141,8 @@
   "shownCommandBad": "This name is taken or does not fit: one word, letters and digits.",
   "shownByHand": "I start it myself",
   "shownDay": "Day of the month",
+  "shownStopsToo": "What is running now in Actions stops too: {names}.",
+  "shownChatGone": "The chat it was running in was deleted.",
   "shownWhileOpen": "It starts while the app is open. I will tell you about a time that was missed, but will not make up for it.",
   "shownRuns": "Earlier runs",
   "shownCare": "An action always asks before it pays, sends or deletes, full access or not. The \"I am not a robot\" check is for you to pass. Some sites forbid automatic actions: look at their rules.",

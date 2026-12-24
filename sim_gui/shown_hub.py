@@ -347,6 +347,13 @@ class ShownHub(QObject):
             if run.chat == chat:
                 run.end("failed")
 
+    def chat_gone(self, chat):
+        """The chat is being deleted, and the browser and the question of its actions with it."""
+        for run in list(self.runs.values()):
+            if run.chat == chat:
+                run.notes.append(self.words.text("shownChatGone"))
+                run.end("stopped")
+
     def take_back(self, run):
         session, question = self.bridge.sessions.get(run.chat), run.question
         run.question = None

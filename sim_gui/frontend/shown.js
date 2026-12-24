@@ -31,6 +31,11 @@ window.ShownPage = { create(host) {
     state.actionsAsk = now;
     host.renderSidebar();
   }
+  /* What is said before chats are deleted: the actions at work in them stop too. */
+  function stopsWith(ids) {
+    const names = (view.data?.actions || []).filter((row) => row.run && ids.includes(row.run.chat)).map((row) => filled("shownQuoted", { text: row.name }));
+    return names.length ? filled("shownStopsToo", { names: names.join(", ") }) : "";
+  }
   async function load() {
     if (enabled()) update(await call("list").catch(() => ({ actions: [] })));
   }
@@ -325,5 +330,5 @@ window.ShownPage = { create(host) {
   document.addEventListener("change", changed);
   document.addEventListener("input", typing);
   document.addEventListener("focusout", left);
-  return { link, load, open, draft, update, handle, command, picker, finished: ({ words, name, state: end }) => toast(`${name}. ${words}`, end !== "done") };
+  return { link, stopsWith, load, open, draft, update, handle, command, picker, finished: ({ words, name, state: end }) => toast(`${name}. ${words}`, end !== "done") };
 } };

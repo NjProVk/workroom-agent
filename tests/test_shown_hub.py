@@ -466,6 +466,23 @@ def test_a_turns_end_does_not_take_the_card_from_under_the_hands(desk):
     until(desk, lambda: done)
 
 
+@pytest.mark.parametrize("bulk", [False, True])
+def test_a_deleted_chat_ends_what_goes_on_in_it(desk, bulk):
+    desk.browser.finds[8] = changed
+    row = keep(desk)
+    done = go(desk, row)
+    asked(desk)
+    chat = desk.session["id"]
+    if bulk:
+        desk.bridge.request(json.dumps({"id": "d", "method": "session_bulk", "args": {"ids": [chat], "action": "trash"}}))
+    else:
+        desk.bridge.request(json.dumps({"id": "d", "method": "session_action", "args": {"id": chat, "action": "delete"}}))
+    until(desk, lambda: done)
+    assert chat not in desk.bridge.sessions and not desk.runs and done[0]["state"] == "stopped" and done[0]["step"] == 8
+    [run] = desk.find(row["id"])["runs"]
+    assert run["state"] == "stopped" and run["note"] == label(desk, "shownChatGone")  # why, for who did not mean the action
+
+
 def test_an_engine_that_dies_ends_the_action(desk):
     desk.browser.finds[8] = changed
     row = keep(desk)
