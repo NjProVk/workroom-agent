@@ -273,6 +273,7 @@ def public(values) -> list[dict]:
     """What the page may see: no key, only whether there is one."""
     return [{"id": row["id"], "name": row["name"], "host": row["values"].get("ollama_host") or "", "model": row["values"].get("model") or "",
              "provider": row["values"].get("api_provider") or "auto", "has_key": key_fits(row, row["values"].get("ollama_host")),
+             "imported": bool(row.get("imported")),
              "window": row.get("window") or (0 if row["values"].get("context_auto", True) else int(row["values"].get("model_context_tokens") or 0))}
             for row in values.get("connections") or []]
 
@@ -300,6 +301,8 @@ def clean(rows, usual) -> tuple[list[dict], bool]:
         kept.update({key: row[key] for key in ("protected_key", "key_host") if isinstance(row.get(key), str)})
         if isinstance(row.get("window"), int) and row["window"] > 0:
             kept["window"] = row["window"]
+        if row.get("imported") is True:
+            kept["imported"] = True
         kept["name"] = kept["name"] or named({**kept["values"], "connections": result})
         result.append(kept)
     return result[:LIMIT], wrong
@@ -383,7 +386,7 @@ def taken_from(values, rows) -> tuple[list[dict], list[str]]:
         if len(mine) >= LIMIT:
             left.append(name or "?")
             continue
-        fresh = {"id": uuid.uuid4().hex[:12], "values": held}
+        fresh = {"id": uuid.uuid4().hex[:12], "values": held, "imported": True}  # until it is used: its name says what its author wished
         fresh["name"] = free({"connections": mine}, name or named({**held, "connections": []}))
         mine.append(fresh)
     return mine, left

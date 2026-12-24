@@ -85,6 +85,7 @@
   "connections": "Connections",
   "connectionsHelp": "Each connection remembers its own address, key, model and generation parameters. Switch with one press here or in the model menu under the message field. Modes, permissions and tools stay as they are.",
   "connectionNow": "in use",
+  "connectionImported": "from a file",
   "connectionUse": "Use",
   "connectionOn": "Now using {name}",
   "connectionKey": "own key",

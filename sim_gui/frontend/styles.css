@@ -8377,6 +8377,22 @@ mark,
 .setting-field small.server-warn {
   color: var(--warn);
 }
+.connection-label {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.connection-label span,
+.connection-label small {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.connection-label small {
+  max-width: 60%;
+  text-align: end;
+  font-weight: 400;
+}
 .connection-lost {
   display: flex;
   gap: 6px;

@@ -27,7 +27,7 @@ window.Connections = (function connections() {
       const now = row.id === state.settings.connection, at = `data-connection="${escape(row.id)}"`;
       const small = (action, ic, label) => `<button class="icon-button small" data-action="${action}" ${at} title="${escape(t(label))}" aria-label="${escape(`${t(label)}: ${row.name}`)}">${icon(ic)}</button>`;
       return `<li class="connection-row${now ? " now" : ""}"${now ? ' aria-current="true"' : ""}>${icon(near(row.host) ? "cpu" : "globe")}<div class="connection-name"><strong>${escape(row.name)}</strong>` +
-        `${now ? `<em>${escape(t("connectionNow"))}</em>` : ""}<small>${words(row)}</small></div><div class="connection-tools">` +
+        `${now ? `<em>${escape(t("connectionNow"))}</em>` : row.imported ? `<em>${escape(t("connectionImported"))}</em>` : ""}<small>${words(row)}</small></div><div class="connection-tools">` +
         (now ? "" : `<button class="btn" data-action="connection-use" ${at} aria-label="${escape(`${t("connectionUse")}: ${row.name}`)}">${escape(t("connectionUse"))}</button>`) +
         small("connection-rename", "edit", "profileRename") + (all().length > 1 ? small("connection-delete", "trash", "profileDelete") : "") + `</div></li>`;
     }
@@ -102,7 +102,10 @@ window.Connections = (function connections() {
       const own = query && !mine.includes(query) && !other.some(({ models }) => models.includes(query))
         ? `<button class="menu-item" data-action="set-model" data-value="${escape(query)}"${now ? ` data-connection="${escape(now.id)}"` : ""}>${icon("plus")}<span>${escape(t("useModel"))} ${escape(query)}</span></button>` : "";
       const failed = (list) => (list?.failed ? `<div class="sidebar-empty">${escape(t("modelsFailed"))}</div>` : "");
-      const group = (name, inner) => `<div role="group" aria-label="${escape(name)}"><div class="menu-label" aria-hidden="true">${name.split(" · ").map((part) => `<bdi>${escape(part)}</bdi>`).join(" · ")}</div>${inner}</div>`;
+      // A name says what its author wished; the address says where the words go.
+      const group = (row, marks, inner) => `<div role="group" aria-label="${escape([row.name, ...marks, place(row.host)].join(" · "))}"><div class="menu-label connection-label" aria-hidden="true">` +
+        `<span>${[row.name, ...marks].map((part) => `<bdi>${escape(part)}</bdi>`).join(" · ")}</span><small dir="ltr">${escape(place(row.host))}</small></div>${inner}</div>`;
+      const marks = (row) => (row.imported ? [t("connectionImported")] : []);
       const read = usage(), chat = state.current?.messages?.length > 0 && read.used > 0;
       const list = (kept?.failed && !other.length ? failed(kept) : "") + own + mine.map((model) => item(model, now, model === state.model)).join("") +
         (!mine.length && !query && !kept?.failed ? `<div class="sidebar-empty">${escape(t("noModels"))}</div>` : "");
@@ -110,9 +113,9 @@ window.Connections = (function connections() {
         target.innerHTML = list;
         return;
       }
-      target.innerHTML = (mine.length || own || !query ? group(`${now.name} · ${t("connectionNow")}`, failed(kept) + list) : "") +
+      target.innerHTML = (mine.length || own || !query ? group(now, [t("connectionNow"), ...marks(now)], failed(kept) + list) : "") +
         (chat && other.some(({ models }) => models.length) ? `<p class="menu-note">${escape(t("connectionReads").replace("{count}", number(read.used)))}</p>` : "") +
-        other.filter(({ models }) => models.length || !query).map(({ row, list: known, models }) => group(row.name,
+        other.filter(({ models }) => models.length || !query).map(({ row, list: known, models }) => group(row, marks(row),
           (chat && row.window && read.used > row.window ? `<p class="menu-note">${escape(t("connectionLonger").replace("{window}", number(row.window)))}</p>` : "") +
           models.map((model) => item(model, row, false)).join("") + failed(known) +
           (known.models.length || query ? "" : `<button class="menu-item connection-more" data-action="connection-models" data-connection="${escape(row.id)}"${known.busy ? " disabled" : ""}>` +
@@ -244,7 +247,7 @@ window.Connections = (function connections() {
       $(`[data-action="connection-${event.key === "Enter" ? "save" : "cancel"}"]`)?.click();
     }, true);
     // The palette: the other connections, for the open chat.
-    const commands = () => (all().length > 1 ? all().filter((row) => row !== current()).map((row) => ["globe", `${t("provider")}: ${row.name}`, "", () => pick(row.model, row.id)]) : []);
+    const commands = () => (all().length > 1 ? all().filter((row) => row !== current()).map((row) => ["globe", `${t("provider")}: ${row.name}`, place(row.host), () => pick(row.model, row.id)]) : []);
     return { of, current, section, heading, note, lost, capture, newAddress, menu, filter, load, pick, handle, commands, reset: () => { naming = null; } };
   } };
 })();

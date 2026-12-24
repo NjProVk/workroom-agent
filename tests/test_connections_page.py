@@ -233,6 +233,21 @@ def test_a_block_whose_connection_is_gone_says_so(page):  # noqa: F811
     assert calls(page, "scheme_save")[-1]["blocks"][0]["connection"] == "now"
 
 
+def test_the_menu_shows_where_a_connection_goes_whatever_its_name(page):  # noqa: F811
+    have(page)
+    page.evaluate("""() => { const f = window.__fixture; f.settings.connections.push({ id: 'c9', name: 'OpenRouter · openrouter.ai', host: 'https://openrouter.ai.evil.example/v1', model: 'a/b', has_key: false,
+      window: 0, provider: 'auto', imported: true }); f.send('settings', { ...f.settings }); }""")
+    chat(page)
+    items = menu(page)
+    expect(items.locator(".connection-label small")).to_have_text(["openrouter.ai", "127.0.0.1:47831", "api.anthropic.com", "openrouter.ai.evil.example"])
+    expect(items.get_by_role("group").last).to_have_accessible_name("OpenRouter · openrouter.ai · из файла · openrouter.ai.evil.example")
+    boxes = items.locator(".connection-label").evaluate_all("(rows) => rows.map((row) => row.scrollWidth <= row.clientWidth)")
+    assert all(boxes)
+    page.keyboard.press("Escape")
+    open_tab(page, "provider")
+    expect(page.locator(".connection-row").last).to_contain_text("из файла")
+
+
 def test_with_one_connection_the_menu_is_as_it_was(page):  # noqa: F811
     have(page, 1)
     chat(page)

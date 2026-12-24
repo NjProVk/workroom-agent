@@ -1040,6 +1040,13 @@ class Settings:
             self.values = old
             raise
 
+    def connection_works(self, identifier):
+        """A message goes to it: it is the user's from now on, whatever file it came with."""
+        row = connections.find(self.values, identifier)
+        if row and row.get("imported"):
+            self.values["connections"] = [{key: value for key, value in one.items() if key != "imported"} if one is row else one for one in self.values["connections"]]
+            self.keep()
+
     def rename_connection(self, identifier, name):
         name = connections.clean_name(self.values, name, identifier)
         if connections.find(self.values, identifier) is None:

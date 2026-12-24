@@ -2891,6 +2891,7 @@ class Bridge(QObject):
         if not args.get("automatic") and not args.get("scheduled") and not args.get("split"):
             self.visible = session["id"]
         session.pop("connection_gone", None)
+        self.settings.connection_works(current.get("connection"))
         if args.get("connection") and args.get("connection") == current.get("connection"):
             session["picked"] = {"connection": current["connection"], "model": current["model"]}  # chosen before the chat was made, or with the model of a webhook or a task
         elif session.get("picked") and args.get("model") and session["picked"].get("connection") == current.get("connection"):
