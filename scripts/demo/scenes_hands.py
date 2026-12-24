@@ -1,15 +1,20 @@
 """The demo's scenes of what is done by hand once, or beside the agent: something shown to the app on a site and done
-again by it. record.py runs them with the others."""
+again by it, a line the agent adds to a file closed to it, a question about anything on the screen. record.py runs them
+with the others."""
 from __future__ import annotations
 
 import json
+import os
+import queue
 import re
+import threading
 import time
 from datetime import date
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+import style
 from scenes import VIEW_PARK, Scene, calls_made, other_projects, step
 from scenes_beside import serve
 
@@ -432,4 +437,372 @@ class EnvLine(Scene):
             raise RuntimeError(f"The model was sent {self.told}")
 
 
-HANDS = {"actions": Actions, "envline": EnvLine}
+# ---------------------------------------------------------------- a question about the screen
+
+DESKTOP = """<!doctype html><html lang="en"><meta charset="utf-8"><style>
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; overflow: hidden; color: #24303a; font: 13px "Segoe UI", sans-serif; background: radial-gradient(900px 620px at 78% 12%, #f1b98a 0, transparent 70%),
+  radial-gradient(1100px 800px at 12% 100%, #20485c 0, transparent 70%), linear-gradient(160deg, #35597a, #7a7f9c 60%, #b98b7f); }
+.window { position: absolute; overflow: hidden; border-radius: 10px; background: #fff; box-shadow: 0 22px 60px #0007, 0 0 0 1px #0003; }
+.title { display: flex; align-items: center; height: 34px; padding-left: 14px; background: #eef1f3; font-weight: 600; }
+.title i { flex: 1; }
+.title b { width: 44px; color: #55636e; font: 15px "Segoe UI Symbol", sans-serif; text-align: center; }
+.tools { display: flex; gap: 22px; padding: 8px 16px; border-bottom: 1px solid #dde3e7; color: #46545f; }
+.tools u { padding: 1px 7px; border: 1px solid #ccd4d9; border-radius: 4px; text-decoration: none; }
+.line { display: flex; border-bottom: 1px solid #dde3e7; }
+.line span { padding: 6px 14px; }
+.line span:first-child { width: 74px; border-right: 1px solid #dde3e7; font-weight: 600; }
+table { border-collapse: collapse; font-size: 13.5px; }
+td, th { min-width: 112px; height: 27px; padding: 0 10px; border: 1px solid #e3e8eb; font-weight: 400; text-align: right; }
+tr > :first-child { min-width: 40px; background: #f4f6f7; color: #75838d; text-align: center; }
+tr:first-child th { background: #f4f6f7; color: #75838d; text-align: center; }
+td:nth-child(2) { text-align: left; }
+.head td:nth-child(n + 2) { background: #e2f0ea; font-weight: 600; }
+.sum td:nth-child(n + 2) { border-top: 2px solid #4a9b7f; font-weight: 600; }
+.chart { position: absolute; right: 22px; top: 176px; width: 250px; height: 214px; padding: 12px 16px; border: 1px solid #d5dce1; border-radius: 6px; background: #fff; }
+.chart div { display: flex; align-items: flex-end; gap: 12px; height: 150px; margin-top: 10px; border-bottom: 1px solid #b9c3ca; }
+.chart em { flex: 1; border-radius: 3px 3px 0 0; background: #4a9b7f; }
+.tasks { position: absolute; inset: auto 0 0; display: flex; align-items: center; justify-content: center; gap: 12px; height: 46px; background: #16222ce6; }
+.tasks s { width: 26px; height: 26px; border-radius: 7px; }
+.tasks small { position: absolute; right: 20px; color: #e4eaee; font-size: 13px; }
+#error .title { background: #fff; }
+#error p { display: flex; gap: 18px; margin: 10px 22px; font-size: 15.5px; line-height: 1.5; }
+#error p::before { content: "!"; flex: none; width: 42px; height: 42px; border-radius: 50%; background: #cf3f3f; color: #fff; font: 700 25px/41px "Segoe UI", sans-serif; text-align: center; }
+#error footer { position: absolute; inset: auto 0 0; display: flex; justify-content: flex-end; gap: 10px; padding: 11px 18px; background: #f3f5f6; }
+#error footer span { width: 92px; padding: 6px; border: 1px solid #bcc6cc; border-radius: 5px; background: #fff; font-size: 14px; text-align: center; }
+</style>
+<div class="window" id="tables" style="left: 96px; top: 44px; width: 1130px; height: 664px"><div class="title">Coffee sales · Tables<i></i><b>–</b><b>□</b><b>×</b></div>
+<div class="tools">File <span>Edit</span> <span>Insert</span> <span>Format</span> <span>Data</span> <span>View</span> <u>1.0</u> <u>€</u> <u>Σ</u></div>
+<div class="line"><span>E9</span><span>=SUM(E3:E8)</span></div><table>ROWS</table><div class="chart"><b>Cups a month</b><div>BARS</div></div></div>
+<div class="window" id="error" style="left: 452px; top: 262px; width: 486px; height: 196px"><div class="title">Tables<i></i><b>×</b></div>
+<p><span>“Coffee sales” could not be saved to drive E:<br><b>Error 0x80070070</b></span></p><footer><span>Retry</span><span>Cancel</span></footer></div>
+<div class="tasks"><s style="background: #4fb58d"></s><s style="background: #e6a04e"></s><s style="background: #6e9fe0"></s><s style="background: #d8716a"></s><s style="background: #9a86d6"></s><small>10:42</small></div></html>"""
+CUPS = [("January", 412, 288, 131), ("February", 398, 301, 127), ("March", 455, 334, 149), ("April", 471, 352, 158), ("May", 503, 377, 166), ("June", 528, 391, 183)]
+WIDE, HIGH = 1440, 810  # the screen, as large as the recorder's pictures
+
+
+def desktop() -> str:
+    """A screen with somebody's program on it and its error over it: made up, as is all it says."""
+    def row(number, cells, kind=""):
+        return f'<tr class="{kind}">' + "".join(f"<td>{cell}</td>" for cell in [number, *cells, *[""] * (10 - len(cells))]) + "</tr>"
+    rows = ["<tr>" + "".join(f"<th>{letter}</th>" for letter in ["", *"ABCDEFGHIJ"]) + "</tr>", row(1, []), row(2, ["Month", "Espresso", "Flat white", "Filter", "All"], "head"),
+            *(row(number, [*cups, sum(cups[1:])]) for number, cups in enumerate(CUPS, 3)),
+            row(9, ["Total", *(sum(cups[at] for cups in CUPS) for at in (1, 2, 3)), sum(sum(cups[1:]) for cups in CUPS)], "sum"), *(row(number, []) for number in range(10, 22))]
+    return DESKTOP.replace("ROWS", "".join(rows)).replace("BARS", "".join(f'<em style="height: {sum(cups[1:]) / 11.5:.0f}%"></em>' for cups in CUPS))
+
+
+class Desk:
+    """The made-up screen, the app's own windows over it (Qt's, drawn into memory and never shown) and the pointer, put
+    together picture by picture. Qt's windows belong to its thread: what the scene does to them is done there (tick)."""
+
+    def __init__(self, bridge, folder: Path):
+        from PySide6.QtCore import QTimer
+        self.asks, self.folder, self.waiting = bridge.screen, folder, queue.SimpleQueue()
+        self.screen = self.window = self.shots = None  # the screen as it is; the app's window over it, once it is there
+        self.pointer, self.cross, self.pressed, self.drawn = (1180, 640), False, 0.0, 0.0
+        self.timer = QTimer()
+        self.timer.timeout.connect(self.tick)
+        self.timer.start(20)
+
+    def tick(self):
+        while not self.waiting.empty():
+            work, told, done = self.waiting.get()
+            try:
+                told.append((work(), None))
+            except Exception as exc:  # told to the scene, which waits for it
+                told.append((None, exc))
+            done.set()
+        if self.shots is not None and time.time() - self.drawn >= 0.08:
+            self.drawn = time.time()
+            path = self.folder / f"{len(self.shots):05d}.jpg"
+            self.picture().save(str(path), "JPG", 95)
+            self.shots.append((self.drawn, path))
+
+    def do(self, work):
+        """What work() says on the thread of Qt's windows."""
+        told, done = [], threading.Event()
+        self.waiting.put((work, told, done))
+        if not done.wait(30):
+            raise RuntimeError("Qt's thread did not answer")
+        value, wrong = told[0]
+        if wrong is not None:
+            raise wrong
+        return value
+
+    # The picture --------------------------------------------------------------------------------------------------
+    def picture(self):
+        from PySide6.QtCore import QPointF, QRectF, Qt
+        from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
+        image = self.screen.copy()
+        painter = QPainter(image)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if self.asks.layer is not None and not self.asks.layer.over:
+            painter.drawPixmap(0, 0, self.asks.layer.sheets[0].grab())
+        if self.asks.card is not None and self.asks.card.isVisible():
+            painter.drawPixmap(self.asks.card.pos(), self.asks.card.grab())
+        if self.window is not None:
+            painter.drawImage(0, 0, self.window)
+        x, y = self.pointer
+        ring = (time.time() - self.pressed) / 0.45
+        if ring < 1:
+            painter.setPen(QPen(QColor(122, 162, 255, round(255 * (1 - ring))), 2))
+            painter.setBrush(QColor(122, 162, 255, round(56 * (1 - ring))))
+            painter.drawEllipse(QPointF(x, y), 16 + 13 * ring, 16 + 13 * ring)
+        if self.cross:
+            for colour, width in ((QColor(0, 0, 0, 190), 4), (QColor("#fff"), 1.6)):
+                painter.setPen(QPen(colour, width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap))
+                painter.drawLine(QPointF(x - 12, y), QPointF(x + 12, y))
+                painter.drawLine(QPointF(x, y - 12), QPointF(x, y + 12))
+        else:  # the same arrow as on the page (cursor.js)
+            painter.setPen(QPen(QColor("#111"), 1.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+            painter.setBrush(QColor("#fff"))
+            painter.drawPolygon(QPolygonF([QPointF(x + left, y + top) for left, top in ((0, 0), (0, 19), (5, 14.5), (8.5, 22), (12, 20.4), (8.6, 13), (15, 13))]))
+        painter.end()
+        return image
+
+    def framed(self, page: bytes, at):
+        """The app's page in a window of its own over the screen."""
+        from PySide6.QtCore import QPointF, QRectF, Qt
+        from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath
+        image = QImage.fromData(page)
+        whole = QImage(self.screen.size(), QImage.Format.Format_ARGB32_Premultiplied)
+        whole.fill(Qt.GlobalColor.transparent)
+        area = QRectF(at[0], at[1] - 32, image.width(), image.height() + 32)
+        painter = QPainter(whole)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        for step in range(30, 0, -3):
+            painter.setBrush(QColor(0, 0, 0, 7))
+            painter.drawRoundedRect(area.adjusted(-step, 12 - step, step, 12 + step), 10 + step, 10 + step)
+        shape = QPainterPath()
+        shape.addRoundedRect(area, 10, 10)
+        painter.setClipPath(shape)
+        painter.fillRect(area, QColor("#18181b"))
+        painter.drawImage(QPointF(*at), image)
+        painter.setPen(QColor("#b4b4bd"))
+        painter.setFont(QFont(self.font, 10, QFont.Weight.DemiBold))
+        painter.drawText(QRectF(area.x() + 14, area.y(), 300, 32), Qt.AlignmentFlag.AlignVCenter, "Workroom Agent")
+        painter.drawText(QRectF(area.right() - 130, area.y(), 116, 32), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, "–    □    ×")
+        painter.end()
+        return whole
+
+    # The hand -----------------------------------------------------------------------------------------------------
+    def move(self, x, y, seconds=0.5):
+        """The pointer goes there, and the layer hears of it as it would of a mouse."""
+        (left, top), started = self.pointer, time.time()
+        share = 0.0
+        while share < 1:
+            share = min(1.0, (time.time() - started) / seconds)
+            eased = style.ease(share)
+            place = (left + (x - left) * eased, top + (y - top) * eased)
+            self.do(lambda place=place: self.at(place))
+            time.sleep(0.02)
+
+    def at(self, place):
+        self.pointer = place
+        self.mouse("MouseMove")
+
+    def mouse(self, kind):
+        from PySide6.QtCore import QEvent, QPointF, Qt
+        from PySide6.QtGui import QMouseEvent
+        from PySide6.QtWidgets import QApplication
+        layer = self.asks.layer
+        if layer is not None and not layer.over:
+            button = Qt.MouseButton.NoButton if kind == "MouseMove" else Qt.MouseButton.LeftButton
+            QApplication.sendEvent(layer.sheets[0], QMouseEvent(getattr(QEvent.Type, kind), QPointF(*self.pointer), QPointF(*self.pointer), button,
+                                                                button, Qt.KeyboardModifier.NoModifier))
+
+    def press(self):
+        """A click on the layer."""
+        self.pressed = time.time()
+        self.do(lambda: (self.mouse("MouseButtonPress"), self.mouse("MouseButtonRelease")))
+
+    def button(self, words):
+        """A button of the card: the pointer goes to it, and it is pressed."""
+        from PySide6.QtCore import QPoint
+        from PySide6.QtWidgets import QPushButton
+        found = []
+
+        def where():
+            card = self.asks.card
+            found.append(next(one for one in card.findChildren(QPushButton) if one.isVisible() and one.text() == words))
+            corner = card.pos() + found[0].mapTo(card, QPoint(0, 0))
+            return corner.x() + found[0].width() / 2, corner.y() + found[0].height() / 2
+        self.move(*self.do(where))
+        time.sleep(0.2)
+        self.pressed = time.time()
+        time.sleep(0.12)
+        self.do(found[0].click)
+
+    def write(self, text, pace=0.045):
+        """Typed into the card's field, letter by letter."""
+        from PySide6.QtTest import QTest
+        for letter in text:
+            self.do(lambda letter=letter: QTest.keyClicks(self.asks.card.focusWidget(), letter))
+            time.sleep(pace)
+
+
+class Tray:
+    """What the app has of its tray here: the one way from the card to the window."""
+    def __init__(self, bridge):
+        self.bridge = bridge
+
+    def page(self, command):
+        self.bridge.page_command(command)
+
+    def message(self, *_args):
+        pass
+
+    def show_window(self):
+        pass
+
+
+class Screen(Scene):
+    """A key in any program, a click on what is not clear, a question and its answer right there, then the same as a chat.
+    The layer, the card and the chat are the app's own. Never the real screen nor the real key: the screen is a picture
+    made for the clip, and the key is not asked of the system, only what it calls is called."""
+    clip = {"width": 1200, "fps": 10, "bare": True}
+    settings = {"screen_key": "", "planning_enabled": False}
+    title = ""
+    question = "Is my work lost?"
+    final = {"wait": 1.0, "text": "No, not while the program stays open. **Drive E: is full**, that is what `0x80070070` means.\n\n"
+                                  "- Press **Cancel** and save it to another drive.\n- Or free some space on E: and press **Retry**."}
+    more = "What takes the most space on E:?"
+    WINDOW = (150, 46)  # where the app's page lies on the screen, and how large it is
+    PAGE = {"width": 1150, "height": 706}
+
+    def ready(self, bridge):
+        from PySide6.QtCore import QRect
+        from PySide6.QtGui import QFont, QGuiApplication
+        from PySide6.QtWidgets import QApplication
+        from sim_gui import screen_card, screen_layer
+        from sim_gui.services import model_sight, screen_key, screen_pick
+        if QGuiApplication.platformName() != "offscreen":
+            raise RuntimeError("Qt would show its windows on the real screen: record with QT_QPA_PLATFORM=offscreen")
+
+        class Screens:
+            """What the card asks Qt of the screens, answered for the made-up one."""
+            platformName, clipboard = QGuiApplication.platformName, QGuiApplication.clipboard
+
+            @staticmethod
+            def availableGeometry():
+                return QRect(0, 0, WIDE, HIGH - 46)
+
+            @classmethod
+            def screenAt(cls, _point):
+                return cls
+            primaryScreen = screenAt
+        nobody = lambda *_args, **_more: None  # noqa: E731
+        self.kept = [(module, name, getattr(module, name)) for module, name in (
+            (screen_pick, "shots"), (screen_pick, "windows"), (screen_pick, "way"), (screen_pick, "in_game"), (screen_key, "windows"), (screen_key, "x11"),
+            (screen_card, "QGuiApplication"), (screen_layer, "forward"), (model_sight, "sees"))]
+        screen_pick.shots, screen_pick.windows, screen_pick.way, screen_pick.in_game = self.shots, nobody, lambda *_args: "layer", nobody
+        screen_key.windows = screen_key.x11 = nobody
+        screen_card.QGuiApplication, model_sight.sees = Screens, lambda *_args, **_more: True
+        screen_layer.forward = lambda window: window.activateWindow()
+        family = {"nt": "Segoe UI"}.get(os.name, "DejaVu Sans")  # as the system's own windows have it
+        QApplication.setFont(QFont(family))
+        bridge.screen.tray, bridge.screen.taken = Tray(bridge), ""
+        self.desk = Desk(bridge, bridge.settings.directory.parent / "frames")
+        self.desk.font = family
+
+    def close(self):
+        self.desk.timer.stop()
+        for module, name, value in self.kept:
+            setattr(module, name, value)
+
+    def shots(self):
+        """In place of a picture of the real screen."""
+        from PySide6.QtCore import QRect
+        from sim_gui.services.screen_pick import Found, Shot
+        return [Shot.of(QRect(0, 0, WIDE, HIGH), self.desk.screen, [Found(area, title, []) for title, area in self.windows])]
+
+    def draw(self, stage):
+        """The made-up screen, and where its windows are, the front one first."""
+        from PySide6.QtGui import QImage
+        aside = stage.page.context.browser.new_page(viewport={"width": WIDE, "height": HIGH})
+        aside.set_content(desktop())
+        self.windows = [(title, tuple(round(aside.locator(name).bounding_box()[side]) for side in ("x", "y", "width", "height")))
+                        for name, title in (("#error", "Tables"), ("#tables", "Coffee sales · Tables"))]
+        picture = aside.screenshot()
+        aside.close()
+        self.desk.folder.mkdir(parents=True, exist_ok=True)
+        self.desk.do(lambda: setattr(self.desk, "screen", QImage.fromData(picture).convertToFormat(QImage.Format.Format_RGB32)))
+
+    def app(self, stage):
+        """The app's window as it is now, on the made-up screen."""
+        page = stage.page.screenshot(type="jpeg", quality=95)
+        self.desk.do(lambda: setattr(self.desk, "window", self.desk.framed(page, self.WINDOW)))
+
+    def run(self, stage):
+        page, desk, asks = stage.page, self.desk, self.desk.asks
+        page.set_viewport_size(self.PAGE)
+        page.add_style_tag(content="#demo-cursor { display: none !important; }")  # the desk draws the pointer
+        self.draw(stage)
+        [error, tables] = [area for _title, area in self.windows]
+        desk.do(lambda: setattr(desk, "shots", stage.frames.shots))
+        stage.caption("An error, and no idea what it means")
+        stage.pause(2200)
+        stage.caption("Press Ctrl+Alt+S, in any program")
+        stage.pause(1500)
+        # What the key calls. From here the app's own words stand at the bottom, so the clip has none there.
+        desk.do(asks.begin)
+        self.until(lambda: asks.layer is not None)
+        stage.caption(None)
+        desk.cross = True
+        desk.move(tables[0] + 190, tables[1] + 540, 0.8)
+        stage.pause(1100)
+        stage.focus((error[0], error[1] - 50, 960, 420), zoom=1.45)  # the error and the card to come; the layer's words are below
+        desk.move(error[0] + 210, error[1] + 120, 0.9)
+        stage.caption("Click a window, or drag over a piece")
+        stage.pause(1500)
+        desk.cross = False
+        desk.press()
+        self.until(lambda: asks.card is not None)
+        stage.caption("Ask in your own words")
+        stage.pause(700)
+        desk.write(self.question)
+        stage.pause(350)
+        desk.button("Ask")
+        started = time.time()
+        self.until(lambda: asks.card.answer.isVisible())
+        stage.shorten(started, 1.6)
+        stage.caption("The answer is written right there")
+        started = time.time()
+        self.until(lambda: not asks.timer.isActive())
+        stage.shorten(started, 2.5)
+        stage.pause(3200)
+        sid = asks.sid
+        desk.button("Continue in the chat")
+        started = time.time()
+        stage.wait("#messages >> text=Drive E: is full")
+        page.wait_for_timeout(600)
+        page.locator("#messages .message.user").first.evaluate("(message) => message.scrollIntoView({ block: 'start' })")
+        page.wait_for_timeout(200)
+        self.app(stage)
+        stage.shorten(started, 0.4)
+        stage.focus(None)
+        stage.caption("Need more? It goes on as a chat")
+        stage.pause(1700)
+        left, top, width, height = stage.around("#messages, #composer")
+        stage.focus((left + self.WINDOW[0], top + self.WINDOW[1], width, height), zoom=1.5)
+        desk.move(self.WINDOW[0] + 560, self.WINDOW[1] + 590, 0.8)
+        desk.pressed = time.time()
+        page.locator("#prompt").focus()  # the click itself is drawn by the desk
+        for letter in self.more:
+            page.keyboard.type(letter)
+            self.app(stage)
+        stage.pause(1500)
+        desk.do(lambda: setattr(desk, "shots", None))
+        assert sid in {row for row in page.evaluate("[...document.querySelectorAll('[data-action=\"session\"]')].map((row) => row.dataset.id)")}
+
+    def until(self, check, seconds=60):
+        """Until this is so of Qt's windows."""
+        ended = time.time() + seconds
+        while not self.desk.do(lambda: bool(check())):
+            if time.time() > ended:
+                raise RuntimeError("The card did not come to it")
+            time.sleep(0.03)
+
+
+HANDS = {"actions": Actions, "envline": EnvLine, "screen": Screen}
