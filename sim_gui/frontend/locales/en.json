@@ -2332,6 +2332,8 @@
   "watchTry": "Check",
   "watchTrying": "Looking…",
   "watchFound": "Seen: {title}",
+  "watchAhead": "How it will be",
+  "watchAheadHelp": "Press “Check”, and what the watcher sees right now will appear here.",
   "watchPick": "Choose the value to watch:",
   "watchNoneNow": "Empty for now. Whatever comes will be seen.",
   "watchUpNow": "Answers",

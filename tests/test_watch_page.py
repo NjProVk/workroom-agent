@@ -174,9 +174,9 @@ def test_the_form_looks_first_and_starts_from_what_it_saw(world, page):  # noqa:
     form.locator("#watch-address").fill(COIN)
     page.keyboard.press("Enter")
     # Several values: one is chosen from what there is.
-    form.locator(".watch-choices button").first.click()
+    window.locator(".watch-choices button:visible").first.click()
     expect(form.locator("#watch-path")).to_have_value("bitcoin.usd")
-    expect(form.locator(".watch-found strong")).to_have_text("92 000,5")
+    expect(window.locator(".watch-found strong:visible")).to_have_text("92 000,5")
     form.locator("#watch-name").fill("Биткоин")
     form.locator("select#watch-when-0").evaluate("node => { node.value = 'below'; node.dispatchEvent(new Event('change', { bubbles: true })); }")
     form.locator("#watch-save").click()
@@ -211,6 +211,40 @@ def test_the_form_looks_first_and_starts_from_what_it_saw(world, page):  # noqa:
     form.locator("#watch-save").click()
     expect(window.locator("#watch-title")).to_have_text("Bitcoin")
     assert world.hub.rows[0]["name"] == "Bitcoin" and len(world.hub.rows) == 1
+
+
+def test_beside_the_form_stands_the_watcher_as_it_will_be(world, page):  # noqa: F811
+    page.set_viewport_size({"width": 1820, "height": 980})
+    world.show().click()
+    window = page.locator(".watchers-modal")
+    window.evaluate("(node) => { node.style.width = '1780px'; node.style.maxWidth = 'none'; }")
+    page.locator("#watch-new").click()
+    ahead = page.locator("#watch-ahead")
+    expect(ahead).to_contain_text("Как это будет")
+    expect(ahead).to_contain_text("Новый дозорный")
+    facts = ahead.locator(".watch-facts")
+    expect(facts).to_contain_text("Сообщить в приложении")
+    expect(ahead.locator(".watch-card-head")).to_contain_text("Страница · раз в час")
+    expect(ahead).to_contain_text("здесь появится то, что дозорный видит прямо сейчас")
+    # It follows what is typed, and leaves the field where the typing goes on.
+    page.locator("#watch-name").fill("Квартира на Лесной")
+    expect(ahead.locator(".watch-card-head")).to_contain_text("Квартира на Лесной")
+    page.locator("#watch-address").fill(FLAT)
+    page.locator("#watch-address").press("Enter")
+    expect(ahead.locator(".watch-found")).to_contain_text("92 000")
+    expect(page.locator("#watch-tried")).to_be_hidden()  # said once, where there is room
+    page.locator("#watch-when-0").locator("xpath=ancestor::*[contains(@class, 'inline-select')]").locator(".inline-select-trigger").click()
+    page.get_by_role("option", name="число станет ниже").click()
+    expect(facts).not_to_contain_text("Когда сообщить")  # half of a condition says nothing yet
+    page.locator("#watch-when-0-value").press_sequentially("90000")
+    expect(facts).to_contain_text("90 000")
+    expect(page.locator("#watch-when-0-value")).to_be_focused()
+    gap = ahead.evaluate("(node) => node.getBoundingClientRect().left - document.querySelector('#watch-form').getBoundingClientRect().right")
+    assert 16 <= gap <= 48
+    # No room beside it: what was seen stands under its button, as before.
+    window.evaluate("(node) => { node.style.width = '1000px'; }")
+    expect(ahead).to_be_hidden()
+    expect(page.locator("#watch-tried")).to_contain_text("92 000")
 
 
 def test_what_cannot_be_read_is_said_before_it_starts(world, page):  # noqa: F811

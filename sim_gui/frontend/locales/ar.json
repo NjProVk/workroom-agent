@@ -2469,6 +2469,8 @@
   "watchTry": "فحص",
   "watchTrying": "جارٍ الفحص…",
   "watchFound": "الموجود: {title}",
+  "watchAhead": "هكذا سيكون",
+  "watchAheadHelp": "اضغط «فحص»، وسيظهر هنا ما يراه المراقب في هذه اللحظة.",
   "watchPick": "اختر القيمة المراد مراقبتها:",
   "watchNoneNow": "فارغ الآن. وسيُرى كل ما يظهر.",
   "watchUpNow": "يستجيب",

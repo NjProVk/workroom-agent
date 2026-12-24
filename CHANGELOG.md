@@ -116,6 +116,7 @@ All notable changes to Workroom Agent are listed here. The format follows
   other channels (at once, or only when it was not seen), by a task for the agent, a scheme, an action shown once or a request to their
   own address. Plain code looks and compares; a model is asked only where the user wants one. Each keeps a journal
   that also says when nobody looked. The agent sets one up from a chat, and only on data it has really read.
+  Beside the form stands the watcher as it will be, with what it sees at this moment.
   ([docs/WATCHERS.en.md](docs/WATCHERS.en.md))
 - Your own model in one press (the first-run setup, Settings → Model servers): the app picks an engine and a model
   for this computer, tries the engine before the download, goes on with a download after a break, checks every

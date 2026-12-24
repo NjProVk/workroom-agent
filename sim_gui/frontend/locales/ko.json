@@ -2384,6 +2384,8 @@
   "watchTry": "확인",
   "watchTrying": "확인하는 중…",
   "watchFound": "찾은 내용: {title}",
+  "watchAhead": "이렇게 됩니다",
+  "watchAheadHelp": "“확인”을 누르면 지킴이가 지금 보고 있는 내용이 여기에 나타납니다.",
   "watchPick": "살필 값을 고르세요:",
   "watchNoneNow": "지금은 비어 있습니다. 무엇이든 나타나면 알아차립니다.",
   "watchUpNow": "응답함",

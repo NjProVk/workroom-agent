@@ -2384,6 +2384,8 @@
   "watchTry": "检查",
   "watchTrying": "正在查看…",
   "watchFound": "看到：{title}",
+  "watchAhead": "最终效果",
+  "watchAheadHelp": "点击“检查”，监控此刻看到的内容会显示在这里。",
   "watchPick": "选择要监控的值：",
   "watchNoneNow": "目前是空的。一有内容就会看到。",
   "watchUpNow": "有应答",
