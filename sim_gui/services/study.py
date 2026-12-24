@@ -550,9 +550,9 @@ class Progress:
 
     def mistakes(self, course, now) -> list[dict]:
         """What was mixed up, by step: how often in the first week it happened, how often in the last one."""
-        states, found = self.states(course, now), []
+        states, found, told = self.states(course, now), [], [one for one in self.tries() if one["first"] and one["verdict"] in {"wrong", "opened"}]
         for step in course["steps"]:
-            wrong = [one for one in self.tries() if one["step"] == step["id"] and one["first"] and one["verdict"] in {"wrong", "opened"}]
+            wrong = [one for one in told if one["step"] == step["id"]]
             if not wrong:
                 continue
             task, state = self.task(wrong[-1]["task"]), states[step["id"]]

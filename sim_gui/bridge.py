@@ -620,7 +620,7 @@ class Bridge(QObject):
         if key not in {"settings", "schemes", "tabs"} or not isinstance(value, dict):
             raise ValueError("Unknown layout")
         if key == "tabs":
-            layout = {**self.layout(), "tabs": {name: value.get(name) is True for name in ("browser", "changes", "terminal")}}
+            layout = {**self.layout(), "tabs": {name: value.get(name) is True for name in ("browser", "changes", "terminal", "study")}}
             atomic_json(self.settings.directory / "ui-layout.json", layout)
             return layout
         try:
@@ -1258,7 +1258,7 @@ class Bridge(QObject):
         next message, unless it has one of its own."""
         identifier = str(args.get("connection") or "")
         if method == "connection_users":
-            return connections.users(self.settings.values, identifier, self.queue.tasks, self.watchers.rows)
+            return connections.users(self.settings.values, identifier, self.queue.tasks, self.watchers.rows, self.study.load().values())
         if method == "connection_use":
             self.settings.use_connection(identifier)
         elif method == "connection_save":

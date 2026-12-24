@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from sim_gui.services import external_models, study
+from sim_gui.services import external_models
 from sim_gui.study_hub import StudyHub
 from test_qt_bridge import bridge_with_chat, spin_until
 
@@ -231,7 +231,7 @@ def test_only_the_first_try_counts_and_the_answer_waits_for_it(desk):
     one, two, three = tasks[:3]
     at = lambda task, view: next(row for stage in view["open"]["lesson"]["stages"] for row in stage.get("tasks", []) if row["id"] == task["id"])  # noqa: E731
     told = desk.ask("try", id=identifier, task=one["id"], typed=f" {desk.right(one)} ", seconds=20)
-    assert told["heard"] == {"task": one["id"], "verdict": "right", "say": "", "ask": False} and at(one, told)["answer"] == desk.right(one) and at(one, told)["done"]["next"] >= 1
+    assert told["heard"] == {"task": one["id"], "verdict": "right", "say": "", "ask": False} and at(one, told)["answer"] == desk.right(one) and at(one, told)["done"]["next"][0] >= 1 and len(at(one, told)["done"]["next"]) == 4
     # A usual mistake has its words ready: no model is asked.
     asked = len(desk.models.asked)
     told = desk.ask("try", id=identifier, task=two["id"], typed=str(int(desk.right(two)) - 1), sure=True)

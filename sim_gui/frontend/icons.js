@@ -70,6 +70,8 @@ window.Icons = (() => {
     ban: '<circle cx="12" cy="12" r="9"/><path d="m6 6 12 12"/>',
     stop: '<rect x="6" y="6" width="12" height="12" rx="1" fill="currentColor" stroke="none"/>',
     bug: '<path d="M8 7h8v10a4 4 0 0 1-8 0Zm2 0V4h4v3M4 9l4 2m8 0 4-2M4 15h4m8 0h4M5 21l4-3m6 0 4 3M12 8v12"/>',
+    cap: '<path d="M12 4.5 1.8 9.5 12 14.5l10.2-5L12 4.5Z"/><path d="M6 12v4.6c0 1.3 2.7 2.7 6 2.7s6-1.4 6-2.7V12M22.2 9.5v5.6"/>',
+    star: '<path d="m12 3.2 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8L12 3.2Z"/>',
     book: '<path d="M12 5C8 3 5 3 3 4v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-2-1-5-1-9 1Zm0 0v15"/>',
     cpu: '<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4"/>',
     globe:

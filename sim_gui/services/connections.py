@@ -371,7 +371,7 @@ def chosen_with(values, row, before=None) -> str:
     return values.get("connection") or ""
 
 
-def users(values, identifier, tasks=(), watched=()) -> list[dict]:
+def users(values, identifier, tasks=(), watched=(), courses=()) -> list[dict]:
     """What names a model of this connection: [{"kind" (a word of the interface), "names"}]."""
     def named_in(parts):
         return any(isinstance(part, dict) and part.get("model") and part.get("connection") == identifier for part in parts)
@@ -379,7 +379,8 @@ def users(values, identifier, tasks=(), watched=()) -> list[dict]:
                  one for block in scheme.get("blocks") or [] for one in (block, *(row for row in block.get("helpers") or [] if row.get("kind") != "subagent")))],
              "webhooks": [hook.get("name") for hook in values.get("webhook_hooks") or [] if not hook.get("scheme") and named_in([hook])],
              "queueTitle": [str(task.get("text") or "").strip().split("\n")[0][:80] for task in tasks if task.get("status") == "waiting" and named_in([task])],
-             "watchersTitle": [row.get("name") for row in watched if named_in([row.get("judge"), *(row.get("do") or [])])]}
+             "watchersTitle": [row.get("name") for row in watched if named_in([row.get("judge"), *(row.get("do") or [])])],
+             "study": [course.get("title") for course in courses if named_in((course.get("models") or {}).values())]}
     return [{"kind": kind, "names": [str(name or "?") for name in names]} for kind, names in found.items() if names]
 
 

@@ -87,6 +87,8 @@ class StudyHub(QObject):
         with self.lock:
             if self.courses or not self.folder.is_dir():
                 return self.courses
+            for left in [path for path in self.folder.glob("c*") if path.is_dir() and time.time() - path.stat().st_mtime > study.DAY and not any(path.iterdir())]:
+                left.rmdir()
             for path in sorted(self.folder.glob("c*/course.json")):
                 try:
                     course = json.loads(path.read_text(encoding="utf-8"))
@@ -284,8 +286,9 @@ class StudyHub(QObject):
         """The map of a new course, or a new one instead of the one the learner did not like."""
         given, spent, identifier = work["given"], {}, work["course"]
         draft = {"id": identifier, "models": work.get("models") or {}, "language": given["language"]}
+        self.read_books(draft)
         self.at("map")
-        passages = self.passages(draft, given["goal"], 8) if self.books(draft) else []
+        passages = self.passages(draft, given["goal"], 8)
         reason = None
         for _attempt in range(3):
             self.going()
@@ -300,6 +303,16 @@ class StudyHub(QObject):
         self.save({**course, "id": identifier, "models": draft["models"], "state": "plan", "given": given, "made": time.time()})
         progress = self.progress(self.courses[identifier])
         progress.keep("spent", {key: spent.get(key, 0) + (progress.kept("spent") or {}).get(key, 0) for key in ("read", "written", "cost")})
+
+    def read_books(self, course):
+        """The map follows the learner's own books: it waits until they are read."""
+        while (shelf := self.books(course)) is not None:
+            left = [row for row in shelf.docs() if row["status"] not in {"ready", "failed"}]
+            if not left:
+                return
+            self.at("books", step=left[0]["name"], done=round(100 * float(left[0].get("progress") or 0)), need=100)
+            if self.stop.wait(1):
+                raise Stopped
 
     def prepare(self, work):
         """The next lesson: what comes back, one new step with its explanation, tasks for it that passed the check."""
@@ -468,7 +481,7 @@ class StudyHub(QObject):
             states, lesson = progress.states(course, now), progress.open_lesson()
             following = next((step["title"] for step in course["steps"] if states[step["id"]]["state"] == "new"), "")
             rows.append({**{key: course.get(key) for key in ("id", "title", "icon", "state", "minutes")}, "steps": len(course["steps"]), "holds": sum(row["state"] in {"holds", "firm"} for row in states.values()),
-                         "begun": sum(row["state"] != "new" for row in states.values()), "next": following, "due": len(progress.due(now)), "lesson": lesson["state"] if lesson else ""})
+                         "begun": sum(row["state"] != "new" for row in states.values()), "next": following, "due": len(progress.due(now)), "week": progress.week(now), "lesson": lesson["state"] if lesson else ""})
         return rows
 
     def view(self, course) -> dict:
@@ -747,7 +760,7 @@ class StudyHub(QObject):
         if first:
             done["first"] = verdict
         if verdict in {"right", "said"} or task["kind"] == "do":
-            done.update(open=True, next=study.ahead(card, time.time(), 1)[0] if card else 1)
+            done.update(open=True, next=study.ahead(card, time.time()) if card else [1])
         self.keep_lesson(progress, lesson)
         return {"id": course["id"], "heard": {"task": task["id"], "verdict": verdict, "say": trap, "ask": not trap and verdict == "wrong" and task["kind"] != "do"}}
 
@@ -765,7 +778,7 @@ class StudyHub(QObject):
         course, progress, lesson, task, done = self.current(args)
         if not done.get("open"):
             card = progress.tried(task, lesson=lesson["id"], typed="", verdict="opened", first=not done["tries"], now=time.time(), stands_for=lesson["instead"].get(task["id"], ""))
-            done.update(open=True, verdict=done.get("verdict") or "opened", tries=done["tries"] + 1, next=study.ahead(card, time.time(), 1)[0] if card else 1)
+            done.update(open=True, verdict=done.get("verdict") or "opened", tries=done["tries"] + 1, next=study.ahead(card, time.time()) if card else [1])
             done.setdefault("first", "opened")
             self.keep_lesson(progress, lesson)
         return {"id": course["id"]}
@@ -832,6 +845,8 @@ class StudyHub(QObject):
 
         def finish(text):
             _course, progress, lesson, _task, now = self.current(args)
+            if now.get("open"):  # answered right meanwhile
+                return self.news(course["id"])
             if text and not now.get("say"):
                 now["say"] = text
                 self.keep_lesson(progress, lesson)
