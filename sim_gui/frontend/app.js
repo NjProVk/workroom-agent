@@ -1637,8 +1637,12 @@
     icon,
     t,
     session: () => state.current,
+    chosen: () => chosenHere(),
     settings: () => state.settings,
-    showSession,
+    showSession: (session) => {
+      if (!state.current) enter(session, draftKey()); // started with no chat open: the app has made one for it
+      showSession(session);
+    },
     error: (exc) => toast(exc.message || String(exc), true),
     shared: browserDriver,
   };
@@ -2566,6 +2570,19 @@
     resizePrompt();
   }
 
+  /* A chat the app has made becomes the open one. The new chat a message was begun in (before: its draft key)
+     keeps nothing of it: what is in the field now is for the chat that was made. */
+  function enter(session, before) {
+    if (!state.current) terminalPage.adopt(before, session.id);
+    state.current = session;
+    if (draftKey() !== before) {
+      pasted.delete(before);
+      keepDraft(before, "", []);
+    }
+    shownDraft = draftKey();
+    saveDraft();
+  }
+
   function newSession(save = true) {
     cancelPendingSend(false);
     settleSent();
@@ -2936,8 +2953,12 @@
     const key = [draftKey(), state.model, connections.current()?.id, state.permission].join("|"), now = performance.now();
     if (warmed.key === key && now - warmed.at < 30000) return;
     warmed = { key, at: now };
-    rpc("warm", { id: state.current?.id, model: state.model, permission_mode: state.permission,
-      ...(state.current ? {} : { mode: state.draftMode, connection: state.pickedConnection }) }).catch(() => {});
+    rpc("warm", chosenHere()).catch(() => {});
+  }
+  /* What the next message here goes with: the engine started before it is started with the same. */
+  function chosenHere() {
+    return { id: state.current?.id, model: state.model, permission_mode: state.permission,
+      ...(state.current ? {} : { mode: state.draftMode, connection: state.pickedConnection }) };
   }
 
   /* fresh: the message starts a chat of its own, whichever chat is open. undo: for how long it can be
@@ -3009,18 +3030,9 @@
         renderSidebar();
         return;
       }
-      if (!state.current) terminalPage.adopt(oldDraftKey, session.id);
       if (fresh || !state.current) state.draftMode = {};
-      state.current = session;
+      enter(session, oldDraftKey);
       state.model = chatModel(session); // the user may have stayed with the engine at work
-      // The new chat a message was begun in keeps nothing of it: what is in the field now is for
-      // the chat the message made.
-      if (draftKey() !== oldDraftKey) {
-        pasted.delete(oldDraftKey);
-        keepDraft(oldDraftKey, "", []);
-      }
-      shownDraft = draftKey();
-      saveDraft();
       renderConversation();
       scrollToEnd();
       if (/^\/goal(\s+status)?\s*$/i.test(text)) goalDialog();  // /goal alone: how the goal goes

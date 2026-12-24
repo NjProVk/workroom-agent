@@ -51,11 +51,12 @@ the clip short ([scripts/demo](scripts/demo)).</sub>
 
 ### Ready in half a minute
 
-The first run asks three things: the language and the look, the model — it finds llama.cpp, Strata,
-Ollama, LM Studio, vLLM or Jan running on your computer, or takes a cloud (OpenRouter, Claude, OpenAI, DeepSeek,
-Groq, Mistral and more) with your key, which it checks before saving — and the folder to work in.
+The first run asks three things: the language and the look, the model, and the folder to work in. For the
+model it offers one picked for your computer, downloaded and started with one button; or it finds
+llama.cpp, Strata, Ollama, LM Studio, vLLM or Jan already running here; or it takes a cloud (OpenRouter,
+Claude, OpenAI, DeepSeek, Groq, Mistral and more) with your key, which it checks before saving.
 
-![The first run: language, the model server found on this computer, the folder, the first task](docs/media/setup.gif)
+![The first run: the language, the size, a model picked for this computer, the server found on it, the first task](docs/media/setup.gif)
 
 ### Your model server, started by the app
 
@@ -83,6 +84,15 @@ message box, for you to send. The drawing runs in a sandbox that reaches neither
 internet, and its code is one click away.
 
 ![Two layouts of a table drawn in the answer; a click on one puts the choice in the message box](docs/media/visuals.gif)
+
+### Point at what should change
+
+Open your site in the agent's browser, press **Point** and click what you want different: a button, a heading,
+a gap. Say what to change at each place, on one page or several, and send them all as one message. The agent
+knows which element each one is and where its style is written. Under its answer you see every place before and
+after, and one button puts it all back.
+
+![Two places of a page pointed at with a few words each; the agent edits the code, and each place is shown before and after](docs/media/point.gif)
 
 ### Research that shows you its plan first
 
@@ -294,6 +304,7 @@ replaces the app's folder.
 
 - Workspaces: a name, one or more folders and their chats, shown as a tree.
 - Many chats at once, each with its own engine process, permissions, memory and MCP connections.
+- The model names a new chat itself, in the first line of its first answer; a name of your own is never touched.
 - Two chats side by side; an outline of a long chat; bookmarks; search across every chat with filters.
 - Edit, delete or resend a message; branch a new chat from any message; write an answer again and keep
   the earlier ones as variants.
@@ -305,6 +316,8 @@ replaces the app's folder.
   fetched only when you allow it.
 - File paths in answers are links: they open the file at the line, or its changes.
 - Images and files by drag and drop or paste.
+- Ask about anything on the screen: `Ctrl+Alt+S` in any program, then a window or a piece of the screen, and a
+  small card answers beside it. “Continue in the chat” makes a chat of it.
 - Import sessions from the engine's command line; export a chat as Markdown or HTML.
 - Deleted chats wait in the trash; the database is copied every day.
 
@@ -333,8 +346,19 @@ replaces the app's folder.
 - Hooks: your scripts before or after tool calls — check, refuse, change arguments, run a linter.
 - Undo a turn: files the agent wrote and files its console commands changed (a hidden Git repository
   per chat keeps the copies; your project's own `.git` is never touched).
-- A notebook the agent keeps across all chats and one for each project; project instructions in
-  `AGENTS.md`.
+- Memory: the notes the agent keeps across all chats and for each project, each with where it came from,
+  how long it holds and how often it was of use. A line under an answer names the ones it drew on; project
+  instructions are in `AGENTS.md`.
+- Show it once: record what you do on a site in the browser panel, and the app does it again by itself, with
+  no model, by a button, on a schedule or for a watcher. Passwords are not recorded, and before it pays, sends
+  or deletes it asks.
+- Watchers: the app keeps an eye on a page, a feed, a value, a folder, a server or a command, and when it
+  changes the way you said, it tells you or gives the agent a task
+  ([docs/WATCHERS.en.md](docs/WATCHERS.en.md)).
+- Help of a stronger model: when the app's own record says the chat's model is stuck, a card offers to ask
+  another one, with what it would cost and the exact text that would leave.
+- Your other computers, servers and phones (Settings → Devices): the agent runs commands and moves files
+  there, and each call asks with the exact devices on its card.
 - Research: the agent searches with several queries at once, reads the pages, keeps notes with
   quotes the app checks, and cites what it read. Profiles for technical, scientific, news and other
   questions; built-in search (DuckDuckGo, Wikipedia, arXiv, OpenAlex, GitHub, Stack Overflow) and
@@ -352,6 +376,23 @@ replaces the app's folder.
   computer; a compaction summary written in the chat's own cached request; sites that need
   JavaScript read through a hidden Chrome, every request of the page checked like the agent's own.
 - Scheduled tasks and desktop notifications.
+
+</details>
+
+<details>
+<summary><b>What stays yours</b></summary>
+
+- Locks: files, folders, patterns and whole projects closed to AI models. Their content is cut out of every
+  request right before it leaves; models of your own may read what you allow
+  ([docs/LOCKS.en.md](docs/LOCKS.en.md)).
+- Secrets by name: a password or a token is written down once, and a model sees `[[SECRET:name]]` in its
+  place. The value goes in only when a tool runs, after a question that names the secret and where it goes.
+- The agent can add a line to a closed `.env` without seeing the file.
+- A commit or a push that would carry a key asks first, with the files and lines on its card.
+- An MCP tool its server has changed since you first saw it is held back until you have seen what changed.
+- The rule of two: a chat that read outside content and touched private data asks before it sends anything out.
+- Security programs: limits for authorised security testing, with targets, rates and a journal of every
+  request ([docs/SECURITY_PROGRAMS.en.md](docs/SECURITY_PROGRAMS.en.md)).
 
 </details>
 
@@ -383,6 +424,8 @@ replaces the app's folder.
   card and memory, downloads them (a break or a pause loses nothing), checks their SHA-256, starts the
   model and asks it for an answer and a tool call. The engine, the build, the model, the folders and a
   mirror of Hugging Face can all be changed.
+- Saved connections: a model on your computer and a cloud side by side, one press between them, and every
+  chat keeps its own.
 - Model servers the app starts (Settings → Model servers): llama.cpp, Strata, Ollama, LM Studio,
   KoboldCpp, vLLM or a command of your own, with ready settings. The program and the models are found
   on this computer, a model's vision file with it, and the server is watched until it answers.
@@ -405,7 +448,10 @@ replaces the app's folder.
 <details>
 <summary><b>Interface</b></summary>
 
-- 15 languages; light, dark and your own themes — paste JSON an AI wrote from the built-in format guide.
+- 15 languages, with the whole window turned round for Arabic and Urdu; light, dark and your own themes — paste
+  JSON an AI wrote from the built-in format guide.
+- Accessibility: the interface scale and text size, easier fonts, high contrast, colours for colour blindness,
+  a left-handed layout, keys for one hand, screen readers ([docs/ACCESSIBILITY.en.md](docs/ACCESSIBILITY.en.md)).
 - Your own icons, logo and animations (SVG, GIF, WebP or PNG while the model reasons or a tool works).
 - Extensions: small sandboxed blocks with a tab, a panel or a line under the message field
   ([docs/EXTENSIONS.en.md](docs/EXTENSIONS.en.md)).

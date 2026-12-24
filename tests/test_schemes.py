@@ -763,6 +763,34 @@ def test_lines_go_round_the_blocks_and_their_words_stay_in_sight():
             browser.close()
 
 
+@pytest.mark.parametrize("words", ["The plan names the files to change, and each step is small", "计划写明了要改哪些文件，而且每一步都很小，可以单独检查，不需要再问别人，也不会影响其他模块"])
+def test_a_long_condition_between_two_blocks_covers_neither(words):
+    playwright = pytest.importorskip("playwright.sync_api")
+    from playwright.sync_api import expect
+    from test_frontend import open_page
+
+    with playwright.sync_playwright() as pw:
+        browser, page = open_page(pw)
+        try:
+            page.locator('[data-action="schemes-open"]').click()
+            expect(page.locator("#scheme-canvas .scheme-block")).to_have_count(4)
+            page.locator("#scheme-canvas .scheme-link[data-link] .hit").first.dispatch_event("pointerdown")
+            page.locator("#scheme-canvas .scheme-link[data-link] .hit").first.dispatch_event("click")
+            page.locator('[data-scheme-field="link.words"]').fill(words)
+            shown = page.locator("#scheme-words .scheme-link-label text").first
+            expect(shown).to_contain_text(words[:20])
+            layout = canvas_layout(page)
+            assert_lines_and_words_clear(layout)
+            long = next(row for row in layout["words"] if words[:20] in row["text"])
+            assert long["text"].endswith("…”") or long["text"].endswith("…")
+            for box in layout["boxes"]:
+                assert long["box"]["x"] >= box["x"] + box["w"] - 3 or long["box"]["x"] + long["box"]["w"] <= box["x"] + 3 \
+                    or long["box"]["y"] >= box["y"] + box["h"] or long["box"]["y"] + long["box"]["h"] <= box["y"], (long, box)
+            assert 2 <= shown.locator("tspan").count() <= 3
+        finally:
+            browser.close()
+
+
 def test_a_run_started_elsewhere_shows_in_the_open_window():
     # A webhook or a schedule starts the scheme while its window is open: the run shows at once.
     playwright = pytest.importorskip("playwright.sync_api")

@@ -1,8 +1,9 @@
-"""Record the README's demo GIFs and screenshots from the running application.
+"""Record the README's demo clips and screenshots from the running application.
 
     .venv\\Scripts\\python.exe scripts\\demo\\record.py              # every scene, into docs/media
     .venv\\Scripts\\python.exe scripts\\demo\\record.py hero         # one scene
     .venv\\Scripts\\python.exe scripts\\demo\\record.py --frames     # also keep the PNG frames
+    .venv\\Scripts\\python.exe scripts\\demo\\record.py home --out docs\\screenshots   # the guide's first picture
 
 What runs is the application itself: its Python side, the agent_sim engine inside it, the engine's
 real tools on a small demo project, approvals, the console, the cache numbers on their way through
@@ -13,7 +14,8 @@ prompt with the one before, as llama.cpp does.
 Everything lives in a short folder of its own, removed afterwards (C:\\projects, or the one --folder
 names; never a temporary folder, whose path would show your user name): a data folder of its own
 (no chats, settings or keys of yours), a stand-in API key, MCP servers and skills switched off. Needs Playwright's Chromium or
-Chrome, and ffmpeg on PATH for the GIFs.
+Chrome, and ffmpeg on PATH for the clips. They are animated WebP: the same picture as a GIF at a quarter
+of its size, and without the GIF's 256 colours (--format gif still makes one).
 """
 from __future__ import annotations
 
@@ -164,8 +166,13 @@ class Model(BaseHTTPRequestHandler):
                 chunk({"content": piece})
                 time.sleep(0.022)
             if call:
-                chunk({"tool_calls": [{"index": 0, "id": call["id"], "type": "function",
-                                       "function": {"name": call["name"], "arguments": json.dumps(call["arguments"])}}]})
+                arguments = json.dumps(call["arguments"])
+                # Written at a model's own pace only where the picture shows how fast it writes.
+                first, *rest = pieces(arguments, 12) if self.server.state["scene"].paced else [arguments]
+                chunk({"tool_calls": [{"index": 0, "id": call["id"], "type": "function", "function": {"name": call["name"], "arguments": first}}]})
+                for piece in rest:
+                    time.sleep(0.044)
+                    chunk({"tool_calls": [{"index": 0, "function": {"arguments": piece}}]})
             chunk({}, finish, usage=usage, timings=timings)
             self.wfile.write(b"data: [DONE]\n\n")
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
@@ -176,7 +183,7 @@ def pieces(text, size):
     return [text[index:index + size] for index in range(0, len(text), size)]
 
 
-# ---------------------------------------------------------------- frames into a GIF
+# ---------------------------------------------------------------- frames into a clip
 
 class Frames:
     """The page's own screencast: a crisp PNG whenever it repaints, with the time it did."""
@@ -186,6 +193,7 @@ class Frames:
         self.folder.mkdir(parents=True, exist_ok=True)
         self.shots = []
         self.captions, self.focus = [], []  # what the styled clip shows when (style.py)
+        self.waits = []  # (from, to, seconds): a wait the clip shows in fewer seconds than it took
         self.cdp = page.context.new_cdp_session(page)
         self.cdp.on("Page.screencastFrame", self.frame)
         self.recording = False
@@ -222,14 +230,21 @@ class Frames:
 
     hold = 2.0
 
-    def gif(self, target: Path, width=1280, fps=12, styled=True):
-        """The frames as a GIF with one palette for the whole clip: styled (the app in a window on a
+    def clip_time(self, stamp):
+        """A moment of the recording on the clip's own clock, where a long wait goes by faster."""
+        saved = sum((min(stamp, end) - start) * (1 - seconds / (end - start)) for start, end, seconds in self.waits if stamp > start)
+        return stamp - saved
+
+    def clip(self, target: Path, width=1280, fps=12, styled=True):
+        """The frames as one clip (WebP, or a GIF by the target's name): styled (the app in a window on a
         gradient, captions, the camera; style.py) at a steady rate, or plain at their own times."""
         hold = self.hold
         if not self.shots:
             raise RuntimeError("No frames were recorded")
         if styled:
-            entries = style.compose(self.shots, self.captions, self.focus, self.folder / "styled", fps=fps, hold=hold)
+            shots, captions, focus = ([(self.clip_time(stamp), *rest) for stamp, *rest in rows]
+                                      for rows in (self.shots, self.captions, self.focus))
+            entries = style.compose(shots, captions, focus, self.folder / "styled", fps=fps, hold=hold)
         else:
             entries = [(path, max(0.01, (self.shots[index + 1][0] if index + 1 < len(self.shots) else stamp + hold) - stamp))
                        for index, (stamp, path) in enumerate(self.shots)]
@@ -240,13 +255,17 @@ class Frames:
         lines.append(f"file '{entries[-1][0].as_posix()}'")
         listing.write_text("\n".join(lines) + "\n", encoding="utf-8")
         target.parent.mkdir(parents=True, exist_ok=True)
-        # One palette for the clip keeps the frames small (a palette per frame made them 30 times
-        # larger); ordered dithering does not crawl from frame to frame as error diffusion does.
-        graph = (f"fps={fps},scale={width}:-1:flags=lanczos,split[a][b];"
-                 "[a]palettegen=max_colors=256:stats_mode=full[p];"
-                 "[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle")
+        graph = f"fps={fps},scale={width}:-1:flags=lanczos"
+        if target.suffix == ".gif":
+            # One palette for the clip keeps the frames small (a palette per frame made them 30 times
+            # larger); ordered dithering does not crawl from frame to frame as error diffusion does.
+            graph += (",split[a][b];[a]palettegen=max_colors=256:stats_mode=full[p];"
+                      "[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle")
+            coding = []
+        else:
+            coding = ["-c:v", "libwebp_anim", "-lossless", "0", "-q:v", "80", "-preset", "drawing", "-compression_level", "6"]
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(listing),
-                        "-vf", graph, "-loop", "0", str(target)], check=True)
+                        "-vf", graph, *coding, "-loop", "0", str(target)], check=True)
         return target
 
 
@@ -318,7 +337,7 @@ def neutral_folder() -> Path:
     raise SystemExit(f"{' and '.join(NEUTRAL)} exist already: give --folder, a short folder that does not")
 
 
-def run_scene(name, out: Path, keep_frames: bool, folder: Path | None):
+def run_scene(name, out: Path, keep_frames: bool, folder: Path | None, kind="webp"):
     from playwright.sync_api import sync_playwright
 
     scene = scenes.SCENES[name]()
@@ -355,7 +374,7 @@ def run_scene(name, out: Path, keep_frames: bool, folder: Path | None):
                 try:
                     scene.run(Stage(page, frames, base / "shots", projects))
                 except Exception:
-                    # What the page showed when the scene stopped: to see why, beside the GIFs.
+                    # What the page showed when the scene stopped: to see why, beside the clips.
                     out.mkdir(parents=True, exist_ok=True)
                     page.screenshot(path=str(out / f"{name}-failed.png"))
                     raise
@@ -365,7 +384,7 @@ def run_scene(name, out: Path, keep_frames: bool, folder: Path | None):
                     out.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(shot, out / shot.name)
                 if frames.shots:
-                    frames.gif(out / f"{name}.gif", **scene.gif)
+                    frames.clip(out / f"{name}.{kind}", **scene.clip)
                     if keep_frames:
                         shutil.copytree(frames.folder, out / f"{name}-frames", dirs_exist_ok=True)
                 browser.close()
@@ -484,15 +503,27 @@ class Stage:
     def type(self, text, delay=32):
         self.page.keyboard.type(text, delay=delay)
 
-    def wait(self, target, timeout=90_000):
+    def wait(self, target, timeout=90_000, within=None):
+        """within: at most this many seconds of the wait are in the clip (an engine's start, a model at work)."""
         locator = self.page.locator(target) if isinstance(target, str) else target
+        started = time.time()
         locator.first.wait_for(state="visible", timeout=timeout)
+        if within is not None:
+            self.shorten(started, within)
         return locator
+
+    def shorten(self, since, within):
+        """What has passed since that moment takes at most this many seconds of the clip."""
+        if (ended := time.time()) - since > within:
+            self.frames.waits.append((since, ended, within))
 
     def shot(self, name, target=None):
         path = self.out / f"{name}.png"
         path.parent.mkdir(parents=True, exist_ok=True)
+        cursor = "(shown) => document.getElementById('demo-cursor')?.style.setProperty('display', shown)"
+        self.page.evaluate(cursor, "none")
         (self.page.locator(target) if target else self.page).screenshot(path=str(path))
+        self.page.evaluate(cursor, "")
         return path
 
 
@@ -500,16 +531,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("scenes", nargs="*", help=", ".join(scenes.SCENES))
     parser.add_argument("--out", type=Path, default=ROOT / "docs" / "media")
-    parser.add_argument("--frames", action="store_true", help="keep each scene's frames beside its GIF")
+    parser.add_argument("--frames", action="store_true", help="keep each scene's frames beside its clip")
+    parser.add_argument("--format", choices=("webp", "gif"), default="webp")
     parser.add_argument("--folder", type=Path, help="a short folder that does not exist yet, made for the recording "
                                                    "and removed after it; the paths on screen show it (by default "
                                                    "the first free one of " + ", ".join(NEUTRAL) + ")")
     args = parser.parse_args()
     if shutil.which("ffmpeg") is None:
-        raise SystemExit("ffmpeg is needed on PATH for the GIFs")
-    for name in args.scenes or list(scenes.SCENES):
+        raise SystemExit("ffmpeg is needed on PATH for the clips")
+    for name in args.scenes or [name for name in scenes.SCENES if name != "home"]:
         started = time.monotonic()
-        run_scene(name, args.out, args.frames, args.folder)
+        run_scene(name, args.out, args.frames, args.folder, args.format)
         print(f"{name}: {time.monotonic() - started:.0f} s")
 
 

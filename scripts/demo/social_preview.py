@@ -43,7 +43,8 @@ def shots(browser, folder: Path):
     page.wait_for_function("window.agentSimReady === true")
     page.wait_for_timeout(400)
     page.screenshot(path=str(folder / "home.png"))
-    page.locator('[data-action="schemes-open"]').click()
+    # The sidebar may have folded the link into its menu: pressed all the same.
+    page.locator('.sidebar [data-action="schemes-open"]').evaluate("(link) => link.click()")
     page.wait_for_timeout(300)
     if page.locator('[data-action="scheme-maximize"]').count():
         page.locator('[data-action="scheme-maximize"]').click()

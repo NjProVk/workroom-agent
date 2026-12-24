@@ -308,6 +308,20 @@ def test_embedded_browser_uses_browser_rpc(page):
     expect(page.locator('.browser-image')).to_be_visible()
 
 
+def test_a_browser_started_with_no_chat_open_opens_the_chat_made_for_it(page):
+    page.locator('[data-action="new"]').first.click()
+    page.locator("#prompt").fill("Look at the front page")
+    page.locator('[data-action="toggle-details"]').click()
+    page.locator('[data-action="details-tab"][data-tab="browser"]').click()
+    page.locator('[data-browser="start"]').click()
+    expect(page.locator(".browser-image")).to_be_visible()
+    expect(page.locator(".session-row.active")).to_have_attribute("data-id", "fixture-session")
+    # What was begun there goes on in it, and the next new chat begins empty.
+    expect(page.locator("#prompt")).to_have_value("Look at the front page")
+    page.locator('[data-action="new"]').first.click()
+    expect(page.locator("#prompt")).to_have_value("")
+
+
 def test_dropdown_keyboard_code_copy_and_docked_activity(page):
     page.locator('[data-action="settings"]').click()
     chooser = page.locator('#setting-mode + .inline-select-trigger')
