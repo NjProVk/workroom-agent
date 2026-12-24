@@ -373,6 +373,12 @@ def test_a_schedule_a_command_and_a_watcher_start_it(desk, monkeypatch):
     desk.tick(datetime(2027, 1, 1, 10, 1))
     desk.tick(datetime(2027, 1, 1, 10, 2))
     assert started[1:] == [(row["id"], None, "schedule")]
+    # The clock ran ahead for a while and was put right: the day it was planned for is not passed over.
+    desk.tick(datetime(2027, 6, 1, 10, 1))
+    desk.tick(datetime(2027, 1, 2, 12))
+    assert len(started) == 3
+    desk.tick(datetime(2027, 2, 1, 10, 1))
+    assert started.pop() == started.pop() == (row["id"], None, "schedule") and len(started) == 2
     # A command the person made themselves (Settings -> Commands) stays theirs.
     desk.bridge.settings.save({"custom_commands": [{"name": "review", "description": "", "text": "Review", "action": "send"}]})
     assert desk.save({**desk.find(row["id"]), "command": "review"})["command"] == ""

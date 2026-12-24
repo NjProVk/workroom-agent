@@ -59,7 +59,7 @@ class ShownHub(QObject):
         self.path = bridge.settings.directory / "shown.json"
         # Said once there is a page to hear it.
         self.rows = self.load(lambda key: QTimer.singleShot(5000, self, lambda: bridge.notify("toast", self.words.text(key))))
-        self.salt, self.since, self.runs = "", datetime.now(), {}
+        self.salt, self.since, self.seen, self.runs = "", datetime.now(), None, {}
         self.journal = shown_journal.Journal(bridge.settings.directory / "shown_runs.json")
         self.unsaid = self.journal.look_back(self.rows, self.since)  # told once the app is up (tick)
         for row, run in self.unsaid:
@@ -420,6 +420,7 @@ class ShownHub(QObject):
         now = now or datetime.now()
         for row, run in self.unsaid:
             self.nobody_saw(row, run)
+        self.since, self.seen = schedules.counted_from(self.since, self.seen, now), now
         self.unsaid, off = [], not self.enabled() or not self.bridge.settings.values.get("schedules_enabled", True)
         if self.rows:
             self.journal.tick(now, off)

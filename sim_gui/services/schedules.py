@@ -115,7 +115,7 @@ def last_due(row, now: datetime) -> datetime | None:
         return when if when <= now else None
     if row["repeat"] == "interval":
         start, step = moment(row["created"]), timedelta(minutes=int(row["every"]))
-        if start is None or now < start + step:
+        if start is None or start <= now < start + step:
             return None
         return start + step * ((now - start) // step)
     if row["repeat"] == "monthly":
@@ -135,11 +135,7 @@ def next_due(row, now: datetime) -> datetime | None:
         return when if when > now else None
     if row["repeat"] == "interval":
         start, step = moment(row["created"]), timedelta(minutes=int(row["every"]))
-        if start is None:
-            return None
-        if now < start + step:
-            return start + step
-        return start + step * ((now - start) // step + 1)
+        return None if start is None else start + step * ((now - start) // step + 1)
     if row["repeat"] == "monthly":
         return next(when for when in (_monthly(row, now, 0), _monthly(row, now, 1)) if when > now)
     for ahead in range(8):
@@ -150,11 +146,22 @@ def next_due(row, now: datetime) -> datetime | None:
     return None
 
 
+# What is noted for later than this from now was noted under a clock that ran ahead (or in another time zone). By less,
+# it is the hour that comes twice when summer time ends, or a second set right.
+AHEAD = timedelta(hours=2)
+
+
+def counted_from(since: datetime, seen: datetime | None, now: datetime) -> datetime:
+    """The moment planned times count from: the app's start, or now if the clock was put back since it last looked (seen).
+    What ran before that nobody can tell any more, so nothing is caught up."""
+    return now if max(since, seen or since) > now + AHEAD else since
+
+
 def due(row, now: datetime, since: datetime, last_run: datetime | None) -> datetime | None:
     """The moment to start it for now, or None. Only times after the app started, after the task
     was saved and after its last run count."""
-    if not row.get("enabled"):
+    if not row.get("enabled") or since > now + AHEAD:
         return None
     when = last_due(row, now)
-    floor = max(filter(None, (since, moment(row.get("created")), last_run)))
+    floor = max(noted for noted in (since, moment(row.get("created")), last_run) if noted and noted <= now + AHEAD)
     return when if when is not None and when > floor else None

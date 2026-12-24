@@ -68,6 +68,17 @@ def planned(desk, when, **more):  # noqa: F811
     return row
 
 
+@pytest.mark.parametrize("ahead", [False, True])
+def test_a_clock_that_ran_ahead_hides_nothing_missed(desk, ahead):  # noqa: F811
+    when = datetime.now().replace(second=0, microsecond=0) - timedelta(minutes=10)
+    row = planned(desk, when)
+    desk.journal.tick(when + timedelta(days=60), False)
+    if not ahead:
+        desk.journal.tick(when - timedelta(minutes=30), False)  # put right, and the app was killed half an hour before
+    runs = later(desk).find(row["id"])["runs"]
+    assert [run["state"] for run in runs] == ([] if ahead else ["missed"])  # still wrong when it ended: nobody can say
+
+
 def test_an_hour_that_passed_with_the_app_closed_is_said(desk, said):  # noqa: F811
     when = datetime.now().replace(second=0, microsecond=0) - timedelta(minutes=10)
     row = planned(desk, when)

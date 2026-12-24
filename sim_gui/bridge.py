@@ -382,7 +382,7 @@ class Bridge(QObject):
         self.window_focused = False
         # Scheduled tasks: only times after this start count (none is caught up), each task's last
         # run is kept in schedule-state.json, and a task for a busy chat waits for it to be free.
-        self.schedule_since = datetime.now()
+        self.schedule_since, self.schedule_seen = datetime.now(), None
         self.schedule_state = self.load_schedule_state()
         self.pending_schedules = {}
         self.replies = notifications.ReplyWatcher(self.telegram_event.emit)
@@ -4018,6 +4018,7 @@ class Bridge(QObject):
         if not self.settings.values.get("schedules_enabled", True):
             return
         current = current or datetime.now()
+        self.schedule_since, self.schedule_seen = schedules.counted_from(self.schedule_since, self.schedule_seen, current), current
         for row in self.settings.values.get("schedules") or []:
             state = self.schedule_state.get(row["id"]) or {}
             if schedules.due(row, current, self.schedule_since, schedules.moment(state.get("last"))):

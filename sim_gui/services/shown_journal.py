@@ -55,7 +55,7 @@ class Journal:
         """The app is there. off: the person wants nothing to start by itself, so nothing is missed either."""
         with self.lock:
             self.seen = now
-            if self.noted is None or off != self.off or (now - self.noted).total_seconds() > ALIVE_EVERY:
+            if self.noted is None or off != self.off or abs((now - self.noted).total_seconds()) > ALIVE_EVERY:
                 self.noted, self.off = now, off
                 self.save()
 

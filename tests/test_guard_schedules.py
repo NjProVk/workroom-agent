@@ -239,6 +239,28 @@ def test_scheduled_tasks_are_checked_and_know_when_they_run():
             schedules.clean(bad, now)
 
 
+AHEAD = datetime(2027, 2, 10, 9, 0, 20)  # where the computer's clock once was by mistake
+
+
+def test_what_was_noted_under_a_clock_that_ran_ahead_does_not_count():
+    daily = {"id": "daily", "enabled": True, "repeat": "daily", "time": "09:00", "created": "2026-11-01T00:00:00"}
+    now = datetime(2026, 12, 6, 12, 0)  # put right
+    since = schedules.counted_from(datetime(2026, 12, 1), AHEAD, now)
+    assert since == schedules.counted_from(AHEAD, None, now) == now  # the app looked, or was started, while it was wrong
+    assert schedules.due(daily, now, since, AHEAD) is None  # nothing is caught up
+    assert schedules.due(daily, datetime(2026, 12, 7, 9, 0, 20), since, AHEAD) == datetime(2026, 12, 7, 9, 0)
+    assert schedules.due(daily, now, AHEAD, None) is None
+    # Saved while it was wrong: every hour is every hour from now on.
+    hourly = {"id": "hourly", "enabled": True, "repeat": "interval", "every": 60, "created": AHEAD.isoformat()}
+    assert schedules.next_due(hourly, now) == datetime(2026, 12, 6, 12, 0, 20)
+    assert schedules.due(hourly, datetime(2026, 12, 6, 12, 1), now, None) == datetime(2026, 12, 6, 12, 0, 20)
+    # The hour that comes twice when summer time ends, or a second set right, runs nothing twice.
+    ran, again, start = datetime(2026, 10, 25, 2, 30, 20), datetime(2026, 10, 25, 2, 0, 10), datetime(2026, 10, 20)
+    night = {**daily, "time": "02:30", "created": "2026-10-01T00:00:00"}
+    assert schedules.counted_from(start, ran, again) == start
+    assert schedules.due(night, again, start, ran) is schedules.due(night, datetime(2026, 10, 25, 2, 30, 5), start, ran) is None
+
+
 @pytest.mark.skipif(not DEFAULT_ENGINE.exists(), reason="The engine (agent_sim/) is missing")
 def test_guard_and_schedule_settings_are_checked(tmp_path):
     settings = Settings(tmp_path / "data")
@@ -333,6 +355,13 @@ def test_a_scheduled_task_starts_a_chat_or_waits_for_its_own(tmp_path, monkeypat
         assert len(bridge.sessions) == count
         saved = json.loads((bridge.settings.directory / "schedule-state.json").read_text(encoding="utf-8"))
         assert set(saved) == {"nightly", "mine"}
+        # The clock ran ahead for a while: the task goes on from where it was put right, and no sooner than planned.
+        for moment, more in ((AHEAD, 1), (datetime(2026, 12, 6, 12, 0), 0), (datetime(2026, 12, 7, 9, 0, 20), 1)):
+            count = len(bridge.sessions)
+            session["status"] = "idle"
+            bridge.run_schedules(moment)
+            assert len(bridge.sessions) == count + more
+        count = len(bridge.sessions)
         # Switched off: nothing starts.
         bridge.settings.save({"schedules_enabled": False})
         bridge.run_schedules(datetime(2026, 11, 24, 9, 1))
