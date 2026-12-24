@@ -5,7 +5,8 @@ folder; the next ones read it whole at their start. It never decides what a modu
 would look through are compared with what they held when the file was written (one listing a folder instead of several
 questions a module), and a module whose source has another size or time, that another one would now come before, or that
 is not in the file is imported in the ordinary way. A file of another Python, a damaged or half-written one, or one
-others can write to is not used at all. Compiled extensions, namespace packages and resources are Python's own affair.
+others can write to is not used at all. After an update of the app only the libraries of the same version are taken from
+it. Compiled extensions, namespace packages and resources are Python's own affair.
 """
 from __future__ import annotations
 
@@ -17,11 +18,12 @@ import os
 import sys
 import time
 
-MARK = b"workroom code 1\n"
+MARK = b"workroom code 2\n"
 DIGEST = 32
 LARGEST = 64_000_000  # bytes: beyond this the file would take longer to read than it saves
 WORTH_WRITING = 15  # modules read in the ordinary way before the file is written anew
 KEPT_FILES = 4  # of other copies of the app, other Pythons
+STANDARD = os.path.dirname(os.__file__)
 
 
 class Loader(SourceFileLoader):
@@ -37,10 +39,14 @@ class Loader(SourceFileLoader):
 
 
 def python() -> str:
-    """What compiled code and its place depend on, and the app's version: an update may give its files one fixed time."""
-    from sim_gui.version import VERSION
-    return repr((VERSION, sys.implementation.cache_tag, importlib.util.MAGIC_NUMBER, sys.version, sys.flags.optimize, sys.prefix, sys.base_prefix,
+    """What compiled code and its place depend on."""
+    return repr((sys.implementation.cache_tag, importlib.util.MAGIC_NUMBER, sys.version, sys.flags.optimize, sys.prefix, sys.base_prefix,
                  os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
+
+
+def version() -> str:
+    from sim_gui.version import VERSION
+    return VERSION
 
 
 def private(path) -> bool:
@@ -81,10 +87,12 @@ class CodeFile:
         if data[:len(MARK)] != MARK or hashlib.sha256(memoryview(data)[start:]).digest() != data[len(MARK):start]:
             return
         try:
-            said, self.modules, self.passed, self.collections, self.vocabularies, length = marshal.loads(memoryview(data)[start:])
+            said, of, libraries, self.modules, self.passed, self.collections, self.vocabularies, length = marshal.loads(memoryview(data)[start:])
             if said != python():
                 raise ValueError(said)
             self.code = memoryview(data)[len(data) - length:]
+            if of != version():
+                self.modules = self.unmoved(libraries)
             self.held = self.modules.keys() | self.passed
         except (EOFError, ValueError, TypeError):
             self.modules, self.passed, self.collections, self.vocabularies, self.code = {}, set(), {}, {}, b""
@@ -110,6 +118,28 @@ class CodeFile:
         except OSError:
             now = None
         return now is not None and (now.st_size, now.st_mtime_ns) == (size, changed)
+
+    def installed(self, folder) -> list:
+        """The libraries of a folder, each with its version, as pip notes them."""
+        return sorted(name for name in self.listing(folder) if name.endswith((".dist-info", ".egg-info")))
+
+    def unmoved(self, libraries) -> dict:
+        """The modules an update of the app has left as they were: Python's own, and those of a folder whose libraries all
+        have the versions they had. The times of its files say nothing then: an update may give them any."""
+        same, found = {folder: bool(names) and names == self.installed(folder) for folder, names in libraries.items()}, {}
+        for name, row in self.modules.items():
+            homes = [folder for folder in (STANDARD, *same) if (row[0] + os.sep).startswith(folder + os.sep)]
+            if not homes or not same.get(max(homes, key=len), True):
+                continue
+            home = os.path.join(row[0], os.path.dirname(row[1])) if row[2] else row[0]
+            entry = self.listing(home).get(os.path.basename(row[1]))
+            try:
+                now = entry.stat() if entry is not None else None
+            except OSError:
+                now = None
+            if now is not None and now.st_size == row[3]:
+                found[name] = (*row[:4], now.st_mtime_ns, *row[5:])
+        return found
 
     def find_spec(self, name, path=None):
         row = self.modules.get(name)
@@ -197,7 +227,8 @@ class CodeFile:
         words = {key: add(before.code[at:at + length]) for key, (at, length) in before.vocabularies.items()}
         words |= {key: add(marshal.dumps(table)) for key, table in self.found_words.items() if key not in words}
         collections = {name: table for name, table in {**before.collections, **self.found}.items() if name in modules}
-        body = marshal.dumps((python(), modules, passed - modules.keys(), collections, words, size)) + b"".join(pieces)
+        libraries = {folder: names for folder in sys.path if isinstance(folder, str) and (names := fresh.installed(folder))}
+        body = marshal.dumps((python(), version(), libraries, modules, passed - modules.keys(), collections, words, size)) + b"".join(pieces)
         folder = os.path.dirname(self.path)
         temporary = f"{self.path}.{os.getpid()}.tmp"
         try:

@@ -139,15 +139,15 @@ def library(tmp_path):
     (folder / "pack" / "one.py").write_text("value = 'first'\ndef told():\n    return value\n", encoding="utf-8")
     (folder / "pack" / "words.txt").write_text("words", encoding="utf-8")
     (folder / "alone.py").write_text("value = 'first'\n", encoding="utf-8")
-    write = START.replace("quick_start\n", "code_file, quick_start\n", 1) + """
-code_file.WORTH_WRITING = 1
-import pack, alone
-say(code_file.CURRENT.write())#
-"""
-    assert python(write, folder, folder=tmp_path / "code") is True
+    assert python(WRITE, folder, folder=tmp_path / "code") is True
     return folder
 
 
+WRITE = START.replace("quick_start\n", "code_file, quick_start\n", 1) + """
+code_file.WORTH_WRITING = 1
+import pack, alone, sim_gui.engine.turn_support
+say(code_file.CURRENT.write())#
+"""
 LOOK = START + """
 opened = []
 sys.addaudithook(lambda event, args: opened.append(str(args[0])) if event == "open" else None)
@@ -197,7 +197,7 @@ def test_a_damaged_file_or_another_pythons_is_not_used(library, tmp_path):
     [path] = (tmp_path / "code").iterdir()
     whole = path.read_bytes()
     middle = len(whole) // 2
-    for data in (b"", whole[:20], whole[:middle], whole[:-1], whole[:middle] + b"\0\0\0\0" + whole[middle + 4:], b"x" * 1000):
+    for data in (b"", whole[:20], whole[:middle], whole[:-1], whole[:middle] + bytes(byte ^ 255 for byte in whole[middle:middle + 4]) + whole[middle + 4:], b"x" * 1000):
         path.write_bytes(data)
         assert looked(library)[:2] == ["first", "first"] and looked(library)[2] > 0
     # Sound, but written by a Python that says something else about itself.
@@ -209,9 +209,30 @@ def test_a_damaged_file_or_another_pythons_is_not_used(library, tmp_path):
     assert looked(library)[2] > 0
     path.write_bytes(whole)
     assert looked(library)[2] == 0
-    # The app was updated.
-    code = "say([pack.value, alone.value, sum('library' in path for path in opened)])#"
-    assert python("import sim_gui.version as v; v.VERSION += '-next'\n" + textwrap.dedent(LOOK) + code, library, folder=tmp_path / "code")[2] > 0
+
+
+def test_after_an_update_only_the_libraries_that_stayed_the_same_come_from_the_file(library, tmp_path):
+    """An update may give its files another time, or all of them one fixed time: neither says whether a file is the same."""
+    look = textwrap.dedent(LOOK) + """
+import sim_gui.engine.turn_support
+say([pack.value, alone.value, *(sum(name in path for path in opened) for name in ("library", "turn_support"))])#
+"""
+    updated = "import sim_gui.version as v; v.VERSION += '-next'\n" + look
+    assert python(look, library, folder=tmp_path / "code") == ["first", "first", 0, 0]
+    value, other, theirs, own = python(updated, library, folder=tmp_path / "code")
+    assert theirs > 0 and own > 0  # which version of the library this is, nothing says
+    for path in (tmp_path / "code").iterdir():
+        path.unlink()
+    (library / "pack-1.0.dist-info").mkdir()
+    assert python(WRITE, library, folder=tmp_path / "code") is True
+    for path in library.rglob("*.py"):
+        os.utime(path, (1_000_000_000, 1_000_000_000))
+    value, other, theirs, own = python(updated, library, folder=tmp_path / "code")
+    assert (value, other, theirs) == ("first", "first", 0) and own > 0
+    (library / "pack-1.0.dist-info").rename(library / "pack-1.1.dist-info")
+    (library / "alone.py").write_text("value = 'other'\n", encoding="utf-8")
+    os.utime(library / "alone.py", (1_000_000_000, 1_000_000_000))
+    assert python(updated, library, folder=tmp_path / "code")[:2] == ["first", "other"]
 
 
 def test_a_file_that_cannot_be_written_leaves_nothing_behind(tmp_path, monkeypatch):

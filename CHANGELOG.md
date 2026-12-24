@@ -219,7 +219,7 @@ All notable changes to Workroom Agent are listed here. The format follows
   it was measured on, and about 8 instead of 25 on one four times slower. The code of its libraries comes from one
   file, which the engines write themselves into the app's data folder and which is closed to agents; what a chat
   does not use is not loaded, and certificates are read with the first connection. What is sent to the model is the
-  same to the letter.
+  same to the letter. After an update of the app the code of the libraries that stayed the same is still taken from it.
 - An engine starts without the console's and SSH libraries, which are loaded when they are used. A
   long conversation no longer slows down every step of the agent before its request, and a long file
   the agent writes is not sent to the window again with every piece of it.
