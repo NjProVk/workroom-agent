@@ -1446,7 +1446,7 @@
     openChat: (id) => selectSession(id), openSettings: (tab) => settingsModal(tab), tellAgent: (text) => tellAgent(text) });
   // The learning mode: courses, in a tab of their own (Settings -> Schedule).
   const studyPage = StudyPage.create({ state, rpc, t, escape, icon, toast, ask, filled, plural, duration, money: (usd) => costs.money(usd), inFront: () => studyShown(),
-    openBooks: (folder, name) => projectLibrary.open(folder, name), openSettings: (tab) => settingsModal(tab) });
+    openBooks: (folder, name) => projectLibrary.open(folder, name), openSettings: (tab) => settingsModal(tab), tellAgent: (text) => tellAgent(text) });
   const phonePage = PhonePage.create({ state, rpc, t, escape, icon, toast, field, toggle, renderSettings: settingsRedraw });
   // What is a switch with a few settings under it, on whichever page it stands; and what is only being tried out.
   const features = Features.create({ state, t, escape, icon, field, textArea, toggle, phone: phonePage, help });

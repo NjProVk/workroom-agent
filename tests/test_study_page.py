@@ -106,9 +106,13 @@ def test_from_a_goal_to_a_lesson(world, page):  # noqa: F811
     tab.get_by_role("button", name="Начать учиться").click()
     world.heard()
     expect(tab.locator("#study-today")).to_contain_text("Урок готов")
-    expect(tab.locator("#study-today")).to_contain_text("новое: Сложение")
+    # What the lesson is about, and what comes of it.
+    expect(tab.locator("#study-today h2")).to_have_text("Сложение")
+    expect(tab.locator("#study-today")).to_contain_text("После него умеешь: складывает числа")
+    expect(tab.locator("#study-today")).to_contain_text("новая тема")
     tab.get_by_role("button", name="Начать урок").click()
     expect(tab.locator("#study-task h1")).to_have_text("Сложение")
+    expect(tab.locator("#study-name")).to_have_text("СложениеУстный счёт")
     expect(tab.locator(".st-idea")).to_have_count(0)
     tab.get_by_role("button", name="Открыть объяснение").click()
     expect(tab.locator(".st-idea")).to_contain_text("Сложить значит собрать вместе")
@@ -457,6 +461,90 @@ def test_the_plan_is_changed_by_hand_and_gets_other_models(world, page):  # noqa
     world.heard()
     expect(steps).to_have_count(len(STEPS))
     assert "больше практики" in world.models.asked[-1]["user"]
+
+
+def test_another_lesson_is_picked_by_its_topic(world, page):  # noqa: F811
+    identifier = world.course()
+    world.show().click()
+    page.locator(f'[data-id="{identifier}"]').click()
+    today = page.locator("#study-today")
+    today.get_by_role("button", name="Собрать другой").click()
+    expect(today.locator(".inline-select-trigger")).to_contain_text("Сложение")
+    today.locator(".inline-select-trigger").click()
+    page.get_by_role("option", name="Удвоение").click()
+    page.locator("#study-lesson-wish").fill("про деньги")
+    today.get_by_role("button", name="Собрать урок").click()
+    world.heard()
+    expect(today.locator("h2")).to_have_text("Удвоение")
+    expect(today.locator("form")).to_have_count(0)
+    assert any("про деньги" in row["user"] for row in world.models.asked if row["role"] == "tasks")
+
+
+def test_a_wish_changes_a_course_that_is_under_way(world, page):  # noqa: F811
+    identifier = world.course()
+    world.show().click()
+    page.locator(f'[data-id="{identifier}"]').click()
+    card, steps = page.locator("#study-wishes"), page.locator(".st-step")
+    card.get_by_role("button", name="Отправить").click()
+    expect(card.locator(".field-wrong")).to_contain_text("Напиши, что изменить")
+    world.models.changed = {"add": [{"after": 1, "title": "Вычитание", "can": "вычитает", "about": "до ста", "by": ["number"]}], "out": [4], "every": "Больше про деньги", "say": "Добавлю вычитание."}
+    card.locator("textarea").fill("Хочу вычитание и про деньги")
+    card.locator("textarea").press("Enter")
+    # First it is said what would change; nothing has yet.
+    for words in ("Хочу вычитание и про деньги", "Добавлю вычитание.", "добавить шаг «Вычитание»", "убрать шаг «Удвоение»", "в каждом уроке: Больше про деньги"):
+        expect(card).to_contain_text(words)
+    expect(steps).to_have_text([re.compile(row[0]) for row in STEPS])
+    card.get_by_role("button", name="Применить").click()
+    world.heard()
+    expect(steps).to_have_text([re.compile(one) for one in ("Сложение", "Вычитание", "Почему от перестановки", "Порядок действий")])
+    expect(card).to_contain_text("Учитывается в каждом уроке")
+    card.locator("li", has_text="Больше про деньги").get_by_role("button").click()
+    expect(card).not_to_contain_text("Больше про деньги")
+    expect(card.locator("textarea")).to_have_value("")
+
+
+def select(page, selector):  # noqa: F811
+    """What a mouse drawn over it does."""
+    page.evaluate("(selector) => { const range = document.createRange(); range.selectNodeContents(document.querySelector(selector)); getSelection().removeAllRanges(); getSelection().addRange(range); }", selector)
+
+
+def test_what_is_picked_out_of_a_lesson_becomes_a_note(world, page):  # noqa: F811
+    identifier, _tasks = world.lesson({"kind": "type", "text": "Впиши перевод слова «кошка» на английский", "answer": "kitten"})
+    select(page, "#study-task .st-text p")
+    page.get_by_role("button", name="В заметки").click()
+    expect(page.locator(".toast")).to_contain_text(["Сохранено в заметках курса"])
+    notes = page.locator("#study-notes")
+    expect(notes.locator("li")).to_contain_text(["Впиши перевод слова «кошка»"])
+    expect(page.locator("#study-note-pick")).to_be_hidden()
+    # Written by hand, too; an empty one is none.
+    notes.get_by_role("button", name="Добавить").click()
+    expect(notes.locator(".field-wrong")).to_contain_text("Сначала напиши заметку")
+    notes.locator("#study-note").fill("kitten это котёнок")
+    notes.locator("#study-note").press("Enter")
+    expect(notes.locator("li")).to_have_count(2)
+    expect(notes.locator("#study-note")).to_have_value("")
+    page.get_by_role("button", name="Пауза").click()
+    first = notes.locator("li").first
+    expect(first).to_contain_text("kitten это котёнок")
+    expect(first).to_contain_text("Сложение")  # the step it was written at
+    first.get_by_role("button", name="Изменить").click()
+    page.locator("#study-noted").fill("kitten: котёнок, cat: кошка")
+    notes.get_by_role("button", name="Сохранить").click()
+    expect(first).to_contain_text("cat: кошка")
+    # Into a lesson, and not after all.
+    first.get_by_role("button", name="Взять в урок").click()
+    world.heard()
+    expect(first.get_by_role("button", name="Будет в уроке")).to_have_attribute("aria-pressed", "true")
+    assert "kitten: котёнок, cat: кошка" in [row for row in world.models.asked if row["role"] == "tasks"][-1]["user"]
+    first.get_by_role("button", name="Будет в уроке").click()
+    expect(first.get_by_role("button", name="Взять в урок")).to_be_visible()
+    first.get_by_role("button", name="Обсудить").click()
+    page.wait_for_function("window.__fixture.calls.some((call) => call.method === 'send' && call.args.text.startsWith('Моя заметка из курса «Устный счёт»: kitten: котёнок, cat: кошка'))")
+    page.locator("#study-link").click()
+    first.get_by_role("button", name="Удалить").click()
+    page.locator("#modal-root").get_by_role("button", name="Удалить").click()
+    expect(notes.locator("li")).to_have_count(1)
+    assert [row["text"][:5] for row in world.hub.progress(world.hub.course(identifier)).kept("notes")] == ["Впиши"]
 
 
 def test_what_went_wrong_is_said_with_what_helps(world, page):  # noqa: F811

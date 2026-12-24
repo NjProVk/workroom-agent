@@ -15,9 +15,9 @@ window.StudyPage = (function studyPage() {
   const FREE = ["type", "gaps", "build"]; // services/study.py: answers in one's own words
 
   return { create(host) {
-    const { state, rpc, t, escape, icon, toast, ask, filled, plural, duration, money, lost, openBooks, inFront } = host;
+    const { state, rpc, t, escape, icon, toast, ask, filled, plural, duration, money, lost, openBooks, inFront, tellAgent } = host;
     const view = { data: null, course: null, id: "", lesson: false, at: null, goal: { text: "", level: "new", minutes: 25, days: 4, until: "" }, book: null, typed: {}, heard: {}, since: {},
-      asking: "", talk: "", sent: "", open: {}, step: "", wish: "", result: null, drawn: {}, screen: "" };
+      asking: "", words: { talk: "", wish: "", wishes: "", lesson: "", note: "", noted: "" }, sent: "", open: {}, step: "", topic: "", noted: "", result: null, drawn: {}, screen: "" };
     let root = null, ticking = 0;
     const $ = (selector) => root?.querySelector(selector);
     const language = () => state.settings.language || "en";
@@ -41,6 +41,7 @@ window.StudyPage = (function studyPage() {
       if (!answer?.courses) return;
       view.data = { courses: answer.courses, job: answer.job, waiting: answer.waiting || [], troubles: answer.troubles || {} };
       if (answer.open && answer.open.course.id === view.id) view.course = answer.open;
+      if (answer.heard?.ask) view.asking = "say:" + answer.heard.task; // the Teacher looks at it next (send)
     }
     /* waits: what is being thought about by a model meanwhile, shown at its place. */
     async function call(action, args = {}, waits = "") {
@@ -62,7 +63,7 @@ window.StudyPage = (function studyPage() {
       }
     }
     function wrong(error) {
-      const field = { goal: "#study-goal", talk: "#study-talk" }[error.wrong?.field];
+      const field = { goal: "#study-goal", talk: "#study-talk", wishes: "#study-wishes-text", note: "#study-note", noted: "#study-noted" }[error.wrong?.field];
       if (field && $(field)) FieldWrong.show($(field), error.message);
       else toast(error.message, true);
     }
@@ -99,10 +100,10 @@ window.StudyPage = (function studyPage() {
       plan: () => `<div id="study-top"></div><div id="study-trouble"></div><div class="st-two"><div class="st-col"><section class="st-card" id="study-road"></section><section class="st-card" id="study-who"></section></div>` +
         `<div class="st-col"><section class="st-card" id="study-team"></section><section class="st-card" id="study-books"></section></div></div><div class="st-actions" id="study-actions"></div>`,
       course: () => `<div id="study-top"></div><div id="study-today"></div><div class="st-two"><div class="st-col"><section class="st-card" id="study-numbers"></section><section class="st-card" id="study-road"></section>` +
-        `<section class="st-card" id="study-mistakes"></section></div><div class="st-col"><section class="st-card" id="study-offers"></section><section class="st-card" id="study-books"></section><section class="st-card" id="study-team"></section>` +
+        `<section class="st-card" id="study-mistakes"></section><section class="st-card" id="study-notes"></section></div><div class="st-col"><section class="st-card" id="study-offers"></section><section class="st-card" id="study-wishes"></section><section class="st-card" id="study-books"></section><section class="st-card" id="study-team"></section>` +
         `<section class="st-card" id="study-thrown"></section><section class="st-card" id="study-own"></section></div></div>`,
-      lesson: () => `<div class="st-stages" id="study-stages"></div><div class="st-lesson"><section class="st-card st-task" id="study-task"></section><aside><section class="st-card" id="study-again"></section>` +
-        `<section class="st-card" id="study-idea"></section><section class="st-card st-talk" id="study-teacher"></section></aside></div>`,
+      lesson: () => `<header class="st-lesson-name" id="study-name"></header><div class="st-stages" id="study-stages"></div><div class="st-lesson"><section class="st-card st-task" id="study-task"></section><aside><section class="st-card" id="study-again"></section>` +
+        `<section class="st-card" id="study-idea"></section><section class="st-card st-talk" id="study-teacher"></section><section class="st-card" id="study-notes"></section></aside></div>`,
       result: () => `<section class="st-card st-result" id="study-result"></section>`,
     };
     function screen() {
@@ -130,7 +131,7 @@ window.StudyPage = (function studyPage() {
       }
       return true;
     }
-    const textOf = (path) => (path === "talk" ? view.talk : path === "wish" ? view.wish : String(view.typed[path] ?? ""));
+    const textOf = (path) => view.words[path] ?? String(view.typed[path] ?? "");
     function draw() {
       if (!root?.isConnected) return;
       const now = screen(), name = `${now}:${view.id}`;
@@ -313,6 +314,8 @@ window.StudyPage = (function studyPage() {
       part("study-offers", offers.length ? `<h2>${escape(t("studyOffers"))}</h2><ul class="st-changes">${offers.map((row) => `<li><p><strong>${escape(filled("studyOffer_" + row.kind, { title: row.title }))}</strong>` +
         `<small>${escape(filled("studyOfferWhy_" + row.kind, { n: row.count, ...row.values }))}</small></p>` + (view.asking === "offer:" + row.id ? '<span class="spinner"></span>'
           : button("study-offer", "", t(row.kind === "model" ? "watchOpen" : "bountyHolds_yes"), `data-id="${escape(row.id)}" data-kind="${row.kind}" data-yes="1"`, " primary") + button("study-offer", "", t("bountyHolds_no"), `data-id="${escape(row.id)}"`)) + `</li>`).join("")}</ul>` : "");
+      wishes();
+      notes(view.course.notes);
       team();
       books();
       part("study-thrown", thrown.length ? `<details${view.open.thrown ? " open" : ""} data-study-open="thrown"><summary><h2>${escape(t("studyThrown"))}</h2><small>${escape(number(thrown.length))}</small></summary><p class="st-muted">${escape(t("studyThrownHelp"))}</p>` +
@@ -330,18 +333,55 @@ window.StudyPage = (function studyPage() {
         return String(typed || "…");
       }
     };
+    /* What the learner would like otherwise in a course under way: the one who drew the map says what would change, and it
+       changes at their word. What is about every lesson is kept in mind from then on. */
+    function wishes() {
+      const { course, change } = view.course, kept = course.wishes || [];
+      const rows = change ? [...change.add.map((row) => ["plus", filled("studyWishAdds", { title: row.title })]), ...change.out.map((title) => ["minus", filled("studyWishOuts", { title })]), ...(change.every ? [["check", filled("studyWishEvery", { text: change.every })]] : [])] : [];
+      part("study-wishes", `<h2>${escape(t("studyWishes"))}<small>${escape(t("studyWishesHelp"))}</small></h2>` + (change
+        ? `<div class="st-change"><blockquote dir="auto">${Way.said(change.wish)}</blockquote>${words(change.say)}<ul>${rows.map(([ic, text]) => `<li>${icon(ic)}<span dir="auto">${Way.said(text)}</span></li>`).join("")}</ul>` +
+          `<div class="st-row">${rows.length ? button("study-wish-answer", "", t("profileApply"), 'data-yes="1" id="study-wish-yes"', " primary") : ""}${button("study-wish-answer", "", t(rows.length ? "studyWishNo" : "close"))}</div></div>`
+        : view.asking === "wish" ? `<div class="st-change"><blockquote dir="auto">${Way.said(view.sent)}</blockquote><p class="st-work" role="status"><span class="spinner"></span>${escape(t("studyWishLooks"))}</p></div>`
+          : asking("study-wishes-form", "study-wishes-text", "wishes", 600, t("studyWishesHint"), "arrow-up", t("splitSend"))) +
+        (kept.length ? `<h3>${escape(t("studyWishKept"))}</h3><ul class="st-docs">${kept.map((one) => `<li><span dir="auto">${Way.said(one)}</span>${small("study-wish-out", "close", t("studyWishNo"), `data-wish="${escape(one)}"`)}</li>`).join("")}</ul>` : ""));
+    }
+    const small = (action, ic, label, more) => `<button type="button" class="icon-button" data-action="${action}" ${more} aria-label="${escape(label)}" title="${escape(label)}">${icon(ic)}</button>`;
+    const asking = (form, id, path, most, hint, ic, label) => `<form id="${form}" class="st-talk-form"><textarea id="${id}" data-study-text="${path}" rows="2" maxlength="${most}" dir="auto" placeholder="${escape(hint)}" aria-label="${escape(hint)}"></textarea>` +
+      `<button type="submit" class="icon-button" aria-label="${escape(label)}" title="${escape(label)}">${icon(ic)}</button></form>`;
+    /* What the learner picked out of a lesson or wrote down: into the next lesson, or to be talked over with an agent. */
+    function notes(rows) {
+      const works = { "": ["plus", "studyNoteWork"], coming: ["check", "studyNoteComing"], was: ["refresh", "studyNoteWas"] };
+      const row = (note) => view.noted === note.id ? `<li><form id="study-noted-form" data-note="${note.id}"><textarea id="study-noted" data-study-text="noted" rows="3" maxlength="1000" dir="auto" aria-label="${escape(t("studyNotes"))}"></textarea>` +
+        `<div class="st-row"><button type="submit" class="btn primary">${escape(t("save"))}</button>${button("study-note-edit", "", t("cancel"))}</div></form></li>`
+        : `<li>${words(note.text)}${note.title ? `<small dir="auto">${Way.said(note.title)}</small>` : ""}<div class="st-row">${button("study-note-work", works[note.work][0], t(works[note.work][1]), `data-note="${note.id}" data-on="${note.work === "coming" ? "" : 1}" aria-pressed="${note.work === "coming"}"`, " small")}` +
+          `${button("study-note-talk", "chat", t("studyNoteTalk"), `data-note="${note.id}"`, " small")}<span class="st-grow"></span>${small("study-note-edit", "edit", t("promptEdit"), `data-note="${note.id}"`)}${small("study-note-remove", "trash", t("promptDelete"), `data-note="${note.id}"`)}</div></li>`;
+      const most = view.lesson ? 3 : 5, shown = view.open.notes ? rows : rows.slice(0, most);
+      part("study-notes", `<h2>${escape(t("studyNotes"))}<small>${escape(t("studyNotesHelp"))}</small></h2>${asking("study-note-form", "study-note", "note", 1000, t("studyNoteHint"), "plus", t("add"))}` +
+        (rows.length ? `<ul class="st-notes">${shown.map(row).join("")}</ul>` : "") + (rows.length > shown.length ? plain("study-notes-all", filled("studyNotesMore", { n: rows.length - shown.length })) : ""));
+    }
+    /* What a lesson is about: its new step, or the one that is practised further. */
+    const topic = (one) => {
+      const stage = one.stages.find((row) => row.kind === "new") || one.stages.find((row) => row.kind === "practice" && row.title);
+      return view.course.course.steps.find((step) => step.id === stage?.step);
+    };
+    /* Another lesson than the one that is ready: about what the learner picks, with what they ask of it. */
+    const another = (chosen) => !view.open.another ? "" : `<form class="st-another" id="study-another-form"><label><span>${escape(t("studyTopic"))}</span>` +
+      `${select("lesson.topic", [["", t("studyTopicNext")], ...view.course.course.steps.map((step) => [step.id, Way.sheer(`${step.title} · ${t("studyState_" + view.course.states[step.id].state)}`)])], view.topic || chosen || "", t("studyTopic"))}</label>` +
+      `<input id="study-lesson-wish" data-study-text="lesson" maxlength="300" dir="auto" placeholder="${escape(t("studyLessonWish"))}" aria-label="${escape(t("studyLessonWish"))}"><button type="submit" class="btn primary">${escape(t("studyMakeLesson"))}</button>${button("study-another", "", t("cancel"))}</form>`;
     /* The day's lesson, or the team that is making it. */
     function today() {
       const one = lesson(), at = job(), course = view.course.course, bad = trouble();
       if (at) return making(at);
       if (waits()) return `<section class="st-card st-today"><div><h2>${escape(t("studyWaitsTurn"))}</h2></div>${button("study-stop", "", t("cancel"))}</section>`;
       if (bad && !one) return troubled();
-      if (!one) return `<section class="st-card st-today"><div><h2>${escape(t("studyNoLesson"))}</h2><p>${escape(t("studyMakingHelp"))}</p></div>${button("study-start", "", t("studyPrepare"), "", " primary")}</section>`;
-      const fresh = one.stages.find((stage) => stage.kind === "new"), count = (kind) => one.stages.find((stage) => stage.kind === kind)?.tasks.length || 0;
-      const rows = [count("recall") && filled("studyRecallCount", { n: count("recall") }), fresh && filled("studyNew", { title: fresh.title }), count("practice") && filled("studyPracticeCount", { n: count("practice") })].filter(Boolean);
-      return (bad ? troubled() : "") + `<section class="st-card st-today now"><span class="st-mark">${courseIcon(course)}</span><div><h2>${escape(t(one.state === "going" ? "studyLessonOpen" : "studyToday"))}</h2><p>${rows.map((row) => `<span dir="auto">${Way.said(row)}</span>`).join("<i>·</i>")}</p></div>` +
-        `<div class="st-row">${one.state === "ready" && one.minutes > SHORT ? button("study-short", "clock", t("studyShort")) : ""}${one.state === "ready" ? button("study-anew", "refresh", t("studyAnew")) : ""}` +
-        button("study-start", "", t(one.state === "going" ? "watchResume" : "studyStart"), "", " primary") + `</div></section>`;
+      if (!one) return `<section class="st-card st-today"><div><h2>${escape(t("studyNoLesson"))}</h2><p>${escape(t("studyMakingHelp"))}</p></div><div class="st-row">${button("study-another", "list", t("studyTopicPick"), `aria-expanded="${!!view.open.another}"`)}${button("study-start", "", t("studyPrepare"), "", " primary")}</div>${another()}</section>`;
+      const fresh = one.stages.some((stage) => stage.kind === "new"), step = topic(one), tasks = (kind) => one.stages.find((stage) => stage.kind === kind)?.tasks || [];
+      const recalled = [...new Set(tasks("recall").map((task) => task.title))].join(", ");
+      const rows = [tasks("recall").length && filled("studyRecallCount", { n: tasks("recall").length }) + (recalled ? ` (${recalled})` : ""), fresh && t("studyNewTopic"), tasks("practice").length && filled("studyPracticeCount", { n: tasks("practice").length })].filter(Boolean);
+      return (bad ? troubled() : "") + `<section class="st-card st-today now"><span class="st-mark">${courseIcon(course)}</span><div><p class="st-eyebrow">${Way.dots(escape(t(one.state === "going" ? "studyLessonOpen" : "studyToday")), escape(plural("studyMinutes", one.minutes)))}</p>` +
+        `<h2 dir="auto">${Way.said(step ? step.title : t("studyLessonRepeat"))}</h2>${step?.can ? `<p>${escape(t("studyStepCan"))} <span dir="auto">${Way.said(step.can)}</span></p>` : ""}<p class="st-parts">${rows.map((row) => `<span dir="auto">${Way.said(row)}</span>`).join("<i>·</i>")}</p></div>` +
+        `<div class="st-row">${one.state === "ready" && one.minutes > SHORT ? button("study-short", "clock", t("studyShort")) : ""}${one.state === "ready" ? button("study-another", "refresh", t("studyAnew"), `aria-expanded="${!!view.open.another}"`) : ""}` +
+        button("study-start", "", t(one.state === "going" ? "watchResume" : "studyStart"), "", " primary") + `</div>${one.state === "ready" ? another(step?.id) : ""}</section>`;
     }
     function making(at) {
       const now = { teach: 0, compose: 1, check: 2 }[at.role] ?? -1, course = view.course.course;
@@ -380,6 +420,7 @@ window.StudyPage = (function studyPage() {
     };
     function drawLesson() {
       const at = place(), rows = stages(), stage = rows[at.stage], task = taskHere();
+      part("study-name", `<strong dir="auto">${Way.said(topic(lesson())?.title || t("studyLessonRepeat"))}</strong><span dir="auto">${Way.said(view.course.course.title)}</span>`);
       part("study-stages", rows.map((one, index) => {
         const all = one.tasks?.length || 0, done = one.tasks?.filter((row) => row.done.open).length || 0, whole = all ? done === all : index < at.stage;
         return `<button type="button" id="study-stage-${index}" data-action="study-stage" data-stage="${index}" class="${index === at.stage ? "now" : whole ? "done" : ""}"${index === at.stage ? ' aria-current="step"' : ""} style="flex-grow:${Math.max(2, all)}">` +
@@ -396,6 +437,7 @@ window.StudyPage = (function studyPage() {
         part("study-idea", idea ? `<details${view.open.idea ? " open" : ""} data-study-open="idea"><summary><h2>${escape(t("studyRemind"))}</h2></summary>${words(idea.idea)}</details>` : "");
       } else part("study-task", `<p>${escape(t("studyNoTasksLeft"))}</p><div class="st-row">${nextButton()}</div>`);
       teacher(task);
+      notes(view.course.notes);
     }
     const nextButton = () => button("study-next", "", t(isLast() ? "studyFinish" : "setupNext"), 'id="study-next"', " primary");
     /* The new thing: first a guess, then the thing itself. */
@@ -521,7 +563,8 @@ window.StudyPage = (function studyPage() {
 
     /* What the learner does ------------------------------------------------------------------------------------------------------- */
     async function open(id = "") {
-      Object.assign(view, { id, course: view.course?.course.id === id ? view.course : null, lesson: false, at: null, result: null, step: "", wish: "", open: {}, asking: "" });
+      Object.assign(view, { id, course: view.course?.course.id === id ? view.course : null, lesson: false, at: null, result: null, step: "", topic: "", noted: "", open: {}, asking: "" });
+      Object.assign(view.words, { wish: "", wishes: "", lesson: "", note: "" });
       await call(id ? "open" : "state");
       if (id && !view.course && !job() && !waits() && !trouble()) await open(); // it is not there any more
     }
@@ -572,7 +615,8 @@ window.StudyPage = (function studyPage() {
       if (at.stage + 1 < rows.length) return go(at.stage + 1);
       const told = await call("finish");
       if (!told) return undefined;
-      Object.assign(view, { lesson: false, at: null, result: told.result || null, typed: {}, heard: {}, since: {}, talk: "" });
+      Object.assign(view, { lesson: false, at: null, result: told.result || null, typed: {}, heard: {}, since: {} });
+      view.words.talk = "";
       draw();
       $("#study-result-close")?.focus({ preventScroll: true });
       return undefined;
@@ -625,7 +669,31 @@ window.StudyPage = (function studyPage() {
             draw();
           }
           break;
-        case "study-anew": await call("anew"); break;
+        case "study-another": view.open.another = !view.open.another; view.topic = ""; draw(); if (view.open.another) $("#study-lesson-wish")?.focus({ preventScroll: true }); break;
+        case "study-wish-answer":
+          await call("wish_answer", { yes: !!data.yes });
+          if (!data.yes) $("#study-wishes-text")?.focus({ preventScroll: true });
+          break;
+        case "study-wish-out": await call("wish_out", { wish: data.wish }); break;
+        case "study-note-pick": await keep(); break;
+        case "study-notes-all": view.open.notes = true; draw(); break;
+        case "study-note-work": await call("note_work", { note: data.note, on: !!data.on }); break;
+        case "study-note-talk": {
+          const note = view.course.notes.find((row) => row.id === data.note);
+          if (note) await tellAgent(t.plain("studyNoteTalkMessage").replace("{course}", () => course.title).replace("{note}", () => note.near ? `${note.text} (${note.near})` : note.text));
+          break;
+        }
+        case "study-note-edit":
+          view.noted = data.note || "";
+          view.words.noted = view.course.notes.find((row) => row.id === data.note)?.text || "";
+          draw();
+          $("#study-noted")?.focus({ preventScroll: true });
+          break;
+        case "study-note-remove": {
+          const note = view.course.notes.find((row) => row.id === data.note);
+          if (note && await ask({ title: t("studyNoteRemove"), text: note.text.slice(0, 200), yes: t("promptDelete") })) await call("note_remove", { note: data.note });
+          break;
+        }
         case "study-stop": await call("stop"); break;
         case "study-pause": view.lesson = false; draw(); break;
         case "study-stage": await go(Number(data.stage)); break;
@@ -675,15 +743,33 @@ window.StudyPage = (function studyPage() {
       node.addEventListener("submit", async (event) => {
         event.preventDefault();
         if (event.target.id === "study-ask") await begin();
-        if (event.target.id === "study-wish-form") await call("redraw", { wish: view.wish });
+        if (event.target.id === "study-wish-form") await call("redraw", { wish: view.words.wish });
         if (event.target.id === "study-talk-form") await talk();
+        if (event.target.id === "study-wishes-form") await wish();
+        if (event.target.id === "study-note-form" && await call("note", { text: view.words.note, step: stepHere() })) {
+          view.words.note = "";
+          view.drawn["study-notes"] = "";
+          draw();
+          $("#study-note")?.focus({ preventScroll: true });
+        }
+        if (event.target.id === "study-noted-form" && await call("note_edit", { note: event.target.dataset.note, text: view.words.noted })) {
+          view.noted = "";
+          draw();
+        }
+        if (event.target.id === "study-another-form") {
+          const chosen = $("#study-lesson-topic").value, told = await call("anew", { step: chosen, wish: view.words.lesson });
+          if (told) {
+            view.open.another = false;
+            view.words.lesson = view.topic = "";
+            draw();
+          }
+        }
       });
       node.addEventListener("input", ({ target }) => {
         if (target.id === "study-goal") {
           view.goal.text = target.value;
           grow(target);
-        } else if (target.dataset.studyText === "talk") view.talk = target.value;
-        else if (target.dataset.studyText === "wish") view.wish = target.value;
+        } else if (target.dataset.studyText in view.words) view.words[target.dataset.studyText] = target.value;
         else if (target.dataset.studyGap) {
           const task = taskHere();
           view.typed[task.id] = Object.assign([...gapsOf(task)], { [target.dataset.studyGap]: target.value });
@@ -694,6 +780,7 @@ window.StudyPage = (function studyPage() {
         const [group, name] = (target.dataset.study || "").split("."), value = target.type === "checkbox" ? target.checked : target.value;
         if (group === "goal") view.goal[name] = ["minutes", "days"].includes(name) ? Number(value) : value;
         else if (group === "course") await call("edit", { [name]: ["minutes", "days"].includes(name) ? Number(value) : value });
+        else if (group === "lesson") view.topic = value;
         else if (group === "team") await call("team", { role: name, chosen: value ? { model: value, connection: "now" } : {} });
         else if (target.dataset.studyPair) view.typed[taskHere().id] = { ...view.typed[taskHere().id], [target.dataset.studyPair]: value };
       });
@@ -703,7 +790,7 @@ window.StudyPage = (function studyPage() {
       node.addEventListener("keydown", (event) => {
         if (event.isComposing) return;
         const { target, key } = event;
-        if (key === "Enter" && !event.shiftKey && target.matches("#study-goal, #study-talk")) {
+        if (key === "Enter" && !event.shiftKey && target.matches("#study-goal, #study-talk, #study-wishes-text, #study-note, #study-noted")) {
           event.preventDefault();
           target.form.requestSubmit();
         } else if (key === "Enter" && target.dataset.studyGap) { // on to the next gap, and from the last one it is the answer
@@ -720,16 +807,79 @@ window.StudyPage = (function studyPage() {
       });
     }
     async function talk() {
-      const text = view.talk.trim();
+      const text = view.words.talk.trim();
       if (!text || view.asking) return;
       const task = taskHere();
-      Object.assign(view, { talk: "", sent: text });
+      view.words.talk = "";
+      view.sent = text;
       const told = await call("talk", { text, task: task?.id || "", step: stages()[place().stage]?.step || "", written: view.typed[task?.id] ?? "" }, "talk");
-      if (!told) view.talk = [text, view.talk].filter(Boolean).join("\n"); // unanswered, it is the learner's again
+      if (!told) view.words.talk = [text, view.words.talk].filter(Boolean).join("\n"); // unanswered, it is the learner's again
       view.drawn["study-teacher"] = "";
       draw();
       $("#study-talk")?.focus({ preventScroll: true });
     }
+    async function wish() {
+      const text = view.words.wishes.trim();
+      if (view.asking) return;
+      if (text.length < 3) {
+        await call("wish", { text }); // the app says at the field what is missing
+        return;
+      }
+      view.sent = text;
+      view.words.wishes = "";
+      const told = await call("wish", { text }, "wish");
+      if (!told) {
+        view.words.wishes = [text, view.words.wishes].filter(Boolean).join("\n");
+        view.drawn["study-wishes"] = "";
+        draw();
+      }
+      ($("#study-wish-yes") || $("#study-wishes-text"))?.focus({ preventScroll: true });
+    }
+
+    /* Notes out of a lesson: a button over what is selected in it ------------------------------------------------------- */
+    let noteButton = null, looking = 0;
+    const stepHere = () => (view.lesson && lesson() ? taskHere()?.step || stages()[place().stage]?.step || "" : "");
+    function picked() {
+      const selection = getSelection();
+      if (!root?.isConnected || !selection || selection.isCollapsed || !selection.rangeCount) return null;
+      const range = selection.getRangeAt(0), node = range.commonAncestorContainer, here = node.nodeType === 1 ? node : node.parentElement;
+      if (!root.contains(here) || !here.closest("#study-task, #study-idea, #study-lines")) return null;
+      const text = String(selection).trim(), line = (here.closest("p, li, blockquote, .st-text") || here).innerText.replace(/\s+/g, " ").trim();
+      return text ? { text, near: line.length <= 400 ? line : "", rect: range.getBoundingClientRect() } : null;
+    }
+    function offer() {
+      const found = document.querySelector("#modal-root")?.children.length ? null : picked();
+      if (!found?.rect.width) {
+        if (noteButton) noteButton.hidden = true;
+        return;
+      }
+      if (!noteButton) {
+        noteButton = document.createElement("button");
+        Object.assign(noteButton, { type: "button", className: "quote-ask", id: "study-note-pick" });
+        noteButton.dataset.action = "study-note-pick";
+        noteButton.addEventListener("mousedown", (event) => event.preventDefault()); // a press must not clear the selection
+        document.body.append(noteButton);
+      }
+      noteButton.innerHTML = `${icon("edit")}<span>${escape(t("studyNoteAdd"))}</span>`;
+      ChatAids.over(noteButton, found.rect);
+    }
+    async function keep() {
+      const found = picked();
+      if (!found || !await call("note", { text: found.text, near: found.near, step: stepHere() })) return;
+      getSelection().removeAllRanges();
+      noteButton.hidden = true;
+      toast(t("studyNoteKept"));
+    }
+    document.addEventListener("selectionchange", () => {
+      if (!root?.isConnected && !noteButton) return;
+      clearTimeout(looking);
+      looking = setTimeout(offer, 120);
+    });
+    document.addEventListener("scroll", () => { if (noteButton) noteButton.hidden = true; }, true);
+    document.addEventListener("pointerdown", (event) => {
+      if (noteButton && !noteButton.contains(event.target)) noteButton.hidden = true;
+    }, true);
+
     /* A document of a course's library was read further. */
     function read(payload) {
       if (view.book && payload?.folder && same(payload.folder, view.book.folder)) view.book.docs = payload.docs;

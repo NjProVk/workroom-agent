@@ -158,6 +158,7 @@
 .st-today.now { border-color: var(--accent); }
 .st-today h2 { font-size: calc(16px * var(--text-scale, 1)); }
 .st-today p { margin-block-start: 4px; color: var(--muted); }
+.st-today p.st-eyebrow { margin: 0 0 3px; color: var(--accent); }
 .st-today p i { margin-inline: 8px; font-style: normal; color: var(--subtle); }
 .st-today .btn.primary { padding: 10px 20px; font-size: calc(13.5px * var(--text-scale, 1)); }
 .st-stat { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-block-start: 6px; }
@@ -178,6 +179,26 @@
 .st-errors del { text-decoration-color: var(--danger); }
 .st-errors td:nth-child(4) { color: var(--muted); }
 .st-errors .closed svg { display: inline-block; width: 14px; height: 14px; margin-inline-end: 6px; color: var(--green); vertical-align: -2px; }
+/* Another lesson, a wish and what it would change, notes */
+.st-another { display: flex; flex: 1 1 100%; flex-wrap: wrap; align-items: center; gap: 10px; padding-block-start: 14px; border-block-start: 1px solid var(--line); }
+.st-another label { display: flex; flex: 1 1 260px; align-items: center; gap: 10px; min-width: 0; color: var(--muted); font-size: calc(13px * var(--text-scale, 1)); white-space: nowrap; }
+.st-another .inline-select { flex: 1; min-width: 0; }
+.st-another input { flex: 2 1 280px; min-width: 0; padding: 9px 13px; border: 1px solid var(--field-line); border-radius: 9px; background: var(--panel); color: var(--ink); }
+#study-wishes h3 { margin-block-start: 16px; }
+.st-change { display: grid; gap: 10px; margin-block-start: 12px; }
+.st-change blockquote { margin: 0; padding-inline-start: 12px; border-inline-start: 2px solid var(--line); color: var(--muted); overflow-wrap: anywhere; }
+.st-change ul { display: grid; gap: 6px; }
+.st-change li { display: flex; gap: 9px; }
+.st-change li svg { flex: none; width: 15px; height: 15px; margin-block-start: 2px; color: var(--accent); }
+.st-notes { display: grid; margin-block-start: 6px !important; }
+.st-notes li { display: grid; gap: 6px; padding: 12px 0; border-block-start: 1px solid var(--line); overflow-wrap: anywhere; }
+.st-notes li:first-child { border-block-start: 0; }
+.st-notes li:last-child { padding-block-end: 0; }
+.st-notes form { display: grid; gap: 10px; }
+.st-notes .st-row { align-items: center; }
+.st-lesson-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin-block-end: 14px; }
+.st-lesson-name strong { font-size: calc(17px * var(--text-scale, 1)); font-weight: 600; }
+.st-lesson-name span { color: var(--muted); font-size: calc(13px * var(--text-scale, 1)); }
 .st-changes li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 13px 0; border-block-start: 1px solid var(--line); }
 .st-changes li:first-child { border-block-start: 0; }
 .st-changes li:last-child { padding-block-end: 0; }

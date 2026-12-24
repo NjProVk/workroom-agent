@@ -470,6 +470,33 @@ def test_a_wish_changes_a_course_that_is_under_way_once_it_is_agreed(desk):
     assert told["change"] is None and len(told["course"]["steps"]) == 4
 
 
+def test_a_note_becomes_tasks_of_the_lesson_that_is_ready(desk):
+    desk.identifier = identifier = desk.course()
+    step = desk.ask("open", id=identifier)["open"]["course"]["steps"][0]["id"]
+    assert desk.refused("note", id=identifier, text=" ")["field"] == "note"
+    desk.ask("note", id=identifier, text="Сначала дойди до десяти", near="Сначала дойди до десяти, потом прибавь остаток.", step=step)
+    [note] = desk.ask("note", id=identifier, text="Сначала дойди до десяти", step=step)["open"]["notes"]  # the same twice is one
+    assert note["title"] == "Сложение" and note["work"] == ""
+    was = practised(desk.ask("open", id=identifier))
+    told = desk.ask("note_work", id=identifier, note=note["id"], on=True)
+    assert told["job"] is None or told["job"]["kind"] == "notes"
+    desk.settle()
+    told = desk.ask("open", id=identifier)
+    fresh = practised(told) - was
+    assert told["open"]["notes"][0]["work"] == "coming" and 0 < len(fresh) <= 2 and was < practised(told)
+    asked = [row for row in desk.models.asked if row["role"] == "tasks"][-1]
+    assert "потом прибавь остаток" in asked["user"] and "practise exactly it" in asked["user"]
+    # Once they were tried it says so. The tasks of a note stay with the learner when the course is shared.
+    desk.ask("start", id=identifier)
+    for one in fresh:
+        desk.ask("solution", id=identifier, task=one)
+    desk.ask("finish", id=identifier)
+    desk.settle()
+    course = desk.hub.course(identifier)
+    assert desk.ask("open", id=identifier)["open"]["notes"][0]["work"] == "was"
+    assert not {row["text"] for row in study.shared(course, desk.hub.progress(course))["tasks"]} & {desk.hub.progress(course).task(one)["text"] for one in fresh}
+
+
 def test_a_course_goes_to_another_person_without_anything_of_ones_own(desk, monkeypatch):
     from PySide6.QtWidgets import QFileDialog
     desk.identifier = identifier = desk.course()

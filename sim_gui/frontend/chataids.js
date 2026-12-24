@@ -62,7 +62,18 @@ window.ChatAids = (function chatAids() {
     return result;
   }
 
-  return { pathOf, linkPaths, create(host) {
+  /* A button over the text that is selected, or under it where there is no room above. */
+  function over(button, selected) {
+    button.hidden = false;
+    const width = button.offsetWidth || 150, height = button.offsetHeight || 30;
+    // In the page's pixels, whatever the interface's scale (UiZoom).
+    const page = window.UiZoom.page, rect = { top: page(selected.top), bottom: page(selected.bottom), left: page(selected.left), width: page(selected.width) };
+    const top = rect.top - height - 8 > 8 ? rect.top - height - 8 : rect.bottom + 8;
+    button.style.top = Math.round(top) + "px";
+    button.style.left = Math.round(Math.max(8, Math.min(page(innerWidth) - width - 8, rect.left + rect.width / 2 - width / 2))) + "px";
+  }
+
+  return { pathOf, linkPaths, over, create(host) {
     const { state, t, escape, icon } = host;
     const $ = (selector) => document.querySelector(selector);
     const on = (key) => state.settings[key] !== false;
@@ -98,13 +109,7 @@ window.ChatAids = (function chatAids() {
         quoteButton.addEventListener("mousedown", (event) => event.preventDefault());
       }
       quoteButton.innerHTML = `${icon("quote")}<span>${escape(t("quoteAsk"))}</span>`;
-      quoteButton.hidden = false;
-      const width = quoteButton.offsetWidth || 150, height = quoteButton.offsetHeight || 30;
-      // In the page's pixels, whatever the interface's scale (UiZoom).
-      const page = window.UiZoom.page, rect = { top: page(found.rect.top), bottom: page(found.rect.bottom), left: page(found.rect.left), width: page(found.rect.width) };
-      const top = rect.top - height - 8 > 8 ? rect.top - height - 8 : rect.bottom + 8;
-      quoteButton.style.top = Math.round(top) + "px";
-      quoteButton.style.left = Math.round(Math.max(8, Math.min(page(innerWidth) - width - 8, rect.left + rect.width / 2 - width / 2))) + "px";
+      over(quoteButton, found.rect);
     }
     function quote() {
       const found = selectedQuote();
