@@ -130,7 +130,7 @@ class Expression:
                 elif node.id not in CONSTANTS:
                     raise Unread(node.id)
         self.tree = tree.body
-        self.run = self.made(self.tree)
+        self.run, self.parts = self.made(self.tree), {}
 
     @staticmethod
     def made(node):
@@ -148,6 +148,12 @@ class Expression:
         plain = ast.fix_missing_locations(ast.Expression(Plain().visit(copy.deepcopy(node))))
         code = compile(plain, "<expression>", "eval")
         return lambda env: eval(code, NAMES, env)  # noqa: S307 (the tree was let in node by node)
+
+    def part(self, node):
+        """A part of it as a function, made once: `size` asks for the same few thousands of times."""
+        if id(node) not in self.parts:
+            self.parts[id(node)] = self.made(node)
+        return self.parts[id(node)]
 
     def at(self, **env) -> float | None:
         """The real value at a point, or None where it has none."""
@@ -169,11 +175,11 @@ class Expression:
                 return a + b
             if isinstance(node.op, ast.Mult):
                 return a * b
-            value = self.made(node.right)(env)
+            value = self.part(node.right)(env)
             if isinstance(node.op, ast.Div):
                 return a / abs(value)
-            return _power(a, value) if value > 0 else abs(self.made(node)(env))
-        return abs(self.made(node)(env))
+            return _power(a, value) if value > 0 else abs(self.part(node)(env))
+        return abs(self.part(node)(env))
 
 
 def number(text) -> float:
