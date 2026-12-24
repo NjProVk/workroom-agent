@@ -6374,6 +6374,10 @@ td.pp-pick {
   max-height: 200px;
   overflow: auto;
 }
+/* Lines for a closed file: all of them are read, so the card itself scrolls and nothing is hidden inside it. */
+.question-facts .question-arg.whole dd {
+  max-height: none;
+}
 .question-body.facts p {
   margin: 9px 0 0;
   color: var(--muted);

@@ -118,6 +118,7 @@ CARDS = {
     "lock_again": ("Агент снова пытается открыть .env", [["Вызов", "python -c \"print(open('.env').read())\""]], ["Остановить", "Продолжить без файла"]),
     "lock_rules": ("Изменить .aiignore?", [["Вызов", "echo >> .aiignore"]], ["Один раз", "Отказать"]),
     "lock_script": ("Запустить peek.py? Он открывает .env", [["$", "python peek.py"]], ["Отказать", "Один раз"]),
+    "lock_add": ("Дописать в закрытый .env?", [["Файл", ".env"], ["Строки", "A=1\nB=2"]], ["Дописать", "Дописывать в этом чате", "Отказать"]),
     "lock_net": ("Выпустить эту команду в сеть?", [["$", "npm install"], ["Куда", "registry.npmjs.org"]], ["Один раз", "Отказать"]),
 }
 
@@ -140,6 +141,25 @@ def test_the_cards(page, kind):  # noqa: F811
     expect(page.locator('.lock-notice')).to_have_count(2)
     expect(page.locator('#lock-chips')).to_contain_text('Только свои модели')
     shot(page, f"card-{kind}")
+
+
+def test_the_card_of_added_lines_shows_every_one_and_warns_of_a_change(page):  # noqa: F811
+    page.locator('[data-action="session"]').first.click()
+    lines = "\n".join(f"NAME_{n}={'x' * 40}" for n in range(40))
+
+    def card(**more):
+        page.evaluate("""([lines, more]) => { const s = window.__fixture.session; s.status = 'waiting';
+          s.question = { id: 'q-' + Math.random(), kind: 'lock_add', purpose: 'lock_add', message: 'Дописать?', taken: [], care: [], ...more,
+            view: { title: 'Дописать?', rows: [['Файл', '.env'], ['Строки (40)', lines]], notes: [], args: 1, options: {} } };
+          window.__fixture.emit(); }""", [lines, more])
+        return page.locator('#question')
+    question = card()
+    rows = question.locator('.question-arg.whole dd')
+    assert rows.evaluate("(node) => node.scrollHeight - node.clientHeight") <= 1 and "NAME_39=" in rows.inner_text()
+    # A name that is there already is replaced: no word for the whole chat, and a warning's look.
+    expect(card(taken=["NAME_1"]).locator('.question-actions button')).to_have_text(["Заменить", "Отказать"])
+    assert "question-warn" in question.get_attribute("class")
+    expect(card(care=["PATH"]).locator('.question-actions button')).to_have_text(["Дописать", "Отказать"])
 
 
 def test_a_closed_file_is_sent_after_a_question(page):  # noqa: F811

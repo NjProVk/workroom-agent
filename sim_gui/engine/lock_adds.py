@@ -237,7 +237,7 @@ class LockAdds:
         model = str(worker.options.get("model") or "").replace("\\", "/").rsplit("/", 1)[-1]
         title = t("lock.addTitle" if target.exists() else "lock.addNewTitle", name=lock.shown)
         rows = [[t("lock.file"), lock.shown], *([[t("lock.model"), t("lock.modelHere", model=model) if own else model]] if model else []),
-                *([[t("lock.addTaken"), ", ".join(taken)]] if taken else []), [t("lock.addLines"), text]]
+                *([[t("lock.addTaken"), ", ".join(taken)]] if taken else []), [t("lock.addLines") + (f" ({len(lines)})" if len(lines) > 1 else ""), text]]
         notes = [*([t("lock.addCare", names=", ".join(care))] if care else []), t("lock.addTakenNote" if taken else "lock.addNote")]
         answer = worker.question(KIND, "\n".join([title, *(f"{key}: {value}" for key, value in rows), *notes]), extra={
             "purpose": KIND, "lock": lock.shown, "tool": "write_file", "taken": taken, "care": care,

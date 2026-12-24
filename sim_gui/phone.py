@@ -342,7 +342,8 @@ class PhoneServer(QObject):
                 return 200, self.chat(self.session(data.get("id"))), ""
             if name == "changes":
                 session = self.session(data.get("id"))
-                return 200, {"_changes": {"project": session["project"], "runtime": str(self.settings.directory / "runtime" / session["id"])}}, ""
+                return 200, {"_changes": {"project": session["project"], "runtime": str(self.settings.directory / "runtime" / session["id"]),
+                                          "shown": lambda change: self.bridge.lock_desk.only_added(session, change)}}, ""
             return 404, {"error": "not found"}, ""
         if self.values.get("phone_view_only"):
             return 403, {"error": self.settings.text("phoneViewOnlyRefused")}, ""
@@ -508,7 +509,7 @@ class PhoneServer(QObject):
                     "binary": bool(row.get("binary")), "lines": [], "more": 0}
             if not item["binary"]:
                 try:
-                    lines = [line for line in tracker.diff(row["path"])["content"].splitlines() if not line.startswith(("---", "+++"))]
+                    lines = [line for line in paths["shown"](tracker.diff(row["path"]))["content"].splitlines() if not line.startswith(("---", "+++"))]
                     item["lines"], item["more"] = [line[:400] for line in lines[:DIFF_LINES]], max(0, len(lines) - DIFF_LINES)
                 except Exception:
                     item["binary"] = True

@@ -2129,7 +2129,7 @@ class Bridge(QObject):
                 elif method == "tool_media":
                     self.background(identifier, lambda: Outputs(runtime).media(args["media_id"]))
                 elif method == "session_diff":
-                    self.background(identifier, lambda: ChangeTracker(session["project"], runtime).diff(args["path"]))
+                    self.background(identifier, lambda: self.lock_desk.only_added(session, ChangeTracker(session["project"], runtime).diff(args["path"])))
                 elif method == "session_changes":
                     self.background(identifier, lambda: ChangeTracker(session["project"], runtime).summary())
                 else:
@@ -2250,7 +2250,7 @@ class Bridge(QObject):
                 write = next((row for row in turns.files_of(message) if row["path"] == args.get("path")), None)
                 if write is None:
                     raise ValueError("This turn did not change that file")
-                self.background(identifier, lambda: turns.diff(write))
+                self.background(identifier, lambda: self.lock_desk.only_added(session, turns.diff(write)))
             elif method == "deny_always":
                 self.reply(identifier, self.deny_always(args))
             elif method == "make_shortcut":

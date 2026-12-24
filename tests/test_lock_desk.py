@@ -44,6 +44,21 @@ def test_a_closed_file_is_sent_after_one_question(desk):
     assert desk.check_message(desk.session, desk.project, OWN, [".env"], False) == [".env"]
 
 
+def test_a_change_of_a_closed_file_shows_what_was_added_alone(desk):
+    from sim_gui.services import turns
+    env, before = Path(desk.project) / ".env", Path(desk.project).parent / "1.bak"
+    before.write_text("A=1\nDB_PASSWORD=old-secret-1\nTOKEN=stays-secret\n\nPORT=3000\n", encoding="utf-8")
+    env.write_text("A=1\nDB_PASSWORD=new-one\nTOKEN=stays-secret\n\nPORT=3000\nURL=https://x.example\n", encoding="utf-8")
+    shown = desk.only_added(desk.session, turns.diff({"path": str(env), "backup": str(before)}))["content"]
+    assert "+URL=https://x.example" in shown and "-DB_PASSWORD=•••" in shown and "+DB_PASSWORD=new-one" in shown
+    assert "stays-secret" not in shown and "old-secret-1" not in shown and "3000" not in shown and "@@ " in shown
+    app = Path(desk.project) / "app.py"
+    whole = turns.diff({"path": str(app), "backup": str(before)})
+    assert desk.only_added(desk.session, whole) is whole  # an open file is shown as it is
+    desk.bridge.settings.values["locks_enabled"] = False
+    assert "stays-secret" in desk.only_added(desk.session, turns.diff({"path": str(env), "backup": str(before)}))["content"]
+
+
 def test_switched_off_it_says_nothing(desk):
     desk.bridge.settings.values["locks_enabled"] = False
     assert desk.check_message(desk.session, desk.project, CLOUD, [".env"], False) == [] and not desk.exit.on

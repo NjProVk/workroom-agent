@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
+import re
 import threading
 
 from sim_gui.engine import secret_mask
@@ -306,6 +307,21 @@ class LockDesk:
     def closed(self, session) -> bool:
         place = self.home(session)
         return bool(self.enabled() and place and Path(place).is_dir() and self.home_on(self.chat(place)))
+
+    def only_added(self, session, change) -> dict:
+        """A change of a closed file as a screen shows it: what was added, and the names whose value was replaced. The
+        lines beside it and the value that was there are for nobody who happens to look."""
+        if not self.enabled() or not change.get("content") \
+                or self.chat(self.home(session) or session["project"]).of(Path(session["project"]) / change["path"], own_chat=session["id"]) is None:
+            return change
+        rows = []
+        for line in change["content"].splitlines():
+            if line.startswith("-") and not line.startswith("--- "):
+                name = re.match(r"-\s*(?:export\s+)?([\w.-]+)\s*[=:]", line)
+                rows.append(f"-{name[1]}=•••" if name else "-•••")
+            elif line.startswith(("+", "--- ", "@@")):
+                rows.append(line)
+        return {**change, "content": "\n".join(rows) + "\n"}
 
     def quiet(self, session, what) -> bool:
         """Whether nothing about a chat may go out by the app itself: a channel, Telegram."""
