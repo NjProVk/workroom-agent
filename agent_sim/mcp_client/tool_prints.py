@@ -7,6 +7,7 @@ model gets the tool without its new text, and its first call shows the user what
 servers that come with the app (trust()) change only with it, so theirs are kept without a word."""
 from __future__ import annotations
 
+from contextlib import suppress
 import copy
 import difflib
 import json
@@ -66,11 +67,7 @@ def _load() -> dict:
 
 
 def _save(data: dict) -> None:
-    path = paths.mcp_tool_prints_file()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(json.dumps(data, ensure_ascii=False, indent=1, sort_keys=True), encoding="utf-8")
-    temporary.replace(path)
+    paths.write_whole(paths.mcp_tool_prints_file(), json.dumps(data, ensure_ascii=False, indent=1, sort_keys=True))
 
 
 def _same(a: dict, b: dict) -> bool:
@@ -89,7 +86,8 @@ def check(server: str, name: str, tool) -> dict | None:
         if kept is None or server in _trusted:
             if kept is None or not _same(kept, now):
                 data.setdefault(server, {})[name] = now
-                _save(data)
+                with suppress(OSError):  # kept the next time it starts: no reason for the server not to work
+                    _save(data)
             _pending.pop((server, name), None)
             return None
         if _same(kept, now):

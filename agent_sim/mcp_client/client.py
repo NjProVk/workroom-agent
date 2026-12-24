@@ -447,7 +447,11 @@ async def get_mcp_tools(
     *,
     enabled: list[str] | None = None,
     skipped: list[str] | None = None,
+    known: bool = True,
+    patience: float | None = None,
 ) -> list[BaseTool]:
+    """known: a server seen before is not waited for, its tools are offered as they were (known_tools.py); False waits for
+    every one of them. patience: how many seconds the others may take before the chat goes on without them."""
     global _global_mcp_client
     from langchain_mcp_adapters.client import MultiServerMCPClient
 
@@ -467,17 +471,18 @@ async def get_mcp_tools(
         return []
 
     print(f"[MCP] Starting {len(servers_dict)} server(s): {', '.join(servers_dict)}")
+    from agent_sim.mcp_client import known_tools
+    from agent_sim.mcp_client.manager import PATIENCE, MCPManager
+    marks = {name: known_tools.mark(name, config) for name, config in servers_dict.items()}
     servers_dict = _prepare_mcp_servers(servers_dict)
-    from agent_sim.mcp_client.manager import MCPManager
     if _global_mcp_client is not None:
         await asyncio.to_thread(_global_mcp_client.close)
-    manager = MCPManager(servers_dict, require_confirmation, client_factory=MultiServerMCPClient)
+    manager = MCPManager(servers_dict, require_confirmation, client_factory=MultiServerMCPClient, marks=marks)
     _global_mcp_client = manager
     # Side by side: each server is a process of its own that loads its libraries first, so a chat
-    # waits for the slowest one, not for all of them in turn. finalize_initial_tools names the
-    # tools the same whichever server was ready first.
-    for line in await asyncio.gather(*(manager.arestart(name) for name in servers_dict)):
-        print(line)
+    # waits for the slowest of those it has to wait for, not for all of them in turn.
+    # finalize_initial_tools names the tools the same whichever server was ready first.
+    await manager.start((PATIENCE if known else manager.timeout) if patience is None else patience, known)
     manager.finalize_initial_tools()
     tools = manager.tools()
     print(f"[MCP] Done: {len(tools)} tools, {time.perf_counter() - t_all:.1f}s total")
