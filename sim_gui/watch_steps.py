@@ -329,7 +329,7 @@ class Steps:
             hub.run(step["action"], by="watcher", done=done)
             self.actions.setdefault(row["id"], set()).add(step["action"])
         except ValueError as exc:
-            raise ValueError(self.text(str(exc)) if str(exc).startswith("shown") else str(exc)) from None
+            raise ValueError(hub.words.why(exc)) from None
 
     def chat_finished(self, sid):
         """The turn of a watcher's chat is over: what it cost goes to its line, and the task that waited begins."""

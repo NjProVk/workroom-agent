@@ -426,6 +426,63 @@ def test_the_persons_words_clean_the_recording(desk):
         api.close()
 
 
+def test_what_goes_wrong_is_said_in_the_persons_language(desk, monkeypatch, tmp_path):
+    """Every reason has a key of its own, and what stays among the runs is written in words."""
+    from PySide6.QtWidgets import QFileDialog
+    desk.bridge.settings.save({"language": "ru"})
+    said = lambda key, **values: (key, label(desk, key).format(**values))  # noqa: E731
+
+    def told(work):
+        with pytest.raises(ValueError) as caught:
+            work()
+        return caught.value.told["key"], desk.words.why(caught.value)
+    desk.browser.finds[8] = changed
+    row = keep(desk, command="счёт")
+    done = go(desk, row)
+    asked(desk)
+    assert told(lambda: desk.command("/счёт")) == said("shownAlready")
+    desk.stop(row["id"])
+    until(desk, lambda: done)
+    assert told(lambda: desk.do("trust", {"id": "0" * 12})) == said("shownGone")
+    assert told(lambda: desk.save({**row, "steps": [{**step, "off": "hand"} for step in row["steps"]]})) == said("shownNoSteps")
+    for content in ("not JSON", '{"format": "another"}', '{"format": "workroom-action", "steps": [{"do": "fly"}]}'):
+        file = tmp_path / "file.json"
+        file.write_text(content, encoding="utf-8")
+        monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *_a, **_k: (str(file), ""))
+        assert told(desk.bring) == said("shownNotAFile"), content
+    # Its own reasons to fail, among its runs.
+    steps = [dict(step) for step in row["steps"]]
+    steps[1]["value"] = {"kind": "line", "path": str(tmp_path / "names.txt")}
+    row = desk.save({**row, "steps": steps})
+    done = go(desk, row)
+    until(desk, lambda: done)
+    assert done[0]["note"] == desk.find(row["id"])["runs"][0]["note"] == label(desk, "shownNoLine").format(name="names.txt")
+    monkeypatch.setattr(shown_hub.time, "monotonic", lambda real=time.monotonic: real() + 1000 * len(desk.browser.did("state")))
+    desk.browser.on = "starting"
+    monkeypatch.setattr(shown_hub, "relay_request", lambda runtime, action="frame", arguments=None: desk.browser(runtime, action, arguments) and {"available": True, "starting": True})
+    done = go(desk, keep(desk))
+    until(desk, lambda: done)
+    assert done[0]["state"] == "failed" and done[0]["note"] == label(desk, "shownNotStarted")
+
+
+def test_a_model_that_does_not_answer_says_so(desk):
+    desk.bridge.settings.save({"language": "ru", "api_provider": "llamacpp", "model": "desktop-fixture"})
+    row = shown.clean(keep(desk))
+    api = Api()
+    try:
+        desk.bridge.settings.save({"ollama_host": api.url})
+        for answered, key, why in ((whole("I would rather not."), "shownModelWords", ""), ({"headers": {"Content-Type": "text/html"}, "body": [(b"<html>", 0)]}, "shownModelWords", ""), ({"status": 500, "body": [(b"{}", 0)]}, "shownModelAway", "HTTP 500")):
+            api.server.script = lambda request, number, answered=answered: answered
+            with pytest.raises(ValueError) as caught:
+                desk.weigh(row, "")
+            assert desk.words.why(caught.value) == label(desk, key).format(why=why)
+    finally:
+        api.close()
+    with pytest.raises(ValueError) as caught:  # nobody is there
+        desk.weigh(row, "")
+    assert desk.words.why(caught.value).startswith(label(desk, "shownModelAway").partition("{")[0])
+
+
 def test_a_strangers_action_runs_after_it_was_looked_at(desk):
     row = desk.save(shown.unpack(shown.pack({**shown.begin(visit(), [], SALT), "name": "Theirs"})))
     with pytest.raises(ValueError, match="shownLookFirst"):
@@ -451,6 +508,37 @@ def test_the_question_outlives_a_turn_of_the_chats_agent(desk, monkeypatch):
     answer(desk, label(desk, "shownYes"))
     until(desk, lambda: done)
     assert done[0]["state"] == "done" and "question" not in desk.session
+
+
+def test_a_turns_end_does_not_take_the_card_from_under_the_hands(desk):
+    """The page draws the card anew when it goes, if only for a moment: a password half typed there would be lost."""
+    desk.browser.finds[8] = changed
+    row = keep(desk)
+    done = go(desk, row)
+    first, told, desk.bridge.visible = asked(desk)["id"], [], desk.session["id"]
+    desk.bridge.changed.connect(lambda text: told.append(json.loads(text)))
+    desk.bridge.receive(desk.session["id"], {"type": "turn_finished", "payload": {}})
+    seen = [event["payload"] for event in told if event["type"] in {"session", "session_delta"}]
+    assert seen and [(one.get("question") or {}).get("id") for one in seen] == [first] * len(seen)
+    desk.stop(row["id"])
+    until(desk, lambda: done)
+
+
+@pytest.mark.parametrize("bulk", [False, True])
+def test_a_deleted_chat_ends_what_goes_on_in_it(desk, bulk):
+    desk.browser.finds[8] = changed
+    row = keep(desk)
+    done = go(desk, row)
+    asked(desk)
+    chat = desk.session["id"]
+    if bulk:
+        desk.bridge.request(json.dumps({"id": "d", "method": "session_bulk", "args": {"ids": [chat], "action": "trash"}}))
+    else:
+        desk.bridge.request(json.dumps({"id": "d", "method": "session_action", "args": {"id": chat, "action": "delete"}}))
+    until(desk, lambda: done)
+    assert chat not in desk.bridge.sessions and not desk.runs and done[0]["state"] == "stopped" and done[0]["step"] == 8
+    [run] = desk.find(row["id"])["runs"]
+    assert run["state"] == "stopped" and run["note"] == label(desk, "shownChatGone")  # why, for who did not mean the action
 
 
 def test_an_engine_that_dies_ends_the_action(desk):

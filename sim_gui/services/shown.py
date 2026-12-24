@@ -20,6 +20,8 @@ from urllib.parse import urlsplit, urlunsplit
 from ..engine.secret_mask import FORMATS
 from .watchers import SECRET_PART, shown_address
 
+from .wrong import Wrong
+
 FORMAT = "workroom-action"
 STEPS, NAME = 200, 120
 DO = {"open", "click", "type", "choose", "check", "key", "back", "forward", "refresh", "tab"}
@@ -360,7 +362,7 @@ def resolve(value, data, now: datetime | None = None) -> dict:
         except (OSError, UnicodeDecodeError):
             lines = []
         if not lines:
-            raise ValueError(f"No line could be read from {path.name}")
+            raise Wrong(f"No line could be read from {path.name}", "shownNoLine", name=path.name)
         return {"text": lines[int((data.get("") or {}).get("runs") or 0) % len(lines)]}
     return {"text": value.get("text", "")}
 

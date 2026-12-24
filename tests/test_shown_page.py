@@ -55,7 +55,7 @@ class Desk:
                 return {"result": {"action": self.hub.view({**row, "said": args["said"], "name": "Счёт за прошлый месяц"})}}
             return {"result": self.hub.do(action, args)}
         except ValueError as exc:
-            return {"error": str(exc)}
+            return {"error": str(exc), "wrong": getattr(exc, "told", None)}  # as Bridge.reply says it
 
     def tell(self):
         self.page.evaluate("(payload) => window.__fixture.send('shown', payload)", self.hub.listing())
@@ -188,6 +188,7 @@ def test_an_action_says_what_it_is_and_is_set_up(desk):
     box.locator("#shown-day").fill("5")
     box.locator("#shown-day").press("Tab")
     assert until(desk, lambda: (desk.hub.find(row["id"])["schedule"] or {}).get("day") == 5)
+    expect(box).to_contain_text("навёрстывать не буду")
     expect(box.locator(".shown-facts")).to_contain_text("дальше")
 
 

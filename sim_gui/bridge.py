@@ -579,6 +579,7 @@ class Bridge(QObject):
     def trash_session(self, session):
         """Delete from the list, not for good: the chat and its engine folder wait in the trash."""
         sid = session["id"]
+        self.shown.chat_gone(sid)
         self.stop_process(sid)
         self.store.trash(sid)
         self.forget_session(sid)
@@ -5282,6 +5283,8 @@ class Bridge(QObject):
             self.dirty_agents.setdefault(identifier, set()).add(event["payload"]["id"])
         if event["type"] == "tool_catalog" and isinstance(event.get("payload"), dict):
             self.remember_tools(event["payload"])
+        if event["type"] == "turn_finished":
+            self.shown.put_again()  # an action's question the turn's end has cleared, before the page sees its card go
         self.mark(session, event["type"] in {"question", "question_resolved", "turn_finished", "worker_exit",
                                             "tool_catalog", "mcp_state"}, full=False)
         if event["type"] in {"turn_finished", "worker_exit"}:
