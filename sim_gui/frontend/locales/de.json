@@ -5069,6 +5069,7 @@
   "pointHelp": "Dem Agenten Stellen auf der Seite zeigen, die er ändern soll",
   "pointLayer": "Ein Bild der Seite. Pfeil nach oben nimmt den umgebenden Block, nach unten geht es hinein, links und rechts zu den Nachbarn. Enter setzt eine Markierung, Esc beendet den Modus.",
   "pointHint": "Klicken Sie auf das, was sich ändern soll. Mit Shift fügen Sie derselben Markierung eine weitere Stelle hinzu, mit Ctrl klicken Sie auf der Website selbst.",
+  "pointForAction": "Klicken Sie auf die Stelle, nach der die Aktion fragt, und senden Sie die Nachricht.",
   "pointWhat": "Was soll sich ändern?",
   "pointDone": "Fertig",
   "pointKeys": "Enter: Markierung behalten. Ctrl+Enter: alles senden.",

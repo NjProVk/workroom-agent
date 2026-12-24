@@ -5037,6 +5037,7 @@
   "pointHelp": "向智能体指出网页上需要修改的地方",
   "pointLayer": "网页截图。上箭头选择外层的块，下箭头进入内层，左右箭头移到相邻的块。Enter 添加标记，Esc 退出此模式。",
   "pointHint": "点击要修改的地方。按住 Shift 可在同一标记中再加一处，按住 Ctrl 则是点击网站本身。",
+  "pointForAction": "点击操作所询问的位置，然后发送消息。",
   "pointWhat": "要改什么？",
   "pointDone": "完成",
   "pointKeys": "Enter：保留标记。Ctrl+Enter：全部发送。",

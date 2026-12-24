@@ -5133,6 +5133,7 @@
   "pointHelp": "Pokaż agentowi miejsca na stronie, które trzeba zmienić",
   "pointLayer": "Obraz strony. Strzałka w górę bierze otaczający blok, w dół wchodzi do środka, w lewo i w prawo przechodzi do sąsiadów. Enter stawia znacznik, Esc kończy tryb.",
   "pointHint": "Kliknij to, co zmienić. Z Shift dodasz kolejne miejsce do tego samego znacznika, z Ctrl klikniesz na samej stronie.",
+  "pointForAction": "Kliknij miejsce, o które pyta akcja, i wyślij wiadomość.",
   "pointWhat": "Co zmienić?",
   "pointDone": "Gotowe",
   "pointKeys": "Enter: zostaw znacznik. Ctrl+Enter: wyślij wszystko.",

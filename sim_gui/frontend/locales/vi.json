@@ -5037,6 +5037,7 @@
   "pointHelp": "Chỉ cho tác nhân những chỗ cần sửa trên trang",
   "pointLayer": "Ảnh chụp trang. Mũi tên lên chọn khối bao ngoài, xuống đi vào trong, trái và phải sang khối bên cạnh. Enter đặt dấu, Esc thoát chế độ này.",
   "pointHint": "Nhấp vào thứ cần sửa. Giữ Shift để thêm một chỗ nữa vào cùng dấu, giữ Ctrl để nhấp trên chính trang web.",
+  "pointForAction": "Nhấp vào chỗ mà thao tác đang hỏi rồi gửi tin nhắn.",
   "pointWhat": "Cần sửa gì?",
   "pointDone": "Xong",
   "pointKeys": "Enter: giữ dấu. Ctrl+Enter: gửi tất cả.",

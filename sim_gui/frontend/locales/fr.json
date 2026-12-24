@@ -5096,6 +5096,7 @@
   "pointHelp": "Montrer à l’agent les endroits de la page à changer",
   "pointLayer": "Une image de la page. Flèche haut prend le bloc qui entoure, bas va à l’intérieur, gauche et droite passent aux voisins. Entrée pose une marque, Échap quitte le mode.",
   "pointHint": "Cliquez sur ce qu’il faut changer. Avec Maj, vous ajoutez un endroit à la même marque ; avec Ctrl, vous cliquez sur le site lui-même.",
+  "pointForAction": "Cliquez sur l’endroit demandé par l’action et envoyez le message.",
   "pointWhat": "Que faut-il changer ?",
   "pointDone": "Terminé",
   "pointKeys": "Entrée : garder la marque. Ctrl+Entrée : tout envoyer.",

@@ -460,9 +460,9 @@ class StudyHub(QObject):
         kept, wrong = 0, [row for row in progress.mistakes(course, time.time()) if row["step"] == step["id"]]
         harder = bool(progress.kept("harder"))
         many = self.wide(course, "compose")
-        count = need + (SPARE if many else 0)
+        count, enough = need + (SPARE if many else 0), need if many or ahead or need < 4 else need - 1  # another round of one's own model is minutes
         for _round in range(ROUNDS if many else 2 * ROUNDS):
-            if kept >= need:
+            if kept >= enough:
                 return
             self.going()
             self.at("compose", step=step["title"])

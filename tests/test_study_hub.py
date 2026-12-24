@@ -219,7 +219,7 @@ def test_ones_own_model_thinks_long_only_where_nobody_waits(desk):
     assert thought(desk.models.asked) == {("map", False), ("tasks", True), ("blind", False)}
     # The first lesson has one step and a few tasks, so that it is there soon; what comes after it is whole.
     stages = desk.ask("open", id=identifier)["open"]["lesson"]["stages"]
-    assert [stage["kind"] for stage in stages] == ["new", "practice", "result"] and len(stages[1]["tasks"]) == 4
+    assert [stage["kind"] for stage in stages] == ["new", "practice", "result"] and 3 <= len(stages[1]["tasks"]) <= 4
     seen = len(desk.models.asked)
     desk.hub.put(kind="lesson", course=identifier, anew=True, ahead=True)
     desk.settle()

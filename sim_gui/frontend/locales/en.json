@@ -5000,6 +5000,7 @@
   "pointHelp": "Show the agent the places on the page to change",
   "pointLayer": "A picture of the page. Arrow up takes the block around, down goes inside, left and right go to the neighbours. Enter puts a mark, Esc leaves the mode.",
   "pointHint": "Click what to change. With Shift you add one more place to the same mark, with Ctrl you click on the site itself.",
+  "pointForAction": "Click the place the action asks about and send the message.",
   "pointWhat": "What should change?",
   "pointDone": "Done",
   "pointKeys": "Enter: keep the mark. Ctrl+Enter: send everything.",

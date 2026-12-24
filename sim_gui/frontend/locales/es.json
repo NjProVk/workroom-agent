@@ -5096,6 +5096,7 @@
   "pointHelp": "Mostrar al agente los lugares de la página que hay que cambiar",
   "pointLayer": "Una imagen de la página. Flecha arriba toma el bloque de alrededor, abajo entra en él, izquierda y derecha van a los vecinos. Intro pone una marca, Esc sale del modo.",
   "pointHint": "Haz clic en lo que hay que cambiar. Con Mayús añades otro lugar a la misma marca, con Ctrl haces clic en el propio sitio.",
+  "pointForAction": "Haz clic en el lugar por el que pregunta la acción y envía el mensaje.",
   "pointWhat": "¿Qué hay que cambiar?",
   "pointDone": "Listo",
   "pointKeys": "Intro: dejar la marca. Ctrl+Intro: enviar todo.",

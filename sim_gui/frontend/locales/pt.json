@@ -5096,6 +5096,7 @@
   "pointHelp": "Mostrar ao agente os lugares da página que devem mudar",
   "pointLayer": "Uma imagem da página. Seta para cima pega o bloco em volta, para baixo entra nele, esquerda e direita vão aos vizinhos. Enter coloca uma marca, Esc sai do modo.",
   "pointHint": "Clique no que deve mudar. Com Shift você adiciona mais um lugar à mesma marca, com Ctrl clica no próprio site.",
+  "pointForAction": "Clique no lugar que a ação pede e envie a mensagem.",
   "pointWhat": "O que deve mudar?",
   "pointDone": "Concluído",
   "pointKeys": "Enter: manter a marca. Ctrl+Enter: enviar tudo.",

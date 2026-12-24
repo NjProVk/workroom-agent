@@ -1654,7 +1654,7 @@
     record: () => { openBrowserTab(); shownRecord.begin(); },
     showIn: async (chat) => {
       if (chat !== state.current?.id) await selectSession(chat);
-      pointMode.start();
+      pointMode.start(t("pointForAction"));
     } });
   const shownRecord = ShownRecord.create({ state, rpc, t, escape, icon, toast, filled, pointingOff: () => pointMode.off(), done: (action) => shownPage.draft(action) });
   const browserOptions = {

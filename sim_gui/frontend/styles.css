@@ -736,6 +736,10 @@ code {
   min-width: 0;
   overflow: hidden;
 }
+.surface-tabs > :not(#agent-tabs) {
+  flex: none;
+  white-space: nowrap;
+}
 #agent-tabs {
   display: flex;
   gap: 14px;
@@ -1120,9 +1124,8 @@ code {
 .composer-area > .question > .question-actions {
   position: sticky;
   bottom: 0;
-  padding-top: 10px;
-  background: var(--card);
-  box-shadow: 0 -10px 10px -10px #0000002e;
+  padding-top: 14px;
+  background: linear-gradient(transparent, var(--card) 14px);
 }
 /* The card scrolls as one: what it shows has no scroll box of its own inside it. */
 .composer-area > .question .question-body {

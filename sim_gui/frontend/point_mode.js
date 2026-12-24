@@ -28,6 +28,7 @@ window.PointMode = { create(host) {
   function turn(on) {
     if (on && host.recording()) return toast(t("pointWhileRecording")); // a click there is a step now
     mode.on = on;
+    if (!on) mode.words = "";
     if (!on) close();
     drawAll();
   }
@@ -281,7 +282,7 @@ window.PointMode = { create(host) {
       const any = state.points.length > 0;
       line.hidden = !live || (!mode.on && !any);
       if (line.hidden) return;
-      write(line.querySelector(".point-count"), escape(any ? points.count() : t("pointHint")));
+      write(line.querySelector(".point-count"), escape(any ? points.count() : mode.words || t("pointHint")));
       write(line.querySelector(".point-others"), points.elsewhere(page()).map(([url, count]) =>
         `<button type="button" class="link-button" data-point="go" data-url="${escape(url)}">${escape(t("pointElsewhere").replace("{count}", count).replace("{page}", () => Way.apart(points.pageName(url))))}</button>`).join(""));
       const all = line.querySelector(".point-all"), field = all?.firstChild;
@@ -441,7 +442,9 @@ window.PointMode = { create(host) {
 
   return { attach, draw: drawAll, off: () => turn(false),
     /* The agent asks to be shown a place: straight to the page, ready to point. */
-    start() {
+    /* words: what is to be shown, when it is not something to mend. */
+    start(words = "") {
+      mode.words = words;
       if (![...views].some((view) => view.live())) host.openPage();
       mode.begins = true;
       turn(true);
