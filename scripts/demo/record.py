@@ -53,6 +53,8 @@ PRIVATE_FIELDS = """document.addEventListener("DOMContentLoaded", () => {
   document.head.append(style);
 });"""
 MODEL = "coder-30b-q4_k_m"
+# Chrome asks its maker's servers for this and that as it starts: here it finds no address but this computer's.
+ALONE = ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost"]
 
 
 # ---------------------------------------------------------------- the scripted model server
@@ -336,9 +338,9 @@ def run_scene(name, out: Path, keep_frames: bool, folder: Path | None):
         try:
             with sync_playwright() as pw:
                 try:
-                    browser = pw.chromium.launch(channel="chrome", headless=True)
+                    browser = pw.chromium.launch(channel="chrome", headless=True, args=ALONE)
                 except Exception:
-                    browser = pw.chromium.launch(headless=True)
+                    browser = pw.chromium.launch(headless=True, args=ALONE)
                 context = browser.new_context(viewport=VIEW, device_scale_factor=1, bypass_csp=True)
                 context.add_init_script(path=str(Path(__file__).with_name("cursor.js")))
                 # Settings -> General shows the engine's folder, a path on this computer: the
