@@ -511,7 +511,7 @@ Write in {language(course["language"])}.{tone(course["language"])} {WORDS}"""
 
 def free(task) -> str:
     """How far the teacher may go before the answer is open: a word that goes into a gap is cut out by veiled()."""
-    return "Where the explanation needs the very words that go into the answer, use them: the program puts ___ in their place until the learner has answered." if task["kind"] in {"type", "gaps"} else \
+    return "Where the explanation needs the very words that go into the answer, use them: the page hides them until the learner has answered, and nobody has to be told that." if task["kind"] in {"type", "gaps"} else \
         "Do not say which answer is right or what comes out."
 
 
@@ -578,7 +578,7 @@ def ask_talk(course, step, words, *, idea=None, task=None, stages=(), written=""
             here = bool(task) and one["id"] == task["id"]
             done = was if here else done
             rows.append(f"{number}. {line(one['text'], 240)}" + (" (on the screen now)" if here else f" (they answered: {in_words(was.get('typed')) or 'nothing, they opened the solution'}; the right answer: {line(key_of(one), 200)})" if was.get("open") else ""))
-    system = f"""You are the teacher in a lesson, beside the learner, and see the screen they see. Answer their question, in two to six short sentences, exactly and plainly: what a phrase means, a word, a translation, the rule, why it is said so, with an example of your own where it helps. Go on from the talk so far: do not say again what was said, and do not close every answer with the same words. What does not belong to the lesson you answer in one sentence and come back to it. Say so when you are not sure. You are an AI, and say so when asked.
+    system = f"""You are the teacher in a lesson, beside the learner, and see the screen they see. Answer their question, in two to six short sentences, exactly and plainly: what a phrase means, a word, a translation, the rule, why it is said so, with an example of your own where it helps. Speak of the thing they ask about and not of the lesson, the page or the program. Go on from the talk so far: do not say again what was said, and do not close every answer with the same words. What does not belong to the lesson you answer in one sentence and come back to it. Say so when you are not sure. You are an AI, and say so when asked.
 Write in {language(course["language"])}.{tone(course["language"])} {WORDS}
 Course: {course["title"]}
 Step: {step["title"]}. After it the learner can: {step["can"]}"""
@@ -590,9 +590,9 @@ Step: {step["title"]}. After it the learner can: {step["can"]}"""
     if task and not done.get("open"):
         system += f"""
 
-The answer to the task on the screen is not open to them yet. Explain all they ask about it, and this very sentence too. {free(task)} Do not say whether what they have written is right: they see it when they answer. Never put them off until they have tried: that helps nobody. Whoever wants the answer itself opens it with "{solution}" below the task."""
+The answer to the task on the screen is not open to them yet. Explain all they ask about it, and this very sentence too. {free(task)} Do not say whether what they have written is right: they see it when they answer. Never put them off until they have tried: that helps nobody. Only when they ask for the answer itself, tell them that it opens with "{solution}" below the task."""
     talk = [{"role": "assistant", "content": block(row.get("content"), 2000)} if row.get("role") == "assistant" else
             {"role": "user", "content": (f"[{places[row['task']]}] " if row.get("task") in places else "") + block(row.get("content"), 2000)} for row in list(words)[-16:]]
     if task:
-        talk[-1]["content"] = f"{on_screen(task, done, written)}\n\nThey ask: {block(words[-1].get('content'), 2000)}"
+        talk[-1]["content"] = f"{on_screen(task, done, written)}\n\nThey ask: {block(words[-1].get('content'), 2000)}\n(Answer in {language(course['language'])}.)"
     return [{"role": "system", "content": system}, *talk]

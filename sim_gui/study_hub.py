@@ -624,12 +624,18 @@ class StudyHub(QObject):
     def talk_view(self, progress, lesson) -> list[dict]:
         """The talk with the teacher. Before an answer is open a gap stands in its place, and is filled once it is."""
         out, rows = [], self.talk(progress, lesson)
+        ahead = [one for one in (progress.task(identifier) for stage in lesson["stages"] for identifier in stage.get("tasks", ()) if not lesson["done"].get(identifier, {}).get("open")) if one and one["kind"] in study.FREE] if rows else []
         for row in rows:
             told, task = {"role": row["role"], "content": row["content"]}, progress.task(row["task"]) if row["role"] == "assistant" and row.get("task") else None
             done = lesson["done"].get(row.get("task"), {})
             if task and not done.get("open"):
                 theirs = [study.in_words(done.get("typed")), *(f"{one['content']}\n{one.get('written') or ''}" for one in rows if one["role"] == "user" and one.get("task") == task["id"])]
                 told["content"], cut = roles.veiled(row["content"], task, "\n".join(theirs))
+                # Nor does it give away the tasks still ahead; a single word of theirs is needed for too many other things.
+                for other in ahead:
+                    if other["id"] != task["id"] and len(study.said(other).split()) > 1:
+                        told["content"], more = roles.veiled(told["content"], other, "\n".join(theirs))
+                        cut = cut or more
                 told.update({"veiled": True} if cut else {})
             out.append(told)
         return out

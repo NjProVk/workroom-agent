@@ -345,6 +345,20 @@ def test_the_teacher_knows_the_lesson_the_answers_and_the_talk(desk):
     assert talk[-1] == {"role": "assistant", "content": desk.models.says}
 
 
+def test_the_teacher_does_not_give_away_the_tasks_ahead(desk):
+    desk.identifier = identifier = desk.course()
+    course = desk.hub.course(identifier)
+    progress, step = desk.hub.progress(course), course["steps"][0]["id"]
+    made = [study.clean_task({"kind": "type", "text": f"Напиши по-английски:\n\n«{text}»", "answer": answer}, step, course) for text, answer in (("Привет", "Hi"), ("Я люблю музыку", "I love music"))]
+    progress.add(made)
+    lesson = progress.open_lesson()
+    progress.save_lesson({**{key: value for key, value in lesson.items() if key != "state"}, "stages": [{"kind": "practice", "step": step, "tasks": [one["id"] for one in made]}, {"kind": "result"}]}, "going")
+    desk.models.says = "Вторая просит написать I love music, а первая просто поздороваться."
+    talk = desk.ask("talk", id=identifier, task=made[0]["id"], text="А что во второй?")["open"]["lesson"]["talk"]
+    assert talk[-1] == {"role": "assistant", "content": "Вторая просит написать ___, а первая просто поздороваться.", "veiled": True}
+    assert "(Answer in Russian.)" in desk.models.asked[-1]["user"]
+
+
 def test_the_talk_outlives_the_app_and_ends_with_the_lesson(desk):
     desk.identifier = identifier = desk.course()
     _lesson, tasks = desk.lesson(identifier)

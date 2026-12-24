@@ -3296,8 +3296,8 @@ body.settings-resizing {
   gap: 12px;
   flex-shrink: 0;
 }
-/* A form that is open on a page has its own two buttons: the window's own pair waits until it is closed. */
-.settings-modal:has(.channel-editor, .prompt-editor, .devices-save, [data-action="secret-cancel"]) > .settings-footer {
+/* A form that is saved by itself has its own two buttons: the window's own pair waits until it is closed. */
+.settings-modal:has(.channel-editor, .devices-save, [data-action="secret-cancel"]) > .settings-footer {
   display: none;
 }
 .settings-footer > span {
