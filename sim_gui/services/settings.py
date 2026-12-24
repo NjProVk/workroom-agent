@@ -323,6 +323,9 @@ DEFAULTS = {
     "own_model_tools": True,
     # Settings -> Schedule: watchers. A page, a feed, a price or a folder looked at by plain code (sim_gui/watch_hub.py).
     "watchers": True,
+    # Settings -> Schedule: learning. Courses whose lessons models prepare and code runs (sim_gui/study_hub.py); the next
+    # lesson is prepared while nobody waits for it.
+    "study": True, "study_ahead": True,
     # Settings -> Browser: "Point" in the browser panel marks places of a page to be changed, all of
     # them sent as one message (sim_gui/services/points.py).
     "point_edit": True,
@@ -420,7 +423,7 @@ MANAGED_KEYS = {"defaults_seen", "key_host", "library_before", "connections", "c
 SETTLED = ("task_queue", "task_board", "project_library", "turn_facts", "own_model_tools", "watchers")
 # A version before 0.10 throws away at its first save what it does not know. A copy of that waits in a file of its own
 # (settings.json.new), so whoever went back to such a version and came again finds it as it was.
-SINCE = ("chat_titles", "memory_line", "watchers", "point_edit", "show_once", "screen_key", "screen_key_told", "screen_model", "screen_hosts",
+SINCE = ("chat_titles", "memory_line", "watchers", "study", "study_ahead", "point_edit", "show_once", "screen_key", "screen_key_told", "screen_model", "screen_hosts",
          "connections", "connection", "env_key_host", "library_before", "schedules_monthly")
 PANELS = {"activity", "files", "changes", "subagents", "browser", "extensions", "findings"}
 ENGINE_KEYS = {"ollama_host", "model", "api_provider", "reasoning_effort", "model_context_tokens",

@@ -615,12 +615,12 @@ def pace(course, states, now) -> dict | None:
 # A file for another person ---------------------------------------------------------------------------------------------------
 def shared(course, progress) -> dict:
     """The map and the tasks. Not the learner's: no tries, no models and connections, no word of their own books."""
-    own = {"id", "models", "ahead", "asked"}
+    own = {"id", "models", "ahead", "asked", "given", "made", "state", "foreign"}
     with progress.open() as base:
         tasks = [json.loads(row["data"]) for row in base.execute("select data from tasks where state = 'ready' order by step, made")]
-    ideas = {step["id"]: {key: value for key, value in idea.items() if key != "source"} for step in course["steps"] if (idea := progress.kept("idea:" + step["id"]))}
+    ideas = {step["id"]: {key: value for key, value in idea.items() if key not in {"source", "model"}} for step in course["steps"] if (idea := progress.kept("idea:" + step["id"]))}
     return {"format": FORMAT, "version": VERSION, "course": {key: value for key, value in course.items() if key not in own},
-            "tasks": [{key: value for key, value in task.items() if key not in {"id", "source"}} for task in tasks[:2000]], "ideas": ideas}
+            "tasks": [{key: value for key, value in task.items() if key not in {"id", "source", "checked"}} for task in tasks[:2000]], "ideas": ideas}
 
 
 def arrived(data) -> tuple[dict, list[dict]]:

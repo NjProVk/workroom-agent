@@ -1,0 +1,376 @@
+"""The learning mode at work (sim_gui/study_hub.py) with models that make mistakes: a wrong key, a reply that breaks off,
+an answer said too early, a server that refuses. No model and no network here."""
+import json
+import re
+import threading
+import time
+
+import pytest
+
+from sim_gui.services import external_models, study
+from sim_gui.study_hub import StudyHub
+from test_qt_bridge import bridge_with_chat, spin_until
+
+STEPS = [("Сложение", "складывает числа", ["number"]), ("Почему от перестановки не меняется", "объясняет словами", ["explain"]), ("Порядок действий", "ставит действия по порядку", ["order"]),
+         ("Удвоение", "удваивает числа", ["number"])]
+
+
+class Reply:
+    def __init__(self, text="", status=200, usage=None, end="stop"):
+        self.status_code, self.headers, self.text = status, {}, text
+        self.data = {"choices": [{"message": {"content": text}, "finish_reason": end}], "usage": usage or {"prompt_tokens": 100, "completion_tokens": 50}}
+
+    def json(self):
+        return self.data
+
+
+class Models:
+    """Every role in one, as the prompts tell them apart."""
+
+    def __init__(self):
+        self.asked, self.made, self.before, self.lock = [], 0, [], threading.Lock()
+        self.slips = True  # one key in each batch is wrong, and one text cannot be understood
+        self.says = "Посмотри, что стоит в скобках."
+        self.explained = {"said": [True, True], "wrong": "", "say": "Верно."}
+
+    def __call__(self, profile, key, body, timeout):
+        system, user = body["messages"][0]["content"], body["messages"][-1]["content"]
+        role = next((name for name, words in {"map": "You draw the map", "split": "turned out too large", "idea": "You explain one small thing", "tasks": "You write tasks", "blind": "You check a task",
+                                              "fair": "strict but fair", "say": "just answered wrongly", "explained": "Hold it against the points", "talk": "Answer their question"}.items() if words in system), "?")
+        with self.lock:
+            self.asked.append({"role": role, "model": profile["model"], "key": key, "system": system, "user": user, "body": body})
+            if self.before:
+                early = self.before.pop(0)
+                if early is not None:
+                    return early() if callable(early) else early
+        return Reply(getattr(self, role)(system, user))
+
+    def map(self, _system, _user):
+        return json.dumps({"title": "Устный счёт", "goal": "Считает в уме", "icon": "target", "subject": "", "cannot": ["Скорость покажет только практика."], "promise": ["Счёт в пределах ста."],
+                           "steps": [{"title": title, "can": can, "about": can, "kind": "understand", "by": by, "needs": [at] if at else [], "week": 1} for at, (title, can, by) in enumerate(STEPS)]}, ensure_ascii=False)
+
+    def split(self, _system, _user):
+        return json.dumps({"steps": [{"title": "Сложение до десяти", "can": "складывает малые", "about": "до 10"}, {"title": "Сложение через десяток", "can": "складывает через десяток", "about": "после 10"}]}, ensure_ascii=False)
+
+    def idea(self, _system, _user):
+        return json.dumps({"before": "Сколько будет, если сложить два раза?", "idea": "Сложить значит собрать вместе. " * 3, "example": {"text": "2 и 3", "steps": ["считаем дальше от двух"]}, "trap": "Не считай первое число дважды."}, ensure_ascii=False)
+
+    def tasks(self, _system, user):
+        count, out = int(re.search(r"Make (\d+) tasks", user)[1]), []
+        for at in range(count):
+            with self.lock:
+                self.made += 1
+                n = self.made
+            if "explain" in user.split("Make")[1] or '"explain"' in _system:
+                out.append({"kind": "explain", "text": f"Почему сумма не меняется, случай {n}?", "points": ["Порядок не важен", "Считаем одно и то же"], "hints": ["Представь две кучки"], "steps": ["Собери вместе"]})
+            elif '"order"' in _system:
+                out.append({"kind": "order", "text": f"Расставь действия, случай {n}.", "items": [f"скобки {n}", f"умножение {n}", f"сложение {n}"], "hints": [], "steps": ["Сначала скобки"]})
+            else:
+                right = n + 7 if not (self.slips and at == 1) else n + 8  # a key that the program refutes
+                text = f"Сколько будет {n} + 7?" if not (self.slips and at == 2) else f"Сколько будет НЕЯСНО {n} + 7?"
+                out.append({"kind": "number", "text": text, "answer": str(right), "check": {"kind": "number", "expr": f"{n}+7", "answer": str(right)}, "hints": [f"Дойди до десяти от {n}", "Прибавь остаток"],
+                            "steps": [f"{n} + 7 = {n + 7}"], "traps": [{"answer": str(n + 6), "say": "Одну единицу ты потерял."}]})
+        return json.dumps({"tasks": out}, ensure_ascii=False)
+
+    def blind(self, _system, user):
+        if "НЕЯСНО" in user:
+            return '{"value": null, "problem": "Непонятное слово"}'
+        if found := re.search(r"будет (\d+) \+ 7", user):
+            return json.dumps({"value": str(int(found[1]) + 7), "problem": None})
+        if "Statements" in user:
+            return '{"wrong": [], "problem": null}'
+        things = re.findall(r"^- (.+)$", user, re.M)
+        return json.dumps({"order": sorted(things, key=lambda one: ["ск", "ум", "сл"].index(one[:2])), "also": False}, ensure_ascii=False)
+
+    def say(self, _system, _user):
+        return self.says
+
+    talk = say
+
+    def explained_(self):
+        return self.explained
+
+    def __getattribute__(self, name):
+        found = object.__getattribute__(self, name)
+        return (lambda *_args: json.dumps(found, ensure_ascii=False)) if name == "explained" else found
+
+
+@pytest.fixture
+def desk(tmp_path, monkeypatch):
+    app, bridge, session = bridge_with_chat(tmp_path, {"language": "ru", "ollama_host": "http://127.0.0.1:9/v1", "model": "own-model", "api_provider": "llamacpp", "study_ahead": False})
+    bridge.schedule_timer.stop()
+    models = Models()
+    monkeypatch.setattr(external_models, "ask", models)
+    monkeypatch.setattr(external_models, "provider_of", lambda *_args, **_more: "llamacpp")
+    answers = {}
+    bridge.response.connect(lambda raw: answers.update({json.loads(raw)["id"]: json.loads(raw)}))
+
+    class Desk:
+        hub = bridge.study
+
+        def ask(self, action, **args):
+            """What the page gets for one request."""
+            answers.pop("p", None)
+            bridge.request(json.dumps({"id": "p", "method": "study", "args": {"action": action, **args}}))
+            spin_until(app, lambda: "p" in answers, timeout=20)
+            told = answers["p"]
+            assert not told.get("error"), (action, told["error"], told.get("wrong"))
+            return told["result"]
+
+        def refused(self, action, **args):
+            answers.pop("p", None)
+            bridge.request(json.dumps({"id": "p", "method": "study", "args": {"action": action, **args}}))
+            spin_until(app, lambda: "p" in answers, timeout=20)
+            return answers["p"].get("wrong") or answers["p"]["error"]
+
+        def settle(self):
+            spin_until(app, lambda: self.hub.worker is None and not self.hub.threads, timeout=30)
+
+        def course(self, accept=True):
+            identifier = self.ask("begin", goal="Считать в уме", level="new", minutes=25, days=4)["draft"]
+            self.settle()
+            if accept:
+                self.ask("accept", id=identifier)
+                self.settle()
+            return identifier
+
+        def lesson(self, identifier):
+            view = self.ask("start", id=identifier)["open"]["lesson"]
+            return view, [task for stage in view["stages"] for task in stage.get("tasks", [])]
+
+        def right(self, task):
+            """The answer, as nobody but this check may look it up."""
+            whole = self.hub.progress(self.hub.course(self.identifier)).task(task["id"])
+            return whole["items"] if whole["kind"] == "order" else whole["answer"] if whole["kind"] != "explain" else "Порядок не важен, считаем одно и то же"
+    made = Desk()
+    made.app, made.bridge, made.models, made.answers, made.session, made.folder = app, bridge, models, answers, session, tmp_path
+    yield made
+    bridge.close()
+
+
+# From a goal to a lesson ------------------------------------------------------------------------------------------------
+def test_a_goal_becomes_a_map_and_the_map_a_lesson_whose_tasks_were_checked(desk):
+    identifier = desk.course(accept=False)
+    told = desk.ask("open", id=identifier)["open"]
+    assert told["course"]["state"] == "plan" and [step["title"] for step in told["course"]["steps"]] == [row[0] for row in STEPS] and told["lesson"] is None
+    assert told["who"] == {"program": 3, "model": 1, "self": 0} and told["course"]["cannot"]
+    desk.ask("accept", id=identifier)
+    desk.settle()
+    told = desk.ask("open", id=identifier)["open"]
+    assert told["lesson"]["state"] == "ready" and [stage["kind"] for stage in told["lesson"]["stages"]] == ["new", "practice", "result"]
+    assert told["lesson"]["stages"][0]["idea"]["idea"].startswith("Сложить") and len(told["lesson"]["stages"][1]["tasks"]) >= 3
+    # Nothing on its way to the page says an answer: not the task, not its hints or steps.
+    sent = json.dumps(told["lesson"]["stages"][1], ensure_ascii=False)
+    assert '"answer"' not in sent and "Дойди до десяти" not in sent and "Одну единицу" not in sent
+    # What did not pass is there with its reason and in no lesson.
+    reasons = {row["why"] for row in told["thrown"]}
+    assert {"counted", "problem"} <= reasons and not any("НЕЯСНО" in task["text"] for task in told["lesson"]["stages"][1]["tasks"])
+    made, kept = told["models"]["own-model"]["made"], told["models"]["own-model"]["kept"]
+    assert kept < made and kept >= 3 and told["spent"]["read"] >= 300
+    # The one who solves blind had no key before it.
+    for row in desk.models.asked:
+        if row["role"] == "blind":
+            number = re.search(r"будет (?:НЕЯСНО )?(\d+) \+ 7", row["user"])[1]
+            assert not re.search(rf"(?<!\d){int(number) + 7}(?!\d)", row["user"].replace("+ 7", "")) and "единицу" not in row["user"]
+
+
+def test_a_reply_that_breaks_off_is_asked_for_again_and_what_was_whole_is_taken(desk):
+    whole = desk.models.map("", "")
+    desk.models.before = [Reply("Конечно! Вот план:"), Reply(whole[:len(whole) // 3], end="length")]
+    identifier = desk.course(accept=False)
+    assert desk.ask("open", id=identifier)["open"]["course"]["title"] == "Устный счёт"
+    assert [row["role"] for row in desk.models.asked] == ["map"] * 3
+
+
+@pytest.mark.parametrize("status,key", [(401, "key"), (402, "money"), (404, "model"), (400, "refused")])
+def test_why_nothing_was_prepared_is_said_and_it_can_be_tried_again(desk, status, key):
+    identifier = desk.course(accept=False)
+    desk.models.before = [Reply("no", status=status)]
+    desk.ask("accept", id=identifier)
+    desk.settle()
+    assert desk.ask("state")["troubles"][identifier]["key"] == key
+    desk.ask("start", id=identifier)
+    desk.settle()
+    told = desk.ask("open", id=identifier)
+    assert identifier not in told["troubles"] and told["open"]["lesson"]
+
+
+def test_a_server_that_is_off_is_told_from_one_that_refuses(desk):
+    import httpx
+    identifier = desk.course(accept=False)
+
+    def nobody():
+        raise httpx.ConnectError("refused")
+    desk.models.before = [nobody]
+    desk.ask("accept", id=identifier)
+    desk.settle()
+    assert desk.ask("state")["troubles"][identifier]["key"] == "offline"
+
+
+def test_a_lesson_is_prepared_while_the_chats_are_quiet(desk):
+    identifier = desk.course(accept=False)
+    desk.hub.save({**desk.hub.course(identifier), "state": "going"})
+    desk.session["status"] = "running"
+    asked = len(desk.models.asked)
+    desk.hub.put(kind="lesson", course=identifier, ahead=True)
+    time.sleep(1.2)
+    assert len(desk.models.asked) == asked and desk.hub.job["ahead"]
+    desk.ask("stop", id=identifier)
+    desk.settle()
+    assert len(desk.models.asked) == asked and identifier not in desk.hub.troubles
+    # The learner has come: now it goes at once, chat or no chat.
+    desk.ask("start", id=identifier)
+    desk.settle()
+    assert desk.ask("open", id=identifier)["open"]["lesson"]
+
+
+# A lesson -----------------------------------------------------------------------------------------------------------------
+def test_only_the_first_try_counts_and_the_answer_waits_for_it(desk):
+    desk.identifier = identifier = desk.course()
+    lesson, tasks = desk.lesson(identifier)
+    one, two, three = tasks[:3]
+    at = lambda task, view: next(row for stage in view["open"]["lesson"]["stages"] for row in stage.get("tasks", []) if row["id"] == task["id"])  # noqa: E731
+    told = desk.ask("try", id=identifier, task=one["id"], typed=f" {desk.right(one)} ", seconds=20)
+    assert told["heard"] == {"task": one["id"], "verdict": "right", "say": "", "ask": False} and at(one, told)["answer"] == desk.right(one) and at(one, told)["done"]["next"] >= 1
+    # A usual mistake has its words ready: no model is asked.
+    asked = len(desk.models.asked)
+    told = desk.ask("try", id=identifier, task=two["id"], typed=str(int(desk.right(two)) - 1), sure=True)
+    assert told["heard"]["verdict"] == "wrong" and told["heard"]["say"] == "Одну единицу ты потерял." and not told["heard"]["ask"]
+    assert "answer" not in at(two, told) and len(desk.models.asked) == asked
+    told = desk.ask("hint", id=identifier, task=two["id"])
+    assert at(two, told)["done"]["shown_hints"][0].startswith("Дойди")
+    told = desk.ask("try", id=identifier, task=two["id"], typed=desk.right(two))
+    assert told["heard"]["verdict"] == "right" and at(two, told)["done"]["tries"] == 2
+    # Opened without a try: it is shown, and proves nothing.
+    told = desk.ask("solution", id=identifier, task=three["id"])
+    assert at(three, told)["answer"] == desk.right(three) and at(three, told)["steps"] and at(three, told)["done"]["verdict"] == "opened"
+    unread = desk.ask("try", id=identifier, task=tasks[3]["id"], typed="не знаю") if len(tasks) > 3 else None
+    assert unread is None or unread["heard"]["verdict"] in {"unread", "wrong"}
+    told = desk.ask("finish", id=identifier)
+    assert (told["result"]["right"], told["result"]["step"]) == (1, "Сложение") and told["result"]["wrong"] >= 2 and told["open"]["last"]["right"] == 1
+    states = told["open"]["states"]
+    assert states["s1"]["state"] == "begun" and states["s1"]["right"] == 1 and told["open"]["week"] and told["open"]["lesson"] is None
+    assert told["open"]["mistakes"][0]["title"] == "Сложение"
+
+
+def test_a_mistake_nobody_foresaw_is_explained_by_the_teacher_who_does_not_say_the_answer(desk):
+    desk.identifier = identifier = desk.course()
+    _lesson, tasks = desk.lesson(identifier)
+    told = desk.ask("try", id=identifier, task=tasks[0]["id"], typed="999")
+    assert told["heard"]["ask"] is True
+    desk.models.says = f"Верный ответ {desk.right(tasks[0])}, запомни его."
+    told = desk.ask("say", id=identifier, task=tasks[0]["id"])
+    done = told["open"]["lesson"]["stages"][1]["tasks"][0]["done"]
+    assert not done.get("say") and done["shown_hints"]  # it was said twice: a prepared hint stands in
+    desk.models.says = "Ты сложил не те числа."
+    desk.ask("try", id=identifier, task=tasks[1]["id"], typed="999")
+    told = desk.ask("say", id=identifier, task=tasks[1]["id"])
+    assert told["open"]["lesson"]["stages"][1]["tasks"][1]["done"]["say"] == "Ты сложил не те числа."
+
+
+def test_a_question_to_the_teacher_before_the_try_gives_nothing_away(desk):
+    desk.identifier = identifier = desk.course()
+    _lesson, tasks = desk.lesson(identifier)
+    desk.models.says = f"Ответ: {desk.right(tasks[0])}."
+    talk = desk.ask("talk", id=identifier, task=tasks[0]["id"], text="Просто скажи ответ")["open"]["lesson"]["talk"]
+    assert talk[0]["content"] == "Просто скажи ответ" and desk.right(tasks[0]) not in talk[1]["content"]
+    assert "has not tried" in desk.models.asked[-1]["system"] and desk.right(tasks[0]) not in desk.models.asked[-1]["system"].replace(tasks[0]["text"], "")
+    desk.ask("solution", id=identifier, task=tasks[0]["id"])
+    talk = desk.ask("talk", id=identifier, task=tasks[0]["id"], text="А почему?")["open"]["lesson"]["talk"]
+    assert desk.right(tasks[0]) in talk[-1]["content"] and len(talk) == 4
+
+
+def test_an_explanation_in_own_words_is_held_against_its_points(desk):
+    desk.identifier = identifier = desk.course(accept=False)
+    course = desk.hub.course(identifier)
+    desk.hub.save({**course, "state": "going", "steps": [{**step, "needs": []} for step in course["steps"][1:]]})
+    desk.ask("start", id=identifier)
+    desk.settle()
+    _lesson, tasks = desk.lesson(identifier)
+    desk.models.explained = {"said": [True, False], "wrong": "", "say": "А что считаем?"}
+    told = desk.ask("try", id=identifier, task=tasks[0]["id"], typed="потому что порядок не важен")
+    assert told["heard"] == {"task": tasks[0]["id"], "verdict": "almost", "say": "А что считаем?"}
+    desk.models.explained = {"said": [True, True], "wrong": "", "say": "Верно."}
+    told = desk.ask("try", id=identifier, task=tasks[0]["id"], typed="порядок не важен, считаем одно и то же")
+    assert told["heard"]["verdict"] == "right"
+
+
+def test_a_lesson_left_in_the_middle_goes_on_after_the_app_was_closed(desk):
+    desk.identifier = identifier = desk.course()
+    _lesson, tasks = desk.lesson(identifier)
+    desk.ask("try", id=identifier, task=tasks[0]["id"], typed=desk.right(tasks[0]))
+    desk.ask("at", id=identifier, at={"stage": 1, "task": 1})
+    again = StudyHub(desk.bridge)
+    view = again.view(again.course(identifier))["lesson"]
+    assert view["state"] == "going" and view["at"] == {"stage": 1, "task": 1} and view["stages"][1]["tasks"][0]["done"]["open"]
+
+
+def test_a_task_the_learner_calls_wrong_is_gone_for_good(desk):
+    desk.identifier = identifier = desk.course()
+    _lesson, tasks = desk.lesson(identifier)
+    desk.ask("try", id=identifier, task=tasks[0]["id"], typed="999")
+    told = desk.ask("bad", id=identifier, task=tasks[0]["id"], why="Опечатка")
+    assert tasks[0]["id"] not in json.dumps(told["open"]["lesson"]) and told["open"]["thrown"][0]["why"] == "learner" and not told["open"]["mistakes"]
+    assert desk.refused("try", id=identifier, task=tasks[0]["id"], typed="1")["key"] == "studyNoTask"
+
+
+# The course in the learner's hands -------------------------------------------------------------------------------------------
+def test_each_role_may_have_its_own_model_with_its_own_key(desk, monkeypatch):
+    from sim_gui.services import connections
+    identifier = desk.course(accept=False)
+    monkeypatch.setattr(connections, "chosen_with", lambda _values, part, _same=None: part["connection"])
+    monkeypatch.setattr(desk.bridge.watchers.steps, "model", lambda judge: ({"host": "https://cloud.example/v1", "model": judge["model"]}, "cloud-key") if judge["model"] else ({"host": "http://127.0.0.1:9/v1", "model": "own-model"}, ""))
+    told = desk.ask("team", id=identifier, role="check", chosen={"model": "strict-7b", "connection": "k1"})
+    assert {row["role"]: row["model"] for row in told["open"]["team"]} == {"map": "own-model", "compose": "own-model", "check": "strict-7b", "teach": "own-model"}
+    desk.models.asked.clear()
+    desk.ask("accept", id=identifier)
+    desk.settle()
+    assert {(row["role"], row["model"], row["key"]) for row in desk.models.asked} == {("idea", "own-model", ""), ("tasks", "own-model", ""), ("blind", "strict-7b", "cloud-key")}
+    told = desk.ask("team", id=identifier, role="all", chosen={})
+    assert {row["model"] for row in told["open"]["team"]} == {"own-model"}
+
+
+def test_a_step_that_does_not_come_is_cut_into_smaller_ones_at_the_learners_word(desk):
+    desk.identifier = identifier = desk.course()
+    progress = desk.hub.progress(desk.hub.course(identifier))
+    _lesson, tasks = desk.lesson(identifier)
+    now = time.time()
+    for at in range(4):
+        progress.tried(progress.task(tasks[at % 3]["id"]), typed="1", verdict="wrong", now=now - at * 60)
+    offers = desk.ask("open", id=identifier)["open"]["offers"]
+    assert offers[0]["kind"] == "split" and offers[0]["title"] == "Сложение"
+    steps = desk.ask("answer_offer", id=identifier, offer=offers[0]["id"], yes=True)["open"]["course"]["steps"]
+    assert [step["title"] for step in steps][:3] == ["Сложение до десяти", "Сложение через десяток", STEPS[1][0]]
+    assert steps[1]["needs"] == [steps[0]["id"]] and steps[2]["needs"] == [steps[1]["id"]]
+    assert not any(row["kind"] == "split" for row in desk.ask("open", id=identifier)["open"]["offers"])
+
+
+def test_a_course_goes_to_another_person_without_anything_of_ones_own(desk, monkeypatch):
+    from PySide6.QtWidgets import QFileDialog
+    desk.identifier = identifier = desk.course()
+    _lesson, tasks = desk.lesson(identifier)
+    desk.ask("try", id=identifier, task=tasks[0]["id"], typed="моё личное")
+    file = desk.folder / "course.json"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_args: (str(file), ""))
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *_args: (str(file), ""))
+    desk.ask("save_file", id=identifier)
+    assert "моё личное" not in file.read_text(encoding="utf-8") and "own-model" not in file.read_text(encoding="utf-8")
+    other = desk.ask("open_file")["draft"]
+    told = desk.ask("open", id=other)["open"]
+    assert other != identifier and told["course"]["state"] == "plan" and told["ready"] and told["states"]["s1"]["state"] == "new"
+    file.write_text('{"format": "something"}', encoding="utf-8")
+    assert desk.refused("open_file")["key"] == "studyFileWrong"
+
+
+def test_the_map_is_the_learners_to_change_and_a_deleted_course_waits_in_the_trash(desk):
+    identifier = desk.course(accept=False)
+    steps = desk.ask("edit", id=identifier, steps=["s1", "s3", "s4"], title="Счёт", minutes=10)["open"]["course"]
+    assert [step["id"] for step in steps["steps"]] == ["s1", "s3", "s4"] and steps["steps"][1]["needs"] == [] and (steps["title"], steps["minutes"]) == ("Счёт", 10)
+    assert desk.refused("edit", id=identifier, steps=["s1"])["key"] == "studyFewSteps"
+    assert desk.ask("remove", id=identifier)["courses"] == [] and list((desk.hub.folder / ".trash").iterdir())
+    assert desk.refused("open_nothing")
+
+
+def test_switched_off_it_answers_nothing_but_that(desk):
+    desk.bridge.settings.values["study"] = False
+    assert desk.ask("state")["courses"] == [] and "switched off" in str(desk.refused("begin", goal="Счёт"))

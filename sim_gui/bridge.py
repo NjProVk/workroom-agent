@@ -309,7 +309,7 @@ PAGE_ONLY = frozenset({"protected_key", "protected_own_secrets", "own_secrets", 
     "compact_instructions", "compact_archive", "secret_mask", "secret_mask_words", "subagents_messages",
     "task_queue", "task_board", "answer_check", "answer_checks", "turn_facts", "turn_facts_return", "turn_facts_checks",
     "strong_help_chat_limit", "strong_help_day_limit", "strong_help_month_limit", "strong_help_calls", "library_mode", "library_embed_url", "library_embed_model",
-    "own_model_tools", "watchers", "device_trust", "point_edit", "show_once", "memory_line", "screen_key", "screen_key_told", "screen_model", "screen_hosts", "library_before",
+    "own_model_tools", "watchers", "study", "study_ahead", "device_trust", "point_edit", "show_once", "memory_line", "screen_key", "screen_key_told", "screen_model", "screen_hosts", "library_before",
     "phone_page", "phone_port", "phone_view_only",
     "goal_judge", "goal_max_turns", "goal_stall_turns",
     "show_cache_stats", "cache_warn_tokens", "answer_variants", "split_view", "split_width", "sidebar_menu_fold",
@@ -410,6 +410,8 @@ class Bridge(QObject):
         self.memory = MemoryHub(self)
         from .shown_hub import ShownHub
         self.shown = ShownHub(self)  # what the person showed once in the browser
+        from .study_hub import StudyHub
+        self.study = StudyHub(self)
         self.lock_desk = lock_desk.LockDesk(self)
         self.help.exit.locks = lock_desk.HelpLocks(self.lock_desk)
         self.lock_desk.guard_own_requests()
@@ -2378,6 +2380,8 @@ class Bridge(QObject):
                 self.watchers.request(identifier, args)
             elif method == "memory":
                 self.memory.request(identifier, args)
+            elif method == "study":
+                self.study.request(identifier, args)
             elif method == "phone":
                 self.reply(identifier, self.phone.action(args))
             elif method == "devices":
@@ -5651,6 +5655,7 @@ class Bridge(QObject):
         self.phone.close()
         self.library.close()
         self.watchers.close()
+        self.study.close()
         for sid in list(self.checks.running):
             self.checks.forget(sid)
         self.probe_queue.clear()
