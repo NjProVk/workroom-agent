@@ -6,6 +6,7 @@ a step. In quiet hours the messages wait and come as one in the morning; the wor
 for the user to open the watcher or to press a button under its message."""
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime
 import json
 import re
@@ -13,7 +14,7 @@ import secrets
 import time
 
 from .engine.outside_frame import framed_text
-from .services import external_models, notifications, watchers
+from .services import connections, external_models, notifications, watchers
 from .watch_words import Words
 
 APP = "Workroom Agent"
@@ -36,20 +37,24 @@ class Steps:
     # What is said --------------------------------------------------------------------------------------
     def content(self, row, event) -> str:
         """What happened, for a model: whole, and between the marks that say whose words these are."""
-        parts = [f"Watched: {row['source'].get('address') or row['source'].get('folder') or row['source'].get('command') or row['source']['kind']}"]
+        parts = [f"The watcher's name: {row['name']}", f"Watched: {row['source'].get('address') or row['source'].get('folder') or row['source'].get('command') or row['source']['kind']}"]
         if event["from"]:
             parts.append("Before:\n" + event["from"])
         if event["to"]:
             parts.append("Now:\n" + event["to"])
         parts += ["\n".join(filter(None, (item["title"], item.get("link"), item.get("text")))) for item in event["items"]]
         parts += ["Gone: " + path for path in event.get("left") or []]
-        return framed_text("watcher " + row["name"], "\n\n".join(parts))
+        return framed_text("watcher", "\n\n".join(parts))
 
     # An event --------------------------------------------------------------------------------------------
     def happened(self, row, state, event, line):
         """line: its place in the journal, where every step leaves what became of it."""
         line["did"] = []
         if not row["judge"]["on"]:
+            self.go(row, state, event, line)
+        elif self.model(row["judge"])[0] is None:
+            line["did"].append({"do": "judge", "note": "connection"})  # no other server is asked instead
+            self.adrift(row, state, row["judge"])
             self.go(row, state, event, line)
         elif not watchers.may(row, state, "model", datetime.now()):
             line["did"].append({"do": "judge", "note": "limit"})  # better told once too often than never
@@ -87,14 +92,18 @@ class Steps:
                     did.update({"note": "closed"} if closed else {"to": step["address"]})
                     if not closed:
                         self.post(row, step, event, did, state)
-                elif step["do"] == "scheme":
-                    self.bridge.schemes.start(step["scheme"], "\n\n".join(filter(None, (step["task"], self.content(row, event)))), {"title": row["name"]})
+                elif step["do"] == "agent" and self.lost(step):
+                    did["note"] = "connection"
+                    self.adrift(row, state, step)
                 elif not watchers.may(row, state, "model", now):
                     did["note"] = "limit"
                     if not watchers.today(state, now).get("full"):
                         state["day"]["full"] = True
                         watchers.write(state, "limit", time.time(), count=row["most"]["model"])
                         self.trouble(row, state, self.text("watchLine_limit"), always=True)
+                elif step["do"] == "scheme":
+                    state["woken"] += 1
+                    self.bridge.schemes.start(step["scheme"], "\n\n".join(filter(None, (step["task"], self.content(row, event)))), {"title": row["name"]})
                 elif step["do"] == "shown":
                     self.shown(row, step, did)
                 else:
@@ -103,6 +112,18 @@ class Steps:
             except Exception as exc:  # one step that fails does not keep the next from its turn
                 did["error"] = str(exc)[:300]
         self.hub.changed(row["id"])
+
+    def lost(self, part) -> bool:
+        """Whether the connection a model was chosen with is no longer there: what was noticed goes to no other server."""
+        values = self.bridge.settings.values
+        return bool(part.get("model") and part.get("connection")) and connections.find(values, part["connection"]) is None
+
+    def adrift(self, row, state, part):
+        if state.get("adrift") != part["connection"]:  # once, till another model is chosen
+            state["adrift"] = part["connection"]
+            words = self.text("watchNoConnection", model=part["model"])
+            watchers.write(state, "connection", time.time(), text=part["model"])
+            self.trouble(row, state, words, always=True)
 
     def closed(self, row) -> bool:
         """Whether a project this watcher has to do with is closed (Settings -> Locks): nothing of it goes out."""
@@ -141,28 +162,63 @@ class Steps:
     def to_telegram(self, row, said, choices):
         settings, bridge = self.bridge.settings, self.bridge
         token, chat, markup = settings.telegram_token(), settings.values["telegram_chat_id"], None
-        self.phone = {key: one for key, one in self.phone.items() if one["watch"] != row["id"] and one["until"] > time.time()}  # the newest message has the buttons
+        self.retire(row["id"])  # the newest message has the buttons
+        key = ""
         if settings.telegram_answers_ready():
             key = secrets.token_urlsafe(6)
-            self.phone[key] = {"watch": row["id"], "until": time.time() + BUTTONS_LAST}
+            self.phone[key] = {"watch": row["id"], "until": time.monotonic() + BUTTONS_LAST, "message": None}
             markup = notifications.buttons([[(label, f"w:{key}:{value}") for label, value in choices]])
             bridge.replies.watch(token, chat)
 
         def done(value, error):
             if error or not value.get("ok"):
+                self.phone.pop(key, None)
                 self.hub.failed_step(row["id"], str(error or value.get("error") or ""))
+            elif key in self.phone:
+                self.phone[key]["message"] = value.get("message_id")
+            elif key:
+                self.unbutton(value.get("message_id"))  # retired while it was on its way
         bridge.run_task(lambda: notifications.send(token, chat, f"{row['name']}\n\n{said}", reply_markup=markup), done)
 
     def telegram_button(self, rest, event):
         """A button under a watcher's message in Telegram (Bridge.telegram_button)."""
         key, _, value = rest.partition(":")
         entry, token = self.phone.get(key), self.bridge.settings.telegram_token()
-        said = self.pressed(entry["watch"], value) if entry and entry["until"] > time.time() else self.text("telegramAnswerClosed")
+        said = self.pressed(entry["watch"], value) if entry and entry["until"] > time.monotonic() else self.text("telegramAnswerClosed")
         self.bridge.run_task(lambda: notifications.answer_button(token, event.get("callback_id"), said))
         self.bridge.telegram_reply(said, event.get("message_id"))
 
     def waits_for_telegram(self) -> bool:
-        return any(one["until"] > time.time() for one in self.phone.values())
+        return any(one["until"] > time.monotonic() for one in self.phone.values())
+
+    def retire(self, identifier=None):
+        """The buttons under a watcher's messages in Telegram go, or those that are too old by now."""
+        for key, one in list(self.phone.items()):
+            if one["watch"] == identifier or one["until"] <= time.monotonic():
+                self.unbutton(self.phone.pop(key)["message"])
+
+    def unbutton(self, message):
+        settings = self.bridge.settings
+        token, chat = settings.telegram_token(), settings.values.get("telegram_chat_id", "")
+        if message and token and chat:
+            self.bridge.run_task(lambda: notifications.clear_buttons(token, chat, message))
+
+    def tidy(self):
+        """Telegram is asked for answers only while something there can be answered."""
+        if self.phone:
+            self.retire()
+            self.rest()
+
+    def rest(self):
+        if not self.waits_for_telegram() and not self.bridge.telegram_questions:
+            self.bridge.replies.pause()
+
+    def forget(self, identifier):
+        """A watcher that is gone: nobody waits for its buttons."""
+        self.bridge.channels.forget("watch:" + identifier)
+        if any(one["watch"] == identifier for one in self.phone.values()):
+            self.retire(identifier)
+            self.rest()
 
     def pressed(self, identifier, value) -> str:
         """A button under a watcher's message, wherever it was pressed: whoever pressed it has seen the message."""
@@ -235,9 +291,9 @@ class Steps:
         """The watcher's own chat gets the task: a new one the first time, that one afterwards, once it is free."""
         modes, usual = watchers.MODES, self.bridge.settings.values.get("permission_mode") or "default"
         mode = min(step["permission_mode"], usual if usual in modes else "default", key=modes.index)  # never more than any chat has
-        prompt = (f"[The watcher \"{row['name']}\" the user set up noticed something and gives you this task. Nobody is watching it live: do the work, "
+        prompt = (f"[A watcher the user set up noticed something and gives you this task. Nobody is watching it live: do the work, "
                   f"then say in a few lines what you did.]\n\n{step['task']}\n\n{self.content(row, event)}")
-        given = {"scheduled": row["name"], "permission_mode": mode, "model": step["model"] or None}
+        given = {"scheduled": row["name"], "permission_mode": mode, "model": step["model"] or None, "connection": step.get("connection") or ""}
         session = self.bridge.sessions.get(state["chat"])
         if session is not None and session["status"] != "idle":
             state.setdefault("tasks", []).append({"text": prompt, "given": given, "line": line["at"]})
@@ -289,6 +345,9 @@ class Steps:
             waiting = state.get("tasks") or []
             if waiting and session.get("status") == "idle":
                 task = waiting.pop(0)
+                if self.lost(task["given"]):
+                    self.adrift(row, state, task["given"])
+                    continue
                 try:
                     self.bridge.send_message({"id": sid, "text": task["text"], **task["given"]})
                 except Exception as exc:  # the app is in the middle of ending the chat's turn: that goes on
@@ -300,12 +359,16 @@ class Steps:
             self.hub.changed(row["id"])
 
     def post(self, row, step, event, did, state):
-        import httpx
-        address = watchers.address(step)
+        from .services import research
+        address, proxy = watchers.address(step), self.bridge.http_proxy()
         body = {"watcher": row["name"], "id": row["id"], "at": event["at"], "why": event["why"], "from": event["from"], "to": event["to"], "items": event["items"]}
 
+        async def sent():
+            async with research.web_client(proxy, 20) as client:
+                return await client.post(address, json=body, headers={"User-Agent": APP})
+
         def send():
-            answer = httpx.post(address, json=body, timeout=20, follow_redirects=False, headers={"User-Agent": APP})
+            answer = asyncio.run(sent())
             if answer.status_code >= 300:
                 raise ValueError(f"HTTP {answer.status_code}")
 
@@ -313,20 +376,26 @@ class Steps:
             if error:
                 did["error"] = str(error).replace(address, step["address"])[:200]
                 self.hub.changed(row["id"])
-        self.bridge.run_task(send, done)
+        self.hub.aside(send, done)
 
     # "Does it matter?" --------------------------------------------------------------------------------------
-    def model(self, name) -> tuple[dict, str]:
-        """The model that is asked: one of Settings -> Other models, else the app's own."""
-        values = self.bridge.settings.values
-        profile = next((one for one in values.get("external_agents") or [] if one["id"] == name), None)
+    def model(self, judge) -> tuple[dict | None, str]:
+        """(the model that is asked with its address, that address's key): one of Settings -> Other models, one of the
+        connection it was chosen with, else the app's own. None when that connection is gone."""
+        settings, name = self.bridge.settings, judge["model"]
+        profile = next((one for one in settings.values.get("external_agents") or [] if one["id"] == name), None)
         if profile is not None:
             return profile, external_models.keys([profile]).get(profile["id"], "")
-        return ({"host": values.get("ollama_host") or "http://localhost:11434", "model": name or values.get("model") or "", "api_provider": values.get("api_provider") or "auto"},
-                self.bridge.settings.api_key())
+        if self.lost(judge):
+            return None, ""
+        row = connections.find(settings.values, judge.get("connection")) if name else None
+        values = connections.options(row) if row else settings.values
+        host = values.get("ollama_host") or connections.USUAL
+        key = connections.key_of(row) if row else self.bridge.server_of(None)[1]
+        return {"host": host, "model": name or values.get("model") or "", "api_provider": values.get("api_provider") or "auto"}, key
 
     def weigh(self, row, state, event, line):
-        profile, key = self.model(row["judge"]["model"])
+        profile, key = self.model(row["judge"])
         if self.closed(row) and not self.bridge.lock_desk.own(external_models.as_chat_model(profile)):
             line["did"].append({"do": "judge", "note": "closed"})
             self.go(row, state, event, line)
@@ -354,7 +423,7 @@ class Steps:
                 self.hub.changed(row["id"])
             else:  # what the model did not say is not a reason to keep silent
                 self.go(row, state, event, line)
-        self.bridge.run_task(ask, done)
+        self.hub.aside(ask, done)  # a model may think for minutes: the threads of the chats are not for that
 
 
 def verdict(text) -> tuple[bool | None, str]:

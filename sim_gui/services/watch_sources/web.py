@@ -2,14 +2,13 @@
 through the user's proxy, no address of the local network but the one the user gave to this watcher."""
 from __future__ import annotations
 
-import asyncio
 import json
 import re
 import socket
 from urllib.parse import urljoin, urlsplit
 
 from .. import research
-from .base import Context, Reading, Trouble
+from .base import Context, Reading, Trouble, run
 
 FEED = "application/rss+xml,application/atom+xml,application/xml;q=0.9,text/xml;q=0.8,*/*;q=0.5"
 # Where a site that does not name its feed usually has it.
@@ -17,6 +16,7 @@ USUAL = ("feed", "rss.xml", "atom.xml", "feed.xml", "index.xml", "rss")
 NEVER = re.compile(r"(?i)169\.254\.|fe80:|metadata\.google\.internal$|instance-data$")  # what a cloud tells its machines
 CHOICES = 40
 THIN = 40    # characters: a page with less in it, and with scripts, is drawn by them
+SILENT = {"away", "late", "noName"}  # nobody answered: a site that is down, or this computer without a network
 SHORT = 200  # a text of this size may be one value
 
 
@@ -35,16 +35,18 @@ def fetch(url, accept, source, context: Context, remember=True) -> dict | None:
         async with research.web_client(context.proxy) as client:
             return await research.fetch_page(client, url, accept, headers=headers, allowed=allowed)
     try:
-        answer = asyncio.run(go())
+        answer = run(go(), context.stop)
+    except Trouble:
+        raise
     except research.Blocked as exc:
         where = stands(urlsplit(url).hostname or "")
         if where == "nowhere":
-            raise Trouble("away", "DNS") from None
+            raise Trouble("noName", urlsplit(url).hostname) from None
         if where == "near" and not source.get("local"):
             raise Trouble("local", urlsplit(url).netloc.rpartition("@")[2]) from None
         raise Trouble("blocked", exc) from None
     except Exception as exc:
-        raise Trouble("away", type(exc).__name__) from None
+        raise unanswered(exc, urlsplit(url).hostname) from None
     status, told = answer["status"], answer.get("headers") or {}
     if status == 304:
         return None
@@ -58,9 +60,20 @@ def fetch(url, accept, source, context: Context, remember=True) -> dict | None:
     return {**answer, "text": research.decode(answer["body"], answer["type"])}
 
 
+def unanswered(exc, host) -> Trouble:
+    """Why nothing came, by a name the page has a sentence for."""
+    import httpx
+    if isinstance(exc, httpx.TimeoutException):
+        return Trouble("late")
+    said = str(exc)
+    return Trouble("certificate") if "CERTIFICATE" in said else Trouble("noName", host) if re.search(r"getaddrinfo|[Nn]ame or service|nodename", said) else Trouble("away")
+
+
 def stands(host) -> str:
     """Where a name leads: "far", "near" (this computer or its network) or "nowhere"."""
-    if asyncio.run(research.public_host(host)):
+    if research.near(host):
+        return "near"
+    if run(research.public_host(host)):
         return "far"
     try:
         socket.getaddrinfo(str(host).strip("[]"), None)
@@ -135,7 +148,7 @@ def feed(source, address, context: Context) -> Reading | None:
         try:
             other = fetch(url, FEED, source, context)
         except Trouble as trouble:
-            if trouble.code in {"slow", "away"}:
+            if trouble.code in {"slow", "closing", *SILENT}:
                 raise
             continue
         rows = entries(other["text"]) if other else None

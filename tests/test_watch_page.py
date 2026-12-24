@@ -51,7 +51,7 @@ class World:
         return json.dumps({"error": answer.get("error"), "result": answer.get("result"), "wrong": answer.get("wrong")})
 
     def settle(self):
-        spin_until(self.app, lambda: not self.hub.busy and not self.hub.asked and not self.bridge.tasks)
+        spin_until(self.app, lambda: not self.hub.busy and not self.hub.asked and not self.hub.jobs and not self.bridge.tasks)
 
     def heard(self):
         """What the app told the page meanwhile."""
@@ -130,7 +130,7 @@ def test_the_list_and_one_watcher_with_its_journal(world, page):  # noqa: F811
     detail = window.locator("#watch-detail")
     expect(detail.locator(".watch-seen strong")).to_have_text("89 500")
     expect(detail).to_contain_text("Станет ниже 90 000")
-    expect(detail).to_contain_text("если не увидишь за 15 мин, написать в Telegram")
+    expect(detail).to_contain_text("Если не увидишь за 15 мин, написать в Telegram")
     lines = detail.locator(".watch-journal li")
     expect(lines).to_have_count(8)
     expect(lines.nth(0)).to_contain_text("89 500, без изменений")
@@ -248,6 +248,82 @@ def test_the_agents_watcher_is_a_card_under_its_answer(world, page):  # noqa: F8
     expect(card.first.locator(".watch-badge")).to_have_text("смотрит")
     card.first.locator('[data-action="watch-change"]').click()
     expect(page.locator("#watch-form #watch-name")).to_have_value("Новые модели")
+
+
+def confirm(page, yes):  # noqa: F811
+    page.locator(f'.settings-confirm [data-confirm="{"yes" if yes else "no"}"]').click()
+
+
+def test_a_form_is_left_only_at_the_users_word(world, page):  # noqa: F811
+    flat, news, *_rest = sample(world)
+    world.show().click()
+    form, rows = page.locator("#watch-form"), page.locator(".watch-row")
+    page.locator("#watch-new").click()
+    rows.nth(1).click()  # nothing typed: nothing asked
+    expect(page.locator("#watch-title")).to_have_text("Новые модели")
+    page.locator("#watch-new").click()
+    form.locator("#watch-name").fill("Билеты")
+    for leave in (lambda: rows.nth(1).click(), lambda: page.locator("#watch-new").click()):
+        leave()
+        expect(page.locator(".settings-confirm")).to_contain_text("Изменения не сохранены")
+        confirm(page, False)
+        expect(form.locator("#watch-name")).to_have_value("Билеты")
+    page.keyboard.press("Escape")
+    expect(page.locator(".watchers-modal")).to_have_count(0)
+    page.evaluate("(id) => window.__fixture.send('page_command', { action: 'chat', id: 'watch:' + id })", news["id"])
+    confirm(page, False)
+    expect(form.locator("#watch-name")).to_have_value("Билеты")
+    rows.nth(0).click()
+    confirm(page, True)
+    expect(page.locator("#watch-title")).to_have_text("Квартира на Лесной")
+
+
+def test_a_look_that_is_no_longer_wanted_changes_nothing(world, page):  # noqa: F811
+    """The answer to "Check" comes after "Cancel", or after the address was put right."""
+    page.evaluate("""() => { const ask = window.fixtureAnswer; window.held = [];
+      window.fixtureAnswer = (method, args) => { const told = ask(method, args); return JSON.parse(args).action === 'try' ? new Promise((go) => window.held.push(() => told.then(go))) : told; }; }""")
+    world.show().click()
+    form = page.locator("#watch-form")
+    begin = lambda: (page.locator("#watch-new").click(), form.locator("#watch-kind-feed").click(), form.locator("#watch-address").fill(NEWS), form.locator("#watch-try").click())  # noqa: E731
+    begin()
+    form.locator('[data-action="watch-cancel"]').click()
+    page.evaluate("window.held.shift()()")
+    page.wait_for_timeout(200)
+    expect(form).to_have_count(0)
+    expect(page.locator(".toast")).to_have_count(0)
+    begin()
+    form.locator("#watch-address").fill(NEWS + "/right")
+    page.evaluate("window.held.shift()()")
+    expect(form.locator("#watch-try")).to_be_enabled()
+    expect(form.locator("#watch-address")).to_have_value(NEWS + "/right")
+    expect(form.locator("#watch-tried")).to_be_empty()
+
+
+def test_a_site_that_never_answered_is_not_called_unseen(world, page):  # noqa: F811
+    world.there[FLAT] = Trouble("away")
+    row = world.save(name="Квартира", source={"kind": "page", "address": FLAT, "local": True})
+    for _ in range(2):
+        world.hub.look_now(row["id"])
+        world.settle()
+    world.show().click()
+    detail = page.locator("#watch-detail")
+    expect(detail.locator(".watch-seen")).to_contain_text("Пока ничего не прочитал")
+    expect(detail.locator(".watch-trouble strong")).to_have_text("Не отвечает")
+    expect(detail).not_to_contain_text("Ещё не смотрел")
+
+
+def test_a_damaged_file_is_told_until_the_user_has_heard(world, page):  # noqa: F811
+    sample(world)
+    world.hub.damaged = {"file": "watchers.damaged-2026-12-24.json", "left": 4}
+    link = world.show()
+    expect(link.locator(".watch-mark")).to_contain_text("3")
+    link.click()
+    told = page.locator("#watch-damaged")
+    expect(told).to_contain_text("Из копии вернулось: 4")
+    expect(told).to_contain_text("watchers.damaged-2026-12-24.json")
+    told.locator("button").click()
+    expect(told).to_be_empty()
+    assert world.hub.damaged is None
 
 
 def test_a_notification_opens_its_watcher(world, page):  # noqa: F811

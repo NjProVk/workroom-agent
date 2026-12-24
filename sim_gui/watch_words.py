@@ -2,12 +2,14 @@
 messages in the channels all say it the same way."""
 from __future__ import annotations
 
+import json
 from pathlib import Path
 import re
 
 from PySide6.QtCore import QLocale
 
 from . import i18n
+from .services import connections
 
 PLAIN = re.compile(r"-?\d+(\.\d+)?")
 
@@ -44,6 +46,12 @@ class Words:
             return f"{source['server']} / {source['tool']}"
         return source.get("address") or source.get("command") or ""
 
+    def place(self, row) -> str:
+        """What is looked at, with all that picks it out."""
+        source = row["source"]
+        more = [source.get("path"), *(source.get("place") or {}).values(), source.get("cwd"), json.dumps(source.get("args") or source.get("config"), ensure_ascii=False) if source.get("args") or source.get("config") else ""]
+        return " · ".join(filter(None, [self.kind(row), self.source(row), *(str(one) for one in more if one)]))
+
     def kind(self, row) -> str:
         kind = row["source"]["kind"]
         return self.source(row) if kind.startswith("own:") else self.text("watchKind_" + kind)
@@ -53,29 +61,39 @@ class Words:
         said = self.text("watchAnd" if row["match"] == "all" else "watchOr").join(parts)
         return said + (self.text("watchIfMatters", ask=row["judge"]["ask"]) if row["judge"]["on"] else "")
 
-    def step(self, step) -> str:
+    def by(self, part) -> str:
+        """The model a part of a watcher names, with the connection it goes with."""
+        if not part.get("model"):
+            return ""
+        row = connections.find(self.bridge.settings.values, part.get("connection"))
+        return self.text("watchDo_by", model=part["model"], connection=row["name"] if row else "?")
+
+    def step(self, step, whole=False) -> str:
+        """whole: with every word of a task, for whoever is to say yes to it."""
         if step["do"] == "channel":
             name = "Telegram" if step["to"] == "telegram" else next((one["name"] for one in self.bridge.channels.rows() if one["id"] == step["to"]), "?")
             return self.text(("watchDo_channel" if step["to"] else "watchDo_channels") + ("Later" if step["after"] else ""), name=name, minutes=step["after"])
         if step["do"] == "agent":
-            return self.text("watchDo_agent", task=" ".join(step["task"].split())[:160])
+            return self.text("watchDo_agent", task=step["task"] if whole else short(step["task"])) + (self.text("watchDo_in", folder=step["folder"]) if whole and step["folder"] else "") + (self.by(step) if whole else "")
         if step["do"] == "scheme":
-            return self.text("watchDo_scheme", name=next((one["name"] for one in self.bridge.schemes.rows() if one["id"] == step["scheme"]), "?"))
+            return self.text("watchDo_scheme", name=next((one["name"] for one in self.bridge.schemes.rows() if one["id"] == step["scheme"]), "?")) + (f": {step['task']}" if whole and step["task"] else "")
         if step["do"] == "shown":
             return self.text("watchDo_shown", name=next((one["name"] for one in self.bridge.shown.rows if one["id"] == step["action"]), "?"))
         return self.text("watchDo_" + step["do"], address=step.get("address", ""))
 
+    def steps(self, row) -> list[str]:
+        """Every step with all its words, a line of its own each."""
+        return [said[:1].upper() + said[1:] for said in (self.step(step, whole=True) for step in row["do"])]
+
     def every(self, row) -> str:
-        if row["source"]["kind"] == "folder":
-            return self.text("watchAtOnce")
         minutes = row["every"]
         unit, size = ("Days", 1440) if minutes % 1440 == 0 else ("Hours", 60) if minutes % 60 == 0 else ("Minutes", 1)
         count = minutes // size
-        return self.text("watchEvery" + (unit if count > 1 or unit == "Minutes" else unit[:-1]), n=count)
+        return self.text("watchEvery" + (unit if count > 1 else unit[:-1]), n=count)
 
     def all(self, row) -> dict:
         when, steps = self.when(row), "; ".join(map(self.step, row["do"]))
-        return {"kind": self.kind(row), "source": self.source(row), "when": when[:1].upper() + when[1:], "do": steps[:1].upper() + steps[1:], "every": self.every(row), "waits": self.text("watchWaits", when=when)}
+        return {"kind": self.kind(row), "steps": self.steps(row), "source": self.source(row), "when": when[:1].upper() + when[1:], "do": steps[:1].upper() + steps[1:], "every": self.every(row), "waits": self.text("watchWaits", when=when)}
 
     def trouble(self, code, detail="") -> str:
         key = "watchTrouble_" + code
@@ -96,8 +114,22 @@ class Words:
             return f"{before} → {after}"
         return after[:900] or f"{self.text('watchLeft')}: {before[:600]}"
 
-    def card(self, row, saw) -> str:
-        """The question before the agent sets one up, each fact on its line (turn_support.question_view reads it so)."""
-        said = self.all(row)
-        facts = [("watchCardWatch", f"{said['source'] or said['kind']}, {said['every']}"), ("watchCardNow", self.number(saw)[:200]), ("watchCardWhen", said["when"]), ("watchCardDo", said["do"])]
-        return "\n".join([self.text("watchCardTitle", name=row["name"]), *(f"{self.text(key)}: {' '.join(value.split())}" for key, value in facts if value)])
+    def facts(self, row) -> list[list[str]]:
+        """All that a yes to a watcher is a yes to, word for word."""
+        when = self.when(row)
+        return [[self.text("watchCardWatch"), self.place(row)], [self.text("watchCardWhen"), when[:1].upper() + when[1:]], [self.text("watchCardDo"), "\n".join(self.steps(row))], [self.text("watchFactOften"), self.every(row)]]
+
+    def card(self, row, saw) -> dict:
+        """The question before the agent sets one up."""
+        watch, *rest = self.facts(row)
+        return {"title": self.text("watchCardTitle", name=row["name"]), "rows": [watch, *([[self.text("watchCardNow"), self.number(saw)[:200]]] if saw else []), *rest]}
+
+    def changes(self, old, new) -> list[list[str]]:
+        """What was and what will be, of every fact that changes."""
+        pairs = zip([[self.text("watchName"), old["name"]], *self.facts(old)], [[self.text("watchName"), new["name"]], *self.facts(new)])
+        return [[self.text(key, field=name), said] for (name, was), (_name, will) in pairs if was != will for key, said in (("watchCardWas", was), ("watchCardWill", will))]
+
+
+def short(text, most=160) -> str:
+    text = " ".join(text.split())
+    return text if len(text) <= most else text[:most].rstrip() + "…"

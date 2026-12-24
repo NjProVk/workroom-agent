@@ -62,11 +62,11 @@ def world(tmp_path):
 
 
 def coin(site, path="/coin", **more):
-    return {"name": "Coin", "source": {"kind": "json", "address": site.url + path, "path": "usd"}, "when": [{"is": "below", "value": 90000}], "do": [{"do": "app"}], "every": 5, **more}
+    return {"name": "Coin", "source": {"kind": "json", "address": site.url + path, "path": "usd", "local": True}, "when": [{"is": "below", "value": 90000}], "do": [{"do": "app"}], "every": 5, **more}
 
 
 def settled(world):
-    spin_until(world.app, lambda: not world.hub.busy and not world.hub.asked and not world.bridge.tasks)
+    spin_until(world.app, lambda: not world.hub.busy and not world.hub.asked and not world.hub.jobs and not world.bridge.tasks)
 
 
 def lines(world, row):
@@ -179,13 +179,13 @@ def test_the_night_the_computer_slept_is_said_and_followed_by_one_look(world, si
     assert len(fresh.state(row["id"])["journal"]) == count
 
 
-def test_a_folder_says_itself_that_something_came(world):
+def test_a_file_that_is_whole_is_met_at_the_next_look(world):
     place = world.folder / "in"
     place.mkdir()
     row = world.hub.save({"name": "Bills", "source": {"kind": "folder", "folder": str(place), "mask": "*.pdf"}, "when": [{"is": "new"}], "do": [{"do": "app"}]})
     settled(world)
-    world.hub.watch_folders()
     (place / "bill.pdf").write_text("x", encoding="utf-8")
+    world.hub.tick(time.time() + 61)  # still being written: looked at again by itself a few seconds later
     spin_until(world.app, lambda: "event" in lines(world, row), 25)
     assert world.hub.state(row["id"])["journal"][-1]["items"][0]["title"] == "bill.pdf"
 
@@ -289,7 +289,6 @@ def bills(world, monkeypatch):
     monkeypatch.setattr("sim_gui.services.watch_sources.near.SETTLED", 0)
     row = world.hub.save({"name": "Bills", "source": {"kind": "folder", "folder": str(place)}, "when": [{"is": "new"}], "do": [{"do": "shown", "action": "a1"}], "most": {"model": 2, "told": 5}})
     settled(world)
-    monkeypatch.setattr(world.hub, "folder_moved", lambda path: None)  # the looks are this test's
 
     def look():
         world.hub.look_now(row["id"])
@@ -530,7 +529,7 @@ def test_a_closed_project_and_a_security_program_have_no_watchers(world, monkeyp
 def test_a_settings_file_brings_watchers_without_keys_and_paused(world, site):
     from sim_gui.services import settings_transfer
     from sim_gui.services.settings import DEFAULTS
-    started(world, site, source={"kind": "json", "address": site.url + "/coin?api_key=s3cretvalue", "path": "usd"})
+    started(world, site, source={"kind": "json", "address": site.url + "/coin?api_key=s3cretvalue", "path": "usd", "local": True})
     data = settings_transfer.export(world.bridge.settings.values, DEFAULTS, "1", world.hub.rows)
     assert "s3cretvalue" not in json.dumps(data) and "protected" not in json.dumps(data["watchers"]) and data["watchers"][0]["name"] == "Coin"
     assert world.hub.arrive(data["watchers"]) == 1

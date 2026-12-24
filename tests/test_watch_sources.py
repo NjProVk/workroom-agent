@@ -206,7 +206,7 @@ def test_a_closed_folder_is_not_looked_into(tmp_path):
 
 
 def test_a_command_gives_what_it_printed(tmp_path):
-    run = lambda code: read({"kind": "command", "command": f'"{sys.executable}" -c "{code}"', "cwd": str(tmp_path)}, "", Context())  # noqa: E731
+    run = lambda code: read({"kind": "command", "command": f"""{'& ' if os.name == 'nt' else ''}'{sys.executable}' -c "{code}\"""", "cwd": str(tmp_path)}, "", Context())  # noqa: E731
     reading = run("print('free: 42 GB')")
     assert (reading.text, reading.number) == ("free: 42 GB", 42)
     with pytest.raises(Trouble) as caught:

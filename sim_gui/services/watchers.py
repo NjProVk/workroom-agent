@@ -17,6 +17,7 @@ import time
 from urllib.parse import parse_qsl, quote, urlsplit, urlunsplit
 
 from . import schedules
+from .connections import chosen_with
 from .secrets import protect, unprotect
 from .watch_sources import FASTEST, KINDS, Reading, own_kind, state_kind
 from .workspace import remote_path
@@ -180,7 +181,7 @@ def clean_steps(rows, old=()) -> list[dict]:
         if sort == "channel":
             item.update(to=str(row.get("to") or "")[:60], after=whole(row.get("after"), 0, 0, 1440))
         if sort == "agent":
-            item.update(task=str(row.get("task") or "").strip()[:20_000], folder=str(row.get("folder") or "")[:1000], model=str(row.get("model") or "")[:200],
+            item.update(task=str(row.get("task") or "").strip()[:20_000], folder=str(row.get("folder") or "")[:1000], model=str(row.get("model") or "")[:200], connection=str(row.get("connection") or "")[:40],
                         permission_mode=row.get("permission_mode") if row.get("permission_mode") in MODES else "default")
             if not item["task"]:
                 raise Wrong("Write what the agent is to do", "watchWrongTask", field=field)
@@ -215,7 +216,7 @@ def clean(row, old=None) -> dict:
         raise Wrong("Give the watcher a name", "watchWrongName", field="name")
     source = clean_source(row.get("source"), old.get("source"))
     judge = row.get("judge") if isinstance(row.get("judge"), dict) else {}
-    judge = {"on": bool(judge.get("on")), "ask": str(judge.get("ask") or "").strip()[:2000], "model": str(judge.get("model") or "")[:200]}
+    judge = {"on": bool(judge.get("on")), "ask": str(judge.get("ask") or "").strip()[:2000], "model": str(judge.get("model") or "")[:200], "connection": str(judge.get("connection") or "")[:40]}
     if judge["on"] and not judge["ask"]:
         raise Wrong("Say what matters to you", "watchWrongJudge", field="judge")
     quiet_, most = (row.get(key) if isinstance(row.get(key), dict) else {} for key in ("quiet", "most"))
@@ -227,7 +228,7 @@ def clean(row, old=None) -> dict:
     return {"id": row["id"] if IDENTIFIER.fullmatch(str(row.get("id") or "")) else secrets.token_hex(6), "name": name, "source": source,
             "when": clean_when(row.get("when"), source["kind"]), "match": "all" if row.get("match") == "all" else "any", "judge": judge,
             "do": clean_steps(row.get("do"), old.get("do") or ()),
-            "every": whole(row.get("every"), 30, FASTEST.get(source["kind"], 5), LONGEST), "quiet": {"on": bool(quiet_.get("on")), **hours},
+            "every": folder_every(source) if source["kind"] == "folder" else whole(row.get("every"), 30, FASTEST.get(source["kind"], 5), LONGEST), "quiet": {"on": bool(quiet_.get("on")), **hours},
             "most": {"model": whole(most.get("model"), 3, 0, 200), "told": whole(most.get("told"), 10, 1, 500)}, "paused": bool(row.get("paused")),
             "made": {"by": "agent" if made.get("by") == "agent" else "user", "chat": str(made.get("chat") or "")[:64], "project": str(made.get("project") or "")[:1000]},
             "created": float(row.get("created") or 0) or time.time()}
@@ -238,6 +239,24 @@ def public(value):
     if isinstance(value, dict):
         return {key: public(item) for key, item in value.items() if not key.startswith("protected_")}
     return [public(item) for item in value] if isinstance(value, list) else value
+
+
+def bind(row, values, old=None) -> dict:
+    """Each model a watcher names goes with the connection it was chosen with (connections.chosen_with): the one it had
+    while that is there and the name is the same, else the one in use. A model of Settings -> Other models has its own."""
+    others = {one.get("id") for one in values.get("external_agents") or []}
+    there = {one["id"] for one in values.get("connections") or []}
+    before = [part for part in ([old["judge"], *old["do"]] if old else []) if part.get("connection") in there]
+    for part in (row["judge"], *(step for step in row["do"] if step["do"] == "agent")):
+        same = next((one for one in before if one.get("model") == part.get("model")), None)
+        part["connection"] = "" if part.get("model") in others else chosen_with(values, part, same)
+    return row
+
+
+def folder_every(source) -> int:
+    """A folder is looked at each minute; one with all that is in it, or one on another computer, less often. It is not
+    watched through the system: Windows would then hold the folders above it, and nobody could rename them."""
+    return 5 if source.get("deep") or remote_path(source["folder"]) else 1
 
 
 def carried(rows) -> list[dict]:
@@ -415,6 +434,14 @@ def plan(row, state, now, slow=False, wait=0.0):
     state["slow"] = min(state["slow"] * 2, 4096) if slow else max(1, state["slow"] // 2)
     usual = max(row["every"], FASTEST.get(row["source"]["kind"], 5) or 5) * 60
     state["next"] = now + max(usual, min(usual * state["slow"], 86400), min(float(wait or 0), 7 * 86400) if slow else 0)
+
+
+def clock_back(state, now) -> bool:
+    """The computer's clock was ahead and has been put right: what was planned by it is far off, so it is done now."""
+    if state["at"] <= now + 60:
+        return False
+    state.update(at=now, next=0.0, later=[{**one, "at": min(one["at"], now)} for one in state["later"]])
+    return True
 
 
 def quiet(hours, now: datetime) -> bool:

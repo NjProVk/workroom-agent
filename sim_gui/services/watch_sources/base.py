@@ -4,6 +4,8 @@ Your own source is a .py file in the data folder's `watch_sources` folder with a
 (docs/WATCHERS.en.md); the fields it asks for are the ones notification channels have."""
 from __future__ import annotations
 
+import asyncio
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 import threading
 from typing import Callable
@@ -18,6 +20,40 @@ class Trouble(Exception):
     def __init__(self, code, detail="", wait=0.0):
         super().__init__(f"{code}: {detail}" if detail else code)
         self.code, self.detail, self.wait = code, str(detail)[:300], wait
+
+
+class Lookups(ThreadPoolExecutor):
+    """Where names are looked up: the system may take half a minute over one, and nobody waits for that at the end."""
+
+    def submit(self, function, /, *args, **more):
+        done = Future()
+        done.set_running_or_notify_cancel()
+
+        def work():
+            try:
+                done.set_result(function(*args, **more))
+            except BaseException as exc:
+                done.set_exception(exc)
+        threading.Thread(target=work, daemon=True, name="watch-name").start()
+        return done
+
+    def shutdown(self, wait=True, *, cancel_futures=False):
+        pass
+
+
+def run(work, stop: threading.Event | None = None):
+    """What a coroutine gives; Trouble("closing") as soon as stop is set, whatever it waits for."""
+    async def watched():
+        asyncio.get_running_loop().set_default_executor(Lookups())
+        task = asyncio.ensure_future(work)
+        while not task.done():
+            if stop is not None and stop.is_set():
+                task.cancel()
+                await asyncio.wait({task}, timeout=2)
+                raise Trouble("closing")
+            await asyncio.wait({task}, timeout=0.2)
+        return task.result()
+    return asyncio.run(watched())
 
 
 @dataclass
@@ -45,7 +81,8 @@ class Context:
     kept: dict = field(default_factory=dict)
     render: Callable | None = None      # address -> the page as Chrome draws it; None: switched off
     closed: Callable = lambda path: False  # Settings -> Locks: whether a file or a folder is closed
-    servers: dict = field(default_factory=dict)  # the user's MCP servers, by name
+    servers: dict = field(default_factory=dict)  # the user's MCP servers, by name, with their way out in their environment
+    proxies: list = field(default_factory=list)  # the user's proxies, for what a command asks of the network
     stop: threading.Event = field(default_factory=threading.Event)  # set when the app closes
 
 

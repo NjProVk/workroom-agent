@@ -162,27 +162,36 @@ def is_own(config, kind, folder=BUNDLED) -> bool:
     return any(ours(argument) for argument in config.get("args") or [])
 
 
-def instrument_network(options, key="", folder=BUNDLED, program=None):
-    """The app's network server gets network_env() in its own environment: never in the engine's,
-    which the agent's commands copy. The user's own servers started here get the proxy chosen for HTTP
-    tools, under what their own settings say; a browser has its own (browser.instrument_mcp). In a chat
-    under a security program the chat's port of the relay goes over a proxy of theirs."""
-    from agent_sim.mcp_client import client
+def way_out(config, options, key="", folder=BUNDLED, program=None) -> dict:
+    """The environment a server that is started here gets for its way out: network_env() for the app's own network
+    server, the proxy chosen for HTTP tools for the user's own, under what their own settings say. A browser has its
+    own way (browser.instrument_mcp)."""
     from sim_gui.services.browser import browser_source
     from sim_gui.services.proxies import by_program, server_env
+    own = config.get("env") or {}
+    if is_network(config, folder):
+        return {**own, **network_env(options, key, program)}
+    if not config.get("command") or any(browser_source(argument) for argument in config.get("args") or []):
+        return own
+    given = server_env(options.get("proxies") or [])
+    # Windows takes HTTP_PROXY and http_proxy for one.
+    first, second = (given, own) if by_program(options.get("proxies")) else (own, given)
+    named = {name.upper() for name in first}
+    return {**{name: value for name, value in second.items() if name.upper() not in named}, **first}
+
+
+def instrument_network(options, key="", folder=BUNDLED, program=None):
+    """The app's network server gets network_env() in its own environment: never in the engine's,
+    which the agent's commands copy; the user's own servers what way_out() says. In a chat under a
+    security program the chat's port of the relay goes over a proxy of theirs."""
+    from agent_sim.mcp_client import client
     original = client._prepare_mcp_servers
 
     def prepare(servers):
         prepared = original(servers)
         for config in prepared.values():
-            if is_network(config, folder):
-                config["env"] = {**(config.get("env") or {}), **network_env(options, key, program)}
-            elif config.get("command") and not any(browser_source(argument) for argument in config.get("args") or []):
-                own, given = config.get("env") or {}, server_env(options.get("proxies") or [])
-                # Windows takes HTTP_PROXY and http_proxy for one.
-                first, second = (given, own) if by_program(options.get("proxies")) else (own, given)
-                named = {name.upper() for name in first}
-                config["env"] = {**{name: value for name, value in second.items() if name.upper() not in named}, **first}
+            if config.get("command"):
+                config["env"] = way_out(config, options, key, folder, program)
         return prepared
 
     client._prepare_mcp_servers = prepare
