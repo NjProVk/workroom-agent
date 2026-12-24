@@ -278,14 +278,15 @@ class Card(QWidget):
         stop = self.button(self.words("screenStop"), self.stopped.emit)
         self.stage(self.question, self.answer, self.status, self.buttons(stop), focus=stop)
 
-    def write(self, text):
-        """The answer as far as it is written."""
-        if not text:
-            return
-        self.status.hide()
-        self.answer.write(text)
-        self.answer.show()
-        self.settle()
+    def write(self, text, doing=""):
+        """The answer as far as it is written, and under it what is being done meanwhile."""
+        if text:
+            self.answer.write(text)
+            self.answer.show()
+        if text or doing != self.status.text():
+            self.status.setText(doing)
+            self.status.setVisible(bool(doing))
+            self.settle()
 
     def finish(self, text, note="", chat=True):
         """The turn is over; note: what is to be said of it besides the answer; chat: there is one to go on in."""

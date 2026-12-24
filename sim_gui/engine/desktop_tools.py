@@ -11,7 +11,7 @@ from typing import Literal
 
 from sim_gui.engine.memory_use import TEMPORARY, UNTIL_DOC, Memory
 from sim_gui.services import chat_titles, machine_pilot
-from sim_gui.services.mcp import NAME, configured_servers, local_url, matches
+from sim_gui.services.mcp import NAME, configured_servers, local_url, matches, switched_off
 from sim_gui.services.mcp_rename import without_permits
 from sim_gui.services.notebook import Notebook, project_mark, project_notebook
 from sim_gui.services.settings import atomic_json
@@ -107,6 +107,7 @@ silent: true delivers the message without a sound."""
 
 class DesktopTools:
     def __init__(self, worker, engine, project, runtime, options):
+        from agent_sim.core import tool_search
         from agent_sim.core.tool_meta import define, BUILTIN_TOOL_META
 
         # The notebook is the agent's own memory, not the user's project. Asking on every
@@ -174,6 +175,7 @@ class DesktopTools:
         self.path = runtime / "owned-mcp.json"
         self.owned = {}
         self.servers = configured_servers(engine, options.get("mcp_overrides", {}))
+        tool_search.SWITCHED_OFF[:] = switched_off(self.servers, options)
         # Settings -> Devices: the user's other machines, through the app's own copy of machine-pilot; the same tools
         # whatever machines there are. device_tools.py asks before each call.
         self.pilot = "machine-pilot" if options.get("devices_enabled") and machine_pilot.available() else ""
