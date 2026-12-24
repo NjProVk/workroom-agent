@@ -1,0 +1,176 @@
+"""The window of actions and somebody in a hurry (sim_gui/frontend/shown.js): what is typed stays, whatever comes from the
+app meanwhile, and what waits for an answer is seen and can be stopped."""
+from __future__ import annotations
+
+import pytest
+
+pytest.importorskip("playwright.sync_api")
+from playwright.sync_api import expect  # noqa: E402
+
+from test_frontend import page  # noqa: F401,E402 (fixture)
+from test_shown_page import Desk, action, until, window  # noqa: E402
+
+
+@pytest.fixture
+def desk(page, tmp_path, monkeypatch):  # noqa: F811
+    made = Desk(page, tmp_path, monkeypatch)
+    yield made
+    made.bridge.close()
+
+
+class Waiting:
+    """A run that stands at a step, with a question or without."""
+
+    def __init__(self, desk, row, asks=None, step=3):
+        self.chat, self.row, self.asks, self.step, self.question, self.said = desk.session["id"], row, asks, step, asks, []
+        desk.hub.runs[row["id"]] = self
+
+    def view(self):
+        return {"step": self.step, "began": "2026-12-24T10:00:00", "by": "person", "chat": self.chat, **({"asks": self.asks} if self.asks else {})}
+
+    def end(self, why):
+        self.said.append(why)
+
+    def join(self, seconds):
+        pass
+
+
+def question(number="q1", **more):
+    return {"id": number, "message": "Шаг 3. Нужен пароль: поле «Пароль».", "options": None, "picture": "", "on_page": None, "secret": "password", **more}
+
+
+def other_goes_on(desk, row, step):
+    """Another action has come a step further: the app tells the page of all of them anew."""
+    desk.hub.runs.get(row["id"], Waiting(desk, row)).step = step
+    desk.tell()
+    expect(desk.page.locator(f'.shown-list [data-id="{row["id"]}"]')).to_contain_text(f"Идёт шаг {step}")
+
+
+def held_back(desk, asked):
+    """That answer of the app comes when the test lets it."""
+    desk.page.evaluate("""(asked) => { const before = window.__fixtureReply; window.__fixtureReply = (method, args) => method === 'shown' && args.action === asked
+      ? new Promise((done) => { window.letGo = () => done(window.shownAnswer(args)); }) : before(method, args); }""", asked)
+
+
+def test_what_is_typed_among_the_steps_stays_when_another_action_goes_on(desk):
+    row, other = action(desk), action(desk, name="Второе")
+    page, box = desk.page, window(desk, row)
+    box.locator('[data-action="shown-edit"]').click()
+    box.locator(".shown-step").nth(1).locator(".inline-select-trigger").click()
+    page.locator(".inline-select-menu [role=option]", has_text="Говорю при запуске").click()
+    given = box.locator('[data-shown-value="name"]')
+    expect(given).to_be_visible()
+    box.locator("#shown-name").fill("Новое длинное имя")
+    box.locator("#shown-said").fill("объяснил подробно")
+    other_goes_on(desk, other, 3)
+    expect(box.locator("#shown-name")).to_have_value("Новое длинное имя")
+    expect(box.locator("#shown-said")).to_have_value("объяснил подробно")
+    given.fill("поч")
+    other_goes_on(desk, other, 4)
+    expect(box.locator("#shown-name")).to_have_value("Новое длинное имя")
+    expect(box.locator("#shown-said")).to_have_value("объяснил подробно")
+    expect(given).to_have_value("поч")
+    expect(given).to_be_focused()
+    page.keyboard.type("та")
+    # Its steps are said anew by the app: the words and the name stay all the same.
+    box.locator(".shown-step").nth(3).locator('[data-action="shown-off"]').click()
+    expect(given).to_have_value("почта")
+    expect(box.locator("#shown-name")).to_have_value("Новое длинное имя")
+    box.locator('[data-action="shown-save"]').click()
+    assert until(desk, lambda: desk.hub.find(row["id"])["name"] == "Новое длинное имя")
+    kept = desk.hub.find(row["id"])
+    assert kept["said"] == "объяснил подробно" and kept["steps"][1]["value"]["name"] == "почта"
+
+
+def test_a_half_typed_password_stays_in_its_field_and_nowhere_else(desk):
+    row, other = action(desk), action(desk, name="Второе")
+    run = Waiting(desk, row, question())
+    desk.tell()
+    page, box = desk.page, window(desk, row)
+    field = box.locator("#shown-answer")
+    field.press_sequentially("Sunny-Har")
+    other_goes_on(desk, other, 4)
+    expect(field).to_have_value("Sunny-Har")
+    # The action itself is drawn anew as well: what it is called, its runs.
+    desk.hub.find(row["id"])["name"] = "Счёт"
+    desk.tell()
+    expect(box.locator(".shown-title")).to_have_text("Счёт")
+    expect(field).to_have_value("Sunny-Har")
+    expect(field).to_be_focused()
+    page.keyboard.type("bor")
+    expect(field).to_have_value("Sunny-Harbor")
+    assert "Sunny" not in page.content() and "Sunny" not in page.evaluate("JSON.stringify([{ ...localStorage }, { ...sessionStorage }, window.__fixture.calls])")
+    # The next question is another one: nothing of the first stands in it.
+    run.asks = run.question = question("q2", message="Шаг 5. Введи код: поле «Код».", secret="code")
+    desk.tell()
+    expect(box.locator(".shown-asks")).to_contain_text("Введи код")
+    expect(field).to_have_value("")
+
+
+def test_the_models_answer_takes_nothing_the_person_did_meanwhile(desk):
+    row = action(desk, name="Старое")
+    held_back(desk, "weigh")
+    page, box = desk.page, window(desk, row)
+    box.locator('[data-action="shown-edit"]').click()
+    name, rows = box.locator("#shown-name"), box.locator(".shown-step")
+    name.fill("")
+    box.locator('[data-action="shown-weigh"]').click()
+    expect(box.locator('[data-action="shown-weigh"]')).to_be_disabled()
+    name.fill("Моё имя")
+    box.locator("#shown-said").fill("скачал счёт")
+    rows.nth(0).locator('[data-action="shown-off"]').click()
+    expect(rows.nth(0)).to_contain_text("убрано тобой")
+    page.evaluate("window.letGo()")
+    expect(rows.nth(3)).to_contain_text("случайный щелчок")  # what the model said is there
+    expect(name).to_have_value("Моё имя")
+    expect(box.locator("#shown-said")).to_have_value("скачал счёт")
+    expect(rows.nth(0)).to_contain_text("убрано тобой")
+    # No name was given: the model's is taken.
+    name.fill("")
+    box.locator('[data-action="shown-weigh"]').click()
+    page.evaluate("window.letGo()")
+    expect(name).to_have_value("Счёт за прошлый месяц")
+    # Thrown away while the model thinks: it does not come back with its answer.
+    box.locator('[data-action="shown-weigh"]').click()
+    box.locator('[data-action="shown-drop"]').click()
+    expect(box.locator(".shown-title")).to_have_text("Старое")
+    page.evaluate("window.letGo()")
+    page.wait_for_timeout(300)
+    expect(box.locator(".shown-title")).to_have_text("Старое")
+
+
+def test_a_field_of_the_action_is_typed_to_its_end_and_kept(desk):
+    row, other = action(desk), action(desk, name="Второе")
+    page, box = desk.page, window(desk, row)
+    folder = box.locator("#shown-folder")
+    folder.press_sequentially("C:/Сч")
+    Waiting(desk, row)
+    desk.tell()  # it was started from elsewhere: all of it is drawn anew
+    expect(box.locator(".shown-going")).to_be_visible()
+    expect(folder).to_have_value("C:/Сч")
+    assert desk.hub.find(row["id"])["folder"] == ""  # half a path is nobody's folder
+    # Left as it stands: kept as if nothing had been drawn in between.
+    box.locator("#shown-command").click()
+    assert until(desk, lambda: desk.hub.find(row["id"])["folder"] == "C:/Сч")
+    # Refused or not reached: what was typed stands there still.
+    page.evaluate("""() => { const before = window.__fixtureReply; window.__fixtureReply = (method, args) => method === 'shown' && args.action === 'save' ? { error: 'The disk is full' } : before(method, args); }""")
+    folder.fill("D:/Счета")
+    box.locator("#shown-command").click()
+    expect(page.locator("#toasts")).to_contain_text("The disk is full")
+    other_goes_on(desk, other, 2)
+    expect(folder).to_have_value("D:/Счета")
+
+
+def test_what_is_said_at_the_start_waits_while_another_action_is_looked_at(desk):
+    steps = [dict(step) for step in action(desk)["steps"]]
+    row = desk.hub.rows[0]
+    steps[1]["value"] = {"kind": "given", "name": "почта", "text": "maria@example.com"}
+    desk.hub.save({**row, "steps": steps})
+    other = action(desk, name="Второе")
+    box = window(desk, row)
+    box.locator("#shown-give-0").press_sequentially("x")
+    typed = box.locator("#shown-give-0").input_value()
+    box.locator(f'.shown-list [data-id="{other["id"]}"]').click()
+    expect(box.locator(".shown-title")).to_have_text("Второе")
+    box.locator(f'.shown-list [data-id="{row["id"]}"]').click()
+    expect(box.locator("#shown-give-0")).to_have_value(typed)

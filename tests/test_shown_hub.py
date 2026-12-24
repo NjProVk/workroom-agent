@@ -452,6 +452,20 @@ def test_the_question_outlives_a_turn_of_the_chats_agent(desk, monkeypatch):
     assert done[0]["state"] == "done" and "question" not in desk.session
 
 
+def test_a_turns_end_does_not_take_the_card_from_under_the_hands(desk):
+    """The page draws the card anew when it goes, if only for a moment: a password half typed there would be lost."""
+    desk.browser.finds[8] = changed
+    row = keep(desk)
+    done = go(desk, row)
+    first, told, desk.bridge.visible = asked(desk)["id"], [], desk.session["id"]
+    desk.bridge.changed.connect(lambda text: told.append(json.loads(text)))
+    desk.bridge.receive(desk.session["id"], {"type": "turn_finished", "payload": {}})
+    seen = [event["payload"] for event in told if event["type"] in {"session", "session_delta"}]
+    assert seen and [(one.get("question") or {}).get("id") for one in seen] == [first] * len(seen)
+    desk.stop(row["id"])
+    until(desk, lambda: done)
+
+
 def test_an_engine_that_dies_ends_the_action(desk):
     desk.browser.finds[8] = changed
     row = keep(desk)

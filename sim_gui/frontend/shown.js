@@ -6,13 +6,14 @@ window.ShownPage = { create(host) {
   "use strict";
   const { state, rpc, t, escape, icon, toast, ask, plural, filled } = host;
   const $ = (selector) => document.querySelector(selector);
-  const view = { data: null, id: "", draft: null, busy: false, given: {} }; // draft: an action not kept yet, or being changed
+  const view = { data: null, id: "", draft: null, busy: false, given: {} }; // draft: an action not kept yet, or being changed; given: what is said at the start, by the action
   const isOpen = () => !!$(".shown-modal");
   const enabled = () => state.settings.show_once !== false;
   const call = (action, args = {}) => rpc("shown", { action, ...args }).catch((error) => {
     throw new Error(/^shown[A-Z]\w+$/.test(error.message) ? t(error.message) : error.message);
   });
   const chosen = () => view.data?.actions.find((row) => row.id === view.id);
+  const given = () => (view.given[view.id] ||= {});
   const when = (value) => (value ? new Intl.DateTimeFormat(state.settings.language || "en", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(value)) : "");
   const OFF = { wandered: "shownOff_wandered", again: "shownOff_again", hand: "shownOff_hand" };
   const REPEATS = ["once", "daily", "weekdays", "monthly", "interval"];
@@ -38,7 +39,7 @@ window.ShownPage = { create(host) {
       `<button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></div></header>` +
       `<div class="shown-body"><nav class="shown-list" aria-label="${escape(t("shownTitle"))}"></nav><div class="shown-main"></div></div></section></div>`;
     if (window.WindowFrame) WindowFrame.attach($(".shown-modal"));
-    $(".shown-modal").unsaved = () => !!view.draft;
+    $(".shown-modal").unsaved = () => !!view.draft || !!$(".shown-main [data-typed]:not([data-shown-given])");
     if (id) view.id = id;
     if (view.data) update(view.data);
     update(await call("list"));
@@ -50,25 +51,49 @@ window.ShownPage = { create(host) {
   }
 
   /* Drawn --------------------------------------------------------------------------------------------------------------- */
-  function draw() {
+  function draw(again) {
+    gather();
     const rows = view.data?.actions || [], main = $(".shown-main"), list = $(".shown-list");
     list.hidden = !rows.length && !view.draft;
     $('.shown-modal .modal-header [data-action="shown-bring"]').hidden = !rows.length && !view.draft; // the empty window says it in words
     list.innerHTML = (view.draft?.fresh ? `<button class="shown-item active" aria-current="true">${icon("edit")}<span>${escape(view.draft.name || t("shownFresh"))}</span></button>` : "") +
       rows.map((row) => `<button class="shown-item${!view.draft?.fresh && row.id === view.id ? " active" : ""}" ${!view.draft?.fresh && row.id === view.id ? 'aria-current="true"' : ""} data-action="shown-pick" data-id="${escape(row.id)}">` +
         `${icon(row.run?.asks ? "question" : row.run ? "refresh" : row.strange ? "shield" : "zap")}<span><strong>${escape(row.name)}</strong><small>${escape(brief(row))}</small></span></button>`).join("");
-    // Drawn anew while something is typed: the field and its caret stay.
-    const at = document.activeElement?.id && main.contains(document.activeElement) ? { id: document.activeElement.id, from: document.activeElement.selectionStart } : null;
-    const what = view.draft ? "draft" : view.id, top = view.what === what ? main.scrollTop : 0;
-    view.what = what;
-    main.innerHTML = view.draft ? drafted(view.draft) : chosen() ? action(chosen()) : empty();
+    const what = view.draft ? "draft" : view.id, html = view.draft ? drafted(view.draft) : chosen() ? action(chosen()) : empty();
+    if (!again && main.firstChild && view.what === what && view.html === html) return;
+    // Drawn anew while something is typed: the words, the field and its caret stay. A password half typed goes from the
+    // old field to the new one and is kept nowhere.
+    const same = view.what === what, top = same ? main.scrollTop : 0, active = document.activeElement;
+    const at = active?.id && main.contains(active) ? { id: active.id, from: active.selectionStart, to: active.selectionEnd } : null;
+    const typed = same ? [...main.querySelectorAll("[data-typed][id]")].map((node) => [node.id, node.dataset.of, node.value]) : [];
+    Object.assign(view, { what, html, drawing: true }); // a field taken away says "changed", as if it had been left
+    main.innerHTML = html;
+    view.drawing = false;
     main.querySelectorAll("select").forEach(InlineSelect.attach);
+    for (const [id, of, value] of typed) {
+      const node = document.getElementById(id);
+      if (node && node.dataset.of === of) keepTyped(node, value);
+    }
     main.scrollTop = top;
     const field = at && document.getElementById(at.id);
     if (field) {
       field.focus({ preventScroll: true });
-      try { field.setSelectionRange(at.from, at.from); } catch { /* a number has no caret */ }
+      try { field.setSelectionRange(at.from, at.to); } catch { /* a number has no caret */ }
     }
+  }
+  /* Words the app put back into a field: the browser does not call them a change when the field is left (left). */
+  function keepTyped(node, value) {
+    node.value = value;
+    Object.assign(node.dataset, { typed: "1", again: "1" });
+  }
+  const isTyped = (node) => node.matches("textarea, input:not([type=checkbox])");
+  function typing({ target }) {
+    if (!isOpen() || !target.closest(".shown-main") || !isTyped(target)) return;
+    target.dataset.typed = "1";
+    if (target.dataset.shownGiven) given()[target.dataset.shownGiven] = target.value;
+  }
+  function left({ target }) {
+    if (target.dataset?.typed && target.dataset.again) changed({ target });
   }
   const brief = (row) => (row.run?.asks ? t("shownAsking") : row.run ? filled("shownRunning", { n: row.run.step }) : row.next ? Way.dots(t("shownNext"), when(row.next)) : row.runs[0] ? ended(row.runs[0]) : plural("shownStepCount", row.steps.filter((step) => !step.off).length));
   const ended = (run) => (run.state === "done" ? filled("shownDone", { seconds: Math.round(run.seconds) }) : filled("shownEnd_" + run.state, { n: run.step }));
@@ -120,11 +145,11 @@ window.ShownPage = { create(host) {
       (row.strange ? `<section class="shown-strange">${icon("shield")}<div><strong>${escape(t("shownStrange"))}</strong><p>${escape(filled("shownStrangeHelp", { sites: row.addresses.join(", ") }))}</p><button class="btn primary" data-action="shown-trust">${escape(t("shownTrust"))}</button></div></section>` : "") +
       (asks ? `<section class="shown-asks" role="group" aria-label="${escape(t("shownAsking"))}"><p dir="auto">${escape(asks.message)}</p>${asks.picture ? `<img src="${escape(asks.picture)}" alt="${escape(t("shownPicture"))}">` : ""}` +
         (asks.options && !asks.on_page ? "" : `<div class="shown-reply">${asks.on_page ? `<button class="btn primary" data-action="shown-point">${icon("cursor")}${escape(t("pointShow"))}</button>`
-          : `<input id="shown-answer" type="${asks.secret === "password" || asks.secret === "card" ? "password" : "text"}" autocomplete="off" aria-label="${escape(asks.message)}"><button class="btn primary" data-action="shown-reply">${escape(t("answer"))}</button>`}</div>`) +
+          : `<input id="shown-answer" data-of="${escape(asks.id || "")}" type="${asks.secret === "password" || asks.secret === "card" ? "password" : "text"}" autocomplete="off" aria-label="${escape(asks.message)}"><button class="btn primary" data-action="shown-reply">${escape(t("answer"))}</button>`}</div>`) +
         `<div class="shown-options">${(asks.options || []).map((words, index) => `<button class="btn${index || asks.on_page ? "" : " primary"}" data-action="shown-answer" data-value="${escape(words)}">${escape(words)}</button>`).join("")}</div></section>`
         : row.run ? `<p class="shown-going"><span class="spinner"></span>${escape(filled("shownRunning", { n: row.run.step }))}</p>` : "") +
       (row.given.length && !row.run && !row.strange ? `<section class="shown-given"><h4>${escape(t("shownGivenTitle"))}</h4>${row.given.map((one, index) =>
-        `<div class="setting-field"><label for="shown-give-${index}" dir="auto">${escape(one.name)}</label><input id="shown-give-${index}" data-shown-given="${escape(one.name)}" value="${escape(view.given[one.name] ?? one.text)}"></div>`).join("")}</section>` : "") +
+        `<div class="setting-field"><label for="shown-give-${index}" dir="auto">${escape(one.name)}</label><input id="shown-give-${index}" data-shown-given="${escape(one.name)}" value="${escape(given()[one.name] ?? one.text)}"></div>`).join("")}</section>` : "") +
       `<div class="setting-toggle"><span><strong>${escape(t("shownAlone"))}</strong><small>${escape(t("shownAloneHelp"))}</small></span><input class="switch" type="checkbox" id="shown-alone" ${row.alone ? "checked" : ""} aria-label="${escape(t("shownAlone"))}"></div>` +
       `<h4>${escape(t("shownSteps"))}</h4><ol class="shown-rows">${row.steps.filter((step) => !step.off).map((step) => stepRow(step, false)).join("")}</ol>` +
       `<div class="field-pair">${field("shownFolder", `<div class="shown-folder"><input id="shown-folder" value="${escape(row.folder)}" dir="ltr" placeholder="${escape(t("shownFolderNone"))}"><button class="btn" data-action="shown-folder">${icon("folder")}${escape(t("shownChooseFolder"))}</button></div>`, "shown-folder")}` +
@@ -151,9 +176,20 @@ window.ShownPage = { create(host) {
   }
   async function reword() {
     gather();
-    const { fresh } = view.draft;
-    view.draft = { ...(await call("words", { row: view.draft })).action, fresh };
+    const { fresh, id } = view.draft, { action: told } = await call("words", { row: view.draft });
+    if (view.draft?.id !== id) return; // thrown away meanwhile
+    view.draft = { ...told, fresh };
     draw();
+  }
+  /* The model's word on the steps as they were sent. What the person has done since stands: a step they changed, their
+     words, and the name, which the model gives only where there is none. */
+  function weighed(sent, told) {
+    gather();
+    const { draft } = view, of = (row, n) => row.steps.find((step) => step.n === n);
+    const same = (one, other) => ["off", "careful", "value"].every((key) => JSON.stringify(one?.[key]) === JSON.stringify(other?.[key]));
+    view.draft = { ...told, fresh: draft.fresh, said: draft.said, name: draft.name.trim() ? draft.name : told.name,
+      steps: told.steps.map((step) => { const now = of(draft, step.n); return same(of(sent, step.n), now) ? { ...step, shown: now.shown } : now; }) };
+    if ($("#shown-name")) $("#shown-name").value = view.draft.name;
   }
   async function change(more) {
     const row = chosen();
@@ -166,7 +202,8 @@ window.ShownPage = { create(host) {
     return change({ schedule: { ...now, enabled: true, ...more, created: "" } });
   }
   function changed({ target }) {
-    if (!isOpen() || !target.closest(".shown-modal")) return;
+    if (!isOpen() || view.drawing || !target.closest(".shown-modal")) return;
+    if (target.id !== "shown-answer") delete target.dataset.typed;
     const work = () => {
       if (target.dataset.shownKind) {
         const step = stepOf(target.dataset.shownKind), [kind, ...rest] = target.value.split(":"), shown = step.value.kind === "text" ? step.value : step.shown || { kind: "text", text: step.value.text || "" };
@@ -179,7 +216,7 @@ window.ShownPage = { create(host) {
         stepOf(target.dataset.n).value[target.dataset.shownValue] = target.value;
         return keepShown(reword);
       }
-      if (target.dataset.shownGiven) view.given[target.dataset.shownGiven] = target.value;
+      if (target.dataset.shownGiven) given()[target.dataset.shownGiven] = target.value;
       else if (target.id === "shown-alone") return change({ alone: target.checked });
       else if (target.id === "shown-folder") return change({ folder: target.value.trim() });
       else if (target.id === "shown-command") return change({ command: target.value }).then(() => { if (target.value.trim() && !chosen().command) toast(t("shownCommandBad"), true); });
@@ -192,7 +229,9 @@ window.ShownPage = { create(host) {
     };
     Promise.resolve(work()).catch((error) => {
       toast(error.message, true);
-      draw();
+      const node = target.id && isTyped(target) && document.getElementById(target.id), value = target.value;
+      if (node && !node.dataset.typed) keepTyped(node, value);
+      draw(true);
     });
   }
   const dated = ([what, back], was) => ({ kind: "date", what, back: Number(back), like: was.text, was: was.date });
@@ -200,7 +239,7 @@ window.ShownPage = { create(host) {
   async function keepShown(work) {
     const held = new Map(view.draft.steps.map((step) => [step.n, step.shown]));
     await work();
-    for (const step of view.draft.steps) step.shown = held.get(step.n);
+    for (const step of view.draft?.steps || []) step.shown = held.get(step.n);
   }
 
   async function handle(name, data) {
@@ -210,21 +249,25 @@ window.ShownPage = { create(host) {
       case "shown-open": await open(); break;
       case "shown-pick":
         if (view.draft && !(await ask({ title: t("shownThrowAsk"), yes: t("shownThrow") }))) break;
-        Object.assign(view, { draft: null, id: data.id, given: {} });
+        Object.assign(view, { draft: null, id: data.id });
         draw();
         break;
       case "shown-begin": host.closeModal(); host.record(); break;
       case "shown-bring": { const told = await call("bring"); if (told.brought) view.id = told.brought; update(told); break; }
-      case "shown-weigh":
+      case "shown-weigh": {
         gather();
+        const sent = structuredClone(view.draft);
         view.busy = true;
         draw();
-        try { view.draft = { ...(await call("weigh", { row: view.draft, said: view.draft.said })).action, fresh: view.draft.fresh }; }
-        finally {
+        try {
+          const { action: told } = await call("weigh", { row: sent, said: sent.said });
+          if (view.draft?.id === sent.id) weighed(sent, told);
+        } finally {
           view.busy = false;
           if (isOpen()) draw();
         }
         break;
+      }
       case "shown-off": { const step = stepOf(data.n); Object.assign(step, step.off ? { off: "", why: "" } : { off: "hand", why: "" }); await keepShown(reword); break; }
       case "shown-careful": { const step = stepOf(data.n); step.careful = !step.careful; await keepShown(reword); break; }
       case "shown-offer": { const step = stepOf(data.n), was = step.value || { kind: "text", text: "" }; step.value = step.offer.kind === "date" ? { ...step.offer, like: was.text, was: was.date || step.place?.date } : step.offer; step.shown = was; delete step.offer; await keepShown(reword); break; }
@@ -243,7 +286,7 @@ window.ShownPage = { create(host) {
       }
       case "shown-drop": view.draft = null; update(view.data); break;
       case "shown-edit": view.draft = structuredClone(row); draw(); break;
-      case "shown-run": update(await call("run", { id, chat, data: Object.fromEntries(row.given.map((one) => [one.name, view.given[one.name] ?? one.text])) })); break;
+      case "shown-run": update(await call("run", { id, chat, data: Object.fromEntries(row.given.map((one) => [one.name, given()[one.name] ?? one.text])) })); break;
       case "shown-stop": update(await call("stop", { id })); break;
       case "shown-repair": update(await call("repair", { id, n: Number(data.n), yes: !!data.yes })); break;
       case "shown-trust": update(await call("trust", { id })); break;
@@ -269,5 +312,7 @@ window.ShownPage = { create(host) {
   }
   const picker = () => (enabled() ? view.data?.actions || [] : []).filter((row) => row.command).map((row) => ["/" + row.command + " ", row.name, "shown"]);
   document.addEventListener("change", changed);
+  document.addEventListener("input", typing);
+  document.addEventListener("focusout", left);
   return { link, load, open, draft, update, handle, command, picker, finished: ({ words, name, state: end }) => toast(`${name}. ${words}`, end !== "done") };
 } };
