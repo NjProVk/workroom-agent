@@ -31,6 +31,7 @@ from test_points_page import AFTER, PIXEL, point, side
 from test_programs_page import open_chat, tab, talk  # noqa: F401 (fixture)
 from test_strong_help_page import ADVICE, OFFER
 from test_strong_help_page import show as show_help
+from test_study_page import world as learning  # noqa: F401 (fixture)
 from test_turn_timeline_page import LOSSES, USUAL
 from test_turn_timeline_page import shown as show_timeline
 from test_watch_page import COIN, sample
@@ -366,6 +367,32 @@ def test_the_watchers(watched, page, theme, seen):  # noqa: F811
 
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
+def test_the_learning_tab(learning, page, theme, seen):  # noqa: F811
+    link = learning.show(theme=theme)
+    walk = Walk(page)
+    link.click()
+    walk.look("learning, with no course yet")
+    page.locator("#study-goal").fill("Считать в уме")
+    page.locator("#study-goal").press("Enter")
+    learning.heard()
+    page.locator(".st-step").first.click()
+    walk.look("the plan of a course")
+    page.locator('[data-action="study-accept"]').click()
+    learning.heard()
+    walk.look("a course")
+    page.locator("#study-today .primary").click()
+    page.locator("#study-seen").click()
+    walk.look("the new thing of a lesson")
+    page.locator("#study-next").click()
+    page.locator("#study-answer").fill("1000")
+    page.locator("#study-sure").click()
+    learning.settle()
+    page.locator("#study-hint").click()
+    walk.look("a task with a mistake and a hint")
+    seen.setdefault("study", set()).update(walk.settle(theme))
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
 def test_the_locks_and_the_secrets(page, theme, seen):  # noqa: F811
     dress(page, theme)
     test_locks_page.filled(page, home=True)
@@ -561,6 +588,6 @@ def test_the_check_sees_a_fault(page):  # noqa: F811
 
 
 def test_the_list_of_known_faults_holds_nothing_that_is_gone(seen):
-    if set(seen) - {"devices", "points", "shown"} != {"chat", "settings", "forms", "timeline", "program", "locks", "help", "own", "watchers"}:
+    if set(seen) - {"devices", "points", "shown"} != {"chat", "settings", "forms", "timeline", "program", "locks", "help", "own", "watchers", "study"}:
         pytest.skip("only with the screens looked at in the same run")
     assert set(KNOWN) <= set().union(*seen.values()), "mended: take these lines out of axe_known.json"
