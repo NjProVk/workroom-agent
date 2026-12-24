@@ -216,8 +216,13 @@ def test_a_list_of_the_page_opens_in_the_panel(page):  # noqa: F811
     assert page.evaluate("window.asked[1]")["args"] == {"place": {"tag": "select", "selector": "#month"}, "value": "11"}
     expect(menu).to_have_count(0)
     expect(image).to_be_focused()
-    # Closed without a choice, nothing is sent.
+    # The list is as wide as its longest name, which stands on one line.
+    page.evaluate("""() => { const reply = window.__fixtureReply; window.__fixtureReply = (method, args) => { const told = reply(method, args);
+      if (told?.result.choices) told.result.choices.options.push({ text: 'The whole of the year before', value: '0' });
+      return told; }; }""")
     image.click(position={"x": 60, "y": 50})
+    assert len(set(menu.locator("[role=option]").evaluate_all("(rows) => rows.map((row) => row.offsetHeight)"))) == 1
+    # Closed without a choice, nothing is sent.
     page.keyboard.press("Escape")
     expect(menu).to_have_count(0)
     assert len(page.evaluate("window.asked")) == 3
