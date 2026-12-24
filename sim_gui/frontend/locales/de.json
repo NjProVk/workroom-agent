@@ -3271,6 +3271,7 @@
   "devicesReason_unknown_host": "Dieser Computer kennt den Server noch nicht. Melden Sie sich einmal selbst an, vergleichen Sie den Fingerabdruck und antworten Sie mit yes:",
   "devicesReason_other_host": "Der Schlüssel des Servers hat sich seit dem letzten Mal geändert. Entweder wurde er neu eingerichtet, oder ein Fremder steht dazwischen. Melden Sie sich selbst an und lesen Sie, was ssh sagt:",
   "devicesReason_no_python": "Auf dem Server gibt es kein Python 3.8 oder neuer. Installieren Sie es dort, zum Beispiel mit `sudo apt install python3`.",
+  "devicesReason_no_python_windows": "Auf dem Server gibt es kein Python 3.8 oder neuer. Installieren Sie es dort, zum Beispiel mit `winget install Python.Python.3.13`.",
   "devicesReason_no_way": "Der Server war nicht zu erreichen.",
   "devicesReason_no_start": "Angemeldet, aber das Programm ist dort nicht gestartet.",
   "devicesReason_away": "Das Gerät ist nicht verbunden.",

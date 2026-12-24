@@ -3271,6 +3271,7 @@
   "devicesReason_unknown_host": "यह कंप्यूटर सर्वर को अभी नहीं जानता। एक बार ख़ुद लॉगिन करें, फ़िंगरप्रिंट मिलाएँ और yes जवाब दें:",
   "devicesReason_other_host": "पिछली बार के बाद सर्वर की कुंजी बदल गई है। या तो उसे नए सिरे से लगाया गया है, या बीच में कोई अजनबी है। ख़ुद लॉगिन करें और पढ़ें कि ssh क्या कहता है:",
   "devicesReason_no_python": "सर्वर पर Python 3.8 या नया नहीं है। वहाँ इंस्टॉल करें, जैसे `sudo apt install python3`।",
+  "devicesReason_no_python_windows": "सर्वर पर Python 3.8 या नया नहीं है। वहाँ इंस्टॉल करें, जैसे `winget install Python.Python.3.13`।",
   "devicesReason_no_way": "सर्वर तक नहीं पहुँचा जा सका।",
   "devicesReason_no_start": "लॉगिन हो गया, पर प्रोग्राम वहाँ शुरू नहीं हुआ।",
   "devicesReason_away": "डिवाइस जुड़ा नहीं है।",

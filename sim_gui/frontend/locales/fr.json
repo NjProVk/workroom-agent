@@ -3284,6 +3284,7 @@
   "devicesReason_unknown_host": "Cet ordinateur ne connaît pas encore le serveur. Connectez-vous une fois vous-même, comparez l’empreinte et répondez yes :",
   "devicesReason_other_host": "La clé du serveur a changé depuis la dernière fois. Il a été réinstallé, ou un inconnu se trouve entre vous. Connectez-vous vous-même et lisez ce que dit ssh :",
   "devicesReason_no_python": "Le serveur n’a pas Python 3.8 ou plus récent. Installez-le là-bas, par exemple avec `sudo apt install python3`.",
+  "devicesReason_no_python_windows": "Le serveur n’a pas Python 3.8 ou plus récent. Installez-le là-bas, par exemple avec `winget install Python.Python.3.13`.",
   "devicesReason_no_way": "Impossible de joindre le serveur.",
   "devicesReason_no_start": "Connecté, mais le programme n’a pas démarré là-bas.",
   "devicesReason_away": "L’appareil n’est pas connecté.",

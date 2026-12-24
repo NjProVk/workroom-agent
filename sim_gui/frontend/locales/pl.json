@@ -3307,6 +3307,7 @@
   "devicesReason_unknown_host": "Ten komputer nie zna jeszcze serwera. Zaloguj się raz samodzielnie, porównaj odcisk i odpowiedz yes:",
   "devicesReason_other_host": "Klucz serwera zmienił się od ostatniego razu. Postawiono go na nowo albo między wami jest ktoś obcy. Zaloguj się samodzielnie i przeczytaj, co mówi ssh:",
   "devicesReason_no_python": "Na serwerze nie ma Pythona 3.8 lub nowszego. Zainstaluj go tam, na przykład `sudo apt install python3`.",
+  "devicesReason_no_python_windows": "Na serwerze nie ma Pythona 3.8 lub nowszego. Zainstaluj go tam, na przykład `winget install Python.Python.3.13`.",
   "devicesReason_no_way": "Nie udało się połączyć z serwerem.",
   "devicesReason_no_start": "Zalogowano, ale program tam nie wystartował.",
   "devicesReason_away": "Urządzenie nie jest połączone.",

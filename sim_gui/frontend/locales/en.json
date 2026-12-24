@@ -3202,6 +3202,7 @@
   "devicesReason_unknown_host": "This computer does not know the server yet. Log in once yourself, compare the fingerprint and answer yes:",
   "devicesReason_other_host": "The server's key has changed since last time. It was set up anew, or a stranger stands between you. Log in yourself and read what ssh says:",
   "devicesReason_no_python": "The server has no Python 3.8 or newer. Install it there, for example `sudo apt install python3`.",
+  "devicesReason_no_python_windows": "The server has no Python 3.8 or newer. Install it there, for example `winget install Python.Python.3.13`.",
   "devicesReason_no_way": "The server could not be reached.",
   "devicesReason_no_start": "Logged in, but the program did not start there.",
   "devicesReason_away": "The device is not connected.",

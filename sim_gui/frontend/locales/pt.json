@@ -3284,6 +3284,7 @@
   "devicesReason_unknown_host": "Este computador ainda não conhece o servidor. Entre uma vez por conta própria, compare a impressão digital e responda yes:",
   "devicesReason_other_host": "A chave do servidor mudou desde a última vez. Ele foi reinstalado ou há um estranho no meio. Entre por conta própria e leia o que o ssh diz:",
   "devicesReason_no_python": "O servidor não tem Python 3.8 ou mais novo. Instale lá, por exemplo com `sudo apt install python3`.",
+  "devicesReason_no_python_windows": "O servidor não tem Python 3.8 ou mais novo. Instale lá, por exemplo com `winget install Python.Python.3.13`.",
   "devicesReason_no_way": "Não foi possível alcançar o servidor.",
   "devicesReason_no_start": "Entramos, mas o programa não iniciou lá.",
   "devicesReason_away": "O dispositivo não está conectado.",

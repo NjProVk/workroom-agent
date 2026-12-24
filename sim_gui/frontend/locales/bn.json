@@ -3271,6 +3271,7 @@
   "devicesReason_unknown_host": "এই কম্পিউটার সার্ভারটিকে এখনও চেনে না। একবার নিজে লগইন করুন, ফিঙ্গারপ্রিন্ট মিলিয়ে yes উত্তর দিন:",
   "devicesReason_other_host": "গতবারের পর সার্ভারের কী বদলেছে। হয় সেটি নতুন করে সাজানো হয়েছে, নয়তো মাঝখানে অচেনা কেউ আছে। নিজে লগইন করে ssh কী বলে পড়ুন:",
   "devicesReason_no_python": "সার্ভারে Python 3.8 বা নতুন সংস্করণ নেই। সেখানে ইনস্টল করুন, যেমন `sudo apt install python3`।",
+  "devicesReason_no_python_windows": "সার্ভারে Python 3.8 বা নতুন সংস্করণ নেই। সেখানে ইনস্টল করুন, যেমন `winget install Python.Python.3.13`।",
   "devicesReason_no_way": "সার্ভারে পৌঁছানো যায়নি।",
   "devicesReason_no_start": "লগইন হয়েছে, কিন্তু প্রোগ্রাম সেখানে চালু হয়নি।",
   "devicesReason_away": "ডিভাইসটি সংযুক্ত নেই।",

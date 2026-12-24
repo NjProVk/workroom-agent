@@ -3253,6 +3253,7 @@
   "devicesReason_unknown_host": "Máy này chưa biết máy chủ đó. Hãy tự đăng nhập một lần, so dấu vân tay và trả lời yes:",
   "devicesReason_other_host": "Khóa của máy chủ đã đổi so với lần trước. Máy chủ được cài lại, hoặc có người lạ ở giữa. Hãy tự đăng nhập và đọc xem ssh nói gì:",
   "devicesReason_no_python": "Máy chủ không có Python 3.8 trở lên. Hãy cài ở đó, ví dụ `sudo apt install python3`.",
+  "devicesReason_no_python_windows": "Máy chủ không có Python 3.8 trở lên. Hãy cài ở đó, ví dụ `winget install Python.Python.3.13`.",
   "devicesReason_no_way": "Không tới được máy chủ.",
   "devicesReason_no_start": "Đã đăng nhập, nhưng chương trình không khởi động ở đó.",
   "devicesReason_away": "Thiết bị chưa kết nối.",

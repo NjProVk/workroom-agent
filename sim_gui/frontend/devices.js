@@ -8,7 +8,7 @@ window.DevicesPage = (function devicesPage() {
   const WAYS = { server: "server", near: "monitor", phone: "phone", far: "globe" };
   const SYSTEMS = { windows: "Windows", unix: "Linux, macOS", android: "Android", ios: "iPhone, iPad" };
   // The hub's names of what is wrong that this page has words for; else its own text is shown.
-  const REASONS = new Set(["not_let_in", "unknown_host", "other_host", "no_python", "no_way", "no_start", "away", "silent", "removed", "late", "left",
+  const REASONS = new Set(["not_let_in", "unknown_host", "other_host", "no_python", "no_python_windows", "no_way", "no_start", "away", "silent", "removed", "late", "left",
     "refused_there", "refused_here", "off"]);
   const BY_HAND = new Set(["not_let_in", "unknown_host", "other_host"]);
   const ACTS = new Set(["run", "copy", "read", "write", "stop", "add", "remove", "rename", "label"]);

@@ -3307,6 +3307,7 @@
   "devicesReason_unknown_host": "Этот компьютер ещё не знает сервер. Зайди один раз сам, сверь отпечаток и ответь yes:",
   "devicesReason_other_host": "Ключ сервера изменился с прошлого раза. Его переустановили, или между вами кто-то посторонний. Зайди сам и прочитай, что скажет ssh:",
   "devicesReason_no_python": "На сервере нет Python 3.8 или новее. Поставь его там, например `sudo apt install python3`.",
+  "devicesReason_no_python_windows": "На сервере нет Python 3.8 или новее. Поставь его там, например `winget install Python.Python.3.13`.",
   "devicesReason_no_way": "До сервера не дошли.",
   "devicesReason_no_start": "Вошли, но программа там не запустилась.",
   "devicesReason_away": "Устройство не на связи.",
