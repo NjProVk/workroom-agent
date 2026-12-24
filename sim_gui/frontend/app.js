@@ -1637,6 +1637,7 @@
     icon,
     t,
     session: () => state.current,
+    chosen: () => chosenHere(),
     settings: () => state.settings,
     showSession: (session) => {
       if (!state.current) enter(session, draftKey()); // started with no chat open: the app has made one for it
@@ -2952,8 +2953,12 @@
     const key = [draftKey(), state.model, connections.current()?.id, state.permission].join("|"), now = performance.now();
     if (warmed.key === key && now - warmed.at < 30000) return;
     warmed = { key, at: now };
-    rpc("warm", { id: state.current?.id, model: state.model, permission_mode: state.permission,
-      ...(state.current ? {} : { mode: state.draftMode, connection: state.pickedConnection }) }).catch(() => {});
+    rpc("warm", chosenHere()).catch(() => {});
+  }
+  /* What the next message here goes with: the engine started before it is started with the same. */
+  function chosenHere() {
+    return { id: state.current?.id, model: state.model, permission_mode: state.permission,
+      ...(state.current ? {} : { mode: state.draftMode, connection: state.pickedConnection }) };
   }
 
   /* fresh: the message starts a chat of its own, whichever chat is open. undo: for how long it can be

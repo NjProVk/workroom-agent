@@ -2150,10 +2150,15 @@ class Bridge(QObject):
                 if not session:
                     session = self.store.create(project, self.settings.public())
                     session["workspace_id"] = self.settings.values["active_workspace"]
-                    session["title"] = "Browser · " + Path(project).name
+                    # Until the first message says what the chat is about (services/chat_titles.py).
+                    session.update(title="Browser · " + Path(project).name, title_by="words")
+                    if args.get("mode"):
+                        session["mode"] = self.chat_mode(args["mode"])
+                    if args.get("connection"):  # chosen on the new chat's page, as its first message would have it
+                        session["picked"] = {"connection": args["connection"], "model": str(args.get("model") or "")}
                     self.sessions[session["id"]] = session
                     self.visible = session["id"]  # the page opens it
-                self.open_browser(session)
+                self.open_browser(session, args)
                 self.reply(identifier, session)
             elif method == "shown":
                 if args.get("action") == "bring":  # another person's action, from a file
@@ -2777,14 +2782,16 @@ class Bridge(QObject):
         """The options the next message would start this chat's engine with (sim_gui/ready_engines.py)."""
         return self.place_options(self.chosen_options(session, args), session)
 
-    def open_browser(self, session):
-        """The chat's engine with its browser: started for it alone when the chat is not at work."""
+    def open_browser(self, session, args=None):
+        """The chat's engine with its browser: started for it alone when the chat is not at work. It is started as the
+        next message would start it (args: what the page has chosen for that one), or the message would replace it and
+        close what was opened in the browser."""
         session["browser_connected"] = True
         if session["id"] in self.processes and self.process_options.get(session["id"], {}).get("configuration_revision") != self.configuration_revision:
             self.require_idle(session)
             self.replace_process(session["id"])
         if session["id"] not in self.processes:
-            options = self.chosen_options(session, {})
+            options = self.engine_options(session, args or {})
             session["engine_only"] = True
             session["status"] = "starting"
             self.start_process(session, options)
