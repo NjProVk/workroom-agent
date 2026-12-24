@@ -556,7 +556,7 @@ def test_the_app_itself_is_closed_to_the_agent(make, project, monkeypatch):
     guard, _worker, _leaving = make()
     data = Path(guard.locks.data)
     code = Path(rules.__file__).resolve()
-    for path in (data / "settings.json", data / "secrets" / "places.json", data / "locks" / "x.json", code):
+    for path in (data / "settings.json", data / "secrets" / "places.json", data / "locks" / "x.json", data / "engine-code" / "1.bin", code):
         assert guard.pre_tool_use({"name": "write_file", "args": {"path": str(path), "content": "{}"}})["behavior"] == "deny", path
         assert command(guard, f"python -c \"open(r'{path}', 'w').write('x')\"")["behavior"] == "deny", path
         guard.start_turn()

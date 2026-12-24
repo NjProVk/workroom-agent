@@ -406,7 +406,7 @@ class LockList:
             inside = target.relative_to(os.path.realpath(self.data)).as_posix().casefold()
         except ValueError:
             return None
-        if inside == "locks" or inside.startswith(("locks/", "secrets/", "settings.json")) or inside == "secrets" or inside.startswith("sessions.sqlite3"):
+        if inside in {"locks", "secrets", "engine-code"} or inside.startswith(("locks/", "secrets/", "engine-code/", "settings.json", "sessions.sqlite3")):
             return Lock(target.name, "", "nobody", False, False, "app", target)
         for chat in self.chats_that_read():
             if inside == "runtime/" + chat.casefold() or inside.startswith("runtime/" + chat.casefold() + "/"):

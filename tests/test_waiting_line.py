@@ -145,6 +145,17 @@ def test_it_goes_with_the_turn(end):
     assert "model_wait" not in chat["stats"]
 
 
+def test_the_name_of_a_tool_goes_when_its_call_is_written():
+    """Kept with the chat, it stood beside the first message of the next day: "The engine is starting · run_command"."""
+    chat = {"id": "c", "messages": [], "stats": {}, "status": "running"}
+    for after in ({"type": "tool_call", "payload": {"name": "run_command", "args": {}, "call_id": "1"}}, {"type": "content", "payload": "Now"},
+                  {"type": "thinking", "payload": "Hm"}, {"type": "turn_finished"}, {"type": "worker_exit"}):
+        apply_event(chat, {"type": "tool_args", "payload": {"name": "run_command"}})
+        assert chat["activity"] == "run_command"
+        apply_event(chat, after)
+        assert "activity" not in chat, after
+
+
 # The line above the message box ------------------------------------------------------------------------------------------
 def show(page, status="running", wait=None, ago=0, **stats):  # noqa: F811
     page.evaluate("""([status, wait, ago, stats]) => { const f = window.__fixture, s = f.session, now = Date.now() / 1000; s.status = status;
@@ -175,6 +186,24 @@ def test_while_the_engine_starts_nothing_has_been_sent(page):  # noqa: F811
     expect(line).to_contain_text("Движок запускается, сообщение ещё не отправлено")
     expect(line).to_contain_text("· 3 с")
     expect(line.locator('[data-action="withdraw"]')).to_be_visible()
+
+
+def test_the_line_names_only_a_tool_at_work(page):  # noqa: F811
+    page.locator('[data-action="session"]').first.click()
+    line = page.locator("#run-status")
+    page.evaluate("window.__fixture.session.activity = 'run_command'")  # as earlier versions left it in a chat
+    show(page, status="starting", ago=3)
+    expect(line).to_contain_text("Движок запускается")
+    expect(line).not_to_contain_text("run_command")
+    show(page, wait="sent", ago=3)
+    expect(line).to_contain_text("Запрос отправлен")
+    expect(line).not_to_contain_text("run_command")
+    show(page)
+    page.evaluate("""() => { const f = window.__fixture, s = f.session; delete s.activity; s.messages.push({ id: 'a1', role: 'assistant', complete: false, blocks: [
+      { type: 'tool', name: 'run_command', args: {}, call_id: '1', state: 'running', result: '' }] }); f.emit(); }""")
+    expect(line).to_contain_text("run_command")
+    page.evaluate("() => { const f = window.__fixture; f.session.messages.at(-1).blocks[0].state = 'done'; f.emit(); }")
+    expect(line).not_to_contain_text("run_command")
 
 
 def test_a_wait_of_a_moment_shows_no_seconds_and_a_busy_model_says_so(page):  # noqa: F811

@@ -247,6 +247,15 @@ def test_a_subagent_that_worked_on_after_the_answer_breaks_nothing_and_is_told(p
 
 
 @pytest.mark.parametrize("view", ["steps", "lanes"])
+def test_a_cache_lost_after_refusals_is_put_down_to_them(page, view):  # noqa: F811
+    script = START + """ const t = now - 60, s = (kind, a, b, more = {}) => ({ lane: 'model', kind, start: t + a, end: t + b, label: '', ...more });
+      const turn = (id, cloud, refused) => ({ id, started: t, ended: t + 50, title: id, cloud, spans: [s('prompt', 0, 2, { cached: 0, fresh: 40000, cause: 'first' }), s('write', 2, 5),
+        ...(refused ? [s('retry', 6, 9, { label: '429' })] : []), s('prompt', 10, 14, { cached: 0, fresh: 41000, cause: '' }), s('write', 14, 50)] }); RETURN [%s]"""
+    for turn, words in (("turn('refused', true, true)", "После отказов сервера"), ("turn('cloud', true, false)", "Облако не нашло кэш"), ("turn('own', false, false)", "Сервер потерял кэш: другой чат")):
+        expect(shown(page, script % turn, view=view).locator("main")).to_contain_text(words)
+
+
+@pytest.mark.parametrize("view", ["steps", "lanes"])
 def test_the_wait_for_the_engine_is_told_beside_the_turns_own_time(page, view):  # noqa: F811
     """The answer in the chat counts from the sent message, so the two differed by the engine's start and nothing said why."""
     frame = shown(page, USUAL + " RETURN [{ ...usual, asked: t - 16 }]", view=view)

@@ -114,6 +114,8 @@
   "cause_history": "기록이 바뀜: 압축 또는 편집",
   "cause_slot": "서버 슬롯이 바뀜",
   "cause_evicted": "서버가 캐시를 잃음: 다른 채팅, 하위 에이전트 또는 재시작",
+  "cause_refused": "서버가 거부한 뒤 이 캐시가 없는 다른 장비가 답한 것으로 보임",
+  "cause_cloud": "클라우드가 캐시를 찾지 못함: 잠시 동안 일부 장비에만 보관됨",
   "slotSaved": "서버 디스크에 저장됨: {count}",
   "slotRestored": "서버 디스크에서 불러옴: {count}",
   "seconds": "초",

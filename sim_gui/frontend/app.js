@@ -959,15 +959,17 @@
     const stopThinking = status === "running" && thinkingNow() && Date.now() > thinkingStopAt + 3000
       ? `<button data-action="stop-thinking" title="${escape(t("stopThinkingHelp"))}">${escape(t("stopThinking"))}</button>` : "";
     const anim = status !== "running" ? "" : thinkingNow() ? "thinking" : toolRunning() ? "tool" : "";
+    // The tool whose call the model writes, or the one at work; before the model has the request there is neither.
+    const tool = status !== "running" || waitNow() ? "" : state.current.activity || (anim === "tool" ? toolRunning().name : "");
     setMarkup($("#run-status"),
-      `<span class="spinner"${anim ? ` data-anim="${anim}"` : ""}></span><span>${escape(label)}${state.current.activity ? " · " + escape(state.current.activity) : ""}${phase ? `<em class="server-phase"> · ${escape(phase)}</em>` : ""}</span>${stopThinking}${status === "running" && toolRunning() ? `<button data-action="stop-tool">${escape(t("stopTool"))}</button>` : ""}<em class="run-silent" data-run-silent hidden></em>${status === "starting" ? `<button data-action="withdraw" title="${escape(t("withdrawHelp"))}">${escape(t("withdraw"))}</button>` : ""}`);
+      `<span class="spinner"${anim ? ` data-anim="${anim}"` : ""}></span><span>${escape(label)}${tool ? " · " + escape(tool) : ""}${phase ? `<em class="server-phase"> · ${escape(phase)}</em>` : ""}</span>${stopThinking}${status === "running" && toolRunning() ? `<button data-action="stop-tool">${escape(t("stopTool"))}</button>` : ""}<em class="run-silent" data-run-silent hidden></em>${status === "starting" ? `<button data-action="withdraw" title="${escape(t("withdrawHelp"))}">${escape(t("withdraw"))}</button>` : ""}`);
     renderSilent();
   }
 
-  /* A tool of the open answer works right now. */
+  /* The tool of the open answer that works right now. */
   function toolRunning() {
     const last = state.current?.messages?.at(-1);
-    return last?.role === "assistant" && !last.complete && (last.blocks || []).some((block) => block.type === "tool" && block.state === "running");
+    return last?.role === "assistant" && !last.complete ? (last.blocks || []).findLast((block) => block.type === "tool" && block.state === "running") : undefined;
   }
   /* The model is reasoning right now: the newest block of the open answer is a thought, or
      the planning step is still running. */

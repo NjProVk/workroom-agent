@@ -5,6 +5,11 @@ for exactly one conversation. A stdin thread can answer blocking tool questions.
 """
 from __future__ import annotations
 
+from sim_gui.engine import quick_start
+
+if __name__ == "__main__":  # before every other import: it decides where their code comes from
+    quick_start.begin()
+
 import asyncio
 import hashlib
 import inspect
@@ -110,6 +115,15 @@ def preload():
         import agent_sim.core.working_memory, agent_sim.ui.prompt_bridge  # noqa: E401,F401
         import sim_gui.engine.desktop_tools, sim_gui.engine.subagents, sim_gui.engine.external_agents  # noqa: E401,F401
         import sim_gui.engine.model_gate, sim_gui.engine.turn_support, sim_gui.services.changes  # noqa: E401,F401
+        # What a chat's start and its first request load in any case (initialize, turn).
+        import sim_gui.engine.program_gate, sim_gui.engine.device_tools, sim_gui.engine.secret_guard  # noqa: E401,F401
+        import sim_gui.engine.secret_keeper, sim_gui.engine.cache_summary, sim_gui.engine.compaction  # noqa: E401,F401
+        import sim_gui.engine.subagent_questions, sim_gui.engine.script_guard, sim_gui.engine.command_snapshots  # noqa: E401,F401
+        import sim_gui.engine.context_breakdown, sim_gui.engine.slot_keeper, sim_gui.engine.turn_timeline  # noqa: E401,F401
+        import sim_gui.services.outputs, sim_gui.services.proxies  # noqa: E401,F401
+        import agent_sim.core.model_info, agent_sim.core.session_io, agent_sim.core.plan_mode  # noqa: E401,F401
+        import agent_sim.core.tool_args_stream, agent_sim.core.model_retry, agent_sim.core.session_history  # noqa: E401,F401
+        import httpcore, openai.resources.chat.completions  # noqa: E401,F401
         from agent_sim.core import hosts
         from agent_sim.core.config import get_settings
         hosts.tls()
@@ -124,7 +138,11 @@ def load_vocabulary():
     the text's length."""
     try:
         import tiktoken
-        tiktoken.get_encoding("cl100k_base")
+        restore = quick_start.vocabulary()
+        try:
+            tiktoken.get_encoding("cl100k_base")
+        finally:
+            restore()
     except Exception:  # not on this computer, and no network to fetch it
         traceback.print_exc(file=sys.stderr)
 
@@ -210,6 +228,7 @@ class Worker:
         self.turn_tokens = {}
         self.cache_held = None
         self.cache_provider = ""  # the company on OpenRouter that answered last: the cache is there
+        self.refused = False  # the server turned the agent's request away since its last answer
         # Of that, the last call's prompt alone, and whether its answer began with reasoning.
         self.cache_prompt, self.cache_reasoned = None, False
         # How fast the server says it wrote the turn's last answer (tokens a second), when it says.
@@ -545,6 +564,8 @@ class Worker:
             self.changes_dirty = True
         if kind == "subagent_event" and payload.get("event", {}).get("type") == "tool_result":
             self.changes_dirty = True
+        if kind == "notice" and isinstance(payload, dict) and payload.get("group") == "model-retry":
+            self.refused = True
         if self.timeline is not None:
             self.on_timeline(kind, payload, inner)
         emit(kind, payload)
@@ -652,12 +673,16 @@ class Worker:
                    "prompt": usage.get("prompt") or 0, "cause": usage.get("cause") or ""}
             if lost and row["cause"] != "model" and self.switched(usage, lost):
                 row["cause"] = "provider"
+            elif lost and not row["cause"] and (self.refused or self.in_a_cloud()):
+                # No chat of the user's takes the place in a cloud: it keeps a cache for minutes, on one of its machines.
+                row["cause"] = "refused" if self.refused else "cloud"
             if usage.get("claude_cache"):
                 row["cache_write"] = usage.get("cache_write", 0)
             restored = (usage.get("slot_cache") or {}).get("restored")
             if restored:
                 row["restored"] = restored  # loaded back from the server's disk before this call
             self.turn_cache.append(row)
+        self.refused = False
         self.turn_speed = usage.get("speed") or self.turn_speed
         self.turn_provider = usage.get("provider") or self.turn_provider
         self.cache_provider = usage.get("provider") or self.cache_provider
@@ -665,6 +690,10 @@ class Worker:
         self.cache_held = ((usage.get("cached") or 0) + usage.get("cache_write", 0) if usage.get("claude_cache")
                            else (usage.get("prompt") or 0) + (usage.get("completion") or 0))
         self.cache_prompt, self.cache_reasoned = usage.get("prompt") or 0, bool(usage.get("reasoned"))
+
+    def in_a_cloud(self) -> bool:
+        from agent_sim.core.hosts import is_local
+        return self.provider in {"openrouter", "anthropic"} or bool(self.model_host) and not is_local(self.model_host)
 
     def switched(self, usage, lost):
         """OpenRouter gave this request to another company than the last one: the chat's cache stayed
@@ -985,6 +1014,12 @@ class Worker:
             from agent_sim import embed
             embed.set_language(str(language))
 
+    @staticmethod
+    def read_certificates():
+        from agent_sim.core import hosts
+        from sim_gui.engine import late_certificates
+        late_certificates.read_ahead(hosts.tls())
+
     async def initialize(self, command):
         emit("status", {"startup": "Loading engine configuration"})
         os.environ.update(command.get("environment") or {})
@@ -1079,6 +1114,8 @@ class Worker:
             folder.mkdir(parents=True, exist_ok=True)
             settings.skills_path = str(folder)
             os.environ["AGENT_SIM_SKILLS_PATH"] = str(folder)
+        if str(settings.ollama_host or "").lower().startswith("https:"):
+            self.read_certificates()
         # Before the model is built: its request options depend on the provider.
         await self.resolve_provider(settings)
         from sim_gui.engine.model_gate import REDIRECTED, THINKING, USAGE, WAITING, Gate, install, set_attribution, set_main_host
@@ -1812,6 +1849,7 @@ class Worker:
         self.turn_speed = 0
         self.script_notes = []
         if self.timeline is not None:
+            self.timeline.cloud = self.in_a_cloud()
             self.timeline.begin(text if title is None else title, asked)
         if self.command_copies is not None:
             self.command_copies.before.clear()  # a command refused last turn left its record behind
@@ -2085,8 +2123,14 @@ class Worker:
         self.loop = asyncio.get_running_loop()
         self.queue = asyncio.Queue()
         threading.Thread(target=self.read_commands, args=(command_stream(),), daemon=True).start()
+        quick_start.libraries()
         if os.environ.pop("WORKROOM_PRELOAD", ""):
             preload()
+            quick_start.ready()
+            await asyncio.sleep(0)  # a command that came meanwhile gets into the queue
+            if self.queue.empty():  # the spare: it has the time now
+                self.read_certificates()
+            quick_start.write_later(lambda: self.model is None and self.queue.empty())
         try:
             while not self.shutting_down:
                 command = await self.queue.get()
@@ -2095,6 +2139,7 @@ class Worker:
                     break
                 if kind == "init":
                     await self.initialize(command)
+                    quick_start.ready()
                 elif kind == "send" and self.model:
                     from sim_gui.engine.model_gate import set_overrides, set_thinking_stop
                     set_overrides(command.get("sampling") or {})
@@ -2126,6 +2171,7 @@ class Worker:
                     # Deep research's brief: its texts come when the user is there to answer one.
                     self.brief_texts = command.get("brief") if isinstance(command.get("brief"), dict) else None
                     await self.turn(str(command.get("text", "")), command.get("planning", True), command.get("title"), command.get("asked"))
+                    quick_start.over()
                 elif kind == "mcp_control" and self.model:
                     server = command.get("server")
                     if server:

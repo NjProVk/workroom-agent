@@ -1805,6 +1805,7 @@ class Bridge(QObject):
                 self.reply(identifier, {"settings": self.settings.public(), "sessions": self.summaries(), "drafts": self.store.drafts(),
                                         "translations": self.settings.page_translations() if own else self.settings.translations(), "version": VERSION, "layout": self.layout(),
                                         "defaults": self.settings.defaults(), "commands": self.take_page_queue()})
+                self.ready.page_ready()
             elif method == "words":
                 self.reply(identifier, i18n.strings(str(args.get("language") or "")))
             elif method == "layout":
@@ -3023,6 +3024,7 @@ class Bridge(QObject):
         name_chat = self.settings.values["chat_titles"] and current.get("mode") != "orchestrator" and chat_titles.wanted(session)
         # Wall-clock start, so the work timer keeps running while tools or approvals hold the model.
         session["stats"].update(elapsed=0, tps=0, out_tok=0, turn_started=time.time())
+        session.pop("activity", None)
         session["status"] = "starting"
         self.mark(session, True, full=rewritten or not args.get("lean"))
         process = self.processes.get(session["id"])

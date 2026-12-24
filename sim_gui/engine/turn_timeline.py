@@ -84,6 +84,7 @@ class TurnTimeline:
         self.live = {}  # lane -> the spans of its call to the model that goes on
         self.changed = False
         self.sent_at = 0.0
+        self.cloud = False  # the model is someone else's: a cache lost there was not taken by another chat
 
     # The turn --------------------------------------------------------------------------------
     def begin(self, text="", asked=None):
@@ -93,6 +94,8 @@ class TurnTimeline:
         with self.lock:
             self.turn = {"id": uuid.uuid4().hex[:12], "started": time.time(), "ended": None,
                          "title": " ".join(str(text or "").split())[:120], "spans": []}
+            if self.cloud:
+                self.turn["cloud"] = True
             if type(asked) in (int, float) and self.turn["started"] - asked >= 1:
                 self.turn["asked"] = asked
             self.calls = {}

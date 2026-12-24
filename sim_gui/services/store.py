@@ -374,6 +374,7 @@ def apply_event(session: dict, event: dict) -> None:
     if kind in {"turn_finished", "worker_exit"}:
         session["status"] = "idle"
         session.pop("pause", None)
+        session.pop("activity", None)
         session.get("stats", {}).pop("model_wait", None)
         started = session.get("stats", {}).pop("turn_started", None)
         if started:
@@ -421,6 +422,8 @@ def apply_event(session: dict, event: dict) -> None:
     if not messages or messages[-1]["role"] != "assistant" or messages[-1].get("complete"):
         messages.append({"id": uuid.uuid4().hex, "role": "assistant", "blocks": [], "complete": False})
     blocks = messages[-1]["blocks"]
+    if kind in {"content", "thinking", "tool_call"}:
+        session.pop("activity", None)  # the call was written: a running tool has a block of its own to be told by
     if kind in {"content", "thinking"}:
         if blocks and blocks[-1]["type"] == kind:
             blocks[-1]["text"] += str(payload or "")

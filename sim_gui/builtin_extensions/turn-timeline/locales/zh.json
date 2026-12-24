@@ -114,6 +114,8 @@
   "cause_history": "历史变了：压缩或编辑",
   "cause_slot": "服务器槽位变了",
   "cause_evicted": "服务器丢失了缓存：其他聊天、子智能体或重启",
+  "cause_refused": "服务器多次拒绝后，可能由没有此缓存的另一台机器处理了请求",
+  "cause_cloud": "云端未找到缓存：缓存只保留很短时间，且并非每台机器都有",
   "slotSaved": "已保存到服务器磁盘：{count}",
   "slotRestored": "已从服务器磁盘载入：{count}",
   "seconds": "秒",

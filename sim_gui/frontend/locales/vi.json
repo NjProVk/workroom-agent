@@ -2850,6 +2850,8 @@
   "cacheCause_slot": "đã đổi slot máy chủ",
   "cacheCause_provider": "OpenRouter chuyển yêu cầu sang công ty khác",
   "cacheCause_evicted": "mất bộ đệm do cuộc trò chuyện khác, tác nhân phụ hoặc khởi động lại",
+  "cacheCause_refused": "sau khi máy chủ từ chối, có lẽ một máy khác không có bộ đệm này đã trả lời",
+  "cacheCause_cloud": "đám mây không tìm thấy bộ đệm: nó chỉ được giữ một thời gian ngắn và không có trên mọi máy",
   "cacheSettingsTitle": "Bộ đệm máy chủ",
   "showCacheStats": "Hiện bộ đệm bên cạnh câu trả lời",
   "showCacheStatsHelp": "Hiện token từ bộ đệm và token đọc lại cạnh câu trả lời, chi tiết từng yêu cầu trong chú thích. Chỉ hiện khi máy chủ báo, như llama.cpp.",

@@ -2879,6 +2879,8 @@
   "cacheCause_slot": "o slot do servidor mudou",
   "cacheCause_provider": "o OpenRouter passou a solicitação para outra empresa",
   "cacheCause_evicted": "o servidor perdeu o cache devido a outro chat, subagente ou reinicialização",
+  "cacheCause_refused": "após as recusas do servidor, provavelmente outra máquina sem este cache respondeu",
+  "cacheCause_cloud": "a nuvem não encontrou o cache: ele é mantido por pouco tempo e não em todas as máquinas",
   "cacheSettingsTitle": "Cache do servidor",
   "showCacheStats": "Mostrar o cache nas respostas",
   "showCacheStatsHelp": "Mostra ao lado dos tokens da resposta quantos vieram do cache e quantos foram relidos. A dica detalha cada solicitação. É exibido se o servidor informar os dados, como o llama.cpp.",

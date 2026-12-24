@@ -2850,6 +2850,8 @@
   "cacheCause_slot": "서버 슬롯이 바뀜",
   "cacheCause_provider": "OpenRouter가 요청을 다른 회사로 보냄",
   "cacheCause_evicted": "캐시 손실: 다른 채팅, 하위 에이전트 또는 재시작",
+  "cacheCause_refused": "서버가 거부한 뒤 이 캐시가 없는 다른 장비가 답한 것으로 보임",
+  "cacheCause_cloud": "클라우드가 캐시를 찾지 못함: 잠시 동안 일부 장비에만 보관됨",
   "cacheSettingsTitle": "서버 캐시",
   "showCacheStats": "답변에 캐시 통계 표시",
   "showCacheStatsHelp": "답변 토큰 옆에 캐시 사용량과 새로 읽은 양을 표시합니다. 도움말에서 요청별 내역을 봅니다. llama.cpp처럼 서버가 보고할 때만 표시합니다.",

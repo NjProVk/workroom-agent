@@ -2879,6 +2879,8 @@
   "cacheCause_slot": "la ranura del servidor cambió",
   "cacheCause_provider": "OpenRouter pasó la solicitud a otra empresa",
   "cacheCause_evicted": "el servidor perdió la caché por otro chat, subagente o reinicio",
+  "cacheCause_refused": "tras los rechazos del servidor respondió, al parecer, otra máquina sin esta caché",
+  "cacheCause_cloud": "la nube no encontró su caché: se guarda poco tiempo y no en todas las máquinas",
   "cacheSettingsTitle": "Caché del servidor",
   "showCacheStats": "Mostrar la caché junto a las respuestas",
   "showCacheStatsHelp": "Muestra junto a los tokens de la respuesta cuántos vienen de la caché y cuántos se releen. La información emergente detalla cada solicitud. Se muestra si el servidor ofrece los datos, como llama.cpp.",

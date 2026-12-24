@@ -2850,6 +2850,8 @@
   "cacheCause_slot": "服务器槽位已更改",
   "cacheCause_provider": "OpenRouter 将请求转给了另一家公司",
   "cacheCause_evicted": "缓存丢失：其他聊天、子智能体或重启占用了它",
+  "cacheCause_refused": "服务器多次拒绝后，可能由没有此缓存的另一台机器处理了请求",
+  "cacheCause_cloud": "云端未找到缓存：缓存只保留很短时间，且并非每台机器都有",
   "cacheSettingsTitle": "服务器缓存",
   "showCacheStats": "在回复旁显示缓存数据",
   "showCacheStatsHelp": "在回复 token 数旁显示缓存读取和重读量。悬停查看各请求。仅在服务器提供时显示（如 llama.cpp）。",
