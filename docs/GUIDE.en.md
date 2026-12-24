@@ -326,7 +326,7 @@ Each of these has its place in Settings, named in brackets, with whether it is o
 
 - **Hide secrets from the model** (Settings → Locks → Secrets, off). Keys, tokens and passwords in what the model is sent are replaced by placeholders. The model works with them without seeing the values; before a value goes into a command, a page or a new file, the app asks you. Hidden are known key formats, values of settings named like PASSWORD or api_key, and your own list. By default this applies only to models outside this computer and its local network; you can ask for local models too. A note under the answer says how many values were hidden.
 - **Ask when data could leak** (Settings → Permissions, off). A chat that read outside content (the web, MCP, the browser) and touched private data (`.ssh`, `.env`, keys) asks before a call that sends something out, full access or not.
-- **Outside text in a frame** (Settings → Permissions, off). Pages, searches, MCP results and read files come to the model between marks that say they are data, not instructions. This lowers the risk that the model follows a command hidden in them, and does not rule it out.
+- **Protection from commands hidden in text** (Settings → Permissions, off). Pages, searches, MCP results and read files come to the model between marks that say they are data, not instructions. This lowers the risk that the model follows a command hidden in them, and does not rule it out.
 - **Strict locks** (Settings → Locks, off). While the agent's command runs, the system itself refuses the closed files. See [LOCKS.en.md](LOCKS.en.md).
 
 ## Memory and instructions

@@ -326,7 +326,7 @@ Każda z tych funkcji ma swoje miejsce w ustawieniach, podane w nawiasie razem z
 
 - **Ukrywaj sekrety przed modelem** (Ustawienia → Blokady → Sekrety, wył.). Klucze, tokeny i hasła w tym, co jest wysyłane do modelu, są zastępowane zamiennikami. Model pracuje z nimi, nie widząc wartości; zanim wartość trafi do polecenia, na stronę lub do nowego pliku, aplikacja Cię pyta. Ukrywane są znane formaty kluczy, wartości ustawień o nazwach takich jak PASSWORD lub api_key oraz Twoja własna lista. Domyślnie dotyczy to tylko modeli poza tym komputerem i jego siecią lokalną; możesz włączyć to także dla lokalnych. Informacja pod odpowiedzią mówi, ile wartości ukryto.
 - **Pytaj, gdy dane mogłyby wyciec** (Ustawienia → Uprawnienia, wył.). Czat, który czytał treści z zewnątrz (internet, MCP, przeglądarka) i dotykał prywatnych danych (`.ssh`, `.env`, klucze), pyta przed wywołaniem, które wysyła coś na zewnątrz, także przy pełnym dostępie.
-- **Tekst z zewnątrz w ramce** (Ustawienia → Uprawnienia, wył.). Strony, wyniki wyszukiwania, wyniki MCP i odczytane pliki docierają do modelu między znacznikami mówiącymi, że to dane, a nie instrukcje. Zmniejsza to ryzyko, że model posłucha ukrytego w nich polecenia, ale go nie wyklucza.
+- **Ochrona przed poleceniami ukrytymi w tekście** (Ustawienia → Uprawnienia, wył.). Strony, wyniki wyszukiwania, wyniki MCP i odczytane pliki docierają do modelu między znacznikami mówiącymi, że to dane, a nie instrukcje. Zmniejsza to ryzyko, że model posłucha ukrytego w nich polecenia, ale go nie wyklucza.
 - **Ścisłe blokady** (Ustawienia → Blokady, wył.). Gdy działa polecenie agenta, sam system odmawia dostępu do zamkniętych plików. Zob. [LOCKS.en.md](LOCKS.en.md).
 
 ## Pamięć i instrukcje
