@@ -105,12 +105,44 @@
   background: var(--card);
   overflow-wrap: anywhere;
 }
-.connection-models .menu-note {
+.popover .menu-note {
   margin: 4px 10px 6px;
   max-width: 320px;
   color: var(--muted);
   font-size: calc(10.5px * var(--text-scale, 1));
   line-height: calc(1.5 * var(--line-scale, 1));
+}
+.connection-key {
+  margin-top: 8px;
+}
+.connection-label {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.connection-label span,
+.connection-label small {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.connection-label small {
+  max-width: 60%;
+  text-align: end;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: normal;
+}
+.connection-lost {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  margin: 4px 0 8px;
+  color: var(--warn);
+}
+.connection-lost .icon {
+  flex: none;
+  margin-top: 2px;
 }
 .connection-more > span {
   color: var(--muted);
