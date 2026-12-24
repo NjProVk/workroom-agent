@@ -61,15 +61,13 @@ class LibraryHub(QObject):
 
     def embedder(self):
         """(address, model, key) of the embeddings the user named, or None when a search by meaning
-        is not asked for or has no address. The key is the connection's own when the address is the
+        is not asked for or has no address. The key is that of the saved connection to the
         same server, else the key of a model in Other models at that address."""
         url, model = str(self.values.get("library_embed_url") or "").strip(), str(self.values.get("library_embed_model") or "").strip()
         if self.mode() == "words" or not url or not model:
             return None
-        key = ""
-        if origin(url) == origin(self.values.get("ollama_host")):
-            key = self.bridge.settings.api_key()
-        else:
+        key = self.bridge.settings.key_for(url)
+        if not key:
             from .services import external_models
             rows = [row for row in self.values.get("external_agents") or [] if origin(row.get("host")) == origin(url)]
             keys = external_models.keys(rows) if rows else {}

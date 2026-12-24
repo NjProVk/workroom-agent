@@ -41,7 +41,7 @@ from .services.browser import relay_request
 from .services import cli_import, external_models, goals, icons as icon_files, research, sampling, schedules, skills, themes, transfers, turns
 from .services import stats as chat_stats_service, turn_facts, voice
 from . import answer_checks, i18n
-from .services import providers, settings_transfer, updates as app_updates
+from .services import connections, providers, settings_transfer, updates as app_updates
 from datetime import datetime
 from .services.mcp import NAME, bundled_servers, configured_servers, import_servers, names_of_own, server_config
 from .services.mcp_rename import RULE_LISTS, Rename, without_permits
@@ -192,11 +192,13 @@ def being_written(owner):
     return message.get("id") if message and message.get("role") == "assistant" and not message.get("complete") else None
 
 
-def kept_model(options, host) -> str:
-    """The model a chat goes on with: its own, while the app works with the server it was chosen on.
+def kept_model(options, host, connection="") -> str:
+    """The model a chat goes on with: its own, while it works with the server it was chosen on.
     One the fallback put in for a while is not its own."""
     from agent_sim.core.hosts import same_server
     model, before = str(options.get("model") or ""), options.get("ollama_host")
+    if connection and options.get("connection") and options["connection"] != connection:
+        return ""
     return "" if options.get("fallback_profile") or (before and before != host and not same_server(before, host)) else model
 
 
@@ -230,11 +232,13 @@ OVERRIDABLE = {"disabled_tools", "use_mcp", "mcp_enabled", "subagents_enabled", 
                "subagents_max_concurrent", "subagents_max_turns", "subagents_timeout", "subagents_allow_tools",
                "subagents_allow_mcp", "skills_enabled", "persistent_memory", "vision_enabled", "scheme_block",
                # A team block's role, links and helpers (sim_gui/scheme_team.py), and its turns unlimited.
-               "scheme_team", "turn_limit_enabled"}
+               "scheme_team", "turn_limit_enabled",
+               # The saved connection its model was chosen with (services/connections.py).
+               "connection"}
 STREAM_EXCLUDED = {"messages", "tool_catalog", "subagents", "options", "timeline", "cut_answers"}
 LONG_WORK = 15_000  # ms of work after which the page is told that its request is alive (it gives one 30 s)
 # Python removes these keys; a delta must say so explicitly, or the UI keeps the old value.
-VOLATILE_KEYS = ("question", "pause", "activity", "goal", "retry", "help")
+VOLATILE_KEYS = ("question", "pause", "activity", "goal", "retry", "help", "picked")
 # Large values that are replaced whole when they change, never written to: they go to the page then
 # and not with every piece of an answer.
 RARELY_CHANGED = ("changes", "context_breakdown", "options")
@@ -286,7 +290,7 @@ MCP_MASK = "********"
 PAGE_ONLY = frozenset({"protected_key", "protected_own_secrets", "own_secrets", "secrets_mode", "theme", "theme_light", "theme_dark", "scheme_team_mode", "font_size", "ui_scale", "worktree_mode", "render_fps",
     "workspaces", "active_workspace", "default_project", "pinned_panels", "shortcuts",
     "collapsed_workspaces", "interface_gpu", "composer_markdown", "change_card", "send_delay_ms", "background_auto_continue",
-    "custom_prompts", "hidden_prompts", "active_system_prompt", "custom_themes", "custom_commands", "model_servers", "key_host", "engine_ready",
+    "custom_prompts", "hidden_prompts", "active_system_prompt", "custom_themes", "custom_commands", "model_servers", "key_host", "connections", "connection", "env_key_host", "engine_ready",
     # The app's own business: the trash, copies, question timer and the Telegram details.
     "trash_days", "backup_keep", "ask_user_timeout", "unattended_approval_timeout", "notifications_enabled", "telegram_chat_id",
     "notify_when_waiting", "protected_telegram_token", "telegram_answers", "steering_wait",
@@ -373,6 +377,7 @@ class Bridge(QObject):
         # llama.cpp KV-cache slots: chat id -> slot, the chats in the order they were last used,
         # and how many slots the server has (0 until an engine has asked it).
         self.slots, self.slot_recent, self.llama_total = {}, [], 0
+        self.llama_totals, self.slot_servers = {}, {}  # by server: chats may work with several (Settings -> Connection)
         # Whether the app's window is in front, as the page last said (approvals to the phone wait).
         self.window_focused = False
         # Scheduled tasks: only times after this start count (none is caught up), each task's last
@@ -994,14 +999,19 @@ class Bridge(QObject):
         if session["status"] != "idle" or any(a.get("status") == "running" for a in session.get("subagents", {}).values()):
             raise ValueError("Stop the current run and its subagents first")
 
-    def update_configuration(self, updates):
-        before = self.restart_options()
+    def for_everyone(self):
+        """The options that hold for every chat, whichever connection it works with: what a connection holds, its key too,
+        each chat compares for itself (chosen_options), so that a switch leaves the engines of the others alone."""
+        return {key: value for key, value in self.restart_options().items() if key not in connections.KEYS}
+
+    def update_configuration(self, updates, how="match"):
+        """how: whose a new address is (connections.aimed)."""
+        before = self.for_everyone()
         rules = self.settings.values["mcp_approvals"]
         permissions = [list(self.settings.values[key]) for key in PUSHED_RULES]
-        key = self.settings.values.get("protected_key")
-        self.settings.save(updates)
+        self.settings.save(updates, how)
         self.ready.settings_changed()
-        if before != self.restart_options() or key != self.settings.values.get("protected_key"):
+        if before != self.for_everyone():
             self.configuration_revision += 1
         if rules != self.settings.values["mcp_approvals"]:
             self.push_approvals()
@@ -1109,6 +1119,8 @@ class Bridge(QObject):
             raise ValueError("Choose the settings file again")
         self.settings_file = None
         updates, schemes = settings_transfer.read(data, DEFAULTS, self.settings.values, agreed)
+        if rows := updates.pop("connections", None):
+            self.settings.values["connections"] = connections.taken_from(self.settings.values, rows)
         self.update_configuration(updates)
         taken = 0
         for row in schemes:
@@ -1186,11 +1198,10 @@ class Bridge(QObject):
         with their next message (a new engine where the connection or the agent changed)."""
         identifier = str(args.get("id") or "")
         if method == "profile_apply":
-            before = self.restart_options()
-            key = self.settings.values.get("protected_key")
+            before = self.for_everyone()
             permissions = [list(self.settings.values[name]) for name in PUSHED_RULES]
             self.settings.apply_profile(identifier)
-            if before != self.restart_options() or key != self.settings.values.get("protected_key"):
+            if before != self.for_everyone():
                 self.configuration_revision += 1
             if permissions != [self.settings.values[name] for name in PUSHED_RULES]:
                 self.push_permissions()
@@ -1203,6 +1214,61 @@ class Bridge(QObject):
         result = self.settings.public()
         self.notify("settings", result)
         return result
+
+    # Saved connections (Settings -> Connection, services/connections.py) --------------------------
+    def connection_action(self, method, args):
+        """A connection used, made of what the page's fields hold, renamed or deleted. A chat takes the new one with its
+        next message, unless it has one of its own."""
+        identifier = str(args.get("connection") or "")
+        if method == "connection_use":
+            self.settings.use_connection(identifier)
+        elif method == "connection_save":
+            self.settings.save_connection(args.get("name"), args.get("values") if isinstance(args.get("values"), dict) else {})
+        elif method == "connection_rename":
+            self.settings.rename_connection(identifier, args.get("name"))
+        else:
+            gone = connections.find(self.settings.values, identifier)
+            self.settings.delete_connection(identifier)
+            now_used = connections.active(self.settings.values)["name"]
+            for session in self.sessions.values():
+                if (session.get("picked") or {}).get("connection") == identifier:
+                    session.pop("picked")
+                    apply_event(session, {"type": "notice", "payload": {"key": "connectionGone", "detail": f"{gone['name']} \u2192 {now_used}"}})
+                    if session["status"] == "idle":
+                        apply_event(session, {"type": "turn_finished"})
+                    self.mark(session, True)
+        self.ready.settings_changed()
+        result = self.settings.public()
+        self.notify("settings", result)
+        return result
+
+    def pick_model(self, args):
+        """The model menu under the message: this chat, and no other, goes on with that model of that connection. Refused as
+        its message would be when the locks keep the chat from a model that is not the user's own."""
+        session, row = self.session(args["id"]), connections.find(self.settings.values, args.get("connection"))
+        if row is None:
+            raise ValueError("This connection no longer exists")
+        picked = {"connection": row["id"], "model": str(args.get("model") or row["values"].get("model") or "")[:200]}
+        self.lock_desk.check_message(session, session["project"], self.chosen_options({**session, "picked": picked}, {}), [], False)
+        session["picked"] = picked
+        self.mark(session, True)
+        return picked
+
+    def note_window(self, session):
+        """How much a connection's model holds, as its server says: the model menu tells it of a chat that is longer."""
+        used, limit = session.get("options") or {}, int((session.get("stats") or {}).get("ctx_limit") or 0)
+        row = connections.find(self.settings.values, used.get("connection"))
+        if limit and row and row["values"].get("model") == used.get("model") and row.get("window") != limit and not used.get("fallback_profile"):
+            self.settings.values["connections"] = [{**one, "window": limit} if one is row else one for one in self.settings.values["connections"]]
+            self.settings.keep()
+
+    def server_of(self, session) -> tuple[str, str]:
+        """(address, key) of the server a chat works with, the fallback model aside; without a chat, of the one in use."""
+        current = self.chosen_options(session, {}) if session else self.settings.values
+        profile = current.get("model_profile") if session else None
+        if profile:
+            return current.get("ollama_host") or "", external_models.keys(self.settings.values["external_agents"]).get(profile, "")
+        return current.get("ollama_host") or "", self.settings.connection_key(current.get("connection")) or self.settings.environment_key(current.get("ollama_host"))
 
     def push_permissions(self):
         values = self.settings.values
@@ -1371,6 +1437,8 @@ class Bridge(QObject):
         self.sessions[child["id"]] = child
         visible = self.visible
         try:
+            if parent.get("picked"):
+                child["picked"] = dict(parent["picked"])
             self.send_message({"id": child["id"], "text": task, "model": options.get("model"),
                                "permission_mode": options.get("permission_mode")})
         finally:
@@ -1892,7 +1960,7 @@ class Bridge(QObject):
                 self.background(identifier, lambda: external_models.test(profile, key))
             elif method == "server_metrics":
                 from .services.server_metrics import fetch
-                host, key = self.settings.values["ollama_host"], self.settings.api_key()
+                host, key = self.server_of(self.sessions.get(str(args.get("id") or "")))
                 self.background(identifier, lambda: fetch(host, key))
             elif method == "allow_local_address":
                 # "Always" on a local address card: kept in Settings -> Permissions, and every
@@ -1977,6 +2045,10 @@ class Bridge(QObject):
                 self.reply(identifier, True)
             elif method in {"profile_save", "profile_apply", "profile_rename", "profile_delete"}:
                 self.reply(identifier, self.profile_action(method, args))
+            elif method in {"connection_use", "connection_save", "connection_rename", "connection_delete"}:
+                self.reply(identifier, self.connection_action(method, args))
+            elif method == "pick_model":
+                self.reply(identifier, self.pick_model(args))
             elif method == "subagent_cancel":
                 process = self.processes.get(args["id"])
                 if process:
@@ -2066,8 +2138,7 @@ class Bridge(QObject):
                     self.require_idle(session)
                     self.replace_process(session["id"])
                 if session["id"] not in self.processes:
-                    options = self.worker_options()
-                    options["configuration_revision"] = self.configuration_revision
+                    options = self.chosen_options(session, {})
                     session["engine_only"] = True
                     session["status"] = "starting"
                     self.start_process(session, options)
@@ -2191,8 +2262,9 @@ class Bridge(QObject):
             elif method == "fork_session":
                 self.reply(identifier, self.fork_session(args))
             elif method == "save_settings":
-                keys = {"mcp_overrides", "workspaces", "active_workspace", "default_project"}
-                self.reply(identifier, self.update_configuration({k: v for k, v in args.items() if k not in keys}))
+                keys = {"mcp_overrides", "workspaces", "active_workspace", "default_project", "new_address"}
+                how = args.get("new_address") if args.get("new_address") in {"new", "change"} else "match"
+                self.reply(identifier, self.update_configuration({k: v for k, v in args.items() if k not in keys}, how))
             elif method == "use_temporary":
                 # No project: the next chat gets a temporary folder of its own when it starts.
                 self.reply(identifier, self.update_configuration({"default_project": "", "active_workspace": ""}))
@@ -2331,8 +2403,9 @@ class Bridge(QObject):
                 self.background(identifier, lambda: workspace.git_status(project) if method == "git_status" else functions[method](project, args.get("path", "")))
             elif method == "models":
                 # This task receives the credential only in Python, never through the WebChannel.
-                options = dict(self.settings.values)
-                key = self.main_key()
+                row = connections.find(self.settings.values, args.get("connection"))
+                options = connections.options(row) if row else dict(self.settings.values)
+                key = self.main_key(options.get("ollama_host"))
                 self.background(identifier, lambda: workspace.discover_models(options, key))
             # The first-run setup: known servers, the local ones that answer, a server checked
             # with the key typed for it (which goes no further than Python), the choices saved.
@@ -2355,8 +2428,7 @@ class Bridge(QObject):
                     key = key if providers.same_origin(host, providers.OPENROUTER) else ""
                     model = str(args.get("model") or profile.get("model") or "")
                 else:
-                    host = self.settings.values.get("ollama_host", "")
-                    key = self.settings.api_key() if providers.same_origin(host, providers.OPENROUTER) else ""
+                    key = self.settings.key_for(providers.OPENROUTER)
                     model = str(args.get("model") or self.settings.values.get("model") or "")
                 kept = self.price_lists.get((model, bool(key)))
                 if kept and not args.get("fresh") and time.time() - kept[0] < PRICE_LIST_AGE:
@@ -2585,23 +2657,33 @@ class Bridge(QObject):
         # a check's fix, a phone's or a schedule's message) names no mode or model: the chat keeps its
         # own, never the app-wide ones, which could be laxer than what the user chose for this chat.
         chosen = (session or {}).get("options") or {}
+        # The connection: a scheme's block has the one its model was named with, a chat the one the user picked in it, a
+        # message of the app's (a webhook's, a task's) the one that goes with its model; every other the one in use.
+        values, picked = self.settings.values, (session or {}).get("picked") or {}
+        wanted = ((session or {}).get("overrides") or {}).get("connection") or args.get("connection") or picked.get("connection")
+        row = connections.find(values, wanted) or connections.active(values)
+        gone = bool(wanted) and (row is None or row["id"] != wanted)  # deleted since: the model named with it is not this one's
+        if row is not None:
+            current.update({} if row["id"] == values["connection"] else connections.options(row), connection=row["id"], connection_key=connections.key_tag(row))
         # The chat's own planning and deep research; a chat not made yet brings what was chosen for it.
         own = {**((session or {}).get("mode") or {}), **(self.chat_mode(args["mode"]) if args.get("mode") else {})}
         current.update({key: value for key, value in own.items() if key not in PAGE_ONLY})
-        if args.get("model"):
+        if args.get("model") and not gone:
             current["model"] = str(args["model"])
+        elif picked.get("model") and row is not None and picked.get("connection") == row["id"]:
+            current["model"] = picked["model"]
         else:
-            current["model"] = kept_model(chosen, current.get("ollama_host")) or current.get("model") or ""
+            current["model"] = kept_model(chosen, current.get("ollama_host"), current.get("connection")) or current.get("model") or ""
         if args.get("permission_mode") in {"default", "plan", "acceptEdits", "bypassPermissions"}:
             current["permission_mode"] = args["permission_mode"]
         elif chosen.get("permission_mode") in {"default", "plan", "acceptEdits", "bypassPermissions"}:
             current["permission_mode"] = chosen["permission_mode"]
         # A scheme's block keeps its own tools, MCP and subagents, whoever writes to its chat.
         for key, value in ((session or {}).get("overrides") or {}).items():
-            if key in OVERRIDABLE:
+            if key in OVERRIDABLE and key != "connection":
                 # Its generation parameters go over the app's, one by one.
                 current[key] = {**(current.get("sampling") or {}), **value} if key == "sampling" else value
-        if not current.get("model_profile") and current.get("model") != self.settings.values.get("model"):
+        if not current.get("model_profile") and current.get("model") != (row["values"] if row else values).get("model"):
             # The companies on OpenRouter were chosen among those that serve the model in Settings.
             current.update(openrouter_order=[], openrouter_fallbacks=True)
         return current
@@ -2634,7 +2716,7 @@ class Bridge(QObject):
         """Whether the model the next message goes to is the user's own, by the locks' rule: for the page to say it."""
         session = self.session(args["id"]) if args.get("id") else None
         profile = self.fallback_profile() if session and session["id"] in self.fallback_chats else None
-        options = external_models.as_chat_model(profile) if profile else self.chosen_options(session, {"model": args.get("model")})
+        options = external_models.as_chat_model(profile) if profile else self.chosen_options(session, {key: args.get(key) for key in ("model", "connection")})
         return {"own": self.lock_desk.own(options)}
 
     def engine_options(self, session, args):
@@ -2734,6 +2816,10 @@ class Bridge(QObject):
             self.terminal_host.adopt(str(args.get("terminal_draft") or ""), session["id"])
         if not args.get("automatic") and not args.get("scheduled") and not args.get("split"):
             self.visible = session["id"]
+        if args.get("connection") and args.get("connection") == current.get("connection"):
+            session["picked"] = {"connection": current["connection"], "model": current["model"]}  # chosen before the chat was made, or with the model of a webhook or a task
+        elif session.get("picked") and args.get("model") and session["picked"].get("connection") == current.get("connection"):
+            session["picked"] = {**session["picked"], "model": current["model"]}
         self.place_options(current, session)
         if staying:
             current = staying
@@ -2898,8 +2984,7 @@ class Bridge(QObject):
                       "mask": self.mask_of(session),
                       "guard": {key: self.settings.values.get(key) for key in GUARD_KEYS},
                       "locks_sent": locks_sent, "attended": not (args.get("scheduled") or self.unattended(session["id"])),
-                      "sampling": sampling.request_fields(current.get("sampling") or self.settings.values["sampling"],
-                                                          self.settings.values["sampling_extra"])})
+                      "sampling": sampling.request_fields(current.get("sampling") or {}, current.get("sampling_extra") or "")})
         for event in said:  # what its engine, started ahead, had to say
             self.receive(session["id"], event)
         return session
@@ -2968,27 +3053,38 @@ class Bridge(QObject):
         coming back to it does not make the server read the whole conversation again. With
         every slot taken, the chat used longest ago gives its slot up. Subagents get the slots
         no chat holds, then those of the chats used longest ago."""
-        if not self.settings.values.get("llama_slots"):
+        options = (self.sessions.get(sid) or {}).get("options") or self.settings.values
+        if not options.get("llama_slots", True):
             return None
-        total = self.llama_total
+        host = options.get("ollama_host") or ""
+        if sid in self.slots and self.slot_servers.get(sid) != host:  # the chat went to another server
+            self.slots.pop(sid)
+            self.slot_recent.remove(sid)
+        self.slot_servers[sid] = host
+        total, here = self.llama_totals.get(host, 0), {owner for owner in self.slots if self.slot_servers.get(owner) == host}
         if total:
             # The server was restarted with fewer slots: those chats get new ones.
-            for owner in [owner for owner, index in self.slots.items() if index >= total]:
+            for owner in [owner for owner in here if self.slots[owner] >= total]:
                 self.slots.pop(owner)
                 self.slot_recent.remove(owner)
+                here.discard(owner)
         if sid in self.slots:
             self.slot_recent.remove(sid)
         else:
-            used = set(self.slots.values())
+            used = {self.slots[owner] for owner in here}
             free = [index for index in range(total or len(used) + 1) if index not in used]
             if free:
                 self.slots[sid] = free[0]
             else:
-                self.slots[sid] = self.slots.pop(self.slot_recent.pop(0))
+                longest = next(owner for owner in self.slot_recent if owner in here)
+                self.slot_recent.remove(longest)
+                self.slots[sid] = self.slots.pop(longest)
+                here.discard(longest)
         self.slot_recent.append(sid)
-        held = set(self.slots.values())
+        here.add(sid)
+        held = {self.slots[owner] for owner in here}
         spare = [index for index in range(total) if index not in held] + \
-                [self.slots[owner] for owner in self.slot_recent if owner != sid]
+                [self.slots[owner] for owner in self.slot_recent if owner != sid and owner in here]
         return {"main": self.slots[sid], "spare": spare}
 
     # Taking back a message sent while the agent works ---------------------------------------------
@@ -3464,18 +3560,17 @@ class Bridge(QObject):
                 stored = next((row for row in self.settings.values["external_agents"] if row.get("id") == profile), {})
                 if providers.same_origin(url, stored.get("host")):
                     key = external_models.keys([stored]).get(str(stored["id"]), "")
-            elif providers.same_origin(url, self.settings.values.get("ollama_host")):
-                key = self.main_key()
+            else:
+                key = self.main_key(url)
         self.background(identifier, lambda: providers.list_models(url, key))
 
-    def main_key(self):
-        """The chat's own server's key: the saved one, else the environment's or the engine's config.ini."""
-        if key := self.settings.api_key():
-            return key
-        import configparser
-        parser = configparser.ConfigParser(interpolation=None)
-        parser.read(Path(self.settings.values["engine_path"]) / "config.ini", encoding="utf-8")
-        return os.environ.get("AGENT_SIM_API_KEY") or parser.get("agent_sim", "api_key", fallback="")
+    def main_key(self, url):
+        """The key for a server of the chats: the one saved with its connection, else the environment's or the engine's
+        config.ini, each for the server it is for."""
+        from .services.settings import engine_key
+        ini = Path(self.settings.values["engine_path"]) / "config.ini"
+        return self.settings.key_for(url) or self.settings.environment_key(url) or \
+            engine_key(ini.read_text(encoding="utf-8") if ini.is_file() else "", url)
 
     def voice_values(self, args, prefix):
         """The settings of the voice, or those typed in Settings -> Voice and tried there before they are saved."""
@@ -3623,8 +3718,7 @@ class Bridge(QObject):
                 answer["usage"]["quantization"] = precision[:20]
                 self.mark(session)
 
-        host = self.settings.values.get("ollama_host", "")
-        key = self.settings.api_key() if providers.same_origin(host, providers.OPENROUTER) else ""
+        key = self.settings.key_for(providers.OPENROUTER)
         kept = self.price_lists.get((model, bool(key)))
         if kept and time.time() - kept[0] < PRICE_LIST_AGE:
             put(kept[1])
@@ -3671,11 +3765,17 @@ class Bridge(QObject):
             self.mark(session, True)
 
     def check_main_server(self):
-        """The main model server answers again: chats on the fallback go back to it with their next message."""
+        """A chat's own model server answers again: the chats on the fallback go back to it with their next message."""
         if not self.fallback_chats:
             self.fallback_timer.stop()
             return
-        host, key = self.settings.values.get("ollama_host") or "", self.settings.api_key()
+        chats = {}
+        for sid in self.fallback_chats:
+            chats.setdefault(self.server_of(self.sessions.get(sid)), []).append(sid)
+        for (host, key), waiting in chats.items():
+            self.check_server(host, key, waiting)
+
+    def check_server(self, host, key, waiting):
 
         def ask():
             import httpx
@@ -3690,15 +3790,16 @@ class Bridge(QObject):
         def answered(ok, error):
             self.tasks.discard(task)
             if error is None and ok:
-                for sid in list(self.fallback_chats):
+                for sid in [sid for sid in waiting if sid in self.fallback_chats]:
                     session = self.sessions.get(sid)
                     if session is not None:
                         apply_event(session, {"type": "notice", "payload": {"key": "fallbackEnded", "detail": host}})
                         if session["status"] == "idle":
                             apply_event(session, {"type": "turn_finished"})
                         self.mark(session, True)
-                self.fallback_chats.clear()
-                self.fallback_timer.stop()
+                self.fallback_chats.difference_update(waiting)
+                if not self.fallback_chats:
+                    self.fallback_timer.stop()
 
         task = Task(ask)
         self.tasks.add(task)
@@ -3769,7 +3870,21 @@ class Bridge(QObject):
         """The chats' model server becomes this profile's: its address and how the app talks to it."""
         from .services import model_servers
         profile = self.server_profile(args)
-        return self.update_configuration({"ollama_host": profile["url"], "api_provider": model_servers.ENGINES[profile["engine"]][2]})
+        known = {row["id"] for row in self.settings.values["connections"]}
+        result = self.update_configuration({"ollama_host": profile["url"], "api_provider": model_servers.ENGINES[profile["engine"]][2]})
+        fresh = self.settings.values["connection"]
+        if fresh not in known:
+            # A connection of its own was made for it, with the name of the last server's model: its only model takes that place.
+            def named(found, error):
+                self.tasks.discard(task)
+                models = found["models"] if error is None and found.get("ok") else []
+                if self.settings.values["connection"] == fresh and len(models) == 1 and self.settings.values["model"] not in models:
+                    self.update_configuration({"model": models[0]})
+            task = Task(lambda: providers.list_models(profile["url"], ""))
+            self.tasks.add(task)
+            task.signals.done.connect(named)
+            self.pool.start(task)
+        return result
 
     def command_context(self, args, project=""):
         """What a command of the user's own may name besides what is typed after it."""
@@ -3991,8 +4106,9 @@ class Bridge(QObject):
                      description=self.settings.text("forkDescription").replace("{title}", title)[:120])
         if source.get("temporary"):
             child["temporary"] = True
-        if source.get("mode"):
-            child["mode"] = dict(source["mode"])
+        for key in ("mode", "picked"):
+            if source.get(key):
+                child[key] = dict(source[key])
         child.update({key: source[key] for key in ("program", "program_tools", "program_part") if key in source})
         child["stats"] = {key: source["stats"][key] for key in ("ctx_limit", "ctx_source", "model", "provider", "reasoning")
                           if key in (source.get("stats") or {})}
@@ -4311,9 +4427,10 @@ class Bridge(QObject):
         # not the main server's.
         chosen = options.get("fallback_profile") or options.get("model_profile")
         key = external_models.keys(self.settings.values["external_agents"]).get(chosen, "") \
-            if chosen else self.settings.api_key()
+            if chosen else self.settings.connection_key(options.get("connection"))
+        env_key = not chosen and bool(self.settings.environment_key(options.get("ollama_host")))
         process = AgentProcess(session, options, self.settings.directory / "runtime" / session["id"], key, self,
-                               secrets={"external_keys": external_models.keys(self.settings.values["external_agents"]),
+                               secrets={"env_key": env_key, "external_keys": external_models.keys(self.settings.values["external_agents"]),
                                         "search_keys": research.service_keys(self.settings.values["research_services"]),
                                         "render_key": self.settings.web_render_key(),
                                         **self.program_hub.secrets(options, session), **self.lock_desk.secrets(options, session)},
@@ -4988,6 +5105,7 @@ class Bridge(QObject):
             stamp((session.get("subagents") or {}).get(event["payload"]["id"]) or {})
         if event["type"] == "telemetry" and isinstance(event.get("payload"), dict) and "llama_slots" in event["payload"]:
             self.llama_total = max(0, int(event["payload"]["llama_slots"] or 0))
+            self.llama_totals[(self.process_options.get(identifier) or session.get("options") or {}).get("ollama_host") or ""] = self.llama_total
         if event["type"] == "question" and isinstance(event.get("payload"), dict):
             # A scheme block's question may go to the block that handed it the work first.
             text = event["payload"].get("kind") == "text"
@@ -5018,6 +5136,7 @@ class Bridge(QObject):
             return
         retrying = False
         if event["type"] == "turn_finished":
+            self.note_window(session)
             continued = next((row for row in reversed(session["messages"]) if row.get("continued")), None)
             if continued is not None and mend_continuation(continued):
                 self.published.pop(identifier, None)  # text the page already has changed: it takes the chat whole

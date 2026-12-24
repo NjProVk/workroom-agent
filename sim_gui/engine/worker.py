@@ -6,6 +6,7 @@ for exactly one conversation. A stdin thread can answer blocking tool questions.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import inspect
 import json
 import os
@@ -1044,6 +1045,8 @@ class Worker:
         # agent's commands, hooks and consoles copy the environment, and one `echo` would show it.
         # A key the user put in the environment themselves is taken out of it the same way.
         own_key = os.environ.pop("AGENT_SIM_API_KEY", "")
+        if not (command.get("secrets") or {}).get("env_key", True):
+            own_key = ""  # it was given for another server than this chat's
         from agent_sim.core.config import get_settings
         settings = get_settings()
         from agent_sim.core.config import get_config_path
@@ -1074,7 +1077,9 @@ class Worker:
         from sim_gui.engine.model_gate import THINKING, USAGE, WAITING, Gate, install, set_attribution, set_main_host
         WAITING.listener = lambda state, at: emit("telemetry", {"model_wait": {"state": state, "at": at} if state else None})
         set_attribution(options.get("openrouter_attribution", True))
-        install(Gate(runtime.parent.parent / "model-request.lock", lambda waiting: emit("telemetry", {"model_queued": waiting}))
+        # One request at a time to one server: chats of another connection wait for nobody here.
+        server = hashlib.sha256(str(options.get("ollama_host") or "").rstrip("/").encode()).hexdigest()[:10]
+        install(Gate(runtime.parent.parent / f"model-request-{server}.lock", lambda waiting: emit("telemetry", {"model_queued": waiting}))
                 if one_at_a_time(options, self.provider) else None,
                 claude_cache=options.get("claude_prompt_cache", True))
         THINKING.on_cut = lambda owner=None: (emit("thinking_stopped") if owner is None else

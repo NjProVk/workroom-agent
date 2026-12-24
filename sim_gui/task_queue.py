@@ -221,6 +221,11 @@ class TaskQueue:
                 "status": "waiting", "chat": "", "started": None, "finished": None, "note": None, "files": 0, "run": "",
                 "created": (old or {}).get("created") or time.time()}
 
+    def whose(self, task, before=None) -> str:
+        """The connection a task's model was chosen with."""
+        from .services.connections import chosen_with
+        return chosen_with(self.bridge.settings.values, task, before)
+
     def find(self, identifier) -> dict:
         task = next((row for row in self.tasks if row["id"] == identifier), None)
         if task is None:
@@ -253,14 +258,16 @@ class TaskQueue:
         if action == "add":
             if len(self.tasks) >= LIMIT:
                 raise ValueError(f"At most {LIMIT} tasks; clear the finished ones")
-            self.tasks.append(self.clean(args))
+            task = self.clean(args)
+            self.tasks.append({**task, "connection": self.whose(task)})
             if self.run["state"] == "running":
                 self.advance()
         elif action == "edit":
             task = self.find(args.get("id"))
             if task["status"] != "waiting":
                 raise ValueError("Only a task that has not started can be changed")
-            task.update({key: value for key, value in self.clean(args).items() if key in {"text", "folder", "model", "permission_mode"}})
+            changed = {key: value for key, value in self.clean(args).items() if key in {"text", "folder", "model", "permission_mode"}}
+            task.update(changed, connection=self.whose(changed, dict(task)))
         elif action == "remove":
             self.tasks.remove(self.find(args.get("id")))  # a task under way leaves its chat as it is
             if self.run["state"] == "running":
@@ -375,7 +382,7 @@ class TaskQueue:
         bridge.sessions[session["id"]] = session
         try:
             bridge.send_message({"id": session["id"], "text": task["text"], "scheduled": bridge.settings.text("queueTitle"),
-                                 "model": task["model"] or None, "permission_mode": task["permission_mode"] or None})
+                                 "model": task["model"] or None, "connection": task.get("connection") or "", "permission_mode": task["permission_mode"] or None})
         except Exception:
             bridge.mark(session, True)  # the chat stays, empty, with the reason in the task's note
             raise

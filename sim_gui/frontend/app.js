@@ -788,12 +788,12 @@
   const modelPlaces = new Map(); // what was asked about -> { own, asked }: asked anew once a turn or the settings may have changed it
   function modelIsOwn() {
     const { settings, current } = state;
-    const key = JSON.stringify([current?.id, state.model, current?.options?.fallback_profile, settings.ollama_host, settings.locks_servers]);
+    const key = JSON.stringify([current?.id, state.model, current?.options?.fallback_profile, settings.ollama_host, connections.current()?.id, settings.locks_servers]);
     if (!modelPlaces.has(key)) modelPlaces.set(key, {});
     const place = modelPlaces.get(key);
     if (!place.asked) {
       place.asked = true;
-      rpc("model_place", { id: current?.id, model: state.model }).then((answer) => {
+      rpc("model_place", { id: current?.id, model: state.model, ...(current ? {} : { connection: state.pickedConnection }) }).then((answer) => {
         place.own = answer?.own;
         renderModelPlace();
       }).catch(() => modelPlaces.delete(key));
@@ -845,7 +845,7 @@
       $("#model-button"),
       `<span>${escape(basename(state.model) || t("model"))}</span>${icon("chevron-down")}`,
     );
-    $("#model-button").title = state.model;
+    $("#model-button").title = (state.settings.connections || []).length > 1 ? Way.dots(connections.current()?.name, state.model) : state.model;
     renderModelPlace();
     const running = isRunning();
     const hasPrompt = !!$("#prompt").value.trim() || state.images.length > 0 || state.files.length > 0;
@@ -996,7 +996,7 @@
     if (wanted && !server.busy && !document.hidden) {
       server.busy = true;
       try {
-        server.metrics = await rpc("server_metrics");
+        server.metrics = await rpc("server_metrics", { id: state.current?.id });
         server.at = Date.now();
         server.misses = server.metrics ? 0 : server.misses + 1;
       } catch {
@@ -1446,6 +1446,9 @@
     renderComposer();
     renderAgentTray();
   }
+  const connections = Connections.create({ state, rpc, t, escape, icon, toast, ask, applySettings, captureSettings: () => captureSettings(), redraw: () => renderSettings(),
+    popover: (...args) => popover(...args), closePopover: () => closePopover(), usage: () => contextUsage(), number: (value) => formatNumber(value),
+    same: (a, b) => sameSetting(a, b), shown: () => { closePopover(); renderComposer(); }, refused: (error) => (locksPage.words(error) ? t(locksPage.words(error)) : error.message) });
   /* Bring a message of the open chat into view, briefly lit. */
   function revealMessage(id) {
     const article = [...document.querySelectorAll("#messages [data-message]")].find((node) => node.dataset.message === id);
@@ -2356,10 +2359,13 @@
   function chatModel(session) {
     const options = session.options || {}, main = state.settings.model || "";
     if (options.model_profile) return options.model || main;
-    const before = options.ollama_host, host = state.settings.ollama_host;
+    const row = connections.of(session), { picked } = session;
+    if (row && picked?.connection === row.id && picked.model) return picked.model;
+    if (row && options.connection && options.connection !== row.id) return row.model;
+    const before = options.ollama_host, host = row?.host ?? state.settings.ollama_host;
     const local = (url) => /^https?:\/\/(localhost|127\.|\[::1\])/i.test(String(url || ""));
     const same = !before || before === host || originOf(before) === originOf(host) || (local(before) && local(host));
-    return (same && !options.fallback_profile && options.model) || main;
+    return (same && !options.fallback_profile && options.model) || (row?.model ?? main);
   }
 
   /* New settings, however they came (saved here, a profile, an import, a switch flipped elsewhere). The
@@ -2368,11 +2374,12 @@
      it, and takes an app-wide one only when that very setting changed. */
   function takeSettings(settings) {
     const before = state.settings, own = state.current?.options || {};
-    const model = state.current ? chatModel(state.current) : before.model || "";
+    const place = () => connections.current() || { host: state.settings.ollama_host, model: state.settings.model || "" };
+    const model = state.current ? chatModel(state.current) : "", was = place();
     state.settings = settings;
-    const moved = before.ollama_host !== settings.ollama_host; // a server knows its own models only
-    if (state.current ? moved || state.model === model : moved || before.model !== settings.model)
-      state.model = state.current ? chatModel(state.current) : settings.model || "";
+    const now = place(), moved = was.id !== now.id || was.host !== now.host; // a server knows its own models only
+    if (state.current ? moved || state.model === model : moved || was.model !== now.model)
+      state.model = state.current ? chatModel(state.current) : now.model || "";
     if (!own.permission_mode && before.permission_mode !== settings.permission_mode) state.permission = settings.permission_mode;
   }
 
@@ -2532,6 +2539,7 @@
     state.surfaceBrowser = state.surfaceChanges = state.surfaceTerminal = false;
     state.closedAgents = new Set();
     state.archive = false;
+    state.pickedConnection = ""; // what the model menu chose for the chat the next message makes
     state.model = state.settings.model || "";
     state.permission = state.settings.permission_mode;
     state.draftMode = {};
@@ -2841,11 +2849,11 @@
   let warmed = { key: "", at: 0 };
   function warmEngine() {
     if (state.settings.engine_ready === false || isRunning() || state.pendingSend) return;
-    const key = [draftKey(), state.model, state.permission].join("|"), now = performance.now();
+    const key = [draftKey(), state.model, connections.current()?.id, state.permission].join("|"), now = performance.now();
     if (warmed.key === key && now - warmed.at < 30000) return;
     warmed = { key, at: now };
     rpc("warm", { id: state.current?.id, model: state.model, permission_mode: state.permission,
-      ...(state.current ? {} : { mode: state.draftMode }) }).catch(() => {});
+      ...(state.current ? {} : { mode: state.draftMode, connection: state.pickedConnection }) }).catch(() => {});
   }
 
   /* fresh: the message starts a chat of its own, whichever chat is open. undo: for how long it can be
@@ -2883,7 +2891,7 @@
         files: written.files.map(({ name, data }) => ({ name, data })),
         system_prompt: prompts.active()?.text || "",
         // What the Mode menu chose before the chat was made.
-        ...(fresh || !state.current ? { mode: state.draftMode } : {}),
+        ...(fresh || !state.current ? { mode: state.draftMode, ...(state.current ? {} : { connection: state.pickedConnection }) } : {}),
         // A console opened in this new chat goes to the chat this message makes.
         terminal_draft: state.current ? "" : oldDraftKey,
         undo,
@@ -3101,50 +3109,7 @@
       (current ? `<button class="menu-item" data-action="reveal">${icon("arrow-up-right")}<span>${escape(t("openFolder"))}</span></button>` : ""));
   }
 
-  function modelMenu(anchor) {
-    const html = `<div class="menu-label">${escape(t("model"))}</div><input id="model-search" placeholder="${escape(t("modelSearch"))}" aria-label="${escape(t("modelSearch"))}" value="${escape(state.model)}"><div class="menu-list" id="model-list"></div><div class="menu-separator"></div><button class="menu-item" data-action="refresh-models">${icon("refresh")}<span>${escape(t("refreshModels"))}</span></button><button class="menu-item" data-action="provider-settings">${icon("settings")}<span>${escape(t("configureProvider"))}</span></button>`;
-    popover(anchor, html);
-    filterModels();
-    $("#model-search").focus();
-    $("#model-search").select();
-    if (!state.models.length) loadModels().catch(() => {});
-  }
-
-  function filterModels() {
-    const target = $("#model-list");
-    if (!target) return;
-    // The field opens with the model in use, chosen for typing over: every model is listed until then.
-    const typed = $("#model-search").value.trim();
-    const query = typed === state.model ? "" : typed;
-    const models = [...new Set([state.model, ...state.models].filter(Boolean))]
-      .filter((model) => model.toLowerCase().includes(query.toLowerCase()))
-      .slice(0, 70);
-    target.innerHTML =
-      (query && !models.includes(query)
-        ? `<button class="menu-item" data-action="set-model" data-value="${escape(query)}">${icon("plus")}<span>${escape(t("useModel"))} ${escape(query)}</span></button>`
-        : "") +
-      models
-        .map(
-          (model) =>
-            `<button class="menu-item ${model === state.model ? "selected" : ""}"${model === state.model ? ' aria-current="true"' : ""} data-action="set-model" data-value="${escape(model)}">${icon("cpu")}<span title="${escape(model)}">${escape(model)}</span>${model === state.model ? icon("check") : ""}</button>`,
-        )
-        .join("") +
-      (!models.length && !query
-        ? `<div class="sidebar-empty">${escape(t("noModels"))}</div>`
-        : "");
-  }
-
-  async function loadModels() {
-    const result = await rpc("models");
-    state.models = result.models;
-    filterModels();
-    if (!result.connected) {
-      // Said inside the open menu: this runs on every open and is not worth a toast.
-      const list = $("#model-list");
-      if (list) list.insertAdjacentHTML("afterbegin", `<div class="sidebar-empty">${escape(t("modelsFailed"))}</div>`);
-    }
-    return result;
-  }
+  const modelMenu = (anchor) => connections.menu(anchor);
 
   function sessionMenu(anchor, session = state.current, point = null) {
     if (!session) return;
@@ -3664,7 +3629,7 @@
     "check-add", "check-edit", "rule-tool", "mcp-rule-tool", "rule-pick", "rule-by-hand", "mcp-rule-by-hand", "rule-edit", "rule-cancel", "hook-pick", "hook-try", "hook-copy", "phone-code", "phone-revoke", "phone-refresh", "mcp-edit", "mcp-cancel",
     // Opening an empty form changes nothing yet: closing Settings then asks nothing.
     "server-new", "prompt-new", "command-new", "webhook-add", "channel-add", "server-cancel", "prompt-cancel",
-    "command-cancel", "webhook-cancel", "channel-cancel", "mcp-rule-cancel", "secret-save", "secret-cancel", "secret-edit"]);
+    "command-cancel", "webhook-cancel", "channel-cancel", "mcp-rule-cancel", "connection-use", "connection-new", "connection-cancel", "connection-save", "connection-rename", "connection-delete", "secret-save", "secret-cancel", "secret-edit"]);
   let pressedOn = null;
   document.addEventListener("pointerdown", (event) => { pressedOn = event.target; }, true);
   // "Reset" keeps the focus where it is: leaving a field applies it (a new text size moves the
@@ -3726,8 +3691,8 @@
     return rpc(method, { ...args, background: choice === "other" ? "stay" : "stop" });
   }
 
-  /* other: a third choice, the answer "other". */
-  function ask({ title, text = "", yes, danger = true, other = "", body = null }) {
+  /* other: a third choice, the answer "other". first: the yes is what Enter gives. */
+  function ask({ title, text = "", yes, danger = true, other = "", body = null, first = false }) {
     presses.clear(); // the question has the word now, and may go with its window unanswered
     return new Promise((resolve) => {
       const layer = [...document.querySelectorAll("#modal-root .modal")].pop();
@@ -3753,7 +3718,7 @@
         if (choice) box.answer(choice === "other" ? "other" : choice === "yes");
       });
       host.append(box);
-      box.querySelector('[data-confirm="no"]').focus();
+      box.querySelector(`[data-confirm="${first ? "yes" : "no"}"]`).focus();
     });
   }
 
@@ -3937,6 +3902,7 @@
       ["plan", t(chatMode().planning_enabled !== false ? "palettePlanOff" : "palettePlanOn"), "", () => clickAction("toggle-planning")],
       ...permissions.map(([mode, label, ic]) => [ic, `${t("palettePermission")}: ${t(label)}`, "", () => clickAction("set-permission", { value: mode })]),
       ["cpu", t("paletteModel"), "", () => modelMenu($("#model-button"))],
+      ...connections.commands(),
       chat && ["edit", t("rename"), "", () => clickAction("session-edit", { id: chat.id })],
       chat && ["export", t("exportSession"), "", () => clickAction("export", { id: chat.id })],
       chat && ["archive", t(chat.archived ? "unarchive" : "archive"), "", () => clickAction("archive", { id: chat.id })],
@@ -4373,6 +4339,7 @@
 
   function captureSettings() {
     controls.capture();
+    connections.capture();
     hooksPage.capture();
     prompts.capture();
     externals.capture();
@@ -4500,6 +4467,7 @@
     modelServers.reset();
     schedulePage.reset(); // the last and next runs are asked again
     phonePage.reset();
+    connections.reset();
     programsPage.reset();
     devicesPage.reset();
     controls.resetForms();
@@ -5035,8 +5003,9 @@
         break;
       case "provider":
         html +=
+          connections.section(indexing) +
           `<div class="setup-again"><span>${escape(t("setupAgainHelp"))}</span><button class="btn" data-action="setup-open">${icon("spark")}${escape(t("setupAgain"))}</button></div>` +
-          `<p class="settings-description">${escape(t("baseUrlHelp"))}</p>` +
+          connections.heading() + `<p class="settings-description">${escape(t("baseUrlHelp"))}</p>` +
           field("ollama_host", "baseUrl", "") +
           // The key under the address it goes to (at the page's end, past every other field, it was not found).
           `<div class="setting-field"><label for="setting-api_key">${escape(t("apiKey"))}</label><input id="setting-api_key" type="password" data-setting="api_key" value="${escape(draft.api_key || "")}" autocomplete="new-password" placeholder="${escape(t(!draft.has_api_key ? "keyPlaceholder"
@@ -5073,6 +5042,7 @@
           field("model_silence_timeout", "modelSilence", "modelSilenceHelp", null, "number") +
           // A turn cut off by the network starts again; then, if set, another model takes over.
           `<h4 class="settings-subheading">${icon("refresh")}${escape(t("retryTitle"))}</h4>` +
+          ((state.settings.connections || []).length > 1 ? `<p class="settings-description">${escape(t("connectionForAll"))}</p>` : "") +
           toggle("auto_retry_enabled", "autoRetry", "autoRetryHelp") +
           `<div class="field-pair">` +
           field("auto_retry_attempts", "autoRetryAttempts", "", null, "number") +
@@ -5314,7 +5284,7 @@
         html += controls.shortcutSettings(accessPage.hands());
         break;
       case "generation":
-        html += generationSettings();
+        html += connections.note() + generationSettings();
         break;
       case "prompts":
         html += prompts.page();
@@ -5488,13 +5458,15 @@
       return false;
     }
     if (!await keepForms()) return false;
+    const address = await connections.newAddress();
+    if (address === null || !state.settingsDraft) return false;
     saving = true;
     const dialog = $(".settings-modal"), buttons = $$(".settings-footer .btn");
     for (const button of buttons) button.disabled = true;
     try {
       if (!await controls.flushServer(() => state.settingsTab === "mcp" && !settingsQuery() || showSettingsTab("mcp"))) return false;
       const previousHost = state.settings.ollama_host;
-      takeSettings(await rpc("save_settings", state.settingsDraft));
+      takeSettings(await rpc("save_settings", { ...state.settingsDraft, ...(address ? { new_address: address } : {}) }));
       if (previousHost !== state.settings.ollama_host) state.models = [];
       const open = !!dialog?.isConnected; // something else may have taken its place meanwhile
       if (open) {
@@ -5776,6 +5748,7 @@
         state.tab = action === "diagnostics" ? "activity" : action === "open-session-diff" ? "changes" : "files";
         if (!state.details) toggleDetails();
       }
+      if (await connections.handle(action, button.dataset, button)) return;
       if (await controls.handle(action, button.dataset, button)) {
         renderSidebar();
         return;
@@ -6380,12 +6353,10 @@
           modelMenu(button);
           break;
         case "set-model":
-          state.model = button.dataset.value;
-          closePopover();
-          renderComposer();
+          await connections.pick(button.dataset.value, button.dataset.connection);
           break;
         case "refresh-models":
-          await loadModels();
+          await connections.load();
           break;
         case "session-menu":
           sessionMenu(button);
@@ -6829,7 +6800,7 @@
       clearTimeout(draftTimer);
       draftTimer = setTimeout(saveDraft, 600);
     }
-    if (event.target.id === "model-search") filterModels();
+    if (event.target.id === "model-search") connections.filter();
     if (event.target.id === "session-search") renderSearch(event.target.value);
     if (event.target.id === "palette-search") renderPalette(event.target.value);
     if (event.target.id === "skill-search") renderSkills(event.target.value);
@@ -7104,9 +7075,8 @@
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
       if (event.target.id === "model-search") {
         event.preventDefault();
-        state.model = event.target.value.trim() || state.model;
-        closePopover();
-        renderComposer();
+        const typed = event.target.value.trim(), known = typed !== state.model && $(`#model-list [data-action="set-model"][data-value="${CSS.escape(typed)}"]`);
+        connections.pick(typed || state.model, (known || null)?.dataset.connection || connections.current()?.id);
       }
       if (event.target.id === "question-answer") {
         event.preventDefault();

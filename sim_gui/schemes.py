@@ -33,6 +33,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QTimer
 
 from .scheme_team import EVENTS as TEAM_EVENTS, TEAM_OFF, TEAM_TOOLS, TeamRunner, clean_helpers, clean_money
+from .services import connections
 from .services.programs import PROGRAM_TOOLS, RuleProblem, clean_part
 from .services.store import apply_event
 
@@ -161,6 +162,7 @@ def clean_scheme(raw: dict) -> dict:
             "main": bool(row.get("main")), "start": bool(row.get("start")), "tools": tools,
             "tool_list": [str(item) for item in (row.get("tool_list") or []) if str(item).isidentifier()][:200],
             "mcp": bool(row.get("mcp")), "subagents": bool(row.get("subagents")), "model": str(row.get("model") or "")[:200],
+            "connection": str(row.get("connection") or "")[:40],
             "permission_mode": mode, "advanced": clean_advanced(row.get("advanced"), block_name),
             # Settings -> Bug bounty: its part of the program of the scheme's folder, never more than that has.
             "program": clean_block_part(row.get("program"), block_name),
@@ -450,6 +452,13 @@ class SchemeRunner(QObject):
     def save(self, raw: dict) -> dict:
         scheme = clean_scheme(raw)
         rows = self.rows()
+        # A model named here is the connection's in use, unless it was named before with another one.
+        def workers(one):
+            return {row["id"]: row for block in (one or {}).get("blocks") or [] for row in (block, *(block.get("helpers") or []))}
+        before = workers(next((row for row in rows if row["id"] == scheme["id"]), None))
+        for identifier, row in workers(scheme).items():
+            profile = row.get("profile") or (row.get("advanced") or {}).get("profile")
+            row["connection"] = "" if profile else connections.chosen_with(self.settings.values, row, before.get(identifier))
         if any(row["id"] == scheme["id"] for row in rows):
             rows = [scheme if row["id"] == scheme["id"] else row for row in rows]
         else:
@@ -609,6 +618,8 @@ class SchemeRunner(QObject):
             result["model"] = block["model"] or result["model"]
             if not reasoning and profile.get("reasoning") in {"off", "low", "medium", "high"}:
                 reasoning = profile["reasoning"]
+        elif block["model"] and block.get("connection"):
+            result["connection"] = block["connection"]
         if reasoning == "off":
             result["use_think"] = False
         elif reasoning:

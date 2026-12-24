@@ -131,7 +131,7 @@ def test_a_key_goes_only_to_the_server_it_was_saved_for(monkeypatch):
     asked = []
     monkeypatch.setattr(bridge.providers, "list_models", lambda url, key: asked.append((url, key)))
     monkeypatch.setattr(bridge.external_models, "keys", lambda rows: {row["id"]: "other-key" for row in rows})
-    desk = SimpleNamespace(main_key=lambda: "main-key", background=lambda _id, work, *_: work(), settings=SimpleNamespace(
+    desk = SimpleNamespace(main_key=lambda url: "main-key" if url.startswith("https://main.example") else "", background=lambda _id, work, *_: work(), settings=SimpleNamespace(
         values={"ollama_host": "https://main.example/v1", "external_agents": [{"id": "a", "host": "https://other.example/v1"}]}))
     for url, profile in (("https://main.example/v1", ""), ("https://other.example/v1", ""), ("https://other.example/v1", "a"),
                          ("https://main.example/v1", "a"), ("https://main.example/v1", "gone")):
