@@ -81,6 +81,10 @@ class Words:
             return self.text("watchDo_shown", name=next((one["name"] for one in self.bridge.shown.rows if one["id"] == step["action"]), "?"))
         return self.text("watchDo_" + step["do"], address=step.get("address", ""))
 
+    def steps(self, row) -> list[str]:
+        """Every step with all its words, a line of its own each."""
+        return [said[:1].upper() + said[1:] for said in (self.step(step, whole=True) for step in row["do"])]
+
     def every(self, row) -> str:
         minutes = row["every"]
         unit, size = ("Days", 1440) if minutes % 1440 == 0 else ("Hours", 60) if minutes % 60 == 0 else ("Minutes", 1)
@@ -89,7 +93,7 @@ class Words:
 
     def all(self, row) -> dict:
         when, steps = self.when(row), "; ".join(map(self.step, row["do"]))
-        return {"kind": self.kind(row), "steps": [self.step(step, whole=True) for step in row["do"]], "source": self.source(row), "when": when[:1].upper() + when[1:], "do": steps[:1].upper() + steps[1:], "every": self.every(row), "waits": self.text("watchWaits", when=when)}
+        return {"kind": self.kind(row), "steps": self.steps(row), "source": self.source(row), "when": when[:1].upper() + when[1:], "do": steps[:1].upper() + steps[1:], "every": self.every(row), "waits": self.text("watchWaits", when=when)}
 
     def trouble(self, code, detail="") -> str:
         key = "watchTrouble_" + code
@@ -112,9 +116,8 @@ class Words:
 
     def facts(self, row) -> list[list[str]]:
         """All that a yes to a watcher is a yes to, word for word."""
-        steps = "\n".join(self.step(step, whole=True) for step in row["do"])
         when = self.when(row)
-        return [[self.text("watchCardWatch"), self.place(row)], [self.text("watchCardWhen"), when[:1].upper() + when[1:]], [self.text("watchCardDo"), steps[:1].upper() + steps[1:]], [self.text("watchFactOften"), self.every(row)]]
+        return [[self.text("watchCardWatch"), self.place(row)], [self.text("watchCardWhen"), when[:1].upper() + when[1:]], [self.text("watchCardDo"), "\n".join(self.steps(row))], [self.text("watchFactOften"), self.every(row)]]
 
     def card(self, row, saw) -> dict:
         """The question before the agent sets one up."""

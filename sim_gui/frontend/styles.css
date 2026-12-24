@@ -6339,13 +6339,17 @@ td.pp-pick {
 }
 .question-facts {
   display: grid;
-  gap: 5px;
+  grid-template-columns: fit-content(38%) minmax(0, 1fr);
+  gap: 5px 12px;
   margin: 0;
 }
 .question-facts > div {
   display: grid;
-  grid-template-columns: minmax(70px, max-content) minmax(0, 1fr);
-  gap: 12px;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+.question-facts dt {
+  min-width: 70px;
 }
 .question-facts dt {
   color: var(--muted);

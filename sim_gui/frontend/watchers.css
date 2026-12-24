@@ -183,3 +183,5 @@
 .watch-whole > summary { cursor: pointer; white-space: normal; }
 .watch-whole > summary b { color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .watch-whole[open] > summary span { display: none; }
+.watch-whole[open] > summary b { color: var(--muted); font-weight: 400; text-decoration: none; }
+#watch-damaged .btn { display: flex; margin-block-start: 8px; }

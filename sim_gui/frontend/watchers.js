@@ -17,7 +17,7 @@ window.WatchersPage = (function watchersPage() {
   function whole(text, { t, escape }) {
     const line = String(text);
     if (line.length <= 400) return escape(Way.text(line));
-    return `<details class="watch-whole"><summary><span>${escape(Way.text(line.slice(0, 160).trimEnd()))}…</span> <b>${escape(t("watchShowWhole").replace("{n}", line.length))}</b></summary>${escape(Way.text(line))}</details>`;
+    return `<details class="watch-whole"><summary><span>${escape(Way.text(line.slice(0, 160).trimEnd().replace(/\n+/g, "; ")))}…</span> <b>${escape(t("watchShowWhole").replace("{n}", line.length))}</b></summary>${escape(Way.text(line))}</details>`;
   }
 
   return { whole, create(host) {
