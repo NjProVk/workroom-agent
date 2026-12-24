@@ -3269,6 +3269,7 @@
   "devicesReason_unknown_host": "یہ کمپیوٹر سرور کو ابھی نہیں جانتا۔ ایک بار خود لاگ ان کریں، فنگر پرنٹ ملائیں اور yes جواب دیں:",
   "devicesReason_other_host": "پچھلی بار کے بعد سرور کی کلید بدل گئی ہے۔ یا تو اسے نئے سرے سے لگایا گیا ہے، یا بیچ میں کوئی اجنبی ہے۔ خود لاگ ان کریں اور پڑھیں کہ ssh کیا کہتا ہے:",
   "devicesReason_no_python": "سرور پر Python 3.8 یا نیا نہیں ہے۔ وہاں انسٹال کریں، مثلاً `sudo apt install python3`۔",
+  "devicesReason_no_python_windows": "سرور پر Python 3.8 یا نیا نہیں ہے۔ وہاں انسٹال کریں، مثلاً `winget install Python.Python.3.13`۔",
   "devicesReason_no_way": "سرور تک نہیں پہنچا جا سکا۔",
   "devicesReason_no_start": "لاگ ان ہو گیا، مگر پروگرام وہاں شروع نہیں ہوا۔",
   "devicesReason_away": "آلہ جڑا ہوا نہیں ہے۔",

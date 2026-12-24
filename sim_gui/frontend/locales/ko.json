@@ -3251,6 +3251,7 @@
   "devicesReason_unknown_host": "이 컴퓨터는 아직 그 서버를 모릅니다. 한 번 직접 로그인해 지문을 비교하고 yes라고 답하세요:",
   "devicesReason_other_host": "서버의 키가 지난번과 다릅니다. 새로 설치했거나 중간에 낯선 사람이 있습니다. 직접 로그인해 ssh가 무엇이라고 하는지 읽어 보세요:",
   "devicesReason_no_python": "서버에 Python 3.8 이상이 없습니다. 거기에 설치하세요. 예: `sudo apt install python3`.",
+  "devicesReason_no_python_windows": "서버에 Python 3.8 이상이 없습니다. 거기에 설치하세요. 예: `winget install Python.Python.3.13`.",
   "devicesReason_no_way": "서버에 닿을 수 없었습니다.",
   "devicesReason_no_start": "로그인했지만 프로그램이 거기서 시작되지 않았습니다.",
   "devicesReason_away": "기기가 연결되어 있지 않습니다.",

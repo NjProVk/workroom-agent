@@ -3251,6 +3251,7 @@
   "devicesReason_unknown_host": "这台电脑还不认识该服务器。请自己登录一次，核对指纹并回答 yes：",
   "devicesReason_other_host": "服务器的密钥与上次不同。它可能重新安装过，也可能中间有陌生人。请自己登录，看看 ssh 怎么说：",
   "devicesReason_no_python": "服务器上没有 Python 3.8 或更高版本。请在那边安装，例如 `sudo apt install python3`。",
+  "devicesReason_no_python_windows": "服务器上没有 Python 3.8 或更高版本。请在那边安装，例如 `winget install Python.Python.3.13`。",
   "devicesReason_no_way": "无法连接到服务器。",
   "devicesReason_no_start": "已登录，但程序没有在那边启动。",
   "devicesReason_away": "设备未连接。",

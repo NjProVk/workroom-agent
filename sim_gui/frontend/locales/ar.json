@@ -3341,6 +3341,7 @@
   "devicesReason_unknown_host": "لا يعرف هذا الحاسوب الخادم بعد. سجّل الدخول بنفسك مرة واحدة وقارن البصمة وأجب بـ yes:",
   "devicesReason_other_host": "تغيّر مفتاح الخادم منذ آخر مرة. إما أنه أُعدّ من جديد أو أن غريبًا يقف بينكما. سجّل الدخول بنفسك واقرأ ما يقوله ssh:",
   "devicesReason_no_python": "لا يوجد على الخادم Python 3.8 أو أحدث. ثبّته هناك، مثلًا `sudo apt install python3`.",
+  "devicesReason_no_python_windows": "لا يوجد على الخادم Python 3.8 أو أحدث. ثبّته هناك، مثلًا `winget install Python.Python.3.13`.",
   "devicesReason_no_way": "تعذّر الوصول إلى الخادم.",
   "devicesReason_no_start": "نجح الدخول لكن البرنامج لم يبدأ هناك.",
   "devicesReason_away": "الجهاز غير متصل.",
