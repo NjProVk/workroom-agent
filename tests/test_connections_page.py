@@ -166,6 +166,21 @@ def test_a_new_chat_takes_what_was_picked_before_its_first_message(page):  # noq
     assert (calls(page, "send")[-1]["connection"], calls(page, "send")[-1]["model"]) == ("c3", "claude-opus-5-5")
 
 
+def test_the_menu_says_who_answers_now_and_reads_what_is_added(page):  # noqa: F811
+    have(page)
+    chat(page)
+    page.evaluate("() => { const f = window.__fixture; f.session.status = 'running'; f.emit(); }")
+    menu(page).locator('[data-value="claude-opus-5-5"]').click()
+    menu(page)
+    note = page.locator(".popover > .menu-note")
+    expect(note).to_contain_text("Сейчас отвечает qwen/qwen4-coder")
+    expect(note).to_contain_text("со следующего ответа")
+    page.keyboard.press("Escape")
+    page.evaluate("() => { const f = window.__fixture; f.session.status = 'idle'; f.emit(); }")
+    menu(page)
+    expect(note).to_have_count(0)
+
+
 def test_with_one_connection_the_menu_is_as_it_was(page):  # noqa: F811
     have(page, 1)
     chat(page)

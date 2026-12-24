@@ -107,6 +107,7 @@
   "connectionShowAll": "Show all models",
   "connectionReads": "A model of another connection reads the whole chat anew: ≈{count} tokens.",
   "connectionLonger": "The chat is longer than this model holds ({window} tokens). It is compacted first.",
+  "connectionNext": "{model} is answering now and reads whatever you add. The model you choose starts with the next answer.",
   "noModels": "No models available. Enter an ID manually.",
   "chooseTextFile": "Attach a text file",
   "noChanges": "Working directory is clean",

@@ -76,8 +76,9 @@ window.Connections = (function connections() {
     // The model menu ----------------------------------------------------------------------------------------------------
     const listOf = (row) => { const kept = lists.get(row.id); return kept?.host === row.host ? kept : { host: row.host, models: [] }; };
     function menu(anchor) {
-      const now = current(), others = all().filter((row) => row !== now), many = others.length > 0;
-      popover(anchor, `<div class="menu-label">${escape(t("model"))}</div><input id="model-search" placeholder="${escape(t("modelSearch"))}" aria-label="${escape(t("modelSearch"))}" value="${escape(state.model)}">` +
+      const now = current(), others = all().filter((row) => row !== now), many = others.length > 0, busy = state.current && state.current.status !== "idle";
+      // What answers now goes on with its model, and reads what is written meanwhile.
+      popover(anchor, `<div class="menu-label">${escape(t("model"))}</div>` + (busy ? `<p class="menu-note">${escape(t("connectionNext").replace("{model}", () => state.current.options?.model || ""))}</p>` : "") + `<input id="model-search" placeholder="${escape(t("modelSearch"))}" aria-label="${escape(t("modelSearch"))}" value="${escape(state.model)}">` +
         `<div class="menu-list${many ? " connection-models" : ""}" id="model-list"></div><div class="menu-separator"></div>` +
         `<button class="menu-item" data-action="refresh-models">${icon("refresh")}<span>${escape(t("refreshModels"))}</span></button><button class="menu-item" data-action="provider-settings">${icon("settings")}<span>${escape(t("configureProvider"))}</span></button>`);
       filter();

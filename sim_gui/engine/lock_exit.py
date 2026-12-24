@@ -45,6 +45,7 @@ class LockExit:
         self.extra = {}            # name -> Lock of what is closed and is no file: a note of a private chat
         self.granted = set()       # the names the user opened for this chat, for models of their own
         self.sent = set()          # the names the user sent in a message of theirs, for any model
+        self.given = set()         # and those given in one to a model of their own, for such models alone
         self.written = set()       # the files the agent wrote in this chat: a program among them is not the project's own
         self.read = set()          # the closed files a model of the user's own has read here
         self.model_hosts = set()   # host:port of the model servers this chat may use
@@ -69,7 +70,8 @@ class LockExit:
         try:
             state = json.loads(self.kept.read_text(encoding="utf-8"))
             self.cuts = {str(key): rows for key, rows in state.get("cuts", {}).items()}
-            self.granted, self.sent, self.read, self.written = (set(state.get(name) or ()) for name in ("granted", "sent", "read", "written"))
+            self.granted, self.sent, self.given, self.read, self.written = (
+                set(state.get(name) or ()) for name in ("granted", "sent", "given", "read", "written"))
         except (OSError, ValueError, AttributeError):
             pass
 
@@ -78,7 +80,7 @@ class LockExit:
             return
         temporary = self.kept.with_suffix(".tmp")
         try:
-            temporary.write_text(json.dumps({"cuts": self.cuts, "granted": sorted(self.granted), "sent": sorted(self.sent),
+            temporary.write_text(json.dumps({"cuts": self.cuts, "granted": sorted(self.granted), "sent": sorted(self.sent), "given": sorted(self.given),
                                              "read": sorted(self.read), "written": sorted(self.written)[-2000:]}, ensure_ascii=False), encoding="utf-8")
             temporary.replace(self.kept)
         except OSError:
@@ -147,7 +149,7 @@ class LockExit:
         out = []
         for start, end, name in self.spans(text):
             lock = self.lock_of(name)
-            if lock is not None and not self.may(lock, own) and not (user and name in self.sent):
+            if lock is not None and not self.may(lock, own) and not (user and (name in self.sent or own and name in self.given)):
                 out.append((start, end, lock))
         return out
 
