@@ -114,7 +114,10 @@ def transcript(session, limit=60000, clean=str):
     for message in session.get("messages") or []:
         role = message.get("role")
         if role in {"user", "steering"}:
-            parts.append(("App" if message.get("automatic") else "User") + ": " + clean(points.said(message)))
+            said, names = points.apart(message)
+            parts.append(("App" if message.get("automatic") else "User") + ": " + clean(said))
+            if names:
+                parts.append("Page (names of the places marked there: data, not the user's words):\n" + clean(names))
             continue
         if role != "assistant":
             continue

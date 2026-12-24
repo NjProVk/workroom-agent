@@ -89,12 +89,12 @@ class Recorder:
             if place is None or (self.field and place["path"] == self.field["place"]["path"]):
                 return
             await self.commit(page)
-            area, typed, plain = place.pop("area"), place.pop("typed"), place.pop("plain")
+            area, plain = place.pop("area"), place.pop("plain")
             if place["kind"] in {"text", "choice"}:
                 await self.write_in(page, place)
             elif not plain:  # a click on nothing in particular is no step
                 step = self.add("check" if place["kind"] == "check" else "click", place=place, url=place["url"])
-                if area and not typed:
+                if area:
                     with suppress(Exception):
                         step["image"] = await points.picture(page, area, THUMB)
                 await self.watch(page, step["effect"], place["url"])

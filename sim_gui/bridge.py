@@ -3850,7 +3850,7 @@ class Bridge(QObject):
 
         def text(row):
             if row["role"] != "assistant":
-                return page_points.said(row)
+                return page_points.labelled(row)
             return "\n\n".join(block.get("text", "") for block in row.get("blocks") or [] if block.get("type") == "content")
         pinned = [{"role": "assistant" if row["role"] == "assistant" else "user", "text": text(row)[:PIN_CHARS]}
                   for row in session["messages"] if row.get("pinned")]

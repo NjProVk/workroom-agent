@@ -292,14 +292,42 @@
     const right = Math.min(document.documentElement.clientWidth || innerWidth, x + w + edge), bottom = Math.min(innerHeight, y + h + edge);
     return right - left < 2 || bottom - top < 2 ? null : { x: left + scrollX, y: top + scrollY, width: right - left, height: bottom - top };
   }
-  /* Whether something typed by a person can be read in that picture. */
-  function typed(area) {
-    if (!area) return false;
-    const own = (el) => (editable(el) ? !!el.textContent.trim() : !INPUTS[el.type] && el.type !== "range" && el.type !== "color" && !!el.value);
-    return [...roots()].some((root) => [...root.querySelectorAll("input,textarea,[contenteditable]")].some((el) => {
-      const { x, y, w, h } = rect(el), left = area.x - scrollX, top = area.y - scrollY;
-      return w && h && x < left + area.width && x + w > left && y < top + area.height && y + h > top && own(el);
-    }));
+  /* What a picture must not show: what a person typed, in its field and where the page says it again, and the frames and
+     closed elements into which nobody can look (the fields of a payment service). Places of the document. */
+  const letters = (text) => String(text).toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  function covers(area) {
+    const places = [], said = [], left = area.x - scrollX, top = area.y - scrollY;
+    const cover = ({ x, y, w, h }) => { if (w > 1 && h > 1 && x < left + area.width && x + w > left && y < top + area.height && y + h > top) places.push([x + scrollX, y + scrollY, w, h]); };
+    const own = (el) => (editable(el) ? el.innerText : !INPUTS[el.type] && !/^(range|color|hidden)$/.test(el.type) ? el.value : "") || "";
+    for (const root of roots()) {
+      for (const el of root.querySelectorAll("input,textarea,[contenteditable]")) if (own(el).trim()) {
+        cover(rect(el));
+        said.push(letters(own(el)));
+      }
+      for (const el of root.querySelectorAll("*")) if (/^(iframe|frame|object|embed)$/.test(el.localName) ? !inside(el) : el.localName.includes("-") && !el.shadowRoot && !el.childNodes.length) cover(rect(el));
+    }
+    const values = said.filter((one) => one.length > 3);
+    if (values.length) for (const root of roots()) {
+      const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let node = texts.nextNode(), count = 0; node && count < 20000; node = texts.nextNode(), count++) {
+        const text = node.data.trim() && letters(node.data);
+        // A long number is often said again by its groups.
+        if (text && node.parentElement && values.some((one) => text.includes(one) || (one.length > 11 && text.length > 3 && /^\d+$/.test(text) && one.includes(text)))) cover(rect(node.parentElement));
+      }
+    }
+    return places;
+  }
+  /* A picture with those places covered, put together here: the page itself is not touched. */
+  async function covered(picture, area, places) {
+    const bytes = Uint8Array.from(atob(picture), (one) => one.charCodeAt(0)), image = await createImageBitmap(new Blob([bytes], { type: "image/jpeg" }));
+    const canvas = new OffscreenCanvas(image.width, image.height), pen = canvas.getContext("2d"), scale = image.width / area.width;
+    pen.drawImage(image, 0, 0);
+    pen.fillStyle = "#8a8f99";
+    for (const [x, y, w, h] of places) pen.fillRect(Math.floor((x - area.x) * scale) - 1, Math.floor((y - area.y) * scale) - 1, Math.ceil(w * scale) + 2, Math.ceil(h * scale) + 2);
+    const made = new Uint8Array(await (await canvas.convertToBlob({ type: "image/jpeg", quality: 0.82 })).arrayBuffer());
+    let text = "";
+    for (let at = 0; at < made.length; at += 30000) text += String.fromCharCode(...made.subarray(at, at + 30000));
+    return btoa(text);
   }
   function describe(kept) {
     const el = find(kept);
@@ -309,7 +337,7 @@
     const attributes = Object.fromEntries(["href", "src", "alt", "placeholder"].map((key) => [key, el.getAttribute(key)])
       .filter(([, value]) => value).map(([key, value]) => [key, cut(value.replace(/^(data:[^,]{0,40}).*/s, "$1…"), 300)]));
     return { ...told(el), html: html(el), text: words(el, ROOM.text), parents, size: [Math.round(w), Math.round(h)], styles: styles(el),
-             attributes, clip: area, typed: typed(area) };
+             attributes, clip: area };
   }
 
   /* The file it was written in, where a framework in its development mode says so. Called in the page's own world: the
@@ -338,7 +366,7 @@
   }
 
   return {
-    find, describe, source,
+    find, describe, source, covers, covered,
     look: (x, y) => told(under(x, y)),
     /* The element beside another; still: the page is not scrolled to it. */
     step(kept, way, still) {
@@ -359,6 +387,6 @@
     },
     scroll: (x, y) => scrollTo({ left: x, top: y, behavior: "instant" }),
     // For what stands on this file (show_probe.js).
-    parts: { tidy, cut, inside, above, rect, seen, roots, role, name, words, editable, reference, told, under, reveal, clip, typed, RANDOM, PASSING },
+    parts: { tidy, cut, inside, above, rect, seen, roots, role, name, words, editable, reference, told, under, reveal, clip, RANDOM, PASSING },
   };
 })()
