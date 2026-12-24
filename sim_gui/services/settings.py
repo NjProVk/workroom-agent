@@ -1115,7 +1115,7 @@ class Settings:
             key, before = unprotect(row["protected_key"]), self.values.get("protected_key", "")
             if key != self.api_key():
                 self.values["protected_key"] = protect(key)
-                self.values["key_host"] = self.values["ollama_host"]
+                self.values["key_host"] = self.values["ollama_host"] or connections.USUAL
                 connections.sync(self.values)
                 connections.let_go(self.values, before)
         self.values["active_profile"] = identifier
