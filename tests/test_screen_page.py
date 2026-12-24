@@ -126,6 +126,7 @@ def test_a_question_about_the_screen_has_a_button_to_select_on_it(page):  # noqa
     expect(page.locator("#question-answer")).to_be_visible()
     expect(page.locator('[data-action="screen-answer"]')).to_have_count(0)
     page.evaluate("(q) => { const f = window.__fixture; f.session.question = q; f.send('session', f.session); }", {**question, "id": "q2", "on_screen": True})
+    expect(page.locator('[data-action="screen-answer"]')).to_be_visible()  # the first question's field is gone with it
     page.locator("#question-answer").fill("Вот это")
     page.get_by_role("button", name="Выделить на экране").click()
     asked = wait_call(page, "screen", lambda args: args["action"] == "answer")
