@@ -50,7 +50,7 @@ LOCAL = {"engine_path", "python_path", "default_project", "workspaces", "active_
          # Kept by requests of their own (Settings.save leaves them alone).
          "proxies", "devices_enabled", "device_trust", "settings_profiles", "web_render_key_at",
          # Where pictures of this screen may go, and whether its key was told to be taken.
-         "screen_hosts", "screen_key_told"}
+         "screen_hosts", "screen_key_told", "library_before"}
 
 
 # -- What the user is asked about -------------------------------------------------------------------

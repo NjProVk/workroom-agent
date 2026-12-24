@@ -32,7 +32,7 @@ from .scheme_team import EVENTS as TEAM_EVENTS
 from .schemes import SchemeRunner
 from .services.programs import PROGRAM_TOOLS
 from .services.settings import DEFAULTS, Settings, atomic_json
-from .services.store import Store, now, apply_event, backup_sessions, mend_continuation
+from .services.store import BEGAN, Store, now, apply_event, backup_sessions, mend_continuation
 from .services import answer_extras, chat_titles, proxies, workspace, worktrees
 from .services import export as chat_export, extensions, notifications, search as chat_search
 from .services.outputs import Outputs
@@ -309,7 +309,7 @@ PAGE_ONLY = frozenset({"protected_key", "protected_own_secrets", "own_secrets", 
     "compact_instructions", "compact_archive", "secret_mask", "secret_mask_words", "subagents_messages",
     "task_queue", "task_board", "answer_check", "answer_checks", "turn_facts", "turn_facts_return", "turn_facts_checks",
     "strong_help_chat_limit", "strong_help_day_limit", "strong_help_month_limit", "strong_help_calls", "library_mode", "library_embed_url", "library_embed_model",
-    "own_model_tools", "watchers", "device_trust", "point_edit", "show_once", "memory_line", "screen_key", "screen_key_told", "screen_model", "screen_hosts",
+    "own_model_tools", "watchers", "device_trust", "point_edit", "show_once", "memory_line", "screen_key", "screen_key_told", "screen_model", "screen_hosts", "library_before",
     "phone_page", "phone_port", "phone_view_only",
     "goal_judge", "goal_max_turns", "goal_stall_turns",
     "show_cache_stats", "cache_warn_tokens", "answer_variants", "split_view", "split_width", "sidebar_menu_fold",
@@ -346,6 +346,7 @@ class Bridge(QObject):
         self.store = Store(settings.directory)
         self.sessions = {s["id"]: s for s in self.store.list()}
         for session in self.sessions.values():
+            session.setdefault("began", 0 if session.get("messages") else BEGAN)
             # The time since the app closed was not spent working.
             started = session.get("stats", {}).pop("turn_started", None)
             if session.get("goal"):  # a check under way when the app closed is asked again
@@ -2703,23 +2704,19 @@ class Bridge(QObject):
         current.update(self.chat_rules(session))
         # Settings -> Research: the project's library, by its documents' names (None: no library).
         current["library"] = self.library.brief(session)
-        # Settings -> Model servers: the agent's tools for the user's own model, as they were when the
-        # chat began: a chat's tools do not change under it.
-        if "own_model_tools" not in session:
-            session["own_model_tools"] = bool(self.settings.values.get("own_model_tools")) and \
-                sum(row.get("role") == "user" for row in session.get("messages") or []) < 2
-        current["chat_model_tools"] = session["own_model_tools"]
-        if "watch_tools" not in session:  # the same for the watchers' tool
-            session["watch_tools"] = bool(self.settings.values.get("watchers")) and \
-                sum(row.get("role") == "user" for row in session.get("messages") or []) < 2
-        current["chat_watch_tools"] = session["watch_tools"]
-        # The same with the terms of its notes (engine/memory_use.py), which chats from before have no tool for.
-        if "memory_terms" not in session:
-            session["memory_terms"] = sum(row.get("role") == "user" for row in session.get("messages") or []) < 2
-        current["memory_terms"] = session["memory_terms"]
-        if "shown_tool" not in session:  # the same for the actions the user showed once, when there are any
-            session["shown_tool"] = self.shown.enabled() and bool(self.shown.rows) and sum(row.get("role") == "user" for row in session.get("messages") or []) < 2
-        current["chat_shown_tool"] = session["shown_tool"]
+        # A chat's tools do not change under it (services/store.py, BEGAN): what is switched on in Settings when it begins
+        # is what it has. One from before has its tools of then, and none of those that came since.
+        began = session.setdefault("began", BEGAN)
+        for tools, there in (("own_model_tools", bool(self.settings.values.get("own_model_tools"))),  # Settings -> Model servers
+                             ("watch_tools", bool(self.settings.values.get("watchers"))),
+                             ("memory_terms", True),  # the terms of its notes (engine/memory_use.py)
+                             ("shown_tool", self.shown.enabled() and bool(self.shown.rows))):  # the actions shown once, when there are any
+            if tools not in session:
+                session[tools] = bool(began) and there
+        current.update(chat_began=began, chat_model_tools=session["own_model_tools"], chat_watch_tools=session["watch_tools"],
+                       memory_terms=session["memory_terms"], chat_shown_tool=session["shown_tool"])
+        # The library's tools came then with an empty library too.
+        current["library_tools"] = not began and bool(self.settings.values.get("library_before"))
         # The main model server did not answer: this chat goes on with the fallback model for now.
         profile = self.fallback_profile() if session["id"] in self.fallback_chats else None
         if profile and (session.get("locks_read") or self.lock_desk.closed(session)) and not self.lock_desk.own(external_models.as_chat_model(profile)):
@@ -4153,6 +4150,8 @@ class Bridge(QObject):
             if source.get(key):
                 child[key] = dict(source[key])
         child.update({key: source[key] for key in ("program", "program_tools", "program_part") if key in source})
+        # The copy goes on from the same requests: with the same tools the model server has them in its cache.
+        child.update({key: source[key] for key in ("began", "own_model_tools", "watch_tools", "memory_terms", "shown_tool") if key in source})
         child["stats"] = {key: source["stats"][key] for key in ("ctx_limit", "ctx_source", "model", "provider", "reasoning")
                           if key in (source.get("stats") or {})}
         runtime, origin = self.settings.directory / "runtime" / child["id"], self.settings.directory / "runtime" / source["id"]

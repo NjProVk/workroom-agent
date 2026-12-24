@@ -94,6 +94,16 @@ def sync(values) -> None:
         row["name"] = named(values, row["id"])
 
 
+def returned(values) -> None:
+    """A version without connections was in use for a while and may have moved to another server: the row in use then
+    stays as it was, and the one with that server, or a new one (sync), is in use now."""
+    row, host = active(values), values.get("ollama_host")
+    if row is None or same(row["values"].get("ollama_host"), host):
+        return
+    rows = [one for one in values["connections"] if same(one["values"].get("ollama_host"), host)]
+    values["connection"] = next((one for one in rows if one["values"].get("model") == values.get("model")), rows[0])["id"] if rows else uuid.uuid4().hex[:12]
+
+
 def used(values, identifier) -> dict:
     """The settings with another connection in use."""
     new = dict(values)

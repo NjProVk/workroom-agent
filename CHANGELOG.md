@@ -177,6 +177,11 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Changed
 
+- A chat begun with the version before keeps the agent's tools of then, word for word: its next request begins with the
+  last one, and the model server reads nothing again. What came since is for new chats: the agent's watchers, the terms
+  of its notes, your shown actions, and its asking you to point at a place on a page or on the screen.
+- Going back to the version before is safe: a task of every month does not stop it from saving settings, and what you
+  chose here (connections, watchers, the new switches) is as it was when you come again.
 - Settings → Experimental is empty and out of sight: what stood there has its place now and is on where that is safe
   and costs nothing. On: the task queue, the task board and watchers (Schedule), the project library (Deep research),
   the honest summary (Agent), models for this computer by the agent (Model servers); the team mode is chosen in the

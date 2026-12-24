@@ -281,6 +281,8 @@ DEFAULTS = {
     "strong_help_chat_limit": 0.5, "strong_help_day_limit": 2.0, "strong_help_month_limit": 10.0, "strong_help_calls": 10,
     # Settings -> Research: a project's documents the agent answers from, naming the page. Searched by
     # "words" (no model), by "meaning" (vectors from the embeddings address below) or "both".
+    # library_before: it was on in the version before 0.10, whose chats had its tools with nothing in it too (bridge.py).
+    "library_before": False,
     "project_library": True, "library_mode": "words", "library_embed_url": "", "library_embed_model": "",
     # Settings -> Phone: a page for a phone on the local network: its port, and whether a phone may only
     # look. The phones let in are kept apart (protected_phone_devices), by requests of their own.
@@ -407,13 +409,17 @@ RENDER_KEYRING = "web_render_key"
 SECRET_KEYS = {"protected_key", "protected_telegram_token", "protected_channel_secrets", "protected_hook_tokens",
                "protected_phone_devices", "protected_web_render_key", "protected_own_secrets"}
 # Settings kept by requests of their own: the Settings window's Save never sends them back.
-MANAGED_KEYS = {"defaults_seen", "key_host", "connections", "connection", "env_key_host",  # the app's own bookkeeping (Settings.__init__)
+MANAGED_KEYS = {"defaults_seen", "key_host", "library_before", "connections", "connection", "env_key_host",  # the app's own bookkeeping (Settings.__init__)
                 "notify_channels", "webhook_hooks", "schemes", "webhooks_enabled", "webhooks_host", "webhooks_port",
                 "webhooks_public_url", "model_servers", "web_render_key_at", "proxies", "programs_enabled",
                 "locks_enabled", "locks_servers", "own_secrets", "secrets_mode", "devices_enabled", "device_trust",
                 "screen_hosts", "screen_key_told"}
 # Switched on for everybody who had not chosen (defaults_seen 4).
 SETTLED = ("task_queue", "task_board", "project_library", "turn_facts", "own_model_tools", "watchers")
+# A version before 0.10 throws away at its first save what it does not know. A copy of that waits in a file of its own
+# (settings.json.new), so whoever went back to such a version and came again finds it as it was.
+SINCE = ("chat_titles", "memory_line", "watchers", "point_edit", "show_once", "screen_key", "screen_key_told", "screen_model", "screen_hosts",
+         "connections", "connection", "env_key_host", "library_before", "schedules_monthly")
 PANELS = {"activity", "files", "changes", "subagents", "browser", "extensions", "findings"}
 ENGINE_KEYS = {"ollama_host", "model", "api_provider", "reasoning_effort", "model_context_tokens",
                "use_think", "skills_enabled", "plan_read", "vision_enabled",
@@ -619,6 +625,16 @@ def engine_key(ini, host) -> str:
     return parser.get("agent_sim", "api_key", fallback="").strip() if providers.same_origin(named, host or named) else ""
 
 
+def with_monthly(rows, monthly) -> list:
+    """The scheduled tasks whole: those of every month are kept apart in the file (Settings.write)."""
+    rows = [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
+    there = {row.get("id") for row in rows}
+    for row in monthly if isinstance(monthly, list) else []:
+        if isinstance(row, dict) and row.get("id") not in there:
+            rows.insert(row.get("at") if isinstance(row.get("at"), int) else len(rows), {key: value for key, value in row.items() if key != "at"})
+    return rows
+
+
 class Settings:
     def __init__(self, directory: Path, engine_path: str = ""):
         self.directory = directory.resolve()
@@ -641,14 +657,21 @@ class Settings:
                 except (ValueError, OSError):
                     raise ValueError(f"Cannot read {self.path}: {exc}") from exc
                 shutil.copyfile(self.path, self.path.with_suffix(".json.damaged"))
+        since = self.read_since() if saved else None
+        back = since is not None and "connections" not in saved  # from a version that has none
+        for key, value in (since or {}).items():
+            saved.setdefault(key, value)
         engine = Path(engine_path) if engine_path else saved_engine(str(saved.get("engine_path") or ""))
         self.values.update(engine_defaults(engine))
         self.values.update({k: v for k, v in saved.items() if k in DEFAULTS or k in SECRET_KEYS})
         if self.values.get("protected_key") and not self.values["key_host"]:
             self.values["key_host"] = self.values["ollama_host"]  # saved before the app kept this
+        self.values["schedules"] = with_monthly(self.values["schedules"], saved.get("schedules_monthly"))
         self.values["connections"] = connections.clean(self.values["connections"])
         if connections.active(self.values) is None and self.values["connections"]:
             self.values["connection"] = self.values["connections"][0]["id"]
+        if back:
+            connections.returned(self.values)
         first = not self.values["connections"]
         connections.sync(self.values)
         if first and self.values["connections"]:
@@ -670,7 +693,7 @@ class Settings:
         if seen < 2:
             self.values["prompt_cache_marks"] = True
         if seen < 4:
-            self.settle(saved)
+            self.settle(saved, back)
         self.values["defaults_seen"] = DEFAULTS["defaults_seen"]
         # The test folder was the default once and stands in every file written then. With skills in it, it stays: the
         # agent sees them only while it is chosen. Empty, it was nobody's choice: 3.
@@ -682,15 +705,44 @@ class Settings:
         if saved.get("pinned_panel") in PANELS and not saved.get("pinned_panels"):
             self.values["pinned_panels"] = [{"tab": saved["pinned_panel"], "side": "right"}]
         self.values["engine_path"] = str(engine.resolve())
+        if saved and seen < DEFAULTS["defaults_seen"]:
+            # Written at once: with the old steps in the file the next start would take what was used meanwhile for
+            # something the user had switched off.
+            try:
+                self.write(self.values)
+            except OSError:
+                pass  # a folder that cannot be written to says so at the first save
 
-    def settle(self, saved):
+    def read_since(self) -> dict | None:
+        """What this version keeps and the ones before it do not; None where it has not run yet."""
+        try:
+            kept = json.loads(self.path.with_suffix(".json.new").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        return {key: value for key, value in kept.items() if key in SINCE} if isinstance(kept, dict) else None
+
+    def write(self, values):
+        """The file, so that a version before 0.10 can work with it: a task of every month would keep it from saving
+        anything, and it looks for two switches that are gone."""
+        monthly = [{**row, "at": at} for at, row in enumerate(values["schedules"]) if row.get("repeat") == "monthly"]
+        kept = {**values, "schedules": [row for row in values["schedules"] if row.get("repeat") != "monthly"], "schedules_monthly": monthly,
+                "scheme_team_mode": True, "answer_check": True}
+        atomic_json(self.path, kept, keep_previous=True)
+        since = {key: kept[key] for key in SINCE if key in kept}
+        if since != self.read_since():
+            atomic_json(self.path.with_suffix(".json.new"), since)
+
+    def settle(self, saved, back):
         """On by default since they left the Experimental page. A file keeps every value, touched or not, so an "off" in
-        it is the old default, unless something shows that the feature was in use: then the user switched it off."""
+        it is the old default, unless something shows that the feature was in use: then the user switched it off.
+        back: they had this version already and went to the one before for a while, so each value is their own."""
+        self.values["library_before"] = bool(saved.get("project_library"))
         library, queue = self.directory / "library", self.directory / "task-queue.json"
         used = {"project_library": library.is_dir() and any(library.iterdir()), "task_queue": queue.is_file(),
+                "task_board": queue.is_file() and not saved.get("task_queue"),  # both halves of Tasks were put away
                 "turn_facts": bool(saved.get("turn_facts_return") or saved.get("turn_facts_checks")),
                 "watchers": (self.directory / "watchers.json").is_file()}
-        for key in SETTLED:
+        for key in SETTLED if not back else ():
             if not self.values[key] and not used.get(key):
                 self.values[key] = True
         # The check had a switch of its own over every project's: what did not run then does not begin to now.
@@ -1020,7 +1072,7 @@ class Settings:
             candidate["protected_web_render_key"] = protect(render_key, RENDER_KEYRING)
             candidate["web_render_key_at"] = int(time.time())
         connections.sync(candidate)
-        atomic_json(self.path, candidate, keep_previous=True)
+        self.write(candidate)
         self.values = candidate
         connections.let_go(candidate, before)
         return self.public()
@@ -1066,7 +1118,7 @@ class Settings:
     # Settings profiles: saved sets of settings to switch between -------------------------------
     def keep(self):
         connections.sync(self.values)
-        atomic_json(self.path, self.values, keep_previous=True)
+        self.write(self.values)
         return self.public()
 
     def save_profile(self, name, identifier=""):

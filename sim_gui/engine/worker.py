@@ -1019,6 +1019,9 @@ class Worker:
         sys.path.insert(0, str(engine.parent))
         os.environ.update(AGENT_SIM_FILES_BASE_PATH=str(project), MCP_FILES_BASE_DIR=str(project),
                           AGENT_SIM_PROJECT_FILE=str(project_file))
+        # A chat of a version before that asked without them goes on so (services/store.py, BEGAN).
+        from agent_sim.tools.ask_user_tool import offer_places
+        offer_places(bool(options.get("chat_began", True)))
         # Settings -> Proxies: the agent's commands go through the proxy chosen for them.
         from agent_sim.tools import console_tools
         from sim_gui.services.proxies import console_env, console_setup
@@ -1228,7 +1231,7 @@ class Worker:
         from sim_gui.services import machine_pilot
         if self.desktop_tools.pilot or machine_pilot.hub_folder().is_dir():
             from sim_gui.engine.device_tools import DeviceGate, DeviceKeys
-            closed = [machine_pilot.hub_folder(), *([runtime.parent.parent / "settings.json"] if self.desktop_tools.pilot else [])]
+            closed = [machine_pilot.hub_folder(), *([runtime.parent.parent / "settings.json", runtime.parent.parent / "settings.json.new"] if self.desktop_tools.pilot else [])]
             register_hook("pre_tool_use", DeviceKeys(self.project, closed).pre_tool_use)
             if self.desktop_tools.pilot:
                 self.device_gate = DeviceGate(self)
