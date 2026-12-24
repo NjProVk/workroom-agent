@@ -44,6 +44,8 @@
   "steerHint": "Enter zum Nachsteuern · ■ zum Stoppen",
   "steerPlaceholder": "Kontext ergänzen oder die laufende Aufgabe anpassen…",
   "stopTool": "Aktuelles Werkzeug stoppen",
+  "toolBackground": "In den Hintergrund",
+  "toolBackgroundHelp": "Der Befehl läuft weiter, und der Agent macht ohne ihn weiter. Seine Ausgabe und die Schaltfläche zum Stoppen stehen bei den Hintergrundbefehlen.",
   "thinking": "Denkt nach",
   "done": "Fertig",
   "interrupted": "Unterbrochen",

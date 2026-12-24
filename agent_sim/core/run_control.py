@@ -89,6 +89,22 @@ class RunControl:
         call.request_stop(reason)
         return f"{t('system')} {t('cancel.requested', name=call.name)}"
 
+    def _movable(self):
+        with self._tool_lock:
+            return next((call for call in reversed(list(self._tool_calls.values()))
+                         if call.movable and not call.move_requested.is_set() and not call.stop_requested.is_set()), None)
+
+    def can_move(self) -> bool:
+        """Whether a command runs in the foreground that the user may send to the background."""
+        return self._movable() is not None
+
+    def request_tool_background(self) -> bool:
+        """The latest such command goes on in the background, and the turn goes on without it. False when there is none."""
+        call = self._movable()
+        if call is not None:
+            call.move_requested.set()
+        return call is not None
+
     def handle_runtime_command(self, text: str) -> str | None:
         if self.runtime_command_handler is not None:
             return self.runtime_command_handler(text)

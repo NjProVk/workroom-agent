@@ -44,6 +44,8 @@
   "steerHint": "Enter para orientar o agente · ■ para parar",
   "steerPlaceholder": "Adicione contexto ou oriente a tarefa atual…",
   "stopTool": "Parar a ferramenta atual",
+  "toolBackground": "Para segundo plano",
+  "toolBackgroundHelp": "O comando continua e o agente segue sem esperar por ele. A saída e o botão de parar ficam nos comandos em segundo plano.",
   "thinking": "Raciocínio",
   "done": "Concluído",
   "interrupted": "Interrompido",

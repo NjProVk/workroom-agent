@@ -44,6 +44,8 @@
   "steerHint": "Enter to steer · ■ to stop",
   "steerPlaceholder": "Add context or steer the current task…",
   "stopTool": "Stop current tool",
+  "toolBackground": "To the background",
+  "toolBackgroundHelp": "The command goes on, and the agent goes on without waiting for it. Its output and its Stop button are among the background commands.",
   "thinking": "Thinking",
   "done": "Done",
   "interrupted": "Interrupted",

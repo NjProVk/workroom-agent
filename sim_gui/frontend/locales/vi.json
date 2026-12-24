@@ -44,6 +44,8 @@
   "steerHint": "Enter để điều chỉnh · ■ để dừng",
   "steerPlaceholder": "Thêm ngữ cảnh hoặc điều chỉnh nhiệm vụ hiện tại…",
   "stopTool": "Dừng công cụ hiện tại",
+  "toolBackground": "Chạy nền",
+  "toolBackgroundHelp": "Lệnh vẫn chạy tiếp, còn tác nhân đi tiếp mà không chờ. Đầu ra và nút dừng nằm trong các lệnh chạy nền.",
   "thinking": "Đang suy luận",
   "done": "Xong",
   "interrupted": "Đã gián đoạn",

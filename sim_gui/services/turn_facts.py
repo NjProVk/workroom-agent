@@ -29,7 +29,8 @@ DOCUMENTS = re.compile(r"\.(?:md|markdown|rst|adoc)$|(?:^|[\\/])(?:license|copyi
 # How the engine tells the agent that a call was not carried out (agent_sim/core/confirmation.py, permissions.py).
 REFUSED = re.compile(r"\s*(?:\w*Error: )?(?:tool call (?:denied|refused)|access denied|the user declined |the action was not carried out"
                      r"|blocked for self-preservation)", re.I)
-TASK = re.compile(r'"task_id":\s*"([^"]+)"')
+TASK = re.compile(r'"task_id":\s*"([^"]+)"|it goes on as background task ([0-9a-f]{12})')
+MOVED = "The user moved this command to the background"  # agent_sim/tools/console_tools.py, _to_background
 SHELL_CODE = {"", "sh", "bash", "shell", "console", "powershell", "ps1", "cmd", "bat", "zsh"}
 WORDS = {FAILED: "failed", UNKNOWN: "unknown", RUNNING: "running", PASSED: "checked"}
 
@@ -145,9 +146,9 @@ class _Record:
         self.commands.append((at, command))
         # A chat from before this was kept with the call: what the output's beginning shows.
         told = block.get("heard") or {**heard(result), "short": int(block.get("result_chars") or 0) > len(result)}
-        left = bool(args.get("background") or args.get("run_in_background") or args.get("wait_for"))
+        left = bool(args.get("background") or args.get("run_in_background") or args.get("wait_for")) or MOVED in result
         if left:
-            task = next((self.tasks[found] for found in TASK.findall(result) if found in self.tasks), {})
+            task = next((self.tasks[found] for pair in TASK.findall(result) for found in pair if found in self.tasks), {})
             status = str(task.get("status") or "")
             told = {**heard(task.get("said") or ""), "exit_code": task.get("exit_code")}
             state = "running" if status == "running" else "interrupted" if status in {"stopped", "closed"} else "done"

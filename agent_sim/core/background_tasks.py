@@ -31,6 +31,8 @@ class BackgroundTask:
     # The agent already has the result (task_wait, or task_output after it ended): no notice.
     delivered: bool = False
     waiting: int = 0
+    # A command that began in the foreground: what is to be let go of once it has ended, its last output first.
+    finish: object = None
 
 
 class BackgroundTaskManager:
@@ -88,6 +90,17 @@ class BackgroundTaskManager:
             return json.dumps({"task_id": identifier, "status": task.status, "output_file": str(output_path),
                                "timeout_seconds": timeout, "note": note})
 
+    def adopt(self, process, output: Path, timeout: float, label: str = "", description: str = "", started: float | None = None, finish=None) -> BackgroundTask:
+        """A command that ran in the foreground goes on here: the same process, whose output is written to this file by
+        whoever read it so far. finish: called once it has ended, before anybody is told."""
+        task = BackgroundTask(output.stem, process, output, timeout, label=str(label or "")[:500], description=" ".join(str(description or "").split())[:120], finish=finish)
+        if started is not None:
+            task.started = started
+        with self._lock:
+            self.tasks[task.id] = task
+        threading.Thread(target=self._monitor, args=(task,), daemon=True, name="agent-sim-task-" + task.id).start()
+        return task
+
     def _monitor(self, task: BackgroundTask) -> None:
         try:
             task.process.wait(timeout=task.timeout)
@@ -104,6 +117,11 @@ class BackgroundTaskManager:
         except Exception as exc:
             task.status, task.error = "error", str(exc)
         finally:
+            if task.finish is not None:
+                try:
+                    task.finish()
+                except Exception as error:
+                    _ignored("core/background_tasks.py:finish", error)
             task.done.set()
             with self._lock:
                 finished = [key for key, value in self.tasks.items() if value.done.is_set()]

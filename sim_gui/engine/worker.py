@@ -787,6 +787,8 @@ class Worker:
                         self.control.push_inject(command.get("text", ""))
                 elif kind == "stop_tool" and self.control:
                     emit("notice", self.control.request_tool_cancel())
+                elif kind == "tool_background" and self.control:
+                    self.control.request_tool_background()  # ended meanwhile, there is nothing to send there
                 elif kind == "stop_thinking":
                     # The chat's own agent, or the subagent the user stopped in its tab.
                     from sim_gui.engine.model_gate import THINKING

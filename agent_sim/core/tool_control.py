@@ -19,6 +19,9 @@ class ToolCallControl:
     stop_requested: threading.Event = field(default_factory=threading.Event)
     stop_signal: asyncio.Event = field(default_factory=asyncio.Event)
     reason: str = ""
+    # A command in the foreground can go on in the background at the user's word: movable while it is waited for.
+    movable: bool = False
+    move_requested: threading.Event = field(default_factory=threading.Event)
     _lock: threading.Lock = field(default_factory=threading.Lock)
     _cleanups: dict[object, Callable[[], None]] = field(default_factory=dict)
     cleanup_notes: list[str] = field(default_factory=list)

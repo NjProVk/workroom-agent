@@ -44,6 +44,8 @@
   "steerHint": "Enter로 작업 조정 · ■로 중지",
   "steerPlaceholder": "맥락을 추가하거나 현재 작업을 조정하세요…",
   "stopTool": "현재 도구 중지",
+  "toolBackground": "백그라운드로",
+  "toolBackgroundHelp": "명령은 계속 실행되고 에이전트는 기다리지 않고 다음 일을 합니다. 출력과 중지 버튼은 백그라운드 명령에 있습니다.",
   "thinking": "생각 중",
   "done": "완료",
   "interrupted": "중단됨",

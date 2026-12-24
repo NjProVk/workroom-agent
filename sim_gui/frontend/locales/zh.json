@@ -44,6 +44,8 @@
   "steerHint": "Enter 调整任务 · ■ 停止",
   "steerPlaceholder": "补充背景或调整当前任务…",
   "stopTool": "停止当前工具",
+  "toolBackground": "转入后台",
+  "toolBackgroundHelp": "命令会继续运行，智能体不再等待，继续后面的工作。它的输出和停止按钮在后台命令中。",
   "thinking": "思考中",
   "done": "完成",
   "interrupted": "已中断",

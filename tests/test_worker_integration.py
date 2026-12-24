@@ -932,6 +932,29 @@ def test_the_user_stops_a_background_command_and_the_agent_hears_of_it(tmp_path,
         client.close()
 
 
+def test_a_command_the_user_sends_to_the_background_lets_the_turn_go_on(tmp_path, api):
+    def main(messages):
+        replies = [str(message.get("content")) for message in messages if message.get("role") == "tool"]
+        return ("run_command", {"cmd_command": LONG}) if not replies else None
+    api.main_script = main
+    client = Client(tmp_path, api, mode="agent", permission="bypassPermissions")
+    try:
+        client.send(type="send", text="Start the server", planning=False)
+        client.until("tool_call", timeout=60)
+        time.sleep(1.5)
+        client.send(type="tool_background")
+        client.until("turn_finished", timeout=30)  # and not after the minutes the command would have held it
+        told = [str(message.get("content")) for message in api.requests[-1]["messages"] if message.get("role") == "tool"][-1]
+        assert "The user moved this command to the background" in told and "task_wait" in told
+        running = background_state(client, lambda state: state["running"] == 1)
+        task = running["tasks"][0]
+        assert task["id"] in told and LONG in task["label"] and task["status"] == "running"
+        client.send(type="background_stop", task_id=task["id"])
+        assert background_state(client, lambda state: state["tasks"] and state["tasks"][0]["status"] == "stopped")["running"] == 0
+    finally:
+        client.close()
+
+
 def test_send_notification_is_offered_and_sent_through_the_app(tmp_path, api):
     def main(messages):
         if not any(message.get("role") == "tool" for message in messages):
