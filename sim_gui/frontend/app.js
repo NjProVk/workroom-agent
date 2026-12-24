@@ -1422,7 +1422,7 @@
   // Tasks in the sidebar, and what goes with them: a project's check before
   // the answer, its library, the page for a phone.
   const settingsRedraw = () => { captureSettings(); renderSettings(); };
-  const tasksPage = TasksPage.create({ state, rpc, t, escape, icon, toast, plural, duration, ask, closeModal: () => closeModal(),
+  const tasksPage = TasksPage.create({ state, rpc, t, escape, icon, toast, plural, duration, ask, lost: (row) => connections.lost(row), closeModal: () => closeModal(),
     openChat: (id) => selectSession(id) });
   const answerChecks = AnswerChecks.create({ state, rpc, t, escape, icon, toast, renderSettings: settingsRedraw,
     closePopover: () => closePopover() });
@@ -1505,7 +1505,7 @@
     field: (...args) => field(...args), toggle: (...args) => toggle(...args), more: (...args) => settingsMore(...args) });
   const answerText = (message) => (message.blocks || []).filter((block) => block.type === "content").map((block) => block.text).join("\n\n");
   const channelsPage = ChannelsPage.create({ state, rpc, t, escape, icon, toast, ask });
-  const webhooksPage = WebhooksPage.create({ state, rpc, t, escape, icon, toast, ask, modelField });
+  const webhooksPage = WebhooksPage.create({ state, rpc, t, escape, icon, toast, ask, modelField, lost: (row) => connections.lost(row) });
   const hooksPage = HooksPage.create({ state, rpc, t, escape, icon, toast, toggle: (...args) => toggle(...args), offNote: (key) => offNote(key), projectArgs: () => projectArgs(), redraw: () => renderSettings() });
   // Settings -> Bug bounty: what may be tested, from where and how fast, and what was done.
   const programsPage = ProgramsPage.create({ state, rpc, t, escape, icon, toast, ask, plural, listed, dotted, filled, openTab: showSettingsTab,
@@ -1536,7 +1536,7 @@
       renderComposer();
       if (state.details && !state.openFile && ["files", "changes"].includes(state.tab)) refreshDetails();
     } });
-  const schemesPage = SchemesPage.create({ state, rpc, t, escape, icon, toast, ask, plural, listed, dotted, filled, closeModal: () => closeModal(),
+  const schemesPage = SchemesPage.create({ state, rpc, t, escape, icon, toast, ask, plural, lost: (row) => connections.lost(row), listed, dotted, filled, closeModal: () => closeModal(),
     openChat: (chat) => selectSession(chat), openSettings: (tab) => settingsModal(tab), reason: programsPage.reason,
     openProgram: async (program) => { programsPage.openProgram(program); await settingsModal("bounty"); },
     // A team helper that opened a browser: its chat, on the browser's tab.

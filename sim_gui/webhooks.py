@@ -250,7 +250,7 @@ class WebhookServer(QObject):
                "after_command": str(args.get("after_command") or "")[:2000], "notify": bool(args.get("notify", True)),
                "worktree": bool(args.get("worktree")),
                "close_engine": bool(args.get("close_engine", True))}
-        row["connection"] = connections.chosen_with(self.settings.values, row, old)
+        row["connection"] = connections.chosen_with(self.settings.values, {**row, "connection": args.get("connection")}, old)
         token = ""
         stored = dict(self.settings.values.get("protected_hook_tokens") or {})
         if old is None or args.get("new_token"):
@@ -350,6 +350,11 @@ class WebhookServer(QObject):
         project = Path(hook["project"])
         if not project.is_dir():
             raise ValueError("The webhook's folder is gone: " + hook["project"])
+        try:
+            self.bridge.its_connection(hook)
+        except ValueError as exc:  # whoever called hears it too, and may be a program
+            self.bridge.channels.notify("failed", f"Workroom Agent · {hook['name']}", str(exc))
+            raise
         own = str(project)
         branch = None
         if hook.get("worktree"):

@@ -267,7 +267,7 @@ class TaskQueue:
             if task["status"] != "waiting":
                 raise ValueError("Only a task that has not started can be changed")
             changed = {key: value for key, value in self.clean(args).items() if key in {"text", "folder", "model", "permission_mode"}}
-            task.update(changed, connection=self.whose(changed, dict(task)))
+            task.update(changed, connection=self.whose({**changed, "connection": args.get("connection")}, dict(task)))
         elif action == "remove":
             self.tasks.remove(self.find(args.get("id")))  # a task under way leaves its chat as it is
             if self.run["state"] == "running":
@@ -367,6 +367,7 @@ class TaskQueue:
         folder, temporary = task["folder"], not task["folder"]
         if folder and not Path(folder).is_dir():
             raise ValueError("The folder of this task is gone: " + folder)
+        bridge.its_connection(task)
         project = temporary_folder() if temporary else folder
         space = None if temporary else bridge.workspace_of(project=project)
         fresh, mode = uuid.uuid4().hex, values.get("worktree_mode", "off")

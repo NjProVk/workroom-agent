@@ -8377,6 +8377,17 @@ mark,
 .setting-field small.server-warn {
   color: var(--warn);
 }
+.connection-lost {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  margin: 4px 0 8px;
+  color: var(--warn);
+}
+.connection-lost .icon {
+  flex: none;
+  margin-top: 2px;
+}
 /* The engine's models on this computer, under the model's field; Strata's family and build. */
 .server-catalog {
   display: flex;

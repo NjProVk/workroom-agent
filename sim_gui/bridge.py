@@ -1154,7 +1154,8 @@ class Bridge(QObject):
             self.settings.values["connections"] = before
             raise
         taken = 0
-        for row in schemes:
+        theirs = data["settings"].get("connections")
+        for row in connections.carried_over(schemes, theirs, self.settings.values):
             # A folder of the other computer: the scheme then works in the default one.
             if row.get("project") and not Path(str(row["project"])).expanduser().is_dir():
                 row = {**row, "project": ""}
@@ -1163,7 +1164,7 @@ class Bridge(QObject):
                 taken += 1
             except ValueError:
                 continue
-        return {"settings": self.settings.public(), "count": len(updates), "schemes": taken, "skipped": left, "watchers": self.watchers.arrive(data.get("watchers"))}
+        return {"settings": self.settings.public(), "count": len(updates), "schemes": taken, "skipped": left, "watchers": self.watchers.arrive(connections.carried_over(data.get("watchers"), theirs, self.settings.values))}
 
     # Updates from GitHub Releases --------------------------------------------------------------
     def start_update_checks(self):
@@ -1251,6 +1252,8 @@ class Bridge(QObject):
         """A connection used, made of what the page's fields hold, renamed or deleted. A chat takes the new one with its
         next message, unless it has one of its own."""
         identifier = str(args.get("connection") or "")
+        if method == "connection_users":
+            return connections.users(self.settings.values, identifier, self.queue.tasks, self.watchers.rows)
         if method == "connection_use":
             self.settings.use_connection(identifier)
         elif method == "connection_save":
@@ -1264,6 +1267,7 @@ class Bridge(QObject):
             for session in self.sessions.values():
                 if (session.get("picked") or {}).get("connection") == identifier:
                     session.pop("picked")
+                    session["connection_gone"] = gone["values"].get("model") or gone["name"]  # what the app sends by itself waits for the user's word
                     apply_event(session, {"type": "notice", "payload": {"key": "connectionGone", "detail": f"{gone['name']} \u2192 {now_used}"}})
                     if session["status"] == "idle":
                         apply_event(session, {"type": "turn_finished"})
@@ -1272,6 +1276,13 @@ class Bridge(QObject):
         result = self.settings.public()
         self.notify("settings", result)
         return result
+
+    def its_connection(self, work, name=""):
+        """Work that names a model of a saved connection goes there or does not begin: another server, a cloud perhaps, is
+        never its place unless the user says so."""
+        if work.get("model") and work.get("connection") and connections.find(self.settings.values, work["connection"]) is None:
+            text = self.settings.text("connectionWorkGone").replace("{model}", str(work["model"]))
+            raise ValueError(f"{name}: {text}" if name else text)
 
     def pick_model(self, args):
         """The model menu under the message: this chat, and no other, goes on with that model of that connection. Refused as
@@ -1282,6 +1293,7 @@ class Bridge(QObject):
         picked = {"connection": row["id"], "model": str(args.get("model") or row["values"].get("model") or "")[:200]}
         self.lock_desk.check_message(session, session["project"], self.chosen_options({**session, "picked": picked}, {}), [], False)
         session["picked"] = picked
+        session.pop("connection_gone", None)
         self.mark(session, True)
         return picked
 
@@ -2048,7 +2060,7 @@ class Bridge(QObject):
                 self.reply(identifier, True)
             elif method in {"profile_save", "profile_apply", "profile_rename", "profile_delete"}:
                 self.reply(identifier, self.profile_action(method, args))
-            elif method in {"connection_use", "connection_save", "connection_rename", "connection_delete"}:
+            elif method in {"connection_use", "connection_save", "connection_rename", "connection_delete", "connection_users"}:
                 self.reply(identifier, self.connection_action(method, args))
             elif method == "pick_model":
                 self.reply(identifier, self.pick_model(args))
@@ -2818,6 +2830,12 @@ class Bridge(QObject):
             Path(project).mkdir(parents=True, exist_ok=True)  # the system cleared Temp since
         if not project or not Path(project).is_dir():
             raise ValueError("Choose an existing project folder first")
+        if session is not None:
+            self.its_connection({"connection": (session.get("overrides") or {}).get("connection"), "model": args.get("model") or (session.get("options") or {}).get("model") or "?"})
+        if args.get("automatic") or args.get("scheduled"):
+            self.its_connection(args)
+            if gone := (session or {}).get("connection_gone"):
+                self.its_connection({"model": gone, "connection": "gone"})
         current = self.chosen_options(session, args)
         if (pictures or again["images"]) and not current.get("vision_enabled"):
             # The model sees pictures through the engine's view_image tool, which needs vision on.
@@ -2872,6 +2890,7 @@ class Bridge(QObject):
             self.terminal_host.adopt(str(args.get("terminal_draft") or ""), session["id"])
         if not args.get("automatic") and not args.get("scheduled") and not args.get("split"):
             self.visible = session["id"]
+        session.pop("connection_gone", None)
         if args.get("connection") and args.get("connection") == current.get("connection"):
             session["picked"] = {"connection": current["connection"], "model": current["model"]}  # chosen before the chat was made, or with the model of a webhook or a task
         elif session.get("picked") and args.get("model") and session["picked"].get("connection") == current.get("connection"):
@@ -4083,6 +4102,7 @@ class Bridge(QObject):
         temporary = not folder
         if folder and not Path(folder).is_dir():
             raise ValueError("The folder of this task is gone: " + folder)
+        self.its_connection(chosen)
         project = temporary_folder() if temporary else folder
         session = self.store.create(project, self.settings.public())
         space = None if temporary else self.workspace_of(project=project)

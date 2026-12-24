@@ -130,7 +130,10 @@ def mended(values, usual) -> tuple[dict, list]:
 def same(first, second) -> bool:
     """One server, by scheme, name and port. Two servers on this computer are two."""
     first, second = (str(url or "").strip().rstrip("/") or USUAL for url in (first, second))
-    return first == second or providers.same_origin(first, second)
+    try:
+        return first == second or providers.same_origin(first, second)
+    except ValueError:
+        return False  # not an address at all
 
 
 def find(values, identifier):
@@ -314,11 +317,52 @@ def bind(values, identifier) -> None:
                     one.setdefault("connection", identifier)
 
 
+NOW, ELSEWHERE = "now", "elsewhere:"
+
+
 def chosen_with(values, row, before=None) -> str:
-    """Whose a model named somewhere is: as it was while the name is the same, else of the connection in use."""
+    """Whose a model named somewhere is: as it was while the name is the same, else of the connection in use. One that is
+    gone stays named, for the work to say so, until the user chooses the model anew (NOW)."""
     if not row.get("model"):
         return ""
-    return before["connection"] if before and before.get("model") == row["model"] and before.get("connection") else values.get("connection") or ""
+    given = str(row.get("connection") or "")
+    if given != NOW:
+        if before and before.get("model") == row["model"] and before.get("connection"):
+            return before["connection"]
+        if before is None and (given.startswith(ELSEWHERE) or find(values, given)):
+            return given  # a copy of a block, or a scheme that came with a file
+    return values.get("connection") or ""
+
+
+def users(values, identifier, tasks=(), watched=()) -> list[dict]:
+    """What names a model of this connection: [{"kind" (a word of the interface), "names"}]."""
+    def named_in(parts):
+        return any(isinstance(part, dict) and part.get("model") and part.get("connection") == identifier for part in parts)
+    found = {"schemes": [scheme.get("name") for scheme in values.get("schemes") or [] if named_in(
+                 one for block in scheme.get("blocks") or [] for one in (block, *(row for row in block.get("helpers") or [] if row.get("kind") != "subagent")))],
+             "webhooks": [hook.get("name") for hook in values.get("webhook_hooks") or [] if not hook.get("scheme") and named_in([hook])],
+             "queueTitle": [str(task.get("text") or "").strip().split("\n")[0][:80] for task in tasks if task.get("status") == "waiting" and named_in([task])],
+             "watchersTitle": [row.get("name") for row in watched if named_in([row.get("judge"), *(row.get("do") or [])])]}
+    return [{"kind": kind, "names": [str(name or "?") for name in names]} for kind, names in found.items() if names]
+
+
+def carried_over(value, theirs, values):
+    """Schemes and watchers of a settings file, each connection they name turned into the one with that server here. An id
+    is of the computer it was made on; one whose server is not here stays without, and its work says so."""
+    known = {}
+    for row in theirs if isinstance(theirs, list) else []:
+        if isinstance(row, dict) and isinstance(row.get("values"), dict) and isinstance(row.get("id"), str):
+            host = str(row["values"].get("ollama_host") or "")
+            here = [one for one in values.get("connections") or [] if same(one["values"].get("ollama_host"), host)]
+            if here:
+                known[row["id"]] = next((one for one in here if one["values"].get("model") == row["values"].get("model")), here[0])["id"]
+
+    def walk(part):
+        if isinstance(part, dict):
+            return {key: known.get(item, ELSEWHERE + item[:20]) if key == "connection" and isinstance(item, str) and item else walk(item)
+                    for key, item in part.items()}
+        return [walk(item) for item in part] if isinstance(part, list) else part
+    return walk(value)
 
 
 def taken_from(values, rows) -> tuple[list[dict], list[str]]:

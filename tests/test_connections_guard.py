@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from sim_gui.lock_desk import LockedFiles
-from sim_gui.services import settings_transfer
+from sim_gui.services import connections, settings_transfer
 from sim_gui.services.settings import DEFAULTS, SECRET_KEYS, Settings
 from test_connections import LOCAL, ROUTER, chats, finish  # noqa: F401 (fixture)
 from test_locks_bypasses import PHRASE
@@ -197,3 +197,102 @@ def test_no_value_of_any_setting_stops_the_app(tmp_path, key):
         folder.mkdir()
         (folder / "settings.json").write_text(json.dumps({"ollama_host": LOCAL, "model": "m", "defaults_seen": 4, key: value}), encoding="utf-8")
         Settings(folder).public()
+
+
+# Work whose server was deleted -------------------------------------------------------------------------------------------
+@pytest.fixture
+def at_home(chats, tmp_path):  # noqa: F811
+    """A webhook, a task, a scheme and a watcher with a model at home; then the settings go to the cloud."""
+    folder = tmp_path / "work"
+    folder.mkdir()
+    chats.folder = str(folder)
+    chats.settings.values.update(task_queue=True, watchers=True)
+    chats.hook = chats.webhooks.save({"name": "Parser", "project": str(folder), "model": "Home-14B"})["id"]
+    chats.queue.action({"action": "add", "text": "Count the lines\nand more", "folder": str(folder), "model": "Home-14B", "permission_mode": ""})
+    chats.scheme = chats.schemes.save({"name": "Both", "project": str(folder), "blocks": [
+        {"id": "a", "name": "One", "start": True}, {"id": "b", "name": "Two", "main": True, "model": "Home-14B"}], "links": [{"from": "a", "to": "b", "kind": "always"}]})["id"]
+    chats.watchers.rows.append({"id": "w1", "name": "News", "judge": {"on": True, "model": "", "connection": ""},
+                                "do": [{"do": "agent", "model": "Home-14B", "connection": chats.strata, "task": "t", "folder": str(folder), "permission_mode": "default"}]})
+    chats.connection_action("connection_use", {"connection": chats.router})
+    chats.said = []
+    chats.channels.notify = lambda kind, title, body="", *rest, **more: chats.said.append((kind, title, body))
+    return chats
+
+
+def test_what_uses_a_connection_is_named_before_it_goes(at_home):
+    kinds = {row["kind"]: row["names"] for row in at_home.connection_action("connection_users", {"connection": at_home.strata})}
+    assert kinds == {"schemes": ["Both"], "webhooks": ["Parser"], "queueTitle": ["Count the lines"], "watchersTitle": ["News"]}
+    assert at_home.connection_action("connection_users", {"connection": at_home.router}) == []
+
+
+def test_work_without_its_connection_does_not_begin_and_says_why(at_home):
+    at_home.connection_action("connection_delete", {"connection": at_home.strata})
+    chats_before, begun = len(at_home.sessions), len(at_home.started)
+    hook = next(row for row in at_home.webhooks.rows() if row["id"] == at_home.hook)
+    for go in (lambda: at_home.webhooks.start(hook, {"message": "x"}), lambda: at_home.schemes.start(at_home.scheme, "task"),
+               lambda: at_home.schedule_chat({"name": "News", "prompt": "p", "folder": at_home.folder}, scheduled="News", model="Home-14B", connection=at_home.strata)):
+        with pytest.raises(ValueError, match="Home-14B"):
+            go()
+    assert [row[:2] for row in at_home.said] == [("failed", "Workroom Agent · Parser")] and "Home-14B" in at_home.said[0][2]
+    at_home.queue.action({"action": "start"})
+    task = at_home.queue.tasks[0]
+    assert task["status"] == "failed" and "Home-14B" in task["note"]["detail"]
+    assert (len(at_home.sessions), len(at_home.started)) == (chats_before, begun)  # not a chat was made, nothing went to the cloud
+
+
+def test_a_block_whose_connection_goes_while_the_scheme_runs_stops_there(at_home):
+    run = at_home.schemes.start(at_home.scheme, "task")
+    run = at_home.schemes.runs[run["id"]] if "id" in run else next(iter(at_home.schemes.runs.values()))
+    at_home.connection_action("connection_delete", {"connection": at_home.strata})
+    begun = len(at_home.started)
+    at_home.schemes.run_block(run, at_home.schemes.block(run, "b"), "handed on")
+    assert len(at_home.started) == begun and run["status"] == "failed" and "Home-14B" in run["reason"]
+
+
+def test_a_chat_whose_connection_went_waits_for_the_users_word(at_home):
+    mine = at_home.chat
+    at_home.pick_model({"id": mine["id"], "connection": at_home.strata})
+    at_home.connection_action("connection_delete", {"connection": at_home.strata})
+    begun = len(at_home.started)
+    for own in ({"automatic": True}, {"scheduled": "Each morning"}):
+        with pytest.raises(ValueError):
+            at_home.send_message({"id": mine["id"], "text": "by itself", **own})
+    assert len(at_home.started) == begun
+    at_home.send_message({"id": mine["id"], "text": "the user's own"})  # told of the change, in sight
+    finish(at_home, mine)
+    at_home.send_message({"id": mine["id"], "text": "by itself", "automatic": True})
+    assert at_home.started[-1][1]["ollama_host"] == ROUTER
+
+
+def test_a_model_chosen_anew_is_of_the_server_there_is_now(at_home):
+    at_home.connection_action("connection_delete", {"connection": at_home.strata})
+    hook = next(row for row in at_home.webhooks.rows() if row["id"] == at_home.hook)
+    kept = at_home.webhooks.save({**hook, "name": "Parser 2"})
+    assert next(row for row in at_home.webhooks.rows() if row["id"] == kept["id"])["connection"] == at_home.strata  # not on the sly
+    at_home.webhooks.save({**hook, "connection": "now"})
+    assert next(row for row in at_home.webhooks.rows() if row["id"] == at_home.hook)["connection"] == at_home.router
+    scheme = next(row for row in at_home.schemes.rows() if row["id"] == at_home.scheme)
+    at_home.schemes.save({**scheme, "blocks": [{**block, "connection": "now"} for block in scheme["blocks"]]})
+    assert next(row for row in at_home.schemes.rows() if row["id"] == at_home.scheme)["blocks"][1]["connection"] == at_home.router
+    task = at_home.queue.tasks[0]
+    at_home.queue.action({"action": "edit", "id": task["id"], "text": "t", "folder": at_home.folder, "model": "Home-14B", "connection": "now"})
+    assert at_home.queue.tasks[0]["connection"] == at_home.router
+
+
+def test_schemes_of_a_file_find_their_servers_here(tmp_path, at_home):
+    """The ids of another computer's connections say nothing here: "first" is the first one of any."""
+    data = settings_transfer.export(at_home.settings.values, DEFAULTS, "1")
+    _app, other, _chat = bridge_with_chat(tmp_path / "other", {"ollama_host": "https://cloud.example/v1", "model": "c"})
+    try:
+        for agreed, host in (((), None), (("connections",), LOCAL)):
+            other.settings.values["schemes"] = []
+            other.take_settings(json.loads(json.dumps(data)), {*agreed})
+            scheme = {**other.schemes.rows()[0], "project": at_home.folder}
+            whose = connections.find(other.settings.values, scheme["blocks"][1]["connection"])
+            assert (whose or {"values": {"ollama_host": None}})["values"]["ollama_host"] == host
+            if host is None:
+                other.schemes.save(scheme)
+                with pytest.raises(ValueError, match="Home-14B"):
+                    other.schemes.start(scheme["id"], "task")
+    finally:
+        other.close()

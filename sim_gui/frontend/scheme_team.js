@@ -104,7 +104,7 @@ window.SchemeTeam = (function schemeTeam() {
       const model = subagent
         ? field(t("schemeHelperModelName"), `<input data-scheme-field="helper.model" value="${escape(helper.model)}" spellcheck="false" placeholder="${escape(t("schemeHelperModelSame"))}">`)
         : field(t("schemeHelperProfile"), select("helper.profile", [["", t("schemeHelperAsBlock")], ...(data.profiles || []).map((row) => [row.id, row.name])], helper.profile)) +
-          field(t("schemeHelperModelName"), `<input data-scheme-field="helper.model" value="${escape(helper.model)}" spellcheck="false">`);
+          field(t("schemeHelperModelName"), `<input data-scheme-field="helper.model" value="${escape(helper.model)}" spellcheck="false">`) + (helper.profile ? "" : host.lost(helper));
       return `<h3>${escape(t("schemeHelper"))}</h3><p class="scheme-link-title">${escape(Way.along(block.name, helper.name))}</p>` +
         field(t("channelName"), `<input data-scheme-field="helper.name" value="${escape(helper.name)}" maxlength="40">`) +
         field(t("schemeHelperKind"), select("helper.kind", KINDS.map((kind) => [kind, t("schemeHelperKind_" + kind)]), helper.kind), t("schemeHelperKindHelp_" + helper.kind)) +
@@ -136,6 +136,10 @@ window.SchemeTeam = (function schemeTeam() {
       let value = target.type === "checkbox" ? target.checked : target.value;
       if (key === "max_parallel") value = Math.max(1, Math.min(8, Number(value) || 1));
       helper[key] = value;
+      if (key === "model") { // chosen anew: of the connection in use
+        helper.connection = "now";
+        document.querySelector("#scheme-inspector .connection-lost")?.remove();
+      }
       if (key === "kind" && value === "subagent") {
         // In its block's engine: no server of its own, no subagents, and nothing wider than its block.
         helper.profile = "";

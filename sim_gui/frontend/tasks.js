@@ -174,7 +174,7 @@ window.TasksPage = (function tasksPage() {
         `<textarea id="queue-text" rows="3" placeholder="${escape(t("queueTextHolder"))}" spellcheck="false">${escape(form.text || "")}</textarea>` +
         `<div class="queue-form-row"><label><span>${escape(t("queueFolder"))}</span><select id="queue-folder">${option("", t("queueNoProject"), form.folder)}` +
         folders().map((folder) => option(folder, basename(folder) + " — " + folder, form.folder)).join("") + option("…", t("chooseOtherFolder"), form.folder) + `</select></label>` +
-        `<label><span>${escape(t("model"))}</span><select id="queue-model">${option("", t("queueSameModel"), form.model)}${models.map((model) => option(model, model, form.model)).join("")}</select></label>` +
+        `<label><span>${escape(t("model"))}</span><select id="queue-model">${option("", t("queueSameModel"), form.model)}${models.map((model) => option(model, model, form.model)).join("")}</select></label>` + host.lost(form) +
         `<label><span>${escape(t("permissions"))}</span><select id="queue-mode">${MODES.map((mode) => option(mode, mode ? t(MODE_LABELS[mode]) : t("queueSameMode"), form.permission_mode)).join("")}</select></label></div>` +
         `<div class="queue-form-actions"><span class="prompt-error" id="queue-error"></span><button class="btn" data-action="queue-cancel">${escape(t("cancel"))}</button>` +
         `<button class="btn primary" data-action="queue-save">${escape(t(form.id ? "save" : "add"))}</button></div></div>`;
@@ -189,6 +189,10 @@ window.TasksPage = (function tasksPage() {
 
     document.addEventListener("change", async (event) => {
       if (!isOpen()) return;
+      if (event.target.id === "queue-model" && view.form) { // chosen anew: of the connection in use
+        view.form.connection = "now";
+        document.querySelector("#queue-form .connection-lost")?.remove();
+      }
       if (event.target.id === "queue-folder" && event.target.value === "…") {
         readForm();
         const picked = await rpc("workspace_folder", { title: t("queueFolder") }).catch(() => null);
@@ -318,7 +322,7 @@ window.TasksPage = (function tasksPage() {
         case "queue-edit": {
           const task = view.queue.tasks.find((row) => row.id === data.id);
           if (!task || task.status !== "waiting") break;
-          view.form = { id: task.id, text: task.text, folder: task.folder, model: task.model, permission_mode: task.permission_mode };
+          view.form = { id: task.id, text: task.text, folder: task.folder, model: task.model, connection: task.connection, permission_mode: task.permission_mode };
           drawForm();
           break;
         }

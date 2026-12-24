@@ -18,6 +18,8 @@ FRONTEND = ROOT / "sim_gui" / "frontend"
 def test_the_page_reads_only_settings_that_exist(tmp_path):
     """A setting the page reads under a name that is not a setting would never change anything."""
     known = set(DEFAULTS) | set(Settings(tmp_path).public())
+    # What is typed in Settings and never kept there: a key goes out with a save and is emptied from the draft.
+    known |= set(re.findall(r'"([a-z_]+)"', re.search(r"const SECRET_FIELDS = \[(.*?)\]", (FRONTEND / "app.js").read_text(encoding="utf-8"), re.S).group(1)))
     read = re.compile(r"\b(?:state\.settings|state\.settingsDraft|settings)\??\.([a-z][a-z0-9_]+)\b"
                       r"|\b(?:state\.settings|state\.settingsDraft|settings)\??\.?\[\"([a-z][a-z0-9_]+)\"\]")
     unknown = []
