@@ -266,6 +266,9 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Fixed
 
+- The chat could stand still in its middle under a turning wheel, as if it ended there: the browser gives a whole turn
+  to the block it began over, and an opened tool result or thought kept it at its very end. Now the chat goes on.
+- A device's name can be typed with spaces ("my laptop" becomes `my-laptop`); it was refused in English, away from its field.
 - After Alt+Tab a whole window of the app, such as Settings, could stay framed in white until something else was pressed.
 - Opening a chat could run files of its folder. A project's file named like one of Python's modules (`bisect.py`) was run
   by every MCP server written in Python at each start, and on Windows a `git.exe` or an `npx.cmd` lying in the

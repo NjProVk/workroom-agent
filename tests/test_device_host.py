@@ -234,6 +234,14 @@ def test_the_chats_own_servers_are_not_others(app):
     assert app.devices.others(status) == ["claude-code"]
 
 
+@pytest.mark.parametrize("typed,name", [("win_laptop мой ноутбук", "win_laptop-мой-ноутбук"), ("  Мой ПК  ", "Мой-ПК"), ("nas (дом)!", "nas-дом"), ("web1.example", "web1.example"), ("", ""), ("  ", ""),
+                                        ("очень длинное имя для совсем обычного ноутбука дома", "очень-длинное-имя-для-совсем-обычного-но")])
+def test_a_name_is_typed_as_people_write_it(typed, name):
+    """The hub takes names of one word; whoever types two is not sent back for it."""
+    from sim_gui.device_host import spelled
+    assert spelled(typed) == name
+
+
 def test_names_labels_trust_and_the_end_of_a_machine(app, other):
     switch_on(app)
     _laptop, row = by_line(app, other)

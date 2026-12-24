@@ -11,6 +11,8 @@
 window.Tail = (function tail() {
   const NEAR = 40;       // this close to the end, coming down, is the end
   const PAUSE = 250;     // until a wheel's or a key's first move is seen, nothing pulls the list back
+  const STILL = 60;      // a wheel turned for so long while the list stands: the browser does not move it
+  const TURN = 400;      // a longer pause than this, and the browser gives the wheel out anew
   const READ = "p, li, pre, tr, h1, h2, h3, h4, blockquote, summary, .message-text"; // what a place is told by
   const tails = new WeakMap();
   let held = null;       // the list in the reader's hand: { tail, by: "bar" | "middle" | "touch", x, y }
@@ -137,6 +139,35 @@ window.Tail = (function tail() {
       tail.reaching();
       // The wheel moved something inside the list, not the list: it goes on following.
       setTimeout(follow, PAUSE + 20);
+    }, { passive: true });
+    /* The browser gives a whole turn of the wheel to what it began over. A block with a scroll of its own (a tool's result,
+       an opened thought) keeps it at its very end too, and the list would stand in its middle, as if it ended there, until
+       the hand made a pause. Then it is moved from here, by as much as the wheel was turned. */
+    const room = (node, down) => (down ? node.scrollHeight - node.clientHeight - node.scrollTop : node.scrollTop) > 1;
+    function within(node, down) {
+      for (let at = node; at && at !== scroller; at = at.parentElement)
+        if (at.scrollHeight > at.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(at).overflowY) && room(at, down)) return true;
+      return false;
+    }
+    let turn = null; // this turn of the wheel: where the list stood when it was last seen to move, how far it was turned since
+    scroller.addEventListener("wheel", (event) => {
+      const by = event.deltaY, now = performance.now(), top = scroller.scrollTop;
+      if (!by || event.ctrlKey || event.shiftKey || event.defaultPrevented || Math.abs(event.deltaX) > Math.abs(by)) return;
+      if (!turn || turn.top !== top || turn.down !== by > 0 || now - turn.last > TURN) {
+        const begun = turn = { top, down: by > 0, owed: 0, since: now, drawn: false };
+        // A page that was busy hears of several turns at once, before it hears that the list has moved.
+        requestAnimationFrame(() => requestAnimationFrame(() => { begun.drawn = true; }));
+      }
+      turn.last = now;
+      turn.owed += by;
+      if (!turn.drawn || now - turn.since < STILL) return;
+      if (!room(scroller, turn.down) || within(event.target, turn.down)) {
+        turn = null;
+        return;
+      }
+      scroller.scrollTop = top + turn.owed;
+      turn.top = scroller.scrollTop;
+      turn.owed = 0;
     }, { passive: true });
     tails.set(scroller, tail);
     return tail;
