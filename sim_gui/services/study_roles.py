@@ -329,7 +329,7 @@ BLIND = {
     "choose": ('Choose the right option. Then look at each of the others: is one of them right as well?', '{"answer":"the option, word for word","also":["other options that are right too; mostly none"],"problem":null}'),
     "pick": ("Choose every option that is right, and none that is not.", '{"all":["each right option, word for word"],"problem":null}'),
     "type": ("Answer it. Then name every other answer a teacher would have to accept in exactly this place: only what keeps to the task and sounds natural here, nothing rare or bookish.", '{"best":"the best answer","all":["every answer that must be accepted"],"problem":null}'),
-    "gaps": ("Fill every gap. For each name first the best answer, then every other one a teacher would have to accept in exactly this place: nothing rare.", '{"gaps":[["the best for the first gap","others; mostly none"]],"problem":null}'),
+    "gaps": ("Fill every gap. For each name first the best answer, then every other one a teacher would have to accept in exactly this place: nothing rare.", '{"gaps":[["the best for the first gap","another one for it, if there is"],["the best for the second gap"]],"problem":null}'),
     "build": ("Put it together from the pieces and leave out those that do not belong. Is another order of them a right and usual answer as well?", '{"order":["the pieces, word for word, in order"],"others":["another right answer, written out; mostly none"],"problem":null}'),
     "write": ("The task wants a text of the learner's own. The statements are what it has to have, the sample is one right answer. Name the numbers of those statements that are not true, do not follow from the task, or are not met by the sample.", '{"wrong":[],"problem":null}'),
     "number": ("Solve it.", '{"value":VALUE,"problem":null}\nIn value: power **, root sqrt(), natural logarithm ln(a), logarithm of a to base b log(a, b), pi, fractions with /, no units.'),
@@ -345,7 +345,7 @@ def ask_blind(task, course) -> list[dict]:
     what, form = BLIND[task["kind"]]
     aim = next((step["can"] or step["title"] for step in (course or {}).get("steps") or [] if step["id"] == task["step"]), "")
     if aim:
-        what += '\nThe task is there to practise the aim named below it. "trains" is false when it can be answered without that: by reading the text again, by counting in it, by knowing what the lesson said. Being easy is no fault.'
+        what += '\nThe aim below is what the lesson teaches. "trains" is false only when the task can be done without knowing any of it: by reading its own text again, by counting in it. A task on a part of the aim trains it, and so does an easy one. How the task fits the aim is never a "problem".'
         form = form[:-1] + ',"trains":true}'
     seen = shown(task)
     user = f"Task: {seen['text']}"
@@ -360,7 +360,7 @@ def ask_blind(task, course) -> list[dict]:
     if task["kind"] in {"explain", "write"}:
         user += "\nStatements:\n" + "\n".join(f"{at}. {one}" for at, one in enumerate(task["points"], 1)) + (f"\nThe sample:\n{task['sample']}" if task["kind"] == "write" else "")
     system = f"""You check a task before a learner sees it: you do it yourself, from the text alone. {what}
-If the text is wrong, lacks something, contradicts itself, has no answer or several, or shows its own answer so that it only has to be copied, say so in "problem" in a few words.
+"problem" is null, or a few words when the task cannot be used: its text is wrong, contradicts itself, lacks what is needed to answer, has no answer at all, or shows the answer so that it only has to be copied. That the answer could be said in two or three ways is none.
 {ONLY_JSON}
 {form.replace("VALUE", VALUE.get((task.get("check") or {}).get("kind"), '"a number"'))}"""
     return talked(system, user + (f"\nThe aim: {aim}" if aim else "") + (f"\nThe learner studies {language(course['subject'])}." if (course or {}).get("subject") else ""))
@@ -391,7 +391,7 @@ def read_blind(text, task) -> dict:
             return out("another", got.get("best"))
         return {"say": "ask", "others": others} if others else {"say": "ok"}
     if kind == "gaps":
-        rows, asked = [lines(row if isinstance(row, list) else [row], 7, 80) for row in got.get("gaps") or []], []
+        rows, asked = [[one for word in lines(row if isinstance(row, list) else [row], 7, 120) for one in lines(re.split(r"\s*[;|]\s*", word), 4, 80)] for row in got.get("gaps") or []], []
         for at, (key, row) in enumerate(zip(task["gaps"], [*rows, *[[]] * len(task["gaps"])]), 1):
             same, others = study_words.blind(key[0], key[1:], row[0] if row else "", row[1:])
             if not same:

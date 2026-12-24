@@ -513,14 +513,14 @@ class StudyHub(QObject):
             for _attempt in range(2):
                 if self.stop.is_set() or self.closing.is_set():
                     return task, None, ""
-                got = self.ask(course, "check", roles.ask_blind(task, course), ahead=ahead, thinks=depth)
+                got = self.ask(course, "check", roles.ask_blind(task, course), ahead=ahead)
                 try:
                     told = roles.read_blind(got["text"], task)
                 except Unfit:
                     continue
                 if told["say"] == "ask":
                     try:
-                        fair = roles.read_fair(self.ask(course, "check", roles.ask_fair(task, told["others"], course), ahead=ahead, thinks=depth)["text"], told["others"])
+                        fair = roles.read_fair(self.ask(course, "check", roles.ask_fair(task, told["others"], course), ahead=ahead)["text"], told["others"])
                     except Unfit:
                         fair = told["others"]
                     if len(fair) > 3:
@@ -531,7 +531,7 @@ class StudyHub(QObject):
                     return task, {"say": "ok"}, got["model"]
                 return task, told, got["model"]
             return task, {"say": "out", "why": "unread", "detail": ""}, ""
-        good, depth = [], self.depth(course, "check", ahead)
+        good = []
         with ThreadPoolExecutor(AT_ONCE if self.wide(course) else 1) as pool:
             for task, told, model in pool.map(look, tasks):
                 if told and told["say"] == "ok":
@@ -541,10 +541,10 @@ class StudyHub(QObject):
         self.going()
         return good
 
-    def depth(self, course, role, ahead=False) -> str:
-        """One's own model does one thing at a time and may think over each for a minute. What somebody waits for is planned
-        and checked without that; what is made ahead has the time, and the tasks themselves are always thought over."""
-        return "off" if not ahead and not self.wide(course, role) else ""
+    def depth(self, course, role) -> str:
+        """One's own model may think over a thing for minutes. A plan, which somebody waits for, is as good without that; tasks
+        and their checks are not: what is thrown out for nothing costs more than the thought."""
+        return "off" if not self.wide(course, role) else ""
 
     def wide(self, course, role="check") -> bool:
         """Whether a role's server answers several at once: one's own model takes them one by one."""

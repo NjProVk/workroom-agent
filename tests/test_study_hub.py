@@ -212,18 +212,17 @@ def test_a_server_that_is_off_is_told_from_one_that_refuses(desk):
     assert desk.ask("state")["troubles"][identifier]["key"] == "offline"
 
 
-def test_ones_own_model_thinks_long_only_where_nobody_waits(desk):
-    """The plan and the checks of a lesson that is waited for go without; the tasks themselves never do."""
-    thought = lambda rows: {(row["role"], row["body"]["chat_template_kwargs"]["enable_thinking"]) for row in rows if row["role"] in {"map", "tasks", "blind"}}  # noqa: E731
+def test_the_first_lesson_of_ones_own_model_is_there_soon(desk):
+    """Its plan goes without long thoughts, and it has one step and a few tasks; these and their checks are thought over."""
     desk.identifier = identifier = desk.course()
-    assert thought(desk.models.asked) == {("map", False), ("tasks", True), ("blind", False)}
-    # The first lesson has one step and a few tasks, so that it is there soon; what comes after it is whole.
+    thought = {(row["role"], row["body"]["chat_template_kwargs"]["enable_thinking"]) for row in desk.models.asked if row["role"] in {"map", "tasks", "blind"}}
+    assert thought == {("map", False), ("tasks", True), ("blind", True)}
     stages = desk.ask("open", id=identifier)["open"]["lesson"]["stages"]
     assert [stage["kind"] for stage in stages] == ["new", "practice", "result"] and 3 <= len(stages[1]["tasks"]) <= 4
-    seen = len(desk.models.asked)
+    # What is made ahead has the time: it is a whole one.
     desk.hub.put(kind="lesson", course=identifier, anew=True, ahead=True)
     desk.settle()
-    assert thought(desk.models.asked[seen:]) == {("tasks", True), ("blind", True)}
+    assert len([task for stage in desk.ask("open", id=identifier)["open"]["lesson"]["stages"] for task in stage.get("tasks", ())]) >= 8
 
 
 def test_a_lesson_is_prepared_while_the_chats_are_quiet(desk):

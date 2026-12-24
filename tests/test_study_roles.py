@@ -234,6 +234,7 @@ def test_gaps_pieces_and_texts_are_checked_blind():
     gaps = study.clean_task({"kind": "gaps", "text": "I have ___ here ___ 2019.", "answers": [["been"], ["since"]]}, step["id"], course)
     assert roles.read_blind('{"gaps": [["been"], ["since"]], "problem": null}', gaps) == {"say": "ok"}
     assert roles.read_blind('{"gaps": [["been", "lived"], ["since"]], "problem": null}', gaps) == {"say": "ask", "others": ["1: lived"]}
+    assert roles.read_blind('{"gaps": [["been; lived"], ["since"]], "problem": null}', gaps) == {"say": "ask", "others": ["1: lived"]}
     assert roles.read_blind('{"gaps": [["been"], ["for"]], "problem": null}', gaps)["why"] == "another" and roles.read_blind('{"gaps": [["been"]], "problem": null}', gaps)["why"] == "another"
     build = study.clean_task({"kind": "build", "text": "Say it in English: я пошёл домой", "items": ["I", "went", "home"], "extra": ["go"]}, step["id"], course)
     assert "Pieces:" in roles.ask_blind(build, course)[1]["content"] and roles.read_blind('{"order": ["I", "went", "home"], "others": [], "problem": null}', build) == {"say": "ok"}

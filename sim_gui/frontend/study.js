@@ -592,9 +592,8 @@ window.StudyPage = (function studyPage() {
       view.heard[task.id] = { ...told.heard, sure };
       draw();
       const now = taskHere();
-      if (now?.id !== task.id) return;
-      if (now.done.open) $("#study-next")?.focus({ preventScroll: true });
-      else {
+      if (now?.id === task.id && now.done.open) $("#study-next")?.focus({ preventScroll: true });
+      else if (now?.id === task.id) {
         const field = $(ANSWERS);
         field?.focus({ preventScroll: true });
         field?.select?.();
