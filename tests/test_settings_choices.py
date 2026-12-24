@@ -48,6 +48,18 @@ def test_what_few_change_is_folded_and_the_search_still_finds_it(page):  # noqa:
     expect(page.locator('#memory-panel')).to_be_visible()
 
 
+def test_a_new_task_at_the_end_of_a_long_list_is_brought_into_sight(page):  # noqa: F811
+    tab(page, "schedules")
+    page.locator('[data-action="schedule-example"]').click()
+    names = page.locator('.schedule-list > * input:not([type=checkbox])')
+    for count in range(2, 8):
+        page.locator('[data-action="schedule-add"]').click()
+        expect(page.locator('.schedule-list > *')).to_have_count(count)
+    seen = page.evaluate("""() => { const name = document.activeElement, box = name.getBoundingClientRect(), page = document.querySelector('.settings-main').getBoundingClientRect();
+      return [name.closest('.schedule-list > *') === document.querySelector('.schedule-list > :last-child'), box.top >= page.top && box.bottom <= page.bottom, name.selectionEnd - name.selectionStart === name.value.length]; }""")
+    assert seen == [True, True, True] and names.count() >= 7
+
+
 def test_a_command_from_the_example_and_places_put_in_with_a_press(page):  # noqa: F811
     tab(page, "commands")
     page.locator('[data-action="command-example"]').click()

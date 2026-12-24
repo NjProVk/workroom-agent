@@ -77,6 +77,30 @@ def test_what_follows_a_name_begins_in_line(page, width):  # noqa: F811
     assert len(tabs) > 30 and not found, json.dumps(found, ensure_ascii=False, indent=1)
 
 
+# A button inside a framed block and another right under the block: the frame moves the upper one aside, and the lower looks crooked.
+STEPPED = """() => { const at = (node) => node.getBoundingClientRect(), found = [];
+  for (const block of document.querySelectorAll('.settings-main .settings-empty')) for (const upper of block.querySelectorAll('.btn'))
+    for (const lower of document.querySelectorAll('.settings-main .btn')) {
+      const apart = Math.abs(at(upper).left - at(lower).left), below = at(lower).top - at(block).bottom;
+      if (!block.contains(lower) && at(lower).width && below >= 0 && below < 60 && apart > 2 && apart < 60) found.push(`${upper.innerText.trim()} / ${lower.innerText.trim()}`);
+    }
+  return found; }"""
+
+
+@pytest.mark.parametrize("width", [720, 1440])
+def test_no_button_stands_a_step_aside_of_the_one_above_it(page, width):  # noqa: F811
+    page.set_viewport_size({"width": width, "height": 860})
+    page.locator('[data-action="session"][data-id="fixture-session"]').first.click()
+    page.keyboard.press("Control+,")
+    tabs, found = page.eval_on_selector_all('[data-action="settings-tab"]', "(nodes) => nodes.map((node) => node.dataset.tab)"), {}
+    for tab in tabs:
+        page.locator(f"#settings-tab-{tab}").click()
+        page.wait_for_timeout(120)
+        if pairs := page.evaluate(STEPPED):
+            found[tab] = pairs
+    assert len(tabs) > 30 and not found, found
+
+
 def ragged(page, where, found):  # noqa: F811
     page.wait_for_timeout(200)
     for kind, rows in page.evaluate(RAGGED):

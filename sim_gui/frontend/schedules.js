@@ -69,8 +69,8 @@ window.Schedules = (function schedules() {
       if (!view && !indexing) load();
       return `<p class="settings-description">${escape(t("schedulesDescription"))}</p>` +
         toggle("schedules_enabled", "schedulesEnabled", "schedulesEnabledHelp") +
-        `<div class="schedule-list">${tasks().map(card).join("") || `<div class="settings-empty">${escape(t("schedulesEmpty").replace("{text}", t("scheduleExamplePrompt")))}<button class="btn" data-action="schedule-example">${escape(t("commandExampleAdd"))}</button></div>`}</div>` +
-        `<button class="btn" data-action="schedule-add">${icon("plus")}${escape(t("scheduleAdd"))}</button>`;
+        `<div class="prompt-section-head"><div></div><button class="btn" data-action="schedule-add">${icon("plus")}${escape(t("scheduleAdd"))}</button></div>` +
+        `<div class="schedule-list">${tasks().map(card).join("") || `<div class="settings-empty">${escape(t("schedulesEmpty").replace("{text}", t("scheduleExamplePrompt")))}<button class="btn" data-action="schedule-example">${escape(t("commandExampleAdd"))}</button></div>`}</div>`;
     }
 
     async function load() {
@@ -134,6 +134,12 @@ window.Schedules = (function schedules() {
           return false;
       }
       renderSettings();
+      if (action === "schedule-add" || action === "schedule-example") {
+        // At the end of the list, which may be a long way from the button.
+        const name = document.querySelector(".schedule-list > :last-child input:not([type=checkbox])");
+        name?.focus();
+        name?.select();
+      }
       return true;
     }
 
