@@ -39,14 +39,20 @@ def app(tmp_path, monkeypatch, api):  # noqa: F811
     bridge.close()
 
 
-def play(app, *moves, answers=(), on_card=lambda question: None, meanwhile=lambda: False, patience=90):
+def pressed(app, question, value):
+    """A button of the card, as the page sends it."""
+    app.request(json.dumps({"id": "card", "method": "answer", "args": {"id": app.chat["id"], "question_id": question["id"], "value": value}}))
+    return app.answers["card"].get("error")
+
+
+def play(app, *moves, answers=(), on_card=lambda question: None, meanwhile=lambda: False, patience=90, mode="bypassPermissions"):
     """The model makes these calls in turn: (what it read after each, the cards the user saw). answers: the user's, a yes for the rest."""
     def script(messages):
         asked = max(index for index, message in enumerate(messages) if message.get("role") == "user")
         done = sum(message.get("role") == "tool" for message in messages[asked:])
         return moves[done] if done < len(moves) else None
     app.api.main_script = script
-    app.send_message({"id": app.chat["id"], "text": "Go on", "permission_mode": "bypassPermissions"})
+    app.send_message({"id": app.chat["id"], "text": "Go on", "permission_mode": mode})
     cards, answers, end = [], list(answers), time.monotonic() + patience
     while app.chat["status"] in {"starting", "running", "waiting"} and time.monotonic() < end:
         app.qt.processEvents()
@@ -54,7 +60,7 @@ def play(app, *moves, answers=(), on_card=lambda question: None, meanwhile=lambd
         if question.get("id") and question["id"] not in {card["id"] for card in cards}:
             cards.append(json.loads(json.dumps(question)))
             on_card(question)
-            app.processes[app.chat["id"]].write({"type": "answer", "id": question["id"], "value": answers.pop(0) if answers else "y"})
+            assert not pressed(app, question, answers.pop(0) if answers else "y")
         if meanwhile():
             break
         time.sleep(0.01)
@@ -88,6 +94,21 @@ def test_an_agent_works_on_another_machine_and_the_user_allows_each_call(app, ot
     ask(app, "change", id=row["id"], trust="full")
     results, cards = play(app, ("machine_run", {"command": "echo again", "on": "laptop"}))
     assert "again" in results[0] and not cards and app.processes[app.chat["id"]] is engine
+
+
+def test_one_press_on_the_card_ends_the_questions_about_a_machine(app, other):  # noqa: F811
+    """In a chat with full access the card itself has the lasting answer; Settings -> Devices shows it, and takes it back."""
+    refused = []
+    switch_on(app)
+    _laptop, row = by_line(app, other)
+    results, cards = play(app, ("machine_run", {"command": "echo one", "on": "laptop"}), ("machine_run", {"command": "echo two", "on": "laptop"}),
+                          answers=["t"])
+    assert "one" in results[0] and "two" in results[1] and [card["devices"] for card in cards] == [[row["id"]]]
+    assert ask(app, "state")["machines"][0]["trust"] == "full" and app.settings.values["device_trust"] == {row["id"]: "full"}
+    ask(app, "change", id=row["id"], trust="ask")
+    # Without full access no card has it, and such an answer is none.
+    results, cards = play(app, ("machine_run", {"command": "echo three", "on": "laptop"}), answers=["n"], mode="default", on_card=lambda question: refused.append(pressed(app, question, "t")))
+    assert "declined" in results[0] and not cards[0].get("devices") and refused[0] and not app.settings.values["device_trust"]
 
 
 def test_another_gates_card_is_the_only_one_and_waits_for_the_computer(app, other):  # noqa: F811

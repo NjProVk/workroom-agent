@@ -188,7 +188,7 @@ def test_a_command_asks_whatever_the_mode(chat, mode):
     card = worker.asked[0]
     assert card.kind == "machine" and card.message.startswith("Run this command on your devices?")
     assert "Folder: /srv/app" in card.message and "no time limit" in card.message and "One device after the other" in card.message
-    assert ("full access too" in card.message) is (mode == FULL)
+    assert ("Don't ask again" in card.message) is (mode == FULL) and (card.extra.get("devices") == [WEB1]) is (mode == FULL)
     ran, reason = call(worker, "machine_run", command="reboot", on=["web1"])
     assert ran is None and "declined" in reason
     ran, reason = call(worker, "machine_run", command="reboot", on=["web1"])
@@ -204,6 +204,27 @@ def test_a_trusted_machine_asks_only_outside_full_access(chat):
     assert call(worker, "machine_copy", source="desk", path="a", to=["web1"], to_path="/a")[0] is None and len(worker.asked) == 2
     worker = chat(mode="default", machines=trusted)
     assert call(worker, "machine_run", command="uptime", on="label:web")[0] is None and len(worker.asked) == 1
+
+
+def test_with_full_access_a_yes_for_the_chat_is_for_all_that_is_done_on_these_machines(chat):
+    """Full access was given already: a card before each new command there drove its user mad."""
+    worker = chat("a", mode=FULL)
+    assert call(worker, "machine_run", command="uptime", on=["web1"])[0] and "everything on these devices" in worker.asked[0].options
+    for tool, more in (("machine_run", {"command": "df -h", "on": ["web1"], "cwd": "/srv"}), ("machine_read", {"on": ["web1"], "path": "/etc/hosts"}),
+                       ("machine_write", {"on": ["web1"], "path": "/tmp/a", "content": "x"}), ("machine_copy", {"source": "local", "path": "a", "to": ["web1"], "to_path": "/a"})):
+        assert call(worker, tool, **more)[0], tool
+    assert len(worker.asked) == 1
+    # Another machine is asked about by itself, and none of it holds once the chat has no full access any more.
+    assert call(worker, "machine_run", command="uptime", on=["web1", "web2"])[0] is None and len(worker.asked) == 2
+    worker.context.mode = "default"
+    assert call(worker, "machine_run", command="df -h", on=["web1"])[0] is None and len(worker.asked) == 3
+    assert "the same call" in worker.asked[-1].options and not worker.asked[-1].extra.get("devices")
+
+
+def test_the_card_offers_only_the_machines_that_still_ask(chat):
+    trusted = [{**one, "trust": "full"} if one["id"] == WEB1 else one for one in rows()]
+    worker = chat("n", mode=FULL, machines=trusted)
+    assert call(worker, "machine_run", command="uptime", on="label:web")[0] is None and worker.asked[0].extra["devices"] == [WEB2]
 
 
 def test_a_yes_for_the_chat_is_for_that_very_call(chat):

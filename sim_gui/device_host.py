@@ -300,6 +300,13 @@ class DeviceHost(QObject):
         self.bridge.settings.keep()
         return {**result, **self.view()}
 
+    def trust_shown(self, machines):
+        """"Don't ask again" on a card in a chat with full access: the same as in this device's own settings. Only the
+        machines that the card names, and only from the app's own page (bridge: "answer")."""
+        known = {row["id"] for row in self.view()["machines"]}
+        self.values["device_trust"] = {**(self.values.get("device_trust") or {}), **{machine: "full" for machine in machines if machine in known}}
+        self.bridge.settings.keep()
+
     def look(self):
         """What is shown next has the change in it."""
         self.following.do(self.following.look()).result(QUICK)

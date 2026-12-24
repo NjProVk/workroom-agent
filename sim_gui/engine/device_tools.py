@@ -3,7 +3,8 @@
 First, before any other gate, a call's names, labels and "all" become the ids of the machines they mean now. So
 every gate and every card speaks of the machines the call will run on, whatever is renamed or labelled meanwhile.
 
-Last, after all of them, comes the card: a person says yes to each call, in a chat with full access too. There is one
+Last, after all of them, comes the card: a person says yes to each call, in a chat with full access too, until one press
+on that card lets everything go on these machines: to the end of the chat, or for good (`device_trust`). There is one
 card for a call. When another gate has asked about it already (a security program, a hidden secret, a closed project),
 its card names the machines and its yes is enough. None is shown for what only looks at the app's own list, and none
 in a chat with full access for machines that the user trusts with that.
@@ -219,18 +220,19 @@ class DeviceGate:
         full = get_permission_context().mode == FULL
         if full and rows and all(row["trust"] == "full" for row in rows):
             return yes("Full access, and the user trusts these devices with it.")
-        key, scope = self.scope(name, args, rows)
+        key, scope = ({("all", row["id"]) for row in rows}, t("device.scopeDevices")) if full and rows else self.scope(name, args, rows)
         if key and key <= self.allowed:
             return yes("The user allowed it for this chat.")
         title, lines, more = self.card(name, args, rows)
-        if full:
+        if full and rows:
             lines.append(t("device.always"))
+            more = {**more, "devices": [row["id"] for row in rows if row["trust"] != "full"]}  # what "Don't ask again" is for
         decision = self.confirm(KIND, title, lines, more, **({"session_scope": scope, "allow_session": lambda: self.allowed.update(key)} if key else {}))
         return yes("The user allowed it.") if decision else self.declined(decision, "The user declined this on these devices.")
 
     @staticmethod
     def scope(name, args, rows) -> tuple[set, str]:
-        """What a yes for the chat is for: reading on these machines, or a command exactly as it stands."""
+        """What a yes for the chat is for without full access: reading on these machines, or a command exactly as it stands."""
         if name == "machine_read":
             return {("read", row["id"]) for row in rows}, t("device.scopeRead")
         if name == "machine_run":

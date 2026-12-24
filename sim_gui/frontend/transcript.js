@@ -23,7 +23,7 @@ window.Transcript = (() => {
   /* What a console command is for, in the agent's words (run_command's description): shown beside
      the command, never instead of it. Other tools' own "description" arguments mean other things. */
   function commandPurpose(call) {
-    if (call?.name !== "run_command") return "";
+    if (!/(?:^|__)(?:run_command|machine_run)(?:_\d+)?$/.test(call?.name || "")) return ""; // here, or on the user's other machines
     return String(call.args?.description || "").replace(/\s+/g, " ").trim().slice(0, 120);
   }
   function build(tag, className, html = "") {

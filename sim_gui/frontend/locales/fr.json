@@ -3303,6 +3303,7 @@
   "devicesTrustAsk": "Ne plus demander pour les commandes sur {name} ?",
   "devicesTrustAskText": "Un chat en accès complet pourra alors tout y faire, et vous ne le verrez qu’après coup, dans le journal.",
   "devicesTrustYes": "Ne pas demander",
+  "devicesTrustHere": "Ne plus demander",
   "devicesSave": "Enregistrer l’appareil",
   "devicesUser": "Utilisateur",
   "devicesAddedAt": "Ajouté",

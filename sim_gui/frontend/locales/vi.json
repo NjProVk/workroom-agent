@@ -3272,6 +3272,7 @@
   "devicesTrustAsk": "Thôi hỏi về các lệnh trên {name}?",
   "devicesTrustAskText": "Cuộc trò chuyện toàn quyền sẽ làm được mọi thứ ở đó, và bạn chỉ thấy sau đó, trong nhật ký.",
   "devicesTrustYes": "Không hỏi",
+  "devicesTrustHere": "Đừng hỏi nữa",
   "devicesSave": "Lưu thiết bị",
   "devicesUser": "Người dùng",
   "devicesAddedAt": "Đã thêm",

@@ -421,3 +421,21 @@ def test_the_arrows_go_along_the_tabs_and_the_ways_as_they_are_seen(tab, languag
     tab.keyboard.press(forward)
     expect(root.locator("#devices-way-near")).to_be_focused()
     expect(root.locator("#devices-way-near")).to_have_attribute("aria-checked", "true")
+
+
+def test_a_card_of_a_device_has_the_lasting_answer_only_with_full_access(page):  # noqa: F811
+    ask = lambda more: page.evaluate("""(more) => { const s = window.__fixture.session; s.status = 'waiting';
+      s.question = { id: 'q1', kind: 'machine', purpose: 'machine', message: 'Run', view: { title: 'Выполнить команду на устройствах?', rows: [['$', 'uptime'], ['Устройства', 'laptop (Windows 11)']], notes: [], options: { a: 'всё на этих устройствах в этом чате' }, args: 0 }, ...more };
+      window.__fixture.emit(); }""", more)
+    ask({})
+    page.locator('[data-action="session"]').first.click()
+    card = page.locator("#question")
+    expect(card.locator('[data-value="y"]')).to_be_visible()
+    expect(card.locator('[data-value="t"]')).to_have_count(0)
+    # What the command is for stands above it, as it does over a command on this computer.
+    ask({"id": "q2", "devices": ["m-1"], "call": {"name": "machine_run", "args": {"command": "uptime", "on": ["m-1"], "description": "Давно ли включён ноутбук"}}})
+    expect(card.locator(".question-purpose")).to_contain_text("Давно ли включён ноутбук")
+    expect(card.locator('[data-value="t"]')).to_have_text("Больше не спрашивать")
+    card.locator('[data-value="t"]').click()
+    assert page.evaluate("window.__fixture.calls.findLast((call) => call.method === 'answer').args.value") == "t"
+

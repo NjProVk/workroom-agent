@@ -3272,6 +3272,7 @@
   "devicesTrustAsk": "{name}의 명령에 대해 그만 물을까요?",
   "devicesTrustAskText": "전체 액세스 채팅이 거기서 무엇이든 할 수 있게 되며, 나중에 기록에서만 볼 수 있습니다.",
   "devicesTrustYes": "묻지 않기",
+  "devicesTrustHere": "다시 묻지 않기",
   "devicesSave": "기기 저장",
   "devicesUser": "사용자",
   "devicesAddedAt": "추가한 때",

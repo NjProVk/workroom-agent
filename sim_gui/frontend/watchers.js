@@ -21,8 +21,8 @@ window.WatchersPage = (function watchersPage() {
   }
 
   return { whole, create(host) {
-    const { state, rpc, t, escape, icon, toast, ask, filled, plural, lost, openChat, openSettings } = host;
-    const view = { data: null, options: null, open: "", journal: [], stamp: "", all: false, form: null, tried: null, busy: "", drawn: {} };
+    const { state, rpc, t, escape, icon, toast, ask, filled, plural, lost, openChat, openSettings, tellAgent } = host;
+    const view = { data: null, options: null, open: "", journal: [], stamp: "", all: false, form: null, tried: null, busy: "", drawn: {}, say: "" };
     const $ = (selector) => document.querySelector(selector);
     const isOpen = () => !!$(".watchers-modal");
     const language = () => state.settings.language || "en";
@@ -139,9 +139,33 @@ window.WatchersPage = (function watchersPage() {
       part("watch-gap", gap ? escape(filled("watchGap_" + gap.why, span(gap.at, gap.until))) : "");
       if (!view.form) part("watch-detail", view.open && find(view.open) ? detail(find(view.open)) : empty());
       else if (!$("#watch-form")) form();
+      fillWords();
     }
-    const empty = () => `<div class="watch-empty">${icon("eye")}<h3>${escape(t("watchEmpty"))}</h3><p>${escape(t("watchEmptyHelp"))}</p>` +
-      `<p class="watch-say">${escape(t("watchEmptySay"))}</p>${button("watch-new", "plus", "watchNew", "", " primary")}</div>`;
+    const empty = () => `<div class="watch-empty">${icon("eye")}<h3>${escape(t("watchEmpty"))}</h3><p>${escape(t("watchEmptyHelp"))}</p>${inWords()}${button("watch-new", "plus", "watchNew")}</div>`;
+    /* What to watch, in the user's own words: the agent finds where to look, in a chat of its own. */
+    const inWords = () => `<section class="watch-say"><label for="watch-say">${escape(t("watchSay"))}</label>` +
+      `<textarea id="watch-say" rows="2" maxlength="4000" aria-describedby="watch-say-help" placeholder="${escape(t("watchSayHint"))}"></textarea>` +
+      `<div class="watch-say-foot"><button type="button" class="btn primary" data-action="watch-say" id="watch-say-send">${icon("arrow-up")}${escape(t("watchSaySend"))}</button>` +
+      `<small id="watch-say-help">${escape(t("watchSayHelp"))}</small></div></section><p class="watch-or"><span>${escape(t("watchSayOr"))}</span></p>`;
+    function fillWords() {
+      const field = $("#watch-say");
+      if (field && field.value !== view.say) field.value = view.say;
+    }
+    async function say() {
+      const words = view.say.trim(), send = $("#watch-say-send");
+      if (!words) return FieldWrong.show($("#watch-say"), t("watchSayEmpty"));
+      if (send.disabled || !await leave()) return;
+      $("#watch-say-send").disabled = true;
+      try {
+        if (!await tellAgent(t.plain("watchSayMessage").replace("{words}", () => words))) return;
+        view.say = "";
+        drop();
+      } catch (error) {
+        toast(error.message, true);
+      } finally {
+        if ($("#watch-say-send")) $("#watch-say-send").disabled = false;
+      }
+    }
 
     /* What a watcher is doing, in a word. */
     function mark(row) {
@@ -245,7 +269,7 @@ window.WatchersPage = (function watchersPage() {
       view.tried = null;
       view.clean = JSON.stringify(view.form);
       form();
-      $("#watch-name")?.focus();
+      $("#watch-say, #watch-name")?.focus();
       draw();
     }
     const own = (kind) => (view.options?.own || []).find((one) => one.kind === kind);
@@ -264,7 +288,7 @@ window.WatchersPage = (function watchersPage() {
       const active = focus || (node.contains(document.activeElement) ? document.activeElement.id : ""), top = node.scrollTop;
       const step = (number, title, body) => `<section class="watch-step" aria-labelledby="watch-step-${number}"><h4 id="watch-step-${number}"><b aria-hidden="true">${number}</b>${escape(t(title))}</h4>${body}</section>`;
       view.drawn["watch-detail"] = "";
-      node.innerHTML = `<div class="watch-making"><form id="watch-form" class="watch-form" onsubmit="return false"><h3>${escape(t(one.id ? "watchEdit" : "watchNewTitle"))}</h3>` +
+      node.innerHTML = `<div class="watch-making"><form id="watch-form" class="watch-form" onsubmit="return false"><h3>${escape(t(one.id ? "watchEdit" : "watchNewTitle"))}</h3>` + (one.id ? "" : inWords()) +
         field("name", t("watchName"), input("name", "name", one.name, `maxlength="80" placeholder="${escape(t("watchNameHint"))}"`)) +
         step(1, "watchStep1", source(one)) + step(2, "watchStep2", when(one)) + step(3, "watchStep3", steps(one)) + further(one) +
         `<footer class="watch-foot"><button type="button" class="btn primary" data-action="watch-save" id="watch-save"${view.busy ? " disabled" : ""}>${icon("check")}${escape(t(one.id ? "save" : "watchStart"))}</button>` +
@@ -272,6 +296,7 @@ window.WatchersPage = (function watchersPage() {
         (view.tried?.trouble && view.saving ? `<button type="button" class="btn" data-action="watch-anyway">${escape(t("watchAnyway"))}</button>` : "") + `</footer></form>` +
         `<aside id="watch-ahead" aria-label="${escape(t("watchAhead"))}"></aside></div>`;
       view.drawn["watch-ahead"] = "";
+      fillWords();
       ahead();
       node.querySelectorAll("button:not([type])").forEach((button) => { button.type = "button"; });
       node.querySelectorAll("select").forEach(InlineSelect.attach);
@@ -407,6 +432,7 @@ window.WatchersPage = (function watchersPage() {
       names.reduce((at, name) => (at[name] ??= {}), view.form)[last] = given;
     }
     function typed(event) {
+      if (event.target.id === "watch-say") view.say = event.target.value;
       const path = isOpen() && view.form && event.target.dataset?.watch;
       if (!path) return;
       put(path, event.target.type === "checkbox" ? event.target.checked : event.target.value);
@@ -421,6 +447,10 @@ window.WatchersPage = (function watchersPage() {
     document.addEventListener("input", typed);
     document.addEventListener("change", typed);
     document.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.shiftKey && !event.isComposing && event.target.id === "watch-say") {
+        event.preventDefault();
+        return say();
+      }
       if (event.key === "Enter" && isOpen() && view.form && event.target.closest?.(".watch-step") && event.target.matches("input:not([type=checkbox])")) {
         event.preventDefault(); // Enter in a source's field looks at it, never sends the form
         if (event.target.dataset.watch.startsWith("source.")) handle("watch-try", {});
@@ -528,6 +558,7 @@ window.WatchersPage = (function watchersPage() {
         case "watch-change": if (await open(data.id) && find(data.id)) begin(find(data.id)); break;
         case "watch-show": if (!await leave()) break; drop(); await show(data.id); document.getElementById("watch-row-" + mine(data.id))?.focus({ preventScroll: true }); break;
         case "watch-new": if (await leave()) begin(null); break;
+        case "watch-say": await say(); break;
         case "watch-understood": await call("understood"); draw(); break;
         case "watch-edit": begin(find(data.id)); break;
         case "watch-look": case "watch-pause": case "watch-resume": {

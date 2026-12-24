@@ -3362,6 +3362,7 @@
   "devicesTrustAsk": "التوقف عن السؤال عن الأوامر على {name}؟",
   "devicesTrustAskText": "ستتمكن محادثة ذات وصول كامل من فعل أي شيء هناك، ولن ترى ذلك إلا لاحقًا في السجل.",
   "devicesTrustYes": "عدم السؤال",
+  "devicesTrustHere": "عدم السؤال مجددًا",
   "devicesSave": "حفظ الجهاز",
   "devicesUser": "المستخدم",
   "devicesAddedAt": "أُضيف",

@@ -3326,6 +3326,7 @@
   "devicesTrustAsk": "Не спрашивать о командах на {name}?",
   "devicesTrustAskText": "Чат с полным доступом сможет сделать там что угодно, а увидишь ты это уже потом, в журнале.",
   "devicesTrustYes": "Не спрашивать",
+  "devicesTrustHere": "Больше не спрашивать",
   "devicesSave": "Сохранить устройство",
   "devicesUser": "Пользователь",
   "devicesAddedAt": "Добавлено",

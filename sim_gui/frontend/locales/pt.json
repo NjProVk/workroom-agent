@@ -3303,6 +3303,7 @@
   "devicesTrustAsk": "Parar de perguntar sobre comandos em {name}?",
   "devicesTrustAskText": "Um chat com acesso total poderá fazer qualquer coisa lá, e você só verá depois, no registro.",
   "devicesTrustYes": "Não perguntar",
+  "devicesTrustHere": "Não perguntar mais",
   "devicesSave": "Salvar o dispositivo",
   "devicesUser": "Usuário",
   "devicesAddedAt": "Adicionado",

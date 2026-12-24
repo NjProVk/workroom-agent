@@ -3221,6 +3221,7 @@
   "devicesTrustAsk": "Stop asking about commands on {name}?",
   "devicesTrustAskText": "A chat with full access can then do anything there, and you will see it only afterwards, in the journal.",
   "devicesTrustYes": "Do not ask",
+  "devicesTrustHere": "Don't ask again",
   "devicesSave": "Save the device",
   "devicesUser": "User",
   "devicesAddedAt": "Added",

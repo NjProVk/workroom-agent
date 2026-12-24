@@ -3290,6 +3290,7 @@
   "devicesTrustAsk": "Bei Befehlen auf {name} nicht mehr fragen?",
   "devicesTrustAskText": "Ein Chat mit Vollzugriff kann dann dort alles tun, und Sie sehen es erst hinterher, im Protokoll.",
   "devicesTrustYes": "Nicht fragen",
+  "devicesTrustHere": "Nicht mehr fragen",
   "devicesSave": "Gerät speichern",
   "devicesUser": "Benutzer",
   "devicesAddedAt": "Hinzugefügt",

@@ -3290,6 +3290,7 @@
   "devicesTrustAsk": "{name} पर कमांड के बारे में पूछना बंद करें?",
   "devicesTrustAskText": "पूरे ऐक्सेस वाली चैट तब वहाँ कुछ भी कर सकेगी, और आपको यह बाद में ही लॉग में दिखेगा।",
   "devicesTrustYes": "न पूछें",
+  "devicesTrustHere": "फिर न पूछें",
   "devicesSave": "डिवाइस सहेजें",
   "devicesUser": "उपयोगकर्ता",
   "devicesAddedAt": "जोड़ा गया",

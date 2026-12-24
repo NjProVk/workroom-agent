@@ -3326,6 +3326,7 @@
   "devicesTrustAsk": "Не питати про команди на {name}?",
   "devicesTrustAskText": "Чат із повним доступом зможе робити там що завгодно, а ви побачите це лише потім, у журналі.",
   "devicesTrustYes": "Не питати",
+  "devicesTrustHere": "Більше не питати",
   "devicesSave": "Зберегти пристрій",
   "devicesUser": "Користувач",
   "devicesAddedAt": "Додано",

@@ -3272,6 +3272,7 @@
   "devicesTrustAsk": "不再询问 {name} 上的命令？",
   "devicesTrustAskText": "完全访问的聊天就可以在那里做任何事，而你只能事后在日志中看到。",
   "devicesTrustYes": "不询问",
+  "devicesTrustHere": "不再询问",
   "devicesSave": "保存设备",
   "devicesUser": "用户",
   "devicesAddedAt": "添加时间",

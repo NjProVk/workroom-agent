@@ -3290,6 +3290,7 @@
   "devicesTrustAsk": "{name}-এর কমান্ড নিয়ে আর জিজ্ঞেস করবে না?",
   "devicesTrustAskText": "পূর্ণ অ্যাক্সেসের চ্যাট তখন সেখানে যা খুশি করতে পারবে, আর আপনি তা দেখবেন শুধু পরে, লগে।",
   "devicesTrustYes": "জিজ্ঞেস করবে না",
+  "devicesTrustHere": "আর জিজ্ঞেস করবে না",
   "devicesSave": "ডিভাইস সংরক্ষণ করুন",
   "devicesUser": "ব্যবহারকারী",
   "devicesAddedAt": "যোগ করা হয়েছে",

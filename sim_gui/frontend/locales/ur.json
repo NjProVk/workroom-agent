@@ -3290,6 +3290,7 @@
   "devicesTrustAsk": "{name} پر کمانڈز کے بارے میں پوچھنا بند کریں؟",
   "devicesTrustAskText": "مکمل رسائی والی چیٹ تب وہاں کچھ بھی کر سکے گی، اور آپ کو یہ بعد میں ہی لاگ میں دکھے گا۔",
   "devicesTrustYes": "نہ پوچھیں",
+  "devicesTrustHere": "دوبارہ نہ پوچھیں",
   "devicesSave": "آلہ محفوظ کریں",
   "devicesUser": "صارف",
   "devicesAddedAt": "شامل کیا گیا",

@@ -2179,6 +2179,11 @@ class Bridge(QObject):
                 process = self.processes.get(args["id"])
                 if process is None:
                     raise ValueError("This question is no longer active")
+                if args.get("value") == "t":
+                    if not question.get("devices"):
+                        raise ValueError("This card has no such answer")
+                    self.devices.trust_shown(question["devices"])
+                    args = {**args, "value": "y"}
                 taken = self.shown.answered(question["id"], args.get("value"), args.get("points"))
                 if taken is False:
                     raise ValueError(self.settings.text("shownPickButton"))

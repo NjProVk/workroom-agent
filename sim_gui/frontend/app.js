@@ -1443,7 +1443,7 @@
   const projectLibrary = ProjectLibrary.create({ state, rpc, t, escape, icon, toast, ask, openSettings: (tab) => settingsModal(tab) });
   // What the app keeps an eye on by itself, around the clock (Settings -> Schedule).
   const watchersPage = WatchersPage.create({ state, rpc, t, escape, icon, toast, ask, filled, plural, lost: (row) => connections.lost(row), closeModal: () => closeModal(),
-    openChat: (id) => selectSession(id), openSettings: (tab) => settingsModal(tab) });
+    openChat: (id) => selectSession(id), openSettings: (tab) => settingsModal(tab), tellAgent: (text) => tellAgent(text) });
   // The learning mode: courses, in a tab of their own (Settings -> Schedule).
   const studyPage = StudyPage.create({ state, rpc, t, escape, icon, toast, ask, filled, plural, duration, money: (usd) => costs.money(usd), inFront: () => studyShown(),
     openBooks: (folder, name) => projectLibrary.open(folder, name), openSettings: (tab) => settingsModal(tab) });
@@ -2321,7 +2321,9 @@
     const always = question.local_address
       ? `<button class="btn" data-action="allow-local-always">${escape(t("allowAddressAlways"))}</button>`
       // A tool its server changed asks about the change, not about rules for the tool.
-      : question.mcp && question.purpose !== "mcp_change" ? `<button class="btn" data-action="allow-always" data-scope="tool">${escape(t("allowTool"))}</button><button class="btn" data-action="allow-always" data-scope="call">${escape(t("allowCall"))}</button>` : "";
+      : question.mcp && question.purpose !== "mcp_change" ? `<button class="btn" data-action="allow-always" data-scope="tool">${escape(t("allowTool"))}</button><button class="btn" data-action="allow-always" data-scope="call">${escape(t("allowCall"))}</button>`
+      // The user's other machines ask in full access too, until this is pressed: once for a machine.
+      : question.devices?.length ? `<button class="btn" data-action="answer" data-value="t">${escape(t("devicesTrustHere"))}</button>` : "";
     // The engine writes approvals for a console, in the interface's language; the worker sends the
     // facts apart from the key legend, whose lines become the buttons' tips.
     const view = isText ? null : question.view;
@@ -2965,6 +2967,16 @@
     closePopover();
     state.pendingSend = { delay, text, fresh, timer: setTimeout(sendNow, delay) };
     renderComposer();
+  }
+  /* A task for the agent from a window of the app: a chat of its own, begun with the settings as they are. What stands
+     unfinished in the message field stays in its chat. False when the user thought better of it. */
+  async function tellAgent(text) {
+    const session = await engineRpc("send", { text, model: state.settings.model || "", permission_mode: state.settings.permission_mode, attachments: [], images: [], files: [], points: [], system_prompt: prompts.active()?.text || "" });
+    if (!session) return false;
+    updateSummary(session);
+    closeModal();
+    await selectSession(session.id);
+    return true;
   }
   /* The key that sends, wherever it is pressed. */
   function sendKey() {

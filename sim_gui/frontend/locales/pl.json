@@ -3326,6 +3326,7 @@
   "devicesTrustAsk": "Nie pytać o polecenia na {name}?",
   "devicesTrustAskText": "Czat z pełnym dostępem będzie mógł zrobić tam wszystko, a zobaczysz to dopiero później, w dzienniku.",
   "devicesTrustYes": "Nie pytaj",
+  "devicesTrustHere": "Nie pytaj więcej",
   "devicesSave": "Zapisz urządzenie",
   "devicesUser": "Użytkownik",
   "devicesAddedAt": "Dodano",

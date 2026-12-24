@@ -163,7 +163,7 @@ def test_the_form_looks_first_and_starts_from_what_it_saw(world, page):  # noqa:
     expect(window.locator(".watch-empty")).to_contain_text("Дозорных пока нет")
     window.locator('#watch-new').click()
     form = window.locator("#watch-form")
-    expect(form.locator("#watch-name")).to_be_focused()
+    expect(form.locator("#watch-say")).to_be_focused()
     form.locator("#watch-kind-json").click()
     expect(form.locator("#watch-kind-json")).to_be_focused()
     # An address that is none is said at its field.
@@ -211,6 +211,53 @@ def test_the_form_looks_first_and_starts_from_what_it_saw(world, page):  # noqa:
     form.locator("#watch-save").click()
     expect(window.locator("#watch-title")).to_have_text("Bitcoin")
     assert world.hub.rows[0]["name"] == "Bitcoin" and len(world.hub.rows) == 1
+
+
+def test_what_to_watch_may_be_said_in_ones_own_words(world, page):  # noqa: F811
+    """The fields want an address. In words, the agent finds where to look, in a chat of its own."""
+    words, sent = "Скажи, когда билеты до Лиссабона станут дешевле 120 €", "window.__fixture.calls.filter((call) => call.method === 'send').map((call) => call.args)"
+    page.locator('[data-action="session"]').first.click()
+    page.locator("#prompt").fill("Недописанное")
+    world.show().click()
+    window = page.locator(".watchers-modal")
+    said = window.locator("#watch-say")
+    window.locator("#watch-say-send").click()
+    expect(window.locator(".field-wrong")).to_have_text("Напиши, за чем следить")
+    said.fill(words)
+    # What is written goes along to the form, and stays while the form is drawn anew or the window is closed.
+    window.locator(".watch-empty").locator('[data-action="watch-new"]').click()
+    expect(said).to_have_value(words)
+    window.locator("#watch-kind-json").click()
+    expect(said).to_have_value(words)
+    page.keyboard.press("Escape")
+    page.locator("#watchers-link").click()
+    expect(said).to_have_value(words)
+    said.press("Shift+Enter")
+    assert page.evaluate(sent) == []
+    said.fill(words)
+    # Fields that were filled are lost only at the user's word.
+    window.locator("#watch-name").fill("Билеты")
+    said.press("Enter")
+    confirm(page, False)
+    assert page.evaluate(sent) == [] and window.count() == 1
+    said.press("Enter")
+    confirm(page, True)
+    expect(window).to_have_count(0)
+    (message,) = page.evaluate(sent)
+    assert message["text"] == "Поставь дозорного (watch): " + words and not message.get("id") and message["attachments"] == message["images"] == []
+    # What stood unfinished in the open chat is still its own.
+    assert page.evaluate("Object.values(window.__fixture.calls.filter((call) => call.method === 'save_draft').at(-1).args)").count("Недописанное") == 1
+    # Sent once: the next watcher begins with an empty field, and one that is there has none.
+    page.locator("#watchers-link").click()
+    window.locator("#watch-new").click()
+    expect(said).to_have_value("")
+    flat, *_rest = sample(world)
+    world.heard()
+    window.locator('[data-action="watch-cancel"]').click()
+    window.locator(".watch-row").first.click()
+    window.locator("#watch-edit").click()
+    expect(window.locator("#watch-name")).to_be_focused()
+    expect(said).to_have_count(0)
 
 
 def test_beside_the_form_stands_the_watcher_as_it_will_be(world, page):  # noqa: F811
