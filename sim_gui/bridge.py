@@ -2152,6 +2152,7 @@ class Bridge(QObject):
                     session["workspace_id"] = self.settings.values["active_workspace"]
                     session["title"] = "Browser · " + Path(project).name
                     self.sessions[session["id"]] = session
+                    self.visible = session["id"]  # the page opens it
                 self.open_browser(session)
                 self.reply(identifier, session)
             elif method == "shown":
