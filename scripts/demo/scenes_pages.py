@@ -3,6 +3,7 @@ remembers. record.py runs them with the others."""
 from __future__ import annotations
 
 import os
+import time
 import urllib.request
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
@@ -181,7 +182,7 @@ class Connections(Indoors):
         stage.click("#prompt")
         stage.type(self.review, delay=30)
         page.keyboard.press("Enter")
-        stage.wait("#messages >> text=add a test for each")
+        stage.wait("#messages >> text=add a test for each", within=4)
         stage.pause(3000)
         stage.focus(None)
         stage.caption("The other chats stay with your own model")
@@ -229,9 +230,18 @@ class Watchers(Indoors):
     the price falls below the line, the app says so and the agent has a letter ready. The site is played: the app's own
     reading of pages gets its answers from here. Two days go by between two moments of the clip (later)."""
     settings = {"planning_enabled": False, "plan_read": False}
+    title = "Questions for a viewing"
+    question = "What should I ask at a viewing?"
     price = "$214,000"
-    steps = [step("notes", "read_file", {"path": "notes.md"}, thinking="Within reach now. What did they note about viewings?")]
-    final = {"thinking": "Short and polite, with the times from the notes. I send nothing.", "text": FALLEN}
+
+    def answer(self, messages, request):
+        if self.question in last_user(messages):
+            return {"text": "Five questions that say the most about a flat:\n\n1. Why are they selling, and since when?\n"
+                            "2. What do heating and water cost in winter?\n3. How old are the pipes and the wiring?\n"
+                            "4. What is planned for the building, and who pays?\n5. How loud is it in the evening?"}
+        if request.get("tools") and "notes" not in calls_made(messages):
+            return step("notes", "read_file", {"path": "notes.md"}, thinking="Within reach now. What did they note about viewings?")
+        return {"thinking": "Short and polite, with the times from the notes. I send nothing.", "text": FALLEN}
 
     def make_projects(self, base: Path):
         project = base / "new-flat"
@@ -278,15 +288,23 @@ class Watchers(Indoors):
 
     def run(self, stage):
         page = stage.page
+        # Before the clip: a chat, for the person to be busy with something else when the news comes.
+        page.locator("#prompt").click()
+        page.keyboard.type(self.question)
+        page.keyboard.press("Enter")
+        stage.wait("#messages >> text=in the evening")
+        page.mouse.move(*VIEW_PARK)
+        stage.pause(900)
         stage.record()
         stage.caption("A watcher keeps an eye on a page for you")
-        stage.pause(700)
+        stage.pause(600)
         stage.click("#watchers-link")
-        stage.pause(700)
+        stage.pause(400)
         stage.click('.watch-empty [data-action="watch-new"]')
         stage.wait("#watch-form")
+        # The form from the window's left edge, its whole width: it scrolls under the camera.
         left, top, _, _ = stage.around(".watch-detail")
-        stage.focus((left, top, 830, 498), zoom=1.6)
+        stage.focus((left + 28, top, 844, 498), zoom=1.6)
         stage.pause(500)
         stage.type("Flat on Cedar Street", delay=28)
         stage.click("#watch-address")
@@ -298,46 +316,51 @@ class Watchers(Indoors):
         stage.caption("It looks at once and shows what it saw")
         stage.click("#watch-try")
         stage.wait(".watch-found")
-        stage.pause(2300)
-        stage.caption("You say when to tell you")
+        stage.pause(2000)
+        stage.caption("Choose when it tells you")
         self.scroll(stage, "#watch-step-2")
         stage.click(".watch-condition .inline-select-trigger")
-        stage.pause(500)
+        stage.pause(450)
         stage.click(page.locator(".inline-select-menu button", has_text="goes below"))
         stage.click("#watch-when-0-value")
         stage.type("200000", delay=60)
-        stage.pause(500)
-        stage.caption("And what the agent should do then")
+        stage.pause(400)
+        stage.caption("And what the agent does then")
         stage.click('[data-do="agent"]')
         self.scroll(stage, "#watch-step-3")
         stage.type("Draft a letter to the seller. Do not send it.", delay=28)
-        stage.pause(900)
+        stage.pause(700)
         stage.focus(None)
         stage.click("#watch-save")
         stage.wait("#watch-title")
         stage.caption("From now on it looks by itself, no model needed")
-        stage.pause(2300)
+        stage.pause(2200)
         stage.click('.watchers-modal [data-action="close-modal"]')
         stage.caption("Two days later the price falls below your line")
-        page.mouse.move(*VIEW_PARK, steps=14)
-        stage.pause(500)
+        page.mouse.move(*VIEW_PARK, steps=12)
+        stage.pause(300)
         self.hub.mail.came.emit(self.later)
         stage.wait("#toasts .toast")
+        # The notice, the mark in the sidebar and the chat the agent began, in one view.
         stage.focus(stage.around("#watchers-link, #toasts .toast, .session-row"), zoom=1.5)
-        while "tokens" not in self.hub.state(self.hub.rows[0]["id"])["journal"][-1]:
-            stage.pause(200)  # the agent at work on the letter, in a chat of its own
-        stage.pause(500)
-        stage.caption("The journal: what it saw, and what it did")
+        stage.pause(2600)
+        since, seen = time.time(), self.hub.state(self.hub.rows[0]["id"])
+        while "tokens" not in seen["journal"][-1] and time.time() < since + 90:
+            stage.pause(200)  # until the agent is done
+        stage.shorten(since, 1)
+        stage.caption("The journal: what it saw and what it did")
         stage.click("#watchers-link")
         chip = stage.wait(".watch-chip.link").first
-        stage.focus((550, 165, 862, 500), zoom=1.6)
-        stage.pause(2600)
+        stage.focus((550, 165, 862, 500), zoom=1.6)  # the watcher's half of the window, clear of the list beside it
+        stage.pause(1100)
+        stage.caption(None)
+        stage.pause(1500)
         stage.click(chip)
         letter = stage.wait("#messages article.message.assistant").last
         stage.caption("The letter is ready. Sending it is up to you")
         stage.focus(letter, zoom=1.6)
         page.mouse.move(*VIEW_PARK, steps=10)
-        stage.pause(3600)
+        stage.pause(2200)
         stage.stop()
 
 
