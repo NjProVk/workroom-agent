@@ -176,13 +176,14 @@ def todos(*states):
 class Scene:
     theme = "dark"
     settings: dict = {}
-    gif = {"width": 1200, "fps": 10}  # styled clips: a 1600x900 canvas, scaled
+    clip = {"width": 1200, "fps": 10}  # styled clips: a 1600x900 canvas, scaled
     plan: list = []
     steps: list = []
     final = {"text": "Done."}
     plan_text = {"text": "<plan>\n1. Do what the message asks.\n</plan>"}
     side = "csv2md: right-aligned columns"
     title = "Right-aligned columns"  # what the model calls the chat ("": it leaves the title out)
+    paced = False
 
     def make_projects(self, base: Path):
         return [("csv2md", csv2md(base / "csv2md"))] + other_projects(base)
@@ -251,7 +252,7 @@ class Hero(Scene):
         stage.pause(350)
         page.keyboard.press("Enter")
         # The edit to table.py waits for approval: read the diff, then allow edits for this chat.
-        allow = stage.wait('#question [data-action="answer"][data-value="a"]')
+        allow = stage.wait('#question [data-action="answer"][data-value="a"]', within=4.5)
         stage.caption("Each edit waits for your yes, with its diff")
         stage.focus("#question", zoom=1.45)
         stage.pause(2600)
@@ -278,7 +279,7 @@ class Hero(Scene):
             stage.pause(wait)
             stage.click(approve)
             stage.focus(None)
-        stage.wait('#messages >> text=4 tests pass')
+        stage.wait('#messages >> text=4 tests pass', within=2.5)
         stage.caption("Tests pass, the answer says what was done")
         stage.pause(1400)
         stage.caption("Every change, file by file")
@@ -344,7 +345,7 @@ class Console(Scene):
         stage.type(self.prompt, delay=30)
         stage.pause(300)
         page.keyboard.press("Enter")
-        approve = stage.wait('#question [data-action="answer"][data-value="y"]')
+        approve = stage.wait('#question [data-action="answer"][data-value="y"]', within=4)
         stage.pause(1500)
         stage.click(approve)
         stage.wait('#messages >> text=right-aligned now')
@@ -496,7 +497,7 @@ class Agents(Scene):
         page.keyboard.press("Enter")
         # The list of the turn's steps, open: the subagent's question and who answered it show there.
         summary = page.locator(".tool-sequence > summary").last
-        stage.wait(summary)
+        stage.wait(summary, within=3)
         stage.pause(300)
         stage.click(summary, before=120)
         answered = page.locator("#messages", has_text="the main agent answered").locator("text=the main agent answered").last
@@ -513,7 +514,7 @@ class Agents(Scene):
         tab = page.locator(".surface-tab.agent-tab", has_text="Test reviewer")
         stage.wait(tab)
         stage.click(tab)
-        stage.wait("text=an empty CSV")
+        stage.wait("text=an empty CSV", within=2.5)
         stage.pause(1400)
         # The second reviewer runs on another model, of another provider; calling one asks first.
         stage.click("#code-tab")
@@ -531,7 +532,7 @@ class Agents(Scene):
         stage.pause(1600)
         stage.click("#code-tab")
         stage.caption("The main agent gathers what they found")
-        stage.wait("#messages >> text=Shall I fix these")
+        stage.wait("#messages >> text=Shall I fix these", within=3)
         page.mouse.move(*VIEW_PARK, steps=10)
         stage.pause(2800)
         stage.stop()
@@ -694,7 +695,7 @@ class Visuals(Scene):
         page.keyboard.press("Enter")
         visual = page.locator('.code-copy-wrap[data-preview="visual"]').last
         pick = page.frame_locator('.code-copy-wrap[data-preview="visual"] iframe').last.locator("#pick-2")
-        pick.wait_for(state="visible", timeout=90_000)
+        stage.wait(pick, within=5)
         stage.pause(400)
         stage.caption("Right in the answer, in your theme's colours")
         stage.focus(visual, zoom=1.35)

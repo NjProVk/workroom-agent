@@ -116,7 +116,7 @@ class Setup(Scene):
         stage.click("#prompt")
         stage.type(self.prompt, delay=30)
         page.keyboard.press("Enter")
-        stage.wait("#messages >> text=prints a CSV file")
+        stage.wait("#messages >> text=prints a CSV file", within=4)
         page.mouse.move(*VIEW_PARK, steps=10)
         stage.pause(2600)
         stage.stop()
@@ -241,15 +241,15 @@ class Schemes(Scene):
         stage.type(self.task, delay=24)
         stage.click('[data-action="scheme-run"]')
         # The coder asks the planner: the run strip says who asks whom.
-        stage.wait(page.locator("#scheme-runs small", has_text="Coder → Planner"), timeout=120_000)
+        stage.wait(page.locator("#scheme-runs small", has_text="Coder → Planner"), timeout=120_000, within=5)
         stage.caption("A block can ask the one before it; you, if that one cannot say")
-        stage.focus(blocks.nth(0), zoom=1.5)
+        stage.focus(stage.around("#scheme-canvas .scheme-block, #scheme-runs .scheme-live"), zoom=1.5)
         stage.pause(1800)
         stage.focus(None)
-        stage.wait(".scheme-block.main.unsure")
+        stage.wait(".scheme-block.main.unsure", within=3)
         stage.caption("The main block sends it back until it is right")
         stage.pause(600)
-        stage.wait(".scheme-run.done")
+        stage.wait(".scheme-run.done", within=4)
         stage.caption("Done: the Finish card turns green")
         stage.focus(".scheme-finish", zoom=1.5)
         page.mouse.move(*VIEW_PARK, steps=10)
@@ -311,7 +311,7 @@ PHONE = r"""(posts) => {
     phone.id = 'demo-phone';
     phone.innerHTML = '<div class="bar"><span>9:41</span><span>ntfy</span><span>●●●</span></div><div class="list"></div>';
     const style = document.createElement('style');
-    style.textContent = `#demo-phone{position:fixed;right:26px;bottom:22px;width:292px;height:560px;z-index:9999;border-radius:40px;
+    style.textContent = `#demo-phone{position:fixed;right:26px;top:92px;width:292px;height:560px;z-index:9999;border-radius:40px;
       background:#0b0b0f;border:9px solid #26262c;box-shadow:0 30px 80px #000a;font:14px/1.35 "Segoe UI",system-ui,sans-serif;color:#eee;overflow:hidden}
       #demo-phone .bar{display:flex;justify-content:space-between;padding:12px 22px 8px;font-weight:600;color:#bbb;font-size:12px}
       #demo-phone .list{display:flex;flex-direction:column;gap:10px;padding:8px 12px}
@@ -401,7 +401,10 @@ class Automation(Scene):
         stage.click('[data-action="settings-tab"][data-tab="webhooks"]')
         stage.pause(700)
         stage.focus("#settings-main", zoom=1.35)
-        stage.pause(2200)
+        stage.pause(1000)
+        page.locator("#settings-main .channel-row", has_text="Nightly scraper").evaluate(
+            "(row) => row.scrollIntoView({ block: 'center', behavior: 'smooth' })")
+        stage.pause(1900)
         stage.focus(None)
         page.keyboard.press("Escape")
         page.locator(".modal").wait_for(state="detached")
@@ -419,9 +422,10 @@ class Automation(Scene):
         # The edit, then the push: each asks first, and the card reaches the phone.
         for answered, caption in enumerate(("It asks before changing your code — on your phone",
                                             "…and before it pushes")):
-            deadline = time.time() + 90
-            while time.time() < deadline and self.ntfy.asked <= answered:
+            asked = time.time()
+            while time.time() < asked + 90 and self.ntfy.asked <= answered:
                 stage.pause(300)
+            stage.shorten(asked, 3.5)
             self.phone(stage)
             stage.caption(caption)
             stage.focus("#demo-phone", zoom=1.8)
@@ -529,7 +533,7 @@ class OnCall(Scene):
     puts the parser back on the server and tells the phone. The server's terminal and the phone are
     drawn over the clip; what they show happened (the parser's own output, what ntfy received)."""
     settings = {"planning_enabled": False, "plan_read": False}
-    gif = {"width": 1200, "fps": 8}
+    clip = {"width": 1200, "fps": 8}
     message = "parser.py crashed on the server"
 
     def make_projects(self, base: Path):
@@ -677,12 +681,12 @@ class OnCall(Scene):
         # The run, watched on the canvas.
         canvas = self.open_schemes(stage)
         self.draw(stage, None)  # the server's terminal comes back with the fixed parser's output
-        stage.wait(canvas.locator(".scheme-block.running"), timeout=120_000)
+        stage.wait(canvas.locator(".scheme-block.running"), timeout=120_000, within=2)
         PhoneOnly.draw(stage, self.ntfy.posts)
         stage.caption("The scheme starts: the fixer reads the log")
         self.chain(stage, canvas)
         stage.pause(1800)
-        stage.wait(canvas.locator('.scheme-block[data-block="fixer"].sure'), timeout=120_000)
+        stage.wait(canvas.locator('.scheme-block[data-block="fixer"].sure'), timeout=120_000, within=3)
         # What the fixer changed: its chat, and the file's diff.
         page.evaluate("() => document.getElementById('demo-phone')?.remove()")
         stage.click(canvas.locator('.scheme-block[data-block="fixer"] .scheme-open'))
@@ -704,11 +708,12 @@ class OnCall(Scene):
         stage.caption("The reviewer checks the fix")
         self.chain(stage, canvas)
         stage.pause(2000)
-        stage.wait(canvas.locator(".scheme-block.main.sure"), timeout=120_000)
+        stage.wait(canvas.locator(".scheme-block.main.sure"), timeout=120_000, within=2.5)
         stage.caption("The parser runs as the check; then push and deploy")
-        deadline = time.time() + 90
-        while time.time() < deadline and not any("Fix the parser" in str(post.get("title", "")) for post in self.ntfy.posts):
+        checked = time.time()
+        while time.time() < checked + 90 and not any("Fix the parser" in str(post.get("title", "")) for post in self.ntfy.posts):
             stage.pause(300)
+        stage.shorten(checked, 3)
         rows = subprocess.run([sys.executable, "parser.py"], cwd=self.server, capture_output=True, text=True).stdout.splitlines()
         self.draw(stage, [("dim", "deploy.py: parser.py is on the server again"), ("dim", "$ python parser.py"),
                           *[("ok", row) for row in rows[:3]], ("dim", f"… {len(rows)} rows")])
@@ -776,7 +781,7 @@ class Access(Scene):
     http_request), the coder has no MCP and a few tools of its own, and asks the researcher what it
     cannot look up. The network server is the real one that comes with the app; the docs it reads
     are a page served on this computer."""
-    gif = {"width": 1200, "fps": 8}
+    clip = {"width": 1200, "fps": 8}
     task = "Move forecast.py to the weather service's API v2: v1 stops on Friday."
     question = "Does v2 still return `summary`, or was it renamed like `temp`?"
 
@@ -895,7 +900,7 @@ class Access(Scene):
         stage.wait(canvas.locator(".scheme-finish"))
         scheme = canvas.locator(".scheme-block, .scheme-finish")  # the camera shows all of it, never half a card
         # While it runs, the run's own card at the bottom (where it is now) is in sight with the blocks.
-        running = page.locator("#scheme-canvas .scheme-block, #scheme-canvas .scheme-finish, #scheme-runs .scheme-run")
+        running = page.locator("#scheme-canvas .scheme-block, #scheme-canvas .scheme-finish, #scheme-runs .scheme-live, #scheme-runs .scheme-run")
         stage.pause(300)
         stage.caption("Three agents, each with only what it needs")
         stage.focus(stage.around(scheme), zoom=1.5)
@@ -924,16 +929,16 @@ class Access(Scene):
         stage.click("#scheme-task")
         stage.type(self.task, delay=22)
         stage.click('[data-action="scheme-run"]')
-        stage.wait("#scheme-runs .scheme-run")
+        stage.wait("#scheme-runs .scheme-live")
         stage.pause(300)
         stage.focus(stage.around(running), zoom=1.5)
-        stage.wait(canvas.locator('.scheme-block[data-block="researcher"].sure'), timeout=120_000)
+        stage.wait(canvas.locator('.scheme-block[data-block="researcher"].sure'), timeout=120_000, within=4)
         stage.caption("The researcher reads the current docs online and hands on")
         stage.pause(1400)
-        stage.wait(page.locator("#scheme-runs small", has_text="Coder → Researcher"), timeout=120_000)
+        stage.wait(page.locator("#scheme-runs small", has_text="Coder → Researcher"), timeout=120_000, within=2)
         stage.caption("The coder has no internet: it asks the researcher")
         stage.pause(2600)
-        stage.wait(".scheme-run.done", timeout=120_000)
+        stage.wait(".scheme-run.done", timeout=120_000, within=3)
         stage.caption("The researcher looks it up and answers; the coder finishes")
         stage.pause(2200)
         # The researcher's chat: the pages it read, and its answer to the coder.
@@ -1092,7 +1097,7 @@ class Research(Scene):
         stage.type(self.prompt, delay=20)
         stage.pause(300)
         page.keyboard.press("Enter")
-        start = stage.wait('#question [data-action="research-brief-answer"]')
+        start = stage.wait('#question [data-action="research-brief-answer"]', within=4)
         stage.pause(350)
         stage.caption("First a brief: what it understood and what it will find out")
         stage.focus("#question", zoom=1.3)
@@ -1148,7 +1153,7 @@ class Servers(Scene):
     its model, then the server started and watched until it answers. What the computer has is a stand-in
     (no real folders on screen), and so is the server: the clip's own model server answers for it."""
     theme = "dark"
-    gif = {"width": 1200, "fps": 9}
+    clip = {"width": 1200, "fps": 9}
 
     def prepare(self, settings, url, base):
         from sim_gui.services import model_catalog, model_servers
