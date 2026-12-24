@@ -573,7 +573,7 @@
         }
         case "library": {
           const box = (window.__fixture.library = window.__fixture.library || { docs: [], count: 0 });
-          const folder = "folder" in args ? args.folder : (window.__fixture.libraryFolder ?? session.project);
+          const folder = args.folder || (window.__fixture.libraryFolder ?? session.project); // as library_hub.action takes it
           const doc = (values) => ({ id: "doc-" + (box.count += 1), kind: "pdf", source: "", size: 1000, pages: 0, chunks: 0, status: "queued",
             progress: 0, error: "", refresh: "", ...values });
           let skipped;

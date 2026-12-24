@@ -172,6 +172,8 @@ def test_an_action_says_what_it_is_and_is_set_up(desk):
     page = desk.page  # noqa: F811
     box = window(desk, row)
     expect(box.locator(".shown-facts")).to_contain_text("обычно 6 с")
+    expect(box.locator("#shown-another")).to_be_visible()  # how to record the next one
+    expect(box.locator(".shown-rows b")).to_have_text([str(at) for at in range(1, box.locator(".shown-rows b").count() + 1)])  # what was put aside leaves no hole
     expect(box.locator(".shown-facts")).to_contain_text("0 токенов")
     expect(box.locator(".shown-facts")).to_contain_text("/счёт")
     expect(box.locator(".shown-runs li")).to_have_count(2)
@@ -255,7 +257,8 @@ def test_what_is_missing_is_said_in_words(desk):
 def test_nothing_shown_yet_and_a_file_of_a_stranger(desk):
     box = window(desk)
     expect(box).to_contain_text("Покажи один раз")
-    expect(box.locator('[data-action="shown-begin"]')).to_be_visible()
+    expect(box.locator('.shown-empty [data-action="shown-begin"]')).to_be_visible()
+    expect(box.locator("#shown-another")).to_be_hidden()
     row = desk.hub.save(shown.unpack(shown.pack({**shown.begin(visit(), [], SALT), "name": "Чужое"})))
     desk.tell()
     desk.page.locator(f'.shown-list [data-id="{row["id"]}"]').click()

@@ -134,7 +134,7 @@ window.ShownPage = { create(host) {
       : value.kind === "line" ? `<input data-shown-value="path" data-n="${step.n}" id="shown-line-${step.n}" value="${escape(value.path)}" dir="ltr" aria-label="${escape(t("shownLineFile"))}" placeholder="${escape(t("shownLineFile"))}">` : "";
     return `<div class="shown-value"><select data-shown-kind="${step.n}" aria-label="${escape(t("shownWhat"))}">${offered.map(([key, words]) => `<option value="${escape(key)}" ${key === now ? "selected" : ""}>${escape(words)}</option>`).join("")}</select>${more}</div>`;
   }
-  function stepRow(step, editing, foreign) {
+  function stepRow(step, editing, foreign, at = step.n) {
     const why = step.off ? step.why || t(OFF[step.off] || "shownOff_model") : "";
     let chips = [step.risky ? `<em class="shown-chip warn">${icon("shield")}${escape(t("shownAlways"))}</em>` : "",
       editing && step.offer && !step.off ? `<button type="button" class="shown-chip" data-action="shown-offer" data-n="${step.n}">${escape(filled("shownOffer", { what: step.offered }))}</button>` : ""].join("");
@@ -182,7 +182,7 @@ window.ShownPage = { create(host) {
       (plan.enabled && plan.repeat === "once" ? field("scheduleDate", `<input id="shown-date" type="date" value="${escape(plan.date || "")}">`, "shown-date") : "") +
       (plan.enabled && plan.repeat === "weekdays" ? `<div class="schedule-days">${[0, 1, 2, 3, 4, 5, 6].map((day) => `<span class="schedule-day"><input type="checkbox" data-shown-weekday="${day}" ${plan.days?.includes(day) ? "checked" : ""} aria-label="${escape(t("scheduleDay_" + day))}">${escape(t("scheduleDay_" + day))}</span>`).join("")}</div>` : "") +
       (plan.enabled ? `<p class="shown-care">${escape(t("shownWhileOpen"))}</p>` : "") +
-      (row.runs.length ? `<h4>${escape(t("shownRuns"))}</h4><ul class="shown-runs">${row.runs.slice(0, 10).map((run, at) => `<li class="${escape(run.state)}"><time>${escape(when(run.at))}</time><span dir="auto">${escape([ended(run), run.note?.startsWith("shown") ? t(run.note) : run.note].filter(Boolean).join(" "))}${run.files.map((name, file) => ` <button type="button" class="shown-file" data-action="shown-file" data-run="${at}" data-file="${file}" title="${escape(t("shownFileShow"))}" aria-label="${escape(`${name}. ${t("shownFileShow")}`)}">${icon("folder")}${escape(name)}</button>`).join("")}</span></li>`).join("")}</ul>` : "") +
+      (row.runs.length ? `<h4>${escape(t("shownRuns"))}</h4><ul class="shown-runs">${row.runs.slice(0, 10).map((run, at) => `<li class="${escape(run.state)}"><time>${escape(when(run.at))}</time><span dir="auto">${escape([ended(row, run), run.note?.startsWith("shown") ? t(run.note) : run.note].filter(Boolean).join(" "))}${run.files.map((name, file) => ` <button type="button" class="shown-file" data-action="shown-file" data-run="${at}" data-file="${file}" title="${escape(t("shownFileShow"))}" aria-label="${escape(`${name}. ${t("shownFileShow")}`)}">${icon("folder")}${escape(name)}</button>`).join("")}</span></li>`).join("")}</ul>` : "") +
       `<p class="shown-care">${escape(t("shownCare"))}</p>` +
       `<footer class="shown-foot"><button class="btn" data-action="shown-edit">${icon("edit")}${escape(t("shownChange"))}</button><button class="btn" data-action="shown-export">${icon("export")}${escape(t("shownExport"))}</button>` +
       `<button class="btn danger" data-action="shown-remove">${icon("trash")}${escape(t("shownRemove"))}</button></footer>`;
