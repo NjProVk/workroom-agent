@@ -2848,6 +2848,7 @@ class Bridge(QObject):
                                         **({"scheduled": str(args["scheduled"])[:120]} if args.get("scheduled") else {})})
         # Wall-clock start, so the work timer keeps running while tools or approvals hold the model.
         session["stats"].update(elapsed=0, tps=0, out_tok=0, turn_started=time.time())
+        session.pop("activity", None)
         session["status"] = "starting"
         self.mark(session, True, full=rewritten or not args.get("lean"))
         process = self.processes.get(session["id"])
