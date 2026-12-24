@@ -1075,7 +1075,8 @@ class Worker:
             os.environ["AGENT_SIM_SKILLS_PATH"] = str(folder)
         # Before the model is built: its request options depend on the provider.
         await self.resolve_provider(settings)
-        from sim_gui.engine.model_gate import THINKING, USAGE, WAITING, Gate, install, set_attribution, set_main_host
+        from sim_gui.engine.model_gate import REDIRECTED, THINKING, USAGE, WAITING, Gate, install, set_attribution, set_main_host
+        REDIRECTED["told"] = lambda detail: emit("notice", {"key": "modelRedirected", "detail": detail})
         WAITING.listener = lambda state, at: emit("telemetry", {"model_wait": {"state": state, "at": at} if state else None})
         set_attribution(options.get("openrouter_attribution", True))
         # One request at a time to one server: chats of another connection wait for nobody here.

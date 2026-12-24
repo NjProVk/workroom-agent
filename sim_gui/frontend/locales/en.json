@@ -107,6 +107,7 @@
   "connectionDeleteText": "Its address, model and key are erased. Chats where you chose it go on with the one in use.",
   "connectionDeleteUsers": "In use by: {list}. Without it they do not begin until you choose their model again.",
   "connectionGone": "This chat's connection was deleted; it goes on with the one in use",
+  "modelRedirected": "The model server sent the request on to another address, and the chat did not go there. If the server has moved, change its address in Settings",
   "connectionWorkGone": "The connection the model {model} was chosen with is gone. The work does not go to another server by itself: choose the model again.",
   "connectionRemembers": "These parameters are kept with the connection {name}. Another connection has its own.",
   "connectionForAll": "What follows is for all connections.",
