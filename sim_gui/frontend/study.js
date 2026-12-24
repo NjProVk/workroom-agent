@@ -423,7 +423,7 @@ window.StudyPage = (function studyPage() {
       part("study-name", `<strong dir="auto">${Way.said((stage.kind !== "recall" && stage.title) || topics(lesson()).map((step) => step.title).join(", ") || t("studyLessonRepeat"))}</strong><span dir="auto">${Way.said(view.course.course.title)}</span>`);
       part("study-stages", rows.map((one, index) => {
         const all = one.tasks?.length || 0, done = one.tasks?.filter((row) => row.done.open).length || 0, whole = all ? done === all : index < at.stage;
-        return `<button type="button" id="study-stage-${index}" data-action="study-stage" data-stage="${index}" class="${index === at.stage ? "now" : whole ? "done" : ""}"${index === at.stage ? ' aria-current="step"' : ""} style="flex-grow:${Math.max(2, all)}">` +
+        return `<button type="button" id="study-stage-${index}" data-action="study-stage" data-stage="${index}" class="${index === at.stage ? "now" : whole ? "done" : ""}"${index === at.stage ? ' aria-current="step"' : ""} style="flex-grow:${Math.max(2, all)};--part:${all ? Math.max(3, Math.round((100 * done) / all)) : 100}%">` +
           `<span>${whole && index !== at.stage ? icon("check") : ""}${escape(t("studyStage_" + one.kind))}${all ? ` <small>${escape(filled("studyOf", { n: index === at.stage ? at.task + 1 : done, all }))}</small>` : ""}</span></button>`;
       }).join("") + button("study-pause", "pause", t("watchPause")));
       if (stage.kind === "new") {

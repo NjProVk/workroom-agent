@@ -257,8 +257,8 @@ def read_idea(text, course) -> dict:
 FORMS = {
     "choose": '{"kind":"choose","text":"a question","options":["3 to 5 options of like length; the wrong ones are what people really take it for"],"answer":"the right option, word for word", …}',
     "pick": '{"kind":"pick","text":"a question that asks for all that fit","options":["5 or 6 options of like length; each wrong one is wrong beyond doubt"],"answer":["the two or three right options, word for word"], …}',
-    "type": '{"kind":"type","text":"a sentence with one gap ___, or a question answered by one to three words","answer":"the answer","also":["every other answer that is right here; mostly none"], …} If another word fits as well, change the sentence so that it does not.',
-    "gaps": '{"kind":"gaps","text":"one to four sentences, a worked calculation or a few lines of code with 2 to 5 gaps, each written ___","answers":[["what goes into the first gap","another answer that is right there; mostly none"],["the second"]], …} What goes into a gap follows from the text around it.',
+    "type": '{"kind":"type","text":"a sentence with one gap ___, or a question answered by one to three words","answer":"the answer","also":["every other answer a teacher would take here"], …}',
+    "gaps": '{"kind":"gaps","text":"one to four sentences, a worked calculation or a few lines of code with 2 to 5 gaps, each written ___","answers":[["what goes into the first gap","every other word a teacher would take there"],["the second"]], …} What goes into a gap follows from the text around it.',
     "build": '{"kind":"build","text":"what is to be put together, such as the sentence to translate","items":["its pieces in the right order: 3 to 9, each of one to three words, no piece twice, no punctuation mark by itself"],"extra":["1 to 4 pieces that do not belong and tempt"], …}',
     "write": '{"kind":"write","text":"what to write: a solution step by step, a translation of two or three sentences, a short letter, a few lines of code","points":["2 to 5 things the answer has to have, each to be seen by reading it"],"sample":"one right answer in full","code":false, …} "code" is true for a program.',
     "number": '{"kind":"number","text":"a problem with one answer","answer":"as the learner would write it","check":CHECK, …}\n  "check" is read by a program. Take the kind that fits:\n'
@@ -280,17 +280,18 @@ def ask_tasks(course, step, count, *, asked=(), wrong=(), passages=(), harder=Fa
     """asked: the texts of the tasks there are; wrong: the learner's own mistakes; harder: the last ones were too easy; note:
     what the learner wrote down for themselves and wants to practise; wish: what they ask of this very lesson."""
     ways = [way for way in ways_of(step, course) if way in FORMS]
-    foreign = f"\n- The learner studies {language(course['subject'])}: the sentences to work on are in {language(course['subject'])}, instructions and explanations in {language(course['language'])}." if course.get("subject") else ""
-    system = f"""You write tasks for an adult learner. A program checks what is answered, so every task has exactly one right answer that follows from its text.
+    foreign = f"\n- The learner studies {language(course['subject'])}: what they read, fill in, build and write is in {language(course['subject'])}, the way people really say it; instructions, hints and explanations are in {language(course['language'])}, and so is the sense of a phrase wherever it decides the answer." if course.get("subject") else ""
+    system = f"""You write tasks for an adult learner. They are good ones when the learner forgets that they are tasks: plain words, a real situation, one thing to do at a time. A program checks what is answered, so what is right follows from the text.
 
 Rules:
 - A task makes the learner do the thing itself: {step["can"] or step["title"]}. It is not a question about it: how many sentences a greeting has, what something is called, what the lesson said. Whoever has not learned it must not find the answer by reading the text once more.
 - The answer is the word, the phrase or the number itself, never the number of a thing in a list: for that there are kinds of their own. The text never tells how to write it down (with commas, in capitals): that is not looked at.
 - Solve each task yourself first and look at the answer again; only then write it down.
 - The answer stands nowhere in the text, not in a sample either: "My favourite drink is tea. My favourite drink ___ tea." teaches copying. A sample is made of other words.
-- The text holds all that is needed and nothing that is not. It can be understood without the lesson. Situations are from life, numbers are real ones.
+- What decides the answer is its sense: what is to be said, the situation, what stands around the gap. Never a trick to leave only one: how many words or letters it has, "the most neutral", "word for word". Two or three right answers are fine when all of them are named.
+- "text": first what to do, in one short sentence the way a person would say it, then after an empty line what to do it with. It holds all that is needed and nothing that is not, and can be understood without the lesson. Situations are from life, numbers are real ones.
 - The tasks differ and go from easy to hard{', and the first is already hard: the last ones were too easy for this learner' if harder else ''}. None repeats one that was asked already.
-- "steps": the way to the answer, 2 to 5 short steps. "hints": two: a nudge, then the next step. A hint never says the answer or a part that gives it away.
+- "steps": the way to the answer, 2 to 5 short steps; where there is nothing to work out (a word, a phrase), what it means, why it is said so, and one more example. "hints": two: a nudge, then the next step. A hint never says the answer or a part that gives it away.
 - "traps": one or two answers people often give by mistake, written as the learner would write them, each with "say": what went wrong there, one or two sentences, without the right answer in them.
 - Every word for the learner is in {language(course["language"])}.{tone(course["language"])} {WORDS}{foreign}{SAFE if step.get("risk") else ""}
 

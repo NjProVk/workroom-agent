@@ -212,6 +212,20 @@ def test_a_server_that_is_off_is_told_from_one_that_refuses(desk):
     assert desk.ask("state")["troubles"][identifier]["key"] == "offline"
 
 
+def test_ones_own_model_thinks_long_only_where_nobody_waits(desk):
+    """The plan and the checks of a lesson that is waited for go without; the tasks themselves never do."""
+    thought = lambda rows: {(row["role"], row["body"]["chat_template_kwargs"]["enable_thinking"]) for row in rows if row["role"] in {"map", "tasks", "blind"}}  # noqa: E731
+    desk.identifier = identifier = desk.course()
+    assert thought(desk.models.asked) == {("map", False), ("tasks", True), ("blind", False)}
+    # The first lesson has one step and a few tasks, so that it is there soon; what comes after it is whole.
+    stages = desk.ask("open", id=identifier)["open"]["lesson"]["stages"]
+    assert [stage["kind"] for stage in stages] == ["new", "practice", "result"] and len(stages[1]["tasks"]) == 4
+    seen = len(desk.models.asked)
+    desk.hub.put(kind="lesson", course=identifier, anew=True, ahead=True)
+    desk.settle()
+    assert thought(desk.models.asked[seen:]) == {("tasks", True), ("blind", True)}
+
+
 def test_a_lesson_is_prepared_while_the_chats_are_quiet(desk):
     identifier = desk.course(accept=False)
     desk.hub.save({**desk.hub.course(identifier), "state": "going"})

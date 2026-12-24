@@ -691,11 +691,11 @@ class Progress:
         told = sorted(row["seconds"] / 60 / MINUTES[row["kind"]] for row in rows if row["kind"] in MINUTES)
         return min(2.0, max(0.25, told[len(told) // 2])) if len(told) >= 6 else 0.6
 
-    def plan(self, course, minutes, now, chosen="", parts=0) -> dict:
+    def plan(self, course, minutes, now, chosen="", parts=0, most_new=MOST_NEW) -> dict:
         """What the next lesson is to be made of, and how many tasks it still lacks: {"recall", "parts": [{"step", "fresh",
         "practice"}], "mixed", "missing", "debt"}; "step", "fresh" and "practice" are those of the first part. Repeating comes
         first; a large debt is shared out over days, with nothing new. chosen: the step the learner picked for this lesson
-        themselves; parts: no more new steps than that, else as many as the minutes hold."""
+        themselves; parts: no more new steps than that, else as many as the minutes hold; most_new: nor more tasks for one."""
         states, due, speed = self.states(course, now), self.due(now), self.tempo()
         tasks = {identifier: self.task(identifier) for identifier in due}
         cost = lambda task: MINUTES[task["kind"]] * speed  # noqa: E731
@@ -715,7 +715,7 @@ class Progress:
         most, following = parts or (1 if minutes <= 12 else 2 if minutes <= 35 else 3), step
         while following and len(plans) < most and (not plans or left >= IDEA + 4 * usual[following]):
             fresh_ = states[following]["state"] == "new"
-            count = min(MOST_NEW, max(3, round((left - (IDEA if fresh_ else 0)) / usual[following] * 0.9)))
+            count = min(most_new, max(3, round((left - (IDEA if fresh_ else 0)) / usual[following] * 0.9)))
             plans.append({"step": following, "fresh": fresh_, "practice": count})
             left -= count * usual[following] + (IDEA if fresh_ else 0)
             started.add(following)

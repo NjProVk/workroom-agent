@@ -196,7 +196,7 @@ window.WatchersPage = (function watchersPage() {
         button("watch-look", "refresh", "watchCheckNow", `${id} id="watch-look"${row.state.looking ? " disabled" : ""}`) +
         button(row.paused ? "watch-resume" : "watch-pause", row.paused ? "play" : "pause", row.paused ? "watchResume" : "watchPause", `${id} id="watch-pause"`) +
         button("watch-edit", "edit", "watchEdit", `${id} id="watch-edit"`) + small("watch-remove", "trash", t("watchRemove"), id) + `</div></header>` +
-        (row.state.trouble ? `<div class="watch-trouble" role="status">${icon("alert")}<div><strong>${escape(Way.text(row.state.why))}</strong><small>${escape(filled("watchTroubleSince", { time: moment(row.state.trouble.since) }))}</small></div></div>` : "") +
+        (row.state.trouble ? `<div class="watch-trouble" role="status">${icon("alert")}<div><strong>${escape(Way.text(row.state.why))}</strong><small>${escape(filled("watchTroubleSince", { time: moment(row.state.trouble.since) }))}</small></div>${row.state.trouble.code === "local" ? button("watch-edit", "edit", "watchEdit", id) : ""}</div>` : "") +
         sees(row) + `<dl class="watch-facts">${facts.filter(([, said]) => said).map(([key, said]) => `<div><dt>${escape(t(key))}</dt><dd>${whole(said, { t, escape })}</dd></div>`).join("")}</dl>` +
         `<h4 class="watch-heading">${escape(t("watchJournal"))}</h4>${journal(row)}`;
     }

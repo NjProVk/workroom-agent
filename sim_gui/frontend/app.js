@@ -753,7 +753,7 @@
     ["default", "askPermission", "shield", "askDesc"],
     ["acceptEdits", "acceptEdits", "edit", "editsDesc"],
     ["plan", "lookOnly", "plan", "lookOnlyDesc"],
-    ["bypassPermissions", "bypass", "lock", "bypassDesc"],
+    ["bypassPermissions", "bypass", "zap", "bypassDesc"],
   ];
 
   /* The start screen offers the task prompts marked for it in Settings → Prompts. */
@@ -2203,7 +2203,7 @@
   }
 
   function changeRows(changes) {
-    return `<div class="change-metrics"><div><strong class="added">+${changes.added || 0}</strong><span>${escape(t("lines"))}</span><strong class="removed">−${changes.removed || 0}</strong></div><div><strong class="added">+${changes.chars_added || 0}</strong><span>${escape(t("chars"))}</span><strong class="removed">−${changes.chars_removed || 0}</strong></div></div><p class="change-hint">${escape(t("sessionChangesHint"))}</p>${changes.limited ? `<p class="change-hint">${escape(t("changesLimited"))}</p>` : ""}${changes.files?.length ? changes.files.map((file) => `<button class="change-file" data-action="open-session-diff" data-path="${escape(file.path)}"><span class="change-file-name">${icon(file.status === "A" ? "plus" : "edit")}<span>${escape(file.path)}</span>${locksPage.badge(locksPage.closed(file.path))}<b class="file-status">${escape(file.status)}</b></span><span class="change-file-stats"><span class="added">+${file.added || 0}</span><span class="removed">−${file.removed || 0}</span><span>${escape(t("lines"))}</span><span class="added">+${file.chars_added || 0}</span><span class="removed">−${file.chars_removed || 0}</span><span>${escape(t("chars"))}</span></span><small>${escape(t("oldSize"))}: ${Way.ltr(`${file.old_bytes || 0} B`)} ${Way.arrow()} ${escape(t("newSize"))}: ${Way.ltr(`${file.new_bytes || 0} B`)}${file.binary ? " · " + escape(t("binaryFile")) : ""}</small></button>`).join("") : panelEmpty("check", t("noSessionChanges"), "")}`;
+    return `<div class="change-metrics"><div><strong class="added">+${changes.added || 0}</strong><span>${escape(t("lines"))}</span><strong class="removed">−${changes.removed || 0}</strong></div><div><strong class="added">+${changes.chars_added || 0}</strong><span>${escape(t("chars"))}</span><strong class="removed">−${changes.chars_removed || 0}</strong></div></div><p class="change-hint">${escape(t("sessionChangesHint"))}</p>${changes.limited ? `<p class="change-hint">${escape(t("changesLimited"))}</p>` : ""}${changes.files?.length ? changes.files.map((file) => `<button class="change-file" data-action="open-session-diff" data-path="${escape(file.path)}"><span class="change-file-name">${icon(file.status === "A" ? "plus" : "edit")}<span>${escape(file.path)}</span>${locksPage.badge(locksPage.closed(file.path))}<b class="file-status">${escape(file.status)}</b></span><span class="change-file-stats"><span class="added">+${file.added || 0}</span><span class="removed">−${file.removed || 0}</span><span>${escape(t("lines"))}</span><span class="added">+${file.chars_added || 0}</span><span class="removed">−${file.chars_removed || 0}</span><span>${escape(t("chars"))}</span></span><small>${escape(t("oldSize"))}: ${fileSize(file.old_bytes)} ${Way.arrow()} ${escape(t("newSize"))}: ${fileSize(file.new_bytes)}${file.binary ? " · " + escape(t("binaryFile")) : ""}</small></button>`).join("") : panelEmpty("check", t("noSessionChanges"), "")}`;
   }
 
   function renderConversation() {
@@ -2754,6 +2754,8 @@
     const part = (cls, sign, lines, chars) => `<span class="${cls}">${Way.ltr(sign + (lines || 0))} ${escape(t("lines"))} · ${Way.ltr(sign + (chars || 0))} ${escape(t("chars"))}</span>`;
     return part("added", "+", file.added, file.chars_added) + part("removed", "−", file.removed, file.chars_removed);
   }
+  /* As much of a text as fits, up to a whole word. */
+  const shortly = (text, most) => (text.length <= most ? text : (text.slice(0, text.lastIndexOf(" ", most)) || text.slice(0, most)).trimEnd() + "…");
   function fileSize(bytes) {
     const units = [t("unitB"), t("unitKB"), t("unitMB")];
     let value = Number(bytes) || 0, unit = 0;
@@ -3605,7 +3607,7 @@
     const tab = diff && state.current ? changesTabButton(sessionDiff ? "session" : "git", path) : "";
     const node = freshDetails(), top = node.scrollTop, aside = node.querySelector(".file-preview")?.scrollLeft;
     node.innerHTML =
-      `<div class="file-back-row"><button class="file-back" data-action="refresh-details">${icon("arrow-left")}${escape(t("back"))}</button>${tab}</div>${sessionDiff ? `<div class="diff-statline">${changedWords(file)}</div>` : ""}${file.binary ? panelEmpty("files", t("binaryFile"), Way.along(file.old_bytes || 0, `${file.new_bytes || 0} B`)) : `<pre class="file-preview">${lines.map((line, index) => (diff ? `<span class="diff-line ${line.startsWith("+++") || line.startsWith("---") || line.startsWith("@@") ? "diff-header" : line.startsWith("+") ? "diff-add" : line.startsWith("-") ? "diff-remove" : ""}">${escape(line)}</span>` : `<span class="code-line"><span class="line-number">${index + 1}</span><span class="line-text">${escape(line)}</span></span>`)).join("")}</pre>`}`;
+      `<div class="file-back-row"><button class="file-back" data-action="refresh-details">${icon("arrow-left")}${escape(t("back"))}</button>${tab}</div>${sessionDiff ? `<div class="diff-statline">${changedWords(file)}</div>` : ""}${file.binary ? panelEmpty("files", t("binaryFile"), Way.along(fileSize(file.old_bytes), fileSize(file.new_bytes))) : `<pre class="file-preview">${lines.map((line, index) => (diff ? `<span class="diff-line ${line.startsWith("+++") || line.startsWith("---") || line.startsWith("@@") ? "diff-header" : line.startsWith("+") ? "diff-add" : line.startsWith("-") ? "diff-remove" : ""}">${escape(line)}</span>` : `<span class="code-line"><span class="line-number">${index + 1}</span><span class="line-text">${escape(line)}</span></span>`)).join("")}</pre>`}`;
     if (!again) return;
     node.scrollTop = top;
     if (aside) node.querySelector(".file-preview")?.scrollTo({ left: aside });
@@ -4894,13 +4896,13 @@
 
   // In groups, so seventeen pages stay easy to find; "About" sits at the bottom on its own.
   const SETTINGS_GROUPS = [
-    ["app", [["general", "settings"], ["appearance", "palette"], ["accessibility", "access"], ["statistics", "chart"], ["notifications", "bell"], ["tray", "monitor"],
+    ["app", [["general", "settings"], ["appearance", "palette"], ["accessibility", "access"], ["statistics", "chart"], ["notifications", "bell"], ["tray", "maximize"],
       ["icons", "image"], ["profiles", "layers"], ["shortcuts", "keyboard"], ["voice", "mic"]]],
-    ["model", [["provider", "globe"], ["servers", "cpu"], ["generation", "activity"]]],
-    ["agent", [["agent", "cpu"], ["research", "search"], ["prompts", "quote"], ["commands", "command"], ["subagents", "agents"], ["external", "link"], ["permissions", "shield"], ["locks", "lock"], ["bounty", "target"],
-      ["schedules", "clock"], ["webhooks", "link"]]],
-    ["tools", [["mcp", "plug"], ["builtins", "code"], ["console", "terminal"], ["devices", "server"], ["phone", "phone"], ["hooks", "zap"], ["browser", "globe"], ["proxies", "lock"], ["skills", "book"],
-      ["extensions", "layers"]]],
+    ["model", [["provider", "link"], ["servers", "server"], ["generation", "sliders"]]],
+    ["agent", [["agent", "spark"], ["research", "search"], ["prompts", "quote"], ["commands", "command"], ["subagents", "agents"], ["external", "cpu"], ["permissions", "shield"], ["locks", "lock"], ["bounty", "target"],
+      ["schedules", "clock"], ["webhooks", "import"]]],
+    ["tools", [["mcp", "plug"], ["builtins", "code"], ["console", "terminal"], ["devices", "monitor"], ["phone", "phone"], ["hooks", "zap"], ["browser", "globe"], ["proxies", "git-branch"], ["skills", "book"],
+      ["extensions", "board"]]],
     ["", [["experimental", "flask"], ["about", "info"]]],
   ];
 
@@ -5038,7 +5040,7 @@
     $$("#settings-nav-tabs button").forEach((button) => { button.classList.remove("active"); button.setAttribute("aria-selected", false); });
     InlineSelect.close();
     $("#settings-main").innerHTML = `<h3>${escape(t("settingsSearchResults"))}</h3>` + (hits.length
-      ? `<div class="settings-hits">${hits.map((row) => `<button class="settings-hit" data-action="settings-hit" data-tab="${escape(row.tab)}" data-key="${escape(row.key)}" data-label="${escape(row.label)}"><small>${escape(Way.dots(t(row.tab), row.section))}</small><strong>${highlighted(row.label, words)}</strong>${row.help ? `<span>${highlighted(row.help.slice(0, 220), words)}</span>` : ""}</button>`).join("")}</div>`
+      ? `<div class="settings-hits">${hits.map((row) => `<button class="settings-hit" data-action="settings-hit" data-tab="${escape(row.tab)}" data-key="${escape(row.key)}" data-label="${escape(row.label)}"><small>${escape(Way.dots(t(row.tab), row.section))}</small><strong>${highlighted(row.label, words)}</strong>${row.help ? `<span>${highlighted(shortly(row.help, 220), words)}</span>` : ""}</button>`).join("")}</div>`
       : `<div class="sidebar-empty">${escape(t("settingsSearchNothing"))}</div>`);
   }
   async function showSetting(tab, key, label) {
@@ -5115,9 +5117,9 @@
           field("backup_keep", "backupKeep", "backupKeepHelp", null, "number") +
           `</div>` +
           toggle("composer_history", "composerHistory", "composerHistoryHelp") +
-          `<details class="settings-more"><summary>${escape(t("developerTitle"))}</summary><p class="settings-description">${escape(t("developerHelp"))}</p>` +
-          fieldWithButton("engine_path", "enginePath", "enginePathHelp", "choose-engine", "folder", "browse") +
-          fieldWithButton("python_path", "pythonPath", "pythonPathHelp", "choose-python", "terminal", "browse") + `</details>`;
+          settingsMore("developer", "developerTitle", `<p class="settings-description">${escape(t("developerHelp"))}</p>` +
+            fieldWithButton("engine_path", "enginePath", "enginePathHelp", "choose-engine", "folder", "browse") +
+            fieldWithButton("python_path", "pythonPath", "pythonPathHelp", "choose-python", "terminal", "browse"));
         break;
       case "extensions":
         if (state.extensionsView) html += extensionBlocks.settingsPage(state.extensionsView);
@@ -5470,7 +5472,7 @@
       case "console":
         html +=
           `<p class="settings-description">${escape(t("consoleDescription"))}</p>` +
-          `<details class="settings-more"><summary>${escape(t("consoleMoreTitle"))}</summary><p class="settings-description">${escape(t("consoleMore"))}</p></details>` +
+          settingsMore("console", "consoleMoreTitle", `<p class="settings-description">${escape(t("consoleMore"))}</p>`) +
           toggle("terminal_enabled", "terminalEnabled", "terminalEnabledHelp") +
           field("terminal_shell", "terminalShell", "terminalShellHelp", [
             ["auto", t("terminalShell_auto")], ["powershell", "Windows PowerShell"], ["pwsh", "PowerShell 7 (pwsh)"], ["bash", "bash"]]) +

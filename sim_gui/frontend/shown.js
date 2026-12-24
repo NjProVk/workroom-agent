@@ -50,6 +50,7 @@ window.ShownPage = { create(host) {
   async function open(id = "") {
     $("#modal-root").innerHTML = `<div class="modal-overlay"><section class="modal shown-modal" role="dialog" aria-modal="true" aria-label="${escape(t("shownTitle"))}">` +
       `<header class="modal-header"><h2>${escape(t("shownTitle"))}</h2><div class="modal-header-actions">` +
+      `<button class="btn primary" id="shown-another" data-action="shown-begin" hidden>${icon("plus")}${escape(t("shownBegin"))}</button>` +
       `<button class="icon-button" data-action="shown-bring" title="${escape(t("shownImport"))}" aria-label="${escape(t("shownImport"))}">${icon("import")}</button>` +
       `<button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></div></header>` +
       `<div class="shown-body"><nav class="shown-list" aria-label="${escape(t("shownTitle"))}"></nav><div class="shown-main"></div></div></section></div>`;
@@ -66,7 +67,10 @@ window.ShownPage = { create(host) {
   }
 
   /* Drawn --------------------------------------------------------------------------------------------------------------- */
+  /* What was put aside when it was recorded is no step any more: the rest are counted as they stand. */
+  const place = (row, n) => Math.max(1, row.steps.filter((step) => !step.off).findIndex((step) => step.n === n) + 1);
   function draw(again) {
+    $("#shown-another").hidden = !view.data.actions.length || !!view.draft;
     gather();
     const rows = view.data?.actions || [], main = $(".shown-main"), list = $(".shown-list");
     list.hidden = !rows.length && !view.draft;
@@ -110,8 +114,8 @@ window.ShownPage = { create(host) {
   function left({ target }) {
     if (target.dataset?.typed && target.dataset.again) changed({ target });
   }
-  const brief = (row) => (row.run?.asks ? t("shownAsking") : row.run ? filled("shownRunning", { n: row.run.step }) : row.next ? Way.dots(t("shownNext"), when(row.next)) : row.runs[0] ? ended(row.runs[0]) : plural("shownStepCount", row.steps.filter((step) => !step.off).length));
-  const ended = (run) => (run.state === "done" ? filled("shownDone", { seconds: Math.round(run.seconds) }) : filled(`shownEnd_${run.state}${!run.step && ["stopped", "failed", "cut"].includes(run.state) ? "_0" : ""}`, { n: run.step }));
+  const brief = (row) => (row.run?.asks ? t("shownAsking") : row.run ? filled("shownRunning", { n: place(row, row.run.step) }) : row.next ? Way.dots(t("shownNext"), when(row.next)) : row.runs[0] ? ended(row, row.runs[0]) : plural("shownStepCount", row.steps.filter((step) => !step.off).length));
+  const ended = (row, run) => (run.state === "done" ? filled("shownDone", { seconds: Math.round(run.seconds) }) : filled(`shownEnd_${run.state}${!run.step && ["stopped", "failed", "cut"].includes(run.state) ? "_0" : ""}`, { n: run.step ? place(row, run.step) : 0 }));
   function empty() {
     return `<div class="shown-empty">${icon("zap")}<h3>${escape(t("shownEmptyTitle"))}</h3><p>${escape(t("shownEmpty"))}</p>` +
       `<div><button class="btn primary" data-action="shown-begin">${escape(t("shownBegin"))}</button><button class="btn" data-action="shown-bring">${icon("import")}${escape(t("shownImport"))}</button></div></div>`;
@@ -138,7 +142,7 @@ window.ShownPage = { create(host) {
       `<button type="button" class="btn small" data-action="shown-repair" data-n="${step.n}" aria-label="${escape(`${t("shownRepairNo")} ${step.n}`)}">${escape(t("shownRepairNo"))}</button></span>`;
     const buttons = !editing ? "" : `<button type="button" class="icon-button small" data-action="shown-careful" data-n="${step.n}" aria-pressed="${!!step.careful}" title="${escape(t("shownCareful"))}" aria-label="${escape(`${t("shownCareful")} ${step.n}`)}">${icon("shield")}</button>` +
       `<button type="button" class="btn small" data-action="shown-off" data-n="${step.n}" aria-label="${escape(`${t(step.off ? "shownBringBack" : "shownPutAside")} ${step.n}`)}">${escape(t(step.off ? "shownBringBack" : "shownPutAside"))}</button>`;
-    return `<li class="shown-step${step.off ? " off" : ""}"><b>${step.n}</b><div><p dir="auto">${escape(step.words)}</p>${step.address && foreign ? `<small class="shown-address" dir="ltr">${escape(step.address)}</small>` : ""}${why ? `<small>${escape(why)}</small>` : ""}${chips}${editing && !step.off ? values(step) : ""}</div><span class="shown-tools">${buttons}</span></li>`;
+    return `<li class="shown-step${step.off ? " off" : ""}"><b>${at}</b><div><p dir="auto">${escape(step.words)}</p>${step.address && foreign ? `<small class="shown-address" dir="ltr">${escape(step.address)}</small>` : ""}${why ? `<small>${escape(why)}</small>` : ""}${chips}${editing && !step.off ? values(step) : ""}</div><span class="shown-tools">${buttons}</span></li>`;
   }
   const notes = (row) => (row.fresh ? [row.missed ? filled("shownMissed", { count: row.missed }) : "", row.steps.some((step) => step.careful) ? t("shownGuarded") : ""] : []).filter(Boolean).join(" ");
   /* The one just recorded, or one whose steps are being changed. */
@@ -164,11 +168,11 @@ window.ShownPage = { create(host) {
         (asks.options && !asks.on_page ? "" : `<div class="shown-reply">${asks.on_page ? `<button class="btn primary" data-action="shown-point">${icon("cursor")}${escape(t("pointShow"))}</button>`
           : `<input id="shown-answer" class="question-input" data-of="${escape(asks.id || "")}" type="${asks.secret === "password" || asks.secret === "card" ? "password" : "text"}" autocomplete="off" aria-label="${escape(asks.message)}"><button class="btn primary" data-action="shown-reply">${escape(t("answer"))}</button>`}</div>`) +
         `<div class="shown-options">${(asks.options || []).filter((words) => words !== t("shownStop")).map((words, index) => `<button class="btn${index || asks.on_page ? "" : " primary"}" data-action="shown-answer" data-value="${escape(words)}">${escape(words)}</button>`).join("")}</div></section>`
-        : row.run ? `<p class="shown-going"><span class="spinner"></span>${escape(filled("shownRunning", { n: row.run.step }))}</p>` : "") +
+        : row.run ? `<p class="shown-going"><span class="spinner"></span>${escape(filled("shownRunning", { n: place(row, row.run.step) }))}</p>` : "") +
       (row.given.length && !row.run && !row.strange ? `<section class="shown-given"><h4>${escape(t("shownGivenTitle"))}</h4>${row.given.map((one, index) =>
         `<div class="setting-field"><label for="shown-give-${index}" dir="auto">${escape(one.name)}</label><input id="shown-give-${index}" data-shown-given="${escape(one.name)}" value="${escape(given()[one.name] ?? one.text)}"></div>`).join("")}</section>` : "") +
       `<div class="setting-toggle"><span><strong>${escape(t("shownAlone"))}</strong><small>${escape(t("shownAloneHelp"))}</small></span><input class="switch" type="checkbox" id="shown-alone" ${row.alone ? "checked" : ""} aria-label="${escape(t("shownAlone"))}"></div>` +
-      `<h4>${escape(t("shownSteps"))}</h4><ol class="shown-rows">${row.steps.filter((step) => !step.off).map((step) => stepRow(step, false, row.foreign)).join("")}</ol>` +
+      `<h4>${escape(t("shownSteps"))}</h4><ol class="shown-rows">${row.steps.filter((step) => !step.off).map((step, at) => stepRow(step, false, row.foreign, at + 1)).join("")}</ol>` +
       `<div class="field-pair">${field("shownFolder", `<div class="shown-folder"><input id="shown-folder" value="${escape(row.folder)}" dir="ltr" placeholder="${escape(t("shownFolderNone"))}"><button class="btn" data-action="shown-folder">${icon("folder")}${escape(t("shownChooseFolder"))}</button></div>`, "shown-folder")}` +
       `${field("shownCommand", `<input id="shown-command" value="${escape(row.command)}" maxlength="40" placeholder="${escape(t("shownCommandExample"))}">`, "shown-command")}</div>` +
       `<div class="field-pair">${field("scheduleRepeat", `<select id="shown-repeat"><option value="">${escape(t("shownByHand"))}</option>${REPEATS.map((one) => `<option value="${one}" ${plan.enabled && plan.repeat === one ? "selected" : ""}>${escape(t("scheduleRepeat_" + one))}</option>`).join("")}</select>`, "shown-repeat")}` +

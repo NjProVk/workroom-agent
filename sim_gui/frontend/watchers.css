@@ -60,7 +60,7 @@
 
 /* The journal: a line of time with a dot for each entry */
 .watch-journal { margin: 0; padding: 0; list-style: none; }
-.watch-journal li { display: grid; grid-template-columns: 146px 9px minmax(0, 1fr); gap: 14px; font-size: calc(12.5px * var(--text-scale, 1)); line-height: calc(1.5 * var(--line-scale, 1)); }
+.watch-journal li { display: grid; grid-template-columns: calc(215px * var(--text-scale, 1)) 9px minmax(0, 1fr); gap: 14px; font-size: calc(12.5px * var(--text-scale, 1)); line-height: calc(1.5 * var(--line-scale, 1)); }
 .watch-journal time { padding-block: 5px; color: var(--muted); font-size: calc(11.5px * var(--text-scale, 1)); }
 .watch-journal i { position: relative; }
 .watch-journal i::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 4px; width: 1px; background: var(--line); }

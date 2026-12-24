@@ -81,8 +81,8 @@ window.ExternalModels = (function externalModels() {
         `<button class="icon-button small" data-action="ext-remove" data-index="${index}" title="${escape(t("externalRemove"))}" aria-label="${escape(t("externalRemove"))}">${icon("trash")}</button></header>` +
         `<div class="field-pair">${input(index, "name", "externalName", row.name, 'maxlength="80"')}${select(index, "api_provider", "providerType", PROVIDERS.map(([key, name]) => [key, key === "auto" ? t("providerAuto") : name]), row.api_provider || "auto")}</div>` +
         input(index, "host", "baseUrl", row.host, 'placeholder="https://openrouter.ai/api/v1"') +
-        `<div class="field-pair">${modelOf(row, index)}` +
-        `<div class="setting-field"><label for="ext-api_key-${index}">${escape(t("apiKey"))}</label><input id="ext-api_key-${index}" type="password" data-ext="api_key" data-index="${index}" value="${escape(row.api_key || "")}" autocomplete="new-password" placeholder="${escape(t(row.has_key ? "keyStored" : cloudHost(row.host) ? "externalKeyNeeded" : "externalKeyOptional"))}"></div></div>` +
+        modelOf(row, index) +
+        `<div class="setting-field"><label for="ext-api_key-${index}">${escape(t("apiKey"))}</label><input id="ext-api_key-${index}" type="password" data-ext="api_key" data-index="${index}" value="${escape(row.api_key || "")}" autocomplete="new-password" placeholder="${escape(t(row.has_key ? "keyStored" : cloudHost(row.host) ? "externalKeyNeeded" : "externalKeyOptional"))}"></div>` +
         (openRouter(row) ? routingBlock(row, index, indexing) : cost(row, index, indexing)) +
         `<div class="field-pair">${select(index, "reasoning", "reasoning", [["default", t("externalReasoningDefault")], ["off", t("reasoningOff")], ["low", "Low"], ["medium", "Medium"], ["high", "High"]], row.reasoning || "default")}` +
         select(index, "access", "externalModelAccess", [["none", t("externalAccessNone")], ["read", t("externalAccessRead")], ["tools", t("externalAccessTools")], ["all", t("externalAccessAll")]], row.access || "none") + `</div>` +

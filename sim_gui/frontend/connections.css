@@ -76,7 +76,7 @@
   padding-top: 18px;
   border-top: 1px solid var(--line);
 }
-.connection-head h4 {
+#settings-main .connection-head h4 {
   min-width: 0;
   font-size: calc(14px * var(--text-scale, 1));
   margin: 0;
@@ -105,8 +105,11 @@
   background: var(--card);
   overflow-wrap: anywhere;
 }
+.popover .menu-label small {
+  font-size: calc(10px * var(--text-scale, 1));
+}
 .popover .menu-note {
-  margin: 4px 10px 6px;
+  margin: 12px 10px 6px;
   max-width: 320px;
   color: var(--muted);
   font-size: calc(10.5px * var(--text-scale, 1));

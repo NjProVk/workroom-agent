@@ -82,7 +82,7 @@ def test_tasks_are_asked_only_in_the_ways_the_step_allows():
     risky = said(roles.ask_tasks(made, made["steps"][2], 3))
     assert '"kind":"do"' not in risky and "Theory only" in risky
     english = said(roles.ask_tasks({**made, "subject": "en"}, {**made["steps"][0], "by": ["type"]}, 4))
-    assert "in English" in english and "explanations in Russian" in english
+    assert "is in English" in english and "explanations are in Russian" in english
 
 
 KEYS = {

@@ -39,7 +39,7 @@
 .online .device-mark i { background: var(--green); }
 .ready .device-mark i, .connecting .device-mark i, .off .device-mark i { display: none; }
 .trouble .device-mark i { background: var(--danger); }
-.device-row { align-items: flex-start; padding: 11px 14px; gap: 12px; }
+.device-row { align-items: center; padding: 11px 14px; gap: 12px; }
 .device-row .channel-main { gap: 2px 7px; }
 .device-row .channel-main > strong { font-size: calc(13px * var(--text-scale, 1)); font-weight: 600; overflow-wrap: anywhere; }
 .device-row .channel-main small { font-size: calc(11.5px * var(--text-scale, 1)); line-height: 1.5; }

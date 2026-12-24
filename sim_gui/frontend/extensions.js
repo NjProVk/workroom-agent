@@ -207,7 +207,7 @@ window.Extensions = (function extensions() {
       };
       const card = (row) => {
         const on = row.builtin ? !off.has(row.id) : enabled.has(row.id);
-        return `<div class="ext-row${row.error ? " broken" : ""}${row.builtin ? " builtin" : ""}"><div class="ext-toggle"><input type="checkbox" data-extension-toggle="${escape(row.id)}"${row.builtin ? ' data-builtin="1"' : ""} ${on ? "checked" : ""} ${row.error ? "disabled" : ""} aria-label="${escape(nameOf(row))}"><span><strong>${escape(nameOf(row))}</strong>${row.version ? ` <small>${escape(row.version)}</small>` : ""}${row.builtin ? ` <em class="ext-badge">${escape(t("extensionBuiltin"))}</em>` : ""}</span></div>` +
+        return `<div class="ext-row${row.error ? " broken" : ""}${row.builtin ? " builtin" : ""}"><div class="ext-toggle"><input type="checkbox" class="switch" data-extension-toggle="${escape(row.id)}"${row.builtin ? ' data-builtin="1"' : ""} ${on ? "checked" : ""} ${row.error ? "disabled" : ""} aria-label="${escape(nameOf(row))}"><span><strong>${escape(nameOf(row))}</strong>${row.version ? ` <small>${escape(row.version)}</small>` : ""}${row.builtin ? ` <em class="ext-badge">${escape(t("extensionBuiltin"))}</em>` : ""}</span></div>` +
           (row.error ? `<p class="ext-error">${escape(row.error)}</p>`
             : `<p>${escape(descriptionOf(row))}</p>${views(row)}<small>${icon("layers")} ${escape(t("extensionWhere"))}: ${escape(places(row))}</small>` +
               `<small>${icon("eye")} ${escape(t("extensionSees"))}: ${escape(scopes(row))}${(row.data || []).includes("messages") ? ` · <b>${escape(t("extensionSeesMessages"))}</b>` : ""}</small>` +

@@ -22,7 +22,8 @@
   --accent-soft: #dcf3ee;
   --green: #33764d;
   --code: #f1f5f9;
-  --shadow: 0 10px 45px #2b241916;
+  --shadow: 0 10px 45px #1e293b1f;
+  --veil: #1e293b57;
   --font-size: 15px;
 
   --danger: #af4942;
@@ -67,6 +68,7 @@
   --diff-removed-marker: #c57d71;
   --code: #0b1019;
   --shadow: 0 10px 45px #0004;
+  --veil: #05080eb0;
   color-scheme: dark;
 }
 :root:lang(ru) {
@@ -303,7 +305,7 @@ code {
   font-size: 0.88em;
 }
 ::selection {
-  background: #c9825950;
+  background: color-mix(in srgb, var(--accent) 32%, transparent);
 }
 ::-webkit-scrollbar {
   width: 6px;
@@ -481,10 +483,8 @@ code {
   margin-inline-start: auto;
 }
 .sidebar-section-title {
-  font-size: calc(9px * var(--text-scale, 1));
-  font-weight: 650;
+  font-size: calc(10.5px * var(--text-scale, 1));
   color: var(--sidebar-group-label, var(--muted));
-  letter-spacing: 1.15px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -526,7 +526,7 @@ code {
   text-align: start;
 }
 .session-row:hover {
-  background: var(--sidebar-item-hover-bg, var(--hover));
+  background: var(--sidebar-item-hover-bg, color-mix(in srgb, var(--hover) 55%, transparent));
 }
 .session-row.active {
   background: var(--sidebar-item-active-bg, var(--hover));
@@ -652,8 +652,8 @@ code {
   flex: none;
   height: 31px;
   width: 31px;
-  background: #dbd6c9;
-  color: #595348;
+  background: var(--hover);
+  color: var(--muted);
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -777,6 +777,10 @@ code {
 }
 .conversation.agent-surface > :not(#agent-tab-content) {
   display: none;
+}
+#agent-tab-content > * {
+  max-width: calc(820px * var(--text-scale, 1));
+  margin-inline: auto;
 }
 /* The browser at the size of the conversation. */
 #browser-tab-content {
@@ -2347,7 +2351,7 @@ summary::-webkit-details-marker {
   }
 }
 .question {
-  border: 1px solid #c5895b66;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
   border-radius: 11px;
   background: var(--card);
   margin-bottom: 12px;
@@ -2822,7 +2826,7 @@ summary::-webkit-details-marker {
   position: fixed;
   inset: 0;
   z-index: 30;
-  background: #19180f50;
+  background: var(--veil);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3001,7 +3005,7 @@ summary::-webkit-details-marker {
   flex: none;
   flex-direction: column;
   gap: 2px;
-  width: var(--settings-nav, calc(190px * var(--text-scale, 1)));
+  width: var(--settings-nav, calc(206px * var(--text-scale, 1)));
   min-width: 0;
   min-height: 0;
   padding: 14px 10px;
@@ -3062,7 +3066,7 @@ body.settings-resizing {
   user-select: none;
 }
 .settings-nav button:hover {
-  background: var(--hover);
+  background: color-mix(in srgb, var(--hover) 55%, transparent);
 }
 .settings-nav button.active {
   background: var(--hover);
@@ -3288,6 +3292,10 @@ body.settings-resizing {
   justify-content: space-between;
   gap: 12px;
   flex-shrink: 0;
+}
+/* A form that is open on a page has its own two buttons: the window's own pair waits until it is closed. */
+.settings-modal:has(.channel-editor, .prompt-editor, .devices-save, [data-action="secret-cancel"]) > .settings-footer {
+  display: none;
 }
 .settings-footer > span {
   font-size: calc(10px * var(--text-scale, 1));
@@ -4212,6 +4220,7 @@ body.scrollbar-drag iframe {
 }
 .browser-tabbar {
   display: flex;
+  align-items: center;
   gap: 6px;
   padding: 5px 9px;
   border-bottom: 1px solid var(--line);
@@ -5520,7 +5529,8 @@ textarea.mono {
   font-size: calc(12px * var(--text-scale, 1));
 }
 /* A chevron after the heading: it opens and closes (without one a disclosure read as a filled field). */
-.settings-disclosure > summary::after {
+.settings-disclosure > summary::after,
+.scheme-optional > summary::after {
   content: "";
   width: 6px;
   height: 6px;
@@ -5530,7 +5540,8 @@ textarea.mono {
   transform: rotate(calc(-45deg * var(--way)));
   transition: transform 0.15s;
 }
-.settings-disclosure[open] > summary::after {
+.settings-disclosure[open] > summary::after,
+.scheme-optional[open] > summary::after {
   transform: rotate(calc(45deg * var(--way)));
 }
 .settings-disclosure > summary {
@@ -7607,8 +7618,12 @@ mark,
   padding: 0 1px;
 }
 .message.search-flash {
-  animation: search-flash 2.4s ease-out;
+  animation: message-flash 2.4s ease-out;
   border-radius: 10px;
+}
+@keyframes message-flash {
+  0%, 35% { outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 8px; }
+  100% { outline: 3px solid transparent; outline-offset: 8px; }
 }
 @keyframes search-flash {
   0%, 35% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 55%, transparent); }
@@ -7683,10 +7698,10 @@ mark,
   --ctx-messages: var(--accent);
   --ctx-system-tools: #d9822b;
   --ctx-mcp-tools: #2fa58f;
-  --ctx-system-prompt: #8f8a82;
-  --ctx-skills: #a79a8b;
-  --ctx-memory-files: #b8a990;
-  --ctx-buffer: #6d675f;
+  --ctx-system-prompt: #4f86dd;
+  --ctx-skills: #9a78e0;
+  --ctx-memory-files: #c9a227;
+  --ctx-buffer: #64748b;
 }
 /* The user's blocks (Settings -> Extensions): a frame each, under the statistics. */
 .ext-block {
@@ -8996,11 +9011,12 @@ svg.custom-icon {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-block: 12px 0;
+  padding-block: 12px;
   padding-inline: 0 10px;
   border-bottom: 1px solid var(--line);
 }
 .changes-page-head .change-scope {
+  padding-bottom: 0;
   border-bottom: 0;
 }
 .changes-page-branch,
@@ -9226,6 +9242,8 @@ svg.custom-icon {
   color: var(--muted);
 }
 .goal-label {
+  display: block;
+  margin-bottom: 6px;
   color: var(--accent);
 }
 .subagent-actions .btn svg {
@@ -10044,11 +10062,11 @@ button.armed {
   display: none;
 }
 .term {
-  --term-bg: #1d1c1a;
-  --term-ink: #e9e5da;
-  --term-dim: #9c978c;
-  --term-line: #34322d;
-  --term-agent: #d9a06f;
+  --term-bg: #0b1019;
+  --term-ink: #e2e8f0;
+  --term-dim: #94a3b8;
+  --term-line: #263247;
+  --term-agent: #34d399;
   --term-fail: #f08a7e;
   --term-ok: #8fc49a;
   flex: 1;
@@ -10110,9 +10128,9 @@ button.armed {
   height: 26px;
   padding: 0 10px;
   font-size: calc(12px * var(--text-scale, 1));
-  background: #3a2a26;
-  border-color: #5b3a33;
-  color: #ffd9cf;
+  background: #2f1f27;
+  border-color: #5b3441;
+  color: #ffd5d2;
 }
 .term-actions .btn[hidden] {
   display: none;
@@ -10126,7 +10144,7 @@ button.armed {
 }
 /* The console's scrollbar keeps the console's dark colours. */
 .term-out::-webkit-scrollbar-thumb {
-  background: #4a4740;
+  background: #3a475c;
 }
 .term-out {
   flex: 1;
@@ -10333,8 +10351,12 @@ button.armed {
     grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
   }
 }
+.stats-tiles:has(> :nth-child(6)) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
 .stats-tile {
   display: grid;
+  align-content: start;
   gap: 2px;
   padding: 11px 13px;
   border: 1px solid var(--line);
@@ -10726,7 +10748,7 @@ a.path-link:hover {
 
 /* Moving between messages with the keys, and dragging tabs. */
 .message.nav-flash {
-  animation: search-flash 0.9s ease-out;
+  animation: message-flash 0.9s ease-out;
   border-radius: 10px;
 }
 .surface-tab[draggable="true"] {
@@ -11227,6 +11249,7 @@ body.scheme-linking * {
 }
 .scheme-block-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 5px;
   cursor: move;
@@ -11895,13 +11918,13 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   border: 1px solid var(--line);
 }
 .setup-swatch.light {
-  background: linear-gradient(135deg, #f6f4ee 60%, #e7ecf2 60%);
+  background: linear-gradient(135deg, #f7f9fb 60%, #dce4ec 60%);
 }
 .setup-swatch.dark {
-  background: linear-gradient(135deg, #1d1d1a 60%, #2a2a26 60%);
+  background: linear-gradient(135deg, #0f1521 60%, #263247 60%);
 }
 .setup-swatch.system {
-  background: linear-gradient(135deg, #f6f4ee 50%, #1d1d1a 50%);
+  background: linear-gradient(135deg, #f7f9fb 50%, #0f1521 50%);
 }
 .setup-columns {
   display: grid;
@@ -12372,7 +12395,7 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   color: var(--ink);
 }
 .own-dialog::backdrop {
-  background: #19180f50;
+  background: var(--veil);
 }
 .own-dialog .modal.setup-modal {
   width: 100%;
@@ -14936,6 +14959,7 @@ button.facts-head:hover {
   margin: 8px 0 12px;
 }
 .locks-note svg {
+  display: inline-block;
   width: 13px;
   height: 13px;
   vertical-align: -2px;

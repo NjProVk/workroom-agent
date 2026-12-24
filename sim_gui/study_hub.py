@@ -295,7 +295,7 @@ class StudyHub(QObject):
         reason = None
         for _attempt in range(3):
             self.going()
-            got = self.ask(draft, "map", roles.ask_map(given, study.day_of(time.time()), passages, self.bridge.settings.text("studyStepCan")), spent=spent)
+            got = self.ask(draft, "map", thinks=self.depth(draft, "map"), messages=roles.ask_map(given, study.day_of(time.time()), passages, self.bridge.settings.text("studyStepCan")), spent=spent)
             try:
                 course = roles.read_map(got["text"], given)
                 break
@@ -331,9 +331,11 @@ class StudyHub(QObject):
         if wish:  # what there is was made without it
             progress.put_aside([task["id"] for task in progress.unseen()])
         self.from_notes(course, progress, ahead)
+        # The very first lesson is not kept waiting for more than one step, and one's own model, which takes the tasks one by
+        # one and thinks over each, for more than a few of them. What is made ahead has the time.
+        waited = not ahead and not self.wide(course, "compose")
         plan = progress.plan(course, minutes, study.dawn(now, 1) + 1 if ahead and progress.lessons() and study.day_of(progress.lessons()[-1]["ended"]) == study.day_of(now) else now, chosen,
-                             # The very first lesson, and one that is waited for while one's own model works, is not kept waiting for more.
-                             1 if not progress.lessons() or not ahead and not self.wide(course) else 0)
+                             1 if waited or not progress.lessons() else 0, 4 if waited else study.MOST_NEW)
         steps = {step["id"]: step for step in course["steps"]}
         with self.lock:
             if self.job:
@@ -457,14 +459,15 @@ class StudyHub(QObject):
         the learner wrote down, and on nothing else."""
         kept, wrong = 0, [row for row in progress.mistakes(course, time.time()) if row["step"] == step["id"]]
         harder = bool(progress.kept("harder"))
-        count = need + SPARE
-        for _round in range(ROUNDS if self.wide(course, "compose") else 2 * ROUNDS):
+        many = self.wide(course, "compose")
+        count = need + (SPARE if many else 0)
+        for _round in range(ROUNDS if many else 2 * ROUNDS):
             if kept >= need:
                 return
             self.going()
             self.at("compose", step=step["title"])
             asked = progress.texts(step["id"])
-            got = self.ask(course, "compose", roles.ask_tasks(course, step, min(count, 8 if self.wide(course, "compose") else 4), asked=asked, wrong=[] if note else wrong, harder=harder, idea=None if note else progress.kept("idea:" + step["id"]), note=note, wish=wish,
+            got = self.ask(course, "compose", roles.ask_tasks(course, step, min(count, 8 if many else 4), asked=asked, wrong=[] if note else wrong, harder=harder, idea=None if note else progress.kept("idea:" + step["id"]), note=note, wish=wish,
                                                               passages=self.passages(course, f"{step['title']} {step['about']}", 3)), ahead=ahead)
             try:
                 rows = roles.read_tasks(got["text"])
@@ -477,7 +480,7 @@ class StudyHub(QObject):
             progress.add(good)
             progress.counted(got["model"], len(rows), len(good))
             kept += len(good)
-            count = max(2, need - kept + SPARE)
+            count = max(2, need - kept + (SPARE if many else 0))
             with self.lock:
                 if self.job:
                     self.job.update(done=self.job["done"] + min(len(good), need), made=self.job["made"] + len(rows), thrown=self.job["thrown"] + len(rows) - len(good))
@@ -510,14 +513,14 @@ class StudyHub(QObject):
             for _attempt in range(2):
                 if self.stop.is_set() or self.closing.is_set():
                     return task, None, ""
-                got = self.ask(course, "check", roles.ask_blind(task, course), ahead=ahead)
+                got = self.ask(course, "check", roles.ask_blind(task, course), ahead=ahead, thinks=depth)
                 try:
                     told = roles.read_blind(got["text"], task)
                 except Unfit:
                     continue
                 if told["say"] == "ask":
                     try:
-                        fair = roles.read_fair(self.ask(course, "check", roles.ask_fair(task, told["others"], course), ahead=ahead)["text"], told["others"])
+                        fair = roles.read_fair(self.ask(course, "check", roles.ask_fair(task, told["others"], course), ahead=ahead, thinks=depth)["text"], told["others"])
                     except Unfit:
                         fair = told["others"]
                     if len(fair) > 3:
@@ -528,7 +531,7 @@ class StudyHub(QObject):
                     return task, {"say": "ok"}, got["model"]
                 return task, told, got["model"]
             return task, {"say": "out", "why": "unread", "detail": ""}, ""
-        good = []
+        good, depth = [], self.depth(course, "check", ahead)
         with ThreadPoolExecutor(AT_ONCE if self.wide(course) else 1) as pool:
             for task, told, model in pool.map(look, tasks):
                 if told and told["say"] == "ok":
@@ -537,6 +540,11 @@ class StudyHub(QObject):
                     self.throw(progress, task["step"], task["text"], told["why"], told.get("detail"), model)
         self.going()
         return good
+
+    def depth(self, course, role, ahead=False) -> str:
+        """One's own model does one thing at a time and may think over each for a minute. What somebody waits for is planned
+        and checked without that; what is made ahead has the time, and the tasks themselves are always thought over."""
+        return "off" if not ahead and not self.wide(course, role) else ""
 
     def wide(self, course, role="check") -> bool:
         """Whether a role's server answers several at once: one's own model takes them one by one."""
