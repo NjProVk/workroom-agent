@@ -509,7 +509,7 @@ class LockGuard:
             changed = self.listed(args, text)
         with self.exit.lock:
             self.exit.refresh()
-            held = {lock.name: lock for _start, _end, lock in self.exit.held(changed, own)}
+            held = {lock.name: lock for start, end, lock in self.exit.held(changed, own) if self.exit.by_name(lock.name, changed[start:end]) is None}
         for lock in held.values():
             self.event("cut", lock, name, self.described(name, args))
             if lock.source != "app" and lock.name not in self.exit.sent:
