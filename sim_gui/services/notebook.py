@@ -19,7 +19,7 @@ TASK = "task"
 # What a note has beside its title, text and time. The version before these reads and writes the same table without them.
 MORE = {
     "until": "TEXT NOT NULL DEFAULT ''",
-    "author": "TEXT NOT NULL DEFAULT ''",  # "agent" or "user"; "" for a note from before
+    "author": "TEXT NOT NULL DEFAULT ''",  # "agent", "user" or "file" (loaded from one); "" for a note from before
     "project": "TEXT NOT NULL DEFAULT ''",  # the name of the project it was written in, never its path
     "chat": "TEXT NOT NULL DEFAULT ''",
     "created": "TEXT NOT NULL DEFAULT ''",
@@ -96,15 +96,17 @@ def project_notebook(data, project, chat=None):
     return Notebook(folder, chat, folder.name)
 
 
-def projects(data):
-    """The projects that have a notebook: [(name, notebook)]."""
+def projects(data, gone=False):
+    """The projects that have a notebook: [(name, notebook)]. gone: only those whose folder is no longer where it was,
+    renamed or deleted. A folder on a network is not asked about: that may take long."""
     found = []
     for path in sorted((Path(data) / "projects").glob("*/notebook.sqlite3")):
         try:
-            name = Path((path.parent / "project.txt").read_text(encoding="utf-8").strip()).name
+            project = Path((path.parent / "project.txt").read_text(encoding="utf-8").strip())
         except OSError:
             continue
-        found.append((name, Notebook(path.parent)))
+        if not gone or not str(project).startswith("\\\\") and not project.is_dir():
+            found.append((project.name, Notebook(path.parent)))
     return found
 
 
@@ -330,6 +332,22 @@ class Notebook:
             raise ValueError(f"No note is titled {title!r}")
         other.add(note)
         self.delete(note["title"])
+
+    def adopt(self, other):
+        """All that another notebook of the same project has, its past too. Returns how many notes stay there, for their
+        titles are taken here."""
+        left = 0
+        for note in other.all():
+            if self.get(note["title"]) is None:
+                other.move(note["title"], self)
+            else:
+                left += 1
+        for row in other.past():
+            with closing(self.connect()) as db, db:
+                db.execute(f"INSERT INTO past ({ALL}, reason, gone) VALUES ({', '.join('?' * (len(FIELDS) + 2))})",
+                           tuple(row[name] for name in (*FIELDS, "reason", "gone")))
+            other.forget(row["id"])
+        return left
 
     def since(self):
         """The day the uses of these notes began to be counted (the first time this is asked): of the days before

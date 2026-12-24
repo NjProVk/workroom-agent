@@ -73,9 +73,12 @@ button.memory-mark:hover { background: var(--hover); }
 .memory-incoming { display: grid; gap: 12px; }
 .memory-incoming :is(.memory-hint, .notice-block) { margin: 0; }
 .memory-rows { display: grid; gap: 6px; }
-.memory-row { display: flex; align-items: flex-start; gap: 11px; padding: 10px 13px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); cursor: pointer; }
+.memory-row { display: grid; justify-items: start; gap: 5px; min-width: 0; padding: 10px 13px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.memory-row label { display: flex; align-items: flex-start; gap: 11px; width: 100%; min-width: 0; cursor: pointer; }
 .memory-row input { flex: none; margin-block-start: 3px; }
-.memory-row > span { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.memory-row > :not(label) { margin-inline-start: 26px; }
+.memory-row strong { min-width: 0; overflow-wrap: anywhere; }
+.memory-adopt { margin-block-end: 14px; }
 .memory-row strong { font-size: calc(12.5px * var(--text-scale, 1)); font-weight: 600; }
 
 /* Under an answer: one quiet line, and its notes when it is opened */

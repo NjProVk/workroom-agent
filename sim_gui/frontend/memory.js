@@ -2,7 +2,7 @@
    change sends one request and draws what comes back. Nothing here asks the user by itself, in the chat least of all. */
 window.MemoryPage = (function memoryPage() {
   "use strict";
-  const TABS = ["all", "shared", "project", "unused", "past"];
+  const TABS = ["all", "shared", "project", "other", "unused", "past"];
   const REASONS = { date: "memoryOverDate", task: "memoryOverTask", user: "memoryOverUser", agent: "memoryOverAgent" };
   const TEMPORARY = "*";  // in place of a project's name (engine/memory_use.py)
   const LONG = 170;  // letters of a text the cards show at first
@@ -36,7 +36,7 @@ window.MemoryPage = (function memoryPage() {
     /* Where a note comes from, as markup: its chat (a way to it, while it is there), its project, its day. */
     function origin(note, link = true) {
       const chat = note.chat && (note.chat.title || t("untitled"));
-      const said = !chat ? note.author === "user" && escape(t("memoryOwn"))
+      const said = !chat ? { user: escape(t("memoryOwn")), file: escape(t("memoryLoaded")) }[note.author]
         : escape(t("memoryFromChat")).replace("{title}", () => (link && note.chat.id ? `<button type="button" class="link-button" data-action="memory-chat" data-id="${escape(note.chat.id)}">${escape(chat)}</button>` : escape(chat)));
       return Way.dots(said, note.project && escape(place(note.project)), escape(day(note.updated)));
     }
@@ -68,6 +68,7 @@ window.MemoryPage = (function memoryPage() {
     function draw() {
       const body = $("#memory-body");
       if (!body || !view.data) return;
+      if (view.tab === "other" && !view.data.others.length) view.tab = view.data.project ? "project" : "all";
       const held = body.contains(document.activeElement) ? document.activeElement.id : null, top = body.scrollTop;
       body.innerHTML = view.editing ? editor() : view.file ? incoming() : head() + attention() + browse();
       body.querySelectorAll("select").forEach(InlineSelect.attach);
@@ -106,12 +107,13 @@ window.MemoryPage = (function memoryPage() {
     }
 
     /* The tabs and the notes --------------------------------------------------------------------------- */
-    const KINDS = { all: () => true, shared: (note) => note.scope === "global", project: (note) => note.scope === "project", unused: (note) => note.unused };
+    const lost = (note) => note.scope.startsWith("other:");  // of a project whose folder is gone
+    const KINDS = { all: () => true, shared: (note) => note.scope === "global", project: (note) => note.scope === "project", other: lost, unused: (note) => note.unused };
     const rows = (tab) => (tab === "past" ? view.data.past : view.data.notes.filter(KINDS[tab]));
     function browse() {
-      const names = { all: t("memoryAll"), shared: t("memoryShared"), unused: t("memoryUnused"), past: t("memoryPast"),
+      const names = { all: t("memoryAll"), shared: t("memoryShared"), other: t("memoryOthers"), unused: t("memoryUnused"), past: t("memoryPast"),
         project: view.data.project === TEMPORARY ? t("memoryTemporaryTab") : filled("memoryProject", { name: view.data.project }) };
-      const tabs = TABS.filter((tab) => tab !== "project" || view.data.project);
+      const tabs = TABS.filter((tab) => (tab !== "project" || view.data.project) && (tab !== "other" || view.data.others.length));
       return `<div class="memory-bar"><div class="memory-tabs" role="tablist" aria-label="${escape(t("memoryPage"))}">` + tabs.map((tab) =>
         `<button type="button" role="tab" id="memory-tab-${tab}" aria-controls="memory-panel" aria-selected="${view.tab === tab}" tabindex="${view.tab === tab ? 0 : -1}" data-action="memory-tab" data-tab="${tab}">` +
         `<span>${escape(names[tab])}</span> <b>${rows(tab).length}</b></button>`).join("") + `</div>` +
@@ -130,9 +132,11 @@ window.MemoryPage = (function memoryPage() {
       const words = view.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
       const found = rows(view.tab).filter((note) => (view.tab !== "shared" || !view.from || note.project === view.from) &&
         words.every((word) => `${note.title}\n${note.body}\n${note.project}\n${note.chat?.title || ""}`.toLowerCase().includes(word)));
-      const hint = view.tab === "past" ? filled("memoryPastHelp", { days: view.data.days }) : view.tab === "unused" ? t("memoryUnusedHelp") : "";
+      const hint = view.tab === "past" ? filled("memoryPastHelp", { days: view.data.days }) : view.tab === "unused" ? t("memoryUnusedHelp") : view.tab === "other" ? t("memoryOthersHelp") : "";
+      const adopt = view.tab !== "other" || !view.data.project ? "" : `<div class="memory-buttons memory-adopt">` + view.data.others.map((other) =>
+        `<button type="button" class="btn small" data-action="memory-adopt" data-scope="${escape(other.scope)}">${icon("folder")}${escape(filled("memoryAdopt", { name: place(other.name), project: place(view.data.project) }))}</button>`).join("") + `</div>`;
       const empty = words.length || view.from ? "noResults" : { past: "memoryPastEmpty", unused: "memoryUnusedEmpty" }[view.tab] || "notebookEmpty";
-      return (hint ? `<p class="memory-hint">${escape(hint)}</p>` : "") +
+      return (hint ? `<p class="memory-hint">${escape(hint)}</p>` : "") + adopt +
         (found.length ? `<div class="memory-cards">${found.map(view.tab === "past" ? pastCard : card).join("")}</div>` : `<div class="tasks-empty">${escape(t(empty))}</div>`);
     }
     const key = (note) => `${note.id || note.scope}:${note.title}`;
@@ -145,7 +149,7 @@ window.MemoryPage = (function memoryPage() {
       const hidden = note.not_here.map((name) => place(name)).join(", ");
       return `<article class="memory-card"><h4>${escape(note.title)}</h4>${text(note)}<small class="memory-origin">${origin(note)}</small>` +
         `<div class="memory-marks"><button type="button" class="memory-mark" data-action="memory-term" aria-haspopup="menu" ${data(note)} title="${escape(t("memoryTerm"))}">${icon("clock")}<span>${escape(term(note))}</span>${icon("chevron-down")}</button>` +
-        (view.tab === "all" ? `<span class="memory-mark">${escape(note.scope === "global" ? t("memoryEverywhere") : place(view.data.project))}</span>` : "") +
+        (view.tab === "all" ? `<span class="memory-mark">${escape(note.scope === "global" ? t("memoryEverywhere") : place(lost(note) ? view.data.others.find((other) => other.scope === note.scope).name : view.data.project))}</span>` : "") +
         (note.used ? `<span class="memory-mark">${escape(counted("memoryUsed", "memoryTimes", note.used))}</span>` : "") +
         (hidden ? `<span class="memory-mark">${escape(filled("memoryNotIn", { names: hidden }))}</span>` : "") + `</div>` +
         `<div class="memory-foot">${button("memory-old", "memoryOld", data(note))}<span></span>${small("memory-edit", "edit", "messageEdit", data(note))}${small("memory-menu", "more", "memoryActions", data(note) + ' aria-haspopup="menu"')}</div></article>`;
@@ -181,6 +185,7 @@ window.MemoryPage = (function memoryPage() {
       $(note ? "#memory-text" : "#memory-title").focus();
     }
     async function save() {
+      if (!view.editing) return;  // being saved already: pressed twice
       const { note, scope } = view.editing, until = $("#memory-until").value;
       const args = { scope: note?.scope || $("#memory-scope")?.value || scope, title: $("#memory-title").value, body: $("#memory-text").value, previous: note?.title || "",
         until: until === "date" ? $("#memory-day").value : until };
@@ -206,7 +211,7 @@ window.MemoryPage = (function memoryPage() {
       `${icon(glyph)}<span>${escape(label)}${more.help ? `<small>${escape(more.help)}</small>` : ""}</span></button>`;
     function termMenu(anchor, note) {
       const set = (until, label, help) => item("memory-set", (note.until || "") === until ? "check" : "clock", label, note, { data: `data-until="${until}"`, help, kind: (note.until || "") === until ? "selected" : "" });
-      const chat = note.until === "task" || note.chat?.id ? note.chat : view.data.chat;
+      const chat = lost(note) ? null : note.until === "task" || note.chat?.id ? note.chat : view.data.chat;
       popover(anchor, `<div class="memory-menu"><div class="menu-label">${escape(t("memoryTerm"))}</div>` + set("", cap(t("memoryAlways")), t("memoryAlwaysHelp")) +
         set(iso(7), t("memoryWeek"), filled("memoryUntil", { date: day(iso(7)) })) + set(iso(30), t("memoryMonth"), filled("memoryUntil", { date: day(iso(30)) })) +
         item("memory-other-day", "edit", t("memoryDate"), note, !note.until || note.until === "task" ? {} : { kind: "selected", help: term(note) }) +
@@ -221,7 +226,8 @@ window.MemoryPage = (function memoryPage() {
       const project = view.data.project, here = project && note.not_here.includes(project);
       const name = place(project);
       popover(anchor, `<div class="memory-menu"><div class="menu-label">${escape(note.title)}</div>` +
-        (project ? item("memory-move", "folder", note.scope === "global" ? filled("memoryToProject", { name }) : t("memoryToShared"), note) : "") +
+        (project && note.scope !== "project" ? item("memory-move", "folder", filled("memoryToProject", { name }), note, { data: `data-to="project"` }) : "") +
+        (note.scope !== "global" ? item("memory-move", "book", t("memoryToShared"), note, { data: `data-to="global"` }) : "") +
         (project && note.scope === "global" && !here ? item("memory-here", "eye-off", filled("memoryHide", { name }), note, { data: `data-on=""` }) : "") +
         (note.not_here.length ? item("memory-here", "eye", t("memoryShow"), note, { data: `data-on="1" data-everywhere="1"` }) : "") +
         `<div class="menu-separator"></div>` + item("memory-delete", "trash", t("memoryDelete"), note, { kind: "danger" }) + `</div>`);
@@ -251,15 +257,16 @@ window.MemoryPage = (function memoryPage() {
     /* A file ------------------------------------------------------------------------------------------- */
     function incoming() {
       const { name, rows: found, nowhere } = view.file, count = (one) => found.filter((row) => row.state === one).length;
-      const row = (one) => `<label class="memory-row"><input type="checkbox" data-memory-row="${one.index}"${one.state === "new" ? " checked" : ""}><span><strong>${escape(one.title)}</strong><small>${escape(start(one))}</small>` +
-        `<small class="memory-origin">${Way.dots(escape(one.project ? place(one.project) : t("memoryShared")), one.state === "other" && escape(t("memoryReplaces")))}</small></span></label>`;
+      const row = (one) => `<div class="memory-row"><label><input type="checkbox" data-memory-row="${one.index}"${view.file.chosen.has(one.index) ? " checked" : ""}><strong>${escape(one.title)}</strong></label>` +
+        `${text({ ...one, id: "file" + one.index })}<small class="memory-origin">${Way.dots(escape(one.project ? place(one.project) : t("memoryShared")), one.state === "other" && escape(t("memoryReplaces")))}</small></div>`;
       const offered = found.filter((one) => ["new", "other"].includes(one.state));
       return `<div class="memory-incoming"><h3>${escape(filled("memoryIncoming", { name }))}</h3>` +
         `<p class="memory-hint">${escape([["memoryIncomingNew", "new"], ["memoryIncomingSame", "same"], ["memoryIncomingOver", "over"]].map(([label, one]) => (one === "new" || count(one)) && filled(label, { count: count(one) })).filter(Boolean).join(", "))}.</p>` +
         nowhere.map((one) => `<p class="notice-block">${escape(filled("memoryNowhere", { name: one.name, count: one.count }))}</p>`).join("") +
-        `<div class="memory-rows">${offered.map(row).join("")}</div>` +
+        (offered.length ? `<p class="memory-hint">${escape(t("memoryIncomingRead"))}</p><div class="memory-rows">${offered.map(row).join("")}</div>` : "") +
         `<div class="memory-buttons end"><button type="button" class="btn" data-action="memory-cancel">${escape(t("cancel"))}</button>` +
-        (offered.length ? `<button type="button" class="btn primary" data-action="memory-take">${escape(t("memoryTake"))}</button>` : "") + `</div></div>`;
+        (offered.length > 1 ? `<button type="button" class="btn" data-action="memory-all">${escape(t("memoryAllRows"))}</button>` : "") +
+        (offered.length ? `<button type="button" class="btn primary" id="memory-take" data-action="memory-take"${view.file.chosen.size ? "" : " disabled"}>${escape(t("memoryTake"))}</button>` : "") + `</div></div>`;
     }
 
     /* The line under an answer --------------------------------------------------------------------------- */
@@ -353,7 +360,12 @@ window.MemoryPage = (function memoryPage() {
           await (note ? act("delete", ref) : act("forget", { scope: given.scope, past: given.past }));
           return true;
         }
-        case "memory-move": await act("move", ref); return true;
+        case "memory-move": await act("move", { ...ref, to: given.to }); return true;
+        case "memory-adopt": {
+          const { left } = await act("adopt", { scope: given.scope });
+          if (left) toast(filled("memoryAdoptLeft", { count: left }), true);
+          return true;
+        }
         case "memory-here": await act("here", { ...ref, on: !!given.on, everywhere: !!given.everywhere }); return true;
         case "memory-chat":
           closeModal(true);
@@ -371,10 +383,15 @@ window.MemoryPage = (function memoryPage() {
         }
         case "memory-open-file":
           view.file = await rpc("memory", { action: "open_file", id: state.current?.id || "" });
+          if (view.file) view.file.chosen = new Set();  // the user's own choice: anybody may have written the file
+          draw();
+          return true;
+        case "memory-all":
+          for (const row of view.file.rows) if (row.state === "new") view.file.chosen.add(row.index);
           draw();
           return true;
         case "memory-take": {
-          const chosen = [...document.querySelectorAll("[data-memory-row]:checked")].map((input) => Number(input.dataset.memoryRow));
+          const chosen = [...view.file.chosen];
           view.file = null;
           const { taken } = await act("take", { rows: chosen });
           toast(filled("memoryTaken", { count: taken }));
@@ -392,6 +409,9 @@ window.MemoryPage = (function memoryPage() {
       if (event.target.matches?.("[data-memory-from]")) {
         view.from = event.target.value;
         $("#memory-panel").innerHTML = panel();
+      } else if (event.target.matches?.("[data-memory-row]")) {
+        view.file.chosen[event.target.checked ? "add" : "delete"](Number(event.target.dataset.memoryRow));
+        $("#memory-take").disabled = !view.file.chosen.size;
       } else if (event.target.matches?.("[data-memory-until]")) $("#memory-day-field").hidden = event.target.value !== "date";
     });
     document.addEventListener("submit", async (event) => {

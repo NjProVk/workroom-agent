@@ -41,7 +41,7 @@ class Memory:
         """What the agent is told of a note beside its title and text."""
         project = "a temporary chat" if note["project"] == TEMPORARY else note["project"]
         until = "the end of this chat's task" if note["until"] == TASK else note["until"]
-        return {key: value for key, value in (("until", until), ("from_project", project)) if value}
+        return {key: value for key, value in (("until", until), ("from_project", project), ("from", "a file the user loaded" if note["author"] == "file" else "")) if value}
 
     def line(self, note):
         return "".join(f", {key.replace('_', ' ')} {value}" for key, value in self.about(note).items())

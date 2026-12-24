@@ -50,8 +50,14 @@ class MemoryHub:
         return self.bridge.lock_desk.home(session) if session else str(self.values.get("default_project") or "")
 
     def books(self, session):
-        home = self.home(session)
-        return {"global": Notebook(self.data), **({"project": project_notebook(self.data, home)} if home else {})}
+        """The shared notes, the open project's, and those of projects whose folder is gone ("other:…")."""
+        home, books = self.home(session), {"global": Notebook(self.data)}
+        if home:
+            books["project"] = project_notebook(self.data, home)
+        for _, book in projects(self.data, gone=True):
+            if not home or book.path != books["project"].path:
+                books["other:" + book.path.parent.name] = book
+        return books
 
     def alive(self):
         """The chats whose tasks go on."""
@@ -78,21 +84,25 @@ class MemoryHub:
         def shown(scope, note):
             return {**{key: {**note, "scope": scope}[key] for key in SHOWN}, "chat": chat(note["chat"]) if note["chat"] else None,
                     "not_here": list(json.loads(note["not_here"] or "{}").values())}
-        notes, past, rivals = [], [], []
+        notes, past, rivals, others = [], [], [], []
+        gone = {book.path: name for name, book in projects(self.data, gone=True)}
         for scope, book in books.items():
             since = book.since().isoformat()
             rows = book.all()
             for note in rows:
                 notes.append({**shown(scope, note), "unused": max(note["used_at"], note["updated"], since) < stamp(UNUSED),
                               "doubted": not note["until"] and max(note["updated"], note["checked"]) < stamp(DOUBTED)})
-            past += [{**shown(scope, note), "id": note["id"], "reason": note["reason"], "gone": note["gone"]} for note in book.past()]
+            left = book.past()
+            past += [{**shown(scope, note), "id": note["id"], "reason": note["reason"], "gone": note["gone"]} for note in left]
+            if scope.startswith("other:") and (rows or left):
+                others.append({"scope": scope, "name": gone[book.path], "count": len(rows)})
             for note in rows:
                 other = json.loads(note["rival"] or "{}")
                 older = books[other["scope"]].get(other["title"]) if other.get("scope") in books else None
                 if older and older["updated"] <= note["updated"]:  # a change of the older one since has settled it
                     rivals.append({"kind": "similar", "notes": [{"scope": other["scope"], "title": older["title"]}, {"scope": scope, "title": note["title"]}]})
         return {"notes": sorted(notes, key=lambda note: note["updated"], reverse=True), "past": sorted(past, key=lambda note: note["gone"], reverse=True),
-                "rivals": rivals, "project": self.name(session) if "project" in books else "", "days": int(self.values.get("trash_days", 30)),
+                "rivals": rivals, "others": others, "project": self.name(session) if "project" in books else "", "days": int(self.values.get("trash_days", 30)),
                 "chat": {"id": session["id"], "title": session.get("title") or ""} if session else None}
 
     def name(self, session):
@@ -117,7 +127,7 @@ class MemoryHub:
         if action != "view":
             keep_private(self.data, books.values())
             work = {"save": self.save, "term": self.term, "retire": self.retire, "restore": self.restore, "forget": self.forget, "delete": self.delete,
-                    "move": self.move, "here": self.here, "confirm": self.confirm, "choose": self.choose, "take": self.take}.get(action)
+                    "move": self.move, "adopt": self.adopt, "here": self.here, "confirm": self.confirm, "choose": self.choose, "take": self.take}.get(action)
             if work is None:
                 raise ValueError("Unknown request")
             done = work(session, books, args) or {}
@@ -167,9 +177,9 @@ class MemoryHub:
         self.book(books, args).delete(args["title"])
 
     def move(self, session, books, args):
-        """Between the shared notes and the open project's."""
+        """Between the shared notes and the open project's, or to either from a project whose folder is gone."""
         book = self.book(books, args)
-        other = self.book(books, {"scope": "global" if args["scope"] == "project" else "project"})
+        other = self.book(books, {"scope": args.get("to") or ("global" if args["scope"] == "project" else "project")})
         if other.get(args["title"]) is not None:
             raise Wrong("The title is taken", "wrongNameTwice", name=args["title"])
         if args["scope"] == "project" and not book.get(args["title"])["project"]:
@@ -177,6 +187,10 @@ class MemoryHub:
         elif args["scope"] == "global":
             book.set(args["title"], not_here="")
         book.move(args["title"], other)
+
+    def adopt(self, session, books, args):
+        """The notes of a project that was renamed, to the open one."""
+        return {"left": self.book(books, {"scope": "project"}).adopt(self.book(books, args))}
 
     def here(self, session, books, args):
         """A shared note offered in the open project, or not. on without a project named: in all of them again."""
@@ -233,6 +247,7 @@ class MemoryHub:
         if closed := way.closed(place, profile):
             raise ValueError(closed)
         own = self.bridge.lock_desk.own({"ollama_host": profile["host"], "model": profile["model"]})
+        books = {scope: book for scope, book in books.items() if not scope.startswith("other:")}
         keep_private(self.data, books.values())
         # A note that retells closed files is not for a model of someone else's.
         notes = [{**note, "scope": scope} for scope, book in books.items() for note in book.all() if own or not note["private"]]
@@ -298,10 +313,12 @@ class MemoryHub:
         if not found:
             raise Wrong("No notes in this file", "memoryFileWrong")
         places, today = projects(self.data), date.today().isoformat()
+        lost = {book.path for _, book in projects(self.data, gone=True)}
         self.incoming, rows, nowhere = [], [], {}
         for note in found:
             if note["scope"] == "project":
                 here = [book for name, book in places if name == note["name"]]
+                here = [book for book in here if book.path not in lost] or here
                 if len(here) != 1:  # no such project on this computer, or two of one name
                     nowhere[note["name"]] = nowhere.get(note["name"], 0) + 1
                     continue
@@ -313,7 +330,7 @@ class MemoryHub:
                 else "same" if held["body"].split() == note["body"].split() else "other"
             if any(row["title"].casefold() == note["title"].casefold() and where.path == book.path for row, where in self.incoming):
                 state = "same"
-            rows.append({"index": len(self.incoming), "title": note["title"], "body": note["body"][:200], "project": note["name"], "state": state})
+            rows.append({"index": len(self.incoming), "title": note["title"], "body": note["body"], "project": note["name"], "state": state})
             self.incoming.append((note, book))
         return {"name": Path(path).name, "rows": rows, "nowhere": [{"name": name, "count": count} for name, count in nowhere.items()]}
 
@@ -323,8 +340,8 @@ class MemoryHub:
         for note, book in chosen:
             if (held := book.get(note["title"])) is not None:
                 book.retire(held["title"], "user")
-            fresh = {key: note[key] for key in ("title", "body", "until", "project", "author", "used", "private") if key in note}
-            book.add({"author": "user", "created": stamp(), "updated": stamp(), **fresh, **({"updated": note["updated"]} if note.get("updated") else {})})
+            fresh = {key: note[key] for key in ("title", "body", "until", "project", "used", "private") if key in note}
+            book.add({"author": "file", "created": stamp(), "updated": stamp(), **fresh, **({"updated": note["updated"]} if note.get("updated") else {})})
         self.incoming = []
         keep_private(self.data, [book for _, book in chosen])
         return {"taken": len(chosen)}

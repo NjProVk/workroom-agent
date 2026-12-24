@@ -5143,5 +5143,12 @@
   "shownRepair": "The agent offers: it is \"{name}\" now.",
   "shownRepairNo": "No",
   "shownAsks": "Action \"{name}\"",
-  "shownWhy_site": "This is another site than when it was shown. The password is not written here."
+  "shownWhy_site": "This is another site than when it was shown. The password is not written here.",
+  "memoryOthers": "Other projects",
+  "memoryOthersHelp": "These projects are no longer where they were: the folder was renamed, moved or deleted. The agent sees their notes only after you move them to the open project or to the general notes.",
+  "memoryAdopt": "Move everything from “{name}” to “{project}”",
+  "memoryAdoptLeft": "Left where they were: {count}. This project already has notes with these titles.",
+  "memoryLoaded": "from a file",
+  "memoryIncomingRead": "Read them and tick what to take: the agent will treat these notes as its own.",
+  "memoryAllRows": "Tick all new ones"
 }
