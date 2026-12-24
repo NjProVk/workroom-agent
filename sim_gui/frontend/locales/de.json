@@ -2274,7 +2274,13 @@
   "watchNewTitle": "Neuer Wächter",
   "watchEmpty": "Noch keine Wächter",
   "watchEmptyHelp": "Setzen Sie einen auf einen Preis, einen Newsfeed, einen Ordner oder Ihren eigenen Server an. Er sieht selbst nach, kostenlos und rund um die Uhr, solange die App geöffnet ist, und meldet sich nur, wenn es etwas zu sagen gibt.",
-  "watchEmptySay": "Oder bitten Sie im Chat darum: „Verfolge die KI-Nachrichten und schreib mir über neue Modelle“.",
+  "watchSay": "Schreiben Sie in eigenen Worten, was beobachtet werden soll",
+  "watchSayHint": "Sag mir, wenn Flüge nach Lissabon unter 120 € kosten",
+  "watchSaySend": "Dem Agenten geben",
+  "watchSayHelp": "Der Agent findet die passende Quelle, prüft sie und stellt den Wächter auf, in einem neuen Chat.",
+  "watchSayOr": "oder selbst einrichten",
+  "watchSayMessage": "Stell einen Wächter auf (watch): {words}",
+  "watchSayEmpty": "Schreiben Sie, was beobachtet werden soll",
   "watchToSee": {
     "one": "Wächter hat Ihnen etwas zu zeigen",
     "other": "Wächter haben Ihnen etwas zu zeigen"

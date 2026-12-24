@@ -2205,7 +2205,13 @@
   "watchNewTitle": "New watcher",
   "watchEmpty": "No watchers yet",
   "watchEmptyHelp": "Set one on a price, a news feed, a folder or your own server. It looks by itself, for free and around the clock while the app is open, and speaks only when there is something to say.",
-  "watchEmptySay": "Or ask in a chat: “Watch the AI news and write to me about new models”.",
+  "watchSay": "Say in your own words what to watch",
+  "watchSayHint": "Tell me when tickets to Lisbon cost less than €120",
+  "watchSaySend": "Give it to the agent",
+  "watchSayHelp": "The agent finds where to look, checks it and sets the watcher up, in a new chat.",
+  "watchSayOr": "or set it up yourself",
+  "watchSayMessage": "Set up a watcher (watch): {words}",
+  "watchSayEmpty": "Write what to watch",
   "watchToSee": {
     "one": "watcher has something to show you",
     "other": "watchers have something to show you"

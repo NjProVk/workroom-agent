@@ -17,6 +17,9 @@ The page opens from the sidebar. **Settings → Schedule** has a switch for them
 2. **Tell me when.** One condition or several, any of them or all at once.
 3. **Then do.** Steps, one after another; their order can be changed.
 
+**In your own words**, at the top of the same window: "Tell me when tickets to Lisbon cost less than €120".
+*Give it to the agent* begins a chat with it, and the rest goes as below.
+
 **In a chat** (one begun after the switch was turned on): "Watch the AI news and write to me about new
 models". The agent looks for the source and reads it first. When nothing comes, the app sets nothing up
 and the agent tells you why; the app holds to that, not the model. In "Ask" a card shows what it will

@@ -10,7 +10,7 @@ window.Transcript = (() => {
     if (/pause|wait|sleep/i.test(name)) return "clock";
     if (/notebook|memory|recall/i.test(name)) return "book";
     if (/mcp/i.test(name)) return "plug";
-    if (/command|console|terminal|ssh|shell|bash/i.test(name))
+    if (/command|console|terminal|ssh|shell|bash|machine_(?:run|job)/i.test(name))
       return "terminal";
     if (/write|edit|create|patch|delete|rename|mkdir/i.test(name))
       return "edit";

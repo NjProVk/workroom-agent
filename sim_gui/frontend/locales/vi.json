@@ -2260,7 +2260,13 @@
   "watchNewTitle": "Trình theo dõi mới",
   "watchEmpty": "Chưa có trình theo dõi nào",
   "watchEmptyHelp": "Hãy đặt một trình theo dõi cho mức giá, nguồn tin, thư mục hoặc máy chủ của bạn. Nó tự xem, miễn phí và suốt ngày đêm khi ứng dụng còn mở, và chỉ lên tiếng khi có điều cần nói.",
-  "watchEmptySay": "Hoặc nhờ trong cuộc trò chuyện: “Theo dõi tin tức về AI và viết cho tôi về các mô hình mới”.",
+  "watchSay": "Viết bằng lời của bạn cần theo dõi điều gì",
+  "watchSayHint": "Báo cho tôi khi vé đi Lisbon rẻ hơn 120 €",
+  "watchSaySend": "Giao cho tác nhân",
+  "watchSayHelp": "Tác nhân tìm nơi để xem, kiểm tra rồi đặt trình theo dõi, trong một cuộc trò chuyện mới.",
+  "watchSayOr": "hoặc tự thiết lập",
+  "watchSayMessage": "Đặt một trình theo dõi (watch): {words}",
+  "watchSayEmpty": "Hãy viết cần theo dõi điều gì",
   "watchToSee": {
     "other": "trình theo dõi có điều muốn cho bạn xem"
   },

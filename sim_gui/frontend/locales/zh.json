@@ -2260,7 +2260,13 @@
   "watchNewTitle": "新建监控",
   "watchEmpty": "还没有监控",
   "watchEmptyHelp": "为价格、新闻源、文件夹或你自己的服务器设置一个监控。只要应用开着，它就会全天免费自动查看，只在有事要说时才出声。",
-  "watchEmptySay": "也可以在聊天中说：“关注 AI 新闻，有新模型就告诉我”。",
+  "watchSay": "用自己的话写下要关注什么",
+  "watchSayHint": "去里斯本的机票低于 120 欧元时告诉我",
+  "watchSaySend": "交给智能体",
+  "watchSayHelp": "智能体会在新聊天中找到该看哪里，检查后设好监控。",
+  "watchSayOr": "或自己设置",
+  "watchSayMessage": "请设置一个监控（watch）：{words}",
+  "watchSayEmpty": "请写明要关注什么",
   "watchToSee": {
     "other": "个监控有内容等你查看"
   },

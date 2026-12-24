@@ -2260,7 +2260,13 @@
   "watchNewTitle": "새 지킴이",
   "watchEmpty": "아직 지킴이가 없습니다",
   "watchEmptyHelp": "가격, 뉴스 피드, 폴더, 내 서버에 지킴이를 붙여 보세요. 앱이 열려 있는 동안 하루 종일 무료로 스스로 살피며, 알릴 것이 있을 때만 말합니다.",
-  "watchEmptySay": "채팅에서 부탁해도 됩니다: “AI 뉴스를 살피다가 새 모델이 나오면 알려 줘”.",
+  "watchSay": "무엇을 지켜볼지 말로 적으세요",
+  "watchSayHint": "리스본행 항공권이 120유로보다 싸지면 알려 줘",
+  "watchSaySend": "에이전트에게 맡기기",
+  "watchSayHelp": "에이전트가 새 채팅에서 어디를 볼지 찾아 확인하고 지킴이를 세웁니다.",
+  "watchSayOr": "또는 직접 설정",
+  "watchSayMessage": "지킴이를 세워 줘 (watch): {words}",
+  "watchSayEmpty": "무엇을 지켜볼지 적으세요",
   "watchToSee": {
     "other": "개 지킴이가 보여 줄 것이 있습니다"
   },
