@@ -151,7 +151,9 @@ def test_an_edit_is_shown_as_its_change_with_every_line_in_its_place():
     question = {"id": "q", "kind": "confirm", "message": message, "view": view}
     assert asked(question)["partial"] is True
     from sim_gui.task_queue import change_lines
-    assert change_lines(question) == EDIT.split("\n") and change_lines(question, 3) == [*EDIT.split("\n")[:3], f"… (+{len(view['diff']) - 3})"]
+    whole = EDIT.split("\n")
+    assert change_lines(question, blank=True) == whole and change_lines(question, 3, blank=True) == [*whole[:3], f"… (+{len(whole) - 3})"]
+    assert change_lines(question) == [line for line in whole if line != " "]  # a message has no empty lines of the code around
     assert change_lines({"view": {"rows": []}}) == []
 
 

@@ -270,7 +270,7 @@ def parse_date(raw):
     {SCRAPER_OLD}
     return published.date().isoformat()
 '''
-SCRAPER_NEW = 'published = datetime.fromisoformat(raw[:10])  # the site sends 2026-11-28 now'
+SCRAPER_NEW = 'published = datetime.fromisoformat(raw[:10])'
 LOG = """2026-11-28 03:00:02 nightly scrape started
 Traceback (most recent call last):
   File "scraper.py", line 6, in parse_date
