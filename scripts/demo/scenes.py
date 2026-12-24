@@ -381,6 +381,7 @@ class Languages(Scene):
 class Undo(Scene):
     """A turn taken back: the files it wrote, shown and then put back as they were."""
     settings = {"permission_mode": "bypassPermissions", "plan_read": False}
+    paced = True
     warm = "Add an --align option to csv2md so number columns can be right-aligned."
     steps = [
         step("edit-table", "edit_file", {"path": "csv2md/table.py", "old_string": TABLE_OLD, "new_string": TABLE_NEW}),

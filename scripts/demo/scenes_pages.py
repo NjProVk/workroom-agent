@@ -72,6 +72,7 @@ class Connections(Indoors):
     their own, and the clip's model server answers for both: the lists of models are given here, and the engine of a chat
     with a cloud's model is started with the server's address in its place."""
     settings = {"planning_enabled": False, "plan_read": False, "permission_mode": "bypassPermissions", "change_card": False}
+    paced = True
     task = "Add an --align option to csv2md so number columns can be right-aligned."
     other = "What does this project do?"
     review = "Read this change with fresh eyes: what did we miss?"
