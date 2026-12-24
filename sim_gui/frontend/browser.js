@@ -3,7 +3,7 @@ window.BrowserPanel = {
   /* page: the large view in a tab of its own; openPage opens that tab. shared holds who drives
      the browser, so the side panel and the tab agree. extras: what else is done in the panel (point_mode.js,
      shown_record.js), each with its own part of it. */
-  create({ rpc, escape, icon, t, session, showSession, settings, error, page = false, openPage = null, extras = [],
+  create({ rpc, escape, icon, t, session, chosen, showSession, settings, error, page = false, openPage = null, extras = [],
            shared = { takenOver: null } }) {
     let root = null,
       timer = null,
@@ -334,10 +334,7 @@ window.BrowserPanel = {
       busy = true;
       controls();
       try {
-        const value = await rpc(
-          "browser_start",
-          session()?.id ? { id: session().id } : {},
-        );
+        const value = await rpc("browser_start", chosen());
         showSession(value);
         mountedSession = value.id;
         const token = generation;

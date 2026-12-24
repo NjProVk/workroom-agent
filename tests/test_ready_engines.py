@@ -2,6 +2,7 @@
 and the engine of a chat not made yet. With the real engine, against a local model server."""
 from __future__ import annotations
 
+import json
 import threading
 import time
 from http.server import ThreadingHTTPServer
@@ -59,6 +60,23 @@ def test_nothing_starts_by_itself_without_the_apps_window(bridge):
     bridge.ready.active = True
     bridge.settings.values["engine_ready"] = False
     assert bridge.ready.warm({}) is False and bridge.ready.draft is None
+
+
+def test_a_browser_opened_before_the_first_message_is_there_after_it(bridge, monkeypatch):
+    """The engine that holds the browser is the one the message goes to: another would close the site the user opened."""
+    bridge.settings.values.update(use_mcp=True, mcp_enabled=["browser"])
+    started = []
+    monkeypatch.setattr(bridge, "make_process", lambda session, options, after=None: started.append(options) or real(session, {**options, "use_mcp": False}, after))
+    real = type(bridge).make_process.__get__(bridge)
+    chosen = {"model": "another-model", "permission_mode": "acceptEdits", "mode": {"planning_enabled": False}}
+    bridge.request(json.dumps({"id": "b", "method": "browser_start", "args": chosen}))
+    session = bridge.sessions[bridge.visible]
+    process = bridge.processes[session["id"]]
+    assert until(bridge, lambda: process.ready and session["status"] == "idle")
+    bridge.send_message({"id": session["id"], "text": "Hello", "model": "another-model", "permission_mode": "acceptEdits"})
+    assert bridge.processes[session["id"]] is process and len(started) == 1
+    assert until(bridge, answered(bridge, session))
+    assert session["mode"] == {"planning_enabled": False}
 
 
 def test_a_new_chats_engine_is_ready_when_its_message_is_sent(bridge):

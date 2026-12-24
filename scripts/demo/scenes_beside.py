@@ -6,7 +6,8 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from scenes import VIEW_PARK, Scene, other_projects, step
+from scenes import (CLI_NEW, CLI_OLD, TABLE_NEW, TABLE_OLD, TESTS_NEW, TESTS_OLD, VIEW_PARK, Hero, Scene, other_projects, step,
+                    todos)
 
 
 # ---------------------------------------------------------------- a site of the user's own, on this computer
@@ -170,6 +171,8 @@ class Point(Scene):
         stage.pause(1500)
         page.locator('[data-browser="open-page"]').first.click()
         stage.wait("#browser-tab-content .browser-image")
+        page.locator('[data-action="toggle-details"]').first.click()  # one view of the browser is enough
+        page.mouse.move(900, 740)
         stage.pause(1800)
         stage.record()
         stage.caption("Your page in the agent's browser")
@@ -182,19 +185,52 @@ class Point(Scene):
         stage.caption("All the places go as one message")
         stage.pause(700)
         stage.click('#browser-tab-content [data-point="send"]')
+        stage.pause(700)
+        stage.click("#code-tab")
         stage.wait("#messages .points-sent")
         stage.caption("The agent finds each place in the code")
-        stage.wait("#messages >> text=in four words", timeout=120_000)
-        after = stage.wait("#messages .point-pair", timeout=60_000)
+        stage.wait("#messages >> text=in four words", timeout=120_000, within=5)
+        after = stage.wait("#messages .point-pair", timeout=60_000, within=2)
         stage.pause(900)
         stage.caption("Under the answer: each place before and after")
-        after.last.scroll_into_view_if_needed()
-        stage.focus(stage.around(after), zoom=1.5)
         page.mouse.move(*VIEW_PARK, steps=10)
+        after.first.evaluate("(pair) => pair.parentElement.parentElement.scrollIntoView({ block: 'center', behavior: 'smooth' })")
+        stage.pause(600)
+        stage.focus(stage.around(after), zoom=1.45)
         stage.pause(3600)
         stage.focus(None)
-        stage.pause(700)
+        stage.caption("And the page itself")
+        stage.click('.surface-tab.browser-tab, [data-action="browser-tab"]')
+        stage.wait("#browser-tab-content .browser-image")
+        page.mouse.move(900, 740, steps=10)
+        stage.pause(2600)
         stage.stop()
 
 
-BESIDE = {"point": Point}
+# ---------------------------------------------------------------- the guide's first picture
+
+class Home(Scene):
+    """No clip: one picture of a chat at rest, its last turn done, with the activity panel beside it."""
+    settings = {"permission_mode": "bypassPermissions", "plan_read": False}
+    paced = True
+    steps = [step("todo-1", "todo_write", todos("completed", "completed", "in_progress")),
+             step("edit-table", "edit_file", {"path": "csv2md/table.py", "old_string": TABLE_OLD, "new_string": TABLE_NEW}),
+             step("edit-cli", "edit_file", {"path": "csv2md/cli.py", "old_string": CLI_OLD, "new_string": CLI_NEW}),
+             step("edit-tests", "edit_file", {"path": "tests/test_table.py", "old_string": TESTS_OLD, "new_string": TESTS_NEW}),
+             step("run-tests", "run_command", {"cmd_command": "python -m unittest -v", "description": "Run all the tests"}),
+             step("todo-2", "todo_write", todos("completed", "completed", "completed"))]
+    final = Hero.final
+
+    def run(self, stage):
+        page = stage.page
+        page.locator("#prompt").click()
+        page.keyboard.type(Hero.prompt)
+        page.keyboard.press("Enter")
+        stage.wait("#messages >> text=4 tests pass")
+        page.locator('[data-action="toggle-details"]').first.click()
+        page.locator('[data-action="details-tab"][data-tab="activity"]').click()
+        stage.pause(2500)
+        stage.shot("home")
+
+
+BESIDE = {"point": Point, "home": Home}
