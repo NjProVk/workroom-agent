@@ -114,6 +114,8 @@
   "cause_history": "Zmieniła się historia: kompresja lub edycja",
   "cause_slot": "Zmienił się slot serwera",
   "cause_evicted": "Serwer stracił pamięć podręczną: inny czat, podagent lub restart",
+  "cause_refused": "Po odmowach serwera odpowiedziała zapewne inna maszyna, bez tej pamięci podręcznej",
+  "cause_cloud": "Chmura nie znalazła pamięci podręcznej: trzyma ją krótko i nie na każdej maszynie",
   "slotSaved": "zapisano na dysku serwera: {count}",
   "slotRestored": "wczytano z dysku serwera: {count}",
   "seconds": "s",

@@ -114,6 +114,8 @@
   "cause_history": "Der Verlauf hat sich geändert: komprimiert oder bearbeitet",
   "cause_slot": "Der Slot des Servers hat gewechselt",
   "cause_evicted": "Der Server hat seinen Cache verloren: ein anderer Chat, ein Unteragent oder ein Neustart",
+  "cause_refused": "Nach Absagen des Servers hat wohl eine andere Maschine ohne diesen Cache geantwortet",
+  "cause_cloud": "Die Cloud hat ihren Cache nicht gefunden: Er wird nur kurz und nicht auf jeder Maschine gehalten",
   "slotSaved": "auf der Festplatte des Servers gespeichert: {count}",
   "slotRestored": "von der Festplatte des Servers geladen: {count}",
   "seconds": "s",

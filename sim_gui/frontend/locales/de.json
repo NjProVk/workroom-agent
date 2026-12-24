@@ -2533,6 +2533,8 @@
   "cacheCause_slot": "Serverslot geändert",
   "cacheCause_provider": "OpenRouter gab die Anfrage an eine andere Firma",
   "cacheCause_evicted": "Cache verloren durch anderen Chat, Unteragenten oder Neustart",
+  "cacheCause_refused": "nach Absagen des Servers hat wohl eine andere Maschine ohne diesen Cache geantwortet",
+  "cacheCause_cloud": "die Cloud hat ihren Cache nicht gefunden: Er wird nur kurz und nicht auf jeder Maschine gehalten",
   "cacheSettingsTitle": "Servercache",
   "showCacheStats": "Cachewerte an Antworten anzeigen",
   "showCacheStatsHelp": "Neben den Antworttoken stehen Cachetreffer und neu gelesene Token. Details je Anfrage im Tooltip. Sichtbar, wenn der Server meldet (etwa llama.cpp).",

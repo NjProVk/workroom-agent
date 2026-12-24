@@ -115,6 +115,32 @@ def test_a_chat_thrown_back_and_forth_is_told_once_a_turn(worker):
     assert len(notices(worker)) == 2 and len(worker.turn_switches) == 4
 
 
+def test_a_cache_lost_after_refusals_or_in_a_cloud_is_put_down_to_that(worker):
+    """The same company refused four times with 429 and then answered without its cache. "Another chat, a subagent or a
+    restart took it" was not true of it, nor is it of any cloud."""
+    worker.provider = "openrouter"
+    call(worker, "Pareto", 0, 50_000)
+    call(worker, "Pareto", 50_000, 500)
+    refusal = {"key": "modelRetryLimit", "detail": "429", "params": {}, "group": "model-retry"}
+    for _ in range(4):
+        worker.event("notice", refusal)
+    call(worker, "Pareto", 0, 51_000)
+    assert worker.turn_cache[-1]["cause"] == "refused"
+    call(worker, "Pareto", 51_000, 600)
+    call(worker, "Pareto", 0, 52_000)
+    assert worker.turn_cache[-1]["cause"] == "cloud"
+    worker.event("subagent_event", {"id": "w1", "event": {"type": "notice", "payload": refusal}})  # a subagent's is not the chat's
+    call(worker, "Pareto", 0, 53_000)
+    assert worker.turn_cache[-1]["cause"] == "cloud"
+    worker.provider = "llamacpp"  # one's own server: there another chat does take the place
+    call(worker, "", 0, 54_000)
+    assert worker.turn_cache[-1]["cause"] == ""
+    worker.event("notice", refusal)
+    call(worker, "", 54_000, 300, cause="tools")
+    call(worker, "", 0, 55_000, cause="tools")
+    assert worker.turn_cache[-1]["cause"] == "tools"  # what the app itself changed comes first
+
+
 def test_a_switch_that_lost_nothing_or_followed_another_model_is_no_news(worker):
     call(worker, "Morph", 0, 50_000)
     call(worker, "Relace", 50_000, 600)  # it had the chat too

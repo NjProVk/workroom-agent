@@ -209,6 +209,7 @@ class Worker:
         self.turn_tokens = {}
         self.cache_held = None
         self.cache_provider = ""  # the company on OpenRouter that answered last: the cache is there
+        self.refused = False  # the server turned the agent's request away since its last answer
         # Of that, the last call's prompt alone, and whether its answer began with reasoning.
         self.cache_prompt, self.cache_reasoned = None, False
         # How fast the server says it wrote the turn's last answer (tokens a second), when it says.
@@ -540,6 +541,8 @@ class Worker:
             self.changes_dirty = True
         if kind == "subagent_event" and payload.get("event", {}).get("type") == "tool_result":
             self.changes_dirty = True
+        if kind == "notice" and isinstance(payload, dict) and payload.get("group") == "model-retry":
+            self.refused = True
         if self.timeline is not None:
             self.on_timeline(kind, payload, inner)
         emit(kind, payload)
@@ -647,12 +650,16 @@ class Worker:
                    "prompt": usage.get("prompt") or 0, "cause": usage.get("cause") or ""}
             if lost and row["cause"] != "model" and self.switched(usage, lost):
                 row["cause"] = "provider"
+            elif lost and not row["cause"] and (self.refused or self.in_a_cloud()):
+                # No chat of the user's takes the place in a cloud: it keeps a cache for minutes, on one of its machines.
+                row["cause"] = "refused" if self.refused else "cloud"
             if usage.get("claude_cache"):
                 row["cache_write"] = usage.get("cache_write", 0)
             restored = (usage.get("slot_cache") or {}).get("restored")
             if restored:
                 row["restored"] = restored  # loaded back from the server's disk before this call
             self.turn_cache.append(row)
+        self.refused = False
         self.turn_speed = usage.get("speed") or self.turn_speed
         self.turn_provider = usage.get("provider") or self.turn_provider
         self.cache_provider = usage.get("provider") or self.cache_provider
@@ -660,6 +667,10 @@ class Worker:
         self.cache_held = ((usage.get("cached") or 0) + usage.get("cache_write", 0) if usage.get("claude_cache")
                            else (usage.get("prompt") or 0) + (usage.get("completion") or 0))
         self.cache_prompt, self.cache_reasoned = usage.get("prompt") or 0, bool(usage.get("reasoned"))
+
+    def in_a_cloud(self) -> bool:
+        from agent_sim.core.hosts import is_local
+        return self.provider in {"openrouter", "anthropic"} or bool(self.model_host) and not is_local(self.model_host)
 
     def switched(self, usage, lost):
         """OpenRouter gave this request to another company than the last one: the chat's cache stayed
@@ -1791,6 +1802,7 @@ class Worker:
         self.turn_speed = 0
         self.script_notes = []
         if self.timeline is not None:
+            self.timeline.cloud = self.in_a_cloud()
             self.timeline.begin(text if title is None else title, asked)
         if self.command_copies is not None:
             self.command_copies.before.clear()  # a command refused last turn left its record behind

@@ -2561,6 +2561,8 @@
   "cacheCause_slot": "zmieniono slot serwera",
   "cacheCause_provider": "OpenRouter przekazał zapytanie innej firmie",
   "cacheCause_evicted": "utrata pamięci przez inny czat, podagenta lub restart",
+  "cacheCause_refused": "po odmowach serwera odpowiedziała zapewne inna maszyna, bez tej pamięci podręcznej",
+  "cacheCause_cloud": "chmura nie znalazła pamięci podręcznej: trzyma ją krótko i nie na każdej maszynie",
   "cacheSettingsTitle": "Pamięć podręczna serwera",
   "showCacheStats": "Pokazuj użycie pamięci przy odpowiedziach",
   "showCacheStatsHelp": "Obok tokenów odpowiedzi: ile z pamięci i ile odczytano od nowa. Szczegóły żądań w podpowiedzi. Pokazuje się, gdy serwer podaje dane, np. llama.cpp.",
