@@ -390,10 +390,7 @@ def test_the_field_under_a_subagent_is_there_as_it_comes_and_has_a_switch(page):
     compose = open_subagent(page)
     expect(compose).to_be_visible()  # nothing to switch on first
     page.locator('[data-action="settings"]').click()
-    # Its switch is with the other settings of subagents, on, and no longer among the things tried out.
-    page.locator('[data-action="settings-tab"][data-tab="experimental"]').click()
-    expect(page.locator('[data-experiment="script_guard"]')).to_be_visible()
-    expect(page.locator('[data-experiment*="subagent"]')).to_have_count(0)
+    # Its switch is with the other settings of subagents, and on.
     page.locator('[data-action="settings-tab"][data-tab="subagents"]').click()
     switch = page.locator('[data-setting="subagents_messages"]')
     expect(switch).to_be_checked()

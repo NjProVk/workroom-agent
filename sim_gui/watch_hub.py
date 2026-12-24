@@ -1,4 +1,4 @@
-"""Watchers as the app runs them (Settings -> Experimental -> Watchers; services/watchers.py decides what is an event,
+"""Watchers as the app runs them (Settings -> Schedule; services/watchers.py decides what is an event,
 watch_steps.py does what was asked).
 
 A look is made on a pool thread, two at a time at the most, and everything it leads to happens here, on the window's
@@ -458,7 +458,7 @@ class WatchHub:
 
     def refusal(self, session) -> str:
         if not session.get("watch_tools") or not self.enabled():
-            return "Watchers are switched off in Settings -> Experimental."
+            return "Watchers are switched off in Settings -> Schedule."
         if self.bridge.lock_desk.closed(session):
             return "The user closed this project: nothing here may reach the network or send anything, a watcher neither. They can set one up on the Watchers page."
         if self.bridge.program_hub.program_of(session) is not None:

@@ -1,4 +1,4 @@
-"""Help of a stronger model (Settings -> Experimental), the parts without the app: when the agent counts as
+"""Help of a stronger model (Settings -> Other models), the parts without the app: when the agent counts as
 stuck, the brief that leaves, the one way out, and the ceilings (sim_gui/services/strong_model.py, spending.py)."""
 from __future__ import annotations
 

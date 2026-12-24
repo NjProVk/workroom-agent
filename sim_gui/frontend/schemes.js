@@ -11,7 +11,7 @@ window.SchemesPage = (function schemesPage() {
     const ZOOM = { min: 0.2, max: 2 }, PANEL = { width: 340, min: 260, max: 900 };
     const uid = () => Math.random().toString(36).slice(2, 10);
     const cut = (text, size) => (text.length > size ? text.slice(0, size - 1) + "…" : text);
-    // The team mode (Settings -> Experimental): helpers, their form, and a team's run on the canvas.
+    // The team mode (chosen in the scheme): helpers, their form, and a team's run on the canvas.
     const team = SchemeTeam.create({ t, escape, icon, uid, field: (...args) => field(...args), select: (...args) => select(...args),
       check: (...args) => check(...args), modes: () => modes() });
     const isTeam = () => view.scheme?.mode === "team";
@@ -271,9 +271,8 @@ window.SchemesPage = (function schemesPage() {
         `<button class="btn scheme-add" data-action="scheme-add-block">${icon("plus")}${escape(t("schemeAddBlock"))}</button>` +
         // The run and the window's own buttons go together: in a narrow window they move to a row of their own.
         `<span class="scheme-spacer"></span><div class="scheme-head-actions">` +
-        (isTeam() && !view.data.team ? "" :
-          `<input class="scheme-task" id="scheme-task" placeholder="${escape(t("schemeTaskPlaceholder"))}">` +
-          `<button class="btn" data-action="scheme-run">${icon("zap")}${escape(t("schemeRun"))}</button>`) +
+        `<input class="scheme-task" id="scheme-task" placeholder="${escape(t("schemeTaskPlaceholder"))}">` +
+        `<button class="btn" data-action="scheme-run">${icon("zap")}${escape(t("schemeRun"))}</button>` +
         `<button class="btn primary" data-action="scheme-save">${escape(t("schemeSave"))}${view.dirty ? " •" : ""}</button>` +
         (() => {
           const maximized = document.querySelector(".schemes-modal")?.classList.contains("maximized");
@@ -326,7 +325,7 @@ window.SchemesPage = (function schemesPage() {
           `<div class="scheme-block-head" data-drag="${escape(block.id)}">${start}` +
           `${main ? `<span class="scheme-tag main">${escape(t("schemeMain"))}</span>` : ""}<strong>${escape(block.name)}</strong>${signOf(told)}</div>` +
           `<p>${escape(block.prompt.split("\n")[0] || t("schemeNoPrompt"))}</p>` +
-          // What its last turn really did, by the app's own record (Settings -> Experimental).
+          // What its last turn really did, by the app's own record (Settings -> Agent).
           ((facts) => (facts ? `<p class="scheme-facts ${escape(facts.level)}" title="${escape(facts.text)}">${escape(facts.text)}</p>` : ""))(run?.facts?.[block.id]) +
           `<div class="scheme-chips">${block.start ? webhook : ""}<span>${icon("terminal")}${escape(tools)}</span>${block.mcp ? `<span>${icon("plug")}MCP</span>` : ""}` +
           `${block.subagents ? `<span>${icon("agents")}${escape(t("schemeSubagents"))}</span>` : ""}` +
@@ -612,9 +611,8 @@ window.SchemesPage = (function schemesPage() {
     function schemeForm(scheme) {
       return `<h3>${escape(t("schemeSettings"))}</h3>` +
         field(t("channelName"), `<input data-scheme-field="name" value="${escape(scheme.name)}" maxlength="60">`) +
-        (view.data.team || scheme.mode === "team" ? field(t("schemeMode"), select("mode", [["chain", t("schemeMode_chain")], ["team", t("schemeMode_team")]], scheme.mode),
-          t(scheme.mode === "team" ? "schemeModeHelp_team" : "schemeModeHelp_chain")) : "") +
-        (scheme.mode === "team" && !view.data.team ? `<p class="settings-description scheme-team-off">${escape(t("schemeTeamOff"))}</p>` : "") +
+        field(t("schemeMode"), select("mode", [["chain", t("schemeMode_chain")], ["team", t("schemeMode_team")]], scheme.mode),
+          t(scheme.mode === "team" ? "schemeModeHelp_team" : "schemeModeHelp_chain")) +
         field(t("webhookFolder"), `<div class="webhook-folder"><input data-scheme-field="project" value="${escape(scheme.project)}" spellcheck="false"><button class="btn" data-action="scheme-folder" title="${escape(t("chooseFolder"))}" aria-label="${escape(t("chooseFolder"))}">${icon("folder")}</button></div>`) +
         check("worktree", t("schemeWorktree"), scheme.worktree) +
         `<small class="scheme-hint">${escape(t("schemeWorktreeHelp"))}</small>` +

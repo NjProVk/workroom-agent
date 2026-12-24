@@ -1,4 +1,4 @@
-"""Cache marks for the models that cache only where they are told (Settings -> Experimental).
+"""Cache marks for the models that cache only where they are told (Settings -> Connection).
 
 Most providers behind OpenRouter keep a conversation's beginning in their cache by themselves. Claude
 and Qwen (served by Alibaba) do it only when the request carries `cache_control`; without it every

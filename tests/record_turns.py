@@ -173,7 +173,7 @@ def record(names):
                 (project / path).write_text(content, encoding="utf-8", newline="\n")
             subprocess.run(["git", "init", "-q"], cwd=project, check=True)
             check = more.get("check")
-            settings.values.update(default_project=str(project), answer_check=bool(check), subagents_can_ask=not more.get("alone"),
+            settings.values.update(default_project=str(project), subagents_can_ask=not more.get("alone"),
                                    answer_checks=[{"folder": str(project), "commands": [check], "when": "changed", "attempts": 0, "timeout": 60}] if check else [])
             api.server.script = script(steps, more.get("agent") or [])
             session = bridge.send_message({"text": "Do it", "permission_mode": more.get("mode", "bypassPermissions")})

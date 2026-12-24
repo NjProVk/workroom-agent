@@ -427,7 +427,6 @@ def test_every_chat_of_a_block_is_held_to_its_part_in_every_round(app):  # noqa:
 
 def test_the_helpers_of_a_team_have_no_more_than_their_block(app):  # noqa: F811
     program(app, targets=["*.shop.test"])
-    app.settings.values["scheme_team_mode"] = True
     helpers = [{"id": kind, "name": kind.title(), "kind": kind} for kind in ("subsession", "session")]
     saved = app.schemes.save({"name": "Team", "mode": "team", "project": str(app.shop), "blocks": [
         {"id": "lead", "name": "Lead", "start": True}, {"id": "check", "name": "Check", "program": API, "helpers": helpers}],
@@ -492,7 +491,6 @@ def test_a_run_stopped_in_a_pause_starts_nothing_more(app):  # noqa: F811
 
 def test_a_message_of_a_team_waits_for_the_target_too(app):  # noqa: F811
     program(app, targets=["*.shop.test"])
-    app.settings.values["scheme_team_mode"] = True
     saved = app.schemes.save({"name": "Team", "mode": "team", "project": str(app.shop), "blocks": [
         {"id": "lead", "name": "Lead", "start": True}, {"id": "check", "name": "Check"}], "links": [{"from": "lead", "to": "check"}]})
     run = app.schemes.runs[app.schemes.start(saved["id"], "Look")["run"]]

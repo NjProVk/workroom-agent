@@ -276,7 +276,7 @@ def kept(session, message, patterns=()):
 
 
 def patterns_for(text, folder) -> list:
-    """The user's own check commands (Settings -> Experimental) that hold for this project: one in a line,
+    """The user's own check commands (Settings -> Agent) that hold for this project: one in a line,
     with a folder before it (`C:\\site: make smoke*`) for that project alone."""
     found = []
     for line in str(text or "").splitlines():
@@ -320,7 +320,7 @@ def said(found, language) -> dict:
 
 
 def reminder(found) -> str:
-    """What the agent is told, once, of edits it did not check (Settings -> Experimental)."""
+    """What the agent is told, once, of edits it did not check (Settings -> Agent)."""
     files = [str(edit.get("path") or edit["text"]) for edit in found["edits"] if not edit.get("document")]
     named = ", ".join(dict.fromkeys(files[:12])) + (" and others" if len(files) > 12 else "")
     when = f"after the last check ({found['check']['text']}) you made more edits, and they were" if found["state"] == "stale" or "stale" in found["also"] \

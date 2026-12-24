@@ -114,7 +114,7 @@ def install_external(worker, options, keys, emit, outputs):
                 context_limit=lambda manager=manager: manager.context_tokens, parent_answers=parent_answers)
         entries.append({"profile": profile, "manager": manager, "key": keys.get(profile["id"], "")})
 
-    # Settings -> Experimental, the help of a stronger model: its ceilings hold for these calls too.
+    # Settings -> Other models, the help of a stronger model: its ceilings hold for these calls too.
     for entry in entries if options.get("strong_help") else []:
         entry["manager"].on_spent = lambda run, read, written, cost, profile=entry["profile"]["id"]: emit(
             "model_spent", {"profile": profile, "run": run, "read": read, "written": written, "cost": cost})

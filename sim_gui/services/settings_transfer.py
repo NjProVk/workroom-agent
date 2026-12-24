@@ -18,6 +18,7 @@ import time
 from typing import NamedTuple
 
 from . import watchers
+from .settings import SETTLED
 from .workspace import remote_path
 
 FORMAT = "workroom-agent-settings"
@@ -192,7 +193,7 @@ def brought(raw: dict, defaults: dict) -> dict:
                and (defaults[key] is None or isinstance(value, type(defaults[key]))
                     or (isinstance(defaults[key], float) and isinstance(value, int)))}
     # A file written before a default changed holds the old default, not a choice of the user's
-    # (see Settings.__init__): 1, a finished turn is kept whole; 2, cache marks on OpenRouter; 3, new skills go into the main folder. The mark itself is this app's own.
+    # (see Settings.__init__): 1, a finished turn is kept whole; 2, cache marks on OpenRouter; 3, new skills go into the main folder; 4, what left the Experimental page is on. The mark itself is this app's own.
     try:
         seen = int(raw.get("defaults_seen") or 0)
     except (TypeError, ValueError):
@@ -204,6 +205,10 @@ def brought(raw: dict, defaults: dict) -> dict:
         updates.pop("prompt_cache_marks", None)
     if seen < 3 and updates.get("skills_install_target") == "test":
         updates.pop("skills_install_target")
+    if seen < 4:
+        for key in SETTLED:
+            if updates.get(key) is False:
+                updates.pop(key)
     # A folder on another computer: Windows would call that computer, and offer it the user's login, just by looking.
     if remote_path(updates.get("skills_custom_path", "").strip()):
         updates.pop("skills_custom_path")

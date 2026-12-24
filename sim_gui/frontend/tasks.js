@@ -1,4 +1,4 @@
-/* Tasks (the sidebar; each half is switched on in Settings -> Experimental): the board shows the
+/* Tasks (the sidebar; each half is switched on in Settings -> Schedule): the board shows the
    chats by what they are doing now (in the queue, working, waiting for the user, done), and the
    queue is a list of tasks the agent does one after another with a digest of what became of each.
    The window asks the app for both every couple of seconds while it is open, and draws a part anew

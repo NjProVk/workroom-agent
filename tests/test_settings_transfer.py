@@ -88,7 +88,7 @@ def test_project_instructions_are_never_written_through_a_link_out_of_the_projec
 # protection, nor send data anywhere else, nor give the agent more, nor speak to it. A new setting belongs here,
 # in LOCAL (never from a file) or in ASKED (only when the user ticks it): settings_transfer.py says what each is for.
 HARMLESS = set("""
-anim_size anim_thinking anim_tool answer_check answer_choices answer_variants app_logo ask_user_timeout auto_retry_attempts auto_retry_delay
+anim_size anim_thinking anim_tool answer_choices answer_variants app_logo ask_user_timeout auto_retry_attempts auto_retry_delay
 auto_retry_enabled background_auto_continue browser_tab_side builtin_extensions_off cache_warn_tokens carry_tool_results change_card
 changes_open_in_tab changes_tab_side chat_shortcuts chat_titles claude_prompt_cache clickable_paths compact_archive compact_through_cache
 compact_trigger_percent composer_history composer_markdown context_auto context_compression_enabled custom_icons custom_themes deep_research
@@ -98,7 +98,7 @@ high_contrast interface_gpu keep_turn_tools language less_motion library_mode li
 max_tool_concurrency media_gif_autoplay media_inline memory_line menu_side mode mode_in_system_prompt model_context_tokens model_silence_timeout notebook_auto
 notebook_titles_in_prompt notifications_enabled notify_when_waiting one_hand_keys openrouter_attribution persistent_memory pinned_panels plan_read point_edit
 planning_enabled planning_shared_prefix profiles_switcher project_library project_notebook project_notes prompt_cache_marks quote_selection
-reading_font reasoning_effort render_fps safe_colors sampling scheme_team_mode schemes script_guard script_guard_scripts script_guard_way
+reading_font reasoning_effort render_fps safe_colors sampling schemes script_guard script_guard_scripts script_guard_way
 script_guard_words send_delay_ms shortcuts show_cache_stats show_draft_marks show_message_time show_message_tokens show_outline show_todo_panel
 screen_key sidebar_side single_model_stream skills_enabled slot_save slot_save_min_tokens speech_auto speech_enabled speech_rate speech_voice split_side
 split_view stable_tool_list stats_page steering_wait subagents_background subagents_can_ask subagents_compaction subagents_enabled

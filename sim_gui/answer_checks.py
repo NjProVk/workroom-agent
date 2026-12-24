@@ -1,4 +1,4 @@
-"""The check before the answer (Settings -> Experimental, off until switched on).
+"""The check before the answer (Settings -> Agent, Answers).
 
 A project has commands that say whether its work is sound: a linter, its tests, a build. When the
 agent ends a turn in that project, the app runs them in order before it calls the turn finished.
@@ -186,11 +186,8 @@ class AnswerChecks:
     def values(self):
         return self.bridge.settings.values
 
-    def enabled(self) -> bool:
-        return bool(self.values.get("answer_check"))
-
     def check_of(self, session) -> dict | None:
-        if not self.enabled() or session.get("scheme_block"):
+        if session.get("scheme_block"):
             return None
         check = for_folder(self.values.get("answer_checks") or [], home(session))
         return check if check and check.get("enabled", True) and check["commands"] else None
@@ -198,7 +195,7 @@ class AnswerChecks:
     def view(self, session, folder="") -> dict:
         """What the chat's menu and the project's dialog show."""
         folder = home(session) if session and not session.get("temporary") else "" if session else folder
-        return {"enabled": self.enabled(), "folder": folder, "check": for_folder(self.values.get("answer_checks") or [], folder),
+        return {"folder": folder, "check": for_folder(self.values.get("answer_checks") or [], folder),
                 "running": bool(session and session["id"] in self.running)}
 
     def save(self, args) -> dict:
@@ -213,7 +210,7 @@ class AnswerChecks:
         if row["commands"]:
             rows.append(row)
         self.bridge.update_configuration({"answer_checks": rows})
-        return {"enabled": self.enabled(), "folder": folder, "check": row if row["commands"] else None,
+        return {"folder": folder, "check": row if row["commands"] else None,
                 "checks": self.values["answer_checks"]}
 
     # The turn's end --------------------------------------------------------------------------

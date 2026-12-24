@@ -1,4 +1,4 @@
-"""The page for a phone on the local network (Settings -> Experimental): a server of the app's own,
+"""The page for a phone on the local network (Settings -> Phone): a server of the app's own,
 a phone let in by a pairing code, the chats and their approvals from the phone."""
 from __future__ import annotations
 

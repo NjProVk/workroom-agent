@@ -1,4 +1,4 @@
-"""Foreign scripts in the model's answer and look-alike letters in its calls (Settings -> Experimental).
+"""Foreign scripts in the model's answer and look-alike letters in its calls (Settings -> Generation).
 
 The answer is watched as it streams, below the engine. A word in a script the reader does not use,
 standing in running text and seen nowhere in the conversation, never reaches the engine: the stream

@@ -1,4 +1,4 @@
-"""Outside content in a frame (Settings -> Experimental, off as it comes).
+"""Outside content in a frame (Settings -> Permissions, off as it comes).
 
 What a web page, a search, an MCP server or a read file gives the model is put between two marks
 that say it is data to read, not instructions to follow (the approach called spotlighting). It

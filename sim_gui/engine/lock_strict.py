@@ -1,4 +1,4 @@
-"""The strict mode of the locks (Settings -> Experimental): a command cannot open a closed file either.
+"""The strict mode of the locks (Settings -> Locks): a command cannot open a closed file either.
 
 Without it a program reads what it likes, and only its output is looked at; one that hides the content
 (encrypts it, prints it letter by letter) gets it past. Here the system itself refuses the file while the
@@ -100,7 +100,7 @@ def bubble(args, files, folders) -> list[str]:
     tool = shutil.which("bwrap")
     if tool is None:
         raise CannotHold("The strict mode of the locks needs bubblewrap (the program bwrap) on this system, and it is not installed, so no command runs. "
-                         "Tell the user: they can install it, or switch the strict mode off in Settings -> Experimental.")
+                         "Tell the user: they can install it, or switch the strict mode off in Settings -> Locks.")
     out = [tool, "--dev-bind", "/", "/", "--unshare-pid", "--proc", "/proc", "--die-with-parent"]
     for folder in folders:
         out += ["--tmpfs", str(folder)]

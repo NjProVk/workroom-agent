@@ -1,4 +1,4 @@
-"""Foreign scripts in an answer (Settings -> Experimental): which scripts are the reader's own, where
+"""Foreign scripts in an answer (Settings -> Generation): which scripts are the reader's own, where
 a run of another one is a slip, and look-alike letters in names."""
 from __future__ import annotations
 

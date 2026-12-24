@@ -1,4 +1,4 @@
-"""Outside content in a frame (Settings -> Experimental): what a page, a search, an MCP server or a
+"""Outside content in a frame (Settings -> Permissions): what a page, a search, an MCP server or a
 read file gives the model comes between two marks that say it is data, not instructions."""
 from __future__ import annotations
 

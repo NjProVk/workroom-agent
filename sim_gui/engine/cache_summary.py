@@ -1,4 +1,4 @@
-"""Settings -> Experimental: a compaction's summary asked in the chat's own conversation.
+"""Settings -> Agent: a compaction's summary asked in the chat's own conversation.
 
 The engine's usual way gives the model the older history as a conversation of its own, which the
 model server reads from its first token, and which takes the chat's place in a server that holds

@@ -1,4 +1,4 @@
-/* The check before the answer (Settings -> Experimental). A project has commands that say whether
+/* The check before the answer (Settings -> Agent, Answers). A project has commands that say whether
    its work is sound; the app runs them when the agent ends a turn there, and sends the agent back
    to fix what failed. Here: the dialog that sets a project's check (opened from the chat's menu and
    from Settings), the list of projects that have one, the line shown while a check runs, and how
@@ -71,7 +71,7 @@ window.AnswerChecks = (function answerChecks() {
         toast(t("checkNeedsProject"), true);
         return;
       }
-      sheet = { folder: view.folder, chat, check: view.check || { commands: [], when: "changed", attempts: 3, timeout: 600, enabled: true }, on: view.enabled };
+      sheet = { folder: view.folder, chat, check: view.check || { commands: [], when: "changed", attempts: 3, timeout: 600, enabled: true } };
       draw();
     }
 
@@ -84,7 +84,6 @@ window.AnswerChecks = (function answerChecks() {
         `<div class="modal-overlay sheet-overlay" id="check-sheet" data-backdrop="keep"><section class="modal compact-modal check-modal" role="dialog" aria-modal="true" aria-labelledby="check-title">` +
         `<div class="modal-header"><h2 id="check-title">${escape(t("checkTitle"))}</h2><button class="icon-button" data-action="check-close" aria-label="${escape(t("close"))}">${icon("close")}</button></div>` +
         `<div class="check-form"><p class="settings-description">${icon("folder")} ${escape(sheet.folder)}</p>` +
-        (sheet.on ? "" : `<p class="check-off">${escape(t("checkOff"))}</p>`) +
         `<div class="setting-field"><label for="check-commands">${escape(t("checkCommands"))}</label>` +
         `<textarea id="check-commands" rows="4" spellcheck="false" placeholder="ruff check .&#10;pytest -q">${escape((row.commands || []).join("\n"))}</textarea>` +
         `<small data-help>${escape(t("checkCommandsHelp"))}</small></div>` +
@@ -110,7 +109,7 @@ window.AnswerChecks = (function answerChecks() {
       return result;
     }
 
-    /* Settings -> Experimental: the projects that have a check, each opened in the dialog. */
+    /* Settings -> Agent: the projects that have a check, each opened in the dialog. */
     function list(rows) {
       const cards = (rows || []).map((row) =>
         `<div class="prompt-card"><span class="prompt-card-icon">${icon("shield")}</span><div class="prompt-card-body"><strong>${escape(basename(row.folder))}` +
@@ -179,7 +178,7 @@ window.AnswerChecks = (function answerChecks() {
         else toast(error.message, true);
         return true;
       }
-      if (state.settingsDraft && state.settingsTab === "experimental") renderSettings();
+      if (state.settingsDraft && state.settingsTab === "agent") renderSettings();
       return true;
     }
 

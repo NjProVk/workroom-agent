@@ -1,4 +1,4 @@
-"""Help of a stronger model (Settings -> Experimental) in the app: when it is offered, asked and refused, how the
+"""Help of a stronger model (Settings -> Other models) in the app: when it is offered, asked and refused, how the
 advice comes back, and that the ceilings hold (sim_gui/strong_help.py)."""
 from __future__ import annotations
 
@@ -339,7 +339,7 @@ def test_five_failed_calls_and_the_loop_guard(desk):
 
 
 def test_the_projects_check_after_its_last_fix(desk):
-    desk.set(answer_check=True, answer_checks=[{"folder": desk.session["project"], "commands": ["exit 3"], "when": "always", "attempts": 0,
+    desk.set(answer_checks=[{"folder": desk.session["project"], "commands": ["exit 3"], "when": "always", "attempts": 0,
                                                 "timeout": 60, "enabled": True, "id": "x"}])
     desk.say()
     desk.calls(edit())

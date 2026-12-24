@@ -391,7 +391,7 @@ class Bridge(QObject):
         # Tasks in the sidebar: tasks done one after another, each in a chat of its own.
         from .task_queue import TaskQueue
         self.queue = TaskQueue(self)
-        # Settings -> Experimental: a project's check before the answer, its library, the phone page.
+        # Settings -> Agent, Research, Phone: a project's check before the answer, its library, the phone page.
         from .answer_checks import AnswerChecks
         self.checks = AnswerChecks(self)
         from .strong_help import StrongHelp
@@ -2615,9 +2615,9 @@ class Bridge(QObject):
         if roots:
             current["rule_roots"] = roots
         current.update(self.chat_rules(session))
-        # Settings -> Experimental: the project's library, by its documents' names (None: no library).
+        # Settings -> Research: the project's library, by its documents' names (None: no library).
         current["library"] = self.library.brief(session)
-        # Settings -> Experimental: the agent's tools for the user's own model, as they were when the
+        # Settings -> Model servers: the agent's tools for the user's own model, as they were when the
         # chat began: a chat's tools do not change under it.
         if "own_model_tools" not in session:
             session["own_model_tools"] = bool(self.settings.values.get("own_model_tools")) and \
@@ -2919,17 +2919,17 @@ class Bridge(QObject):
                       # What the user ran in the chat's console since the agent was last told.
                       "terminal": self.terminal_host.unseen(session["id"]),
                       "brief": self.brief_texts(session, args),
-                      # Settings -> Experimental: foreign scripts in the answer and look-alike letters in calls.
+                      # Settings -> Generation: foreign scripts in the answer and look-alike letters in calls.
                       "scripts": {"mode": values.get("script_guard", "off"), "scripts": values.get("script_guard_scripts") or [],
                                   "words": str(values.get("script_guard_words") or "").split("\n"),
                                   "way": values.get("script_guard_way", "auto")},
-                      # Settings -> Experimental: a compaction's summary asked in the chat's own conversation.
+                      # Settings -> Agent: a compaction's summary asked in the chat's own conversation.
                       "compact_cache": bool(values.get("compact_through_cache", False)),
-                      # Settings -> Experimental: cache marks for Claude and Qwen through OpenRouter.
+                      # Settings -> Connection: cache marks for Claude and Qwen through OpenRouter.
                       "cache_marks": bool(values.get("prompt_cache_marks", True)),
                       # What a compaction keeps: standing instructions, pinned messages, the archive.
                       "keep": self.compaction_keep(session),
-                      # Settings -> Experimental: secrets kept from a model on someone else's server.
+                      # Settings -> Locks -> Secrets: secrets kept from a model on someone else's server.
                       "mask": self.mask_of(session),
                       "guard": {key: self.settings.values.get(key) for key in GUARD_KEYS},
                       "locks_sent": locks_sent, "attended": not (args.get("scheduled") or self.unattended(session["id"])),
@@ -5101,7 +5101,7 @@ class Bridge(QObject):
             if continued is not None and mend_continuation(continued):
                 self.published.pop(identifier, None)  # text the page already has changed: it takes the chat whole
             # What the agent added for the user at the answer's end (a suggested next message, a
-            # choice): taken out of the text, kept on the answer (Settings -> Experimental).
+            # choice): taken out of the text, kept on the answer (Settings -> Agent).
             answer = session["messages"][-1] if session["messages"] and session["messages"][-1]["role"] == "assistant" else None
             if answer is not None and answer_extras.apply(answer):
                 self.published.pop(identifier, None)
@@ -5115,7 +5115,7 @@ class Bridge(QObject):
                 self.retries.pop(identifier, None)  # it went through
         if event["type"] == "turn_finished" and not retrying and not self.pending_steering.get(identifier) \
                 and not self.pending_background.get(identifier) and not self.goal_continues(session):
-            # The project's check runs first (Settings -> Experimental): the turn is over when it
+            # The project's check runs first (Settings -> Agent): the turn is over when it
             # passes, or when the fixes it allows are spent.
             if not self.checks.begin(session) and not self.facts_back(session) and not self.help.turn_ends(session):
                 self.turn_done(identifier)
@@ -5154,7 +5154,7 @@ class Bridge(QObject):
             if not retrying:  # a retried turn is checked when it ends
                 QTimer.singleShot(0, lambda sid=identifier: self.goal_after_turn(sid))
 
-    # What a turn really did (Settings -> Experimental, services/turn_facts.py) ----------------------
+    # What a turn really did (Settings -> Agent, services/turn_facts.py) ----------------------
     def tell_facts(self, session, answer):
         """The facts of a finished answer, kept on it: the page, the channels, webhooks and schemes show them."""
         values = self.settings.values

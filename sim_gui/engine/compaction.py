@@ -64,7 +64,7 @@ class CompactionView:
             facts.append(f"{payload['pinned']} pinned messages kept word for word")
         if payload.get("archive"):
             facts.append(f"replaced messages saved to {payload['archive']}")
-        # Settings -> Experimental: whether the summary was asked in the chat's own conversation,
+        # Settings -> Agent: whether the summary was asked in the chat's own conversation,
         # and how much of it the model server read anew; or why it was written the usual way.
         asked = self.worker.summary_writer.take() if not owner and getattr(self.worker, "summary_writer", None) else None
         if asked and asked.get("used"):

@@ -1,4 +1,4 @@
-"""Foreign scripts in a model's answer (Settings -> Experimental).
+"""Foreign scripts in a model's answer (Settings -> Generation).
 
 A local model writing Ukrainian or English now and then drops in a Chinese word, a Cyrillic one
 or a fullwidth comma. Which scripts are the reader's own is taken from what they wrote in the chat

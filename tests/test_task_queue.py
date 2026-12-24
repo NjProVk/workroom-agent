@@ -1,4 +1,4 @@
-"""Tasks (Settings -> Experimental): the queue does tasks one after another, each in a chat of its own,
+"""Tasks (Settings -> Schedule): the queue does tasks one after another, each in a chat of its own,
 and says what became of each; the board shows the chats by what they are doing."""
 from __future__ import annotations
 

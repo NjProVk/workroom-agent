@@ -1,4 +1,4 @@
-/* Help of a stronger model (Settings -> Experimental, sim_gui/strong_help.py). Here: the card over the
+/* Help of a stronger model (Settings -> Other models, sim_gui/strong_help.py). Here: the card over the
    message box that offers it (whom, why, about what it costs, and the very text that would leave), the
    wait while it is asked, its advice as a folded row in the chat, and the section in Settings. */
 window.StrongHelp = (function strongHelp() {
@@ -60,12 +60,11 @@ window.StrongHelp = (function strongHelp() {
       node.querySelector(".advice-body").innerHTML = markdown(row.text || "");
     }
 
-    /* Settings -> Experimental: whom to ask, when, and the ceilings. */
+    /* Settings -> Other models: whom to ask, when, and the ceilings. */
     let spent = null;
     function settings(draft) {
       const rows = draft.external_agents || [];
-      if (!rows.length) return `<p class="settings-description">${escape(t("helpNoModels"))}</p>` +
-        `<button type="button" class="btn" data-action="settings-tab" data-tab="external">${escape(t("external"))}</button>`;
+      if (!rows.length) return `<p class="settings-description">${escape(t("helpNoModels"))}</p>`;
       const host = (row) => { try { return new URL(row.host).host; } catch { return row.host || ""; } };
       rpc("help", { action: "view" }).then((view) => {
         spent = view?.spent?.month ?? null;

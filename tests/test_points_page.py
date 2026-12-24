@@ -66,10 +66,6 @@ def test_the_button_is_there_from_the_start_and_can_be_put_away(page):  # noqa: 
     page.locator('[data-setting="point_edit"]').check()
     page.locator('[data-action="save-settings"]').click()
     assert wait_call(page, "save_settings", lambda args: "point_edit" in args)["point_edit"] is True
-    page.locator('.sidebar [data-action="settings"]').click()
-    page.locator('[data-action="settings-tab"][data-tab="experimental"]').click()
-    expect(page.locator('[data-experiment="script_guard"]')).to_be_visible()
-    expect(page.locator('[data-experiment="point_edit"]')).to_have_count(0)  # it lives where it is looked for
 
 
 def test_a_place_is_named_marked_and_told_about(page):  # noqa: F811

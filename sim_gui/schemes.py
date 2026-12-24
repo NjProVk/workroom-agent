@@ -32,7 +32,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QTimer
 
-from .scheme_team import EVENTS as TEAM_EVENTS, TEAM_OFF, TEAM_TOOLS, TeamRunner, clean_helpers, clean_money
+from .scheme_team import EVENTS as TEAM_EVENTS, TEAM_TOOLS, TeamRunner, clean_helpers, clean_money
 from .services.programs import PROGRAM_TOOLS, RuleProblem, clean_part
 from .services.store import apply_event
 
@@ -217,7 +217,7 @@ def clean_scheme(raw: dict) -> dict:
         turns = 60
     return {
         "id": str(raw.get("id") or secrets.token_hex(5))[:20], "name": name,
-        # "team" (Settings -> Experimental): the start block leads a team; "chain": block after block.
+        # "team": the start block leads a team; "chain": block after block.
         "mode": "team" if raw.get("mode") == "team" else "chain",
         "max_turns": max(1, min(500, turns)) if turns > 0 else 60, "cost_limit": clean_money(raw.get("cost_limit")),
         "project": str(Path(project).expanduser().resolve()) if project else "",
@@ -307,13 +307,11 @@ class SchemeRunner(QObject):
         # A run that goes on is always there, however old: its Stop is with it. Of those that are over, the last ones.
         over = [run["id"] for run in self.runs.values() if run["status"] not in GOING][:-20]
         return {"schemes": self.rows(), "runs": [self.run_view(run) for run in list(self.runs.values()) if run["id"] not in over],
-                # Settings -> Experimental: whether the team mode may be chosen and run.
-                "team": bool(values.get("scheme_team_mode")),
                 "tools": tools, "mcp": mcp, "mcp_tools": mcp_tools, "profiles": profiles, "inherited": inherited,
                 "default_project": values.get("default_project", "")}
 
     def facts_of(self, run: dict) -> dict:
-        """What each block's last turn really did, in one line (Settings -> Experimental)."""
+        """What each block's last turn really did, in one line (services/turn_facts.py)."""
         team = run.get("team")
         chats = {block: row.get("chat") for block, row in team["blocks"].items()} if team is not None else \
             {step["block"]: step.get("chat") for step in run["steps"]}
@@ -488,8 +486,6 @@ class SchemeRunner(QObject):
         task = task.strip()
         if not task:
             raise ValueError("Describe the task for the scheme")
-        if scheme.get("mode") == "team" and not self.settings.values.get("scheme_team_mode"):
-            raise ValueError(TEAM_OFF)
         project = scheme.get("project") or self.settings.values.get("default_project", "")
         if not project or not Path(project).is_dir():
             raise ValueError("Choose a folder for the scheme to work in")

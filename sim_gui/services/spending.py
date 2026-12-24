@@ -1,4 +1,4 @@
-"""What other models cost (Settings -> Experimental, the help of a stronger model): every advice and every
+"""What other models cost (Settings -> Other models, the help of a stronger model): every advice and every
 call_model of a paid model, a line each, and the ceilings per chat, day and month. A model whose price
 nobody told is held to a number of calls a day instead."""
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""The honest summary (Settings -> Experimental): the facts of a turn kept on its answer, told to the page, the
+"""The honest summary (Settings -> Agent): the facts of a turn kept on its answer, told to the page, the
 notification channels, webhooks and schemes, and once, when asked for, to the agent."""
 from __future__ import annotations
 
@@ -67,7 +67,7 @@ def test_facts_follow_a_check_left_in_the_background(summed):
 
 def test_the_projects_check_joins_the_facts(summed, tmp_path):
     bridge, session, _ = summed
-    bridge.settings.values.update(answer_check=True, answer_checks=[{"folder": session["project"], "commands": ["exit 3"], "when": "always",
+    bridge.settings.values.update(answer_checks=[{"folder": session["project"], "commands": ["exit 3"], "when": "always",
                                                                       "attempts": 0, "timeout": 60, "enabled": True, "id": "x"}])
     last = play(bridge, session, edit())
     assert last["facts"]["state"] == "unchecked"

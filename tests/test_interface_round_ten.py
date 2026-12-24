@@ -253,7 +253,7 @@ def test_settings_say_which_pages_act_at_once_and_their_search_fits(page):  # no
     expect(footer).to_have_text('Здесь всё сохраняется сразу. Форму, которую ты начал, заберёт и кнопка «Сохранить».')
     page.locator('[data-action="settings-tab"][data-tab="agent"]').click()
     expect(footer).to_contain_text('следующего сообщения')
-    page.locator('[data-action="settings-tab"][data-tab="experimental"]').click()
+    page.locator('[data-action="settings-tab"][data-tab="schedules"]').click()
     expect(footer).to_have_text('')  # its switches wait for Save like any other
     page.locator('[data-action="settings-tab"][data-tab="general"]').click()
     # The search field's hint is read whole, not cut in the middle of a word.

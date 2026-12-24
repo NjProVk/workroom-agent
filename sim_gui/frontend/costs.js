@@ -134,7 +134,7 @@ window.ChatCosts = (function chatCosts() {
         ? recent.reduce((sum, message) => sum + (Number(message.usage.written) || 0) / Math.max(1, Number(message.usage.calls) || 1), 0) / recent.length
         : ANSWER_GUESS;
       const context = Math.max(0, Number(contextTokens) || 0);
-      // Claude and Qwen write a cold request into their cache (Settings -> Experimental).
+      // Claude and Qwen write a cold request into their cache (Settings -> Connection).
       const marks = !!state.settings.prompt_cache_marks && /^~?(anthropic|qwen)\//i.test(String(model || ""));
       const cold = (row) => priced(row, marks && row.cache_write != null ? { cacheWrite: context, written: perRequest } : { fresh: context, written: perRequest });
       const warmRow = (row) => (row.cache_read != null ? priced(row, { cached: context, written: perRequest }) : null);

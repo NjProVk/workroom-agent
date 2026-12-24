@@ -137,7 +137,7 @@ def ask_other_model(profile, key, condition, session, timeout=300, mask=None, ru
     provider = external_models.provider_of(profile, key)
     clean, hide = str, None
     if mask:
-        # Settings -> Experimental: the judge reads the conversation without its secrets too, and without a
+        # Settings -> Locks -> Secrets: the judge reads the conversation without its secrets too, and without a
         # security program's hosts where the program keeps them from such a model.
         from sim_gui.engine.secret_mask import Mask
         hide = Mask()

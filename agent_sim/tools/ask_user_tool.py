@@ -41,12 +41,10 @@ class AskUserArgs(BaseModel):
                     'types their own answer. Leave it out for open questions.')
     on_page: bool = Field(
         default=False,
-        description="True when the answer is a place on the page open in your browser (which button, which block): the user "
-                    "can point at it there instead of describing it, and you get the element.")
+        description="The answer is a place on the page in your browser: the user can point at it there.")
     on_screen: bool = Field(
         default=False,
-        description="True when the answer is something on the user's screen, in any program (which window, which button, what an "
-                    "error looks like): the user can select it there instead of describing it, and you get a picture of it.")
+        description="The answer is on the user's screen, in any program: they can select it, and you get a picture.")
 
 
 def ask_user(question: str, reason: str = "", options: list[str] | None = None, on_page: bool = False, on_screen: bool = False) -> str:

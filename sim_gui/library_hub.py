@@ -1,4 +1,4 @@
-"""The project library, as the app runs it (Settings -> Experimental; see services/library.py for
+"""The project library, as the app runs it (Settings -> Research; see services/library.py for
 one library on disk).
 
 Each project folder has its own library in the app's data folder (library/<name-and-mark>/), so
@@ -119,7 +119,7 @@ class LibraryHub(QObject):
         if action == "state":
             return self.view(folder)
         if not self.enabled():
-            raise ValueError("The project library is switched off in Settings -> Experimental")
+            raise ValueError("The project library is switched off in Settings -> Research")
         shelf = self.shelf(folder)
         folder = str(Path(folder).resolve())
         skipped = []

@@ -1,4 +1,4 @@
-"""The page: Settings -> Experimental (things being tried out, each off as it comes), the notices of
+"""The page: features with a switch and settings under it, each on its own page of Settings (features.js), the notices of
 words in another script under an answer, and their count in the statistics by model."""
 import re
 
@@ -12,22 +12,21 @@ from test_frontend import page  # noqa: F401,E402 (fixture)
 from test_interface_additions import setting  # noqa: E402
 
 
-def open_experimental(page):  # noqa: F811
+def open_at(page, tab):  # noqa: F811
     page.locator('[data-action="settings"]').click()
-    page.locator('[data-action="settings-tab"][data-tab="experimental"]').click()
-    expect(page.locator('[data-experiment="script_guard"]')).to_be_visible()
+    page.locator(f'[data-action="settings-tab"][data-tab="{tab}"]').click()
+    expect(page.locator(f'#settings-tab-{tab}')).to_have_attribute('aria-selected', 'true')
 
 
-def test_the_experimental_tab_holds_what_is_tried_out(page):  # noqa: F811
-    open_experimental(page)
-    expect(page.locator('#settings-main h3')).to_have_text('Экспериментальное')
+def test_foreign_letters_have_a_switch_and_their_settings_under_it(page):  # noqa: F811
+    open_at(page, "generation")
     # Off as it comes: a switch that is not on, and none of its settings to look at.
     switch = page.locator('#toggle-script_guard')
     expect(switch).not_to_be_checked()
-    expect(page.locator('.experiment-body')).to_have_count(0)
+    expect(page.locator('.feature-body')).to_have_count(0)
     expect(page.locator('#setting-script_guard, [data-script-own]')).to_have_count(0)
     switch.check()
-    expect(page.locator('.experiment.on .experiment-body')).to_be_visible()
+    expect(page.locator('.feature.on .feature-body')).to_be_visible()
     expect(page.locator('#setting-script_guard')).to_have_value('fix')
     expect(page.locator('#setting-script_guard option')).to_have_count(2)  # what it does; whether it works is the switch
     expect(page.locator('#setting-script_guard_way')).to_have_value('auto')
@@ -44,43 +43,39 @@ def test_the_experimental_tab_holds_what_is_tried_out(page):  # noqa: F811
     assert saved["script_guard_scripts"] == ["cyrillic", "kana"] and saved["script_guard_words"] == "重要\nДао"
     # What was saved is what the tab shows the next time.
     setting(page, script_guard="mark", script_guard_scripts=["han"], script_guard_way="message")
-    open_experimental(page)
+    open_at(page, "generation")
     expect(page.locator('#toggle-script_guard')).to_be_checked()
     expect(page.locator('#setting-script_guard')).to_have_value('mark')
     expect(page.locator('[data-script-own]:checked')).to_have_count(1)
     expect(page.locator('[data-script-own="han"]')).to_be_checked()
     # Switched off, it keeps what was chosen for the next time it is on, and saves as off.
     page.locator('#toggle-script_guard').uncheck()
-    expect(page.locator('.experiment-body')).to_have_count(0)
+    expect(page.locator('.feature-body')).to_have_count(0)
     page.locator('[data-action="save-settings"]').click()
     saved = wait_call(page, "save_settings", lambda args: args.get("script_guard") == "off")
     assert saved["script_guard_scripts"] == ["han"] and saved["script_guard_way"] == "message"
-    open_experimental(page)
+    open_at(page, "generation")
     page.locator('#toggle-script_guard').check()
     expect(page.locator('#setting-script_guard')).to_have_value('mark')
     # The settings search finds it by its words.
     page.locator('#settings-search').fill('письменност')
-    expect(page.locator('.settings-hit[data-tab="experimental"]').first).to_be_visible()
+    expect(page.locator('.settings-hit[data-tab="generation"]').first).to_be_visible()
     assert page.evaluate("window.uiErrors") == []
 
 
 def test_the_summary_through_the_cache_is_a_switch_off_as_it_comes(page):  # noqa: F811
-    open_experimental(page)
-    section = page.locator('[data-experiment="compact_through_cache"]')
+    open_at(page, "agent")
     switch = page.locator('#toggle-compact_through_cache')
+    section = page.locator('.setting-toggle', has=switch)
     expect(section).to_contain_text('Быстрее сжимать длинный чат')
     expect(section).to_contain_text('сводка пишется обычным способом')
     expect(switch).not_to_be_checked()
     switch.check()
-    # A switch and nothing else: no settings of its own, and the other experiment stays as it was.
-    expect(section).to_have_class(re.compile(r"\bon\b"))
-    expect(section.locator('.experiment-body')).to_have_count(0)
-    expect(page.locator('#toggle-script_guard')).not_to_be_checked()
     page.locator('[data-action="save-settings"]').click()
     saved = wait_call(page, "save_settings", lambda args: args.get("compact_through_cache") is True)
     assert saved["script_guard"] == "off"
     setting(page, compact_through_cache=True)
-    open_experimental(page)
+    open_at(page, "agent")
     expect(page.locator('#toggle-compact_through_cache')).to_be_checked()
     assert page.evaluate("window.uiErrors") == []
 
@@ -89,15 +84,15 @@ def test_the_summary_through_the_cache_is_a_switch_off_as_it_comes(page):  # noq
 def test_reading_sites_through_chrome_is_a_section_off_as_it_comes(page):  # noqa: F811
     """The network server's rendering: a switch and nothing to set up (leanpage comes with the app);
     the user's own server and its key wait under "Advanced", a key that never comes back to the page."""
-    open_experimental(page)
-    section = page.locator('[data-experiment="web_render"]')
+    open_at(page, "research")
+    section = page.locator('[data-feature="web_render"]')
     expect(section).to_contain_text('Чтение сайтов через скрытый Chrome')
     expect(section).to_contain_text('проходит ту же проверку адресов')
     switch = page.locator('#toggle-web_render')
     expect(switch).not_to_be_checked()
     expect(page.locator('#setting-web_render_url, #setting-web_render_key')).to_have_count(0)
     switch.check()
-    expect(section.locator('.experiment-body')).to_be_visible()
+    expect(section.locator('.feature-body')).to_be_visible()
     # Switched on, it works as it is: the own server's fields stay folded away.
     more = section.locator('[data-render-more]')
     expect(more.locator('summary')).to_have_text('Дополнительно: свой сервер отрисовки')
@@ -115,7 +110,7 @@ def test_reading_sites_through_chrome_is_a_section_off_as_it_comes(page):  # noq
     assert saved["web_render_url"] == "http://192.168.1.20:3002" and saved["web_render_key"] == "fc-key"
     assert saved["script_guard"] == "off" and saved["compact_through_cache"] is False
     # A server is set: "Advanced" opens by itself and shows it.
-    open_experimental(page)
+    open_at(page, "research")
     expect(page.locator('#toggle-web_render')).to_be_checked()
     expect(page.locator('[data-render-more]')).to_have_attribute('open', '')
     expect(page.locator('#setting-web_render_url')).to_have_value('http://192.168.1.20:3002')
@@ -192,9 +187,7 @@ def test_the_list_of_settings_pages_is_dragged_wider(page):  # noqa: F811
 
 
 def test_cache_marks_stand_with_openrouters_settings_and_are_on_as_they_come(page):  # noqa: F811
-    open_experimental(page)
-    expect(page.locator('[data-experiment="prompt_cache_marks"]')).to_have_count(0)
-    page.locator('[data-action="settings-tab"][data-tab="provider"]').click()
+    open_at(page, "provider")
     page.locator('[data-setting="api_provider"]').select_option("openrouter")
     switch = page.locator('#settings-main [data-setting="prompt_cache_marks"]')
     expect(page.locator('#settings-main')).to_contain_text('Метки кэша для Claude и Qwen (OpenRouter)')

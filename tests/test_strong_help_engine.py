@@ -1,4 +1,4 @@
-"""Help of a stronger model (Settings -> Experimental) with the real engine and scripted model servers: advice leaves
+"""Help of a stronger model (Settings -> Other models) with the real engine and scripted model servers: advice leaves
 the beginning of the chat's requests as it was, the agent can ask for it, and call_model keeps to the ceilings."""
 from __future__ import annotations
 
@@ -97,7 +97,7 @@ def test_what_the_app_says_while_the_agent_works_is_not_the_users_word(start):
     assert both.index("The user interrupted you") < both.index("Use the other file") < both.index("not from the user") < both.index("Look at line 3.")
 
 
-def test_the_agent_may_ask_for_advice_where_the_experiment_is_on(start):
+def test_the_agent_may_ask_for_advice_where_it_is_on(start):
     script = lambda request, number: tool_plan([("c", "ask_stronger_model", {"question": "Why is the lock never freed?"})]) if number == 0 else text_plan("Ok.")  # noqa: E731
     for state, word in (("offered", "asked the user"), ("asking", "comes as a message"), ("no", "without it")):
         worker, api, _ = start(script, strong_help=True, strong_help_model="big")
@@ -129,7 +129,7 @@ def test_a_called_model_keeps_to_the_ceilings(start):
             assert spent[0] == {"profile": "big", "run": started, "read": 40, "written": 5, "cost": 0.02}
 
 
-def test_without_the_experiment_a_called_model_is_as_it_was(start):
+def test_without_it_a_called_model_is_as_it_was(start):
     worker, _, big = start(lambda request, number: tool_plan([("c", "call_model", {"model": "Big", "task": TASK})]) if number == 0 else text_plan("Ok."))
     events = worker.turn("Go")
     assert len(big.requests) == 1 and not {"model_budget", "model_spent"} & {event["type"] for event in events}

@@ -78,7 +78,7 @@ connections are not in the journal. A folder under a security program cannot be 
 
 ## The strict mode
 
-Settings → Experimental, off as it comes. While the agent's command runs, the system itself refuses the
+A switch on the same page, off as it comes. While the agent's command runs, the system itself refuses the
 closed files to every program:
 
 | System | How | Checked |

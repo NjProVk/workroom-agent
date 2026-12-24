@@ -1,4 +1,4 @@
-/* Watchers (Settings -> Experimental): the window with everything that is being watched, what each one saw and did,
+/* Watchers (Settings -> Schedule): the window with everything that is being watched, what each one saw and did,
    the form in three steps (watch, tell when, do), and a watcher's card under the answer that set it up. The app looks
    and decides (sim_gui/watch_hub.py); whatever is typed into the form is kept in `view.form`, not only in its field,
    so the form is still there after the window was closed. */
@@ -517,7 +517,7 @@ window.WatchersPage = (function watchersPage() {
           (document.querySelector(`#${action}-${to}:not([disabled])`) || document.getElementById(`watch-do-${action === "watch-do-up" ? "down" : "up"}-${to}`))?.focus();
           break;
         }
-        case "watch-settings": await openSettings("experimental"); break;
+        case "watch-settings": await openSettings("research"); break;
         case "watch-channels": await openSettings("notifications"); break;
         default: return false;
       }

@@ -9,8 +9,9 @@ from playwright.sync_api import expect  # noqa: E402
 
 from test_frontend import page, preload  # noqa: F401,E402 (fixture)
 from test_interface_additions import setting  # noqa: E402
+from test_settings_hurry import put  # noqa: E402
 
-from sim_gui.services.settings import Settings
+from sim_gui.services.settings import DEFAULTS, Settings
 
 
 def tab(page, name):  # noqa: F811
@@ -107,19 +108,69 @@ def test_a_search_service_shows_what_its_request_needs(page):  # noqa: F811
     assert service["method"] == "GET" and service["body"] == "" and service["lang"] == "uk"
 
 
-def test_the_experiments_stand_in_groups_and_lead_to_the_locks(page):  # noqa: F811
-    tab(page, "experimental")
-    heads = page.locator('#settings-main .settings-subheading')
-    expect(heads).to_have_text(['Ответы', 'Безопасность', 'Задачи и телефон', 'Модели и поиск'])
-    assert page.locator('[data-experiment]').count() == 18
-    page.locator('#toggle-secret_mask').check()
-    page.locator('[data-action="locks-secrets"]').click()
-    expect(page.locator('#locks-tab-secrets')).to_have_attribute('aria-selected', 'true')
-    page.locator('#locks-panel [data-action="settings-tab"][data-tab="experimental"]').click()
-    expect(page.locator('#toggle-secret_mask')).to_be_checked()  # nothing typed was lost on the way
-    page.locator('#toggle-locks_strict').check()
-    page.locator('[data-experiment="locks_strict"] [data-tab="locks"]').click()
-    expect(page.locator('#locks-root')).to_be_visible()
+HOMES = {"agent": ["turn_facts", "suggest_next", "answer_choices", "compact_through_cache"], "generation": ["script_guard"], "permissions": ["rule_of_two", "outside_frame"],
+         "research": ["project_library", "web_render"], "schedules": ["watchers", "task_queue", "task_board"], "servers": ["own_model_tools"], "external": ["strong_help"],
+         "phone": ["phone_page"], "browser": ["point_edit", "show_once"]}
+
+
+def test_each_feature_stands_where_it_is_looked_for(page, tmp_path):  # noqa: F811
+    put(page, **{key: value for key, value in json.loads(json.dumps(Settings(tmp_path).values, default=str)).items() if key != "language"})
+    page.locator('[data-action="settings"]').click()
+    expect(page.locator('#settings-nav-tabs [data-tab="experimental"]')).to_have_count(0)  # nothing is being tried out
+    for name, keys in HOMES.items():
+        page.locator(f'#settings-nav-tabs [data-tab="{name}"]').click()
+        for key in keys:
+            expect(page.locator(f'#toggle-{key}')).to_have_count(1)
+    page.locator('#settings-nav-tabs [data-tab="agent"]').click()
+    expect(page.locator('#settings-main .settings-subheading').filter(has_text='Ответы')).to_have_count(1)
+    expect(page.locator('#settings-main [data-check-list]')).to_be_visible()
+    # Looked for by the name of the page they left: every one is found, and opens where it is now.
+    search = page.locator('#settings-search')
+    search.fill('экспериментальное')
+    hits = page.locator('.settings-hit')
+    assert hits.count() >= 18
+    for words, tab_name, key in (('хитрая очередь', '', ''), ('очередь задач', 'schedules', 'task_queue'), ('письменност', 'generation', 'script_guard'), ('честный итог', 'agent', 'turn_facts')):
+        search.fill(words)
+        if not key:
+            expect(hits).to_have_count(0)
+            continue
+        page.locator(f'.settings-hit[data-key="{key}"]').click()
+        expect(page.locator(f'#settings-tab-{tab_name}')).to_have_attribute('aria-selected', 'true')
+        expect(page.locator('.setting-flash')).to_be_visible()
+    # A scheme's way is chosen in the scheme: the search leads to the window of schemes.
+    search.fill('режим команды')
+    page.locator('.settings-hit[data-key="scheme_team_mode"]').click()
+    expect(page.locator('.schemes-modal')).to_be_visible()
+
+
+def test_what_led_to_experimental_leads_on(page):  # noqa: F811
+    page.evaluate("window.__fixture.send('page_command', { action: 'settings', tab: 'experimental' })")
+    expect(page.locator('#settings-tab-agent')).to_have_attribute('aria-selected', 'true')
+
+
+def test_what_left_experimental_is_on_for_whoever_had_not_chosen(tmp_path):
+    from sim_gui.services import settings_transfer
+    from sim_gui.services.settings import SETTLED
+
+    def opened(name, values, *traces):
+        folder = tmp_path / name
+        for trace in traces:
+            (folder / trace).parent.mkdir(parents=True, exist_ok=True)
+            (folder / trace).write_text("{}", encoding="utf-8")
+        folder.mkdir(exist_ok=True)
+        (folder / "settings.json").write_text(json.dumps(values), encoding="utf-8")
+        return Settings(folder).values
+    off, check = dict.fromkeys(SETTLED, False), {"folder": str(tmp_path), "commands": ["ruff check ."], "when": "changed"}
+    assert all(Settings(tmp_path / "new").values[key] for key in SETTLED)
+    before = opened("before", {**off, "defaults_seen": 3, "answer_check": True, "answer_checks": [check], "suggest_next": False})
+    assert all(before[key] is True for key in SETTLED) and before["suggest_next"] is False and before["answer_checks"][0].get("enabled", True)
+    # Used and switched off: it stays off, and so does the check whose switch was off.
+    mine = opened("mine", {**off, "defaults_seen": 3, "turn_facts_checks": "make smoke", "answer_check": False, "answer_checks": [check]}, "task-queue.json", "library/a/library.db", "watchers.json")
+    assert {key for key in SETTLED if not mine[key]} == {"task_queue", "project_library", "turn_facts", "watchers"} and mine["answer_checks"][0]["enabled"] is False
+    # Switched off since then, it is the user's word; a file of settings from before brings the old default to nobody.
+    assert not any(opened("after", {**off, "defaults_seen": 4})[key] for key in SETTLED)
+    old, new = ({"format": settings_transfer.FORMAT, "version": 1, "settings": {**off, "defaults_seen": seen}} for seen in (3, 4))
+    assert settings_transfer.read(old, DEFAULTS, dict(DEFAULTS))[0] == {} and set(settings_transfer.read(new, DEFAULTS, dict(DEFAULTS))[0]) == set(SETTLED)
 
 
 def test_new_skills_go_into_the_main_folder_and_earlier_ones_stay_in_reach(tmp_path):

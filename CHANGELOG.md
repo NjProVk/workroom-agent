@@ -85,7 +85,7 @@ All notable changes to Workroom Agent are listed here. The format follows
   is compared with them right before it leaves, and their content is cut out, however it got into the chat;
   tools and commands that name such a file are refused, and a second try asks the user. A model of the user's
   own may read what they allow. `.aiignore` and the ignore files of other tools are read too, and only ever
-  add to the list. Settings → Experimental has a strict mode, in which the system itself refuses the files to
+  add to the list. The same page has a strict mode, in which the system itself refuses the files to
   every program while a command runs. ([docs/LOCKS.en.md](docs/LOCKS.en.md))
 - A whole project can be closed: only models of the user's own work there, its network is shut but for the
   addresses they list, a command that needs it asks each time, and a journal shows what was sent and refused.
@@ -102,10 +102,10 @@ All notable changes to Workroom Agent are listed here. The format follows
   device, a closed project asks about each call, a hidden secret goes only to the devices on its card, and Stop
   ends the command there as well. A journal keeps what was done, where and by which program. The list is
   shared with other MCP clients through machine-pilot-mcp, which comes with the app.
-- Watchers (Settings → Experimental, off): the app keeps an eye on a page or one place on it, a news feed, a value
+- Watchers (“Watchers” in the sidebar, on): the app keeps an eye on a page or one place on it, a news feed, a value
   of a JSON answer, a folder, whether a server answers, a command, a tool of the user's own MCP server or a source
   of their own in one Python file, and tells when what they asked for happens: in the app, in Telegram and the
-  other channels (at once, or only when it was not seen), by a task for the agent, a scheme or a request to their
+  other channels (at once, or only when it was not seen), by a task for the agent, a scheme, an action shown once or a request to their
   own address. Plain code looks and compares; a model is asked only where the user wants one. Each keeps a journal
   that also says when nobody looked. The agent sets one up from a chat, and only on data it has really read.
   ([docs/WATCHERS.en.md](docs/WATCHERS.en.md))
@@ -127,19 +127,19 @@ All notable changes to Workroom Agent are listed here. The format follows
   into a file git could commit gets a notice in the chat (an ignored file such as .env says nothing),
   and a commit or a push of the agent's that would carry one asks first, full access or not, with the
   files and lines on its card. `git add` before the commit is read too.
-- Settings → Experimental, both off as they come: the rule of two (a chat that read outside content
+- Settings → Permissions, both off as they come: the rule of two (a chat that read outside content
   and touched private data asks before a call that sends something out, full access or not, with the
   chain on its card), and outside content in a frame (what a page, a search, an MCP server or a read
   file gives the model comes between marks that say it is data, not instructions; only new results
   change, so the server's cache holds).
-- Settings → Experimental, “Honest summary” (off). A line under each answer with what the app itself
+- “Honest summary” (Settings → Agent, on). A line under each answer with what the app itself
   recorded of the turn: checked after the last edit and how many tests passed, a check that failed,
   edits made after the last check or never checked, a result that cannot be told, actions not done, an
   answer cut off. Opened, it lists every edit and check with the way to its call; a button asks the
   agent to check or to fix, and a switch of its own tells the agent by itself, once for a message.
   Your own check commands can be named, for one project too. Channels, webhook answers (`facts`) and
   a scheme's blocks show the same line. No model is asked.
-- Settings → Experimental, “Help of a stronger model” (off). When the app's own record says that the
+- “Help of a stronger model” (Settings → Other models, off). When the app's own record says that the
   chat's model is stuck (a check that failed three times with changes in between, five failed calls in
   a row, the loop guard, a project check with no fixes left, a goal that stands still), a card offers to
   ask another model: whom, why, about what it costs, and the exact text that would leave, a short
@@ -172,6 +172,14 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Changed
 
+- Settings → Experimental is empty and out of sight: what stood there has its place now and is on where that is safe
+  and costs nothing. On: the task queue, the task board and watchers (Schedule), the project library (Deep research),
+  the honest summary (Agent), models for this computer by the agent (Model servers); the team mode is chosen in the
+  scheme itself, and a project with check commands has them run without a switch besides. Off, in their places: hiding
+  secrets and the strict locks (Locks), the rule of two and outside text in a frame (Permissions), stray foreign letters
+  (Generation), the next message and choices, faster compaction (Agent), the hidden Chrome (Deep research), the help
+  of a stronger model (Other models), and the page for a phone, which has a tab of its own. What you had switched on
+  stays on; what you had used and switched off stays off. The search in Settings finds them by the old name too.
 - A message leaves at once instead of waiting a second. For as long as Settings → General → “Time to
   cancel a message” says (a second as it comes) × or Esc takes it back: its request is cut off, the
   chat, its goal and the engine are as they were, and the text, pictures and files are in the field
@@ -197,7 +205,7 @@ All notable changes to Workroom Agent are listed here. The format follows
 - At rest the window draws nothing: the logo on the first screen stops after a few rounds. Changes in
   a long list of chats draw one row, a large chat is written to the disk less often while it is
   answered, and the model server's figures are asked without reading the certificates every time.
-- “Hide secrets from the model” (Settings → Experimental) no longer writes the real value into the answer: the chat
+- “Hide secrets from the model” (Settings → Locks → Secrets) no longer writes the real value into the answer: the chat
   keeps the placeholder, and the value goes in when a tool runs, by the same rules as a secret by name.
 - Text in every built-in theme stands out from its ground at 4.5:1 or more, the edge of an input field at 3:1
   (a theme may name it: `field-line`), on the phone page and in a chat saved as a web page too. The hues

@@ -1,4 +1,4 @@
-/* The project library (Settings -> Experimental): documents the user gives the agent to answer from.
+/* The project library (Settings -> Research): documents the user gives the agent to answer from.
    Here: the window with a project's documents (added by a dialog, by dropping files, or as a web
    address; each shows how far its reading is), a field to try the search the agent will use, and
    what an answer that used the library looks like: the numbers it cites become marks, and the
@@ -295,7 +295,7 @@ window.ProjectLibrary = (function projectLibrary() {
           await act({ action: "vectors" });
           break;
         case "library-settings":
-          openSettings("experimental");
+          openSettings("research");
           break;
         case "library-search": {
           const query = $("#library-query").value.trim();

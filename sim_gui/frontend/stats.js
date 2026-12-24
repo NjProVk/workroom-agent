@@ -177,7 +177,7 @@ window.StatsPage = (function statsPage() {
 
     function models(data) {
       if (!data.by_model.length) return "";
-      // Words in a script the reader does not use (Settings -> Experimental): a column once there are any.
+      // Words in a script the reader does not use (Settings -> Generation): a column once there are any.
       const slips = data.by_model.some((row) => row.slips);
       const priced = !!data.total.priced;
       const rows = data.by_model.map((row) => {

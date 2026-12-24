@@ -1,6 +1,6 @@
 """The page: the card of an MCP tool its server changed (the change as a diff), the card of a key on
 its way into git, and their switches in Settings (Permissions; the rule of two and the frame in
-Experimental)."""
+Permissions)."""
 from pathlib import Path
 
 import pytest
@@ -74,9 +74,8 @@ def test_the_guards_have_their_switches(page):  # noqa: F811
     for name in ("secret_guard", "mcp_tool_changes"):
         expect(page.locator(f'#toggle-{name}')).to_be_checked()
     expect(page.locator('.settings-main')).to_contain_text('Ключи на пути в git')
-    page.locator('[data-action="settings-tab"][data-tab="experimental"]').click()
     for name in ("rule_of_two", "outside_frame"):
-        expect(page.locator(f'[data-experiment-switch="{name}"]')).not_to_be_checked()
-    expect(page.locator('[data-experiment="rule_of_two"]')).to_contain_text('Спрашивать, если данные могут утечь')
-    expect(page.locator('[data-experiment="outside_frame"]')).to_contain_text('Защита от команд, спрятанных в тексте')
+        expect(page.locator(f'#toggle-{name}')).not_to_be_checked()
+    expect(page.locator('.settings-main')).to_contain_text('Спрашивать, если данные могут утечь')
+    expect(page.locator('.settings-main')).to_contain_text('Защита от команд, спрятанных в тексте')
     assert page.evaluate("window.uiErrors") == []

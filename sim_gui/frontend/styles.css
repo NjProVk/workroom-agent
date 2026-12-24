@@ -12881,44 +12881,44 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   display: none;
 }
 
-/* Settings -> Experimental: each thing being tried out in a frame of its own, its switch at the top. */
-.experiment {
+/* A feature with settings under its switch, in a frame of its own (features.js). */
+.feature {
   margin-top: 16px;
   padding: 2px 16px;
   border: 1px solid var(--line);
   border-radius: 10px;
 }
-.experiment.on {
+.feature.on {
   border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
 }
-.experiment .experiment-head {
+.feature .feature-head {
   border-bottom: 0;
   margin-bottom: 0;
 }
-.experiment-head strong {
+.feature-head strong {
   display: flex;
   align-items: center;
   gap: 7px;
   font-size: calc(12.5px * var(--text-scale, 1));
   font-weight: 550;
 }
-.experiment-head strong svg {
+.feature-head strong svg {
   flex: none;
   width: 15px;
   height: 15px;
   color: var(--accent);
 }
-.experiment-body {
+.feature-body {
   padding: 16px 0;
   border-top: 1px solid var(--line);
 }
-.experiment-body > :last-child {
+.feature-body > :last-child {
   margin-block-end: 0;
 }
 .check-add {
   margin-block-start: 12px;
 }
-.experiment-body > .setting-toggle:first-child {
+.feature-body > .setting-toggle:first-child {
   padding-top: 0;
 }
 
@@ -13052,7 +13052,7 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   display: none;
 }
 
-/* Tasks, the project library, a project's check and the phone page (Settings -> Experimental). */
+/* Tasks, the project library, a project's check and the phone page (Settings -> Schedule, Research, Agent, Phone). */
 .sidebar-link[hidden] {
   display: none;
 }
@@ -13826,7 +13826,7 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   line-height: calc(1.55 * var(--line-scale, 1));
   overflow-wrap: anywhere;
 }
-/* What a turn really did, by the app's own record (Settings -> Experimental). */
+/* What a turn really did, by the app's own record (Settings -> Agent). */
 .turn-facts {
   --facts-warn: #96660a;
   margin: 12px 0 2px;
@@ -13995,7 +13995,7 @@ button.facts-row:hover small {
 :root[data-theme="dark"] .scheme-block .scheme-facts.bad {
   color: #e58a82;
 }
-/* Help of a stronger model (Settings -> Experimental): the card, the wait, the advice in the chat. */
+/* Help of a stronger model (Settings -> Other models): the card, the wait, the advice in the chat. */
 .help-card {
   font-size: calc(12px * var(--text-scale, 1));
   line-height: calc(1.55 * var(--line-scale, 1));
@@ -14328,7 +14328,7 @@ button.facts-head:hover {
   gap: 8px;
   padding: 14px 24px 18px;
 }
-/* Settings -> Experimental: the page for a phone. */
+/* Settings -> Phone: the page for a phone. */
 .phone-pair {
   display: flex;
   flex-wrap: wrap;
@@ -14463,7 +14463,7 @@ button.facts-head:hover {
   line-height: calc(1.4 * var(--line-scale, 1));
 }
 
-/* The agent's choice over the message box (Settings -> Experimental): its question and a button
+/* The agent's choice over the message box (Settings -> Agent): its question and a button
    for each answer; it goes when the user sends anything. */
 .answer-choices {
   border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);

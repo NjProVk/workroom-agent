@@ -1,5 +1,5 @@
 """A project's library: documents the user gives the agent to answer from (Settings ->
-Experimental, off until switched on).
+Research).
 
 A document (PDF, Word, text, Markdown, a web page) is read into passages that keep their page and
 their heading, so an answer can say where each thing stands. The passages are kept in one SQLite

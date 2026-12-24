@@ -1,4 +1,4 @@
-"""The rule of two (Settings -> Experimental, off as it comes).
+"""The rule of two (Settings -> Permissions, off as it comes).
 
 A prompt injection needs three things in one chat to leak something: content from outside that
 carries its instruction (a page, a search, an MCP server), private data to take (a key, ~/.ssh, an

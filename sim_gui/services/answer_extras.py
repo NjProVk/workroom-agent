@@ -1,4 +1,4 @@
-"""What the agent may add at the end of an answer for the user (Settings -> Experimental):
+"""What the agent may add at the end of an answer for the user (Settings -> Agent):
 
     <suggest>Run the tests</suggest>
         the message the user will probably send next: the message box shows it greyed out, and Tab

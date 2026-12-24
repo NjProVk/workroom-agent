@@ -5,7 +5,7 @@ falls below a border, a feed has a new entry, a file comes into a folder, a serv
 Plain code does the looking and the comparing, around the clock and for free while the app is open. A
 model is asked only where you want one: "does this matter to me?", or a task for an agent.
 
-Switch them on in **Settings → Experimental → Watchers**. The page opens from the sidebar.
+The page opens from the sidebar. **Settings → Schedule** has a switch for them, on as it comes.
 
 ## Setting one up
 
@@ -23,7 +23,7 @@ watch, what is there now and when it tells. The watcher then stands as a card un
 
 | Source | What it gives |
 |---|---|
-| Page | The words of a page, or of one place on it: by the words beside it ("Price") or by a CSS path. A page that scripts draw needs *Reading sites through a hidden Chrome* (Experimental). |
+| Page | The words of a page, or of one place on it: by the words beside it ("Price") or by a CSS path. A page that scripts draw needs *Reading sites through a hidden Chrome* (Settings → Deep research). |
 | News feed | New entries of RSS or Atom. The site's own address will do: its feed is found. |
 | Value from JSON | One value by its path, `data.rows[0].price`. Without a path *Check* lists what there is. |
 | Folder | New and changed files, by a mask (`*.pdf; *.docx`). A file is news once it is whole. |

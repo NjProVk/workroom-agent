@@ -1,4 +1,4 @@
-"""Schemes, the team mode (Settings -> Experimental): the scheme's start block leads a team.
+"""Schemes, the team mode (chosen in the scheme): the scheme's start block leads a team.
 
 The leader gets the user's task; every other block is a member with a chat of its own that lasts the
 whole run. Blocks joined by a link may write to each other, both ways, with ask_block: the message
@@ -27,7 +27,6 @@ PERMISSIONS = {"", "default", "acceptEdits", "bypassPermissions", "plan"}
 REASONING = {"", "off", "low", "medium", "high"}
 NAME = re.compile(r"[\w .,()'&+/-]{1,40}")
 HELPERS_PER_BLOCK = 8
-TEAM_OFF = "Turn on the advanced scheme mode in Settings -> Experimental to run this scheme"
 
 
 def clean_helpers(raw, block_name: str) -> list[dict]:

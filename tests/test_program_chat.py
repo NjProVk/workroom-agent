@@ -455,7 +455,6 @@ def test_a_loop_asks_once_keeps_one_finding_and_ends_with_it(office, works):
 
 
 def test_a_team_asks_once_and_shares_one_pace(office, works):
-    office.settings.values["scheme_team_mode"] = True
     pages = [curl(*(office.url("www", f"{name}{number}") for number in range(3))) for name in "ab"]
     scan = ("run_command", {"cmd_command": "nmap -Pn www.shop.test"})
     both = [("ask_block", {"block": "A", "message": "part one"}), ("ask_block", {"block": "B", "message": "part two"})]

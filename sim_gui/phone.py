@@ -1,4 +1,4 @@
-"""The page for a phone on the local network (Settings -> Experimental, off until switched on).
+"""The page for a phone on the local network (Settings -> Phone, off until switched on).
 
 A small web server of the app's own, apart from the interface's: the phone opens the computer's
 address in its browser and sees the chats, what each one is doing, an approval to answer, the

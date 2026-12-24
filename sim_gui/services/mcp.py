@@ -75,7 +75,7 @@ def import_servers(text):
 
 
 def bundled_servers(folder=BUNDLED, python=None):
-    """The MCP servers that come with the app, off until switched on in Settings -> MCP servers.
+    """The MCP servers that come with the app in Settings -> MCP servers.
     Each runs with a packages folder of its own (setup and the release builds fill it; desktop-pilot
     needs version 2 of the MCP SDK while the engine's client needs version 1); without that folder
     a server is not offered. network gives the agent the internet (HTTP, DNS, a connection check);
@@ -109,7 +109,7 @@ def bundled_servers(folder=BUNDLED, python=None):
 
 
 def network_env(options, key="", program=None):
-    """What the app's network server is told: rendering pages (Settings -> Experimental:
+    """What the app's network server is told: rendering pages (Settings -> Research:
     http_request(render=True)), off unless switched on, the key of the user's own server only with
     its address; and the user's proxies (Settings -> Proxies): the one for HTTP tools by default,
     and every proxy's address on this computer allowed as a proxy the agent names. program: in a chat

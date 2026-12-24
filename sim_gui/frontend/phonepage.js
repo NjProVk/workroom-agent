@@ -1,4 +1,4 @@
-/* Settings -> Experimental, "A page for a phone": the address the phone opens (as text and as a
+/* Settings -> Phone: the address the phone opens (as text and as a
    QR code), the pairing code the phone is let in by, the phones already let in, and whether a
    phone may only look. The page itself is served by the app (sim_gui/phone.py); this is what the
    computer shows about it. The server follows the saved settings, so a switch flipped here takes
@@ -28,7 +28,7 @@ window.PhonePage = (function phonePage() {
   return { qr, create(host) {
     const { state, rpc, t, escape, icon, toast, field, toggle, renderSettings } = host;
     const view = { data: null, loading: false, timer: 0 };
-    const shown = () => state.settingsDraft && state.settingsTab === "experimental" && !!document.querySelector('[data-experiment="phone_page"]');
+    const shown = () => state.settingsDraft && state.settingsTab === "phone";
 
     async function load() {
       if (view.loading) return;

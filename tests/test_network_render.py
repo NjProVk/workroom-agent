@@ -1,4 +1,4 @@
-"""http_request(render=True) of the app's network server (Settings -> Experimental): a page loaded in a
+"""http_request(render=True) of the app's network server (Settings -> Research): a page loaded in a
 hidden Chrome that runs its scripts, where every connection the page makes passes the same guard as
 the agent's own request; or the user's own server with Firecrawl's API instead of that Chrome."""
 from __future__ import annotations
@@ -393,7 +393,7 @@ print(json.dumps(replies))
 
 
 def test_only_the_apps_network_server_hears_about_rendering(tmp_path, monkeypatch):
-    """What Settings -> Experimental says goes into the network server's own environment: never
+    """What Settings -> Research says goes into the network server's own environment: never
     into the engine's (the agent's commands copy that), nor to any other server."""
     from agent_sim.mcp_client import client
     servers = {"network": {"command": "py", "args": [str(tmp_path / "network" / "server.py")], "env": {"PYTHONPATH": "p"}},

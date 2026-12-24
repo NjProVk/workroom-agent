@@ -1,4 +1,4 @@
-"""The rule of two (Settings -> Experimental): a chat that read outside content and touched private
+"""The rule of two (Settings -> Permissions): a chat that read outside content and touched private
 data asks the user before a call that sends something out, full access or not; that is the chain a
 prompt injection needs to leak a key."""
 from __future__ import annotations

@@ -1,5 +1,5 @@
 """The task queue and the task board (Tasks in the sidebar; both off until switched on in
-Settings -> Experimental).
+Settings -> Schedule).
 
 The queue is a list of tasks the agent does one after another, each in a chat of its own: a text,
 the folder to work in (none: a throwaway folder), a model and a permission mode. It is started by
@@ -249,7 +249,7 @@ class TaskQueue:
     def action(self, args) -> dict:
         action = str(args.get("action") or "state")
         if action != "state" and not self.enabled():
-            raise ValueError("The task queue is switched off in Settings -> Experimental")
+            raise ValueError("The task queue is switched off in Settings -> Schedule")
         if action == "add":
             if len(self.tasks) >= LIMIT:
                 raise ValueError(f"At most {LIMIT} tasks; clear the finished ones")

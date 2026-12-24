@@ -187,10 +187,13 @@ def test_other_languages(page, language):  # noqa: F811
     assert page.evaluate("() => { const m = document.querySelector('.settings-main'); return m.scrollWidth - m.clientWidth; }") <= 1
 
 
-def test_the_strict_mode_is_an_experiment(page):  # noqa: F811
-    page.locator('[data-action="settings"]').first.click()
-    page.locator('[data-action="settings-tab"][data-tab="experimental"]').click()
-    expect(page.locator('[data-experiment-switch="locks_strict"]')).not_to_be_checked()
-    expect(page.locator('[data-experiment="locks_strict"]')).to_contain_text('Строгие замки')
-    page.locator('[data-experiment="locks_strict"]').scroll_into_view_if_needed()
+def test_the_strict_mode_stands_with_the_locks_and_is_kept_at_once(page):  # noqa: F811
+    filled(page)
+    settings(page)
+    strict = page.locator('#toggle-locks_strict')
+    expect(strict).not_to_be_checked()
+    expect(page.locator('#locks-panel .setting-toggle', has=strict)).to_contain_text('Строгие замки')
+    strict.check()
+    page.wait_for_function("window.__fixture.calls.some((row) => row.method === 'save_settings' && row.args.locks_strict === true)")
+    strict.scroll_into_view_if_needed()
     shot(page, "strict-light")

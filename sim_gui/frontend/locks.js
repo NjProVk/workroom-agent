@@ -96,7 +96,7 @@ window.LocksPage = (function locksPage() {
     }
     const heading = (name) => `<h4 class="settings-subheading">${escape(t(name))}</h4>`;
     function index() {
-      return heading("lockEnable") + heading("lockCheckPath") + heading("lockHomeTitle") + heading("lockServersTitle") + heading("lockJournalTitle") + heading("lockOthers");
+      return heading("lockEnable") + heading("lockCheckPath") + heading("lockHomeTitle") + heading("lockServersTitle") + heading("lockJournalTitle") + heading("lockOthers") + host.toggleNow("locks_strict", "lockStrictTitle", "lockStrictHelp");
     }
     /* Two pages in one: what is closed as a whole, and values hidden by name. */
     function tabs() {
@@ -139,9 +139,11 @@ window.LocksPage = (function locksPage() {
       if (view.error) return intro + `<div class="notice-block">${escape(view.error)}</div>`;
       if (!data) return intro + `<div class="settings-empty">${escape(t("loading"))}</div>`;
       if (!data.enabled) return intro + `<div class="settings-empty">${escape(t("lockOffHelp"))}</div>`;
-      if (!data.project) return intro + `<div class="settings-empty">${escape(t("lockNoProject"))}</div>`;
+      // The system itself refuses the files to a command: whatever the project.
+      const strict = host.toggleNow("locks_strict", "lockStrictTitle", "lockStrictHelp");
+      if (!data.project) return intro + `<div class="settings-empty">${escape(t("lockNoProject"))}</div>` + strict;
       return intro + rules(data) + waiting(data) + suggested(data) + checker() + home(data) + servers(data) + log() +
-        heading("lockOthersTitle") + toggle("others", t("lockOthers"), t("lockOthersHelp"), data.others);
+        heading("lockOthersTitle") + toggle("others", t("lockOthers"), t("lockOthersHelp"), data.others) + strict;
     }
 
     function rules(data) {
@@ -329,10 +331,6 @@ window.LocksPage = (function locksPage() {
           draw();
           open();
           return true;
-        case "locks-secrets":
-          view.tab = "secrets";
-          host.openTab("locks");
-          return true;
         case "locks-open":
           view.tab = "locks";
           host.open();
@@ -403,6 +401,8 @@ window.LocksPage = (function locksPage() {
       }
       return false;
     }
-    return { page, handle, changed, typed, unsaved, typedSecret: secrets.unsaved, flush, reset, refresh, closed, badge, chips, menuItem, card, agreed, words, enabled: () => marks.enabled };
+    /* The part of the page a setting found by the search stands on. */
+    const lead = (key) => { if (key === "secret_mask") view.tab = "secrets"; else if (key === "locks_strict") view.tab = "locks"; };
+    return { page, lead, handle, changed, typed, unsaved, typedSecret: secrets.unsaved, flush, reset, refresh, closed, badge, chips, menuItem, card, agreed, words, enabled: () => marks.enabled };
   } };
 })();

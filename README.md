@@ -340,7 +340,7 @@ replaces the app's folder.
   questions; built-in search (DuckDuckGo, Wikipedia, arXiv, OpenAlex, GitHub, Stack Overflow) and
   your own services, such as a SearXNG of yours or a paid API. Before the first search the agent
   shows a brief of what it understood and will find out, and waits for your answer.
-- Experimental features (Settings → Experimental), each off until you switch it on: foreign scripts
+- And, each with a switch where it belongs in Settings: foreign scripts
   taken out of answers as they stream (a Chinese or Cyrillic word a local model drops into another
   language), and a call whose file name or command has look-alike letters of another alphabet held
   back once; a task queue the agent works through one task after another, with a digest; a board of
@@ -440,8 +440,7 @@ not been tested on a real Mac yet, so reports are welcome.
 
 **Can I answer the agent from my phone?** Yes: with Telegram, ntfy, Matrix or Zulip set up in
 Settings → Notifications, approvals and the agent's questions arrive there and can be answered. A
-phone on your network can also open a page of its own (Settings → Experimental, “A page for a
-phone”): the chats, approvals, a message to the agent and the changed files; it is let in by a code
+phone on your network can also open a page of its own (Settings → Phone): the chats, approvals, a message to the agent and the changed files; it is let in by a code
 shown on the computer.
 
 **Has it been tested with a real model?** Yes, once so far. In December 2026 the app was run against

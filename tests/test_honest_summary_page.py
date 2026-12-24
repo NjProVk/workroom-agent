@@ -1,4 +1,4 @@
-"""The page: the line under an answer with what the app recorded of its turn (Settings -> Experimental),
+"""The page: the line under an answer with what the app recorded of its turn (Settings -> Agent),
 its details, the buttons that ask the agent, and the same line on a scheme's block."""
 import re
 
@@ -163,13 +163,13 @@ def test_the_apps_question_to_the_agent_is_told_from_the_users_words(page):  # n
     expect(page.locator('[data-message="auto"] .automatic-label')).to_have_text("Приложение спрашивает о проверке")
 
 
-def test_the_summary_is_an_experiment_off_as_it_comes(page):  # noqa: F811
+def test_the_summary_has_its_switch_among_the_answers(page):  # noqa: F811
     page.locator('[data-action="settings"]').click()
-    page.locator('[data-action="settings-tab"][data-tab="experimental"]').click()
-    section = page.locator('[data-experiment="turn_facts"]')
+    page.locator('[data-action="settings-tab"][data-tab="agent"]').click()
+    section = page.locator('[data-feature="turn_facts"]')
     expect(section).to_contain_text("Честный итог")
     expect(page.locator('#toggle-turn_facts')).not_to_be_checked()
-    expect(section.locator('.experiment-body')).to_have_count(0)
+    expect(section.locator('.feature-body')).to_have_count(0)
     page.locator('#toggle-turn_facts').check()
     expect(section.locator('[data-setting="turn_facts_return"]')).not_to_be_checked()
     section.locator('[data-setting="turn_facts_return"]').check()

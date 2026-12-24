@@ -1,5 +1,5 @@
 """Secrets a model does not see: the user's own, by name (services/named_secrets.py), and what looks like
-a key to anyone (Settings -> Experimental).
+a key to anyone (Settings -> Locks -> Secrets).
 
 A request to the model has them replaced by placeholders, [[SECRET:name]] for the user's own and
 [[SECRET_3f9a12cd]] for the found ones. The model writes a placeholder where it needs the value, and

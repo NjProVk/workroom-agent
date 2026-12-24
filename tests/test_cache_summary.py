@@ -1,4 +1,4 @@
-"""Settings -> Experimental: a compaction's summary asked at the end of the chat's own last request,
+"""Settings -> Agent: a compaction's summary asked at the end of the chat's own last request,
 where the model server has the conversation in its cache, with the usual way as the fallback."""
 from __future__ import annotations
 

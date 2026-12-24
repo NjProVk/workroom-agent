@@ -1,4 +1,4 @@
-"""Settings -> Experimental: keys, tokens and passwords replaced by placeholders in what a model is
+"""Settings -> Locks -> Secrets: keys, tokens and passwords replaced by placeholders in what a model is
 sent; a model on this computer or its local network is left alone unless the user asks for it too.
 How a value goes back into a call is in test_secret_keeper.py."""
 from __future__ import annotations
@@ -205,28 +205,35 @@ def test_a_goal_judge_on_another_server_reads_the_chat_without_its_secrets(monke
 playwright = pytest.importorskip("playwright.sync_api")
 from playwright.sync_api import expect  # noqa: E402
 
+from sim_gui.services.settings import Settings  # noqa: E402
 from test_frontend import page, preload  # noqa: F401,E402 (fixture)
+from test_settings_hurry import put  # noqa: E402
 
 
-def test_the_experiment_is_off_as_it_comes_and_keeps_which_models_it_is_for(page):  # noqa: F811
+def test_it_stands_with_the_secrets_off_as_it_comes_and_is_kept_at_once(page, tmp_path):  # noqa: F811
+    put(page, **{key: value for key, value in json.loads(json.dumps(Settings(tmp_path).values, default=str)).items() if key != "language"})
+    page.evaluate("""() => { const before = window.__fixtureReply; window.__fixtureReply = (method, args) => method === 'secrets_view'
+      ? { result: { rows: [], words: 0, mode: 'all', project: '' } } : before?.(method, args); }""")
+    last = "window.__fixture.calls.filter((row) => row.method === 'save_settings').pop()?.args"
     page.locator('[data-action="settings"]').click()
-    page.locator('[data-action="settings-tab"][data-tab="experimental"]').click()
-    switch = page.locator('#toggle-secret_mask')
-    expect(switch).not_to_be_checked()
-    expect(page.locator('#setting-secret_mask, #setting-secret_mask_words')).to_have_count(0)
-    switch.check()
-    expect(page.locator('#setting-secret_mask')).to_have_value('cloud')  # local models read everything unless asked
-    expect(page.locator('#setting-secret_mask option')).to_have_count(2)
-    page.locator('#setting-secret_mask').select_option('all')
-    # Switched off and on again, it remembers which models it was for.
-    page.locator('#toggle-secret_mask').uncheck()
-    expect(page.locator('#setting-secret_mask')).to_have_count(0)
-    page.locator('#toggle-secret_mask').check()
-    expect(page.locator('#setting-secret_mask')).to_have_value('all')
-    page.locator('#setting-secret_mask_words').fill('Project Falcon')
-    page.locator('[data-action="save-settings"]').click()
-    saved = page.evaluate("window.__fixture.calls.filter((row) => row.method === 'save_settings').pop().args")
-    assert saved["secret_mask"] == "all" and saved["secret_mask_words"] == "Project Falcon"
+    # Found by the search, it opens on the half of the page it stands on.
+    page.locator('#settings-search').fill('скрывать секреты')
+    page.locator('.settings-hit[data-tab="locks"]').filter(has_text='Скрывать секреты от модели').click()
+    expect(page.locator('#locks-tab-secrets')).to_have_attribute('aria-selected', 'true')
+    mask = page.locator('#secret-mask')
+    expect(mask).to_have_value('off')
+    expect(page.locator('#secret-mask-words')).to_have_count(0)
+    choose = lambda name: mask.evaluate("(node, name) => { node.value = name; node.dispatchEvent(new Event('change', { bubbles: true })); }", name)  # noqa: E731
+    choose('cloud')
+    page.locator('#secret-mask-words').fill('Project Falcon')
+    page.locator('#secret-mask-words').blur()
+    page.wait_for_function(f"({last}).secret_mask_words === 'Project Falcon'")
+    choose('all')
+    page.wait_for_function(f"({last}).secret_mask === 'all'")
+    expect(page.locator('#secret-mask-words')).to_have_value('Project Falcon')
+    # Nothing is left to save.
+    page.locator('.settings-modal [data-action="close-modal"]').click()
+    expect(page.locator('.settings-modal')).to_have_count(0)
 
 
 def test_a_long_run_of_letters_is_read_in_no_time():

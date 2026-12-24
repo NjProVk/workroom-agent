@@ -46,7 +46,7 @@ Content-Type: application/json
   `"wait": true` the answer comes when the agent is done (at most `timeout` seconds), as the status.
 - `GET /runs/<chat_id>` with the same token: `{"status": "running" | "done" | "failed", "answer": "...",
   "after": [{"step": "git commit", "ok": true, "output": "..."}], "started": ..., "finished": ...}`.
-  With the honest summary on (Settings → Experimental) the answer has `facts` too, from the app's own
+  With the honest summary on (Settings → Agent) the answer has `facts` too, from the app's own
   record of the turn: `text` (the line shown under the answer), `level` (`ok`, `warn` or `bad`), `state`
   (`checked`, `failed`, `stale`: checked before the last edit, `unchecked`, `unknown`, `running`, `undone`
   or `cut`), `also` (further states), and the `checks`, `edits`, `undone` and `running` themselves.

@@ -222,7 +222,7 @@ class Worker:
         self.terminal_note = ""
         # Deep research's brief: its texts while the user is there to answer one, else None.
         self.brief_texts = None
-        # Settings -> Experimental: foreign scripts found in this turn's answers and calls.
+        # Settings -> Generation: foreign scripts found in this turn's answers and calls.
         self.script_notes = []
         # KV-cache slots of a llama.cpp server (None: not asked yet; 0: unknown or not llama.cpp).
         self.llama_total = None
@@ -445,7 +445,7 @@ class Worker:
         return asyncio.to_thread(wait)
 
     def mask_secrets(self, values):
-        """Settings -> Experimental: which models are kept from the secrets, and the user's own list."""
+        """Settings -> Locks -> Secrets: which models are kept from the secrets, and the user's own list."""
         if isinstance(values, dict):
             from sim_gui.engine.secret_mask import MASK
             MASK.configure(values.get("mode"), values.get("words"), getattr(self, "known_keys", ()), getattr(self, "mask_salt", b""),
@@ -1000,7 +1000,7 @@ class Worker:
         # A chat on a branch of its own works in another folder: its notebook is the project's.
         self.home_project = Path(command.get("home_project") or project)
         self.search_keys = (command.get("secrets") or {}).get("search_keys") or {}
-        # Settings -> Experimental: the key of the user's own page-rendering server, for the
+        # Settings -> Research: the key of the user's own page-rendering server, for the
         # network server's environment only (sim_gui/services/mcp.py, network_env).
         self.render_key = str((command.get("secrets") or {}).get("render_key") or "")
         # Settings -> Bug bounty: where the app is asked whether the chat's security program lets an
@@ -1170,11 +1170,11 @@ class Worker:
         from sim_gui.engine.external_agents import install_external
         self.subagent_managers += install_external(self, options, (command.get("secrets") or {}).get("external_keys") or {},
                                                    self.event, self.outputs)
-        # Settings -> Experimental: a compaction's summary asked in the chat's own conversation.
+        # Settings -> Agent: a compaction's summary asked in the chat's own conversation.
         from sim_gui.engine.cache_summary import CacheSummary
         self.summary_writer = CacheSummary(self)  # switched on and off with each message
         self.summary_writer.install()
-        # Settings -> Experimental: secrets kept from a model on someone else's server. The keys the
+        # Settings -> Locks -> Secrets: secrets kept from a model on someone else's server. The keys the
         # app holds are secrets wherever they turn up; the placeholders' names are keyed by a value
         # of this chat's own.
         from sim_gui.engine.secret_mask import chat_salt
@@ -1251,7 +1251,7 @@ class Worker:
                 gate = HomeGate(self, home)
                 register_hook("pre_tool_use", gate.pre_tool_use)
                 register_hook("post_tool_use", gate.post_tool_use)
-        # Settings -> Experimental: the rule of two (outside content, private data, a call out).
+        # Settings -> Permissions: the rule of two (outside content, private data, a call out).
         if options.get("rule_of_two"):
             from sim_gui.engine.rule_of_two import RuleOfTwo
             rule = RuleOfTwo(self)
@@ -1263,7 +1263,7 @@ class Worker:
         self.secrets = SecretKeeper(self, self.project, MASK, self.runtime.parent.parent / "secrets" / "places.json")
         register_hook("pre_tool_use", self.secrets.pre_tool_use)
         register_hook("post_tool_use", self.secrets.post_tool_use)
-        # Settings -> Experimental: what a page, a search, an MCP server or a file gives comes framed.
+        # Settings -> Permissions: what a page, a search, an MCP server or a file gives comes framed.
         if options.get("outside_frame"):
             from sim_gui.engine.outside_frame import OutsideFrame
             register_hook("post_tool_use", OutsideFrame().post_tool_use)
@@ -1272,7 +1272,7 @@ class Worker:
             from sim_gui.engine.hunk_review import HunkReview
             self.hunk_review = HunkReview(self)
             register_hook("pre_tool_use", self.hunk_review.pre_tool_use)
-        # Settings -> Experimental: letters of another alphabet that look like the ones around them,
+        # Settings -> Generation: letters of another alphabet that look like the ones around them,
         # in a file name or a command. It reads the setting at each call, so a switch needs no new engine.
         from sim_gui.engine.script_guard import GUARD, CallCheck
         GUARD.report = lambda owner, kind, text: self.script_notes.append((kind, str(text)))
@@ -1381,7 +1381,7 @@ class Worker:
         return "<permission_state>\n" + "\n".join(lines) + "\n</permission_state>" if lines else ""
 
     def watch_scripts(self, values, text):
-        """Settings -> Experimental, as they came with this message. The reader's own scripts are
+        """Settings -> Generation, as they came with this message. The reader's own scripts are
         those of everything the user wrote in this chat, this message included."""
         from sim_gui.engine.script_guard import GUARD
         values = values if isinstance(values, dict) else {}
@@ -2085,7 +2085,7 @@ class Worker:
                     if command.get("compact_cache") is not None:
                         self.summary_writer.enabled = bool(command["compact_cache"])
                     if command.get("cache_marks") is not None:
-                        # Settings -> Experimental: cache marks for Claude and Qwen through OpenRouter.
+                        # Settings -> Connection: cache marks for Claude and Qwen through OpenRouter.
                         from agent_sim.core.config import get_settings
                         get_settings().prompt_cache_marks = bool(command["cache_marks"])
                     self.compaction_keep(command.get("keep"))

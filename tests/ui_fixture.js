@@ -58,7 +58,6 @@
     secret_mask_words: "",
     task_queue: false,
     task_board: false,
-    answer_check: false,
     answer_checks: [],
     project_library: false,
     watchers: false,
@@ -565,9 +564,9 @@
               attempts: args.attempts ?? 3, timeout: args.timeout ?? 600, enabled: args.enabled !== false };
             if (row.commands.length) rows.push(row);
             settings.answer_checks = rows;
-            result = { enabled: !!settings.answer_check, folder, check: row.commands.length ? row : null, checks: rows };
+            result = { folder, check: row.commands.length ? row : null, checks: rows };
           } else if (args.action === "state") {
-            result = { enabled: !!settings.answer_check, folder, check: (settings.answer_checks || []).find((row) => row.folder === folder) || null, running: false };
+            result = { folder, check: (settings.answer_checks || []).find((row) => row.folder === folder) || null, running: false };
           } else result = true;
           break;
         }
@@ -1109,7 +1108,6 @@
               subagents_allow_tools: true, subagents_allow_mcp: false, sampling: { temperature: 0.7 }, mcp_enabled: ["github"], reasoning: "medium" },
             tools: [{ name: "read_file", read_only: true, destructive: false, description: "Read a file." },
                     { name: "write_file", read_only: false, destructive: true, description: "Write a file." }] });
-          view.team = !!window.__fixture.settings.scheme_team_mode;  // Settings -> Experimental
           if (method === "scheme_save") {
             const id = args.id || "s" + (view.schemes.length + 1);
             view.schemes = view.schemes.filter((row) => row.id !== id).concat([{ ...JSON.parse(JSON.stringify(args)), id }]);

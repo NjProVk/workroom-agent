@@ -1,4 +1,4 @@
-/* Schemes in the team mode (Settings -> Experimental), for schemes.js: the helpers under each block
+/* Schemes in the team mode (the scheme's own choice), for schemes.js: the helpers under each block
    (subagents, subsessions, sessions), a helper's form, and what a run of a team shows on a block: who
    works, who waits for whom, the helpers at work, and the buttons that stop only what works. */
 window.SchemeTeam = (function schemeTeam() {

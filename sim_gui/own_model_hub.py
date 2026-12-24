@@ -223,7 +223,7 @@ class OwnModelHub(QObject):
         changed = sum(self.point((row["folder"], chosen["folder"])) for row in shelf if row["engine"] == chosen["engine"] and row is not chosen)
         return {**self.own.shelf(self.running()), "changed": changed}
 
-    # -- The agent's tools (Settings -> Experimental) ----------------------------------------------------
+    # -- The agent's tools (Settings -> Model servers) ----------------------------------------------------
     def agent(self, session, event):
         """own_models and own_model_download from a chat's engine: they read the disk, so a pool thread answers."""
         payload, process = event.get("payload") or {}, self.bridge.processes.get(session["id"])

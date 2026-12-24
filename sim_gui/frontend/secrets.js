@@ -11,7 +11,7 @@ window.SecretsPage = (function secretsPage() {
   });
 
   return { create(host) {
-    const { rpc, t, escape, icon, toast, ask, projectArgs, chooseProject } = host;
+    const { state, rpc, t, escape, icon, toast, ask, projectArgs, chooseProject } = host;
     const view = { data: null, error: "", form: blank(), begun: "", wrong: "", shown: {}, found: null, picked: new Set(), path: "", look: null, problem: "", files: [], spot: null, busy: "" };
     const ERRORS = new Set(["secretNameEmpty", "secretNameTaken", "secretShort", "secretLong", "secretFromEmpty", "secretTooMany", "secretGone"]);
     const LOOK = new Set(["secretNoProject", "secretLookOutside", "secretLookGone", "secretLookFile"]);
@@ -53,7 +53,7 @@ window.SecretsPage = (function secretsPage() {
       const place = document.getElementById("secret-files");
       if (place) place.innerHTML = quick();
     }
-    const index = () => heading("secretAdd") + heading("secretMode") + heading("secretFindTitle") + heading("secretLookTitle");
+    const index = () => heading("secretAdd") + heading("secretMode") + heading("secretFindTitle") + heading("secretLookTitle") + mask();
 
     function body() {
       const data = view.data;
@@ -110,7 +110,25 @@ window.SecretsPage = (function secretsPage() {
       return `<div class="setting-toggle secret-mode"><span><strong>${escape(t("secretMode"))}</strong><small>${escape(t("secretModeHelp"))}</small></span>` +
         `<select id="secret-mode" aria-label="${escape(t("secretMode"))}">${["all", "cloud", "off"].map((name) =>
           `<option value="${name}"${data.mode === name ? " selected" : ""}>${escape(t("secretMode_" + name))}</option>`).join("")}</select></div>` +
-        `<p class="locks-note">${escape(t("secretModeToMask"))} <button type="button" class="link-button" data-action="settings-tab" data-tab="experimental">${escape(t("experimental"))}</button></p>`;
+        `<p class="locks-note">${escape(t("secretModeToMask"))}</p>` + mask();
+    }
+    /* Keys and passwords the user has not listed, looked for by the app itself. */
+    function mask() {
+      const now = state.settings.secret_mask || "off";
+      return `<div class="setting-toggle secret-mode" data-param="secret_mask"><span><strong data-label>${escape(t("secretMaskTitle"))}</strong><small data-help>${escape(t("secretMaskHelp"))}</small></span>` +
+        `<select id="secret-mask" aria-label="${escape(t("secretMaskTitle"))}">${["all", "cloud", "off"].map((name) =>
+          `<option value="${name}"${now === name ? " selected" : ""}>${escape(t("secretMode_" + name))}</option>`).join("")}</select></div>` +
+        (now === "off" ? "" : `<div class="setting-field"><label for="secret-mask-words"><span data-label>${escape(t("secretMaskWords"))}</span></label>` +
+          `<textarea id="secret-mask-words" rows="3" spellcheck="false">${escape(view.words ?? state.settings.secret_mask_words ?? "")}</textarea><small data-help>${escape(t("secretMaskWordsHelp"))}</small></div>`);
+    }
+    async function keepMask(values) {
+      try {
+        Object.assign(state.settings, await rpc("save_settings", values));
+        if ("secret_mask_words" in values) delete view.words;
+      } catch (error) {
+        report(error);
+      }
+      redraw();
     }
 
     // In the project -----------------------------------------------------------------------------------
@@ -201,7 +219,8 @@ window.SecretsPage = (function secretsPage() {
     }
     let typing = 0;
     function typed(target) {
-      if (target.id === "secret-name") view.form.name = target.value;
+      if (target.id === "secret-mask-words") view.words = target.value;
+      else if (target.id === "secret-name") view.form.name = target.value;
       else if (target.id === "secret-path") view.path = target.value;
       else if (target.id === "secret-value") {
         view.form.value = target.value;
@@ -228,6 +247,8 @@ window.SecretsPage = (function secretsPage() {
         Object.assign(view.form, { source: target.value, value: "", advice: "" });
         redraw();
       } else if (target?.id === "secret-mode") await change("secrets_mode", { mode: target.value });
+      else if (target?.id === "secret-mask") await keepMask({ secret_mask: target.value });
+      else if (target?.id === "secret-mask-words") await keepMask({ secret_mask_words: target.value });
       else if ("secretEverywhere" in data) await change("secrets_choose", { secret: data.secret, everywhere: target.checked });
       else if ("secretPick" in data) {
         view.picked[target.checked ? "add" : "delete"](Number(data.secretPick));

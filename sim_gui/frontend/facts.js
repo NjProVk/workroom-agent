@@ -1,4 +1,4 @@
-/* The honest summary (Settings -> Experimental): under an answer, one line with what the app itself
+/* The honest summary (Settings -> Agent): under an answer, one line with what the app itself
    recorded of its turn (services/turn_facts.py), and, opened, every edit and check with the way to
    its call. What is well stays quiet; what is not stands out, with a button beside it that asks the
    agent. The same words go to channels, webhooks and schemes: said() in turn_facts.py. */

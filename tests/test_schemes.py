@@ -254,7 +254,6 @@ def test_a_renamed_server_of_tools_is_followed_by_the_schemes(tmp_path, no_engin
             bridge.request(json.dumps({"id": "x", "method": "mcp_config", "args": {"action": "save", "config": config, **args}}))
         ask(name="docs")
         bridge.tool_cache["builtins"] = TOOLS
-        bridge.settings.values["scheme_team_mode"] = True
         blocks = [{"id": "a", "name": "Writer", "start": True, "mcp": True,
                    "advanced": {"mcp_servers": ["docs", "fs"], "mcp_tools_off": ["docs/read_file", "docs2/search"]},
                    "helpers": [{"id": "h", "name": "Reader", "kind": "subagent", "mcp": True, "mcp_servers": ["docs"]}]},

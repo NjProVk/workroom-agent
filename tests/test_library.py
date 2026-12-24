@@ -1,4 +1,4 @@
-"""The project library (Settings -> Experimental): documents read into passages that keep their
+"""The project library (Settings -> Research): documents read into passages that keep their
 page, searched by words or by meaning, and cited by number in the agent's answer."""
 from __future__ import annotations
 

@@ -150,18 +150,6 @@ def test_a_key_for_another_window_asks_as_the_cross_does(page):  # noqa: F811
     expect(page.locator("#modal-root > *")).to_have_count(0)
 
 
-def test_a_note_half_written_is_asked_about_too(page):  # noqa: F811
-    page.locator('[data-action="notebook"]').first.evaluate("(node) => node.click()")
-    page.locator('[data-action="note-new"]').click()
-    page.locator("#note-body").fill("длинная заметка")
-    page.keyboard.press("F1")
-    answer(page)
-    expect(page.locator("#note-body")).to_have_value("длинная заметка")
-    page.keyboard.press("F1")
-    answer(page, "yes")
-    expect(page.locator(".shortcut-sheet")).to_be_visible()
-
-
 def test_esc_leaves_only_the_form_it_is_pressed_in_and_asks(page):  # noqa: F811
     open_tab(page, "mcp")
     page.locator("#mcp-config-editor > summary").click()

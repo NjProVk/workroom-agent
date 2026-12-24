@@ -324,7 +324,7 @@ class WebhookServer(QObject):
                        if message.get("role") == "assistant" for block in reversed(message.get("blocks") or [])
                        if block.get("type") == "content"), "")
         last = next((message for message in reversed(session.get("messages") or []) if message.get("role") == "assistant"), {})
-        facts = {"facts": {**last["facts"], **self.bridge.facts_line(last)}} if last.get("facts") else {}  # Settings -> Experimental
+        facts = {"facts": {**last["facts"], **self.bridge.facts_line(last)}} if last.get("facts") else {}  # Settings -> Agent
         return {"ok": True, "chat_id": chat, "status": run.get("status", "running"), "answer": answer[-8000:], **facts,
                 "after": run.get("after") or [], "started": run.get("started"), "finished": run.get("finished")}
 

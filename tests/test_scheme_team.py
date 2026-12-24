@@ -64,18 +64,6 @@ def test_team_schemes_keep_their_helpers_and_links(tmp_path):
     assert (chain["links"][0]["kind"], chain["links"][0]["text"], chain["links"][0]["about"]) == ("contains", "ready", "the code")
 
 
-def test_a_team_scheme_runs_only_with_the_experiment_on(tmp_path, no_engine):  # noqa: F811
-    app, bridge, _ = bridge_with_chat(tmp_path, {"language": "en"})
-    try:
-        saved = bridge.schemes.save(team_scheme(tmp_path))
-        assert bridge.schemes.public()["team"] is False
-        with pytest.raises(ValueError, match="Experimental"):
-            bridge.schemes.start(saved["id"], "Build it")
-        assert not bridge.schemes.runs
-    finally:
-        bridge.close()
-
-
 def test_a_wait_that_would_close_a_circle_is_found():
     from sim_gui.scheme_team import would_deadlock
     edges = {"Lead": {"Dev"}, "Dev": {"Test"}}
@@ -109,7 +97,7 @@ def test_each_block_is_told_its_team_and_the_words_never_change(tmp_path):
 
 @pytest.fixture
 def team_run(tmp_path, monkeypatch, no_engine):  # noqa: F811
-    """Starts a run of team_scheme with the experiment on: (answers written to engines, run, bridge)."""
+    """Starts a run of team_scheme (answers written to engines, run, bridge)."""
     bridges = []
     written = []
     monkeypatch.setattr(AgentProcess, "write", lambda self, command: written.append(command))
@@ -117,7 +105,7 @@ def team_run(tmp_path, monkeypatch, no_engine):  # noqa: F811
     def start(folder="one", checks=None, **extra):
         root = tmp_path / folder
         root.mkdir(exist_ok=True)
-        app, bridge, _ = bridge_with_chat(root, {"language": "en", "scheme_team_mode": True})
+        app, bridge, _ = bridge_with_chat(root, {"language": "en"})
         bridges.append(bridge)
         bridge.tool_cache["builtins"] = TOOLS
         raw = team_scheme(root, **extra)

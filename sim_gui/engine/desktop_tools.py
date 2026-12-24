@@ -556,8 +556,9 @@ class DesktopTools:
             from sim_gui.engine.research_tools import Research
             self.research = Research(self.worker, self.runtime, self.options, getattr(self.worker, "search_keys", {}))
             additions.extend(self.research.tools(StructuredTool))
-        # The project's library (Settings -> Experimental): documents the user added to answer from.
-        if isinstance(self.options.get("library"), dict):
+        # The project's library (Settings -> Research): documents the user added to answer from. Without any the
+        # tools would only take up room; with the first one the prompt that names it is another anyway.
+        if (self.options.get("library") or {}).get("docs"):
             additions.extend(self.library_tools(StructuredTool))
         if self.options.get("chat_model_tools"):
             additions.extend(self.model_tools(StructuredTool))
@@ -790,9 +791,8 @@ class DesktopTools:
             return (None, "Error: " + str(reply["error"])) if reply.get("error") else (reply, "")
 
         def own_models() -> str:
-            """Models that would run on this computer itself, chosen for its graphics card and memory, and
-            the model files and engines that are here already. Call it when the user asks which model
-            their computer can run, wants a local model, or asks how a download is going."""
+            """Models this computer can run itself, those that are here already, and how a download is going.
+            For when the user asks about a model of their own."""
             reply, error = ask("own_models", {})
             if reply is None:
                 return error
@@ -811,10 +811,8 @@ class DesktopTools:
             return "\n".join(lines)
 
         def own_model_download(model: str, build: str, size_gb: float, folder: str) -> str:
-            """Download a model from own_models and start it on this computer, the engine with it when
-            there is none. Only when the user asked for it. Pass model, build, size_gb and folder exactly
-            as own_models gives them: the user sees them on the card and allows the download by them. It
-            goes on in the background; the app shows it in Settings -> Model servers."""
+            """Download a model and start it, in the background. Only when the user asked for it; every
+            argument exactly as own_models gives it."""
             reply, error = ask("own_model_download", {"model": model, "build": build, "size_gb": size_gb, "folder": folder})
             if reply is None:
                 return error

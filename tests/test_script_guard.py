@@ -1,4 +1,4 @@
-"""Settings -> Experimental: a word in a script the reader does not use is cut out of the answer as
+"""Settings -> Generation: a word in a script the reader does not use is cut out of the answer as
 it streams, and the answer goes on; look-alike letters of another alphabet hold a call back once."""
 from __future__ import annotations
 

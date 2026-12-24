@@ -1,4 +1,4 @@
-"""The windows of Settings -> Experimental's new things, as the page draws them: Tasks (the queue
+"""Windows of the sidebar and what goes with them, as the page draws them: Tasks (the queue
 and the board), a project's check in the chat, the project library and its citations, the phone
 page's section."""
 from __future__ import annotations
@@ -178,7 +178,6 @@ CHECKED = [
 
 def test_a_projects_check_is_set_from_the_chat_and_shows_in_the_answer(page):  # noqa: F811
     page.locator('[data-action="session"]').click()
-    setting(page, answer_check=True)
     page.locator('[data-action="session-menu"]').click()
     page.locator('#popover [data-action="check-open"]').click()
     sheet = page.locator('#check-sheet')
@@ -229,7 +228,7 @@ def test_a_projects_check_is_set_from_the_chat_and_shows_in_the_answer(page):  #
     expect(page.locator('[data-message="a2"] .work-group')).to_have_count(1)
     # Settings lists the projects that have a check; one is changed there without closing Settings.
     page.locator('[data-action="settings"]').click()
-    page.locator('[data-action="settings-tab"][data-tab="experimental"]').click()
+    page.locator('[data-action="settings-tab"][data-tab="agent"]').click()
     card = page.locator('[data-check-list] .prompt-card')
     expect(card).to_have_count(1)
     expect(card).to_contain_text('atlas')
@@ -308,7 +307,7 @@ def test_the_library_window_adds_documents_and_tries_the_search(page):  # noqa: 
     # How it searches is said under the list, with the way to change it.
     expect(window.locator('#library-foot')).to_contain_text('Как искать: По словам: без модели')
     window.locator('[data-action="library-settings"]').click()
-    expect(page.locator('.settings-modal [data-experiment="project_library"]')).to_be_visible()
+    expect(page.locator('.settings-modal [data-feature="project_library"]')).to_be_visible()
     # By meaning: the address of the embeddings and their model show when it is chosen.
     expect(page.locator('#setting-library_embed_url')).to_have_count(0)
     page.locator('#setting-library_mode').select_option('both')
@@ -370,30 +369,23 @@ def test_an_answer_shows_the_passages_it_cites_from_the_library(page):  # noqa: 
 
 def test_the_phone_pages_section_shows_the_address_the_code_and_the_phones(page):  # noqa: F811
     page.locator('[data-action="settings"]').click()
-    page.locator('[data-action="settings-tab"][data-tab="experimental"]').click()
-    names = page.eval_on_selector_all('[data-experiment]', "nodes => nodes.map((node) => node.dataset.experiment)")
-    for name in ("task_queue", "task_board", "answer_check", "project_library", "phone_page", "web_render"):
-        assert name in names
-        expect(page.locator(f'#toggle-{name}')).not_to_be_checked()  # every one off as it comes
-        expect(page.locator(f'[data-experiment="{name}"] .experiment-body')).to_have_count(0)
+    page.locator('[data-action="settings-tab"][data-tab="phone"]').click()
+    expect(page.locator('#toggle-phone_page')).not_to_be_checked()  # it opens a port: off as it comes
+    expect(page.locator('.feature-body')).to_have_count(0)
     # Switched on but not saved: the server follows what is saved, and the section says so.
     page.locator('#toggle-phone_page').check()
-    section = page.locator('[data-experiment="phone_page"]')
+    section = page.locator('[data-feature="phone_page"]')
     expect(section.locator('.phone-save')).to_have_text('Сохрани настройки: страница заработает вместе с ними.')
     expect(section.locator('.phone-qr')).to_have_count(0)
     page.locator('#setting-phone_port').fill('8799')
-    for name in ("task_queue", "task_board", "answer_check", "project_library"):
-        page.locator(f'#toggle-{name}').check()
     page.locator('[data-action="save-settings"]').click()
     page.wait_for_function("!document.querySelector('.settings-modal')")
     kept = page.evaluate("window.__fixture.settings")
-    assert all(kept[name] is True for name in ("task_queue", "task_board", "answer_check", "project_library", "phone_page")) and kept["phone_port"] == 8799
-    expect(page.locator('#tasks-link')).to_be_visible()
-    expect(page.locator('#library-link')).to_be_visible()
+    assert kept["phone_page"] is True and kept["phone_port"] == 8799
     # Saved: the address as text and as a QR code; a code only when one is asked for.
     page.evaluate("window.__fixture.phone = { code: '', until: 0, devices: [{ id: 'd1', name: 'Pixel 8', added: 1765100000, seen: 1765150000 }] }")
     page.locator('[data-action="settings"]').click()
-    page.locator('[data-action="settings-tab"][data-tab="experimental"]').click()
+    page.locator('[data-action="settings-tab"][data-tab="phone"]').click()
     expect(section.locator('[data-phone-url]')).to_have_text('http://192.168.1.20:8799/')
     expect(section.locator('.phone-others')).to_have_text('http://10.8.0.2:8799/')
     assert section.locator('svg.phone-qr').get_attribute('viewBox') == '0 0 27 27'  # 21 modules and a quiet zone of three
@@ -425,5 +417,5 @@ def test_the_phone_pages_section_shows_the_address_the_code_and_the_phones(page)
     # A server that could not start says why instead of an address.
     page.evaluate("window.__fixture.phoneError = 'Cannot listen on port 8799: in use'")
     page.locator('[data-action="settings"]').click()
-    page.locator('[data-action="settings-tab"][data-tab="experimental"]').click()
+    page.locator('[data-action="settings-tab"][data-tab="phone"]').click()
     expect(section.locator('.check-off')).to_have_text('Cannot listen on port 8799: in use')

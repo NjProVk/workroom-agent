@@ -1,4 +1,4 @@
-"""Help of a stronger model when the chat's own is stuck (Settings -> Experimental).
+"""Help of a stronger model when the chat's own is stuck (Settings -> Other models).
 
 The work runs on the chat's own model. When the app's record says that it is stuck (services/strong_model.py),
 the user is offered to ask a stronger one of Settings -> Other models: whom, why, about what it costs, and the

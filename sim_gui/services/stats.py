@@ -122,7 +122,7 @@ def compute(sessions, days=30, today=None, top=10, day=None, others=()):
                 row["cost"] += cost or 0.0
             entry["cached"] += cached
             entry["fresh"] += fresh
-            # Words in a script the reader does not use (Settings -> Experimental), found or taken out.
+            # Words in a script the reader does not use (Settings -> Generation), found or taken out.
             entry["slips"] += int(usage.get("slips") or 0)
             turns.append({"chat": session["id"], "title": session.get("title") or "", "message": message.get("id"),
                           "at": message.get("at"), "seconds": round(seconds, 1), "read": read, "written": written,

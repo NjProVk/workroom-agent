@@ -1,4 +1,4 @@
-"""Schemes in the team mode, on the page: the mode only with the experiment on, the leader in place of
+"""Schemes in the team mode, on the page: chosen in the scheme, the leader in place of
 the start, links that only say what two blocks talk about, the helpers under each block, and what a
 run shows (who works, who waits for whom, and stop buttons only on what works)."""
 import re
@@ -25,20 +25,11 @@ def close_schemes(page):
     expect(page.locator(".schemes-modal")).to_have_count(0)
 
 
-def team_on(page):
-    page.locator('[data-action="settings"]').click()
-    page.locator('[data-action="settings-tab"][data-tab="experimental"]').click()
-    page.locator('[data-experiment-switch="scheme_team_mode"]').check()
-    page.locator('[data-action="save-settings"]').click()
-    expect(page.locator(".settings-modal")).to_have_count(0)
-
-
 def with_scheme(page, scheme, runs=()):
-    """The schemes window shows this scheme first (and these runs), with the experiment on."""
+    """The schemes window shows this scheme first (and these runs)."""
     open_schemes(page)
     close_schemes(page)
     page.evaluate("""([scheme, runs]) => {
-      window.__fixture.settings.scheme_team_mode = true;
       window.__fixture.schemes.schemes.unshift(scheme);
       window.__fixture.schemes.runs.push(...runs);
     }""", [scheme, list(runs)])
@@ -63,12 +54,9 @@ def team(blocks, links, **extra):
             "finish": {"x": 0, "y": 0}, "blocks": blocks, "links": links, **extra}
 
 
-def test_the_team_mode_shows_only_with_the_experiment_and_draws_helpers(page):  # noqa: F811
+def test_the_team_mode_is_chosen_in_the_scheme_and_draws_helpers(page):  # noqa: F811
     open_schemes(page)
-    expect(page.locator('#scheme-inspector [data-scheme-field="mode"]')).to_have_count(0)
-    close_schemes(page)
-    team_on(page)
-    open_schemes(page)
+    expect(page.locator('#scheme-inspector [data-scheme-field="mode"]')).to_have_value("chain")
     page.locator('#scheme-inspector [data-scheme-field="mode"]').select_option("team")
     canvas = page.locator("#scheme-canvas")
     expect(canvas.locator(".scheme-tag.leader")).to_have_count(1)

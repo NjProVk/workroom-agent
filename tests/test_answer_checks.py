@@ -1,4 +1,4 @@
-"""The check before the answer (Settings -> Experimental): a project's own commands run when a turn
+"""The check before the answer (Settings -> Agent): a project's own commands run when a turn
 ends there; what fails goes back to the agent to fix, and the answer carries how it went."""
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ NEEDS_FIX = f'{PYTHON} -c "import pathlib, sys; sys.exit(0 if pathlib.Path(\'fix
 
 def check_chat(tmp_path, commands, **values):
     row = {"folder": str(tmp_path), "commands": commands, "when": "changed", "attempts": 2, "timeout": 60, **values}
-    app, bridge, session = bridge_with_chat(tmp_path, {"answer_check": True, "answer_checks": [row]})
+    app, bridge, session = bridge_with_chat(tmp_path, {"answer_checks": [row]})
     events = []
     bridge.changed.connect(lambda raw: events.append(json.loads(raw)))
     _, process = first_send(bridge, session["id"], "fix the cart total")
@@ -77,7 +77,7 @@ def test_a_turn_that_changed_files_is_checked_before_it_counts_as_finished(tmp_p
         session["scheme_block"] = True
         turn(bridge, session, "As a block.")
         session.pop("scheme_block")
-        bridge.settings.values["answer_check"] = False
+        bridge.settings.values["answer_checks"][0]["enabled"] = False
         turn(bridge, session, "Switched off.")
         assert len(settled(app, bridge, session)) == 3
         bridge.request(json.dumps({"id": "n", "method": "check", "args": {"id": session["id"], "action": "run"}}))
@@ -221,7 +221,7 @@ def test_a_check_belongs_to_a_folder_and_is_kept_by_its_own_request(tmp_path):
     assert answer_checks.for_folder(rows, str(project / "web"))["commands"] == ["ruff check .", "pytest -q"]
     assert answer_checks.for_folder(rows, str(other)) is None and answer_checks.for_folder(rows, "") is None
     assert answer_checks.home({"project": "X:/worktrees/a", "worktree": {"project": str(project)}}) == str(project)
-    app, bridge, session = bridge_with_chat(project, {"answer_check": True})
+    app, bridge, session = bridge_with_chat(project, {})
     replies = []
     bridge.response.connect(lambda raw: replies.append(json.loads(raw)))
     try:
@@ -229,7 +229,7 @@ def test_a_check_belongs_to_a_folder_and_is_kept_by_its_own_request(tmp_path):
         kept = replies[-1]["result"]
         assert kept["check"]["commands"] == ["pytest -q"] and kept["checks"] == bridge.settings.values["answer_checks"]
         bridge.request(json.dumps({"id": "v", "method": "check", "args": {"action": "state", "id": session["id"]}}))
-        assert replies[-1]["result"]["check"]["id"] == kept["check"]["id"] and replies[-1]["result"]["enabled"] is True
+        assert replies[-1]["result"]["check"]["id"] == kept["check"]["id"]
         # The folder of a check travels in no settings file: its commands would run on another computer.
         from sim_gui.services import settings_transfer
         assert "answer_checks" in settings_transfer.LOCAL

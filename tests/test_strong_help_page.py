@@ -1,4 +1,4 @@
-"""The page: help of a stronger model (Settings -> Experimental): the card over the message box with the exact text
+"""The page: help of a stronger model (Settings -> Other models): the card over the message box with the exact text
 that would leave, the wait, the advice as a folded row, the chat menu's own button, the settings and the costs."""
 import re
 
@@ -164,10 +164,10 @@ def test_a_refusal_is_told_in_words(page):  # noqa: F811
 def test_the_settings_section(page):  # noqa: F811
     replies(page, "return method === 'help' && args.action === 'view' ? { result: { spent: { chat: 0, day: 0, month: 1.4, calls: 0 } } } : null;")
     page.locator('[data-action="settings"]').click()
-    page.locator('[data-action="settings-tab"][data-tab="experimental"]').click()
-    section = page.locator('[data-experiment="strong_help"]')
+    page.locator('[data-action="settings-tab"][data-tab="external"]').click()
+    section = page.locator('[data-feature="strong_help"]')
     expect(page.locator('#toggle-strong_help')).not_to_be_checked()
-    expect(section.locator('.experiment-body')).to_have_count(0)
+    expect(section.locator('.feature-body')).to_have_count(0)
     page.locator('#toggle-strong_help').check()
     expect(section).to_contain_text("Сначала добавь модель в разделе «Другие модели».")  # there is none to ask yet
     expect(section.locator('#setting-strong_help_mode')).to_have_count(0)
@@ -176,7 +176,7 @@ def test_the_settings_section(page):  # noqa: F811
     setting(page, strong_help=True, external_agents=[BIG], strong_help_mode="ask", strong_help_model="",
             strong_help_chat_limit=0.5, strong_help_day_limit=2, strong_help_month_limit=10, strong_help_calls=10)
     page.locator('[data-action="settings"]').click()
-    page.locator('[data-action="settings-tab"][data-tab="experimental"]').click()
+    page.locator('[data-action="settings-tab"][data-tab="external"]').click()
     expect(section).to_contain_text(re.compile(r"За этот месяц потрачено: 1,40\s\$\."))
     expect(section.locator('#setting-strong_help_model option')).to_have_text(["Выбери модель", "Qwen4 Max · openrouter.ai"])
     section.locator('#setting-strong_help_model').select_option("big")

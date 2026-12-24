@@ -1,4 +1,4 @@
-"""Watchers (Settings -> Experimental): what one looks at, what counts as an event, and when.
+"""Watchers (Settings -> Schedule): what one looks at, what counts as an event, and when.
 
 This is the plain code that decides: a source gives a Reading (watch_sources), look() compares it with what was there
 before and says whether something happened. No model is asked and nothing is sent here (watch_hub.py, watch_steps.py).

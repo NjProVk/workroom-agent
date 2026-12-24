@@ -1,4 +1,4 @@
-"""Help of a stronger model when the agent's own is stuck (Settings -> Experimental): the parts that need no
+"""Help of a stronger model when the agent's own is stuck (Settings -> Other models): the parts that need no
 app. sim_gui/strong_help.py puts them together.
 
     sign(session, since)     whether the work is stuck, told by the app's own record (turn_facts.py), never by

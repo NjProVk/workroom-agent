@@ -1,4 +1,4 @@
-"""The page a phone opens (Settings -> Experimental), in a real browser against the app's own server:
+"""The page a phone opens (Settings -> Phone), in a real browser against the app's own server:
 pairing by the code, the chats, an approval answered, a message written, the changes."""
 from __future__ import annotations
 

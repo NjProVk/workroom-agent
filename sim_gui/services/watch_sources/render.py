@@ -1,4 +1,4 @@
-"""A page as Chrome draws it (Settings -> Experimental -> pages with scripts), for a watcher: the app's own network
+"""A page as Chrome draws it (Settings -> Research), for a watcher: the app's own network
 server does it, with its guard on every address the page asks for. It runs here as a program of its own, for its
 packages are not the app's; run as a script, this file is that program."""
 from __future__ import annotations

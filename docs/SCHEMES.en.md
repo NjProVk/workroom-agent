@@ -169,10 +169,10 @@ the canvas names the program.
 The program's page has three ready schemes to start from: **Chain** (recon, check, report), **Loop** (check
 and reproduce until every finding is reproduced), and **WSTG checklist** (the OWASP guide, a section a round).
 
-## The team mode (Settings → Experimental)
+## The team mode
 
-A scheme has a second mode for work that a chain does not fit: a **team**. Turn on **Schemes: the team
-mode** in Settings → Experimental, then choose **Mode → Advanced: a team** in the scheme's panel.
+A scheme has a second mode for work that a chain does not fit: a **team**. Choose
+**Mode → Advanced: a team** in the scheme's panel.
 Simple schemes stay as they are.
 
 ### Roles

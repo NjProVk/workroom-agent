@@ -805,7 +805,7 @@ def patch(httpx, gate, *, claude_cache=True, rejected=None):
             self.main = self.owner is None and not GOAL_CHECK.get() and not summarizing()
             self.meta = meta or {}
             self.follows, self.reading, self.read = [], None, False
-            # Foreign scripts in the answer (Settings -> Experimental); a goal check and a summary
+            # Foreign scripts in the answer (Settings -> Generation); a goal check and a summary
             # of the conversation are the app's own reading, not the user's.
             from sim_gui.engine.script_guard import GUARD
             self.cleaner = None if GOAL_CHECK.get() or summarizing() else GUARD.cleaner(body, self.owner)

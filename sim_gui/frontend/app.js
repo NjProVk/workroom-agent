@@ -475,7 +475,7 @@
     $$("[data-i18n-label]").forEach((element) => element.setAttribute("aria-label", t(element.dataset.i18nLabel)));
     InlineSelect.fallbackLabel = t("selectOptions");
     controls.updateShortcutLabels();
-    // The sidebar's links to what Settings -> Experimental switches on.
+    // The sidebar's links to what may be switched off in Settings.
     tasksPage.link();
     shownPage.link();
     projectLibrary.link();
@@ -869,7 +869,7 @@
       ? t(state.pendingSend ? "sendPending" : "sentPending").replace("{seconds}", (waiting.delay / 1000).toLocaleString(state.settings.language || "en"))
       : t(running ? "steerHint" : "composerHint")
       .replace(/^Enter/, controls.shortcutsOf("send"));
-    // The agent's suggestion for the next message (Settings -> Experimental): greyed out in the empty
+    // The agent's suggestion for the next message (Settings -> Agent): greyed out in the empty
     // box; Tab puts it in.
     const suggestion = !$("#prompt").value ? answerSuggestion() : "";
     const placeholder = suggestion || t(running ? "steerPlaceholder" : "placeholder");
@@ -948,7 +948,7 @@
   function renderRunStatus() {
     access.listen(state.current);
     const running = isRunning();
-    // The turn is over, but its project's check still runs (Settings -> Experimental).
+    // The turn is over, but its project's check still runs (Settings -> Agent).
     const checking = running ? "" : answerChecks.running();
     $("#run-status").classList.toggle("hidden", !running && !checking);
     if (checking) setMarkup($("#run-status"), checking);
@@ -1358,15 +1358,15 @@
     markdownKey: () => (state.settings.clickable_paths !== false ? "paths" + chatAids.pathsVersion() : "") + chatMedia.key(),
     // The pictures and clips of a piece of an answer that was just drawn.
     media: (root, chat) => chatMedia.enhance(root, chat),
-    // A project's check at the end of an answer (Settings -> Experimental).
+    // A project's check at the end of an answer (Settings -> Agent).
     check: (block) => AnswerChecks.block(block, { t, escape, icon, duration }),
-    // What a turn really did, under its answer (Settings -> Experimental).
+    // What a turn really did, under its answer (Settings -> Agent).
     facts: { on: () => !!state.settings.turn_facts, draw: (...args) => turnFacts.draw(...args) },
     // The marks on a page in a message, and the places before and after the turn (points.js).
     points: { inMessage: (message) => points.inMessage(message), after: (message) => points.after(message) },
     // The notes an answer drew on.
     memory: { on: () => memoryPage.line.on(), draw: (...args) => memoryPage.line.draw(...args) },
-    // What a stronger model advised (Settings -> Experimental).
+    // What a stronger model advised (Settings -> Other models).
     advice: (...args) => help.advice(...args),
     // What a security program did not let through (Settings -> Bug bounty).
     refusals: (block, chat) => programChat.notice(block, chat),
@@ -1419,7 +1419,7 @@
     settingsModal, modeMenu, toast, panelEmpty, chatMode, chooseMode });
   const memoryPage = MemoryPage.create({ state, rpc, t, escape, icon, plural, filled, toast, ask, popover: (...of) => popover(...of), closePopover: () => closePopover(),
     closeModal: (...of) => closeModal(...of), selectSession: (id) => selectSession(id), money: (usd) => costs.money(usd), setMarkup });
-  // Tasks in the sidebar, and what Settings -> Experimental switches on: a project's check before
+  // Tasks in the sidebar, and what goes with them: a project's check before
   // the answer, its library, the page for a phone.
   const settingsRedraw = () => { captureSettings(); renderSettings(); };
   const tasksPage = TasksPage.create({ state, rpc, t, escape, icon, toast, plural, duration, ask, closeModal: () => closeModal(),
@@ -1427,11 +1427,13 @@
   const answerChecks = AnswerChecks.create({ state, rpc, t, escape, icon, toast, renderSettings: settingsRedraw,
     closePopover: () => closePopover() });
   const projectLibrary = ProjectLibrary.create({ state, rpc, t, escape, icon, toast, ask, openSettings: (tab) => settingsModal(tab) });
-  // What the app keeps an eye on by itself, around the clock (Settings -> Experimental).
+  // What the app keeps an eye on by itself, around the clock (Settings -> Schedule).
   const watchersPage = WatchersPage.create({ state, rpc, t, escape, icon, toast, ask, filled, plural, closeModal: () => closeModal(),
     openChat: (id) => selectSession(id), openSettings: (tab) => settingsModal(tab) });
   const phonePage = PhonePage.create({ state, rpc, t, escape, icon, toast, field, toggle, renderSettings: settingsRedraw });
-  const experimental = ExperimentalSettings.create({ state, t, escape, icon, field, textArea, toggle, checks: answerChecks, phone: phonePage, help });
+  // What is a switch with a few settings under it, on whichever page it stands; and what is only being tried out.
+  const features = Features.create({ state, t, escape, icon, field, textArea, toggle, phone: phonePage, help });
+  const experimental = ExperimentalSettings.create({ state, t, escape, features });
   // A piece of the screen selected in any program: its key, who looks at it, a screenshot for a message.
   const screenAsk = ScreenAsk.create({ state, rpc, t, escape, icon, toast, field, changedMark, popover, closePopover: () => closePopover(),
     addImages, keyName: controls.keyName, keyTaken: controls.keyTaken, renderSettings: settingsRedraw });
@@ -1442,7 +1444,7 @@
     changed: () => setup.ownChanged() });
   const modelServers = ModelServers.create({ state, rpc, t, escape, icon, toast, ask, renderSettings, own: ownModel });
   const schedulePage = Schedules.create({ state, rpc, t, escape, icon, renderSettings, toast });
-  const personalPages = Personal.create({ state, rpc, t, escape, icon, renderSettings, toast, pages: () => SETTINGS_GROUPS.flatMap(([, tabs]) => tabs.map(([tab]) => tab)) });
+  const personalPages = Personal.create({ state, rpc, t, escape, icon, renderSettings, toast, pages: () => SETTINGS_GROUPS.flatMap(([, tabs]) => shownTabs(tabs).map(([tab]) => tab)) });
   /* Settings from the app (a profile applied, a file taken in): the page follows, and an open Settings window
      shows them. What the user changed there and did not save stays; where both changed the same thing they say
      whose it is to be. request: asks the app and gives its settings. */
@@ -1525,7 +1527,7 @@
   // Settings -> Devices: the user's other machines that the agent works on.
   const devicesPage = DevicesPage.create({ state, rpc, t, escape, icon, toast, ask, dotted, listed, filled, qr: PhonePage.qr });
   // Settings -> Locks: files closed to the models, and their marks in the panels and the chat.
-  const locksPage = LocksPage.create({ state, rpc, t, escape, icon, toast, ask, chooseProject: () => chooseProject(), fileSize: (size) => fileSize(size), projectArgs: () => projectArgs(), open: () => settingsModal("locks"), openTab: showSettingsTab,
+  const locksPage = LocksPage.create({ state, rpc, t, escape, icon, toast, ask, chooseProject: () => chooseProject(), fileSize: (size) => fileSize(size), toggleNow: (...args) => toggleNow(...args), projectArgs: () => projectArgs(), open: () => settingsModal("locks"), openTab: showSettingsTab,
     redraw: () => {
       renderConversation();
       renderComposer();
@@ -3240,7 +3242,7 @@
     menu.push(["session-choose", "check", t(state.selected.has(session.id) ? "bulkUnchoose" : "bulkChoose")]);
     if (session.worktree) menu.push(["worktree-merge", "diff", t("worktreeMerge")], ["worktree-remove", "trash", t("worktreeRemove")]);
     // The project's check before the answer, set for the open chat's project.
-    if (state.settings.answer_check && state.current && session.id === state.current.id && !session.temporary)
+    if (state.current && session.id === state.current.id && !session.temporary)
       menu.push(["check-open", "shield", t("checkMenu")]);
     menu.unshift(...help.menu(session));
     if (state.settings.split_view !== false && state.current && session.id !== state.current.id)
@@ -3735,7 +3737,7 @@
     "web_render_key", "clear_web_render_key"];
   // Clicks that do not change the draft; anything else in Settings counts as a change.
   const SETTINGS_SAFE_ACTIONS = new Set(["proxy-add", "proxy-edit", "proxy-cancel", "proxy-save", "proxy-delete", "proxy-check",
-    "proxy-copy", "settings-tab", "locks-secrets", "about-copy", "notebook-from-settings", "close-modal", "settings-maximize", "settings-keep", "settings-hit",
+    "proxy-copy", "settings-tab", "about-copy", "notebook-from-settings", "close-modal", "settings-maximize", "settings-keep", "settings-hit",
     "desktop-notify-test", "make-shortcut",
     "settings-discard", "settings-save-close", "save-settings", "test-connection", "voice-check", "speech-check", "notify-test", "telegram-find", "telegram-chat", "extensions-folder",
     "extensions-reload", "extension-docs-copy", "theme-docs-copy", "theme-docs-save", "theme-template",
@@ -4311,6 +4313,21 @@
     // copy (a double click selects a word), never a second switch.
     return `<div class="setting-toggle"><span><strong data-label>${escape(t(label))}</strong>${changedMark(key, !!state.settingsDraft[key])}${help ? `<small data-help>${escape(t(help))}</small>` : ""}</span><input class="switch" type="checkbox" id="toggle-${key}" data-setting="${key}" ${state.settingsDraft[key] ? "checked" : ""} aria-label="${escape(t(label))}"></div>`;
   }
+  async function keepNow(input) {
+    const key = input.dataset.settingNow;
+    try {
+      takeSettings(await rpc("save_settings", { [key]: input.checked }));
+      followSettings();
+    } catch (error) {
+      input.checked = !input.checked;
+      toast(error.message, true);
+    }
+  }
+  /* A switch of a page where all is kept at once: no Save after it. */
+  function toggleNow(key, label, help) {
+    return `<div class="setting-toggle"><span><strong data-label>${escape(t(label))}</strong><small data-help>${escape(t(help))}</small></span>` +
+      `<input class="switch" type="checkbox" id="toggle-${key}" data-setting-now="${key}" ${state.settings[key] ? "checked" : ""} aria-label="${escape(t(label))}"></div>`;
+  }
   /* What few people need, folded: open when something in it is not as it comes (changed), and as the
      user left it while Settings is open. */
   const foldedOpen = new Map();
@@ -4459,7 +4476,7 @@
     prompts.capture();
     externals.capture();
     research.capture();
-    experimental.capture();
+    features.capture();
     ownCommands.capture();
     modelServers.capture();
     schedulePage.capture();
@@ -4490,6 +4507,12 @@
     });
   }
 
+  /* Another window in place of this one: what was changed and not saved is asked about first. */
+  async function leaveSettings() {
+    if (settingsChanged() && !await ask({ title: t("settingsUnsavedTitle"), text: t("settingsUnsavedText"), yes: t("settingsDiscard") })) return false;
+    closeModal();
+    return true;
+  }
   /* Settings are edited on a deep copy; nothing changes until Save. */
   function draftOf(settings) {
     return JSON.parse(JSON.stringify(settings));
@@ -4574,7 +4597,8 @@
     }).observe(dialog);
   }
 
-  async function settingsModal(tab = "general") {
+  async function settingsModal(name = "general") {
+    const tab = openTabOf(name);
     closePopover();
     state.settingsTab = tab;
     prompts.reset();
@@ -4833,13 +4857,18 @@
     ["model", [["provider", "globe"], ["servers", "cpu"], ["generation", "activity"]]],
     ["agent", [["agent", "cpu"], ["research", "search"], ["prompts", "quote"], ["commands", "command"], ["subagents", "agents"], ["external", "link"], ["permissions", "shield"], ["locks", "lock"], ["bounty", "target"],
       ["schedules", "clock"], ["webhooks", "link"]]],
-    ["tools", [["mcp", "plug"], ["builtins", "code"], ["console", "terminal"], ["devices", "server"], ["hooks", "zap"], ["browser", "globe"], ["proxies", "lock"], ["skills", "book"],
+    ["tools", [["mcp", "plug"], ["builtins", "code"], ["console", "terminal"], ["devices", "server"], ["phone", "phone"], ["hooks", "zap"], ["browser", "globe"], ["proxies", "lock"], ["skills", "book"],
       ["extensions", "layers"]]],
     ["", [["experimental", "flask"], ["about", "info"]]],
   ];
 
+  // Pages that can be out of the list: statistics switched off (Settings -> Appearance), nothing being tried out.
+  const shownTabs = (tabs) => tabs.filter(([name]) => name === "statistics" ? state.settings.stats_page !== false : name !== "experimental" || experimental.any());
+  // What led to Experimental (a tray item, a link from before) leads where most of it went.
+  const openTabOf = (tab) => (tab === "experimental" && !experimental.any() ? "agent" : tab);
   // Another page of the open window; what was typed on the one before stays.
-  function showSettingsTab(tab) {
+  function showSettingsTab(name) {
+    const tab = openTabOf(name);
     captureSettings();
     if (tab !== "voice") voicePage.leave();
     if ($("#settings-search")) Object.assign($("#settings-search"), { value: "" }).dataset.searching = "";
@@ -4866,10 +4895,8 @@
     // One stop for Tab in the list of pages (the open one); the arrow keys go through the list (roles.js).
     const tabButton = ([name, ic]) => { const open = state.settingsTab === name, found = !!settingsQuery();
       return `<button class="${open && !found ? "active" : ""}" role="tab" id="settings-tab-${name}" aria-controls="settings-main" aria-selected="${open && !found}" data-action="settings-tab" data-tab="${name}" tabindex="${open ? 0 : -1}">${icon(ic)}${escape(t(name))}</button>`; };
-    // Statistics can be switched off (Settings -> Appearance); its page goes with it.
-    const shown = (tabs) => tabs.filter(([name]) => name !== "statistics" || state.settings.stats_page !== false);
     $("#settings-nav-tabs").innerHTML = SETTINGS_GROUPS
-      .map(([group, tabs]) => (group ? `<div class="settings-nav-group">${escape(t("settingsGroup_" + group))}</div>` : "") + shown(tabs).map(tabButton).join(""))
+      .map(([group, tabs]) => (group ? `<div class="settings-nav-group">${escape(t("settingsGroup_" + group))}</div>` : "") + shownTabs(tabs).map(tabButton).join(""))
       .join("");
     InlineSelect.close();
     const note = $(".settings-modal .settings-footer > span");
@@ -4916,12 +4943,15 @@
 
   /* Settings search: every page is read once (labels and their help) and the matches are
      listed; choosing one opens its page with the setting in view. */
+  // These stood on the Experimental page: whoever looks for them by its name finds them.
+  const MOVED = new Set(["turn_facts", "suggest_next", "answer_choices", "answer_checks", "compact_through_cache", "script_guard", "outside_frame", "rule_of_two",
+    "secret_mask", "locks_strict", "web_render", "project_library", "own_model_tools", "strong_help", "phone_page", "task_queue", "task_board", "scheme_team_mode"]);
   let settingsIndex = null;
   const settingsQuery = () => ($("#settings-search")?.value || "").trim();
   function buildSettingsIndex() {
     const rows = [];
     for (const [group, tabs] of SETTINGS_GROUPS)
-      for (const [tab] of tabs) {
+      for (const [tab] of shownTabs(tabs)) {
         const box = document.createElement("template");
         try {
           box.innerHTML = settingsPage(tab, true);
@@ -4939,9 +4969,13 @@
           const label = (node.querySelector("[data-label], .param-info strong")?.textContent || "").trim();
           if (!label) continue;
           rows.push({ tab, group, label, section, help: (node.querySelector("[data-help], .param-info small")?.textContent || "").trim(),
-            key: node.querySelector("[data-setting]")?.dataset.setting || node.dataset.param || "" });
+            key: node.querySelector("[data-setting]")?.dataset.setting || node.querySelector("[data-feature-switch]")?.dataset.featureSwitch ||
+              node.querySelector("[data-setting-now]")?.dataset.settingNow || node.dataset.param || "" });
         }
       }
+    // No setting any more: how a scheme works is chosen in the scheme itself.
+    rows.push({ tab: "schemes", group: "", key: "scheme_team_mode", label: t("schemeTeamTitle"), help: t("schemeTeamHelp") });
+    for (const row of rows) if (MOVED.has(row.key)) row.before = t("experimental");
     return rows;
   }
   function renderSettingsSearch() {
@@ -4953,7 +4987,7 @@
     settingsIndex ||= buildSettingsIndex();
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
     const hits = settingsIndex.filter((row) => {
-      const text = [row.label, row.help, row.section, t(row.tab), row.group ? t("settingsGroup_" + row.group) : "", row.key].join(" ").toLowerCase();
+      const text = [row.label, row.help, row.section, t(row.tab), row.group ? t("settingsGroup_" + row.group) : "", row.key, row.before || ""].join(" ").toLowerCase();
       return words.every((word) => text.includes(word));
     }).slice(0, 80);
     $$("#settings-nav-tabs button").forEach((button) => { button.classList.remove("active"); button.setAttribute("aria-selected", false); });
@@ -4962,7 +4996,12 @@
       ? `<div class="settings-hits">${hits.map((row) => `<button class="settings-hit" data-action="settings-hit" data-tab="${escape(row.tab)}" data-key="${escape(row.key)}" data-label="${escape(row.label)}"><small>${escape(Way.dots(t(row.tab), row.section))}</small><strong>${highlighted(row.label, words)}</strong>${row.help ? `<span>${highlighted(row.help.slice(0, 220), words)}</span>` : ""}</button>`).join("")}</div>`
       : `<div class="sidebar-empty">${escape(t("settingsSearchNothing"))}</div>`);
   }
-  function showSetting(tab, key, label) {
+  async function showSetting(tab, key, label) {
+    if (key === "scheme_team_mode") {
+      if (await leaveSettings()) clickAction("schemes-open");
+      return;
+    }
+    locksPage.lead(key);
     $("#settings-search").value = "";
     $("#settings-search").dataset.searching = "";
     state.settingsTab = tab;
@@ -4971,7 +5010,7 @@
     controls.settingsOpened(state.settingsTab);
     const main = $("#settings-main");
     const exact = key && (main.querySelector(`[data-setting="${CSS.escape(key)}"]`)?.closest(".setting-field, .setting-toggle") ||
-      main.querySelector(`[data-param="${CSS.escape(key)}"]`));
+      main.querySelector(`[data-param="${CSS.escape(key)}"]`) || main.querySelector(`#toggle-${CSS.escape(key)}`)?.closest(".setting-toggle"));
     const node = exact || [...main.querySelectorAll("[data-label], .param-info strong")]
       .find((item) => item.textContent.trim() === label)?.closest(".setting-field, .setting-toggle, .param-row");
     if (!node) return;
@@ -5184,6 +5223,12 @@
           toggle("tool_preamble", "toolPreamble", "toolPreambleHelp") +
           toggle("chat_titles", "chatTitles", "chatTitlesHelp") +
           toggle("engine_ready", "engineReady", "engineReadyHelp") +
+          part("quote", "expAnswers") +
+          features.turnFacts(draft) +
+          toggle("suggest_next", "suggestNextTitle", "suggestNextHelp") +
+          toggle("answer_choices", "answerChoicesTitle", "answerChoicesHelp") +
+          // A project with commands here has them run before a turn counts as finished; no command, no check.
+          `<div class="setting-field" data-param="answer_checks"><span class="hook-label"><span data-label>${escape(t("checkTitle"))}</span></span><small data-help>${escape(t("checkHelp"))}</small>${answerChecks.list(draft.answer_checks)}</div>` +
           part("book", "agentRemembers") +
           toggle("global_notebook", "notebookUse", "notebookUseHelp") +
           toggle("project_notebook", "projectNotebookUse", "projectNotebookHelp") +
@@ -5204,6 +5249,7 @@
           field("compact_trigger_percent", "compactTrigger", "compactTriggerHelp", null, "number") +
           textArea("compact_instructions", "compactInstructions", "compactInstructionsHelp", 3) +
           toggle("compact_archive", "compactArchive", "compactArchiveHelp") +
+          toggle("compact_through_cache", "cacheSummaryTitle", "cacheSummaryHelp") +
           part("question", "agentWaits") +
           field("ask_user_timeout", "askUserTimeout", "askUserTimeoutHelp", [
             [0, t("askUserWait")],
@@ -5346,6 +5392,8 @@
           // Keys on their way into git; and MCP tools their server changed since they were allowed.
           toggle("secret_guard", "secretGuard", "secretGuardHelp") +
           toggle("mcp_tool_changes", "mcpToolChanges", "mcpToolChangesHelp") +
+          toggle("rule_of_two", "ruleOfTwoTitle", "ruleOfTwoHelp") +
+          toggle("outside_frame", "outsideFrameTitle", "outsideFrameHelp") +
           controls.permissionRules();
         break;
       case "profiles":
@@ -5368,6 +5416,9 @@
         break;
       case "devices":
         html += devicesPage.page(indexing);
+        break;
+      case "phone":
+        html += features.phonePage(draft, indexing);
         break;
       case "console":
         html +=
@@ -5400,7 +5451,7 @@
         html += screenAsk.section(state.settingsDraft) + controls.shortcutSettings(accessPage.hands());
         break;
       case "generation":
-        html += generationSettings();
+        html += generationSettings() + features.scriptGuard(draft);
         break;
       case "prompts":
         html += prompts.page();
@@ -5411,16 +5462,21 @@
         break;
       case "servers":
         // Model servers the app starts itself (servers.js).
-        html += modelServers.page();
+        html += modelServers.page() + toggleNow("own_model_tools", "ownToolsTitle", "ownToolsHelp");
         break;
       case "external":
-        html += externals.page(toggle, field, indexing);
+        html += externals.page(toggle, field, indexing) + features.strongHelp(draft);
         break;
       case "research":
-        html += research.page(toggle);
+        // Where the agent answers from besides: a project's own documents, and pages that need a browser to be read.
+        html += research.page(toggle) + features.library(draft) + features.webRender(draft);
         break;
       case "schedules":
-        html += schedulePage.page(toggle, indexing);
+        html += schedulePage.page(toggle, indexing) +
+          // What else goes on by itself, each in a window of its own in the sidebar.
+          `<h4 class="settings-subheading">${icon("eye")}${escape(t("watchersTitle"))}</h4>` + toggle("watchers", "watchersTitle", "watchersHelp") +
+          `<h4 class="settings-subheading">${icon("board")}${escape(t("tasks"))}</h4>` +
+          toggle("task_queue", "queueTitle", "queueHelp") + toggle("task_board", "boardTitle", "boardHelp");
         break;
       case "tray":
         html += personalPages.trayPage(toggle);
@@ -5453,7 +5509,7 @@
         break;
       case "experimental":
         // Things being tried out, each in a section of its own (experimental.js).
-        html += experimental.page(indexing);
+        html += experimental.page();
         break;
       case "about":
         html += `<div class="about-brand"><span class="brand-symbol">${Icons.logo()}</span>Workroom Agent</div><p class="settings-description">${escape(t("aboutDescription"))}</p><div class="about-detail about-version"><span>${escape(t("aboutVersion").replace("{version}", state.version || ""))}</span><button class="btn" data-action="about-copy">${icon("copy")}${escape(t("aboutCopy"))}</button></div><div class="about-detail"><strong>${escape(t("dataDirectory"))}</strong><br><code>${escape(state.settings.data_directory)}</code><br><button class="btn" data-action="open-data" style="margin-top:12px">${icon("folder")}${escape(t("openData"))}</button></div>` +
@@ -6853,9 +6909,7 @@
           toast(t("copied"));
           break;
         case "notebook-from-settings":
-          if (settingsChanged() && !await ask({ title: t("settingsUnsavedTitle"), text: t("settingsUnsavedText"), yes: t("settingsDiscard") })) break;
-          closeModal();
-          clickAction("notebook");
+          if (await leaveSettings()) clickAction("notebook");
           break;
         case "command-select":
           pickCommand(button.dataset.value);
@@ -6940,14 +6994,15 @@
       refreshChanged(event.target);
     }
     for (const box of $$(`#settings-main [data-needs="${event.target.dataset?.setting || ""}"]`)) box.hidden = !event.target.checked;
-    // An experiment's switch shows or hides its settings.
     if (event.target.id === "theme-follow-system") themeFollow(event.target.checked);
     if (event.target.id === "left-handed") leftHanded(event.target.checked);
-    if (event.target.dataset?.experimentSwitch) {
+    // A feature's switch shows or hides its settings.
+    if (event.target.dataset?.featureSwitch) {
       captureSettings();
       renderSettings();
-      $(`[data-experiment-switch="${event.target.dataset.experimentSwitch}"]`)?.focus();
+      $(`[data-feature-switch="${event.target.dataset.featureSwitch}"]`)?.focus();
     }
+    if (event.target.dataset?.settingNow) keepNow(event.target);
     // The library's way of searching shows the fields of its embeddings address; the model's
     // provider and address show OpenRouter's choices when they name it.
     if (event.target.dataset?.setting === "ollama_host") {

@@ -896,7 +896,7 @@ window.Transcript = (() => {
         article.classList.toggle("automatic", !!message.automatic);
         article.classList.toggle("advised", !!message.advice);
         if (message.advice && options.advice) {
-          // Of a stronger model (Settings -> Experimental): a folded row, nothing of the user's to change.
+          // Of a stronger model (Settings -> Other models): a folded row, nothing of the user's to change.
           const drawn = JSON.stringify([message.advice, message.pending, options.timeKey?.()]);
           if (view.advice !== drawn) options.advice(view.textNode, message);
           view.advice = drawn;
@@ -1014,7 +1014,7 @@ window.Transcript = (() => {
         markup(view.watchers, watched);
         nodes.push(view.watchers);
       }
-      // What the turn really did, by the app's own record (Settings -> Experimental).
+      // What the turn really did, by the app's own record (Settings -> Agent).
       if (told) {
         view.facts ||= build("div", "turn-facts");
         options.facts.draw(view.facts, message, !!context.editable && context.continuation === message.id);

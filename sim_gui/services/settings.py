@@ -73,8 +73,6 @@ DEFAULTS = {
     "background_auto_continue": True,
     # The user's own themes over the built-in light and dark ones (Settings -> Appearance).
     "custom_themes": [],
-    # Settings -> Experimental: schemes in the team mode (a leader, members writing to each other, helpers).
-    "scheme_team_mode": False,
     # Following the system (theme "system"): the theme for its light look and for its dark one.
     "theme_light": "light", "theme_dark": "dark",
     "render_fps": 30, "project_instructions": False, "global_notebook": True, "notebook_confirm": False,
@@ -153,7 +151,7 @@ DEFAULTS = {
     # that sees only "done" answers in its history starts to answer "done" without doing the work.
     "keep_turn_tools": True,
     # The changes of these defaults that the saved settings have taken in (Settings.__init__).
-    "defaults_seen": 3,
+    "defaults_seen": 4,
     # The user's blocks from <data folder>/extensions that are switched on (Settings -> Extensions).
     "extensions_enabled": [],
     # The app's own extensions (sim_gui/builtin_extensions) are on; these were switched off.
@@ -236,18 +234,18 @@ DEFAULTS = {
     # "Stop thinking" (the main agent or a subagent): how the answer goes on, and the words the
     # model reads (see sim_gui/engine/model_gate.py, STOP).
     "thinking_stop_mode": "auto", "thinking_stop_note": THINKING_NOTE, "thinking_stop_close": THINKING_CLOSE,
-    # Settings -> Experimental. Words in a script the reader does not use (see
+    # Settings -> Generation. Words in a script the reader does not use (see
     # sim_gui/services/scripts.py): "off", "mark" (say what was found) or "fix" (cut the answer
     # before such a word and go on from there); the scripts the user reads besides the ones they
     # write in; words to leave alone, one per line; how a cut answer goes on.
     "script_guard": "off", "script_guard_scripts": [], "script_guard_words": "", "script_guard_way": "auto",
-    # Experimental: a compaction's summary is asked at the end of the chat's own last request.
+    # Settings -> Agent: a compaction's summary is asked at the end of the chat's own last request.
     "compact_through_cache": False,
     # Cache marks for Claude and Qwen through OpenRouter (agent_sim/core/prompt_cache.py), and for
     # Claude at Anthropic's own address (sim_gui/engine/claude_messages.py).
     "prompt_cache_marks": True,
     "claude_prompt_cache": True,
-    # Experimental: at an answer's end the agent may suggest the user's next message (Tab puts it in
+    # Settings -> Agent: at an answer's end the agent may suggest the user's next message (Tab puts it in
     # the message box) and offer a choice as buttons (sim_gui/services/answer_extras.py).
     "suggest_next": False, "answer_choices": False,
     # The model writes the chat's title at the start of its first answer (sim_gui/services/chat_titles.py).
@@ -258,37 +256,37 @@ DEFAULTS = {
     # Settings -> Bug bounty: chats of a program's folders are held to its targets. The programs
     # themselves are in a file of their own (sim_gui/program_hub.py, services/programs.py).
     "programs_enabled": False,
-    # Experimental: keys, tokens and passwords are replaced by placeholders in what a model is sent,
+    # Settings -> Locks -> Secrets: keys, tokens and passwords are replaced by placeholders in what a model is sent,
     # and put back in what it answers. "off", "cloud" (models outside this computer and its local
     # network) or "all" (local models too); the user's own words to hide, one per line.
     "secret_mask": "off", "secret_mask_words": "",
     # Settings -> Locks -> Secrets (secret_desk.py): the user's own logins, passwords and tokens by name; the
     # values are apart (protected_own_secrets). Kept from "all" models, only "cloud" ones, or "off".
     "own_secrets": [], "secrets_mode": "all",
-    # Experimental: Tasks in the sidebar. The queue does tasks one after another, each in a chat of
+    # Settings -> Schedule: Tasks in the sidebar. The queue does tasks one after another, each in a chat of
     # its own (sim_gui/task_queue.py); the board shows the chats by what they are doing.
-    "task_queue": False, "task_board": False,
-    # Experimental: a project's commands run before a turn counts as finished, and what fails goes
-    # back to the agent to fix. answer_checks: one row per project folder (sim_gui/answer_checks.py).
-    "answer_check": False, "answer_checks": [],
-    # Experimental: a line under an answer with what the app itself recorded of its turn (turn_facts.py);
+    "task_queue": True, "task_board": True,
+    # Settings -> Agent: a project's commands run before a turn counts as finished, and what fails goes
+    # back to the agent to fix: one row per project folder (sim_gui/answer_checks.py).
+    "answer_checks": [],
+    # Settings -> Agent: a line under an answer with what the app itself recorded of its turn (turn_facts.py);
     # the agent told once that its edits were not checked; the user's own check commands, one per line.
-    "turn_facts": False, "turn_facts_return": False, "turn_facts_checks": "",
-    # Experimental: a stronger model of Other models (its id) asked when the chat's own is stuck
+    "turn_facts": True, "turn_facts_return": False, "turn_facts_checks": "",
+    # Settings -> Other models: a stronger model of Other models (its id) asked when the chat's own is stuck
     # (sim_gui/strong_help.py). mode: "ask" the user each time, "auto" within the ceilings, "button" only.
     # The ceilings are in dollars, 0 is none; calls: a day, for a model whose price is not known.
     "strong_help": False, "strong_help_model": "", "strong_help_mode": "ask",
     "strong_help_chat_limit": 0.5, "strong_help_day_limit": 2.0, "strong_help_month_limit": 10.0, "strong_help_calls": 10,
-    # Experimental: a project's documents the agent answers from, naming the page. Searched by
+    # Settings -> Research: a project's documents the agent answers from, naming the page. Searched by
     # "words" (no model), by "meaning" (vectors from the embeddings address below) or "both".
-    "project_library": False, "library_mode": "words", "library_embed_url": "", "library_embed_model": "",
-    # Experimental: a page for a phone on the local network: its port, and whether a phone may only
+    "project_library": True, "library_mode": "words", "library_embed_url": "", "library_embed_model": "",
+    # Settings -> Phone: a page for a phone on the local network: its port, and whether a phone may only
     # look. The phones let in are kept apart (protected_phone_devices), by requests of their own.
     "phone_page": False, "phone_port": 8765, "phone_view_only": False,
     # Settings -> Devices: the user's other machines, off as it comes. The list and all that belongs to it is the
     # hub's (sim_gui/device_host.py); here is only which machines a chat with full access need not ask about.
     "devices_enabled": False, "device_trust": {},
-    # Experimental: the network server's http_request may load a page in a hidden Chrome that runs
+    # Settings -> Research: the network server's http_request may load a page in a hidden Chrome that runs
     # its scripts (render=True), or through the user's own server with Firecrawl's API at this
     # address; that server's key is kept apart (protected_web_render_key). web_render_key_at: when
     # the key last changed, so that engines start again with the new one (never the key itself).
@@ -310,17 +308,17 @@ DEFAULTS = {
     # allowed is held back until the user accepts the change (agent_sim/mcp_client/tool_prints.py).
     "locks_enabled": False, "locks_servers": {}, "locks_strict": False,
     "secret_guard": True, "mcp_tool_changes": True,
-    # Settings -> Experimental: a call that would send something out, from a chat that read outside
+    # Settings -> Permissions: a call that would send something out, from a chat that read outside
     # content and touched private data, asks first, full access or not (engine/rule_of_two.py).
     "rule_of_two": False,
-    # Settings -> Experimental: outside content (pages, searches, MCP results, read files) comes to the
+    # Settings -> Permissions: outside content (pages, searches, MCP results, read files) comes to the
     # model between marks that say it is data, not instructions (engine/outside_frame.py).
     "outside_frame": False,
-    # Settings -> Experimental: the agent may say which models suit this computer and, asked on a card,
+    # Settings -> Model servers: the agent may say which models suit this computer and, asked on a card,
     # download one (sim_gui/own_model_hub.py).
-    "own_model_tools": False,
-    # Watchers: a page, a feed, a price or a folder looked at by plain code (sim_gui/watch_hub.py).
-    "watchers": False,
+    "own_model_tools": True,
+    # Settings -> Schedule: watchers. A page, a feed, a price or a folder looked at by plain code (sim_gui/watch_hub.py).
+    "watchers": True,
     # Settings -> Browser: "Point" in the browser panel marks places of a page to be changed, all of
     # them sent as one message (sim_gui/services/points.py).
     "point_edit": True,
@@ -412,6 +410,8 @@ MANAGED_KEYS = {"defaults_seen", "key_host",  # the app's own bookkeeping (Setti
                 "webhooks_public_url", "model_servers", "web_render_key_at", "proxies", "programs_enabled",
                 "locks_enabled", "locks_servers", "own_secrets", "secrets_mode", "devices_enabled", "device_trust",
                 "screen_hosts", "screen_key_told"}
+# Switched on for everybody who had not chosen (defaults_seen 4).
+SETTLED = ("task_queue", "task_board", "project_library", "turn_facts", "own_model_tools", "watchers")
 PANELS = {"activity", "files", "changes", "subagents", "browser", "extensions", "findings"}
 ENGINE_KEYS = {"ollama_host", "model", "api_provider", "reasoning_effort", "model_context_tokens",
                "use_think", "skills_enabled", "plan_read", "vision_enabled",
@@ -645,7 +645,8 @@ class Settings:
         if self.values.get("protected_key") and not self.values["key_host"]:
             self.values["key_host"] = self.values["ollama_host"]  # saved before the app kept this
         # A default that changed reaches the settings saved before it, once; what the user
-        # chooses after that stays. 1: a finished turn is kept whole; 2: cache marks on OpenRouter.
+        # chooses after that stays. 1: a finished turn is kept whole; 2: cache marks on OpenRouter; 4: what left
+        # the Experimental page and is on now.
         try:
             seen = int(saved.get("defaults_seen") or 0) if saved else DEFAULTS["defaults_seen"]
         except (TypeError, ValueError):
@@ -657,6 +658,8 @@ class Settings:
                     row["values"]["keep_turn_tools"] = True
         if seen < 2:
             self.values["prompt_cache_marks"] = True
+        if seen < 4:
+            self.settle(saved)
         self.values["defaults_seen"] = DEFAULTS["defaults_seen"]
         # The test folder was the default once and stands in every file written then. With skills in it, it stays: the
         # agent sees them only while it is chosen. Empty, it was nobody's choice: 3.
@@ -668,6 +671,20 @@ class Settings:
         if saved.get("pinned_panel") in PANELS and not saved.get("pinned_panels"):
             self.values["pinned_panels"] = [{"tab": saved["pinned_panel"], "side": "right"}]
         self.values["engine_path"] = str(engine.resolve())
+
+    def settle(self, saved):
+        """On by default since they left the Experimental page. A file keeps every value, touched or not, so an "off" in
+        it is the old default, unless something shows that the feature was in use: then the user switched it off."""
+        library, queue = self.directory / "library", self.directory / "task-queue.json"
+        used = {"project_library": library.is_dir() and any(library.iterdir()), "task_queue": queue.is_file(),
+                "turn_facts": bool(saved.get("turn_facts_return") or saved.get("turn_facts_checks")),
+                "watchers": (self.directory / "watchers.json").is_file()}
+        for key in SETTLED:
+            if not self.values[key] and not used.get(key):
+                self.values[key] = True
+        # The check had a switch of its own over every project's: what did not run then does not begin to now.
+        if not saved.get("answer_check"):
+            self.values["answer_checks"] = [{**row, "enabled": False} for row in self.values["answer_checks"] or [] if isinstance(row, dict)]
 
     def public(self) -> dict:
         values = {k: v for k, v in self.values.items() if k not in SECRET_KEYS | {"mcp_overrides"}}
@@ -723,7 +740,7 @@ class Settings:
         return unprotect(self.values.get("protected_telegram_token", ""), TELEGRAM_KEYRING)
 
     def web_render_key(self) -> str:
-        """The key of the user's own rendering server (Settings -> Experimental), or ""."""
+        """The key of the user's own rendering server (Settings -> Research), or ""."""
         return unprotect(self.values.get("protected_web_render_key", ""), RENDER_KEYRING)
 
     def notifications_ready(self) -> bool:
@@ -843,11 +860,11 @@ class Settings:
         candidate["script_guard_words"] = "\n".join(
             dict.fromkeys(line.strip()[:80] for line in str(candidate["script_guard_words"] or "").splitlines() if line.strip()))
         if len(candidate["script_guard_words"]) > 8000:
-            raise Wrong("Experimental: the list of words to leave alone is at most 8,000 characters", "wrongTooLong", field="script_guard_words", most=8000)
+            raise Wrong("The list of words to leave alone is at most 8,000 characters", "wrongTooLong", field="script_guard_words", most=8000)
         candidate["secret_mask_words"] = "\n".join(
             dict.fromkeys(line.strip()[:400] for line in str(candidate["secret_mask_words"] or "").splitlines() if line.strip()))
         if len(candidate["secret_mask_words"]) > 8000:
-            raise Wrong("Experimental: the list of words to hide is at most 8,000 characters", "wrongTooLong", field="secret_mask_words", most=8000)
+            raise Wrong("The list of words to hide is at most 8,000 characters", "wrongTooLong", field="secret_mask_words", most=8000)
         candidate["compact_instructions"] = str(candidate["compact_instructions"] or "").strip()
         if len(candidate["compact_instructions"]) > 4000:
             raise Wrong("Compaction: the instructions are at most 4,000 characters", "wrongTooLong", field="compact_instructions", most=4000)
