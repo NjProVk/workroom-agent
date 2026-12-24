@@ -106,7 +106,7 @@ window.ShownPage = { create(host) {
     if (target.dataset?.typed && target.dataset.again) changed({ target });
   }
   const brief = (row) => (row.run?.asks ? t("shownAsking") : row.run ? filled("shownRunning", { n: row.run.step }) : row.next ? Way.dots(t("shownNext"), when(row.next)) : row.runs[0] ? ended(row.runs[0]) : plural("shownStepCount", row.steps.filter((step) => !step.off).length));
-  const ended = (run) => (run.state === "done" ? filled("shownDone", { seconds: Math.round(run.seconds) }) : filled("shownEnd_" + run.state, { n: run.step }));
+  const ended = (run) => (run.state === "done" ? filled("shownDone", { seconds: Math.round(run.seconds) }) : filled(`shownEnd_${run.state}${!run.step && ["stopped", "failed", "cut"].includes(run.state) ? "_0" : ""}`, { n: run.step }));
   function empty() {
     return `<div class="shown-empty">${icon("zap")}<h3>${escape(t("shownEmptyTitle"))}</h3><p>${escape(t("shownEmpty"))}</p>` +
       `<div><button class="btn primary" data-action="shown-begin">${escape(t("shownBegin"))}</button><button class="btn" data-action="shown-bring">${icon("import")}${escape(t("shownImport"))}</button></div></div>`;
@@ -170,6 +170,7 @@ window.ShownPage = { create(host) {
       (plan.enabled && plan.repeat === "monthly" ? field("shownDay", `<input id="shown-day" type="number" min="1" max="31" value="${plan.day || 1}">`, "shown-day") : "") +
       (plan.enabled && plan.repeat === "once" ? field("scheduleDate", `<input id="shown-date" type="date" value="${escape(plan.date || "")}">`, "shown-date") : "") +
       (plan.enabled && plan.repeat === "weekdays" ? `<div class="schedule-days">${[0, 1, 2, 3, 4, 5, 6].map((day) => `<span class="schedule-day"><input type="checkbox" data-shown-weekday="${day}" ${plan.days?.includes(day) ? "checked" : ""} aria-label="${escape(t("scheduleDay_" + day))}">${escape(t("scheduleDay_" + day))}</span>`).join("")}</div>` : "") +
+      (plan.enabled ? `<p class="shown-care">${escape(t("shownWhileOpen"))}</p>` : "") +
       (row.runs.length ? `<h4>${escape(t("shownRuns"))}</h4><ul class="shown-runs">${row.runs.slice(0, 10).map((run) => `<li class="${escape(run.state)}"><time>${escape(when(run.at))}</time><span dir="auto">${escape([ended(run), run.files.length ? filled("shownFiles", { names: run.files.join(", ") }) : "", run.note?.startsWith("shown") ? t(run.note) : run.note].filter(Boolean).join(" "))}</span></li>`).join("")}</ul>` : "") +
       `<p class="shown-care">${escape(t("shownCare"))}</p>` +
       `<footer class="shown-foot"><button class="btn" data-action="shown-edit">${icon("edit")}${escape(t("shownChange"))}</button><button class="btn" data-action="shown-export">${icon("export")}${escape(t("shownExport"))}</button>` +

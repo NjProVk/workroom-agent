@@ -188,6 +188,7 @@ def test_an_action_says_what_it_is_and_is_set_up(desk):
     box.locator("#shown-day").fill("5")
     box.locator("#shown-day").press("Tab")
     assert until(desk, lambda: (desk.hub.find(row["id"])["schedule"] or {}).get("day") == 5)
+    expect(box).to_contain_text("навёрстывать не буду")
     expect(box.locator(".shown-facts")).to_contain_text("дальше")
 
 

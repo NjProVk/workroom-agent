@@ -6,6 +6,9 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 
+BEFORE = {"stopped", "failed", "cut"}  # ends that have words of their own for a run that did no step
+
+
 class Words:
     def __init__(self, bridge):
         self.bridge = bridge
@@ -55,5 +58,6 @@ class Words:
 
     def result(self, result) -> str:
         state, files = result["state"], ", ".join(Path(file).name for file in result["files"])
-        said = self.text("shownDone" if state == "done" else "shownEnd_" + state).format(n=result["step"], seconds=round(result["seconds"]))
+        key = "shownDone" if state == "done" else f"shownEnd_{state}_0" if not result["step"] and state in BEFORE else "shownEnd_" + state
+        said = self.text(key).format(n=result["step"], seconds=round(result["seconds"]))
         return " ".join(filter(None, [said, self.text("shownFiles").format(names=files) if files else "", result["note"] if not result["note"].startswith("shown") else self.text(result["note"])]))

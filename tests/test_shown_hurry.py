@@ -195,3 +195,13 @@ def test_how_many_wait_for_an_answer_is_seen_with_the_window_closed(desk):
     second.asks = None
     desk.tell()
     expect(mark).to_be_hidden()
+
+
+def test_earlier_runs_say_what_nobody_saw(desk):
+    row = action(desk)
+    blank = {"at": "2026-12-24T10:00:00", "by": "schedule", "seconds": 0, "step": 0, "files": [], "places": [], "note": ""}
+    desk.hub.find(row["id"])["runs"] = [{**blank, "state": "cut", "step": 3}, {**blank, "state": "missed"}, {**blank, "state": "failed", "note": "shownNoBrowser"}, {**blank, "state": "stopped"}]
+    desk.tell()
+    runs = window(desk, row).locator(".shown-runs li span")
+    expect(runs).to_have_text(["Приложение закрыли на шаге 3. Сделано ли дальше, неизвестно.", "Пропустил: в это время приложение было закрыто.",
+                               "Не запустилось. Включи браузер для агента: «Настройки → Браузер».", "Остановлено до первого шага."])
