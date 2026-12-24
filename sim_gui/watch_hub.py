@@ -204,6 +204,11 @@ class WatchHub:
         watchers.plan(row, state, now)
         first = not state["started"]
         state["down"] = down = reading.up is False if reading is not None else state["down"]
+        if reading is not None and row["source"]["kind"] == "folder":
+            running = self.steps.running(row["id"])
+            watchers.expect(state, reading, [*state["own"], *(file for run in running for file in run.files)])
+            if not running and not reading.again:  # they have been met; whatever comes to those names later is another's
+                state["own"] = []
         event = watchers.look(row, state, reading) if reading is not None else None
         if first:
             watchers.write(state, "start", now, to=state["last"], down=down, holds=watchers.holds_now(row, state))

@@ -654,7 +654,7 @@ class Run(threading.Thread):
                 time.sleep(self.hub.PAUSE)
             if told["done"]:
                 if told.get("download"):
-                    self.files.append(self.put_away(told["download"]))
+                    self.put_away(told["download"])
                 return
             if file:
                 key, *_ = self.ask(words.text("shownQFile").format(n=step["n"]), ("shownWait", "shownGoOn", "shownStop"))
@@ -666,11 +666,13 @@ class Run(threading.Thread):
                 self.remember(step, effect={**step["effect"], "url": told["url"], "title": str(told.get("title") or "")})
             return
 
-    def put_away(self, file) -> str:
-        """A file that came, into the action's folder under a name not taken there."""
+    def put_away(self, file):
+        """A file that came, into the action's folder under a name not taken there. It is among the run's files before it
+        stands there: a watcher of that folder knows it for the run's own (watch_hub.py)."""
         path = Path(file["path"])
         if not self.row["folder"]:
-            return str(path)
+            self.files.append(str(path))
+            return
         folder = Path(self.row["folder"])
         folder.mkdir(parents=True, exist_ok=True)
         name, number = Path(Path(file["name"]).name), 1
@@ -678,7 +680,12 @@ class Run(threading.Thread):
         while target.exists():
             number += 1
             target = folder / f"{name.stem} ({number}){name.suffix}"
-        return str(shutil.copy2(path, target))
+        self.files.append(str(target))
+        try:
+            shutil.copy2(path, target)
+        except OSError:
+            self.files.pop()
+            raise
 
     def remember(self, step, **news):
         """What the person said once is not asked again."""

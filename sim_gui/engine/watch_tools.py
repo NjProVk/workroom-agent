@@ -1,20 +1,27 @@
-"""The agent's one tool for watchers (Settings -> Experimental -> Watchers). The app looks, keeps and runs them
+"""The agent's one tool for watchers (Settings -> Schedule). The app looks, keeps and runs them
 (sim_gui/watch_hub.py); here the call is put together, the user is asked, and the app is told.
 
 Setting one up always begins with a look at the source: without data there is no watcher, whatever the model says. The
-description never changes with the user's settings, so the model server's cache of the conversation stays whole."""
+description never changes with the user's settings, so the model server's cache of the conversation stays whole, and is
+short, as every request carries it: the fields are told by "help"."""
 from __future__ import annotations
 
-from typing import Literal
+import json
+from typing import Annotated, Literal
+
+from pydantic import BeforeValidator
 
 from .outside_frame import framed_text
 
-DOC = """Watchers: the app itself looks at something again and again, around the clock and at no cost, and tells the user (or gives an agent a task) only when what they asked for happens. Use it when the user asks to watch, follow, keep an eye on or be told about something later; never poll in a loop instead.
-You find the source: a feed or a JSON address is better than a page, a place on a page better than the whole page. "add" first reads the source: when nothing comes, nothing is set up, and you get the reason to tell the user or to try another source.
-action: "try" reads a source once and shows what it gives; "add" sets a watcher up; "list"; "change", "pause", "resume", "remove" take watcher, its id from list.
-Source: kind and its fields.
+DOC = """The app itself watches something around the clock, at no cost, and tells the user or gives an agent a task when what they asked for happens. Use it when the user wants something watched, followed or told of later; never poll in a loop instead.
+"try" reads a source once; "add" reads it and sets the watcher up; "list"; "change", "pause", "resume", "remove" take watcher, an id from list. spec says what to watch and when to tell; "help" lists its fields: call it first.
+Example: {"action": "add", "spec": {"kind": "json", "address": "https://api.example.com/price", "path": "usd", "when": [{"is": "below", "value": 90000}], "name": "Bitcoin"}}"""
+
+# Told when asked, and with a mistake: in the description it would stand in every request of every chat.
+HELP = """spec: kind, the fields of that kind, and the rest as needed.
+You find the source: a feed or a JSON address is better than a page, a place on a page better than the whole page. When nothing comes from it, nothing is set up, and you get the reason to tell the user or to try another source.
 - feed: address of an RSS or Atom feed, or of the site (its feed is found).
-- json: address, path of the value ("data.rows[0].price"; try without path lists the values there are).
+- json: address, path of the value ("data.rows[0].price"; "try" without path lists the values there are).
 - page: address, and for one place on it near (words that stand beside the value) or selector (CSS).
 - folder: folder, mask ("*.pdf; *.docx").
 - alive: whether an address (https://...) or a port ("server:22") answers.
@@ -24,12 +31,23 @@ when: a list of conditions, each {"is": ..., "value": ...}: "change"; "below", "
 matters: only when needed, what matters in the user's own words ("only new models, no reviews"); a model then reads just what changed, up to 3 times a day.
 tell: where the user is told, in this order: "app", "telegram", "channels" (all they set up) or a channel's name. Default: app and channels.
 task: only when the user asked for work, what an agent is to do when it happens; it asks for approvals as usual.
-every: minutes between looks (5 at the least; alive and command 1); 0 is a sensible usual. name: a few words in the user's language."""
+every: minutes between looks (5 at the least; alive and command 1); left out, a sensible usual. name: a few words in the user's language.
+"change" takes only the fields that change."""
+TEXTS = ("name", "kind", "address", "near", "selector", "path", "folder", "mask", "command", "server", "tool", "match", "matters", "task")
+FIELDS = {**dict.fromkeys(TEXTS, str), "arguments": dict, "when": list, "tell": list, "every": (int, float)}
 
 READS = {"try", "list"}
 USUAL = {"feed": 60, "page": 60, "json": 15, "alive": 5, "folder": 5, "command": 30, "mcp": 60}
 FIRST = {"feed": "new", "folder": "new", "alive": "down"}
 LOOK = 130  # seconds a source may take: a page that Chrome draws, a command
+
+
+def as_object(spec):
+    """A small model may send the object as its text."""
+    try:
+        return json.loads(spec) if isinstance(spec, str) and spec.strip() else spec or None
+    except ValueError:
+        return spec
 
 
 def watch_tool(tools, StructuredTool):
@@ -107,19 +125,23 @@ def watch_tool(tools, StructuredTool):
                 return {}, said
             found = ask("try", LOOK, source=source, watcher=watcher, local=True)
         if found.get("error"):
-            return {}, f"Error: {found['error']}"
+            return {}, f"Error: {found['error']}\n{HELP}"
         if found.get("failed"):
             return {}, (f"Nothing could be read ({found['failed']}), so there is no watcher.\n{framed_text('watch', found['words'])}\n"
                         "Try another source, or tell the user plainly what stands in the way.")
         return found, ""
 
-    def watch(action: Literal["try", "add", "list", "change", "pause", "resume", "remove"], name: str = "", kind: str = "", address: str = "", near: str = "",
-              selector: str = "", path: str = "", folder: str = "", mask: str = "", command: str = "", server: str = "", tool: str = "", arguments: dict | None = None,
-              when: list[dict] | None = None, match: Literal["any", "all"] = "any", matters: str = "", tell: list[str] | None = None, task: str = "",
-              every: int = 0, watcher: str = "") -> str:
+    def watch(action: Literal["help", "try", "add", "list", "change", "pause", "resume", "remove"], watcher: str = "", spec: Annotated[dict | None, BeforeValidator(as_object)] = None) -> str:
         from agent_sim import embed
         if embed.running_subagent() is not None:
             return "Error: only the main agent has watchers."
+        if action == "help":
+            return HELP
+        spec, wrong = read_spec(spec)
+        if wrong:
+            return f"Error: {wrong}\n{HELP}"
+        name, kind, address, near, selector, path, folder, mask, command, server, tool, match, matters, task = (spec.get(key, "") for key in TEXTS)
+        arguments, when, tell, every = spec.get("arguments"), spec.get("when"), spec.get("tell"), int(spec.get("every", 0))
         call = {"action": action, **{key: value for key, value in {"name": name, "kind": kind, "address": address, "folder": folder, "command": command, "watcher": watcher}.items() if value}}
         if action == "list":
             return listing(ask("list"))
@@ -136,11 +158,11 @@ def watch_tool(tools, StructuredTool):
                 return trouble
         if action == "try":
             return f"{found['seen']}\nNothing is set up yet: call \"add\" with the same source to do it."
-        given = {"name": name, "when": when, "match": match, "every": every, "judge": {"on": bool(matters), "ask": matters}, "do": steps(tell, task, tools)}
+        given = {"name": name, "when": when, "match": match or "any", "every": every, "judge": {"on": bool(matters), "ask": matters}, "do": steps(tell, task, tools)}
         if action == "add":
             given.update(name=name or found["summary"][:60], when=when or [{"is": FIRST.get(kind, "change")}], every=every or USUAL.get(kind, 30))
         else:  # only what was named
-            given = {key: value for key, value in given.items() if {"name": name, "when": when, "match": when, "every": every, "judge": matters, "do": tell or task}[key]}
+            given = {key: value for key, value in given.items() if {"name": name, "when": when, "match": match or when, "every": every, "judge": matters, "do": tell or task}[key]}
             given.update({"source": source} if found else {})
         words = {"action": "card", "trial": found["trial"], "given": given} if action == "add" else {"action": "ask", "what": "change", "watcher": watcher}
         said = allowed(call, words)
@@ -148,13 +170,28 @@ def watch_tool(tools, StructuredTool):
             return said
         done = ask(action, watcher=watcher, trial=found.get("trial", ""), given=given)
         if done.get("error"):
-            return f"Error: {done['error']}"
+            return f"Error: {done['error']}\n{HELP}"
         if action == "change":
             return f"Changed: \"{done['name']}\" (watcher {done['id']}). {done['note']}".rstrip()
         now = " The condition holds already, so it tells the next time it comes true: say so to the user." if done["holds"] else ""
         return f"Set up: \"{done['name']}\" (watcher {done['id']}). {found['seen']}\n{now} {done['note']}\nThe user has its card under this answer, to change or pause it. Say in a line or two what it watches and when they will hear of it."
 
     return StructuredTool.from_function(watch, name="watch", description=DOC)
+
+
+def read_spec(spec) -> tuple[dict, str]:
+    """(the fields by their kinds, "" or what is wrong with them)."""
+    spec = {key: value for key, value in (spec or {}).items() if value not in (None, "")}
+    strange = [key for key in spec if key not in FIELDS]
+    if strange:
+        return {}, f"spec has no field {', '.join(map(repr, strange))}"
+    for key in ("when", "tell"):  # one of them, not in a list
+        if isinstance(spec.get(key), (dict, str)):
+            spec[key] = [spec[key]]
+    if isinstance(spec.get("every"), str) and spec["every"].strip().isdigit():
+        spec["every"] = int(spec["every"])
+    wrong = [key for key, value in spec.items() if not isinstance(value, FIELDS[key]) or isinstance(value, bool)]
+    return (spec, "") if not wrong else ({}, f"spec: {', '.join(map(repr, wrong))} is of another kind")
 
 
 def steps(tell, task, tools) -> list[dict]:

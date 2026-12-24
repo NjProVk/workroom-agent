@@ -30,6 +30,7 @@ class Steps:
         self.hub, self.bridge = hub, hub.bridge
         self.words = Words(self.bridge)
         self.text = self.words.text
+        self.actions: dict[str, set] = {}  # watcher -> the actions it has started and that still run
         self.phone: dict[str, dict] = {}  # a Telegram button's token -> the watcher and until when it works
 
     # What is said --------------------------------------------------------------------------------------
@@ -88,10 +89,14 @@ class Steps:
                         self.post(row, step, event, did, state)
                 elif step["do"] == "scheme":
                     self.bridge.schemes.start(step["scheme"], "\n\n".join(filter(None, (step["task"], self.content(row, event)))), {"title": row["name"]})
-                elif step["do"] == "shown":
-                    self.shown(row, step, did)
                 elif not watchers.may(row, state, "model", now):
                     did["note"] = "limit"
+                    if not watchers.today(state, now).get("full"):
+                        state["day"]["full"] = True
+                        watchers.write(state, "limit", time.time(), count=row["most"]["model"])
+                        self.trouble(row, state, self.text("watchLine_limit"), always=True)
+                elif step["do"] == "shown":
+                    self.shown(row, step, did)
                 else:
                     state["woken"] += 1
                     self.agent(row, state, step, event, line, did)
@@ -174,7 +179,7 @@ class Steps:
     def to_channel_quietly(self, identifier):
         """What "Check now" pressed on the phone found, when it is no event: an event has its own message."""
         row, state = self.hub.find(identifier), self.hub.state(identifier)
-        if row is None or state["journal"][-1]["kind"] == "event" or self.closed(row):
+        if row is None or state["journal"][-1]["kind"] in {"event", "limit"} or self.closed(row):
             return
         fine = state["journal"][-1]["kind"] in {"same", "start"}
         said = self.text("watchSame", value=self.words.number(state["last"] or "")) if fine else self.text("watchTroubleShort")
@@ -183,13 +188,16 @@ class Steps:
         except ValueError:
             pass  # no channel any more: it is in the journal
 
-    def trouble(self, row, state, words):
-        """A watcher that cannot look says so once, and waits for the morning like the rest."""
+    def trouble(self, row, state, words, always=False):
+        """A watcher that cannot look, or has done all it may today, says so once, and waits for the morning like the
+        rest. always: in the app too when no step of it tells anything."""
         state["unseen"] += 1
         if watchers.quiet(row["quiet"], datetime.now()):
             state["held"].append({"at": time.time(), "text": words})
             return
         self.tell_all(row, state, words)
+        if always and not any(step["do"] in {"app", "channel"} for step in row["do"]):
+            self.in_app(row, words)
 
     def tell_all(self, row, state, said):
         """By every step that tells at once: the morning's list, and a watcher's own trouble."""
@@ -241,6 +249,10 @@ class Steps:
             self.bridge.send_message({"id": session["id"], "text": prompt, **given})
         did["chat"] = line["chat"] = state["chat"]
 
+    def running(self, identifier) -> list:
+        """The runs of actions this watcher has started and that go on."""
+        return [run for run in map(self.bridge.shown.runs.get, self.actions.get(identifier, ())) if run is not None]
+
     def shown(self, row, step, did):
         """An action runs in a browser of its own and asks the user itself where it must. Nothing of what was noticed is
         typed into it: that is another's text."""
@@ -251,9 +263,15 @@ class Steps:
 
         def done(result):
             did.update({"note": "done"} if result["state"] == "done" else {"error": hub.words.result(result)[:300]})
+            self.actions.get(row["id"], set()).discard(step["action"])
+            if row["source"]["kind"] == "folder" and result["files"]:
+                state = self.hub.state(row["id"])
+                state["own"] = [*state["own"], *result["files"]][-200:]
+                self.hub.look_now(row["id"])  # met at once: the folder as the action left it is where it goes on from
             self.hub.changed(row["id"])
         try:
             hub.run(step["action"], by="watcher", done=done)
+            self.actions.setdefault(row["id"], set()).add(step["action"])
         except ValueError as exc:
             raise ValueError(self.text(str(exc)) if str(exc).startswith("shown") else str(exc)) from None
 

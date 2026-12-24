@@ -4,6 +4,7 @@ The network is a server of this test; no model and no service of anybody's is as
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 import threading
 import time
 
@@ -219,7 +220,7 @@ def test_the_agent_gets_the_task_in_a_chat_of_its_own_and_the_page_as_data(world
     # The day's limit: no third time today.
     see(world, row, price(99000))
     see(world, row, price(60000))
-    assert len(sent) == 2 and state["journal"][-1]["did"][0]["note"] == "limit"
+    assert len(sent) == 2 and state["journal"][-2]["did"][0]["note"] == "limit" and state["journal"][-1]["kind"] == "limit"
 
 
 def test_steps_go_in_their_order_and_one_that_fails_stops_nothing(world, site):
@@ -236,7 +237,7 @@ def test_an_action_shown_once_is_done_and_its_end_stands_in_the_journal(world, s
     actions, runs = world.bridge.shown, []
     actions.rows = [{"id": "a1", "name": "Invoice"}]
     monkeypatch.setattr(actions, "run", lambda identifier, data=None, by="person", chat="", done=None: runs.append((identifier, data, by, done)))
-    row = started(world, site, do=[{"do": "shown", "action": "a1"}, {"do": "app"}])
+    row = started(world, site, do=[{"do": "shown", "action": "a1"}, {"do": "app"}], most={"model": 9, "told": 9})
     assert world.hub.options()["actions"] == [{"id": "a1", "name": "Invoice"}] and "Invoice" in world.hub.steps.words.step(row["do"][0])
     see(world, row, price(80000))
     [(identifier, data, by, done)] = runs
@@ -263,6 +264,74 @@ def test_an_action_shown_once_is_done_and_its_end_stands_in_the_journal(world, s
     see(world, row, price(50000))
     assert world.hub.state(row["id"])["journal"][-1]["did"][0]["error"] == world.bridge.settings.text("watchShownOff")
     assert world.hub.options()["actions"] == []
+
+
+@pytest.fixture
+def bills(world, monkeypatch):
+    """A folder with a watcher whose action brings a file into that same folder."""
+    place, actions, runs = world.folder / "in", world.bridge.shown, []
+    place.mkdir()
+    actions.rows = [{"id": "a1", "name": "Invoice"}]
+
+    def run(identifier, data=None, by="person", chat="", done=None):
+        actions.runs[identifier] = one = type("Run", (), {"files": []})()
+        runs.append(one)
+
+        def bring(name):
+            one.files.append(str(place / name))
+            (place / name).write_text("%PDF", encoding="utf-8")
+
+        def end():
+            actions.runs.pop(identifier)
+            done({"id": identifier, "state": "done", "files": one.files, "note": "", "seconds": 1, "step": 2})
+        one.bring, one.end, one.join = bring, lambda why="": end(), lambda wait: None
+    monkeypatch.setattr(actions, "run", run)
+    monkeypatch.setattr("sim_gui.services.watch_sources.near.SETTLED", 0)
+    row = world.hub.save({"name": "Bills", "source": {"kind": "folder", "folder": str(place)}, "when": [{"is": "new"}], "do": [{"do": "shown", "action": "a1"}], "most": {"model": 2, "told": 5}})
+    settled(world)
+    monkeypatch.setattr(world.hub, "folder_moved", lambda path: None)  # the looks are this test's
+
+    def look():
+        world.hub.look_now(row["id"])
+        settled(world)
+        return len(runs)
+    return type("Bills", (), {"place": place, "row": row, "runs": runs, "look": staticmethod(look)})
+
+
+def test_what_an_action_brought_does_not_start_it_again(world, bills):
+    (bills.place / "order.pdf").write_text("x", encoding="utf-8")
+    assert bills.look() == 1
+    bills.runs[0].bring("invoice.pdf")
+    assert bills.look() == 1  # it still runs, and its file stands there already
+    bills.runs[0].bring("invoice (2).pdf")
+    bills.runs[0].end()
+    settled(world)
+    assert bills.look() == 1 and world.hub.state(bills.row["id"])["own"] == []
+    # Another's file is news, and so is another's change to the one it brought.
+    (bills.place / "invoice.pdf").write_text("changed", encoding="utf-8")
+    os.utime(bills.place / "invoice.pdf", (time.time() + 60, time.time() + 60))
+    assert bills.look() == 2
+
+
+def test_a_file_of_anothers_that_came_during_the_run_is_still_news(world, bills):
+    (bills.place / "order.pdf").write_text("x", encoding="utf-8")
+    bills.look()
+    bills.runs[0].bring("invoice.pdf")
+    (bills.place / "order 2.pdf").write_text("x", encoding="utf-8")
+    bills.runs[0].end()
+    settled(world)
+    assert len(bills.runs) == 2 and world.hub.state(bills.row["id"])["journal"][-1]["items"][0]["title"] == "order 2.pdf"
+
+
+def test_an_action_has_the_limit_of_the_agents_tasks_and_says_so_once(world, bills):
+    for number in range(4):
+        (bills.place / f"order {number}.pdf").write_text("x", encoding="utf-8")
+        if bills.look() and number < 2:
+            bills.runs[-1].end()
+            settled(world)
+    assert len(bills.runs) == 2 and lines(world, bills.row).count("limit") == 1
+    said = [event["payload"]["text"] for event in world.told if event["type"] == "watch_told"]
+    assert said == [world.bridge.settings.text("watchLine_limit")]
 
 
 @pytest.fixture

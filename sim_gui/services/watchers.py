@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import datetime
 import difflib
 import math
+import os
 import re
 import secrets
 import time
@@ -266,7 +267,7 @@ def arrived(rows) -> list[dict]:
 # What happened ------------------------------------------------------------------------------------
 def fresh() -> dict:
     """What a watcher knows before it has looked: kept beside it, not in it."""
-    return {"started": False, "marks": [], "text": "", "seen": [], "last": None, "down": False, "at": 0.0, "next": 0.0, "slow": 1, "failed": 0, "trouble": None, "unseen": 0,
+    return {"started": False, "marks": [], "text": "", "seen": [], "own": [], "last": None, "down": False, "at": 0.0, "next": 0.0, "slow": 1, "failed": 0, "trouble": None, "unseen": 0,
             "day": {}, "held": [], "later": [], "chat": "", "woken": 0, "kept": {}, "journal": []}
 
 
@@ -307,6 +308,14 @@ def look(row, state, reading: Reading) -> dict | None:
     before, after = difference(was["text"], state["text"]) if reading.items is None and reading.number is None and reading.up is None else (was["last"], state["last"])
     return {"why": why, "from": before if reading.items is None else "", "to": after if reading.items is None else "", "items": items[:30],
             **({"left": left[:30]} if left and "change" in why else {})}
+
+
+def expect(state, reading: Reading, files):
+    """Files the watcher's own action brought stand there already: none of them is news. A file changed since is."""
+    def plainly(path):
+        return os.path.normcase(os.path.realpath(path))
+    own = set(map(plainly, files))
+    state["seen"] += [item["id"] for item in reading.items or [] if own and item["id"] not in state["seen"] and plainly(item["id"].split("\n")[0]) in own]
 
 
 def met(condition, mark, reading, new, left, was, first) -> dict:
@@ -418,7 +427,7 @@ def quiet(hours, now: datetime) -> bool:
 
 def today(state, now: datetime) -> dict:
     if state["day"].get("date") != now.date().isoformat():
-        state["day"] = {"date": now.date().isoformat(), "model": 0, "told": 0}
+        state["day"] = {"date": now.date().isoformat(), "model": 0, "told": 0, "full": False}
     return state["day"]
 
 

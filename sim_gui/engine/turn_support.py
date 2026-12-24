@@ -271,6 +271,8 @@ def call_command(call):
     if not isinstance(call, dict):
         return None
     args = call.get("args") or {}
+    if call.get("name", "watch") == "watch" and isinstance(args.get("spec"), dict):  # a watcher's command stands in its spec
+        args = args["spec"]
     value = args.get("cmd_command", args.get("command"))
     return str(value) if isinstance(value, str) and value.strip() else None
 

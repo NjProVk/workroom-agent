@@ -151,7 +151,7 @@ window.WatchersPage = (function watchersPage() {
     /* One watcher ------------------------------------------------------------------------------------------- */
     function detail(row) {
       const id = `data-id="${escape(row.id)}"`, hours = row.quiet.on ? filled("watchQuietIs", { from: row.quiet.from, to: row.quiet.to }) : "";
-      const usesModel = row.judge.on || row.do.some((step) => step.do === "agent");
+      const usesModel = row.judge.on || row.do.some((step) => ["agent", "shown"].includes(step.do));
       const limits = [usesModel ? filled("watchMostModel", { n: row.most.model }) : "", filled("watchMostTold", { n: row.most.told })];
       const facts = [["watchFactWhen", row.said.when], ["watchFactDo", row.said.do], ["watchFactOften", Way.dots(row.said.every, hours)], ["watchFactMost", Way.dots(...limits)]];
       return `<header class="watch-head"><h3 id="watch-title" tabindex="-1"><bdi>${escape(row.name)}</bdi></h3><div class="watch-actions">` +
