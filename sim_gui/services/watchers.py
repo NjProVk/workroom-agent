@@ -227,7 +227,7 @@ def clean(row, old=None) -> dict:
     return {"id": row["id"] if IDENTIFIER.fullmatch(str(row.get("id") or "")) else secrets.token_hex(6), "name": name, "source": source,
             "when": clean_when(row.get("when"), source["kind"]), "match": "all" if row.get("match") == "all" else "any", "judge": judge,
             "do": clean_steps(row.get("do"), old.get("do") or ()),
-            "every": whole(row.get("every"), 30, FASTEST.get(source["kind"], 5), LONGEST), "quiet": {"on": bool(quiet_.get("on")), **hours},
+            "every": folder_every(source) if source["kind"] == "folder" else whole(row.get("every"), 30, FASTEST.get(source["kind"], 5), LONGEST), "quiet": {"on": bool(quiet_.get("on")), **hours},
             "most": {"model": whole(most.get("model"), 3, 0, 200), "told": whole(most.get("told"), 10, 1, 500)}, "paused": bool(row.get("paused")),
             "made": {"by": "agent" if made.get("by") == "agent" else "user", "chat": str(made.get("chat") or "")[:64], "project": str(made.get("project") or "")[:1000]},
             "created": float(row.get("created") or 0) or time.time()}
@@ -238,6 +238,12 @@ def public(value):
     if isinstance(value, dict):
         return {key: public(item) for key, item in value.items() if not key.startswith("protected_")}
     return [public(item) for item in value] if isinstance(value, list) else value
+
+
+def folder_every(source) -> int:
+    """A folder is looked at each minute; one with all that is in it, or one on another computer, less often. It is not
+    watched through the system: Windows would then hold the folders above it, and nobody could rename them."""
+    return 5 if source.get("deep") or remote_path(source["folder"]) else 1
 
 
 def carried(rows) -> list[dict]:
@@ -415,6 +421,14 @@ def plan(row, state, now, slow=False, wait=0.0):
     state["slow"] = min(state["slow"] * 2, 4096) if slow else max(1, state["slow"] // 2)
     usual = max(row["every"], FASTEST.get(row["source"]["kind"], 5) or 5) * 60
     state["next"] = now + max(usual, min(usual * state["slow"], 86400), min(float(wait or 0), 7 * 86400) if slow else 0)
+
+
+def clock_back(state, now) -> bool:
+    """The computer's clock was ahead and has been put right: what was planned by it is far off, so it is done now."""
+    if state["at"] <= now + 60:
+        return False
+    state.update(at=now, next=0.0, later=[{**one, "at": min(one["at"], now)} for one in state["later"]])
+    return True
 
 
 def quiet(hours, now: datetime) -> bool:

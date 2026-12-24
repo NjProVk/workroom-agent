@@ -74,12 +74,10 @@ class Words:
         return self.text("watchDo_" + step["do"], address=step.get("address", ""))
 
     def every(self, row) -> str:
-        if row["source"]["kind"] == "folder":
-            return self.text("watchAtOnce")
         minutes = row["every"]
         unit, size = ("Days", 1440) if minutes % 1440 == 0 else ("Hours", 60) if minutes % 60 == 0 else ("Minutes", 1)
         count = minutes // size
-        return self.text("watchEvery" + (unit if count > 1 or unit == "Minutes" else unit[:-1]), n=count)
+        return self.text("watchEvery" + (unit if count > 1 else unit[:-1]), n=count)
 
     def all(self, row) -> dict:
         when, steps = self.when(row), "; ".join(map(self.step, row["do"]))

@@ -11,7 +11,7 @@ import time
 from urllib.parse import urlsplit
 
 from .base import Context, Reading, Trouble
-from .web import fetch, stands
+from .web import SILENT, fetch, stands
 
 FILES = 5000            # a folder with more needs a mask or a narrower place
 WALKED = 100_000        # and one with so much in it, whatever the mask, is not gone through every minute
@@ -68,15 +68,15 @@ def alive(source, address, context: Context) -> Reading:
                 return Reading(up=True, text=f"HTTP {trouble.detail} · {took()}")
             if trouble.code in {"server", "slow"}:
                 return Reading(up=False, text=f"HTTP {trouble.detail}")
-            if trouble.code == "away":
-                return Reading(up=False, text=trouble.detail)
+            if trouble.code in SILENT:
+                return Reading(up=False)
             raise
         return Reading(up=True, text=f"HTTP {answer['status']} · {took()}")
     try:
         knock(address, bool(source.get("local")), context.proxy)
         return Reading(up=True, text=took())
-    except OSError as exc:
-        return Reading(up=False, text=type(exc).__name__)
+    except OSError:
+        return Reading(up=False)
 
 
 def knock(address, local, proxy):

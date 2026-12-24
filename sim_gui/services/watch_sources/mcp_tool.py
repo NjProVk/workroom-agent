@@ -7,7 +7,7 @@ from datetime import timedelta
 import json
 import os
 
-from .base import Context, Reading, Trouble
+from .base import Context, Reading, Trouble, run
 
 TIME = 60
 
@@ -18,7 +18,9 @@ def call(source, _address, context: Context) -> Reading:
     if not config:
         raise Trouble("noServer", source["server"])
     try:
-        answer = asyncio.run(asyncio.wait_for(asked(config, source["tool"], source.get("args") or {}, context.proxy), TIME))
+        answer = run(asyncio.wait_for(asked(config, source["tool"], source.get("args") or {}, context.proxy), TIME), context.stop)
+    except Trouble:
+        raise
     except Exception as exc:
         while getattr(exc, "exceptions", None):  # the library's task groups wrap what went wrong
             exc = exc.exceptions[0]

@@ -143,28 +143,63 @@ class Steps:
     def to_telegram(self, row, said, choices):
         settings, bridge = self.bridge.settings, self.bridge
         token, chat, markup = settings.telegram_token(), settings.values["telegram_chat_id"], None
-        self.phone = {key: one for key, one in self.phone.items() if one["watch"] != row["id"] and one["until"] > time.time()}  # the newest message has the buttons
+        self.retire(row["id"])  # the newest message has the buttons
+        key = ""
         if settings.telegram_answers_ready():
             key = secrets.token_urlsafe(6)
-            self.phone[key] = {"watch": row["id"], "until": time.time() + BUTTONS_LAST}
+            self.phone[key] = {"watch": row["id"], "until": time.monotonic() + BUTTONS_LAST, "message": None}
             markup = notifications.buttons([[(label, f"w:{key}:{value}") for label, value in choices]])
             bridge.replies.watch(token, chat)
 
         def done(value, error):
             if error or not value.get("ok"):
+                self.phone.pop(key, None)
                 self.hub.failed_step(row["id"], str(error or value.get("error") or ""))
+            elif key in self.phone:
+                self.phone[key]["message"] = value.get("message_id")
+            elif key:
+                self.unbutton(value.get("message_id"))  # retired while it was on its way
         bridge.run_task(lambda: notifications.send(token, chat, f"{row['name']}\n\n{said}", reply_markup=markup), done)
 
     def telegram_button(self, rest, event):
         """A button under a watcher's message in Telegram (Bridge.telegram_button)."""
         key, _, value = rest.partition(":")
         entry, token = self.phone.get(key), self.bridge.settings.telegram_token()
-        said = self.pressed(entry["watch"], value) if entry and entry["until"] > time.time() else self.text("telegramAnswerClosed")
+        said = self.pressed(entry["watch"], value) if entry and entry["until"] > time.monotonic() else self.text("telegramAnswerClosed")
         self.bridge.run_task(lambda: notifications.answer_button(token, event.get("callback_id"), said))
         self.bridge.telegram_reply(said, event.get("message_id"))
 
     def waits_for_telegram(self) -> bool:
-        return any(one["until"] > time.time() for one in self.phone.values())
+        return any(one["until"] > time.monotonic() for one in self.phone.values())
+
+    def retire(self, identifier=None):
+        """The buttons under a watcher's messages in Telegram go, or those that are too old by now."""
+        for key, one in list(self.phone.items()):
+            if one["watch"] == identifier or one["until"] <= time.monotonic():
+                self.unbutton(self.phone.pop(key)["message"])
+
+    def unbutton(self, message):
+        settings = self.bridge.settings
+        token, chat = settings.telegram_token(), settings.values.get("telegram_chat_id", "")
+        if message and token and chat:
+            self.bridge.run_task(lambda: notifications.clear_buttons(token, chat, message))
+
+    def tidy(self):
+        """Telegram is asked for answers only while something there can be answered."""
+        if self.phone:
+            self.retire()
+            self.rest()
+
+    def rest(self):
+        if not self.waits_for_telegram() and not self.bridge.telegram_questions:
+            self.bridge.replies.pause()
+
+    def forget(self, identifier):
+        """A watcher that is gone: nobody waits for its buttons."""
+        self.bridge.channels.forget("watch:" + identifier)
+        if any(one["watch"] == identifier for one in self.phone.values()):
+            self.retire(identifier)
+            self.rest()
 
     def pressed(self, identifier, value) -> str:
         """A button under a watcher's message, wherever it was pressed: whoever pressed it has seen the message."""
@@ -319,7 +354,7 @@ class Steps:
             if error:
                 did["error"] = str(error).replace(address, step["address"])[:200]
                 self.hub.changed(row["id"])
-        self.bridge.run_task(send, done)
+        self.hub.aside(send, done)
 
     # "Does it matter?" --------------------------------------------------------------------------------------
     def model(self, name) -> tuple[dict, str]:
@@ -360,7 +395,7 @@ class Steps:
                 self.hub.changed(row["id"])
             else:  # what the model did not say is not a reason to keep silent
                 self.go(row, state, event, line)
-        self.bridge.run_task(ask, done)
+        self.hub.aside(ask, done)  # a model may think for minutes: the threads of the chats are not for that
 
 
 def verdict(text) -> tuple[bool | None, str]:

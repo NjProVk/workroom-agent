@@ -1,8 +1,8 @@
 """Watchers as the app runs them (Settings -> Schedule; services/watchers.py decides what is an event,
 watch_steps.py does what was asked).
 
-A look is made on a pool thread, two at a time at the most, and everything it leads to happens here, on the window's
-thread. Watchers are kept in the data folder: watchers.json, and what each has seen with its journal in
+A look is made on a thread of its own, two at a time at the most, and everything it leads to happens here, on the
+window's thread; the threads all chats share are left alone, and none is waited for when the app closes. Watchers are kept in the data folder: watchers.json, and what each has seen with its journal in
 watchers/<id>.json. Nobody looks while the computer sleeps or the app is closed: the journal says from when to when,
 each watcher then looks once, and nothing that was missed is made up. The agent sets one up through the same requests
 as the page, but only on what the app itself has just read for it (try_, then add)."""
@@ -16,14 +16,15 @@ import threading
 import time
 from urllib.parse import urlsplit
 
-from PySide6.QtCore import QFileSystemWatcher, QTimer
+from PySide6.QtCore import QObject, QTimer, Signal, Slot
 
 from .engine.outside_frame import framed_text
 from .services import watch_sources, watchers
 from .services.channels import schema
 from .services.settings import atomic_json
 from .services.watch_sources import Context, Reading, Trouble
-from .services.watch_sources.web import stands
+from .services.watch_sources.web import SILENT, stands
+from .services.wrong import said
 from .watch_steps import Steps
 
 AT_ONCE = 2
@@ -34,9 +35,23 @@ SAVE_SAME = 900       # a look that found nothing new is written down now and th
 TRIES, TRY_LASTS = 20, 1800
 
 
+class Mail(QObject):
+    """From a look's thread to the window's: a slot of an object that lives there."""
+    came = Signal(object)
+
+    def __init__(self):
+        super().__init__()
+        self.came.connect(self.open)
+
+    @Slot(object)
+    def open(self, letter):
+        letter()
+
+
 class WatchHub:
     def __init__(self, bridge):
         self.bridge, self.folder = bridge, bridge.settings.directory / "watchers"
+        self.damaged = None               # watchers.json could not be read: where it is now, how many came from its copy
         self.rows, self.states, self.saved = self.load(), {}, {}
         self.steps = Steps(self)
         self.busy: set[str] = set()       # looked at right now
@@ -44,7 +59,7 @@ class WatchHub:
         self.asked: set[str] = set()      # looked at by hand: paused ones too, and before the others
         self.tries: dict[str, dict] = {}  # what was read before a watcher is set up: token -> its source and reading
         self.closing, self.ticked, self.noted = threading.Event(), None, 0.0
-        self.eyes, self.seen_folders = None, {}
+        self.mail, self.jobs = Mail(), set()  # what goes on aside: its threads
 
     # Kept --------------------------------------------------------------------------------------------------
     @property
@@ -55,8 +70,40 @@ class WatchHub:
         return bool(self.values.get("watchers"))
 
     def load(self) -> list[dict]:
-        rows = self.read_json(self.bridge.settings.directory / "watchers.json", [])
-        return [row for row in rows if isinstance(row, dict) and row.get("id")] if isinstance(rows, list) else []
+        path = self.bridge.settings.directory / "watchers.json"
+        rows = self.rows_in(path) if path.exists() else []
+        if rows is None:
+            rows, aside = self.rows_in(path.with_name("watchers.json.bak")) or [], path.with_name(f"watchers.damaged-{datetime.now():%Y-%m-%d-%H%M%S}.json")
+            try:
+                path.replace(aside)
+                atomic_json(path, rows)
+            except OSError as exc:  # held by another program: it stays where it is
+                print(f"Watchers: {exc}")
+                aside = path
+            self.damaged = {"file": aside.name, "left": len(rows)}
+        return rows
+
+    @staticmethod
+    def rows_in(path) -> list[dict] | None:
+        """The watchers of a file; None when it cannot be read."""
+        for _again in range(5):
+            try:
+                rows = json.loads(path.read_text(encoding="utf-8"))
+                return [row for row in rows if isinstance(row, dict) and row.get("id")] if isinstance(rows, list) else None
+            except PermissionError:
+                time.sleep(0.1)  # another program looks at it this very moment
+            except (OSError, ValueError):
+                return None
+        return None
+
+    @staticmethod
+    def write(path, value):
+        """A file of the hub's own notes. A full disk or a file that another program holds costs the note, not the work."""
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            atomic_json(path, value)
+        except OSError as exc:
+            print(f"Watchers: {path.name}: {exc}")
 
     @staticmethod
     def read_json(path, empty):
@@ -66,8 +113,7 @@ class WatchHub:
             return empty
 
     def keep(self):
-        atomic_json(self.bridge.settings.directory / "watchers.json", self.rows)
-        self.watch_folders()
+        atomic_json(self.bridge.settings.directory / "watchers.json", self.rows, keep_previous=True)
 
     def find(self, identifier) -> dict | None:
         return next((row for row in self.rows if row["id"] == identifier), None)
@@ -84,8 +130,7 @@ class WatchHub:
             return
         if not quietly or time.time() - self.saved.get(identifier, 0) > SAVE_SAME:
             self.saved[identifier] = time.time()
-            self.folder.mkdir(parents=True, exist_ok=True)
-            atomic_json(self.folder / f"{identifier}.json", self.state(identifier))
+            self.write(self.folder / f"{identifier}.json", self.state(identifier))
         self.bridge.notify("watchers", self.view())
 
     # The clock ---------------------------------------------------------------------------------------------
@@ -96,29 +141,27 @@ class WatchHub:
             if self.ticked:
                 self.note(now, "off")
                 self.ticked = None
-                self.watch_folders()
             return
         if self.ticked is None:
             last = self.read_json(self.folder / "alive.json", {})
             if last.get("at") and now - last["at"] > GAP:
                 self.gap(last["at"], now, "off" if last.get("why") == "off" else "closed")
-            self.watch_folders()
         elif now - self.ticked > GAP:
             self.gap(self.ticked, now, "asleep")
         self.ticked = now
-        if now - self.noted > ALIVE_EVERY:
+        if abs(now - self.noted) > ALIVE_EVERY:
             self.note(now)
             self.bridge.channels.tidy()
+        self.steps.tidy()
         for row in self.rows:
-            if self.steps.tick(row, self.state(row["id"]), now):
+            if watchers.clock_back(self.state(row["id"]), now) | self.steps.tick(row, self.state(row["id"]), now):
                 self.changed(row["id"])
         self.go_on(now)
 
     def note(self, now, why=""):
         self.noted = now
         if self.rows:
-            self.folder.mkdir(parents=True, exist_ok=True)
-            atomic_json(self.folder / "alive.json", {"at": now, "why": why})
+            self.write(self.folder / "alive.json", {"at": now, "why": why})
 
     def gap(self, since, until, why):
         """The journal of each watcher that missed a look says so."""
@@ -155,7 +198,7 @@ class WatchHub:
         if options.get("web_render"):
             from .services.watch_sources.render import drawn
             sent = {**options, "proxies": self.proxies()}
-            render = lambda address, local: drawn(address, local, sent, settings.web_render_key())  # noqa: E731
+            render = lambda address, local: drawn(address, local, sent, settings.web_render_key(), stop=self.closing)  # noqa: E731
         return Context(data=str(settings.directory), proxy=self.bridge.http_proxy(), kept=dict(kept), render=render, stop=self.closing, proxies=self.proxies(),
                        **({"closed": self.closed_path()} if kind == "folder" else {"servers": self.ready_servers()} if kind == "mcp" else {}))
 
@@ -172,7 +215,7 @@ class WatchHub:
                 raise Trouble("offline")
             return reading, None, context.kept
         except Trouble as trouble:
-            if trouble.code == "away" and not source.get("local") and not online():
+            if trouble.code in SILENT and not source.get("local") and not online():
                 trouble = Trouble("offline")
             return None, trouble, {}
         except Exception as exc:
@@ -212,6 +255,41 @@ class WatchHub:
         where = stands(host) if host else "nowhere"
         return {**source, "local": bool(source.get("local")) and (where == "near" or where == "nowhere" and was)}
 
+    def aside(self, work, done):
+        """work() on a thread of its own; done(value, error) back on the window's."""
+        def go():
+            try:
+                value, error = work(), None
+            except Exception as exc:
+                value, error = None, said(exc)
+
+            def back():
+                self.jobs.discard(thread)
+                if not self.closing.is_set():
+                    done(value, error)
+            try:
+                self.mail.came.emit(back)
+            except RuntimeError:
+                pass  # the window's side is gone
+        thread = threading.Thread(target=go, daemon=True, name="watch-look")
+        self.jobs.add(thread)
+        thread.start()
+        return thread
+
+    def answer_later(self, identifier, work, finish):
+        """A request of the page that takes a look: finish(what work gave) is its answer."""
+        from .bridge import LONG_WORK
+
+        def done(value, error):
+            if error is None:
+                try:
+                    value = finish(value)
+                except Exception as exc:
+                    value, error = None, said(exc)
+            self.bridge.reply(identifier, value, error)
+        job = self.aside(work, done)
+        QTimer.singleShot(LONG_WORK, lambda: self.bridge.under_way(identifier) if job in self.jobs else None)
+
     def start(self, row):
         identifier, source = row["id"], row["source"]
         self.busy.add(identifier)
@@ -226,7 +304,7 @@ class WatchHub:
             for then in self.after.pop(identifier, []):
                 then()
             self.go_on()
-        self.bridge.run_task(lambda: self.read(source, kept, row["made"]), done)
+        self.aside(lambda: self.read(source, kept, row["made"]), done)
         self.bridge.notify("watchers", self.view())
 
     def looked(self, row, reading: Reading | None, trouble: Trouble | None, kept, now=None):
@@ -306,31 +384,6 @@ class WatchHub:
         lists = [locks for locks in desk.known().values() if locks.rules or locks.active()]
         return lambda path: any(Path(path).is_relative_to(locks.home) and locks.of(path) is not None for locks in lists)
 
-    def watch_folders(self):
-        """Windows, Linux and macOS say themselves when a folder changes: no need to wait for the clock."""
-        wanted = {}
-        for row in self.rows if self.enabled() else []:
-            if row["source"]["kind"] == "folder" and not row["paused"] and Path(row["source"]["folder"]).is_dir():
-                wanted.setdefault(row["source"]["folder"], []).append(row["id"])
-        if self.eyes is None:
-            if not wanted:
-                return
-            self.eyes = QFileSystemWatcher()
-            self.eyes.directoryChanged.connect(self.folder_moved)
-        gone, come = [path for path in self.eyes.directories() if path not in wanted], [path for path in wanted if path not in self.eyes.directories()]
-        if gone:
-            self.eyes.removePaths(gone)
-        if come:
-            self.eyes.addPaths(come)
-        self.seen_folders = wanted
-
-    def folder_moved(self, path):
-        for identifier in self.seen_folders.get(path, []):
-            state = self.state(identifier)
-            if not state.get("soon"):  # a copy of a hundred files is one look
-                state["soon"] = True
-                QTimer.singleShot(1500, lambda one=identifier: (self.state(one).pop("soon", None), self.look_now(one)))
-
     # What the page asks -----------------------------------------------------------------------------------------
     def request(self, identifier, args):
         """The page's "watchers" request."""
@@ -341,7 +394,7 @@ class WatchHub:
             def look():
                 found = self.placed(source, was)
                 return found, *self.read(found, {})
-            self.bridge.background(identifier, look, lambda value: self.tried(*value))
+            self.answer_later(identifier, look, lambda value: self.tried(*value))
             return
         if action == "save":
             given, trial = args.get("watcher") or {}, str(args.get("trial") or "")
@@ -354,9 +407,9 @@ class WatchHub:
             else:
                 source, was = self.users_source(given.get("source"), given.get("id"))
                 watchers.clean({**given, "source": source}, {**(self.find(given.get("id")) or {}), "source": source})  # what is wrong is said before the name is looked up
-                self.bridge.background(identifier, lambda: self.placed(source, was), keep)
+                self.answer_later(identifier, lambda: self.placed(source, was), keep)
             return
-        work = {"state": lambda _id: None, "open": self.seen, "remove": self.remove, "look": self.look_now,
+        work = {"state": lambda _id: None, "open": self.seen, "understood": lambda _id: setattr(self, "damaged", None), "remove": self.remove, "look": self.look_now,
                 "pause": lambda one: self.pause(one, True), "resume": lambda one: self.pause(one, False)}.get(action)
         if work is None:
             raise ValueError("Unknown request")
@@ -372,7 +425,8 @@ class WatchHub:
 
     def view(self) -> dict:
         rows = [{**watchers.public(row), "said": self.steps.words.all(row), "state": self.shown(row)} for row in self.rows]
-        return {"enabled": self.enabled(), "watchers": rows, "gap": self.last_gap(), "unseen": sum(row["state"]["unseen"] > 0 or bool(row["state"]["trouble"]) for row in rows)}
+        return {"enabled": self.enabled(), "watchers": rows, "gap": self.last_gap(), "damaged": self.damaged,
+                "unseen": bool(self.damaged) + sum(row["state"]["unseen"] > 0 or bool(row["state"]["trouble"]) for row in rows)}
 
     def last_gap(self) -> dict | None:
         """The last time nobody looked, while it is still news."""
@@ -467,6 +521,7 @@ class WatchHub:
     def remove(self, identifier):
         self.rows = [row for row in self.rows if row["id"] != identifier]
         self.states.pop(identifier, None)
+        self.steps.forget(identifier)
         if watchers.IDENTIFIER.fullmatch(identifier):
             (self.folder / f"{identifier}.json").unlink(missing_ok=True)
         self.keep()
@@ -501,8 +556,10 @@ class WatchHub:
             self.note(time.time())
         for identifier in list(self.states):
             if self.find(identifier) is not None:
-                self.folder.mkdir(parents=True, exist_ok=True)
-                atomic_json(self.folder / f"{identifier}.json", self.states[identifier])
+                self.write(self.folder / f"{identifier}.json", self.states[identifier])
+        until = time.monotonic() + 3
+        for thread in list(self.jobs):  # each ends as it hears of it; what does not in time is ended with the app
+            thread.join(max(0, until - time.monotonic()))
 
     # What the agent asks (engine/watch_tools.py) -------------------------------------------------------------------
     def agent(self, session, event):
@@ -523,7 +580,7 @@ class WatchHub:
                 def look():
                     found = self.placed(source)
                     return found, *self.read(found, {}, made)
-                self.bridge.run_task(look, lambda value, error: answer(self.told(*value) if error is None else None, error))
+                self.aside(look, lambda value, error: answer(self.told(*value) if error is None else None, error))
                 return
             answer(self.agents_word(session, payload))
         except Exception as exc:
