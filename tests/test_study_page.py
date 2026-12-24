@@ -181,6 +181,25 @@ def test_pairs_are_found(world, page):  # noqa: F811
     expect(card.locator(".st-verdict")).to_contain_text("Верно")
 
 
+def test_several_right_ones_are_chosen(world, page):  # noqa: F811
+    world.lesson({"kind": "pick", "text": "Какие из этих чисел чётные?", "options": ["2", "3", "4", "5", "7", "9"], "answer": ["2", "4"], "hints": ["Раздели каждое на два."]})
+    card = page.locator("#study-task")
+    expect(card.locator(".st-eyebrow")).to_have_text("Выбери все верные: 2")
+    pick = lambda text: card.locator(".st-option", has=page.locator("span", has_text=re.compile(f"^{text}$"))).click()  # noqa: E731
+    pick("2")
+    card.get_by_role("button", name="Точно").click()
+    expect(card.locator(".st-verdict")).to_contain_text("Выбери ровно столько: 2")
+    pick("3")
+    card.get_by_role("button", name="Точно").click()
+    expect(card.locator(".st-verdict")).to_contain_text("Пока неверно")
+    expect(card.locator('.st-option[aria-pressed="true"]')).to_have_count(2)  # what was chosen stays for the next try
+    pick("3")
+    pick("4")
+    card.get_by_role("button", name="Точно").click()
+    expect(card.locator(".st-verdict")).to_contain_text("Верно")
+    expect(card.locator(".st-option.right")).to_have_count(2)
+
+
 def test_i_dont_know_is_an_answer_too(world, page):  # noqa: F811
     """Without it one had to guess, and a guess that hit counted as learned."""
     identifier, tasks = world.lesson({"kind": "match", "text": "Соедини слово и перевод", "pairs": [["cat", "кот"], ["dog", "собака"], ["bird", "птица"]]},

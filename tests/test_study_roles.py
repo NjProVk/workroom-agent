@@ -179,3 +179,18 @@ def test_every_language_of_the_app_has_its_name_and_its_way_to_address():
     for path in (Path(roles.__file__).parents[1] / "frontend" / "locales").glob("*.json"):
         assert path.stem in roles.LANGUAGES, path.stem
     assert roles.language("ka") == "Georgian" and "xx" in roles.language("xx")
+
+
+def test_the_checker_has_to_find_the_very_same_several():
+    course = study.clean_course({"title": "Numbers", "steps": [{"title": f"Step {n}", "can": "counts", "about": "counting", "by": ["choose"]} for n in range(4)]}, {"goal": "count", "language": "en"})
+    step = course["steps"][0]
+    task = study.clean_task({"kind": "pick", "text": "Which of these numbers are even?", "options": ["2", "3", "4", "5", "7", "9"], "answer": ["2", "4"]}, step["id"], course)
+    assert '"kind":"pick"' in roles.ask_tasks(course, step, 3)[0]["content"]  # wherever one answer may be chosen, several may
+    asked = roles.ask_blind(task, course)
+    assert "every option that is right" in asked[0]["content"] and "- 7" in asked[1]["content"] and "2; 4" not in asked[1]["content"]
+    assert roles.read_blind('{"all": ["4", "2"], "problem": null}', task) == {"say": "ok"}
+    for text in ('{"all": ["2"], "problem": null}', '{"all": ["2", "4", "9"], "problem": null}'):
+        assert roles.read_blind(text, task)["why"] == "another"
+    # The Teacher may speak of one of them, and must not name them all.
+    task = study.clean_task({"kind": "pick", "text": "Which of these are animals?", "options": ["horse", "eagle", "granite", "poplar", "copper"], "answer": ["horse", "eagle"]}, step["id"], course)
+    assert roles.quiet("Think of what a horse does and a stone does not.", task) and not roles.quiet("These are the horse and the eagle.", task)

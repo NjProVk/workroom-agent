@@ -27,8 +27,8 @@ FORMAT = "workroom-course"
 VERSION = 1
 KINDS = ("remember", "understand", "computer", "hands", "speak")
 # Ways to try a thing, and who says whether it was right. Nobody but the program ever says "known".
-WAYS = {"choose": "program", "type": "program", "number": "program", "order": "program", "match": "program", "explain": "model", "do": "self"}
-MINUTES = {"choose": 0.7, "type": 0.9, "number": 2.0, "order": 1.0, "match": 1.2, "explain": 2.5, "do": 1.0}
+WAYS = {"choose": "program", "pick": "program", "type": "program", "number": "program", "order": "program", "match": "program", "explain": "model", "do": "self"}
+MINUTES = {"choose": 0.7, "pick": 1.0, "type": 0.9, "number": 2.0, "order": 1.0, "match": 1.2, "explain": 2.5, "do": 1.0}
 IDEA = 4.0  # minutes of the new thing itself
 LEVELS = ("new", "some", "good")
 ICONS = ("spark", "target", "code", "layers", "mic", "palette", "speaker", "book", "globe", "edit", "activity", "star")
@@ -157,6 +157,15 @@ def stray(text, course) -> bool:
     return bool(course) and not codes & {"zh", "ja", "ko"} and bool(STRAY.search(text))
 
 
+def place(told, options) -> int:
+    """Which of the options a model means: by its words, its number or its letter. -1 for none."""
+    if isinstance(told, str) and re.fullmatch(r"[A-Ga-g]", told.strip()) and told.strip() not in options:
+        told = "abcdefg".index(told.strip().casefold())
+    if isinstance(told, str):
+        told = next((at for at, one in enumerate(options) if study_words.plain(one) == study_words.plain(told)), -1)
+    return told if isinstance(told, int) and not isinstance(told, bool) and 0 <= told < len(options) else -1
+
+
 def clean_task(raw, step, course=None) -> dict:
     """A task as it may be shown, or Unfit with the reason it is thrown out."""
     kind = raw.get("kind") if isinstance(raw, dict) else None
@@ -171,17 +180,22 @@ def clean_task(raw, step, course=None) -> dict:
         options = lines(raw.get("options"), 8)
         if not 2 <= len(options) <= 6 or len({study_words.plain(one) for one in options}) != len(options):
             raise Unfit("options")
-        told = raw.get("answer")
-        if isinstance(told, str) and re.fullmatch(r"[A-Fa-f]", told.strip()) and told.strip() not in options:
-            told = "abcdef".index(told.strip().casefold())
-        if isinstance(told, str):
-            told = next((at for at, one in enumerate(options) if study_words.plain(one) == study_words.plain(told)), -1)
-        if isinstance(told, bool) or not isinstance(told, int) or not 0 <= told < len(options):
+        told = place(raw.get("answer"), options)
+        if told < 0:
             raise Unfit("noAnswer")
         right = options[told]
         task["options"] = shuffled(options, task["id"])
         task["answer"] = task["options"].index(right)
         # Names of the options stand in any hint; what must not is a word that says which.
+    elif kind == "pick":
+        options, told = lines(raw.get("options"), 8), raw.get("answer") if isinstance(raw.get("answer"), list) else []
+        if not 4 <= len(options) <= 7 or len({study_words.plain(one) for one in options}) != len(options):
+            raise Unfit("options")
+        right = {place(one, options) for one in told}
+        if -1 in right or not 2 <= len(right) <= len(options) - 2:
+            raise Unfit("noAnswer")
+        task["options"] = shuffled(options, task["id"])
+        task["answer"] = [one for one in task["options"] if options.index(one) in right]
     elif kind == "type":
         task["answer"], task["also"] = line(raw.get("answer"), 80), lines(raw.get("also"), 8, 80)
         if not task["answer"]:
@@ -235,7 +249,7 @@ def clean_task(raw, step, course=None) -> dict:
 
 def said(task) -> str:
     """The right answer in words, for whoever has tried."""
-    return {"choose": lambda: task["options"][task["answer"]], "order": lambda: " → ".join(task["items"]), "match": lambda: "; ".join(" = ".join(pair) for pair in task["pairs"]),
+    return {"choose": lambda: task["options"][task["answer"]], "pick": lambda: "; ".join(task["answer"]), "order": lambda: " → ".join(task["items"]), "match": lambda: "; ".join(" = ".join(pair) for pair in task["pairs"]),
             "explain": lambda: "; ".join(task["points"]), "do": lambda: ""}.get(task["kind"], lambda: task["answer"])()
 
 
@@ -244,6 +258,8 @@ def shown(task) -> dict:
     out = {key: task[key] for key in ("id", "step", "kind", "text", "options") if key in task}
     if task["kind"] == "match":
         out["left"] = [pair[0] for pair in task["pairs"]]
+    if task["kind"] == "pick":
+        out["pick"] = len(task["answer"])
     if task["kind"] == "number":
         out["asks"] = {"equation": "roots", "derivative": "formula", "same": "formula"}.get(task["check"].get("kind"), "number")
     if task.get("source"):
@@ -251,7 +267,7 @@ def shown(task) -> dict:
     return {**out, "hints": len(task["hints"]), "solution": len(task["solution"])}
 
 
-GUESSED = {"choose", "order", "match"}  # ways in which a guess may hit
+GUESSED = {"choose", "pick", "order", "match"}  # ways in which a guess may hit
 DUNNO = "?dunno"  # in the place of an answer to one of the pairs: "I don't know"
 
 
@@ -269,6 +285,8 @@ def judge(task, typed) -> str:
         if not isinstance(typed, dict) or not typed:
             return "unread"
         return "opened" if DUNNO in typed.values() else "right" if typed == dict(task["pairs"]) else "wrong"
+    if kind == "pick":
+        return "unread" if not isinstance(typed, list) or not typed else "right" if {study_words.plain(one) for one in typed} == {study_words.plain(one) for one in task["answer"]} else "wrong"
     if not str(typed if typed is not None else "").strip():
         return "unread"
     if kind == "choose":

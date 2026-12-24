@@ -221,6 +221,7 @@ def read_idea(text, course) -> dict:
 # Tasks -----------------------------------------------------------------------------------------------------------------------
 FORMS = {
     "choose": '{"kind":"choose","text":"a question","options":["3 to 5 options of like length; the wrong ones are what people really take it for"],"answer":"the right option, word for word", …}',
+    "pick": '{"kind":"pick","text":"a question that asks for all that fit","options":["5 or 6 options of like length; each wrong one is wrong beyond doubt"],"answer":["the two or three right options, word for word"], …}',
     "type": '{"kind":"type","text":"a sentence with one gap ___, or a question answered by one to three words","answer":"the answer","also":["every other answer that is right here; mostly none"], …} If another word fits as well, change the sentence so that it does not.',
     "number": '{"kind":"number","text":"a problem with one answer","answer":"as the learner would write it","check":CHECK, …}\n  "check" is read by a program. Take the kind that fits:\n'
               '    {"kind":"number","expr":"120/(60+40)","answer":"1.2"}   any count; expr is the count that leads to the answer\n'
@@ -239,7 +240,7 @@ FORMS = {
 
 def ask_tasks(course, step, count, *, asked=(), wrong=(), passages=(), harder=False, idea=None) -> list[dict]:
     """asked: the texts of the tasks there are; wrong: the learner's own mistakes; harder: the last ones were too easy."""
-    ways = [way for way in step["by"] if way in FORMS]
+    ways = [way for one in step["by"] if one in FORMS for way in ((one, "pick") if one == "choose" else (one,))]  # where one may be chosen, several may
     foreign = f"\n- The learner studies {language(course['subject'])}: the sentences to work on are in {language(course['subject'])}, instructions and explanations in {language(course['language'])}." if course.get("subject") else ""
     system = f"""You write tasks for an adult learner. A program checks what is answered, so every task has exactly one right answer that follows from its text.
 
@@ -281,6 +282,7 @@ def read_tasks(text) -> list[dict]:
 VALUE = {"equation": '["every root"]', "derivative": '"an expression in x"', "same": '"an expression"', "extremum": '{"max":"a number, or null when it is not asked for","min":"a number or null"}'}
 BLIND = {
     "choose": ('Choose the right option. Then look at each of the others: is one of them right as well?', '{"answer":"the option, word for word","also":["other options that are right too; mostly none"],"problem":null}'),
+    "pick": ("Choose every option that is right, and none that is not.", '{"all":["each right option, word for word"],"problem":null}'),
     "type": ("Answer it. Then name every other answer a teacher would have to accept in exactly this place: only what keeps to the task and sounds natural here, nothing rare or bookish.", '{"best":"the best answer","all":["every answer that must be accepted"],"problem":null}'),
     "number": ("Solve it.", '{"value":VALUE,"problem":null}\nIn value: power **, root sqrt(), natural logarithm ln(a), logarithm of a to base b log(a, b), pi, fractions with /, no units.'),
     "order": ("Put the things in the right order. Is another order right as well?", '{"order":["the things, word for word, in order"],"also":false,"problem":null}'),
@@ -295,8 +297,8 @@ def ask_blind(task, course) -> list[dict]:
     what, form = BLIND[task["kind"]]
     seen = shown(task)
     user = f"Task: {seen['text']}"
-    if task["kind"] == "choose":
-        user += "\nOptions:\n" + "\n".join(f"- {one}" for one in seen["options"])
+    if task["kind"] in {"choose", "pick"}:
+        user += (f"\nRight ones among them: {len(task['answer'])}" if task["kind"] == "pick" else "") + "\nOptions:\n" + "\n".join(f"- {one}" for one in seen["options"])
     if task["kind"] == "order":
         user += "\nThings:\n" + "\n".join(f"- {one}" for one in seen["options"])
     if task["kind"] == "match":
@@ -313,7 +315,7 @@ If the text is wrong, lacks something, contradicts itself, has no answer or seve
 def read_blind(text, task) -> dict:
     """{"say": "ok"}, {"say": "out", "why"} or, for an answer in words, {"say": "ask", "others": what else was held right}."""
     kind = task["kind"]
-    got = told(text, "answer", "best", "value", "order", "pairs", "wrong", "problem")
+    got = told(text, "answer", "all", "best", "value", "order", "pairs", "wrong", "problem")
     if said := problem(got):
         return {"say": "out", "why": "problem", "detail": said}
 
@@ -324,6 +326,9 @@ def read_blind(text, task) -> dict:
         if plain(got.get("answer")) != plain(right):
             return out("another", got.get("answer"))
         return out("several", lines(got.get("also"), 4)[0]) if [one for one in lines(got.get("also"), 6) if plain(one) != plain(right)] else {"say": "ok"}
+    if kind == "pick":
+        found = lines(got.get("all"), 8)
+        return {"say": "ok"} if {study_words.plain(one) for one in found} == {study_words.plain(one) for one in task["answer"]} else out("another", "; ".join(found))
     if kind == "type":
         same, others = study_words.blind(task["answer"], task.get("also"), got.get("best"), lines(got.get("all"), 8, 80))
         if not same:
@@ -367,6 +372,8 @@ def quiet(text, task) -> bool:
     kind = task["kind"]
     if kind == "choose":
         return not study_words.leaks([task["options"][task["answer"]]], text)
+    if kind == "pick":
+        return not all(study_words.leaks([one], text) for one in task["answer"])
     if kind == "type":
         return not study_words.leaks([task["answer"], *task.get("also", ())], text)
     if kind == "number":

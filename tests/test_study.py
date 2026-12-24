@@ -169,6 +169,26 @@ def test_a_guess_that_hits_is_not_known(course, progress):
     assert progress.states(course, NOON + DAY)[other]["state"] == "holds"
 
 
+def test_several_right_ones_are_chosen_among_others(course, progress):
+    step = course["steps"][0]["id"]
+    raw = {"kind": "pick", "text": "Which of these numbers are even?", "options": ["2", "3", "4", "5", "7", "9"], "answer": ["2", "4"], "hints": ["Divide each by two."]}
+    task = study.clean_task(raw, step, course)
+    assert sorted(task["options"]) == raw["options"] and sorted(task["answer"]) == ["2", "4"] and study.said(task) in {"2; 4", "4; 2"}
+    seen = study.shown(task)
+    assert seen["pick"] == 2 and "answer" not in seen
+    for typed, verdict in ((["4", "2"], "right"), (["2"], "wrong"), (["2", "4", "5"], "wrong"), (["2", "3"], "wrong"), ([], "unread"), ("2", "unread")):
+        assert study.judge(task, typed) == verdict, typed
+    assert sorted(study.clean_task({**raw, "answer": [0, 2]}, step, course)["answer"]) == ["2", "4"] == sorted(study.clean_task({**raw, "answer": ["A", "c"]}, step, course)["answer"])
+    for wrong, why in (({"answer": ["2"]}, "noAnswer"), ({"answer": ["2", "4", "3", "5", "7"]}, "noAnswer"), ({"answer": ["2", "8"]}, "noAnswer"), ({"options": ["2", "3", "4"]}, "options")):
+        with pytest.raises(study.Unfit) as told:
+            study.clean_task({**raw, **wrong}, step, course)
+        assert told.value.key == why
+    # Two of six by "I think so" may be a guess as well.
+    progress.add([task])
+    tried(progress, task, NOON, sure=False)
+    assert progress.states(course, NOON)[step]["right"] == 0
+
+
 def test_of_the_pairs_some_may_be_unknown(course):
     task = study.clean_task({"kind": "match", "text": "Match each word with its translation", "pairs": [["cat", "кот"], ["dog", "собака"], ["bird", "птица"]]}, course["steps"][0]["id"], course)
     assert study.judge(task, {"cat": "кот", "dog": study.DUNNO, "bird": "птица"}) == "opened"

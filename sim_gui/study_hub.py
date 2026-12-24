@@ -524,7 +524,7 @@ class StudyHub(QObject):
         """Before the answer is open, nothing in it says the answer (study.shown)."""
         done = done or {}
         more = {"answer": study.said(task), "steps": task["solution"], **({"source_quote": task["source"]["quote"]} if task.get("source") else {}),
-                **({"pairs": dict(task["pairs"])} if task["kind"] == "match" else {})} if done.get("open") else {}
+                **({"pairs": dict(task["pairs"])} if task["kind"] == "match" else {"right": task["answer"]} if task["kind"] == "pick" else {})} if done.get("open") else {}
         return {**study.shown(task), "title": titles.get(task["step"], ""), "done": {key: done.get(key) for key in ("verdict", "tries", "help", "open", "typed", "say", "shown_hints", "next") if key in done}, **more}
 
     # What the page asks -----------------------------------------------------------------------------------------------------------
