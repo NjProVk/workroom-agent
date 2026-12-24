@@ -57,11 +57,13 @@ def backdrop() -> Image.Image:
     return image
 
 
-def window_frame() -> tuple[Image.Image, Image.Image, tuple[int, int]]:
+def window_frame(bare=False) -> tuple[Image.Image, Image.Image, tuple[int, int]]:
     """What stays the same in every frame: the backdrop with the window's shadow and title bar,
-    the mask that rounds the page's corners, and where the page goes."""
+    the mask that rounds the page's corners, and where the page goes. bare: what is shown is a whole
+    screen and not the app's window, so it has an edge around it and no title bar."""
     width, height = CANVAS
-    full = (WINDOW[0], WINDOW[1] + BAR)
+    bar, edge = (0, 6) if bare else (BAR, 0)
+    full = (WINDOW[0], WINDOW[1] + bar)
     left, top = (width - full[0]) // 2, (height - full[1]) // 2 - 8
     base = backdrop()
     shadow = Image.new("L", CANVAS, 0)
@@ -69,16 +71,16 @@ def window_frame() -> tuple[Image.Image, Image.Image, tuple[int, int]]:
     shadow = shadow.filter(ImageFilter.GaussianBlur(34))
     base = Image.composite(Image.new("RGB", CANVAS, (0, 0, 0)), base, shadow)
     draw = ImageDraw.Draw(base)
-    draw.rounded_rectangle((left, top, left + full[0], top + full[1]), 14, fill=(24, 24, 27), outline=(70, 70, 78))
-    for index, colour in enumerate([(255, 95, 87), (254, 188, 46), (40, 200, 64)]):
+    draw.rounded_rectangle((left - edge, top - edge, left + full[0] + edge, top + full[1] + edge), 14 + edge, fill=(24, 24, 27), outline=(70, 70, 78))
+    for index, colour in enumerate([] if bare else [(255, 95, 87), (254, 188, 46), (40, 200, 64)]):
         x = left + 20 + index * 22
         draw.ellipse((x, top + 11, x + 12, top + 23), fill=colour)
-    title = "Workroom Agent"
+    title = "" if bare else "Workroom Agent"
     face = font(15)
     draw.text((left + full[0] / 2, top + BAR / 2), title, fill=(170, 170, 180), font=face, anchor="mm")
     mask = Image.new("L", WINDOW, 0)
-    ImageDraw.Draw(mask).rounded_rectangle((0, -20, WINDOW[0] - 1, WINDOW[1] - 1), 14, fill=255)
-    return base, mask, (left, top + BAR)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0 if bare else -20, WINDOW[0] - 1, WINDOW[1] - 1), 14, fill=255)
+    return base, mask, (left, top + bar)
 
 
 def ease(value: float) -> float:
@@ -143,9 +145,9 @@ def draw_caption(image: Image.Image, text: str, alpha: float, origin):
     return Image.alpha_composite(image.convert("RGBA"), layer).convert("RGB")
 
 
-def compose(shots, captions, focus, folder: Path, fps=15, hold=2.0):
-    """The clip's frames, styled, at a steady rate: [(path, seconds)]. shots: [(time, page image)]."""
-    base, mask, origin = window_frame()
+def compose(shots, captions, focus, folder: Path, fps=15, hold=2.0, bare=False):
+    """The clip's frames, styled, at a steady rate: [(path, seconds)]. shots: [(time, page image)]. bare: as in window_frame()."""
+    base, mask, origin = window_frame(bare)
     start, end = shots[0][0], shots[-1][0] + hold
     count = max(1, int((end - start) * fps))
     folder.mkdir(parents=True, exist_ok=True)

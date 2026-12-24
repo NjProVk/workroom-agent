@@ -40,6 +40,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 STAND_IN_KEY = "demo-key-not-a-secret"
 # Set before anything reads it: the engine takes this over a key in its config.ini.
 os.environ["AGENT_SIM_API_KEY"] = STAND_IN_KEY
+# A scene may have windows of Qt's own (scenes_hands.py, Screen): drawn into memory, never on the screen of whoever records.
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
+if os.name == "nt":  # drawn so, Qt knows only the fonts it is shown
+    os.environ.setdefault("QT_QPA_FONTDIR", os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts"))
 
 import scenes  # noqa: E402
 import scenes_beside  # noqa: E402
@@ -233,16 +237,17 @@ class Frames:
         saved = sum((min(stamp, end) - start) * (1 - seconds / (end - start)) for start, end, seconds in self.waits if stamp > start)
         return stamp - saved
 
-    def clip(self, target: Path, width=1280, fps=12, styled=True):
+    def clip(self, target: Path, width=1280, fps=12, styled=True, bare=False):
         """The frames as one clip (WebP, or a GIF by the target's name): styled (the app in a window on a
-        gradient, captions, the camera; style.py) at a steady rate, or plain at their own times."""
+        gradient, captions, the camera; style.py) at a steady rate, or plain at their own times. bare: they are of
+        a whole screen, not of the app's window."""
         hold = self.hold
         if not self.shots:
             raise RuntimeError("No frames were recorded")
         if styled:
             shots, captions, focus = ([(self.clip_time(stamp), *rest) for stamp, *rest in rows]
                                       for rows in (self.shots, self.captions, self.focus))
-            entries = style.compose(shots, captions, focus, self.folder / "styled", fps=fps, hold=hold)
+            entries = style.compose(shots, captions, focus, self.folder / "styled", fps=fps, hold=hold, bare=bare)
         else:
             entries = [(path, max(0.01, (self.shots[index + 1][0] if index + 1 < len(self.shots) else stamp + hold) - stamp))
                        for index, (stamp, path) in enumerate(self.shots)]
