@@ -235,6 +235,7 @@ The pin button moves the current panel tab beside the chat. You can pin multiple
 - **Local addresses.** The network tools open a service on this computer or your local network (a router, a NAS, a local model server) only with your permission. The first time the agent wants such an address, a card names the address and the request: choose “Allow once”, “Allow for session” or “Always allow this address”. Addresses allowed always, and ones you add yourself (`nas.local`, `192.168.1.20:8080` or a whole network such as `192.168.1.0/24`), are listed in **Settings → Permissions → Local addresses**, where you can also remove them. In Full access the agent does not ask. Cloud metadata addresses stay blocked in every mode.
 - Add a server through the form or paste JSON with the `mcpServers` key. Edit, delete, or restore servers.
 - See each server's status, error, and tools. Restart applies to the current session, or checks the server in the background when there is no session.
+- **Time to start.** The first message waits up to 15 seconds for a new server and not at all for one the app knows: its tools are there at once, and a call waits for the server. For a slow server enter your own time in its settings (“How long to wait for its start”).
 - Select “No prompt” for a single tool or allow the entire server. If you allow the server, you can clear the checkbox for a particular tool so it still asks.
 - Set rules that match the exact arguments of individual calls.
 

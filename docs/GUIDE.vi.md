@@ -235,6 +235,7 @@ Nút ghim đưa thẻ hiện tại ra cạnh cuộc trò chuyện. Ghim được
 - **Địa chỉ cục bộ.** Các công cụ mạng chỉ mở một dịch vụ trên máy tính này hoặc trong mạng nội bộ của bạn (bộ định tuyến, NAS, máy chủ mô hình cục bộ) khi bạn cho phép. Lần đầu tác nhân cần một địa chỉ như vậy, một thẻ sẽ hiện địa chỉ và yêu cầu: chọn “Cho phép một lần”, “Cho phép trong phiên” hoặc “Luôn cho phép địa chỉ này”. Các địa chỉ luôn được cho phép và những địa chỉ bạn tự thêm (`nas.local`, `192.168.1.20:8080` hoặc cả một mạng như `192.168.1.0/24`) được liệt kê trong **Cài đặt → Quyền → Địa chỉ cục bộ**, nơi bạn cũng có thể xóa chúng. Ở chế độ Toàn quyền truy cập, tác nhân không hỏi. Địa chỉ siêu dữ liệu đám mây luôn bị chặn ở mọi chế độ.
 - Thêm máy chủ bằng biểu mẫu hoặc dán JSON có khóa `mcpServers`. Có thể chỉnh sửa, xóa và khôi phục máy chủ.
 - Xem trạng thái, lỗi và công cụ của mỗi máy chủ. Khởi động lại áp dụng cho phiên hiện tại. Nếu không có phiên, máy chủ được kiểm tra trong nền.
+- Thời gian khởi động. Tin nhắn đầu tiên chờ máy chủ mới tối đa 15 giây và không chờ máy chủ đã biết: công cụ của nó có ngay, và lệnh gọi sẽ chờ máy chủ. Với máy chủ chậm, hãy nhập thời gian của riêng bạn trong cài đặt của nó (“Chờ khởi động bao lâu”).
 - Chọn “Không hỏi” cho một công cụ hoặc cho phép toàn bộ máy chủ. Nếu đã cho phép máy chủ, có thể bỏ chọn một công cụ để nó vẫn hỏi.
 - Đặt quy tắc theo từng lệnh gọi khi tham số khớp chính xác.
 

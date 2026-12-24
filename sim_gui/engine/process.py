@@ -52,6 +52,8 @@ def launch(options: dict, parent, data: Path | None = None) -> QProcess:
     process = QProcess(parent)
     environment = QProcessEnvironment.systemEnvironment()
     root = str(Path(__file__).resolve().parents[2])
+    if environment.value("PYTHONSAFEPATH"):  # the user's: Python does not look in the folder it starts in
+        environment.insert("PYTHONPATH", os.pathsep.join(filter(None, [root, environment.value("PYTHONPATH")])))
     environment.insert("PYTHONIOENCODING", "utf-8")
     environment.insert("PYTHONUNBUFFERED", "1")
     if can_preload(options):

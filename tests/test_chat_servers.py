@@ -153,7 +153,17 @@ def test_an_engine_gets_the_users_module_path_and_nothing_of_the_apps(monkeypatc
         monkeypatch.setenv("PYTHONPATH", own)
     else:
         monkeypatch.delenv("PYTHONPATH", raising=False)
+    monkeypatch.delenv("PYTHONSAFEPATH", raising=False)
     assert launch({}, None).processEnvironment().value("PYTHONPATH") == own
+
+
+def test_an_engine_finds_itself_where_python_does_not_look_in_the_current_folder(monkeypatch):
+    monkeypatch.delenv("PYTHONPATH", raising=False)
+    monkeypatch.setenv("PYTHONSAFEPATH", "1")
+    process = launch({}, None)
+    environment = {name: process.processEnvironment().value(name) for name in process.processEnvironment().keys()}
+    found = subprocess.run([sys.executable, "-m", "sim_gui.version"], cwd=process.workingDirectory(), env=environment, capture_output=True, text=True, timeout=60)
+    assert found.returncode == 0, found.stderr
 
 
 # How long the first message waits ----------------------------------------------------------------------------------
