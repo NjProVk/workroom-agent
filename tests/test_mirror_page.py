@@ -598,8 +598,8 @@ def test_a_formula_keeps_its_order(arabic):
         arabic.evaluate("(text) => { document.getElementById('tried').innerHTML = Way.said(text); }", text)
         found = [clean().find(one) for one in order]
         assert -1 not in found and found == sorted(found), text
-    assert arabic.evaluate("['<b>5 + 2x</b> سطر', 'a < b & c', 'سطر بلا صيغة', 'I had 5 + 2 apples', ''].map(Way.said)") == [
-        '&lt;b&gt;<bdi dir="ltr">5 + 2x</bdi>&lt;/b&gt; سطر', "a &lt; b &amp; c", "سطر بلا صيغة", "I had 5 + 2 apples", ""]
+    assert arabic.evaluate("['سطر <img src=x onerror=1> هنا', 'سطر \"5 < 2x\" هنا', 'a < b & c', 'سطر بلا صيغة', 'I had 5 + 2 apples', ''].map(Way.said)") == [
+        "سطر &lt;img src=x onerror=1&gt; هنا", 'سطر &quot;<bdi dir="ltr">5 &lt; 2x</bdi>&quot; هنا', "a &lt; b &amp; c", "سطر بلا صيغة", "I had 5 + 2 apples", ""]
 
 
 @pytest.mark.parametrize("language", ["ar", "ur"])
