@@ -143,8 +143,9 @@ window.DevicesPage = (function devicesPage() {
         (item.trust === "full" ? badge(t("devicesTrusted"), " open") : "") + (item.screen !== "off" ? badge(t("devicesScreenBadge_" + item.screen), item.screen === "control" ? " open" : "") : "") + item.labels.map((label) => `<span class="device-label">${escape(label)}</span>`).join("") +
         `<small><span class="device-state">${tried?.busy ? escape(t("devicesTrying")) : status(item)}</span> · <bdi>${escape(dotted(facts))}</bdi></small>` +
         live(item) + (item.state === "trouble" && !tried?.busy ? `<div class="device-trouble">${explained(item, item.address)}</div>` : "") + `</div>` +
-        `<div class="channel-buttons"><input class="switch" type="checkbox" id="devices-switch-${escape(item.id)}" data-devices-switch="${escape(item.id)}"${on ? " checked" : ""} title="${escape(turn)}" aria-label="${escape(words("devicesSwitch", { name: item.name }))}">` +
-        (on ? button("devices-try", item.id, "activity", "devicesTry") : "") + button("devices-edit", item.id, "edit", "devicesSetUp") +
+        // The button that goes with a device switched off stands first, so that the switch stays under the mouse.
+        `<div class="channel-buttons">${on ? button("devices-try", item.id, "activity", "devicesTry") : ""}<input class="switch" type="checkbox" id="devices-switch-${escape(item.id)}" data-devices-switch="${escape(item.id)}"${on ? " checked" : ""} title="${escape(turn)}" aria-label="${escape(words("devicesSwitch", { name: item.name }))}">` +
+        button("devices-edit", item.id, "edit", "devicesSetUp") +
         button("devices-remove", item.id, "trash", "devicesRemove") + `</div></div>`;
     }
     /* While an agent looks at that screen or works on it: here as there, with a way to end it. */

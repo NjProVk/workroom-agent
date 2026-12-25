@@ -451,8 +451,10 @@ def test_a_device_is_switched_off_and_stays_in_the_list(tab):
     rows = root.locator(".device-row")
     switch = rows.nth(1).get_by_role("checkbox", name="Использовать устройство laptop")
     expect(switch).to_be_checked()
+    place = switch.bounding_box()
     switch.uncheck()
     expect(rows.nth(1)).to_have_class(re.compile(r"\boff\b"))
+    assert switch.bounding_box() == place  # it stays under the mouse, though a button of the row is gone
     expect(rows.nth(1).locator(".device-state")).to_have_text("Выключено, агент им не пользуется")
     expect(switch).to_be_focused()
     # There is nothing to try there now; the rest stays: its settings, and taking it off the list.
