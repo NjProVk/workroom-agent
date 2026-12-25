@@ -520,12 +520,14 @@ window.Transcript = (() => {
         view.loaded =
           block.output?.preview_chars ||
           Math.min(4000, codepoints(block.result).length);
-        view.text = codepoints(block.result).slice(0, 4000).join("");
+        view.text = block.output ? block.result : codepoints(block.result).slice(0, 4000).join("");
+        const signs = (node) => SecretsPage.signs(node, icon, t("secretShow"), view.context);
         view.body.replaceChildren();
         const argumentLabel = build("small", "", escape(t("args")));
         const argumentsText = JSON.stringify(block.args || {}, null, 2);
         const argumentPre = build("pre", "tool-arguments");
         argumentPre.textContent = argumentsText.slice(0, 4000);
+        signs(argumentPre);
         view.body.append(argumentLabel, argumentPre);
         if (argumentsText.length > 4000) {
           const expandArgs = build("button", "tool-more");
@@ -533,6 +535,7 @@ window.Transcript = (() => {
           expandArgs.textContent = `${t("showMore")} · ${size(new TextEncoder().encode(argumentsText.slice(4000)).length)}`;
           expandArgs.addEventListener("click", () => {
             argumentPre.textContent = argumentsText;
+            signs(argumentPre);
             expandArgs.remove();
           });
           view.body.append(expandArgs);
@@ -541,6 +544,7 @@ window.Transcript = (() => {
           const label = build("small", "", escape(t("result")));
           view.pre = build("pre", "tool-result");
           view.pre.textContent = view.text;
+          signs(view.pre);
           view.more = build("button", "tool-more");
           view.more.type = "button";
           view.more.addEventListener("click", () => moreOutput(view));
@@ -587,6 +591,7 @@ window.Transcript = (() => {
             id: view.context,
             output_id: view.whole.output.id,
             offset: view.loaded,
+            path: view.whole.args?.path || view.whole.args?.file_path || "",
           });
         else {
           const all = codepoints(view.whole.result);
@@ -597,7 +602,10 @@ window.Transcript = (() => {
         }
         view.text += page.text;
         view.loaded = page.next_offset;
-        view.pre.append(document.createTextNode(page.text));
+        const more = document.createDocumentFragment();
+        more.append(page.text);
+        SecretsPage.signs(more, icon, t("secretShow"), view.context);
+        view.pre.append(more);
         updateMore(view, page);
       } catch (exc) {
         error(exc);

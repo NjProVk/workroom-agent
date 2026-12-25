@@ -1118,7 +1118,7 @@
     if (links) html = ChatAids.linkPaths(html, chatAids.known);
     if (images.length) html = placeImages(html, images, media);
     if (html.includes("<table")) html = tablePaths(html);
-    html = SecretsPage.names(html, icon); // a hidden secret by its name (secrets.js)
+    html = SecretsPage.names(html, icon, t("secretShow")); // a hidden secret by its name (secrets.js)
     // Finished answers come back on every chat switch; streaming tails never repeat.
     if (!transient) {
       if (markdownCache.size >= 400) markdownCache.delete(markdownCache.keys().next().value);
@@ -5941,7 +5941,7 @@
   // What is being added or kept right now: Save waits for it, or it would keep the same form once more.
   const keeping = () => [...presses].filter(([key]) => /"action":"(?!save-|settings-|profile-)[\w-]+-(save|add|import|done)"/.test(key)).map(([, work]) => work);
   async function press(event) {
-    const link = event.target.closest("a[href]");
+    const link = event.target.closest(".secret-name") ? null : event.target.closest("a[href]"); // a secret's sign in a link opens the secret
     if (link && /^https?:/i.test(link.getAttribute("href") || "")) {
       // Web links belong in the normal browser, never in the application window.
       event.preventDefault();
@@ -6621,6 +6621,12 @@
             value: !selected[key],
           });
           renderSidebar();
+          break;
+        }
+        case "secret-peek": {
+          event.preventDefault(); // it may stand in a link
+          const id = button.dataset.id || (button.closest("#split-pane") && state.split?.kind === "chat" ? state.split.id : state.current.id);
+          if (!(await SecretsPage.peek(button, (mark) => rpc("secrets_peek", { id, mark }), t))) toast(t("secretUnknown"), true);
           break;
         }
         case "export": {

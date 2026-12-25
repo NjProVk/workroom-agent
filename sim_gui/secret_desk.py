@@ -18,6 +18,7 @@ import uuid
 
 from sim_gui.engine.secret_keeper import Places
 from sim_gui.engine.secret_mask import NOT_A_SECRET, Mask, chat_salt
+from sim_gui.secret_cover import SecretCover
 from sim_gui.services import named_secrets
 from sim_gui.services.locks import UNWALKED, real
 from sim_gui.services.named_secrets import KINDS, LOGIN_WORDS, NamedSecrets, Secret, SETTINGS_FILE, line_mark, segments
@@ -76,6 +77,7 @@ class SecretDesk:
         self.failed = {}  # a command -> when it gave nothing
         self.lock = threading.RLock()
         self.mask = Mask()  # for what the app itself sends to a model
+        self.cover = SecretCover(self)
 
     # The list -----------------------------------------------------------------------------------------
     @property
@@ -161,6 +163,8 @@ class SecretDesk:
         """The page's requests, in a thread of their own: a command or a large project takes a while."""
         if method == "secrets_reveal":
             return self.value(self.row(args))
+        if method == "secrets_peek":
+            return self.cover.value(self.bridge.session(args["id"]), str(args.get("mark") or ""))
         if method == "secrets_advice":
             return named_secrets.advice(clean(args.get("value")), str(args.get("kind") or ""))
         if method == "secrets_find":
@@ -170,7 +174,7 @@ class SecretDesk:
         if method == "secrets_look":
             return self.look(project, str(args.get("path") or ""))
         change = {"secrets_save": self.save, "secrets_remove": self.remove, "secrets_choose": self.choose, "secrets_excuse": self.excuse,
-                  "secrets_unexcuse": self.unexcuse, "secrets_include": self.include, "secrets_forget": self.forget, "secrets_mode": self.set_mode, "secrets_take": self.take,
+                  "secrets_unexcuse": self.unexcuse, "secrets_include": self.include, "secrets_forget": self.forget, "secrets_mode": self.set_mode, "secrets_cover": self.set_cover, "secrets_take": self.take,
                   "secrets_move": self.move, "secrets_view": None}
         if method not in change:
             raise ValueError("Unknown request")
@@ -196,10 +200,11 @@ class SecretDesk:
                          "places": allowed.get(slug(row["name"]), [])})
         values = self.bridge.settings.values
         words = [line for line in str(values.get("secret_mask_words") or "").splitlines() if is_word(line)]
-        return {"rows": rows, "mode": values.get("secrets_mode", "all"), "words": len(words), "project": Path(project).name if project else ""}
+        return {"rows": rows, "mode": values.get("secrets_mode", "all"), "covered": bool(values.get("secrets_covered", True)), "words": len(words), "project": Path(project).name if project else ""}
 
     def keep(self):
         self.bridge.settings.keep()
+        self.cover.forget()
 
     def save(self, args, project=""):
         """A new secret, or another name, kind or value for one that is there."""
@@ -281,6 +286,10 @@ class SecretDesk:
         if args.get("mode") in {"all", "cloud", "off"}:
             self.bridge.settings.values["secrets_mode"] = args["mode"]
             self.keep()
+
+    def set_cover(self, args, project=""):
+        self.bridge.settings.values["secrets_covered"] = bool(args.get("on"))
+        self.keep()
 
     # From the project, from the old list ------------------------------------------------------------------------
     def settings_files(self, project):

@@ -15404,20 +15404,28 @@ button.facts-head:hover {
   font-size: calc(11.5px * var(--text-scale, 1));
 }
 .secret-name {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 4px;
   color: var(--accent);
   background: var(--accent-soft);
   border-radius: 5px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
   padding: 0 6px;
   font-size: 0.94em;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.secret-name:hover {
+  text-decoration: underline;
+}
+.secret-name.open span {
+  font-family: var(--mono, ui-monospace, Consolas, monospace);
 }
 .secret-name svg {
+  display: inline;
   width: 0.85em;
   height: 0.85em;
-  align-self: center;
-  flex: none;
+  margin-inline-end: 4px;
+  vertical-align: -0.08em;
 }
 @container secrets (max-width: 430px) {
   .secret-row {

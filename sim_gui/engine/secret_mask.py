@@ -247,6 +247,21 @@ class Mask:
                 merged.append((start, end))
         return merged
 
+    def marks(self, text: str, path: str = "", formats=True, names=True) -> list[tuple[int, int, str]]:
+        """Where the secrets stand in a text and what a model gets in their place: (start, end, placeholder), in order."""
+        found = []
+        for book in [self.named] * bool(names) + [self.listed] * bool(formats):
+            found += [(hit.start, hit.end, book.placeholder(hit.secret, text[hit.start:hit.end])) for hit in book.look(text, path) if hit.hidden]
+        for start, end in self.spans(text) if formats else ():
+            name = self.name(text[start:end])
+            self.known[name] = text[start:end]
+            found.append((start, end, f"{HEAD}{name}]]"))
+        kept = []
+        for row in found:  # the user's own come first: a name says more than a number
+            if not any(row[0] < right and left < row[1] for left, right, _mark in kept):
+                kept.append(row)
+        return sorted(kept)
+
     def places(self, text: str) -> list[tuple[int, int]]:
         """Where a host under test stands: the name the program gives, without what is before it, or an address of
         its networks. A name of the program with more round it (my-shop.example, shop.example.org) is hidden too:

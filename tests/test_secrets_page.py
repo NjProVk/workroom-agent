@@ -170,6 +170,78 @@ def test_the_card(page, keep):  # noqa: F811
     shot(page, f"card-{keep}")
 
 
+RESULT = ("DB_HOST=db.shop.local\nDB_USER=anna\nDB_PASSWORD=[[SECRET:пароль_магазина]]\nGIT_TOKEN=[[SECRET_3f9a12cd]]\nOLD=[[SECRET:gone]]\nDEBUG=0\n")
+
+
+def covered_step(page):  # noqa: F811
+    """A chat with a step whose answer has signs in place of secrets, opened."""
+    page.locator('[data-action="session"]').first.click()
+    page.evaluate("""(result) => { const s = window.__fixture.session; s.status = 'idle';
+      s.messages = [{ id: 'u', role: 'user', text: 'What is in .env?', attachments: [], images: [] },
+        { id: 'a', role: 'assistant', complete: true, blocks: [
+          { type: 'tool', name: 'read_file', state: 'done', args: { path: '.env', note: 'with [[SECRET:пароль_магазина]]' }, result },
+          { type: 'content', text: 'The password is [[SECRET:пароль_магазина]], see [`[[SECRET:пароль_магазина]]`](https://x.test/).' }] }];
+      window.__fixture.emit(); }""", RESULT)
+    page.locator('[data-message="a"] .work-summary').click()
+    page.locator('[data-message="a"] .sequence-summary').click()
+    step = page.locator('[data-message="a"] .tool-block').first
+    step.locator("summary").click()
+    expect(step.locator(".tool-result")).to_be_visible()
+    return step
+
+
+def test_a_value_opens_with_a_click_on_its_name_and_closes_again(page):  # noqa: F811
+    step = covered_step(page)
+    signs = step.locator(".tool-result .secret-name")
+    expect(signs).to_have_text(["пароль магазина", "•••", "gone"])
+    assert "cupcake_now" not in page.content()
+    signs.first.click()
+    expect(signs.first).to_have_text("cupcake_now")
+    assert signs.first.get_attribute("aria-pressed") == "true" and signs.first.get_attribute("title") == "Скрыть значение"
+    assert step.locator(".tool-result").inner_text().replace("\n", "|").startswith("DB_HOST=db.shop.local|DB_USER=anna|DB_PASSWORD=cupcake_now|")
+    signs.first.focus()
+    page.keyboard.press("Enter")
+    expect(signs.first).to_have_text("пароль магазина")
+    assert "cupcake_now" not in page.content() and signs.first.get_attribute("aria-pressed") == "false"
+    signs.nth(1).click()
+    expect(signs.nth(1)).to_have_text("ghp_a1B2c3D4e5F6")
+    # One that nobody knows any more stays as it is, and says so.
+    signs.nth(2).click()
+    expect(page.locator(".toast").last).to_contain_text("больше неизвестно")
+    expect(signs.nth(2)).to_have_text("gone")
+    assert {row["id"] for row in calls(page, "secrets_peek")} == {"fixture-session"}
+    # What the call was given, and the answer: the same signs. One in a link opens the secret and not the link.
+    expect(step.locator(".tool-arguments .secret-name")).to_have_text("пароль магазина")
+    answer = page.locator('[data-message="a"] .message-content .secret-name, [data-message="a"] .markdown .secret-name')
+    link = page.locator('[data-message="a"] a .secret-name').first
+    link.click()
+    expect(link).to_have_text("cupcake_now")
+    assert not calls(page, "open_url") and answer.count() >= 1
+
+
+def test_whether_the_screen_hides_them_too(page):  # noqa: F811
+    filled(page)
+    secrets(page)
+    switch = page.locator("#secret-cover")
+    assert switch.is_checked()
+    switch.click()
+    expect(switch).not_to_be_checked()
+    assert calls(page, "secrets_cover")[-1]["on"] is False
+
+
+@pytest.mark.parametrize("look", ["dark-1100", "light-1100", "dark-420"])
+def test_pictures_of_the_signs(page, look):  # noqa: F811
+    if not os.environ.get("WORKROOM_SHOTS"):
+        pytest.skip("pictures are made on request")
+    theme, _dash, width = look.partition("-")
+    page.set_viewport_size({"width": int(width), "height": 900})
+    page.evaluate("(theme) => document.documentElement.dataset.theme = theme", theme)
+    step = covered_step(page)
+    step.locator(".tool-result .secret-name").nth(1).click()
+    expect(step.locator(".tool-result .secret-name").nth(1)).to_have_text("ghp_a1B2c3D4e5F6")
+    shot(page, f"signs-{look}")
+
+
 LANGUAGES = ["ar", "de", "zh"]
 
 

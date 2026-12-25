@@ -44,7 +44,7 @@ LOCAL = {"engine_path", "python_path", "default_project", "workspaces", "active_
          # The security programs are a file of this computer, for its folders: so is whether they hold.
          "programs_enabled",
          # So are the locks and the user's own secrets: a file must not say which server is the user's own.
-         "locks_enabled", "locks_servers", "locks_strict", "own_secrets", "secrets_mode",
+         "locks_enabled", "locks_servers", "locks_strict", "own_secrets", "secrets_mode", "secrets_covered",
          # The addresses of this computer's own network the agent may reach.
          "web_allow_hosts",
          # Kept by requests of their own (Settings.save leaves them alone).

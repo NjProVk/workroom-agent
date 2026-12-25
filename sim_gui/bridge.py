@@ -287,7 +287,7 @@ class Task(QRunnable):
 PIN_LIMIT, PIN_CHARS = 30, 20000
 # What the MCP editor shows in place of a stored environment value or header (a token).
 MCP_MASK = "********"
-PAGE_ONLY = frozenset({"protected_key", "protected_own_secrets", "own_secrets", "secrets_mode", "theme", "theme_light", "theme_dark", "scheme_team_mode", "font_size", "ui_scale", "worktree_mode", "render_fps",
+PAGE_ONLY = frozenset({"protected_key", "protected_own_secrets", "own_secrets", "secrets_mode", "secrets_covered", "theme", "theme_light", "theme_dark", "scheme_team_mode", "font_size", "ui_scale", "worktree_mode", "render_fps",
     "workspaces", "active_workspace", "default_project", "pinned_panels", "shortcuts",
     "collapsed_workspaces", "interface_gpu", "composer_markdown", "change_card", "send_delay_ms", "background_auto_continue",
     "custom_prompts", "hidden_prompts", "active_system_prompt", "custom_themes", "custom_commands", "model_servers", "key_host", "connections", "connection", "env_key_host", "engine_ready",
@@ -483,7 +483,7 @@ class Bridge(QObject):
         self.published_summaries = {}
         self.published_catalogs = {}
         self.published_parts = {}  # chat id -> what the page has of RARELY_CHANGED
-        self.page_view = PageView()
+        self.page_view = PageView(self.lock_desk.secret_desk.cover)
         self.published_timelines = {}  # chat id -> the turns of its timeline the page has
         self.asked = None  # the request being answered
         self.split = None  # the chat shown beside the open one (split view)
@@ -1039,7 +1039,7 @@ class Bridge(QObject):
     def update_configuration(self, updates, how="match"):
         """how: whose a new address is (connections.aimed)."""
         before = self.for_everyone()
-        rules = self.settings.values["mcp_approvals"]
+        rules, covered = self.settings.values["mcp_approvals"], self.lock_desk.secret_desk.cover.state()
         permissions = [list(self.settings.values[key]) for key in PUSHED_RULES]
         self.settings.save(updates, how)
         self.ready.settings_changed()
@@ -1053,6 +1053,8 @@ class Bridge(QObject):
         self.phone.apply()  # switched on or off, or moved to another port
         result = self.settings.public()
         self.notify("settings", result)
+        if covered != self.lock_desk.secret_desk.cover.state():
+            self.show_anew()
         return result
 
     def question_to_user(self, session, payload):
@@ -1713,7 +1715,7 @@ class Bridge(QObject):
                 continue
             delta, state = self.tail_delta(agent, known.get(key))
             known[key] = state
-            result[key] = {**{name: value for name, value in agent.items() if name != "messages"}, **delta}
+            result[key] = {**{name: value for name, value in agent.items() if name != "messages"}, **self.page_view.change(session, delta)}
         return result
 
     def timeline_delta(self, session):
@@ -1753,7 +1755,7 @@ class Bridge(QObject):
                         delta.pop(key, None)
                 delta.update({key: None for key in VOLATILE_KEYS if key not in session})
                 tail, state = self.tail_delta(session, previous)
-                delta.update(tail)
+                delta.update(self.page_view.change(session, tail))
                 agents = self.agent_deltas(session)
                 if agents:
                     delta["agents"] = agents
@@ -2130,7 +2132,8 @@ class Bridge(QObject):
                 session = self.session(args["id"])
                 runtime = self.settings.directory / "runtime" / session["id"]
                 if method == "tool_output":
-                    self.background(identifier, lambda: Outputs(runtime).read(args["output_id"], args.get("offset", 0), args.get("limit", 24000)))
+                    cover = self.lock_desk.secret_desk.cover
+                    self.background(identifier, lambda: cover.page(session, Outputs(runtime), args["output_id"], args.get("offset", 0), args.get("limit", 24000), str(args.get("path") or "")))
                 elif method == "tool_media":
                     self.background(identifier, lambda: Outputs(runtime).media(args["media_id"]))
                 elif method == "session_diff":
@@ -3757,7 +3760,7 @@ class Bridge(QObject):
     def secret_request(self, identifier, method, args):
         """Settings -> Locks -> Secrets. A change counts from the next request on, in the chats at work too."""
         project, desk = self.lock_project(args), self.lock_desk.secret_desk
-        quiet = method in {"secrets_view", "secrets_reveal", "secrets_find", "secrets_files", "secrets_look", "secrets_advice"}
+        quiet = method in {"secrets_view", "secrets_reveal", "secrets_peek", "secrets_find", "secrets_files", "secrets_look", "secrets_advice"}
 
         def tell(found):
             if not quiet:
@@ -3765,7 +3768,13 @@ class Bridge(QObject):
                     if sid in self.sessions:  # each chat's own: a security program's hosts are among it
                         process.send({"type": "mask", "mask": self.mask_of(self.sessions[sid])})
                 self.notify("settings", self.settings.public())
+                self.show_anew()
         self.background(identifier, lambda: desk.call(method, args, project), tell)
+
+    def show_anew(self):
+        """The chats on the page once more: what is covered in their steps has changed."""
+        for identifier in {self.visible, self.split} & set(self.sessions):
+            self.mark(self.sessions[identifier], True)
 
     def lock_request(self, identifier, method, args):
         """Settings -> Locks, a file's menu and the marks of the panels: for the open chat's project, or
@@ -4642,7 +4651,7 @@ class Bridge(QObject):
             size = source.tell()
             source.seek(max(0, size - limit * 4))
             text = source.read().decode("utf-8", errors="replace")[-limit:]
-        return {"text": text, "size": size, "truncated": size > len(text.encode("utf-8"))}
+        return {"text": self.lock_desk.secret_desk.cover.part(session, text)[0], "size": size, "truncated": size > len(text.encode("utf-8"))}
 
     def stop_background(self, session, task_id):
         task = self.background_task(session, task_id)

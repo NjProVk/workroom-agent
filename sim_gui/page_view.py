@@ -8,6 +8,7 @@ opened (chat_step) and for a subagent's transcript when it is shown (subagent_me
 
 The step being written and the calls at work go whole: they are what the next pieces are added to
 (Bridge.tail_delta). The chat itself is never changed here: the page gets copies of what is cut.
+A step's words go with the user's secrets covered (secret_cover.py).
 """
 from __future__ import annotations
 
@@ -44,12 +45,12 @@ def _row_value(value):
     return value if len(text) <= ROW_CHARS else text[:ROW_CHARS] + "…"
 
 
-def _mark(block) -> int:
+def _mark(block, state=0) -> int:
     parts = (block.get(key) for key in ("text", "result", "state", "args", "output", "media"))
-    return hash(tuple(part if isinstance(part, str) else repr(part) for part in parts)) & 0xFFFFFFFF
+    return hash((state, *(part if isinstance(part, str) else repr(part) for part in parts))) & 0xFFFFFFFF
 
 
-def _step(block, todos=False):
+def _step(block, todos=False, state=0):
     """A step without what is seen only when it is opened."""
     if block["type"] == "thinking":
         return {"type": "thinking", "held": _mark(block)}
@@ -58,13 +59,14 @@ def _step(block, todos=False):
         args = {}
     elif not todos and block.get("name") not in ROW_IS_ARGS:
         args = {key: _row_value(args[key]) for key in ROW_ARGS if args.get(key)}
-    return {**{key: block[key] for key in ("type", "name", "state", "started", "ended") if key in block}, "args": args, "held": _mark(block)}
+    return {**{key: block[key] for key in ("type", "name", "state", "started", "ended") if key in block}, "args": args, "held": _mark(block, state)}
 
 
-def messages(rows, main=False):
+def messages(rows, main=False, whole=lambda block: block, state=0):
     """Messages with their steps held. main: the chat itself, not a subagent's transcript: the newest
     task list the agent wrote is shown over the message field (workbench.js) and goes whole, and so do
-    the newest turn's files, counted under the chat."""
+    the newest turn's files, counted under the chat. whole(block): a step that is not held, as the page
+    is to have it. state: another number when a held one may look different now."""
     shown, todos, files = [], main, main
     for index in range(len(rows) - 1, -1, -1):
         row = rows[index]
@@ -76,11 +78,11 @@ def messages(rows, main=False):
         for at in range(len(blocks) - 1, -1, -1):
             block = blocks[at]
             if block.get("type") not in STEPS or at == last or block.get("state") == "running":
-                held.append(block)
+                held.append(whole(block))
                 continue
             listed = todos and block.get("name") == "todo_write" and block.get("state") != "error" and \
                 isinstance((block.get("args") or {}).get("todos"), list)
-            held.append(_step(block, listed))
+            held.append(_step(block, listed, state))
             todos = todos and not listed
         row = {**row, "blocks": held[::-1]}
         if row.get("turn_files"):
@@ -97,8 +99,23 @@ def messages(rows, main=False):
 class PageView:
     """What the page has of the chats it shows. watched: the subagents whose transcripts it asked for;
     they go with the chat from then on, and their news with its news."""
-    def __init__(self):
-        self.watched = {}
+    def __init__(self, cover=None):
+        self.watched, self.cover = {}, cover
+
+    def whole(self, session, block):
+        """A step with all its words, as the user's screen shows them."""
+        return self.cover.block(session, block) if self.cover else block
+
+    def change(self, session, delta):
+        """What has changed at the end of a chat (Bridge.tail_delta), its steps as the screen shows them."""
+        if delta.get("blocks"):
+            delta["blocks"] = [(index, self.whole(session, block)) for index, block in delta["blocks"]]
+        if (delta.get("tail") or {}).get("blocks"):
+            delta["tail"] = {**delta["tail"], "blocks": [self.whole(session, block) for block in delta["tail"]["blocks"]]}
+        return delta
+
+    def rows(self, session, rows, main=False):
+        return messages(rows, main, lambda block: self.whole(session, block), self.cover.state() if self.cover else 0)
 
     def opens(self, identifier=None):
         """The page turns to another chat (None: it starts anew): no transcript is open in it yet."""
@@ -108,10 +125,10 @@ class PageView:
         return agent in self.watched.get(session["id"], ())
 
     def chat(self, session):
-        agents = {key: {**agent, "messages": messages(agent.get("messages") or [])} if self.watches(session, key)
+        agents = {key: {**agent, "messages": self.rows(session, agent.get("messages") or [])} if self.watches(session, key)
                   else {name: value for name, value in agent.items() if name != "messages"}
                   for key, agent in (session.get("subagents") or {}).items()}
-        return {**session, "messages": messages(session["messages"], main=True), **({"subagents": agents} if agents else {})}
+        return {**session, "messages": self.rows(session, session["messages"], main=True), **({"subagents": agents} if agents else {})}
 
     def shown(self, result, chats):
         """An answer to the page: a chat in it goes as the page gets chats."""
@@ -128,7 +145,7 @@ class PageView:
         if agent is None:
             raise ValueError("Subagent not found")
         self.watched.setdefault(session["id"], set()).add(key)
-        return messages(agent.get("messages") or [])
+        return self.rows(session, agent.get("messages") or [])
 
     @staticmethod
     def find(session, message, agent=None):
@@ -143,4 +160,4 @@ class PageView:
         blocks = self.find(session, message, agent).get("blocks") or []
         if not 0 <= index < len(blocks):
             raise ValueError("Step not found")
-        return blocks[index]
+        return self.whole(session, blocks[index])

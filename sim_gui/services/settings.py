@@ -264,7 +264,7 @@ DEFAULTS = {
     "secret_mask": "off", "secret_mask_words": "",
     # Settings -> Locks -> Secrets (secret_desk.py): the user's own logins, passwords and tokens by name; the
     # values are apart (protected_own_secrets). Kept from "all" models, only "cloud" ones, or "off".
-    "own_secrets": [], "secrets_mode": "all",
+    "own_secrets": [], "secrets_mode": "all", "secrets_covered": True,
     # Settings -> Schedule: Tasks in the sidebar. The queue does tasks one after another, each in a chat of
     # its own (sim_gui/task_queue.py); the board shows the chats by what they are doing.
     "task_queue": True, "task_board": True,
@@ -417,7 +417,7 @@ SECRET_KEYS = {"protected_key", "protected_telegram_token", "protected_channel_s
 MANAGED_KEYS = {"defaults_seen", "key_host", "library_before", "connections", "connection", "env_key_host",  # the app's own bookkeeping (Settings.__init__)
                 "notify_channels", "webhook_hooks", "schemes", "webhooks_enabled", "webhooks_host", "webhooks_port",
                 "webhooks_public_url", "model_servers", "web_render_key_at", "proxies", "programs_enabled",
-                "locks_enabled", "locks_servers", "own_secrets", "secrets_mode", "devices_enabled", "device_trust",
+                "locks_enabled", "locks_servers", "own_secrets", "secrets_mode", "secrets_covered", "devices_enabled", "device_trust",
                 "screen_hosts", "screen_key_told"}
 # Switched on for everybody who had not chosen (defaults_seen 4).
 SETTLED = ("task_queue", "task_board", "project_library", "turn_facts", "own_model_tools", "watchers")

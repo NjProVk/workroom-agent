@@ -110,8 +110,10 @@ window.SecretsPage = (function secretsPage() {
       return `<div class="setting-toggle secret-mode"><span><strong>${escape(t("secretMode"))}</strong><small>${escape(t("secretModeHelp"))}</small></span>` +
         `<select id="secret-mode" aria-label="${escape(t("secretMode"))}">${["all", "cloud", "off"].map((name) =>
           `<option value="${name}"${data.mode === name ? " selected" : ""}>${escape(t("secretMode_" + name))}</option>`).join("")}</select></div>` +
-        `<p class="locks-note">${escape(t("secretModeToMask"))}</p>` + mask();
+        cover(data) + `<p class="locks-note">${escape(t("secretModeToMask"))}</p>` + mask();
     }
+    const cover = (data) => `<div class="setting-toggle"><span><strong>${escape(t("secretCover"))}</strong><small>${escape(t("secretCoverHelp"))}</small></span>` +
+      `<input class="switch" type="checkbox" id="secret-cover" aria-label="${escape(t("secretCover"))}"${data.covered === false ? "" : " checked"}></div>`;
     /* Keys and passwords the user has not listed, looked for by the app itself. */
     function mask() {
       const now = state.settings.secret_mask || "off";
@@ -247,6 +249,7 @@ window.SecretsPage = (function secretsPage() {
         Object.assign(view.form, { source: target.value, value: "", advice: "" });
         redraw();
       } else if (target?.id === "secret-mode") await change("secrets_mode", { mode: target.value });
+      else if (target?.id === "secret-cover") await change("secrets_cover", { on: target.checked });
       else if (target?.id === "secret-mask") await keepMask({ secret_mask: target.value });
       else if (target?.id === "secret-mask-words") await keepMask({ secret_mask_words: target.value });
       else if ("secretEverywhere" in data) await change("secrets_choose", { secret: data.secret, everywhere: target.checked });
@@ -399,27 +402,58 @@ window.SecretsPage = (function secretsPage() {
   } };
 })();
 
-/* [[SECRET:shop_password]] in an answer's text as a sign with the secret's name. Only where it stands as
-   text: one inside an attribute (a link's address) stays as it is. */
-window.SecretsPage.names = function names(html, icon) {
-  if (!html.includes("[[SECRET")) return html;
-  const box = document.createElement("template");
-  box.innerHTML = html;
-  const walker = document.createTreeWalker(box.content, NodeFilter.SHOW_TEXT), found = [];
-  while (walker.nextNode()) if (walker.currentNode.data.includes("[[SECRET") && !walker.currentNode.parentElement?.closest("pre")) found.push(walker.currentNode);
+/* [[SECRET:shop_password]] as a sign with the secret's name: in an answer, and in what a tool brought back, where the app
+   puts it in place of the value (sim_gui/secret_cover.py). The value comes with a click on it. Only where it stands as text:
+   one inside an attribute (a link's address) stays as it is. label: what a click does, in the user's language. */
+window.SecretsPage.signs = function signs(root, icon, label, id = "") {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), found = [];
+  while (walker.nextNode()) if (walker.currentNode.data.includes("[[SECRET") && !walker.currentNode.parentElement?.closest(".secret-name")) found.push(walker.currentNode);
   for (const node of found) {
     const pieces = document.createDocumentFragment();
     node.data.split(/(\[\[SECRET(?::[^\[\]:\n]{1,60}(?::[0-9a-f]{6})?|_[0-9a-f]{8})\]\])/).forEach((text, number) => {
       if (number % 2 === 0) return text && pieces.append(text);
       const name = /^\[\[SECRET:([^:\]]+)/.exec(text)?.[1];
-      const sign = document.createElement("span");
+      const sign = document.createElement("span"); // a real button would break the line and stay out of a copy of the text
       sign.className = "secret-name";
-      sign.title = text;
+      sign.title = label;
+      sign.tabIndex = 0;
+      sign.setAttribute("role", "button");
+      sign.setAttribute("aria-pressed", "false");
+      Object.assign(sign.dataset, { action: "secret-peek", mark: text, ...(id ? { id } : {}) });
       sign.innerHTML = icon("key");
-      sign.append(name && !name.startsWith("hidden_") ? name.replaceAll("_", " ") : "•••");
+      const words = document.createElement("span");
+      words.textContent = name && !name.startsWith("hidden_") ? name.replaceAll("_", " ") : "•••";
+      sign.append(words);
       pieces.append(sign);
     });
     node.replaceWith(pieces);
   }
+};
+window.SecretsPage.names = function names(html, icon, label) {
+  if (!html.includes("[[SECRET")) return html;
+  const box = document.createElement("template");
+  box.innerHTML = html;
+  window.SecretsPage.signs(box.content, icon, label);
   return box.innerHTML;
+};
+document.addEventListener("keydown", (event) => {
+  if (!["Enter", " "].includes(event.key) || !event.target.matches?.(".secret-name")) return;
+  event.preventDefault();
+  event.target.click();
+});
+/* A click on a sign: the value in its place, and the name again. */
+window.SecretsPage.peek = async function peek(sign, value, t) {
+  const words = sign.lastElementChild, open = sign.getAttribute("aria-pressed") === "true";
+  if (open) {
+    words.textContent = sign._name;
+  } else {
+    const found = await value(sign.dataset.mark);
+    if (!found) return false;
+    sign._name = words.textContent;
+    words.textContent = found;
+  }
+  sign.classList.toggle("open", !open);
+  sign.setAttribute("aria-pressed", String(!open));
+  sign.title = t(open ? "secretShow" : "secretHide");
+  return true;
 };

@@ -1251,7 +1251,7 @@
           break;
         }
         case "secrets_view": case "secrets_save": case "secrets_remove": case "secrets_choose": case "secrets_mode": case "secrets_forget":
-        case "secrets_excuse": case "secrets_unexcuse": case "secrets_include": case "secrets_take": case "secrets_move": {
+        case "secrets_excuse": case "secrets_unexcuse": case "secrets_include": case "secrets_take": case "secrets_move": case "secrets_cover": {
           // Settings -> Locks -> Secrets: a list in memory, answered in the shape secret_desk.py answers.
           const box = window.__fixture.secrets = window.__fixture.secrets || { rows: [], mode: "all", words: 0 };
           const row = box.rows.find((entry) => entry.id === args.secret);
@@ -1265,6 +1265,7 @@
           if (method === "secrets_remove") box.rows = box.rows.filter((entry) => entry !== row);
           if (method === "secrets_choose") Object.assign(row, { everywhere: args.everywhere, way: args.everywhere ? "random" : "whole" });
           if (method === "secrets_mode") box.mode = args.mode;
+          if (method === "secrets_cover") box.covered = args.on;
           if (method === "secrets_forget") row.places = row.places.filter((place) => place !== args.place);
           if (method === "secrets_excuse") row.not_here.push(args.path || args.line.replace("\0", "…"));
           if (method === "secrets_unexcuse") row.not_here.splice(args.index, 1);
@@ -1273,6 +1274,9 @@
           result = { project: window.__fixture.noProject ? "" : "atlas", ...structuredClone(box) };
           break;
         }
+        case "secrets_peek": // a click on a secret's sign in the chat (secret_cover.py)
+          result = { "[[SECRET:пароль_магазина]]": "cupcake_now", "[[SECRET_3f9a12cd]]": "ghp_a1B2c3D4e5F6" }[args.mark] || "";
+          break;
         case "secrets_files":
           result = [".env", "deploy/config.yml"];
           break;
