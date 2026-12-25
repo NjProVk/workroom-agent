@@ -3832,6 +3832,43 @@ body.scrollbar-drag iframe {
 .device-screen figcaption {
   font-size: calc(11px * var(--text-scale, 1));
 }
+.screen-view {
+  position: relative;
+  display: block;
+  width: fit-content;
+  margin: auto;
+}
+.screen-near {
+  position: relative;
+  margin: 9px 0 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--code);
+}
+.screen-near img {
+  position: absolute;
+  max-width: none;
+}
+/* Where the mouse will go: seen on a light window and on a dark one alike. */
+.screen-aim {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  transform: translate(-50%, -50%);
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: color-mix(in srgb, #d92d20 34%, transparent);
+  box-shadow: 0 0 0 2px #d92d20, 0 1px 6px rgb(0 0 0 / 45%);
+  color: #fff;
+  font-size: calc(12px * var(--text-scale, 1));
+  font-weight: 700;
+  line-height: 1;
+  text-shadow: 0 0 3px #7a1410, 0 0 1px #7a1410;
+  pointer-events: none;
+}
 .tool-image figcaption {
   display: flex;
   align-items: center;

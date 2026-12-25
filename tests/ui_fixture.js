@@ -949,7 +949,7 @@
           result = "C:/exports/sources.md";
           break;
         case "tool_media":
-          result = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+          result = window.__fixtureMedia || "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
           break;
         case "media_open": {
           // A media file an answer names: a tiny picture for any that is found, as the app's server

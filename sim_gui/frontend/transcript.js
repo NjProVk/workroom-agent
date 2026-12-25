@@ -427,9 +427,74 @@ window.Transcript = (() => {
 
     /* The screen of the user's other device as the agent saw it last in this answer. What is done there is seen here, and
        not only by whoever opens the list of calls. */
+    const showsScreen = (block) => block.type === "tool" && block.media?.length && /(?:^|__)machine_(?:screen|control)(?:_\d+)?$/.test(block.name || "");
+    const usesScreen = (call) => /(?:^|__)machine_control(?:_\d+)?$/.test(call?.name || "");
     function lastScreen(message) {
-      const seen = (message.blocks || []).findLast((block) => block.type === "tool" && block.media?.length && /(?:^|__)machine_(?:screen|control)(?:_\d+)?$/.test(block.name || ""));
-      return seen && { picture: seen.media.at(-1), device: [seen.args?.on].flat().filter(Boolean).join(", ") };
+      const blocks = message.blocks || [], at = blocks.findLastIndex(showsScreen);
+      if (at < 0) return null;
+      const seen = blocks[at], next = blocks.slice(at + 1).findLast((block) => block.type === "tool" && block.state === "running" && usesScreen(block));
+      return { picture: seen.media.at(-1), device: [seen.args?.on].flat().filter(Boolean).join(", "), aims: next ? aims(next.args, String(seen.result || "")) : [] };
+    }
+    /* Where the mouse will go on that picture, from the card that asks until it is done: numbers alone say nothing to a person.
+       Only what is meant on this very picture; the number is the step's own, as on the card. */
+    function aims(args, words) {
+      const steps = Array.isArray(args?.steps) ? args.steps : [];
+      return steps.flatMap((step, index) => {
+        const given = step?.args || {}, named = given.observation_id || args.observation_id || "";
+        if (named && !words.includes(named)) return [];
+        const places = step.tool === "drag" ? [[given.start_x, given.start_y], [given.end_x, given.end_y]] : ["click", "mouse_move", "scroll"].includes(step.tool) ? [[given.x, given.y]] : [];
+        return places.map(([x, y]) => ({ x: Number(x), y: Number(y), number: steps.length > 1 ? index + 1 : "" })).filter(({ x, y }) => x >= 0 && y >= 0);
+      });
+    }
+    function aim(place, left, top) {
+      const mark = build("span", "screen-aim", String(place.number));
+      mark.setAttribute("aria-hidden", "true");
+      mark.style.left = left;
+      mark.style.top = top;
+      return mark;
+    }
+    function aimed(figure, places) {
+      const image = figure.querySelector("img"), view = image.parentElement, key = JSON.stringify(places);
+      if (!image.naturalWidth) image.addEventListener("load", () => figure._aims && aimed(figure, figure._aims), { once: true });
+      figure._aims = places;
+      if (!image.naturalWidth || view.dataset.aims === key) return;
+      view.dataset.aims = key;
+      view.querySelectorAll(".screen-aim").forEach((mark) => mark.remove());
+      for (const place of places.filter(({ x, y }) => x < image.naturalWidth && y < image.naturalHeight))
+        view.append(aim(place, `${(100 * (place.x + 0.5)) / image.naturalWidth}%`, `${(100 * (place.y + 0.5)) / image.naturalHeight}%`));
+    }
+    /* The same places on the card that asks about them, close up: the card itself pushes the picture out of sight. */
+    function closeUp(session, call) {
+      const seen = usesScreen(call) && (session?.messages || []).flatMap((message) => message.blocks || []).findLast(showsScreen);
+      const places = seen ? aims(call.args, String(seen.result || "")) : [];
+      if (!places.length) return null;
+      const box = build("div", "screen-near"), image = build("img", "");
+      box.setAttribute("aria-hidden", "true");
+      box.hidden = true;
+      image.alt = "";
+      box.append(image);
+      const draw = () => {
+        const { naturalWidth: wide, naturalHeight: high } = image, there = places.filter(({ x, y }) => x < wide && y < high);
+        if (!there.length) return;
+        box.hidden = false;
+        // In a low window it leaves the room to the lines and the buttons under it.
+        const room = box.clientWidth, tall = Math.max(90, Math.min(150, innerHeight * 0.15)), edge = 34, xs = there.map(({ x }) => x), ys = there.map(({ y }) => y);
+        const [x0, x1, y0, y1] = [Math.min(...xs) - edge, Math.max(...xs) + edge, Math.min(...ys) - edge, Math.max(...ys) + edge];
+        const scale = Math.min(1, room / (x1 - x0), tall / (y1 - y0)), height = Math.min(tall, high * scale);
+        // The places in the middle, and nothing beyond the picture's own edge while it is larger than the card.
+        const put = (size, whole, from, to) => size >= whole * scale ? (size - whole * scale) / 2 : Math.min(0, Math.max(size - whole * scale, size / 2 - ((from + to) / 2) * scale));
+        const left = put(room, wide, x0, x1), top = put(height, high, y0, y1);
+        box.style.height = `${height}px`;
+        Object.assign(image.style, { width: `${wide * scale}px`, left: `${left}px`, top: `${top}px` });
+        box.querySelectorAll(".screen-aim").forEach((mark) => mark.remove());
+        box.append(...there.map((place) => aim(place, `${left + (place.x + 0.5) * scale}px`, `${top + (place.y + 0.5) * scale}px`)));
+      };
+      image.addEventListener("load", () => {
+        draw();
+        new ResizeObserver(draw).observe(box);
+      }, { once: true });
+      rpc("tool_media", { id: session.id, media_id: seen.media.at(-1).id }).then((source) => (image.src = source)).catch(() => {});
+      return box;
     }
 
     function toolBody(view, block) {
@@ -1013,8 +1078,12 @@ window.Transcript = (() => {
         if (view.screen?.shown !== screen.picture.id) {
           const figure = picture(context.id, screen.picture, view.screens ||= new Map(), `${icon("monitor")}<bdi>${escape(screen.device)}</bdi>`);
           figure.classList.add("device-screen");
+          const frame = build("span", "screen-view"), image = figure.querySelector("img");
+          image.replaceWith(frame);
+          frame.append(image);
           view.screen = { shown: screen.picture.id, figure };
         }
+        aimed(view.screen.figure, screen.aims);
         nodes.push(view.screen.figure);
       }
       // The library's passages the answer cites: listed under it, and marked in its text.
@@ -1238,7 +1307,7 @@ window.Transcript = (() => {
       const live = new Set(messages.map((message) => message.id));
       for (const key of records.keys()) if (!live.has(key)) records.delete(key);
     }
-    return { update, whole, node: (container, id) => cache.get(container)?.get(id),
+    return { update, whole, closeUp, node: (container, id) => cache.get(container)?.get(id),
       toggleRender: (wrap) => setRender(wrap, !wrap.querySelector("pre").hidden) };
   }
   return { create, toolIcon, commandPurpose, markup, reconcile, stableBoundary };

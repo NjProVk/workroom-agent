@@ -669,7 +669,7 @@ def test_what_the_mouse_and_the_keyboard_will_do_stands_on_the_card(chat):
              {"tool": "drag", "args": {"start_x": 1, "start_y": 2, "end_x": 3, "end_y": 4}}, {"tool": "scroll", "args": {"x": 5, "y": 6, "dy": 3}}, {"tool": "pause", "args": {"ms": 500}}]
     assert call(worker, "machine_control", on="desk", steps=steps, observation_id="obs_12")[0]["on"] == [DESK]
     shown = worker.asked[0].extra["change_lines"]
-    assert shown == ["Click ×2: 320, 240", "Type: line one ⏎ rm -rf /", "Keys: ctrl+s", "Drag: 1, 2 → 3, 4", "Scroll: 5, 6 · 3", "Wait: 500 ms"]
+    assert shown == ["1. Click ×2: 320, 240", "2. Type: line one ⏎ rm -rf /", "3. Keys: ctrl+s", "4. Drag: 1, 2 → 3, 4", "5. Scroll: 5, 6 · 3", "6. Wait: 500 ms"]
     # A yes for the chat is for this screen, whatever the steps are, and to look at it is less than to use it.
     assert call(worker, "machine_control", on="desk", steps=[{"tool": "press_keys", "args": {"keys": "enter"}}])[0] and call(worker, "machine_screen", on="desk")[0] and len(worker.asked) == 1
 

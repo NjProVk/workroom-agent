@@ -304,7 +304,8 @@ class DeviceGate:
                             f" + {'+'.join(map(str, listed(given.get('modifiers'))))}" if tool == "click" and listed(given.get("modifiers")) else ""])
             return f"{t('device.step_' + tool)}{more}: {one_line(what())}"
         rows = args.get("steps") if isinstance(args.get("steps"), list) else []
-        return [told(step) for step in rows[:SHOWN]] + ([f"… (+{len(rows) - SHOWN})"] if len(rows) > SHOWN else [])
+        number = (lambda at: f"{at}. ") if len(rows) > 1 else (lambda _at: "")  # the page marks the places on the picture with the same numbers
+        return [number(at) + told(step) for at, step in enumerate(rows[:SHOWN], 1)] + ([f"… (+{len(rows) - SHOWN})"] if len(rows) > SHOWN else [])
 
     def change(self, args) -> list[str]:
         """The file as it will stand, or each place that changes, for the card."""

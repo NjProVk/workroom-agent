@@ -542,3 +542,66 @@ def test_the_screen_of_a_device_is_seen_in_the_answer(page):  # noqa: F811
     screen.click()
     expect(page.locator(".media-viewer")).to_be_visible()
 
+
+def test_a_click_is_shown_on_the_picture_before_it_is_allowed(page):  # noqa: F811
+    """The card says "Click: 160, 25", which is nowhere for a person. On the picture it is a place."""
+    page.evaluate("""() => { const canvas = document.createElement("canvas"); canvas.width = 200; canvas.height = 100;
+      const draw = canvas.getContext("2d"); draw.fillStyle = "#89a"; draw.fillRect(0, 0, 200, 100); window.__fixtureMedia = canvas.toDataURL(); }""")
+    page.locator('[data-action="session"][data-id="fixture-session"]').first.click()
+
+    def shown(state, *steps, on="obs_7"):
+        look = {"type": "tool", "name": "machine_screen", "args": {"on": "laptop"}, "state": "done", "result": "laptop · obs_7 · the screen, 200x100", "started": 1, "ended": 2, "media": [{"id": "one.png", "bytes": 900}]}
+        use = {"type": "tool", "name": "machine_control", "args": {"on": "laptop", "observation_id": on, "steps": list(steps)}, "state": state, "started": 3}
+        page.evaluate("""(blocks) => { const session = window.__fixture.session; session.status = "running";
+          session.messages = [{ id: "u", role: "user", text: "Нажми", attachments: [] }, { id: "a", role: "assistant", complete: false, blocks }]; session.changes = null; window.__fixture.emit(); }""", [look, use])
+    click = {"tool": "click", "args": {"x": 160, "y": 25}}
+    marks = page.locator("#messages .device-screen .screen-aim")
+    shown("running", click)
+    expect(marks).to_have_count(1)
+    expect(marks).to_have_text("")
+    at, box = marks.bounding_box(), page.locator("#messages .device-screen img").bounding_box()
+    assert abs(at["x"] + at["width"] / 2 - box["x"] - box["width"] * 0.8025) < 1.5 and abs(at["y"] + at["height"] / 2 - box["y"] - box["height"] * 0.255) < 1.5
+    # Several of them bear the numbers they have on the card; typing has no place, and a drag has two.
+    shown("running", click, {"tool": "type_text", "args": {"text": "42"}}, {"tool": "drag", "args": {"start_x": 10, "start_y": 10, "end_x": 90, "end_y": 60}})
+    expect(marks).to_have_text(["1", "3", "3"])
+    shown("running", click, on="obs_6")  # meant on an earlier picture: not a place on this one
+    expect(marks).to_have_count(0)
+    shown("running", click)
+    expect(marks).to_have_count(1)
+    shown("done", click)
+    expect(marks).to_have_count(0)
+
+
+def test_the_card_shows_the_place_of_a_click_close_up(page):  # noqa: F811
+    """The card pushes the picture out of sight just when the place matters, so the card has that part of it."""
+    page.evaluate("""() => { const canvas = document.createElement("canvas"); canvas.width = 1280; canvas.height = 720;
+      const draw = canvas.getContext("2d"); draw.fillStyle = "#89a"; draw.fillRect(0, 0, 1280, 720); draw.fillStyle = "#0a0"; draw.fillRect(1200, 690, 60, 20); window.__fixtureMedia = canvas.toDataURL(); }""")
+    page.locator('[data-action="session"][data-id="fixture-session"]').first.click()
+
+    def asked(name, *steps):
+        page.evaluate("""([name, steps]) => { const session = window.__fixture.session; session.status = "running";
+          session.messages = [{ id: "u", role: "user", text: "Нажми", attachments: [] }, { id: "a", role: "assistant", complete: false, blocks: [
+            { type: "tool", name: "machine_screen", args: { on: "laptop" }, state: "done", result: "laptop · obs_7 · the screen, 1280x720", started: 1, ended: 2, media: [{ id: "one.png", bytes: 900 }] }] }];
+          session.question = { id: name + steps.length, kind: "machine", purpose: "machine", message: "", change_lines: ["Клик"], view: { title: "Управлять?", rows: [["Устройства", "laptop"]], notes: [], options: {} },
+            call: { name, args: { on: "laptop", observation_id: "obs_7", steps } } }; window.__fixture.emit(); }""", [name, list(steps)])
+    near = page.locator("#question .screen-near")
+    asked("machine_control", {"tool": "click", "args": {"x": 1230, "y": 700}})
+    expect(near).to_be_visible()
+    # In a corner of the screen: the mark is on its button, and the picture still fills the card.
+    box, mark, image = near.bounding_box(), near.locator(".screen-aim").bounding_box(), near.locator("img").bounding_box()
+    assert 100 < box["height"] <= 152 and image["width"] == pytest.approx(1280, abs=1)
+    assert mark["x"] + mark["width"] / 2 - image["x"] == pytest.approx(1230.5, abs=1) and mark["y"] + mark["height"] / 2 - image["y"] == pytest.approx(700.5, abs=1)
+    assert image["x"] + image["width"] == pytest.approx(box["x"] + box["width"], abs=2) and image["y"] + image["height"] == pytest.approx(box["y"] + box["height"], abs=2)
+    # Two places far apart are both shown, on a smaller picture.
+    asked("machine_control", {"tool": "click", "args": {"x": 20, "y": 20}}, {"tool": "click", "args": {"x": 1230, "y": 700}})
+    expect(near.locator(".screen-aim")).to_have_text(["1", "2"])
+    box = near.bounding_box()
+    for mark in near.locator(".screen-aim").all():
+        place = mark.bounding_box()
+        assert box["x"] <= place["x"] and place["x"] + place["width"] <= box["x"] + box["width"] and box["y"] <= place["y"] + 13 <= box["y"] + box["height"]
+    asked("machine_control", {"tool": "type_text", "args": {"text": "42"}})
+    expect(page.locator("#question .question-actions")).to_be_visible()
+    expect(near).to_have_count(0)
+    asked("machine_run")
+    expect(near).to_have_count(0)
+

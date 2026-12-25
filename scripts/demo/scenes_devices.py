@@ -138,7 +138,8 @@ class Devices(Scene):
         for _command in range(2):
             self.allow(stage)
         stage.caption("And the button no command can press")
-        self.allow(stage, wait=1900)
+        stage.wait("#question .screen-near .screen-aim", within=3)  # the place on the card itself
+        self.allow(stage, wait=2800)
         stage.wait("#messages >> text=The invoices are open again", within=3)
         stage.caption("Mended, and you see how it stands there now")
         page.mouse.move(*VIEW_PARK, steps=8)
