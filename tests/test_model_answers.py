@@ -106,14 +106,13 @@ def test_a_broken_call_leaves_nothing_in_the_answers_after_it(engine):
 
 def test_a_history_saved_with_a_broken_call_is_mended(tmp_path):
     from langchain_core.messages import AIMessage, HumanMessage
+    from agent_sim.core.memory import ChatMemory
     from agent_sim.models.agent.run import AgentModel
 
-    class Memory:
-        def get_messages_for_llm(self):
-            broken = [{"id": "c1", "name": "write_file", "args": "{bad", "error": None}]
-            return [HumanMessage(content="write it"), AIMessage(content="Writing.", invalid_tool_calls=broken),
-                    HumanMessage(content="and?"), AIMessage(content="", invalid_tool_calls=broken)]
-    kept = AgentModel._messages_to_langgraph(type("Model", (), {"memory": Memory()})())
+    memory, broken = ChatMemory(), [{"id": "c1", "name": "write_file", "args": "{bad", "error": None}]
+    memory.restore([HumanMessage(content="write it"), AIMessage(content="Writing.", invalid_tool_calls=broken),
+                    HumanMessage(content="and?"), AIMessage(content="", invalid_tool_calls=broken)])
+    kept = AgentModel._messages_to_langgraph(type("Model", (), {"memory": memory})())
     assert [str(message.content) for message in kept] == ["write it", "Writing.", "and?"]
     assert not any(getattr(message, "invalid_tool_calls", None) for message in kept)
 

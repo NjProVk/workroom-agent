@@ -79,8 +79,10 @@ def notes(tag: str, root: Path = ROOT) -> str:
         ("Any system, your own Python 3.11+", f"{name}-source.zip", "unpack, run `setup`, then `start`"),
     ]
     base = f"https://github.com/{REPOSITORY}/releases/download/{tag}"
+    # A link to a file of the repository leads nowhere from a release's page: to that file at this tag.
+    changes = re.sub(r"(?<!`)(\[[^\]`]+\])\((?!https?://|#)([^)\s]+)\)", rf"\1(https://github.com/{REPOSITORY}/blob/{tag}/\2)", section(version, root))
     rows = "\n".join(f"| {system} | [`{file}`]({base}/{file}) | {how} |" for system, file, how in files)
-    return f"""{section(version, root)}
+    return f"""{changes}
 
 ## Download
 

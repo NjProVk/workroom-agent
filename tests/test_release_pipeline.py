@@ -54,6 +54,18 @@ def test_the_release_text_names_a_file_for_every_system():
     assert release.section(version).splitlines()[0] in text and "SHA256SUMS.txt" in text and "Run anyway" in text
 
 
+def test_links_of_the_release_text_lead_to_the_files_of_that_version(tmp_path):
+    """A link such as docs/LOCKS.en.md works in CHANGELOG.md and leads nowhere on the page of a release."""
+    (tmp_path / "CHANGELOG.md").write_text("## [1.2.3] - 2026-12-25\n\n- Locks ([docs/LOCKS.en.md](docs/LOCKS.en.md)), "
+                                           "[the site](https://example.com/a), [below](#download), `a](b)` in code.\n", encoding="utf-8")
+    release = tool()
+    text = release.notes("v1.2.3", tmp_path)
+    assert f"[docs/LOCKS.en.md](https://github.com/{release.REPOSITORY}/blob/v1.2.3/docs/LOCKS.en.md)" in text
+    assert "[the site](https://example.com/a), [below](#download), `a](b)` in code." in text
+    current = release.notes("v" + release.current())
+    assert not re.findall(r"\]\((?!https://|#)[^)\s]+\)", current)
+
+
 def test_a_bump_moves_unreleased_changes_under_the_new_version(tmp_path):
     release = tool()
     (tmp_path / "sim_gui").mkdir()
