@@ -341,11 +341,14 @@ class StudyHub(QObject):
         with self.lock:
             if self.job:
                 self.job.update(need=sum(plan["missing"].values()), own=not self.wide(course, "compose"))  # one's own model takes minutes
-        for part in plan["parts"]:
-            if part["fresh"] and (wish or not progress.kept("idea:" + part["step"])):
-                self.explain(course, progress, steps[part["step"]], ahead, wish)
-        for identifier, count in plan["missing"].items():
-            self.compose(course, progress, steps[identifier], count, ahead, wish=wish)
+        told = [part["step"] for part in plan["parts"] if part["fresh"] and (wish or not progress.kept("idea:" + part["step"]))]
+
+        def work_out(identifier):
+            if identifier in told:
+                self.explain(course, progress, steps[identifier], ahead, wish)
+            if identifier in plan["missing"]:
+                self.compose(course, progress, steps[identifier], plan["missing"][identifier], ahead, wish=wish)
+        self.side_by_side(course, work_out, dict.fromkeys([*told, *plan["missing"]]))
         lesson = progress.lesson(course, plan, now)
         if lesson is None:
             raise Trouble("nothing" if not plan["missing"] else "tasks")
@@ -355,11 +358,18 @@ class StudyHub(QObject):
                 progress.save_lesson({key: value for key, value in left.items() if key != "state"}, "out")
             progress.save_lesson(lesson, "ready")
 
+    def side_by_side(self, course, what, rows) -> list:
+        """The same for each of them: at once where the servers take it, one after another on one's own model."""
+        rows = list(rows)
+        with ThreadPoolExecutor(max(1, len(rows)) if self.wide(course, "compose") else 1) as pool:
+            return list(pool.map(what, rows))
+
     # The learner's own notes ------------------------------------------------------------------------------------------
     def from_notes(self, course, progress, ahead) -> list[str]:
         """Tasks on the notes the learner wants to practise. A note stays wanted until something passed the check."""
-        made, steps = [], {step["id"]: step for step in course["steps"]}
-        for note in [row for row in progress.kept("notes") or [] if row.get("work") == "wanted"][:study.NOTED // 2]:
+        steps = {step["id"]: step for step in course["steps"]}
+
+        def work_out(note):
             tried = [one["step"] for one in progress.tries()[-1:]]
             step = steps.get(note.get("step") or "") or steps.get(tried[0] if tried else "") or course["steps"][0]
             before = {task["id"] for task in progress.unseen()}
@@ -367,8 +377,8 @@ class StudyHub(QObject):
             tasks = [task["id"] for task in progress.unseen() if task["id"] not in before and task.get("note") == note["id"]]
             if tasks:
                 self.change_note(progress, note["id"], work="made", tasks=tasks)
-                made += tasks
-        return made
+            return tasks
+        return sum(self.side_by_side(course, work_out, [row for row in progress.kept("notes") or [] if row.get("work") == "wanted"][:study.NOTED // 2]), [])
 
     def practise(self, work):
         """A note goes into the lesson that is ready already; without one it waits for the next."""
@@ -457,34 +467,39 @@ class StudyHub(QObject):
 
     def compose(self, course, progress, step, need, ahead, note=None, wish=""):
         """Tasks for a step until there are enough that passed, or until the composer has shown that it cannot. note: on what
-        the learner wrote down, and on nothing else."""
-        kept, wrong = 0, [row for row in progress.mistakes(course, time.time()) if row["step"] == step["id"]]
-        harder = bool(progress.kept("harder"))
-        many = self.wide(course, "compose")
+        the learner wrote down, and on nothing else. Where the server answers several at once, each few kinds of tasks are
+        asked for by themselves: the same words, in half the time."""
+        kept, many, kinds = 0, self.wide(course, "compose"), study.ways(step, course)
+        more = {"wrong": [] if note else [row for row in progress.mistakes(course, time.time()) if row["step"] == step["id"]], "harder": bool(progress.kept("harder")), "note": note, "wish": wish,
+                "idea": None if note else progress.kept("idea:" + step["id"]), "passages": self.passages(course, f"{step['title']} {step['about']}", 3)}
+
+        def some(count, kinds, began) -> bool:
+            nonlocal kept
+            got = self.ask(course, "compose", roles.ask_tasks(course, step, count, asked=asked, kinds=kinds, **more), ahead=ahead)
+            try:
+                rows = roles.read_tasks(got["text"])
+            except Unfit:
+                return False
+            fit = [task for task in (self.formed(course, progress, step, row, asked, got["model"]) for row in rows) if task]
+            self.at("check", step=step["title"])
+            good = [{**task, **({"note": note["id"]} if note else {})} for task in self.solved(course, progress, fit, ahead)]
+            for at, task in enumerate(good):  # each part goes from easy to hard, and so does the lesson
+                progress.add([task], now=began + at / 100)
+            with self.lock:
+                progress.counted(got["model"], len(rows), len(good))
+                before, kept = min(kept, need), kept + len(good)
+                if self.job:
+                    self.job.update(done=self.job["done"] + min(kept, need) - before, made=self.job["made"] + len(rows), thrown=self.job["thrown"] + len(rows) - len(good))
+            return True
         count, enough = need + (SPARE if many else 0), need if many or ahead or need < 4 else need - 1  # another round of one's own model is minutes
         for _round in range(ROUNDS if many else 2 * ROUNDS):
             if kept >= enough:
                 return
             self.going()
             self.at("compose", step=step["title"])
-            asked = progress.texts(step["id"])
-            got = self.ask(course, "compose", roles.ask_tasks(course, step, min(count, 8 if many else 4), asked=asked, wrong=[] if note else wrong, harder=harder, idea=None if note else progress.kept("idea:" + step["id"]), note=note, wish=wish,
-                                                              passages=self.passages(course, f"{step['title']} {step['about']}", 3)), ahead=ahead)
-            try:
-                rows = roles.read_tasks(got["text"])
-            except Unfit:
-                count = max(2, count // 2)  # too much for it at once
-                continue
-            fit = [task for task in (self.formed(course, progress, step, row, asked, got["model"]) for row in rows) if task]
-            self.at("check", step=step["title"])
-            good = [{**task, **({"note": note["id"]} if note else {})} for task in self.solved(course, progress, fit, ahead)]
-            progress.add(good)
-            progress.counted(got["model"], len(rows), len(good))
-            kept += len(good)
-            count = max(2, need - kept + (SPARE if many else 0))
-            with self.lock:
-                if self.job:
-                    self.job.update(done=self.job["done"] + min(len(good), need), made=self.job["made"] + len(rows), thrown=self.job["thrown"] + len(rows) - len(good))
+            asked, began, parts = progress.texts(step["id"]), time.time(), max(1, min(len(kinds), -(-count // 4))) if many else 1
+            read = self.side_by_side(course, lambda part: some(min(count // parts + (part < count % parts), 8 if many else 4), kinds[part::parts], began + part / 1000), range(parts))
+            count = max(2, need - kept + (SPARE if many else 0)) if any(read) else max(2, count // 2)  # too much for it at once
             self.tell(course["id"])
 
     def formed(self, course, progress, step, row, asked, model) -> dict | None:

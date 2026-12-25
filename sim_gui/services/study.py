@@ -66,12 +66,26 @@ def fresh(kind: str) -> str:
     return kind + uuid.uuid4().hex[:12]
 
 
+def cut(text, most) -> str:
+    """No longer than that, and never ended in the middle of a word."""
+    if len(text) <= most:
+        return text
+    short = text[:most - 1]
+    return re.sub(r"\s+\S{0,40}$", "", short).rstrip(" ,;:-") + "…"
+
+
 def line(value, most=200) -> str:
-    return " ".join(str(value if isinstance(value, (str, int, float)) and not isinstance(value, bool) else "").split())[:most].strip()
+    return cut(" ".join(str(value if isinstance(value, (str, int, float)) and not isinstance(value, bool) else "").split()), most)
+
+
+def key(value, most) -> str:
+    """An answer to compare with is whole, or it is none."""
+    said_ = line(value, 10 ** 6)
+    return said_ if len(said_) <= most else ""
 
 
 def block(value, most=1500) -> str:
-    return re.sub(r"\n{3,}", "\n\n", str(value if isinstance(value, (str, int, float)) else "").replace("\r\n", "\n")).strip()[:most].strip()
+    return cut(re.sub(r"\n{3,}", "\n\n", str(value if isinstance(value, (str, int, float)) else "").replace("\r\n", "\n")).strip(), most)
 
 
 def as_written(value, most=300) -> str:
@@ -302,7 +316,7 @@ def clean_task(raw, step, course=None) -> dict:
         task["options"] = shuffled(options, task["id"], choice=True)
         task["answer"] = [one for one in task["options"] if options.index(one) in right]
     elif kind == "type":
-        task["answer"], task["also"] = line(raw.get("answer"), 80), lines(raw.get("also"), 8, 80)
+        task["answer"], task["also"] = key(raw.get("answer"), 160), [one for one in lines(raw.get("also"), 8, 161) if key(one, 160)]
         if not task["answer"]:
             raise Unfit("noAnswer")
         answers = [task["answer"], *task["also"]]
@@ -312,14 +326,16 @@ def clean_task(raw, step, course=None) -> dict:
     elif kind == "gaps":
         task["text"] = text = re.sub(r"_{3,}", "___", text)
         rows = raw.get("answers") if isinstance(raw.get("answers"), list) else []
-        task["gaps"] = [[one for one in (line(word, 80) for word in (row if isinstance(row, list) else [row])) if one][:6] for row in rows]
+        task["gaps"] = [[one for one in (key(word, 80) for word in (row if isinstance(row, list) else [row])) if one] for row in rows]
+        if any(len(row) > 5 for row in task["gaps"]):
+            raise Unfit("several")
         if not 2 <= len(task["gaps"]) <= 6 or text.count("___") != len(task["gaps"]) or not all(task["gaps"]):
             raise Unfit("noAnswer")
         answers = [row[0] for row in task["gaps"]]
         if not task.get("exact") and any(len(study_words.plain(one)) > 2 and study_words.leaks([one], re.sub(r"\([^)]*\)", " ", text)) for one in answers) or copied(text, task["gaps"]):
             raise Unfit("answerInText")
     elif kind == "build":
-        task["items"], task["extra"], task["also"] = lines(raw.get("items"), 12, 80, code), lines(raw.get("extra"), 5, 80, code), lines(raw.get("also"), 4, 300, code)
+        task["items"], task["extra"], task["also"] = lines(raw.get("items"), 12, 160, code), lines(raw.get("extra"), 5, 160, code), lines(raw.get("also"), 4, 300, code)
         pieces = [*task["items"], *task["extra"]]
         if len(task["items"]) < 3 or len({one if code else study_words.plain(one) for one in pieces}) != len(pieces):
             raise Unfit("options")
@@ -328,7 +344,7 @@ def clean_task(raw, step, course=None) -> dict:
         mixed = shuffled(pieces, task["id"])
         task["options"] = mixed if mixed[:len(task["items"])] != task["items"] else mixed[1:] + mixed[:1]
     elif kind == "number":
-        task["answer"] = line(raw.get("answer"), 200)
+        task["answer"] = key(raw.get("answer"), 200)
         if not isinstance(raw.get("check"), dict) or not raw["check"].get("kind"):
             raise Unfit("check")
         task["check"] = {str(key)[:12]: [line(one, 200) for one in value[:12]] if isinstance(value, list) else None if value is None else line(value, 220)
@@ -357,7 +373,7 @@ def clean_task(raw, step, course=None) -> dict:
         mixed = shuffled(task["items"], task["id"])
         task["options"] = mixed if mixed != task["items"] else mixed[1:] + mixed[:1]
     elif kind == "match":
-        pairs = [[line(one, 120) for one in pair[:2]] for pair in raw.get("pairs") or [] if isinstance(pair, (list, tuple)) and len(pair) >= 2][:7]
+        pairs = [[line(one, 300) for one in pair[:2]] for pair in raw.get("pairs") or [] if isinstance(pair, (list, tuple)) and len(pair) >= 2][:7]
         if not 3 <= len(pairs) or any(not all(pair) for pair in pairs) or len({pair[0] for pair in pairs}) != len(pairs) or len({pair[1] for pair in pairs}) != len(pairs):
             raise Unfit("options")
         task["pairs"], task["options"] = pairs, shuffled([pair[1] for pair in pairs], task["id"])

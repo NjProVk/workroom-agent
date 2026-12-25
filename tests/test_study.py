@@ -267,6 +267,27 @@ def test_lines_of_a_program_keep_their_breaks_and_spaces(course):
     assert study.said(built) == 'x = 1\nif x:\n    print("Да")'
 
 
+def test_nothing_is_cut_in_the_middle_of_a_word(course):
+    """A pair ended in "the catalogue and the login of the a"."""
+    step, long = course["steps"][0]["id"], "Перед глубоким тестированием новой сборки разработчик просит за пять минут убедиться, что открывается каталог и вход в аккаунт"
+    pairs = [[long, "Smoke"], ["Кнопка видна", "UI"], ["Заказ сохраняется", "Функциональное"]]
+    assert study.clean_task({"kind": "match", "text": "Соотнеси проверки с видами.", "pairs": pairs}, step, course)["pairs"] == pairs
+    assert study.line("один два три четыре", 12) == "один два…" and study.block("Первая строка.\n\nВторая строка", 22) == "Первая строка.…" and len(study.line("щ" * 50, 12)) == 12
+    # An answer is compared: it is whole, or it is none.
+    with pytest.raises(study.Unfit) as told:
+        study.clean_task({"kind": "type", "text": "Что скажет продавец в конце?", "answer": "слово " * 40}, step, course)
+    assert told.value.key == "noAnswer"
+
+
+def test_a_gap_that_takes_almost_anything_teaches_nothing(course):
+    step = course["steps"][0]["id"]
+    make = lambda *row: study.clean_task({"kind": "gaps", "text": "Открывается ___. Письмо уходит на ___.", "answers": [list(row), ["почту"]]}, step, course)  # noqa: E731
+    assert make("кабинет", "личный кабинет")
+    with pytest.raises(study.Unfit) as told:
+        make("личный кабинет", "кабинет", "профиль", "страница профиля", "следующая страница", "главная страница")
+    assert told.value.key == "several"
+
+
 def test_a_valence_may_be_written_as_the_lesson_writes_it(course):
     """Chemistry writes it as II, and so does whoever learns it. Where the numeral is the very thing to be read, it is no answer."""
     step = course["steps"][0]["id"]

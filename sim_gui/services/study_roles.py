@@ -261,7 +261,7 @@ FORMS = {
     "choose": '{"kind":"choose","text":"a question","options":["3 to 5 options of like length; the wrong ones are what people really take it for"],"answer":"the right option, word for word", …}',
     "pick": '{"kind":"pick","text":"a question that asks for all that fit","options":["5 or 6 options of like length; each wrong one is wrong beyond doubt"],"answer":["the two or three right options, word for word"], …}',
     "type": '{"kind":"type","text":"a sentence with one gap ___, or a question answered by one to three words","answer":"the answer","also":["every other answer a teacher would take here"], …}',
-    "gaps": '{"kind":"gaps","text":"one to four sentences, a worked calculation or a few lines of code with 2 to 5 gaps, each written ___","answers":[["what goes into the first gap","every other word a teacher would take there"],["the second"]], …} What goes into a gap follows from the text around it.',
+    "gaps": '{"kind":"gaps","text":"one to four sentences, a worked calculation or a few lines of code with 2 to 5 gaps, each written ___","answers":[["what goes into the first gap","every other word a teacher would take there"],["the second"]], …} What goes into a gap follows from the text around it: whoever understands it writes this and nothing else.',
     "build": '{"kind":"build","text":"what is to be put together, such as the sentence to translate","items":["its pieces in the right order: 3 to 9, each of one to three words, no piece twice, no punctuation mark by itself"],"extra":["1 to 4 pieces that do not belong and tempt"], …}',
     "write": '{"kind":"write","text":"what to write: a solution step by step, a translation of two or three sentences, a short letter, a few lines of code","points":["2 to 5 things the answer has to have, each to be seen by reading it"],"sample":"one right answer in full","code":false, …} "code" is true for a program.',
     "number": '{"kind":"number","text":"a problem with one answer","answer":"as the learner would write it","check":CHECK, …}\n  "check" is read by a program. Take the kind that fits:\n'
@@ -279,10 +279,11 @@ FORMS = {
 }
 
 
-def ask_tasks(course, step, count, *, asked=(), wrong=(), passages=(), harder=False, idea=None, note=None, wish="") -> list[dict]:
+def ask_tasks(course, step, count, *, asked=(), wrong=(), passages=(), harder=False, idea=None, note=None, wish="", kinds=()) -> list[dict]:
     """asked: the texts of the tasks there are; wrong: the learner's own mistakes; harder: the last ones were too easy; note:
-    what the learner wrote down for themselves and wants to practise; wish: what they ask of this very lesson."""
-    ways = [way for way in ways_of(step, course) if way in FORMS]
+    what the learner wrote down for themselves and wants to practise; wish: what they ask of this very lesson; kinds: only
+    these, the others are asked for elsewhere."""
+    ways = [way for way in ways_of(step, course) if way in FORMS and (not kinds or way in kinds)]
     foreign = f"\n- The learner studies {language(course['subject'])}: what they read, fill in, build and write is in {language(course['subject'])}, the way people really say it; instructions, hints and explanations are in {language(course['language'])}, and so is the sense of a phrase wherever it decides the answer." if course.get("subject") else ""
     system = f"""You write tasks for an adult learner. They are good ones when the learner forgets that they are tasks: plain words, a real situation, one thing to do at a time. A program checks what is answered, so what is right follows from the text.
 
@@ -292,7 +293,7 @@ Rules:
 - Solve each task yourself first and look at the answer again; only then write it down.
 - The answer stands nowhere in the text, not in a sample either: "My favourite drink is tea. My favourite drink ___ tea." teaches copying. A sample is made of other words.
 - What decides the answer is its sense: what is to be said, the situation, what stands around the gap. Never a trick to leave only one: how many words or letters it has, "the most neutral", "word for word". Two or three right answers are fine when all of them are named.
-- "text": first what to do, in one short sentence the way a person would say it, then after an empty line what to do it with. It holds all that is needed and nothing that is not: what the lesson has explained is not explained again, and options, pieces and things to be put in order are not repeated, for the page shows them below. Nor is it said how the page works, which says it itself: "choose one", "tick all that fit", "on the left are the countries", "write only the number". Situations are from life, numbers are real ones.
+- "text": what to do, in one short sentence the way a person would say it. What it is to be done with (a sentence, a program, a situation) stands after an empty line, and only where there is any: a question that says it all by itself is the whole text, with no line put in to say where it might come from ("Price tags in a shop", "For a geography lesson"). It holds all that is needed and nothing that is not: what the lesson has explained is not explained again, and options, pieces and things to be put in order are not repeated, for the page shows them below. Nor is it said how the page works, which says it itself: "choose one", "tick all that fit", "on the left are the countries", "write only the number". Situations are from life, numbers are real ones.
 - The tasks differ and go from easy to hard{', and the first is already hard: the last ones were too easy for this learner' if harder else ''}. None repeats one that was asked already.
 - "steps": the way to the answer, 2 to 5 short steps; where there is nothing to work out (a word, a phrase), what it means, why it is said so, and one more example. "hints": two: a nudge, then the next step. A hint never says the answer or a part that gives it away.
 - "traps": one or two answers people often give by mistake, written as the learner would write them, each with "say": what went wrong there, one or two sentences, without the right answer in them.

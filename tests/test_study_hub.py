@@ -230,6 +230,31 @@ def test_the_first_lesson_of_ones_own_model_is_there_soon(desk):
     assert len([task for stage in desk.ask("open", id=identifier)["open"]["lesson"]["stages"] for task in stage.get("tasks", ())]) >= 8
 
 
+def test_a_cloud_is_asked_for_every_few_kinds_of_tasks_at_once(desk, monkeypatch):
+    """One request for ten tasks took it a minute and a half, and the learner waited all of it."""
+    monkeypatch.setattr(external_models, "provider_of", lambda *_args, **_more: "openai")
+    monkeypatch.setattr("sim_gui.engine.worker.one_at_a_time", lambda *_args, **_more: False)
+    identifier = desk.course(accept=False)
+    course = desk.hub.course(identifier)
+    desk.hub.save({**course, "steps": [{**step, "by": ["type", "choose", "number"]} for step in course["steps"]]})
+    together, real, kinds = threading.Barrier(2, timeout=10), Models.tasks, []
+
+    def tasks(self, system, user):
+        kinds.append(re.findall(r'^- \{"kind":"(\w+)"', system, re.M))
+        if len(kinds) <= 2:
+            together.wait()  # neither goes on before the other has come
+        return real(self, system, user)
+    monkeypatch.setattr(Models, "tasks", tasks)
+    desk.models.slips = False
+    desk.ask("accept", id=identifier)
+    desk.settle()
+    assert not desk.hub.troubles and len(kinds) >= 2
+    first = kinds[:3]
+    assert sorted(kind for part in first for kind in part) == sorted({"type", "choose", "number", "gaps", "pick"} & {kind for part in first for kind in part})  # no kind is asked for twice
+    lesson = desk.hub.progress(desk.hub.course(identifier)).open_lesson()
+    assert lesson and sum(len(stage.get("tasks", ())) for stage in lesson["stages"]) >= 6
+
+
 def test_a_lesson_is_prepared_while_the_chats_are_quiet(desk):
     identifier = desk.course(accept=False)
     desk.hub.save({**desk.hub.course(identifier), "state": "going"})
