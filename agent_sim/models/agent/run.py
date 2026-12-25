@@ -207,7 +207,7 @@ class AgentModel(BaseModel):
         from agent_sim.core.project_path import format_project_context
 
         base_system = ""
-        for m in self.memory.get_messages_for_llm():
+        for m in self.memory.get_all():
             if isinstance(m, SystemMessage):
                 base_system = str(m.content)
                 break
@@ -232,8 +232,6 @@ class AgentModel(BaseModel):
         """Tokens every request of a turn carries beside its messages: the system prompt and the tools."""
         try:
             from agent_sim.core.summarize import SUMMARY_NAME, overhead_of
-            # The history as it stands: get_messages_for_llm() would compact it by code right here,
-            # before the model is asked for the summary.
             system = next((str(message.content) for message in self.memory.get_all()
                            if isinstance(message, SystemMessage) and message.name != SUMMARY_NAME), "")
             mark = (len(system), len(self._tools or []))
@@ -289,7 +287,7 @@ class AgentModel(BaseModel):
             skills_block=self._skills_catalog or "",
         )
 
-        all_msgs = self.memory.get_messages_for_llm()
+        all_msgs = self.memory.get_all()
         messages: list[BaseMessage] = []
         if len(all_msgs) > 1:
             messages.extend(all_msgs[1:-1])
@@ -373,7 +371,7 @@ class AgentModel(BaseModel):
             "and immediately write all following steps based on expected outcomes.\n"
         )
 
-        all_msgs = self.memory.get_messages_for_llm()
+        all_msgs = self.memory.get_all()
         messages = [SystemMessage(content=enhanced_planning_prompt)]
 
         # A strict reminder, appended to the last message
@@ -567,7 +565,7 @@ class AgentModel(BaseModel):
     _classify_think_close = staticmethod(classify_think_close)
 
     def _messages_to_langgraph(self) -> list:
-        all_msgs = self.memory.get_messages_for_llm()
+        all_msgs = self.memory.get_all()
         out = []
         for m in all_msgs:
             if isinstance(m, ToolMessage):
@@ -763,6 +761,8 @@ class AgentModel(BaseModel):
             # with the system prompt and the tools every request carries. Without them this one
             # stayed idle while the planner's graph and then the executor's each compacted the
             # same history, and nothing of it reached the memory.
+            # From here on the turn reads the history as it stands (get_all): get_messages_for_llm()
+            # weighs the messages alone, and would compact by code a talk that still has room.
             await self.memory.acompact(self._llm, force=False, trigger="auto", overhead=self._request_overhead())
         control = get_active_control()
         if control:

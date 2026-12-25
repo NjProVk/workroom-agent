@@ -25,7 +25,9 @@ class ChatModel(BaseModel):
 
     async def stream(self, user_message: str) -> AsyncIterator[StreamEvent]:
         self.memory.add_user(user_message)
-        messages = self.memory.get_messages_for_llm()
+        if get_settings().context_compression_enabled:
+            await self.memory.acompact(self._llm, force=False, trigger="auto")  # the model writes the summary
+        messages = self.memory.get_all()
         full_content = ""
         try:
             async for chunk in self._llm.astream(messages):
