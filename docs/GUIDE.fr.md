@@ -220,7 +220,7 @@ L’épingle place l’onglet actuel du panneau à côté du chat. Vous pouvez e
 **Paramètres → Verrous:**
 
 - **Fichiers.** Fichiers et dossiers fermés à l’IA. Un modèle dans le cloud n’en voit jamais le contenu ; un modèle à vous, seulement si vous l’autorisez. Chaque requête est vérifiée avant l’envoi, pas seulement les outils de l’agent ([docs/LOCKS.en.md](LOCKS.en.md)). Un agent peut tout de même ajouter des lignes à un `.env` fermé sans le voir : une carte vous montre chacune d’elles.
-- **Secrets.** Notez une seule fois un identifiant, un mot de passe ou un jeton, sous un nom à lui. Le modèle ne voit que le nom, mais peut utiliser la valeur : l’application la met en place elle-même et vous demande d’abord. Peu importe d’où vient le texte : un fichier, une commande, un serveur en SSH, une page. Une valeur qui n’est pas notée ici n’est pas masquée. Voir un fichier comme le modèle : montre ce qui sera masqué dans un fichier et ce qui restera, et vous laisse corriger.
+- **Secrets.** Notez une seule fois un identifiant, un mot de passe ou un jeton, sous un nom à lui. Le modèle ne voit que le nom, mais peut utiliser la valeur : l’application la met en place elle-même et vous demande d’abord. Peu importe d’où vient le texte : un fichier, une commande, un serveur en SSH, une page. Une valeur qui n’est pas notée ici n’est pas masquée. Dans la réponse d’un outil, le nom la remplace aussi sur votre écran, et un clic dessus affiche la valeur (un interrupteur au même endroit le désactive). Un chat enregistré dans un fichier contient les noms, jamais les valeurs. Voir un fichier comme le modèle : montre ce qui sera masqué dans un fichier et ce qui restera, et vous laisse corriger.
 
 **Paramètres → Appareils** (désactivé tant que vous ne l’activez pas) :
 

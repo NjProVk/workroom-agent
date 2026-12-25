@@ -220,7 +220,7 @@ Przycisk pinezki przenosi bieżącą kartę panelu obok czatu. Można przypiąć
 **Ustawienia → Blokady:**
 
 - **Pliki.** Pliki i foldery zamknięte przed AI. Model w chmurze nigdy nie zobaczy ich treści, Twój własny tylko za Twoją zgodą. Sprawdzane jest każde żądanie przed wysłaniem, a nie tylko narzędzia agenta ([docs/LOCKS.en.md](LOCKS.en.md)). Mimo to agent może dodawać wiersze do zamkniętego pliku `.env`, nie widząc go: karta pokazuje Ci każdy z nich.
-- **Sekrety.** Zapisz login, hasło lub token raz, pod własną nazwą. Model widzi tylko nazwę, ale może używać wartości: aplikacja sama ją wstawi i najpierw zapyta Ciebie. Nie ma znaczenia, skąd pochodzi tekst: z pliku, polecenia, serwera przez SSH czy strony. Wartość, której tu nie zapisano, nie jest ukrywana. Zobacz plik oczami modelu: pokaże, co w pliku będzie ukryte, a co zostanie, i pozwoli to poprawić.
+- **Sekrety.** Zapisz login, hasło lub token raz, pod własną nazwą. Model widzi tylko nazwę, ale może używać wartości: aplikacja sama ją wstawi i najpierw zapyta Ciebie. Nie ma znaczenia, skąd pochodzi tekst: z pliku, polecenia, serwera przez SSH czy strony. Wartość, której tu nie zapisano, nie jest ukrywana. W odpowiedzi narzędzia także na Twoim ekranie w jej miejscu widać nazwę, a kliknięcie pokazuje wartość (przełącznik w tym samym miejscu to wyłącza). Czat zapisany do pliku zawiera nazwy, nigdy wartości. Zobacz plik oczami modelu: pokaże, co w pliku będzie ukryte, a co zostanie, i pozwoli to poprawić.
 
 **Ustawienia → Urządzenia** (wyłączone, dopóki ich nie włączysz):
 

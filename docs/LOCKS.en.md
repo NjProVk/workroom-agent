@@ -151,6 +151,9 @@ commands, servers reached over SSH, devices, pages and databases alike.
   `robocopy`, `tar cf \\server\…` and a drive letter that stands for such a folder ask too, and an answer for an address
   does not cover a request that names one. The server is not contacted before you answer. Taking files from there is not
   asked about, nor is a project that lies on that server itself.
+- **On your own screen.** What a tool brought back is kept in the chat as it was, and the chat shows it as the model saw
+  it: a name in place of each value, and the value after a click on that name. "Hide on the screen too" switches this off.
+  A chat saved to a file has the names in every format, and stays readable when it is opened in the app again.
 - **Git.** A commit or a push that would carry one of your secrets asks first and names it (Settings → Permissions).
 - **What it does not do.** A value you have not written down is not hidden. Nor is one that a program changed beyond
   recognition: encrypted, cut in pieces, spelled backwards, packed into an archive earlier. A program that reads the

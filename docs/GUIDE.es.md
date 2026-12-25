@@ -220,7 +220,7 @@ La chincheta coloca la pestaña actual del panel junto al chat. Puedes fijar var
 **Configuración → Candados:**
 
 - **Archivos.** Archivos y carpetas cerrados a la IA. Un modelo en la nube nunca ve su contenido; uno tuyo, solo si lo permites. Se comprueba cada solicitud antes de enviarla, no solo las herramientas del agente ([docs/LOCKS.en.md](LOCKS.en.md)). Aun así, un agente puede añadir líneas a un `.env` cerrado sin verlo: una tarjeta te muestra cada una.
-- **Secretos.** Anota una sola vez un usuario, una contraseña o un token con un nombre propio. El modelo solo ve el nombre, pero puede usar el valor: la aplicación lo pone en su sitio y te pregunta antes. No importa de dónde venga el texto: un archivo, un comando, un servidor por SSH o una página. Un valor que no esté anotado aquí no se oculta. Ver un archivo como lo ve el modelo: muestra qué se ocultará en un archivo y qué quedará, y te deja corregirlo.
+- **Secretos.** Anota una sola vez un usuario, una contraseña o un token con un nombre propio. El modelo solo ve el nombre, pero puede usar el valor: la aplicación lo pone en su sitio y te pregunta antes. No importa de dónde venga el texto: un archivo, un comando, un servidor por SSH o una página. Un valor que no esté anotado aquí no se oculta. En la respuesta de una herramienta, también en tu pantalla aparece el nombre en su lugar, y al pulsarlo se ve el valor (un interruptor allí mismo lo desactiva). Un chat guardado en un archivo lleva los nombres, nunca los valores. Ver un archivo como lo ve el modelo: muestra qué se ocultará en un archivo y qué quedará, y te deja corregirlo.
 
 **Configuración → Dispositivos** (desactivado hasta que lo actives):
 

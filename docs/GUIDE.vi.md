@@ -220,7 +220,7 @@ Nút ghim đưa thẻ hiện tại ra cạnh cuộc trò chuyện. Ghim được
 **Cài đặt → Khóa:**
 
 - **Tệp.** Các tệp và thư mục đóng với AI. Mô hình đám mây không bao giờ thấy nội dung, mô hình của riêng bạn chỉ thấy khi bạn cho phép. Mọi yêu cầu đều được kiểm tra trước khi gửi, không chỉ các công cụ của tác nhân ([docs/LOCKS.en.md](LOCKS.en.md)). Tác nhân vẫn có thể thêm dòng vào tệp `.env` đã đóng mà không thấy nội dung: một thẻ cho bạn xem từng dòng.
-- **Bí mật.** Ghi tên đăng nhập, mật khẩu hoặc mã thông báo một lần, dưới một cái tên riêng. Mô hình chỉ thấy tên nhưng vẫn dùng được giá trị: ứng dụng tự đặt giá trị vào chỗ và hỏi bạn trước. Văn bản đến từ đâu không quan trọng: tệp, lệnh, máy chủ qua SSH hay trang web. Giá trị chưa được ghi ở đây thì không được ẩn. Xem tệp như mô hình thấy: cho thấy trong tệp phần nào sẽ được ẩn, phần nào còn lại, và cho phép bạn sửa.
+- **Bí mật.** Ghi tên đăng nhập, mật khẩu hoặc mã thông báo một lần, dưới một cái tên riêng. Mô hình chỉ thấy tên nhưng vẫn dùng được giá trị: ứng dụng tự đặt giá trị vào chỗ và hỏi bạn trước. Văn bản đến từ đâu không quan trọng: tệp, lệnh, máy chủ qua SSH hay trang web. Giá trị chưa được ghi ở đây thì không được ẩn. Trong câu trả lời của công cụ, trên màn hình của chính bạn tên cũng đứng thay cho giá trị, và nhấp vào tên sẽ hiện giá trị (có công tắc ngay tại đó để tắt). Cuộc trò chuyện lưu ra tệp chỉ chứa tên, không bao giờ chứa giá trị. Xem tệp như mô hình thấy: cho thấy trong tệp phần nào sẽ được ẩn, phần nào còn lại, và cho phép bạn sửa.
 
 **Cài đặt → Thiết bị** (tắt cho đến khi bạn bật):
 

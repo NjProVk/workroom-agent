@@ -220,7 +220,7 @@ The pin button moves the current panel tab beside the chat. You can pin multiple
 **Settings → Locks:**
 
 - **Files.** Files and folders closed to AI. A cloud model never sees their content, a model of your own only if you allow it. Every request is checked before it is sent, not only the agent's tools ([docs/LOCKS.en.md](LOCKS.en.md)). An agent can still add lines to a closed `.env` without seeing it: a card shows you each of them.
-- **Secrets.** Write a login, a password or a token down once, under a name of its own. The model sees only the name, but can use the value: the app puts it in place and asks you first. It does not matter where the text comes from: a file, a command, a server over SSH, a page. A value you have not written down here is not hidden. See a file as the model does: shows what will be hidden in a file and what stays, and lets you correct it.
+- **Secrets.** Write a login, a password or a token down once, under a name of its own. The model sees only the name, but can use the value: the app puts it in place and asks you first. It does not matter where the text comes from: a file, a command, a server over SSH, a page. A value you have not written down here is not hidden. In a tool's answer on your own screen the name stands in its place too, and a click on it shows the value (one switch there turns this off). A chat saved to a file has the names, never the values. See a file as the model does: shows what will be hidden in a file and what stays, and lets you correct it.
 
 **Settings → Devices** (off until you switch it on):
 

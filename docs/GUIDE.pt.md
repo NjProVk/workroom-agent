@@ -220,7 +220,7 @@ O alfinete coloca a aba atual do painel ao lado do chat. Você pode fixar vária
 **Configurações → Cadeados:**
 
 - **Arquivos.** Arquivos e pastas fechados para a IA. Um modelo na nuvem nunca vê o conteúdo; um seu, só se você permitir. Cada solicitação é verificada antes do envio, não só as ferramentas do agente ([docs/LOCKS.en.md](LOCKS.en.md)). Mesmo assim, um agente pode acrescentar linhas a um `.env` fechado sem vê-lo: um cartão mostra cada uma delas.
-- **Segredos.** Anote um login, uma senha ou um token uma única vez, com um nome próprio. O modelo vê só o nome, mas pode usar o valor: o aplicativo o coloca no lugar e pergunta a você antes. Não importa de onde vem o texto: um arquivo, um comando, um servidor por SSH, uma página. Um valor que não está anotado aqui não é ocultado. Ver um arquivo como o modelo vê: mostra o que será ocultado em um arquivo e o que ficará, e deixa você corrigir.
+- **Segredos.** Anote um login, uma senha ou um token uma única vez, com um nome próprio. O modelo vê só o nome, mas pode usar o valor: o aplicativo o coloca no lugar e pergunta a você antes. Não importa de onde vem o texto: um arquivo, um comando, um servidor por SSH, uma página. Um valor que não está anotado aqui não é ocultado. Na resposta de uma ferramenta, também na sua tela o nome aparece no lugar dele, e um clique mostra o valor (um botão no mesmo lugar desativa isso). Um chat salvo em arquivo tem os nomes, nunca os valores. Ver um arquivo como o modelo vê: mostra o que será ocultado em um arquivo e o que ficará, e deixa você corrigir.
 
 **Configurações → Dispositivos** (desativado até você ativar):
 

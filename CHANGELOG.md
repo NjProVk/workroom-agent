@@ -131,7 +131,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 - Secrets by name (Settings → Locks → Secrets): a login, a password or a token is written down once, and a model
   sees `[[SECRET:name]]` in its place, in files, output, pages and databases alike. The value goes back only when
   a tool runs: silently into a file that already holds it, anywhere else after a question that names the secret
-  and where it goes, full access or not. A page shows how a file looks to the model, and corrects it.
+  and where it goes, full access or not. A page shows how a file looks to the model, and corrects it. In a tool's
+  answer on your own screen the name stands there too, and a click shows the value.
 - Devices (Settings → Devices, off as they come): the agent works on the user's other computers, servers and
   phones. It runs a command on one of them or on a whole label, follows long ones, reads, writes and copies
   files. A server is reached over SSH with the user's own keys, and nothing is installed on it; a computer or
@@ -322,6 +323,14 @@ All notable changes to Workroom Agent are listed here. The format follows
   was being written, with subagents still at work or with the fallback model in place, it could reach a cloud model
   without the question. A closed file given to a model of your own now keeps the chat with such models.
 - The line above the message box names a tool only while it runs, not one of the turn before.
+- A chat saved to a file (Markdown, HTML, JSON) carries no secrets: names stand in place of those you keep in Settings,
+  and marks in place of whatever looks like a key.
+- A model on your own server no longer reads the last turn anew with every message. Its reasoning was left out of the
+  history when a turn ended, though the templates of newer models (Qwen 3.8, Qwen 4, DeepSeek V4, GLM 4.7) go on showing
+  it: the prompt changed in the middle, and the server's cache was lost from there on. With llama.cpp such a template
+  also got the reasoning twice, once empty.
+- A model finds the tools for your other devices by itself, and does not log in with `ssh` past them: when it tries, it
+  hears once that the computer is in the list, or how to add it.
 - A lost cache is explained as it was: refused requests and a cloud that keeps no cache are named, instead of
   another chat, a subagent or a restart.
 - One of the Other models that may read or change files works again when the agent calls it; since 0.9.1 the call
