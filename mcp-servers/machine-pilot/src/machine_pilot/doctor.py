@@ -84,6 +84,9 @@ async def examine(hub: HubClient) -> list[Finding]:
     findings += _paired(paired)
     tried = await asyncio.gather(*(hub.call("machine/try", machine=row["id"]) for row in servers))
     findings += [_server(row, one) for row, one in zip(servers, tried, strict=True)]
+    open_to_agents = [row["id"] for row in rows["machines"] if _screen_is_open(row)]
+    if open_to_agents:
+        findings += _screens((await hub.call("screen/state", on=open_to_agents))["machines"])
     if off:
         findings.append(Finding(NOTE, f"Switched off, so not tried: {', '.join(off)}", f"{PROGRAM} on {off[0]}"))
     if not rows["machines"]:
@@ -258,6 +261,26 @@ def _server(row: dict[str, Any], tried: dict[str, Any]) -> Finding:
             PROBLEM, f"{row['name']}: {tried['problem']}" + (f": {tried['words']}" if tried["words"] else "")
         )
     return Finding(OK, f"{row['name']} answers over ssh, after {render.duration(tried['seconds'])}")
+
+
+# Screens ------------------------------------------------------------------------------------------------
+def _screen_is_open(row: dict[str, Any]) -> bool:
+    """Whether agents may see this one. Whether they can is known of machines that are here."""
+    return row.get("screen", "off") != "off" and not row.get("off") and bool(row["online"])
+
+
+def _screens(rows: list[dict[str, Any]]) -> Iterator[Finding]:
+    for row in filter(_screen_is_open, rows):  # one may have gone while the others were asked
+        may, can, name = row["screen"], row["screen_can"], row["name"]
+        words = f": {row['screen_words']}" if row["screen_words"] else ""
+        if can == "control" or can == may:
+            use = " and its mouse and keyboard used" if may == "control" else ""
+            yield Finding(OK, f"The screen of {name} can be seen{use}")
+        elif can == "look":
+            yield Finding(PROBLEM, f"The screen of {name} can be seen, but not used: {row['screen_text']}{words}")
+        else:
+            state = PROBLEM if row["screen_reason"] in ("old_program", "owner", "tools", "permission", "none") else NOTE
+            yield Finding(state, f"The screen of {name} cannot be seen now: {row['screen_text']}{words}")
 
 
 # Paired machines ----------------------------------------------------------------------------------------

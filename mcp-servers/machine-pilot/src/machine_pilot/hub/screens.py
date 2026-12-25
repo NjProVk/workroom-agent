@@ -254,7 +254,7 @@ class Screens:
         by = f"{client or 'A program'} on {self._name()}"
         return {"grant": row.grant, "by": by, **{key: value for key, value in more.items() if value is not None}}
 
-    def _refused(self, row: Machine, exc: RpcError) -> ScreenError:
+    def _refused(self, row: Machine, exc: RpcError, right: str) -> ScreenError:
         """Why a machine shows nothing, in the hub's words where it has some."""
         reason, words = str(getattr(exc, "reason", "") or ""), exc.message
         if exc.code == device.SCREEN_STOPPED:
@@ -267,9 +267,11 @@ class Screens:
             return ScreenError(f"{row.name}: somebody else is using its screen. Try again in a moment", reason="busy")
         if exc.code != device.NO_SCREEN:
             return ScreenError(f"{row.name}: it could not be done there", words)
+        # Where only the mouse and the keyboard cannot be had, there may be pictures all the same.
+        half = right == "control" and reason in ("tools", "permission")
+        state = State("look" if half else "", reason or "failed", words)
         if reason not in ("window", "failed"):
-            self._note(row, State("", reason if reason in REASONS else "failed", words))
-        state = State("", reason or "failed", words)
+            self._note(row, state)
         return ScreenError(f"{row.name}: {state.text}", state.details, reason)
 
     def _stopped(self, row: Machine) -> ScreenError:
@@ -315,31 +317,19 @@ class Screens:
             except NotConnected as exc:
                 raise ScreenError(f"{row.name}: {exc}", exc.words, exc.reason) from None
             except RpcError as exc:
-                raise self._refused(row, exc) from None
+                raise self._refused(row, exc, "look") from None
         if row.screen == "off":  # meanwhile
             raise ScreenError(f"{row.name}: the user has stopped it", reason="stopped")
-        self._note(row, State(self._can(row), ""))
+        if not self._states.get(row.id, State()).can:  # it was locked before, or nobody has asked yet
+            self._spawn(self.ask(row))
         return self._shown(row, answer)
-
-    def _can(self, row: Machine) -> str:
-        """After a picture: what was known of the mouse and the keyboard stays so."""
-        return self._states.get(row.id, State()).can or "control"
 
     def _part(self, row: Machine, region: Sequence[Any], observation_id: str) -> list[int]:
         picture = self._picture(row, observation_id)
         if len(region) != 4:
             raise steps.StepError("region has x, y, width and height")
-        left, top, width, height = (
-            steps.number(value, name) for value, name in zip(region, ("x", "y", "width", "height"), strict=True)
-        )
-        if width <= 0 or height <= 0:
-            raise steps.StepError("the width and the height of region are more than 0")
-        right, bottom = min(left + width, picture.width) - 1, min(top + height, picture.height) - 1
-        first = steps.place(picture, max(left, 0), max(top, 0))
-        last = steps.place(picture, max(right, max(left, 0)), max(bottom, max(top, 0)))
-        across, down = picture.area[2] / picture.width, picture.area[3] / picture.height
-        size = (max(1, round(last[side] - first[side] + scale)) for side, scale in ((0, across), (1, down)))
-        return [*first, *size]
+        names = ("x", "y", "width", "height")
+        return picture.part(*(steps.number(value, name) for value, name in zip(region, names, strict=True)))
 
     def _picture(self, row: Machine, observation_id: str) -> Picture:
         """The picture whose pixels a caller speaks of. Never a guess: a click beside the mark is worse than none."""
@@ -436,7 +426,7 @@ class Screens:
                 ) from None
             except RpcError as exc:
                 self.journal.write("halt", client=client, machine=row.name, done=0, why="refused")
-                raise self._refused(row, exc) from None
+                raise self._refused(row, exc, "control") from None
             except asyncio.CancelledError:  # the program that asked has gone
                 self._spawn(self._hush(row))
                 raise
@@ -473,7 +463,7 @@ _HALTS = {
     "person": "the person there is using the mouse or the keyboard. They come first: wait a little, and look again "
     "before going on",
     "stopped": "the person there has pressed Stop. Nobody sees that screen now, until the user allows it again",
-    "ended": "it was stopped from here",
+    "ended": "the user has stopped it",
     "changed": "something else is at that place now than in the picture. Look again",
     "focus": "another window has come to the front, and the rest would have gone there. Look again",
     "protected": "that window runs as administrator, and Windows lets nothing of other programs through to it. Only "
