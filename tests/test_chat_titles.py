@@ -83,6 +83,21 @@ def test_a_title_is_one_plain_line():
         assert chat_titles.clean(given) == title
 
 
+def test_the_conversation_is_looked_through_without_its_pictures():
+    """Dozens of screenshots in a chat are hundreds of megabytes as text."""
+    from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+
+    class Picture(dict):
+        def __repr__(self):
+            raise AssertionError("the picture was turned into text")
+    picture = Picture(type="image_url", image_url={"url": "data:image/png;base64,AAAA"})
+    seen = HumanMessage(content="")
+    seen.content = [{"type": "text", "text": "Look"}, picture, "a plain piece"]
+    assert not chat_titles.seen([SystemMessage(content="Policy"), seen, AIMessage(content="A cat.")])
+    seen.content = [picture, {"type": "text", "text": "Said: " + MARK}]
+    assert chat_titles.seen([seen]) and chat_titles.seen([AIMessage(content=MARK + "\nHello")])
+
+
 # -- With the engine ---------------------------------------------------------------------------------
 def answering(app, *answers):  # noqa: F811
     """The model says these one after another, the last one from then on."""

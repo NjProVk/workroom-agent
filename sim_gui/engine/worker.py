@@ -1884,7 +1884,7 @@ class Worker:
         # A title is taken out of the answer it was asked of. With one in the conversation the model may begin its later
         # answers the same way: that goes too, and nothing else, so the user sees all that the model wrote.
         titles, cut_short = None, False
-        if self.name_chat or any(chat_titles.OPEN in str(message.content) for message in self.model.memory.get_all()):
+        if self.name_chat or chat_titles.seen(self.model.memory.get_all()):
             titles = chat_titles.TitleCutter(only_first=not self.name_chat)
         started = time.monotonic()
         last_telemetry = started

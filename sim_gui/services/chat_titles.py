@@ -79,6 +79,17 @@ def clean(text) -> str:
     return text if any(sign.isalnum() for sign in text) else ""
 
 
+def seen(messages) -> bool:
+    """Whether a message of the conversation holds a mark: the model may write one again. The texts alone are looked
+    through, not the pictures beside them."""
+    for message in messages:
+        parts = message.content if isinstance(message.content, list) else [message.content]
+        texts = (part.get("text") if isinstance(part, dict) else part for part in parts)
+        if any(isinstance(text, str) and OPEN in text for text in texts):
+            return True
+    return False
+
+
 # -- The answer ------------------------------------------------------------------------------------
 class TitleCutter:
     """Takes the marks out of a streamed answer. Only what may still turn out to be a mark is held

@@ -217,7 +217,8 @@ def _nearly(args, schema) -> dict:
 def _unwrapped(args, schema) -> dict:
     """The arguments themselves, when the model has put them one object deeper ({"arguments": {"path": …}})."""
     name = next(iter(args), None)
-    if len(args) != 1 or name not in {"arguments", "args", "parameters", "input"} or name in (schema.get("properties") or {}):
+    if len(args) != 1 or name not in {"arguments", "args", "parameters", "input"} or name in (schema.get("properties") or {}) \
+            or schema.get("additionalProperties"):
         return args
     inner = args[name]
     if isinstance(inner, str):
@@ -230,19 +231,18 @@ def _unwrapped(args, schema) -> dict:
 
 def rightly_named(message, tools):
     """The message with the arguments of its calls where the tool looks for them: under the right names (cmd for
-    cmd_command), and not in an object of their own. Only of a call that lacks a required one: it would be refused, and
-    the model would make it again a step later."""
+    cmd_command) where a required one is missing, and not in an object of their own. Such a call would be refused and
+    made again a step later, or run without a word of what it was given."""
     calls, changed = [], False
     for call in getattr(message, "tool_calls", None) or []:
         tool, args = next((one for one in tools if one.name == call.get("name")), None), call.get("args")
         if tool is not None and args and isinstance(args, dict):
             schema = _schemas([tool])[tool.name]
-            if set(schema.get("required") or []) - set(args):
-                right = _unwrapped(args, schema)
-                names = _nearly(right, schema)
-                right = {names.get(name, name): value for name, value in right.items()}
-                if right != args:
-                    call, changed = {**call, "args": right}, True
+            right = _unwrapped(args, schema)
+            names = _nearly(right, schema)
+            right = {names.get(name, name): value for name, value in right.items()}
+            if right != args:
+                call, changed = {**call, "args": right}, True
         calls.append(call)
     if not changed:
         return message
