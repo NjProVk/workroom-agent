@@ -1,7 +1,7 @@
 /* Places of a page marked for the agent (points.js, point_mode.js). On the picture of the page things lie by its own
    pixels, set from the script; everything else is said as start and end, so it mirrors by itself. */
 .point-number { flex: none; display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border: 0; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-size: calc(10.5px * var(--text-scale, 1)); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
-.point-toggle { flex: none; min-height: 30px; padding: 5px 10px; margin-inline-start: 4px; }
+.point-toggle { flex: none; min-height: 30px; padding: 5px 10px; margin-inline-start: 5px; }
 .point-toggle[hidden] { display: none; }
 .point-toggle[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .browser-panel { container: browser / inline-size; }
