@@ -138,9 +138,9 @@ def test_names_and_labels_become_the_machines_themselves(chat, given, meant):
 
 @pytest.mark.parametrize("said, words", [
     ("the person there has stopped it, and nobody sees its screen now. Only the user can allow it again: `machine-pilot-mcp screen desk look`", "has pressed Stop"),
-    ("the user allows its screen to be seen, and not its mouse and keyboard to be used. Only they can allow that, in a terminal of this computer: `machine-pilot-mcp screen desk control`",
+    ("the user has allowed its screen to be seen, but not its mouse and keyboard to be used, and only they can: `machine-pilot-mcp screen desk control` in a terminal of this computer",
      "only to be looked at"),
-    ("the user has not allowed its screen to be seen. Only they can allow it, in a terminal of this computer: `machine-pilot-mcp screen desk look`, or `machine-pilot-mcp screen desk control` "
+    ("the user has not allowed its screen to be seen, and only they can: `machine-pilot-mcp screen desk look` in a terminal of this computer, or `control` in place of `look` "
      "for its mouse and keyboard too", "has not opened this device's screen")])
 def test_a_screen_closed_during_a_call_is_opened_again_in_settings_and_not_in_a_terminal(chat, said, words):
     worker = chat("y", "y")

@@ -35,7 +35,7 @@ SERVERS = {
     "browser": {"repository": "NjProVk/browser-mcp", "tag": "v0.3.1",
                 "files": ["LICENSE", "pyproject.toml", "server.py", "browser_mcp"]},
     # The program for the other machines is one file of its own package; it comes along.
-    "machine-pilot": {"repository": "NjProVk/machine-pilot-mcp", "tag": "v0.1.0",
+    "machine-pilot": {"repository": "NjProVk/machine-pilot-mcp", "tag": "v0.2.0",
                       "files": ["LICENSE", "pyproject.toml", "src/machine_pilot", "device/machine_pilot_device.py"],
                       "brings": "machine-pilot-device"},
 }
