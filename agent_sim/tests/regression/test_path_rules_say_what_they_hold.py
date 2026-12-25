@@ -217,7 +217,7 @@ def test_a_command_is_read_from_the_folder_it_runs_in(filled):
         assert there("rm -rf ../private", cwd, **read) == "deny"
         assert there("rm -rf ..", cwd, **read) == "deny"
         assert there("rm -rf *", cwd, **read) == "allow" and there("type a.txt", cwd, **read) == "allow"
-    assert run("cd src && type ..\\private\\deep\\a.txt", **read) == "deny"
+    assert run("cd src && type " + os.path.join("..", "private", "deep", "a.txt"), **read) == "deny"
     assert run("cd private && cd deep && type a.txt", **read) == "deny"
     assert run("cd src && cd .. && rm -rf *", **read) == "deny"
     assert run("cd docs && rm -rf *", **read) == "allow" and run("cd docs && rm -rf .", **read) == "allow"

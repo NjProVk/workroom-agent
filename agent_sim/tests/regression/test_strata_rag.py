@@ -358,7 +358,7 @@ def test_search_sources_dedup_budget_and_offline_keyword_fallback(manager, setti
 
 
 def test_editor_save_load_search_delete(manager, monkeypatch):
-    import tkinter as tk
+    tk = pytest.importorskip("tkinter")
     from agent_sim.rag.editor import RAGEditor
 
     try:

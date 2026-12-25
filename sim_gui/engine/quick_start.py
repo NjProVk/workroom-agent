@@ -6,7 +6,7 @@ one, into parts of the libraries it never uses and into reading the same certifi
 - the code of all of them comes from one file (code_file.py), once an engine has written it;
 - a package that only collects names from its modules loads the module behind a name when the name is asked for: the
   OpenAI library alone names some five hundred classes, a chat needs a few dozen (COLLECTIONS);
-- a part a library can do without, and says so itself, is left out where that library asks for it (LEFT_OUT);
+- a part a library can do without, and says so itself by asking for it in a try, is left out there (LEFT_OUT);
 - certificates are read when a connection first needs them, not when a library is loaded.
 
 begin() comes before the engine's other imports. Whatever goes wrong here, Python's ordinary import does the work.
@@ -23,7 +23,8 @@ from sim_gui.engine import code_file
 # Packages whose __init__ is nothing but "from .module import Name"; one that is more than that is run as it is.
 COLLECTIONS = {"openai.types", "langsmith.types", "langgraph_sdk", "langchain_openai", "langchain_openai.chat_models"}
 BELOW = ("openai.types.",)  # and the packages under these
-# Module -> who asks for it at its own start, ready for the answer that it is not installed.
+# Module -> who asks for it at its own start, ready for the answer that it is not installed. A later version of a library
+# may have come to need it: whether it is ready is looked at each time (ready_without).
 LEFT_OUT = {
     "openai._vendor.httpx_aiohttp": ("openai._base_client",),  # another HTTP client, for those who choose it
     "httpx._main": ("httpx",),                                 # the httpx command
@@ -36,15 +37,34 @@ LEFT_OUT = {
 TRACING = ("LANGSMITH_", "LANGCHAIN_", "OTEL_")
 
 
-def importer() -> str:
-    """The module whose import statement is being carried out."""
+def importer():
+    """The frame of the module whose import statement is being carried out."""
     frame = sys._getframe(1)
     while frame is not None:
         name = frame.f_globals.get("__name__", "")
         if name != __name__ and not name.startswith(("importlib", "_frozen_importlib")):
-            return name
+            return frame
         frame = frame.f_back
-    return ""
+    return None
+
+
+def ready_without(frame) -> bool:
+    """Whether the statement being carried out stands in a try. The code says so itself: its exception table names the
+    stretches that have a handler (start, length, handler and depth of each, in pieces of six bits)."""
+    numbers, value = [], 0
+    for byte in frame.f_code.co_exceptiontable:
+        value = value << 6 | byte & 63
+        if not byte & 64:
+            numbers.append(value)
+            value = 0
+    return any(2 * start <= frame.f_lasti < 2 * (start + length) for start, length in zip(numbers[::4], numbers[1::4]))
+
+
+def left_out(name) -> bool:
+    """Whether the one who asks for this module now is told that there is none."""
+    frame = importer() if name in LEFT_OUT else None
+    return frame is not None and frame.f_globals.get("__name__") in LEFT_OUT[name] and ready_without(frame) \
+        and not (name == "opentelemetry" and traced())
 
 
 def collection(name) -> bool:
@@ -134,7 +154,7 @@ class Finder:
 
     @staticmethod
     def find_spec(name, path=None, target=None):
-        if name in LEFT_OUT and importer() in LEFT_OUT[name] and not (name == "opentelemetry" and traced()):
+        if left_out(name):
             raise ModuleNotFoundError(f"No module named {name!r}", name=name)
         spec = code_file.CURRENT.find_spec(name, path)
         if collection(name):

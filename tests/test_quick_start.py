@@ -123,6 +123,11 @@ def test_what_is_left_out_of_a_library_is_there_for_everyone_else(tmp_path):
     (tmp_path / "langsmith" / "__init__.py").write_text("", encoding="utf-8")
     (tmp_path / "opentelemetry.py").write_text("", encoding="utf-8")
     (tmp_path / "langsmith" / "client.py").write_text("try:\n    import opentelemetry\n    there = True\nexcept ImportError:\n    there = False\n", encoding="utf-8")
+    # A version of a library that has come to need such a part (openai 3.76) gets it, or no engine would start.
+    (tmp_path / "needs").mkdir()
+    (tmp_path / "needs" / "tenacity.py").write_text("import tornado\ndef later():\n    try:\n        import tornado as found\n    except ImportError:\n        found = None\n    return found\n", encoding="utf-8")
+    (tmp_path / "needs" / "tornado.py").write_text("here = True\n", encoding="utf-8")
+    assert python(START + "import tenacity; first = tenacity.tornado.here; sys.modules.pop('tornado'); say([first, tenacity.later() is None])#", tmp_path / "needs") == [True, True]
     clean = {name: "" for name in os.environ if name.startswith(("LANGSMITH_", "LANGCHAIN_", "OTEL_"))}
     assert clean or python(START + "import langsmith.client as c; say(c.there)#", tmp_path) is False
     assert python(START + "import langsmith.client as c; say(c.there)#", tmp_path, LANGSMITH_TRACING="true") is True  # traces are wanted
