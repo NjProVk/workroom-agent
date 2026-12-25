@@ -135,7 +135,7 @@ def fields(after) -> str:
     """What a step is made of. after: the words of the page that stand before what the learner can do then."""
     return f'''- "title": 2 to 6 words. "can": what the learner will be able to do after it, something that can be seen being done ("finds the roots on a segment", not "understands trigonometry"){f'. The page shows it right after the words "{after}": it goes on from them in grammar and begins with a small letter' if after else ""}. "about": one to three sentences on what exactly is in it, for the one who will write the tasks.
 - "kind": remember (words, facts), understand (ideas, methods), computer (a program or code is what is learned; to write in a chat or to type an answer is none), hands (done with the hands, the body, an instrument), speak (said aloud).
-- "by": how it can be tried, two or three of them wherever they fit, so that the tasks are not all alike: number (anything that is counted: mathematics, physics, money), type (one word or form is written), choose, order (things are put in order), match (pairs), explain (a thought in one's own words), do (done away from the computer). Take the ones a program can check wherever they fit: number, type, choose, order, match. "explain" and "do" only where nothing else shows it.'''
+- "by": how it can be tried, two or three of them wherever they fit, so that the tasks are not all alike: number (where counting is the thing itself: mathematics, physics, money; never how many of something there are), type (one word or form is written), choose, order (things are put in order), match (pairs), explain (a thought in one's own words), do (done away from the computer). Take the ones a program can check wherever they fit: number, type, choose, order, match. "explain" and "do" only where nothing else shows it.'''
 
 
 def ask_map(given, today, passages=(), after="") -> list[dict]:
@@ -289,7 +289,7 @@ Rules:
 - Solve each task yourself first and look at the answer again; only then write it down.
 - The answer stands nowhere in the text, not in a sample either: "My favourite drink is tea. My favourite drink ___ tea." teaches copying. A sample is made of other words.
 - What decides the answer is its sense: what is to be said, the situation, what stands around the gap. Never a trick to leave only one: how many words or letters it has, "the most neutral", "word for word". Two or three right answers are fine when all of them are named.
-- "text": first what to do, in one short sentence the way a person would say it, then after an empty line what to do it with. It holds all that is needed and nothing that is not, and can be understood without the lesson. Situations are from life, numbers are real ones.
+- "text": first what to do, in one short sentence the way a person would say it, then after an empty line what to do it with. It holds all that is needed and nothing that is not: what the lesson has explained is not explained again, and options, pieces and things to be put in order are not repeated, for the page shows them below. Situations are from life, numbers are real ones.
 - The tasks differ and go from easy to hard{', and the first is already hard: the last ones were too easy for this learner' if harder else ''}. None repeats one that was asked already.
 - "steps": the way to the answer, 2 to 5 short steps; where there is nothing to work out (a word, a phrase), what it means, why it is said so, and one more example. "hints": two: a nudge, then the next step. A hint never says the answer or a part that gives it away.
 - "traps": one or two answers people often give by mistake, written as the learner would write them, each with "say": what went wrong there, one or two sentences, without the right answer in them.
@@ -343,7 +343,7 @@ BLIND = {
 def ask_blind(task, course) -> list[dict]:
     """Only what the learner would see, and a clean page; and whether whoever does it practises what it is there for."""
     what, form = BLIND[task["kind"]]
-    aim = next((step["can"] or step["title"] for step in (course or {}).get("steps") or [] if step["id"] == task["step"]), "")
+    aim = next((". In it: ".join(filter(None, (step["can"] or step["title"], step["about"]))) for step in (course or {}).get("steps") or [] if step["id"] == task["step"]), "")
     if aim:
         what += '\nThe aim below is what the lesson teaches. "trains" is false only when the task can be done without knowing any of it: by reading its own text again, by counting in it. A task on a part of the aim trains it, and so does an easy one. How the task fits the aim is never a "problem".'
         form = form[:-1] + ',"trains":true}'

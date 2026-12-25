@@ -297,6 +297,8 @@ def clean_task(raw, step, course=None) -> dict:
         pieces = [*task["items"], *task["extra"]]
         if len(task["items"]) < 3 or len({study_words.plain(one) for one in pieces}) != len(pieces):
             raise Unfit("options")
+        if squeezed(task["items"]) in squeezed([text]):
+            raise Unfit("answerInText")
         mixed = shuffled(pieces, task["id"])
         task["options"] = mixed if mixed[:len(task["items"])] != task["items"] else mixed[1:] + mixed[:1]
     elif kind == "number":
@@ -312,6 +314,16 @@ def clean_task(raw, step, course=None) -> dict:
         task["items"] = lines(raw.get("items"), 8)
         if not 3 <= len(task["items"]) or len(set(task["items"])) != len(task["items"]):
             raise Unfit("options")
+        # The things stand below the text, in no order; written out in it as well, they would tell the right one.
+        same = {study_words.plain(one) for one in task["items"]}
+        task["text"] = text = block("\n".join(row for row in text.split("\n") if study_words.plain(row) not in same))
+        said_, places_ = study_words.plain_line(text), []
+        for one in task["items"]:
+            places_.append(said_.find(study_words.plain(one), places_[-1] + 1 if places_ else 0) if len(study_words.plain(one)) > 1 else -1)
+            if places_[-1] < 0:
+                break
+        if len(text) < 8 or min(places_) >= 0:
+            raise Unfit("answerInText")
         mixed = shuffled(task["items"], task["id"])
         task["options"] = mixed if mixed != task["items"] else mixed[1:] + mixed[:1]
     elif kind == "match":

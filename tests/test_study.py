@@ -220,6 +220,19 @@ def test_a_task_of_a_language_course_has_that_language_in_it(course):
         assert study.clean_task(IDLE, step, other)
 
 
+def test_things_to_be_put_in_order_do_not_stand_in_order_in_the_text(course):
+    step = course["steps"][0]["id"]
+    lines = ["— Buenos días. Me llamo Ana.", "— Buenos días, Ana. Me llamo Rosa.", "— Mucho gusto, Rosa."]
+    make = lambda text, items=lines: study.clean_task({"kind": "order", "text": text, "items": items}, step, course)  # noqa: E731
+    assert make("Put the lines in the right order.\n\n" + "\n".join(lines))["text"] == "Put the lines in the right order."
+    with pytest.raises(study.Unfit) as told:
+        make("Расставь действия: скобки, умножение, сложение", ["скобки", "умножение", "сложение"])
+    assert told.value.key == "answerInText"
+    assert make("Расставь действия: сложение, скобки, умножение", ["скобки", "умножение", "сложение"]) and make("Расставь по росту: 3, 1, 2", ["1", "2", "3"])
+    with pytest.raises(study.Unfit):
+        study.clean_task({"kind": "build", "text": "Собери фразу: I like tea", "items": ["I", "like", "tea"], "extra": ["likes"]}, step, course)
+
+
 def test_what_was_made_before_is_looked_through_again(course, progress):
     step, course = course["steps"][0]["id"], {**course, "subject": "en"}
     good = study.clean_task({"kind": "type", "text": "She is a doctor. He ___ a teacher.", "answer": "is"}, step, course)
