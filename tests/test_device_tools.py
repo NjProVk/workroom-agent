@@ -712,3 +712,49 @@ def test_a_secret_typed_on_a_screen_stands_on_the_card_by_its_name(chat):
     assert args["steps"][1]["args"]["text"] == WORD
     assert len(worker.asked) == 1 and "desk" in worker.asked[0].message and WORD not in worker.asked[0].message + str(worker.asked[0].extra)
 
+
+# To another computer past the devices --------------------------------------------------------------------------------------
+@pytest.mark.parametrize("command, target", [
+    ("ssh maria@web1", "maria@web1"), ("ssh -p 2222 -i ~/.ssh/key maria@10.0.0.5 'uptime'", "maria@10.0.0.5"), ("ssh -o BatchMode=yes web1 df -h", "web1"),
+    ("cd app; ssh.exe -J jump maria@web1", "maria@web1"), ("scp build.zip maria@web1:/srv/", "maria@web1"), ("scp C:\\site\\a.txt web1:/srv/a.txt", "web1"),
+    ("rsync -av dist/ maria@web1:/srv/app", "maria@web1"), ("sftp maria@web1", "maria@web1"), ("bash -lc 'ssh maria@web1 uptime'", "maria@web1"),
+    ("Invoke-Command -ComputerName PC2 -ScriptBlock { Get-Process }", "PC2"), ("Enter-PSSession -ComputerName PC2", "PC2"), ("ssh ssh://maria@web1:2200", "maria@web1:2200"),
+    ("ssh -V", ""), ("ssh-keygen -t ed25519", ""), ("ssh -T git@github.com", ""), ("git clone git@github.com:a/b.git", ""), ("ssh localhost", ""), ("Get-Process ssh", ""),
+    ("scp C:\\a.txt D:\\b.txt", ""), ("rsync -a src/ dst/", ""), ("echo ssh maria@web1", ""), ("Invoke-Command -ScriptBlock { 1 }", "")])
+def test_which_computer_a_command_goes_to(command, target):
+    assert device_tools.logs_in_to(command) == target
+
+
+def test_a_model_that_goes_by_ssh_hears_of_the_devices_once(chat):
+    worker = chat()
+    worker.told["machines"][0]["address"] = "maria@web1.example.com"
+    ran, reason = call(worker, "run_command", cmd_command="ssh maria@web1.example.com uptime")
+    assert ran is None and 'machine_run(on="web1"' in reason and "once more" in reason and not worker.asked
+    # Whoever means it does it again, and is not told a second time.
+    assert device_tools.DeviceGate.exact(worker.device_gate, {"name": "run_command", "args": {"cmd_command": "ssh maria@web1.example.com uptime"}}) is None
+
+
+@pytest.mark.parametrize("tool, args, target", [
+    ("ssh_connect", {"hostname": "10.0.0.9", "username": "root"}, "root@10.0.0.9"), ("ssh_connect", {"hostname": "10.0.0.9", "username": "root", "port": 2222}, "root@10.0.0.9:2222"),
+    ("terminal_run", {"command": "ssh pi@raspberrypi"}, "pi@raspberrypi")])
+def test_a_computer_that_is_no_device_yet_can_become_one(chat, tool, args, target):
+    ran, reason = call(chat(), tool, **args)
+    assert ran is None and f'machine_add(ssh="{target}")' in reason and "not on it" in reason
+
+
+def test_nobody_is_sent_away_who_has_no_other_way(chat):
+    gate = chat().device_gate
+    for tool, args in (("ssh_connect", {"hostname": "h", "username": "u", "password": "p"}), ("run_command", {"cmd_command": "git push"}), ("read_file", {"path": "ssh"})):
+        assert gate.exact({"name": tool, "args": args}) is None
+    # In a security program's chat the other computers are its targets, not the user's own.
+    worker = chat()
+    worker.program = {"url": "x"}
+    assert worker.device_gate.exact({"name": "run_command", "args": {"cmd_command": "ssh root@10.0.0.5"}}) is None
+
+
+def test_the_engines_own_ways_name_the_better_one(chat):
+    tools = [SimpleNamespace(name=name, description="As it was.") for name in ("ssh_connect", "ssh_run_command", "run_command", "terminal_run", "read_file")]
+    once = [tool.description for tool in device_tools.reworded(tools)]
+    assert once == [tool.description for tool in device_tools.reworded(tools)]  # said once, however often a list is gathered
+    assert all("machine_run" in text and "As it was." in text for text in once[:4]) and once[4] == "As it was."
+

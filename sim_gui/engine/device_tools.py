@@ -53,6 +53,21 @@ SHUT = {"off": "{name}: the user has not opened this device's screen to agents. 
                    "Tell them what was done there and what is left.",
         "closed": "{name}: you were at this device's screen a moment ago, and now it is closed to agents: the person there has pressed Stop, or the user has closed it here. "
                   "Only the user can open it again, in Settings -> Devices -> {name}. Tell them what was done there and what is left."}
+# What the engine's own ways to another computer say of themselves in a chat with devices: a model takes the tool whose name it
+# knows, and asks nobody. Put there before the first request and never changed in a chat, so the server's cache holds.
+WORDS = {
+    "ssh_connect": ("For the user's own servers and computers there is a better way: machine_run works on those in machine_list, and machine_add takes in one that is "
+                    "missing. Use this only for a login that needs a password, or when the user asks for exactly this.\n\n", ""),
+    "ssh_run_command": ("Only after ssh_connect. On the user's own servers and computers use machine_run.\n\n", ""),
+    "run_command": ("", "\n\nThis runs on this computer. For another one of the user's (a server, a laptop, a phone) there is machine_run: do not go there with ssh from here."),
+    "terminal_run": ("", "\nIt is this computer's console: on another one of the user's, use machine_run."),
+}
+SSH_TAKES = set("bcDEeFIiJLlmOopQRSWw")  # ssh's options that take the next word
+NO_COMPUTER = re.compile(r"(?i)git@|(?:.*@)?(?:[\w.-]*\.)?(?:github|gitlab|bitbucket)\.(?:com|org)$|(?:.*@)?(?:localhost|127\.[\d.]+|::1)$")  # nobody works there
+KNOWN = ("{target} is one of the user's devices: {name}. machine_run(on=\"{name}\", command=...) works there without a login of its own, and machine_read, machine_write and "
+         "machine_copy are for its files. Nothing was run. If it has to be ssh itself, do the same once more, and it goes through.")
+UNKNOWN = ("The user has a list of their other computers, and {target} is not on it. If it is one of theirs, call machine_add(ssh=\"{target}\"): they are asked, and from then on "
+           "machine_run works there. Nothing was run. If it is not theirs, or they want this only once, do the same once more, and it goes through.")
 SUBAGENT = "Only the user can allow this, and you cannot ask them. Say in your report what is to be done on which device; the main agent can do it."
 
 
@@ -101,6 +116,44 @@ def by_terminal(command, depth=0) -> bool:
     return False
 
 
+def reworded(tools):
+    """These tools of the engine say where the devices are the better way (WORDS). The same objects: each chat is a process of its own."""
+    for tool in tools:
+        before, after = WORDS.get(getattr(tool, "name", ""), ("", ""))
+        if (before or after) and not (tool.description.startswith(before) and tool.description.endswith(after)):
+            tool.description = before + tool.description + after
+    return tools
+
+
+def logs_in_to(command, depth=0) -> str:
+    """The computer that a command of the console goes to by itself, as it names it; "" for none."""
+    for stage in split_top_level(str(command or "")):
+        program, rest, _started = leading(words_of(stage))
+        found, program = "", program.lower().removesuffix(".exe")
+        if depth < 3 and program in SHELLS:
+            found = next(filter(None, (logs_in_to(payload, depth + 1) for payload in inline(program, stage, rest))), "")
+        elif program in {"ssh", "autossh", "mosh", "plink", "ssh-copy-id"}:
+            taken = False
+            for word in rest:
+                if taken or word.startswith("-"):
+                    taken = not taken and len(word) == 2 and word[1] in SSH_TAKES
+                    continue
+                found = word
+                break
+        elif program in {"scp", "sftp", "rsync", "pscp", "psftp"}:
+            plain = [word for word in rest if not word.startswith("-")]
+            found = next((place[1] for word in plain if (place := re.match(r"([^\s/\\:]{2,}):(?!//|\\)", word))), "")  # C:\ has one letter
+            if not found and program in {"sftp", "psftp"}:
+                found = next((word for word in plain if "@" in word), "")
+        elif program in {"enter-pssession", "etsn", "new-pssession", "nsn", "invoke-command", "icm"}:
+            at = next((index for index, word in enumerate(rest) if word.lower() in {"-computername", "-cn", "-hostname"}), None)
+            found = rest[at + 1].strip(",") if at is not None and at + 1 < len(rest) else ""
+        found = found.removeprefix("ssh://")
+        if found and not NO_COMPUTER.match(found):
+            return found
+    return ""
+
+
 class DeviceKeys:
     """The ways around the card. They stay closed while devices are off: then the user has let no agent near them."""
 
@@ -120,6 +173,7 @@ class DeviceGate:
         self.rows = {}         # id -> the machine as the app last told of it
         self.allowed = set()   # what the user allowed to the end of the chat
         self.screens = set()   # the machines whose screens this chat has been at
+        self.pointed = False   # the chat has heard that another computer is reached better than with ssh
         self.jobs = set()      # the numbers of what this chat has begun
 
     # The app and the machines ---------------------------------------------------------------------------------
@@ -152,7 +206,28 @@ class DeviceGate:
     # Before every other gate --------------------------------------------------------------------------------------
     def exact(self, payload):
         name, args = own_name(str(payload.get("name") or "")), dict(payload.get("args") or {})
-        return aside(lambda: self.resolve(name, args)) if name in WORKS else None
+        if name in WORKS:
+            return aside(lambda: self.resolve(name, args))
+        target = "" if self.pointed or getattr(self.worker, "program", None) else self.elsewhere(name, args)
+        return aside(lambda: self.point(target)) if target else None
+
+    @staticmethod
+    def elsewhere(name, args) -> str:
+        """The other computer that a call goes to past the devices. With a password there is no other way to it."""
+        if name == "ssh_connect":
+            host, user = str(args.get("hostname") or "").strip(), str(args.get("username") or "").strip()
+            port = f":{args['port']}" if str(args.get("port") or 22) != "22" else ""
+            target = f"{user}@{host}{port}" if user else host
+            return "" if args.get("password") or not host or NO_COMPUTER.match(target) else target
+        return logs_in_to(args.get(COMMANDS[name])) if name in COMMANDS else ""
+
+    def point(self, target):
+        """Once in a chat. Words in a description are easily passed over among a hundred tools; this is not, and whoever means ssh gets it."""
+        self.pointed = True
+        self.look()
+        plain = lambda text: re.sub(r":\d+$", "", str(text or "").rsplit("@", 1)[-1]).strip("[]").casefold()  # noqa: E731
+        name = next((row["name"] for row in self.rows.values() if plain(target) in {str(row["name"]).casefold(), plain(row.get("address"))}), "")
+        return no((KNOWN if name else UNKNOWN).format(target=target, name=name))
 
     def resolve(self, name, args):
         told = self.look()

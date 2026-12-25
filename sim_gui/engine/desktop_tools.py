@@ -759,6 +759,10 @@ class DesktopTools:
         disabled = set(self.options.get("disabled_tools", []))
         for pool in pools:
             pool[:] = [tool for tool in [*pool, *additions] if tool.name not in disabled or tool.name == "mcp_restart"]
+        if self.pilot:
+            from sim_gui.engine.device_tools import reworded
+            for pool in pools:
+                reworded(pool)
         self.publish()
 
     def library_tools(self, StructuredTool):
