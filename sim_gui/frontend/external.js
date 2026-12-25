@@ -17,7 +17,8 @@ window.ExternalModels = (function externalModels() {
     const $$ = (selector) => [...document.querySelectorAll(selector)];
     const results = {};
 
-    const profiles = () => (state.settingsDraft.external_agents ||= []);
+    // An answer of a server may come after the settings were closed: there is no list then.
+    const profiles = () => { const draft = state.settingsDraft || {}; return (draft.external_agents ||= []); };
     /* A server on the internet (OpenRouter, OpenAI and the like) asks for a key; one on this computer
        or the local network does not. */
     const cloudHost = (host) => {

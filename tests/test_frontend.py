@@ -1529,6 +1529,19 @@ def test_other_models_settings_keep_keys_out_of_the_page(page):
     assert test["api_key"] == "sk-or-secret-123" and test["name"] == "OpenRouter"
 
 
+def test_an_answer_about_a_model_may_come_after_the_settings_were_closed(page):
+    """Nothing is asked and nothing breaks then: the page itself says so at its end (uiErrors)."""
+    page.locator('[data-action="settings"]').click()
+    page.locator('[data-action="settings-tab"][data-tab="external"]').click()
+    page.locator('[data-action="ext-add"][data-preset="openrouter"]').click()
+    page.locator('[data-ext="api_key"]').fill('sk-or-secret-123')
+    page.locator('[data-ext="model"]').fill('some/model')
+    page.locator('[data-action="save-settings"]').click()
+    expect(page.locator(".settings-modal")).to_have_count(0)
+    page.wait_for_timeout(1500)
+    assert page.evaluate("window.uiErrors") == []
+
+
 def test_context_meter_says_whose_count_it_shows(page):
     page.locator('[data-action="session"]').click()
     indicator = page.locator('.context-indicator')
