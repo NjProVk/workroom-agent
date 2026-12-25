@@ -11,13 +11,13 @@ The check lies in the course's own file (progress.sqlite3, kept "probe") until t
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 import time
 
 from .services import study, study_probe as probe, study_roles as roles
 from .services.study import Unfit
 from .services.wrong import Wrong
 
-SOON, SOON_OWN = 6, 3  # steps that tasks are made for at once; by one's own model, which takes them one by one
 TOGETHER = 2  # steps in one request, where a server answers several requests side by side
 ROUNDS = 2  # how often tasks for a step are asked for before it is left as it is
 HARDER = 1 / 3  # when no more than this part of the plan is new, a harder plan is offered
@@ -26,7 +26,7 @@ SWAPPED = {"yes": "new", "likely": "new", "part": "likely", "gone": "held"}  # w
 
 class ProbeDesk:
     def __init__(self, hub):
-        self.hub = hub
+        self.hub, self.looking = hub, set()  # the tasks whose answers the Teacher is looking at just now
 
     # The check there is ------------------------------------------------------------------------------------------
     @staticmethod
@@ -65,6 +65,16 @@ class ProbeDesk:
             raise Wrong("There is no check under way", "studyNoTask")
         return course, progress, check
 
+    @contextmanager
+    def held(self, progress):
+        """The check while something in it is changed: the thread that prepares its tasks writes into it too."""
+        with self.hub.lock:
+            check = progress.kept("probe")
+            if not check:
+                raise Wrong("There is no check under way", "studyNoTask")
+            yield check
+            progress.keep("probe", check)
+
     def go(self, course):
         """What comes next: a page of questions, a task, a wait for one, or the end; and what is needed after that is asked for."""
         progress = self.hub.progress(course)
@@ -82,33 +92,30 @@ class ProbeDesk:
                 elif what == "done":
                     check.update(state="done", ended=time.time())
                 progress.keep("probe", check)
-            wanted = check["state"] == "going" and self.wanted(look, told, check, have, 1)
+            wanted = check["state"] == "going" and self.wanted(look, told, check, have)
         if wanted:
             self.hub.put(kind="probe", course=course["id"])
 
     @staticmethod
-    def wanted(look, told, check, have, most) -> dict[str, int]:
-        there = {one: len(rows) for one, rows in have.items()}
-        if check["now"]:
-            there[check["now"]["step"]] = there.get(check["now"]["step"], 0) + 1
-        return look.wanted(told, check["said"], there, most, check["lacked"])
+    def wanted(look, told, check, have) -> dict[str, int]:
+        return look.wanted(told, check["said"], {one: len(rows) for one, rows in have.items()}, check["lacked"], (check["now"] or {}).get("step"))
 
     # The tasks ------------------------------------------------------------------------------------------------------
     def prepare(self, work):
         """Tasks for what the next answers can lead to, round after round, until there are enough for now."""
         hub, failed = self.hub, {}
         course = hub.course(work["course"])
-        progress, many = hub.progress(course), hub.wide(course, "compose")
+        progress, many, steps = hub.progress(course), hub.wide(course, "compose"), {step["id"]: step for step in course["steps"]}
         while True:
             hub.going()
             with hub.lock:
                 check = progress.kept("probe")
-                wanted = self.wanted(self.look(course, check), self.told(check), check, self.at_hand(course, progress), SOON if many else SOON_OWN) if check and check["state"] == "going" else {}
+                wanted = self.wanted(self.look(course, check), self.told(check), check, self.at_hand(course, progress)) if check and check["state"] == "going" else {}
                 if not wanted:
                     hub.job["over"] = True  # what is asked for from now on is a work of its own
                     return
                 hub.job.update(need=hub.job["done"] + len(wanted), own=not many)
-            made = self.compose(course, progress, [step for step in course["steps"] if step["id"] in wanted], many, check)
+            made = self.compose(course, progress, [steps[one] for one in wanted], many)
             failed.update({one: failed.get(one, 0) + 1 for one in wanted if one not in made})
             none = [one for one, times in failed.items() if times >= ROUNDS]
             with hub.lock:
@@ -122,11 +129,9 @@ class ProbeDesk:
             self.go(course)
             hub.tell(course["id"], at_once=True)
 
-    def compose(self, course, progress, steps, many, check) -> set[str]:
-        """The steps that a task came out for. Those that are asked about first are written and checked first."""
+    def compose(self, course, progress, steps, many) -> set[str]:
+        """The steps that a task came out for. steps: those asked about first go first, and are checked first."""
         hub, kinds = self.hub, {step["id"]: probe.kinds(step, course) for step in steps}
-        first = list(self.wanted(self.look(course, check), self.told(check), check, self.at_hand(course, progress), len(steps)))
-        steps = sorted(steps, key=lambda step: first.index(step["id"]) if step["id"] in first else len(first))
 
         def some(rows) -> set[str]:
             hub.at("compose", step=rows[0]["title"])
@@ -137,7 +142,7 @@ class ProbeDesk:
             except Unfit:
                 return set()
             fit = [task for step, row in written if (task := hub.formed(course, progress, step, row, asked, got["model"], kinds[step["id"]]))]
-            fit.sort(key=lambda task: next(at for at, step in enumerate(rows) if step["id"] == task["step"]))
+            fit.sort(key=lambda task: [step["id"] for step in rows].index(task["step"]))
             kept = []
             for part in [fit] if many else [[task] for task in fit]:  # one's own model checks for minutes: the first is given at once
                 hub.at("check", step=rows[0]["title"])
@@ -161,11 +166,9 @@ class ProbeDesk:
         """A new check, or the same once more with other tasks. What was being made for the next lesson waits: it would be
         made of a plan that may change."""
         course = self.hub.course(args.get("id"))
+        progress = self.hub.progress(course)
         with self.hub.lock:
-            job = self.hub.job
-            if job and job["course"] == course["id"] and job["kind"] == "lesson":
-                self.hub.stop.set()
-            progress = self.hub.progress(course)
+            self.hub.call_off(course["id"], {"lesson"})
             progress.keep("probe", self.fresh(course, progress))
             self.hub.troubles.pop(course["id"], None)
         self.go(course)
@@ -184,10 +187,8 @@ class ProbeDesk:
         page, told = self.look(course, check).page(check["said"]), args.get("said") if isinstance(args.get("said"), dict) else {}
         if any(told.get(one) not in probe.WORDS for one in page):
             raise Wrong("Answer each question first", "studyProbeSayAll", field="say")
-        with self.hub.lock:
-            check = progress.kept("probe")
+        with self.held(progress) as check:
             check["said"].update({one: told[one] for one in page})
-            progress.keep("probe", check)
         self.go(course)
         return {"id": course["id"]}
 
@@ -195,10 +196,9 @@ class ProbeDesk:
         """The questions before these, as they were answered."""
         course, progress, check = self.open(args)
         words = [one for one in self.look(course, check).words if one in check["said"]]
-        with self.hub.lock:
+        with self.held(progress) as check:
             for one in words[(len(words) - 1) // probe.PAGE * probe.PAGE:]:
                 check["said"].pop(one)
-            progress.keep("probe", check)
         return {"id": course["id"]}
 
     def tried(self, args) -> dict:
@@ -211,16 +211,14 @@ class ProbeDesk:
             raise Wrong("This task is not in the check any more", "studyNoTask")
         verdict = "opened" if args.get("dunno") else study.judge(task, typed)
         if verdict == "unread" or verdict == "almost" and not now["almost"]:
-            with self.hub.lock:
-                now["almost"] += verdict == "almost"
-                progress.keep("probe", check)
+            with self.held(progress) as check:
+                check["now"]["almost"] += verdict == "almost"
             return {"id": course["id"], "heard": {"task": task["id"], "verdict": verdict}}
         answer = {"task": task["id"], "step": task["step"], "at": time.time(), "typed": "" if verdict == "opened" else typed, "verdict": "right" if verdict == "almost" else verdict,
                   "sure": args.get("sure", True) is not False, "almost": now["almost"], "seconds": min(900, float(args.get("seconds") or 0))}
-        with self.hub.lock:
+        with self.held(progress) as check:
             check["answers"].append(answer)
             check["now"] = None
-            progress.keep("probe", check)
         if verdict == "wrong" and task["kind"] in study.FREE:
             self.look_again(course, progress, check["id"], task, typed)
         self.go(course)
@@ -228,38 +226,36 @@ class ProbeDesk:
 
     def look_again(self, course, progress, identifier, task, typed):
         """Whether what the program did not know was a mistake at all."""
-        thinks = "low" if self.hub.wide(course, "teach") else ""
-
         def work():
+            thinks = "low" if self.hub.wide(course, "teach") else ""
             return roles.read_say(self.hub.ask(course, "teach", roles.ask_say(task, typed, course), ahead=None, thinks=thinks)["text"], task)
 
         def finish(told):
-            with self.hub.lock:
-                check = progress.kept("probe")
-                answer = next((one for one in check["answers"] if one["task"] == task["id"]), None) if check and check["id"] == identifier else None
-                if answer is None:
-                    return
+            self.looking.discard(task["id"])
+            check = progress.kept("probe")
+            if check and check["id"] == identifier and told:
                 fine, text = told
-                answer.update({"verdict": "right", "pardoned": True} if fine else {"say": text})
-                progress.keep("probe", check)
-            if fine:
-                progress.rewrite(study.widened(task, [typed]))
-            self.go(course)
+                with self.held(progress) as check:
+                    for answer in check["answers"]:
+                        if answer["task"] == task["id"]:
+                            answer.update({"verdict": "right", "pardoned": True} if fine else {"say": text})
+                if fine:
+                    progress.rewrite(study.widened(task, [typed]))
+                self.go(course)
             self.hub.tell(course["id"], at_once=True)
+        self.looking.add(task["id"])
         self.hub.aside(work, finish)
 
     def bad(self, args) -> dict:
         """The learner says the task itself is wrong: it proves nothing, whether it is on the screen or was answered."""
-        course, progress, check = self.open(args)
+        course, progress, _check = self.open(args)
         task = progress.task(str(args.get("task") or ""))
-        with self.hub.lock:
-            if task and check["now"] and check["now"]["task"] == task["id"]:
-                check["now"] = None
-            for answer in check["answers"]:
-                if task and answer["task"] == task["id"]:
-                    answer["bad"] = True
-            progress.keep("probe", check)
         if task:
+            with self.held(progress) as check:
+                check["now"] = None if check["now"] and check["now"]["task"] == task["id"] else check["now"]
+                for answer in check["answers"]:
+                    if answer["task"] == task["id"]:
+                        answer["bad"] = True
             progress.drop(task["id"])
             self.hub.throw(progress, task["step"], task["text"], "learner", "", "")
         self.go(course)
@@ -270,37 +266,28 @@ class ProbeDesk:
         course, progress, check = self.open(args)
         if not check["answers"] and not check["said"]:
             return self.drop(args)
-        self.quiet(course)
-        with self.hub.lock:
+        self.hub.call_off(course["id"], {"probe"})
+        with self.held(progress) as check:
             check.update(state="done", ended=time.time(), now=None)
-            progress.keep("probe", check)
         return {"id": course["id"]}
 
     def turn(self, args) -> dict:
         """A step the learner puts back into the plan, or takes out of it."""
-        course, progress, check = self.open(args)
+        course, progress, _check = self.open(args)
         step = str(args.get("step") or "")
-        with self.hub.lock:
+        with self.held(progress) as check:
             check["swap"] = [one for one in check["swap"] if one != step] + ([step] if step not in check["swap"] else [])
-            progress.keep("probe", check)
         return {"id": course["id"]}
 
     def drop(self, args) -> dict:
         """No check, or none of its outcome: the plan stays as it was."""
         course, progress, _check = self.open(args)
-        self.quiet(course)
+        self.hub.call_off(course["id"], {"probe"})
         progress.keep("probe", None)
         self.hub.troubles.pop(course["id"], None)
         if course["state"] == "plan":  # a plan drawn anew does not begin with a check that was declined
             self.hub.save({**course, "level": "some", "given": {**(course.get("given") or {}), "level": "some"}} if course["level"] == "probe" else course)
         return {"id": course["id"]}
-
-    def quiet(self, course):
-        """Nothing more is prepared for the check."""
-        with self.hub.lock:
-            self.hub.line = type(self.hub.line)(one for one in self.hub.line if not (one["course"] == course["id"] and one["kind"] == "probe"))
-            if self.hub.job and self.hub.job["course"] == course["id"] and self.hub.job["kind"] == "probe":
-                self.hub.stop.set()
 
     def use(self, args) -> dict:
         """The outcome is agreed to: what is known leaves the plan, what was forgotten comes back, and the lessons go on from there."""
@@ -317,7 +304,8 @@ class ProbeDesk:
     def harder(self, args) -> dict:
         """Nearly all of the plan is known: another one, that begins where this one ends."""
         course, _progress, check = self.open(args)
-        knows = [step["title"] for step in course["steps"] if self.groups(course, check)[step["id"]]["group"] in {"yes", "likely"}]
+        groups = self.groups(course, check)
+        knows = [step["title"] for step in course["steps"] if groups[step["id"]]["group"] in {"yes", "likely"}]
         given = {**(course.get("given") or {"goal": course["asked"], "language": course["language"]}), "level": "good", "minutes": course["minutes"], "days": course["days"], "until": course["until"], "knows": knows}
         self.hub.put(kind="map", course=course["id"], given=given, models=course.get("models") or {})
         return {"id": course["id"]}
@@ -336,8 +324,9 @@ class ProbeDesk:
         page, now = look.page(check["said"]) if going else [], check["now"] if going else None
         steps, numbers = {step["id"]: step for step in course["steps"]}, {one: at for at, one in enumerate(look.ids, 1)}
         marks = {"yes": "yes", "likely": "likely", "held": "likely", "part": "no", "gone": "no"}
-        asked = {**self.told(check), **check["said"]}
-        out = {"state": "done" if not going else "words" if page else "task" if now else "wait", "fresh": course["state"] == "plan", "answered": len(check["answers"]), "said": len(check["said"]),
+        told = self.told(check)
+        asked, count = {**told, **check["said"]}, sum(map(len, told.values()))
+        out = {"state": "done" if not going else "words" if page else "task" if now else "wait", "fresh": course["state"] == "plan", "answered": count, "said": len(check["said"]),
                "way": [{"id": one, "title": steps[one]["title"], "mark": marks.get(row["group"]) or ("no" if one in asked else ""), "now": bool(now) and now["step"] == one} for one, row in groups.items()] if look.tasks else []}
         if page:
             before = len([one for one in look.words if one in check["said"]])
@@ -345,7 +334,7 @@ class ProbeDesk:
         if now and not page:
             task = progress.task(now["task"])
             out["task"] = {**study.shown(task), "title": steps[now["step"]]["title"], "number": numbers[now["step"]], "of": len(steps), "done": {}}
-            out["left"] = probe.MOST - len(check["answers"]) - 1
+            out["left"] = probe.MOST - count - 1
         if not going:
             out["result"] = self.result(course, progress, check, groups)
         return out
@@ -355,8 +344,7 @@ class ProbeDesk:
         gone, short = ({one for one, row in groups.items() if row["group"] in names} for names in ({"yes", "likely"}, {"part"}))
         weeks, left = probe.weeks(steps, gone, short), [one for one, row in groups.items() if row["group"] in {"new", "part", "gone"}]
         answers = [(one, task) for one in check["answers"] if not one.get("bad") and (task := progress.task(one["task"]))]
-        waits = {one["task"] for one in check["answers"] if one["verdict"] == "wrong" and "say" not in one} if self.hub.threads else set()
         return {"steps": [{"id": one, "title": titles[one], "swapped": row["group"] != row["was"], **row} for one, row in groups.items()], "weeks": weeks, "were": len([one for one in titles if one not in check["kept"]]), "left": len(left), "weeks_was": len({step["week"] for step in steps}),
-                "weeks_now": len({weeks[one] for one in left}), "tasks": len(check["answers"]), "words": len(check["said"]), "minutes": max(1, round(sum(one["seconds"] for one in check["answers"]) / 60)) if check["answers"] else 0,
+                "weeks_now": len({weeks[one] for one in left}), "tasks": len(answers), "words": len(check["said"]), "minutes": max(1, round(sum(one["seconds"] for one in check["answers"]) / 60)) if check["answers"] else 0,
                 "lacked": [titles[one] for one in check["lacked"] if one in titles and not self.told(check).get(one)], "harder": course["state"] == "plan" and bool(gone) and len([one for one in left if groups[one]["group"] == "new"]) <= HARDER * len(steps),
-                "answers": [{**self.hub.task_view(task, {"open": True, "verdict": one["verdict"], "typed": one["typed"], "say": one.get("say", ""), "pardoned": bool(one.get("pardoned"))}, titles), "sure": one["sure"], "looked": one["task"] in waits} for one, task in answers]}
+                "answers": [{**self.hub.task_view(task, {"open": True, "verdict": one["verdict"], "typed": one["typed"], "say": one.get("say", ""), "pardoned": bool(one.get("pardoned"))}, titles), "sure": one["sure"], "looked": one["task"] in self.looking} for one, task in answers]}

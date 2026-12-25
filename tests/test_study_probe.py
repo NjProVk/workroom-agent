@@ -128,13 +128,18 @@ def test_what_is_prepared_covers_whatever_is_answered():
     look = probe.Look(chain(12))
     first = look.next({}, {})
     after = {look.next({first: [said]}, {}) for said in ("good", "opened", "wrong")}
-    soon = look.wanted({}, {}, {}, 6)
-    assert list(soon)[0] == first and after <= set(soon) and len(soon) <= 6
-    # What is there already is not made again.
-    assert first not in look.wanted({}, {}, {first: 2}, 6)
-    # Near the end nothing more is needed.
+    soon = look.wanted({}, {}, {})
+    assert list(soon)[0] == first and set(soon) == {first} | after and len(soon) <= 4
+    # A step that is asked about once more after a slip needs two.
+    assert soon[first] == (2 if look.next({first: ["wrong"]}, {}) == first else 1)
+    # What is there already is not made again, and what is before the learner is there.
+    assert look.wanted({}, {}, {one: 2 for one in soon}) == {}
+    assert look.wanted({}, {}, {}, asked=first).get(first, 0) == soon[first] - 1
+    # The one before the learner need not be the best one: what comes after it is what is needed.
+    assert set(look.wanted({}, {}, {}, asked="s4")) == {look.next({"s4": [said]}, {}) for said in ("good", "opened", "wrong")}
+    # At the end nothing more is needed.
     _look, told, _asked = walk(chain(12), lambda number: "good" if number <= 7 else "opened")
-    assert look.wanted(told, {}, {}, 6) == {}
+    assert look.wanted(told, {}, {}) == {}
 
 
 # What the answers amount to ----------------------------------------------------------------------------------------------------

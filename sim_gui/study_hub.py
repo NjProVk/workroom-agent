@@ -724,16 +724,16 @@ class StudyHub(QObject):
             self.put(kind="lesson", course=course["id"], ahead=True)
 
     def aside(self, work, finish):
-        """A question to a model that nobody waits for: finish gets its answer on the window's thread; no answer, no harm."""
+        """A question to a model that nobody waits for: finish gets its answer on the window's thread, or None for none."""
         def go():
             try:
-                value, fine = work(), True
+                value = work()
             except Exception:
-                value, fine = None, False
+                value = None
 
             def back():
                 self.threads.discard(thread)
-                if fine and not self.closing.is_set():
+                if not self.closing.is_set():
                     finish(value)
             try:
                 self.came.emit(back)
@@ -949,11 +949,18 @@ class StudyHub(QObject):
         return {**{key: change[key] for key in ("wish", "say", "every")}, "add": [{"title": step["title"], "after": titles.get(step["after"], "")} for step in change["add"]], "out": [titles[one] for one in change["out"] if one in titles]}
 
     def halt(self, args) -> dict:
-        with self.lock:
-            self.line = deque(one for one in self.line if one["course"] != str(args.get("id") or ""))
-            if self.job and self.job["course"] == str(args.get("id") or ""):
-                self.stop.set()
+        self.call_off(str(args.get("id") or ""))
         return {"id": str(args.get("id") or "")}
+
+    def call_off(self, identifier, kinds=()):
+        """What is being prepared for a course, or waits for it: all of it, or only works of these kinds. It takes a moment to
+        break off; what is asked for meanwhile is a work of its own (put)."""
+        with self.lock:
+            ours = lambda one: one["course"] == identifier and (not kinds or one["kind"] in kinds)  # noqa: E731
+            self.line = deque(one for one in self.line if not ours(one))
+            if self.job and ours(self.job):
+                self.job["over"] = True
+                self.stop.set()
 
     def current(self, args) -> tuple:
         """(course, progress, the open lesson, the task, what was done with it)."""

@@ -8,7 +8,6 @@ follows the order of the plan. Nothing that was not asked is ever called known: 
 """
 from __future__ import annotations
 
-import heapq
 import math
 
 from .study import WAYS, strength, ways
@@ -16,16 +15,17 @@ from .study import WAYS, strength, ways
 MOST = 10  # tasks in one check
 PAGE = 4  # questions about experience on one page
 FEW = 3  # with fewer steps than that to give tasks on, all of them are asked by word: nobody waits a minute for one task
-TWICE = 2  # tasks on one step, at most
-HOLD = .8  # from this chance on a step nobody asked about is taken out of the plan
+HOLD = .85  # from this chance on a step nobody asked about is taken out of the plan
 PLAIN = .12  # what is as clear as that is not worth a task
 SURPRISE = .45  # a wrong answer where a right one was as likely as that may be a slip
-ENOUGH = .6  # a task at hand is taken instead of a better one still being made when it tells that part of what the other would
+LITTLE = .04  # less doubt than that taken away is not worth a task
+ENOUGH = .8  # a task at hand is taken instead of a better one still being made when it tells that part of what the other would
 SPOTS = 31  # places along the plan, and a little beyond both ends, where the learner may stand
 BESIDE = .4  # how much an answer says of a step that neither stands on the one asked about nor carries it
 LOOSE = .3  # the chance of what stands on a step that was done with a doubt, at most
-YES = {"yes", "once"}
+YES = {"yes": .97, "once": .89}  # done twice, or once: how sure it makes what the step stands on; one task may be too easy
 WORDS = {"yes": "yes", "hard": "part", "no": "no"}
+MARKED = {"yes": .98, "once": .9, "part": .5, "no": .04}  # the chance that a step asked about is known
 
 
 # Whom to ask, and how ------------------------------------------------------------------------------------------------------
@@ -95,62 +95,70 @@ class Look:
         found = [least + span * row[column] for row in self.curve]
         return found if mark in YES else [1 - share for share in found] if mark == "no" else [math.sqrt(share * (1 - share)) for share in found]
 
-    def weighed(self, told, said) -> dict:
-        """What the answers say of each step: "marks" of those asked, what is known with them ("up"), what cannot be without
-        them ("down") or hardly can ("loose"), and for each step the weight of every spot where the learner may stand. An
-        answer on another line of the plan says less of it."""
-        marks = {one: standing(rows) for one, rows in told.items() if rows}
+    def weights(self, marks, said) -> dict[str, list[float]]:
+        """For each step the weight of every spot where the learner may stand, by all the answers there are."""
         heard = [(one, self.shares(one, mark)) for one, mark in marks.items()] + [(one, self.shares(one, WORDS[word], True)) for one, word in said.items() if one in self.at]
-        weights = {}
+        out = {}
         for one in self.tasks:
             weight = self.first
             for other, shares in heard:
                 weight = self.tilted(weight, one, other, shares)
-            weights[one] = weight
-        return {"marks": marks, "weights": weights, "up": set().union(*(self.below[one] for one, mark in marks.items() if mark in YES)), "down": set().union(*(self.above[one] for one, mark in marks.items() if mark == "no")),
-                "loose": set().union(*(self.above[one] for one, mark in marks.items() if mark == "part"))}
+            out[one] = weight
+        return out
 
     def tilted(self, weight, one, other, shares) -> list[float]:
+        """The same with one answer more. On another line of the plan it says less."""
         near = other in self.below[one] or other in self.above[one]
         return [part * share for part, share in zip(weight, shares)] if near else [part * share ** BESIDE for part, share in zip(weight, shares)]
 
-    def chance(self, one, weight, marks, up, down, loose) -> float:
-        if mark := marks.get(one):
-            return {"yes": .98, "once": .9, "part": .5, "no": .04}[mark]
+    def bounds(self, marks) -> tuple[dict, dict]:
+        """What the marks say of the steps bound to those asked: what is known with them, at the least, and what can be
+        without them, at the most."""
+        least, most = {}, {}
+        for one, mark in marks.items():
+            for other in self.below[one] if mark in YES else ():
+                least[other] = max(least.get(other, 0), YES[mark])
+            for other in self.above[one] if mark not in YES else ():
+                most[other] = min(most.get(other, 1), .6 if other in self.kept else .05 if mark == "no" else LOOSE)
+        return least, most
+
+    def chance(self, one, weight, least, most) -> float:
         column = self.at[one]
         found = self.kept[one] if one in self.kept else sum(part * row[column] for part, row in zip(weight, self.curve)) / sum(weight)
-        if one in self.trusted:
-            found = max(found, HOLD)
-        if one in up and one not in down:
-            return max(found, .97)
-        if one in up:
-            return found
-        return min(found, .6 if one in self.kept else .05 if one in down else LOOSE if one in loose else 1) if one in down | loose else found
+        found = max(found, HOLD) if one in self.trusted else found
+        if one in least:  # done with something harder; a failure below it leaves it open
+            return found if most.get(one, 1) < LOOSE else max(found, least[one])
+        return min(found, most.get(one, 1))
 
     def chances(self, told, said) -> dict[str, float]:
         """For each step that tasks are given on, how likely it is known."""
-        now = self.weighed(told, said)
-        return {one: self.chance(one, now["weights"][one], now["marks"], now["up"], now["down"], now["loose"]) for one in self.tasks}
+        marks = {one: standing(rows) for one, rows in told.items() if rows}
+        weights, bounds = self.weights(marks, said), self.bounds(marks)
+        return {one: MARKED[marks[one]] if one in marks else self.chance(one, weights[one], *bounds) for one in self.tasks}
 
     # What is asked next --------------------------------------------------------------------------------------
     def gains(self, told, said, barred=()) -> dict[str, float]:
-        """What a first task on each step would tell: how much doubt about the plan it takes away. Only steps worth one."""
-        now = self.weighed(told, said)
-        marks, up, down, loose, weights = now["marks"], now["up"], now["down"], now["loose"], now["weights"]
-        found, out = {one: self.chance(one, weights[one], marks, up, down, loose) for one in self.tasks}, {}
+        """What a task on each step would tell: how much doubt about the plan it takes away. A first task where the answer is
+        open, a second one on the hardest things done once: the rest is judged by them."""
+        marks = {one: standing(rows) for one, rows in told.items() if rows}
+        weights, bounds, out = self.weights(marks, said), self.bounds(marks), {}
+        found = {one: self.chance(one, weights[one], *bounds) for one in self.tasks if one not in marks}
         doubt = sum(one * (1 - one) for one in found.values())
 
-        def after(asked, mark, up, down):
-            shares, left = self.shares(asked, mark), 0.0
-            for one in self.tasks:
-                if one != asked:
-                    likely = found[one] if one in marks else self.chance(one, self.tilted(weights[one], one, asked, shares), marks, up, down, loose)
-                    left += likely * (1 - likely)
-            return left
-        for one in self.tasks:
-            if not told.get(one) and one not in barred and min(found[one], 1 - found[one]) >= PLAIN:
-                out[one] = doubt - found[one] * after(one, "once", up | self.below[one], down) - (1 - found[one]) * after(one, "no", up, down | self.above[one])
-        return out
+        def after(asked, mark):
+            """The doubt that is left when a step turns out to be so."""
+            now, shares = {**marks, asked: mark}, self.shares(asked, mark)
+            bounds, told_anew = self.bounds(now), self.weights(now, said) if asked in marks else None
+            likely = [self.chance(one, told_anew[one] if told_anew else self.tilted(weights[one], one, asked, shares), *bounds) for one in found if one != asked]
+            return sum(one * (1 - one) for one in likely)
+        for one, chance in found.items():
+            if one not in barred and min(chance, 1 - chance) >= PLAIN:
+                out[one] = doubt - chance * after(one, "once") - (1 - chance) * after(one, "no")
+        good = [one for one, mark in marks.items() if mark in YES]
+        for one in good:
+            if marks[one] == "once" and one not in barred and one not in self.kept and not any(one in self.below[other] for other in good):
+                out[one] = doubt + LITTLE - .9 * after(one, "yes") - .1 * after(one, "part")
+        return {one: gain for one, gain in out.items() if gain >= LITTLE}
 
     def again(self, told, said, barred=()) -> str | None:
         """A step whose only answer was wrong though a right one was likely: anybody slips."""
@@ -158,12 +166,6 @@ class Look:
             if rows == ["wrong"] and one not in barred and self.chances({key: row for key, row in told.items() if key != one}, said)[one] >= SURPRISE:
                 return one
         return None
-
-    def proof(self, told, barred=()) -> str | None:
-        """The hardest step that was done once: the rest is judged by it, so it is worth a second task."""
-        good = [one for one in self.tasks if standing(told.get(one)) in YES]
-        tops = [one for one in good if not any(one in self.below[other] for other in good) and len(told[one]) < TWICE and one not in barred and one not in self.kept]
-        return tops[-1] if tops else None
 
     def next(self, told, said, barred=()) -> str | None:
         """The step to ask about, or None: nothing more is worth a task. told: step -> what its answers were worth, in
@@ -173,7 +175,7 @@ class Look:
         if one := self.again(told, said, barred):
             return one
         gains = self.gains(told, said, barred)
-        return max(gains, key=gains.get) if gains else self.proof(told, barred)
+        return max(gains, key=gains.get) if gains else None
 
     def now(self, told, said, have, barred=(), coming=True) -> tuple[str, str]:
         """("ask", step), ("wait", step) or ("done", ""). have: step -> how many tasks are at hand; coming: whether more are
@@ -189,22 +191,20 @@ class Look:
             barred.add(one)
         return "done", ""
 
-    def wanted(self, told, said, have, most, barred=()) -> dict[str, int]:
-        """The steps that tasks are needed for soon, the likeliest first, each with how many: whatever is answered next, and
-        after that. have: what is at hand already."""
-        out, line, count = {}, [(-1.0, 0, told)], 0
-        while line and len(out) < most and count < 4 * most:
-            likely, _number, rows = heapq.heappop(line)
-            one = self.next(rows, said, barred)
-            if one is None:
-                continue
-            lack = len(rows.get(one, ())) - len(told.get(one, ())) + 1 - have.get(one, 0)
-            if lack > 0:
-                out[one] = max(out.get(one, 0), lack)
-            found = self.chances(rows, said)[one] if not rows.get(one) else .6
-            for word, part in (("good", found), ("opened", (1 - found) * .55), ("wrong", (1 - found) * .45)):
-                count += 1
-                heapq.heappush(line, (likely * part, count, {**rows, one: [*rows.get(one, ()), word]}))
+    def wanted(self, told, said, have, barred=(), asked=None) -> dict[str, int]:
+        """The steps that a task is needed for, the likeliest first, each with how many: the next one to be asked about and,
+        whatever is answered there, the one after it. asked: the step whose task is before the learner already; have: what is
+        at hand."""
+        now = asked or self.next(told, said, barred)
+        if now is None:
+            return {}
+        likely = told.get(now) or self.chances(told, said)[now] >= .5
+        words, out = ("good", "opened", "wrong") if likely else ("opened", "wrong", "good"), {}
+        for rows in (*(() if asked else (told,)), *({**told, now: [*told.get(now, ()), word]} for word in words)):
+            if one := self.next(rows, said, barred):
+                lack = len(rows.get(one, ())) - len(told.get(one, ())) + (0 if one == asked else 1) - have.get(one, 0)
+                if lack > 0:
+                    out[one] = max(out.get(one, 0), lack)
         return out
 
     def page(self, said) -> list[str]:

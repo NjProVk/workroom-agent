@@ -7,7 +7,8 @@ import time
 import pytest
 
 from sim_gui.services import external_models, study, study_probe
-from test_study_hub import Models, desk  # noqa: F401 (fixture)
+from test_qt_bridge import spin_until
+from test_study_hub import Models, Reply, desk  # noqa: F401 (fixture)
 
 DAY = 86400
 
@@ -414,3 +415,77 @@ def test_the_check_is_the_learners_own(many, tmp_path, monkeypatch):
     shared = study.shared(course, many.hub.progress(course))
     assert "marks" not in json.dumps(shared) and [step["week"] for step in shared["course"]["steps"]] == [1 + at // 3 for at in range(12)]
 
+
+
+# Two things at once --------------------------------------------------------------------------------------------------------------------
+def held(desk):  # noqa: F811
+    """The next request to a model waits until it is let go; only then does it see that it was broken off."""
+    import threading
+    gate = threading.Event()
+
+    def wait():
+        gate.wait(20)
+        desk.hub.going()
+        return Reply('{"tasks": []}')
+    return gate, wait
+
+
+def test_ended_and_begun_again_at_once_the_check_gets_its_tasks(many):
+    """The request that is being broken off is still there when the new check asks for its own."""
+    identifier = begun(many)
+    answered(many, identifier, known=7, most=1)
+    progress = many.hub.progress(many.hub.course(identifier))
+    for task in progress.unseen():
+        progress.seen(task["id"])
+    gate, wait = held(many)
+    many.models.before = [wait]
+    task = opened(many, identifier)["probe"]["task"]
+    many.ask("probe_try", id=identifier, task=task["id"], dunno=True)
+    spin_until(many.app, lambda: not many.models.before, timeout=10)
+    assert opened(many, identifier)["probe"]["state"] == "wait"
+    many.ask("probe_end", id=identifier)
+    many.ask("probe", id=identifier)
+    gate.set()
+    many.settle()
+    assert progress.kept("probe")["now"]  # without the course having been opened anew
+
+
+def test_a_lesson_called_off_and_asked_for_again_is_made(many):
+    identifier = begun(many, level="new")
+    gate, wait = held(many)
+    many.models.before = [wait]
+    many.ask("accept", id=identifier)
+    spin_until(many.app, lambda: not many.models.before, timeout=10)
+    many.ask("stop", id=identifier)
+    many.ask("start", id=identifier)
+    gate.set()
+    many.settle()
+    assert opened(many, identifier)["lesson"]
+
+
+def test_only_what_the_teacher_looks_at_is_said_to_be_looked_at(many):
+    words(many)
+    identifier = begun(many)
+    gate, wait = held(many)
+    task = opened(many, identifier)["probe"]["task"]
+    many.models.before = [wait]
+    many.ask("probe_try", id=identifier, task=task["id"], typed="wrongly")
+    spin_until(many.app, lambda: not many.models.before, timeout=10)
+    task = opened(many, identifier)["probe"]["task"]
+    many.ask("probe_try", id=identifier, task=task["id"], dunno=True)
+    many.ask("probe_end", id=identifier)
+    assert [row["looked"] for row in opened(many, identifier)["probe"]["result"]["answers"]] == [True, False]
+    gate.set()  # what comes is no answer at all
+    many.settle()
+    assert [row["looked"] for row in opened(many, identifier)["probe"]["result"]["answers"]] == [False, False]
+
+
+def test_a_task_that_was_wrong_itself_does_not_use_up_the_check(many):
+    identifier = begun(many)
+    task = opened(many, identifier)["probe"]["task"]
+    many.ask("probe_try", id=identifier, task=task["id"], dunno=True)
+    many.settle()
+    many.ask("probe_bad", id=identifier, task=task["id"])
+    many.settle()
+    probe = opened(many, identifier)["probe"]
+    assert (probe["answered"], probe["left"]) == (0, study_probe.MOST - 1)
