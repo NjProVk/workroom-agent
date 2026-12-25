@@ -350,7 +350,7 @@
   "device.screenNote": "Снимок уйдёт модели этого чата.",
   "device.controlTitle": "Поработать мышью и клавиатурой этого устройства?",
   "device.scopeScreen": "просмотр этого экрана в этом чате",
-  "device.scopeControl": "мышь и клавиатура этого устройства в этом чате",
+  "device.scopeControl": "мышь и клавиатуру этого устройства в этом чате",
   "device.step_click": "Щёлкнуть",
   "device.step_mouse_move": "Навести",
   "device.step_drag": "Перетащить",
