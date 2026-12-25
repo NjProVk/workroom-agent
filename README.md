@@ -243,9 +243,11 @@ next step ready. Every watcher keeps a journal. ([docs/WATCHERS.en.md](docs/WATC
 Write what you want to learn, “maths for an exam” or “guitar from scratch”, and by what date. One model draws up
 the plan, another explains and answers your questions, a third writes the tasks, a fourth solves them without
 seeing the answers; what does not pass never reaches you. The app itself runs the course: it works out anew
-whatever can be calculated, remembers what you mixed up, and brings each thing back before it is forgotten. Add
-your own textbook, and the lessons follow it and name the page. All of it works on a model of your own as well
-as on one in the cloud.
+whatever can be calculated, remembers what you mixed up, and brings each thing back before it is forgotten.
+
+Know some of it already? Up to ten short tasks find out how much, and the plan begins where you stand. Add your
+own textbook, and the lessons follow it and name the page. All of it works on a model of your own as well as on
+one in the cloud.
 
 Some of the courses it has been tried on, and what you do in them:
 
@@ -456,7 +458,8 @@ replaces the app's folder.
   changes the way you said, it tells you or gives the agent a task
   ([docs/WATCHERS.en.md](docs/WATCHERS.en.md)).
 - Learning: a course for any goal. The models you choose draw up a plan, explain and write the tasks;
-  the app checks every task before you see it, keeps the pace and brings back what is being forgotten.
+  the app finds out what you know already, checks every task before you see it, keeps the pace and brings
+  back what is being forgotten.
 - Help of a stronger model: when the app's own record says the chat's model is stuck, a card offers to ask
   another one, with what it would cost and the exact text that would leave.
 - Your other computers, servers and phones (Settings → Devices): the agent runs commands and moves files

@@ -6,9 +6,23 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Learning: a check of what you know already.** Choose “Check what I know” as your level, or press it under a plan: up
+  to 10 short tasks find out where you stand, from the middle of the plan on. What you know leaves the plan, what is shaky
+  is gone through faster, and you agree to it first. What was not asked is called probably known, and the first lessons
+  ask about it once. Things done by hand are asked in words. In a course under way the same check after a break brings
+  back what was forgotten.
+
+### Changed
+
+- A step of a course that you mark as known yourself is asked about once in the next lessons. If that does not work out,
+  it is taught.
+
 ### Fixed
 
 - “Connection settings” beside a trouble in Learning opened an empty page of Settings instead of Connection.
+- A plan of a course drawn anew took “I know this already” over from the old one, for other steps.
 
 ## [0.10.0] - 2026-12-25
 
