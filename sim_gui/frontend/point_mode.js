@@ -49,7 +49,7 @@ window.PointMode = { create(host) {
   function attach(panel) {
     const boxes = new WeakMap(); // an element -> where the last picture has it: shares of the picture, or null
     let button = null, layer = null, line = null, question = null, editor = null, watch = null;
-    let hover = null, trail = [], pointer = null, looking = false, over = false, asked = [];
+    let hover = null, trail = [], pointer = null, looking = false, later = [], over = false, asked = [];
     let early = null; // letters typed after a click, before its field is there
     const find = (selector) => panel.root()?.querySelector(selector);
     const boxOf = (item) => (boxes.has(item) ? boxes.get(item) : item.box);
@@ -299,7 +299,15 @@ window.PointMode = { create(host) {
       const box = layer.getBoundingClientRect();
       return { x: (event.clientX - box.left) / box.width, y: (event.clientY - box.top) / box.height };
     };
-    /* One question at a time on its way; the next one asks about the newest place. */
+    /* One question at a time on its way; the next one asks about the newest place, and a key pressed meanwhile waits for
+       the answer: it is about what will be outlined, not about what was. */
+    const after = (action) => (looking ? void later.push(action) : action());
+    function free() {
+      looking = false;
+      if (!layer || !mode.on) later = [];
+      while (later.length && !looking) later.shift()();
+      if (!looking && pointer) look(pointer);
+    }
     async function look(point) {
       pointer = point;
       if (looking) return;
@@ -314,10 +322,9 @@ window.PointMode = { create(host) {
         trail = [];
         place();
       }
-      looking = false;
+      free();
     }
     async function step(way) {
-      if (looking) return;
       looking = true;
       try {
         if (!hover) hover = await panel.call("point_look", { x: 0.5, y: 0.35 });
@@ -334,7 +341,7 @@ window.PointMode = { create(host) {
       } catch (error) {
         panel.status(error.message);
       } finally {
-        looking = false;
+        free();
       }
     }
     function listen() {
@@ -358,6 +365,7 @@ window.PointMode = { create(host) {
         }
         const at = spot(event), add = event.shiftKey;
         if (!add) close();
+        later = [];
         early = "";
         try {
           const found = await panel.call("point_look", at);
@@ -381,8 +389,14 @@ window.PointMode = { create(host) {
           return void event.stopPropagation();
         }
         const page = { PageDown: 0.8, PageUp: -0.8 }[event.key];
-        if (WAYS[event.key]) step(WAYS[event.key]);
-        else if (event.key === "Enter") { if (hover) choose(hover, event.shiftKey); }
+        if (WAYS[event.key]) { if (!looking || !event.repeat) after(() => step(WAYS[event.key])); } // held down, it goes as fast as the answers come
+        else if (event.key === "Enter") {
+          if (looking) early = "";
+          after(() => {
+            if (hover) choose(hover, event.shiftKey);
+            early = null;
+          });
+        }
         else if (page) { if (!panel.locked()) panel.enqueue("scroll", { x: 10, y: 10, dx: 0, dy: page * panel.frame().height }); }
         else if (event.key === "Escape") {
           turn(false);

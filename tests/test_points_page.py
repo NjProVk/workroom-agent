@@ -132,6 +132,32 @@ def test_what_is_typed_before_the_field_is_there_is_not_lost(page):  # noqa: F81
     expect(page.locator("#attachments .point-chip")).to_contain_text("Make it green")
 
 
+def test_an_arrow_pressed_before_the_answer_is_not_lost(page):  # noqa: F811
+    side(page)
+    page.locator(".point-toggle").click()
+    expect(page.locator(LAYER)).to_be_visible()
+    page.evaluate("""() => { const answer = window.__fixtureReply;
+      window.__fixtureReply = (method, args) => ({ ...answer(method, args), ...(['point_look', 'point_step'].includes(args.action) ? { delay: 400 } : {}) }); }""")
+    page.locator(LAYER).focus()
+    page.locator(LAYER).hover(position=spot(page, "#cards .card:nth-child(2) h3"))
+    page.keyboard.press("ArrowUp")
+    expect(page.locator(".point-hover bdi")).to_have_text("блок «Флэт уайт»")
+    # Held down, it goes at the pace of the answers and stops with the key.
+    steps = "window.pointSite.asked.filter(([action]) => action === 'point_step').length"
+    for _ in range(6):
+        page.keyboard.down("ArrowRight")
+    page.keyboard.up("ArrowRight")
+    expect(page.locator(".point-hover bdi")).to_have_text("блок «Фильтр»")
+    page.wait_for_timeout(500)
+    assert page.evaluate(steps) == 2
+    # Enter is about what the arrows lead to, and what is typed next is for the field it opens.
+    page.keyboard.press("ArrowUp")
+    page.keyboard.press("Enter")
+    page.keyboard.type("Wider")
+    expect(page.locator(".point-editor textarea")).to_have_value("Wider")
+    expect(page.locator(".point-title")).to_have_text("1раздел «Эспрессо»")
+
+
 def test_the_keyboard_alone_is_enough(page):  # noqa: F811
     side(page)
     page.locator(".point-toggle").focus()
