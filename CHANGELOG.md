@@ -6,22 +6,45 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+The app reaches beyond one computer and one model: it works on your other devices, keeps watch by itself, teaches, and
+keeps closed files and secrets away from models. The main things:
+
+- **Your other computers, servers and phones**: the agent runs commands there, moves files and, if you allow it, uses the
+  screen.
+- **Learning**: courses for any goal; every task is solved and checked before you get it.
+- **Watchers**, actions shown once and done again without a model, marks on a page, and a question about anything on
+  the screen.
+- **Locks**: files, whole projects and secrets by name that are closed to models.
+- **Your own model in one press**, saved connections, and the help of a stronger model when the chat's own is stuck.
+- **An honest summary** under each answer: what was checked, what failed, what was not done.
+- **Security programs**: limits, a journal and findings for authorised security testing.
+- **Accessibility**: a page of its own, the left hand, the keyboard and screen readers, Arabic and Urdu from right to left.
+- **Speed**: an engine starts about four times faster, and a chat of a thousand messages opens about ten times faster.
+
 ### Added
 
-- Notes of your own, in one window with the bookmarks (“Bookmarks and notes” in the sidebar): select a piece of a chat and
-  press “To notes” beside it or in its menu, or write your own in the window. A note stays in its project until you show it
-  in all of them, leads back to the message it came from and outlives the chat. No model sees your notes: one goes to it
-  only when you put it into a message.
+#### Your other computers
+
+- Devices (Settings → Devices, off as they come): the agent works on the user's other computers, servers and
+  phones. It runs a command on one of them or on a whole label, follows long ones, reads, writes and copies
+  files. A server is reached over SSH with the user's own keys, and nothing is installed on it; a computer or
+  a phone runs one small program and is added by six digits, a command or a QR code. Each call asks on a card
+  with the exact devices, full access or not, unless the user trusts a device with full access; a new device
+  needs their yes too, and neither the phone page nor a channel can give it. Closed files never go to a
+  device, a closed project asks about each call, a hidden secret goes only to the devices on its card, and Stop
+  ends the command there as well. A journal keeps what was done, where and by which program. The list is
+  shared with other MCP clients through machine-pilot-mcp, which comes with the app.
 - The screen of another device (Settings → Devices, closed for each one until you open it): the agent looks at it and,
   if you allow that too, uses its mouse and keyboard, over SSH as well as through the program there. A card asks about
   each look and each step, and shows on the picture where a click will go, until you allow it for the chat. Meanwhile a
   sign with a stop button stands on that screen, and while somebody there uses the mouse or the keyboard the agent waits.
   What it sees stands in the answer; the picture is kept with the chat on this computer, not on the device.
-- A watcher can be asked for in your own words, at the top of its window: the agent finds where to look, checks it and
-  sets the watcher up in a chat of its own.
 - A device can be switched off and stays in the list with all its settings: nothing is done on it, whoever asks, until you
   switch it on.
 - A command on another of your devices comes with a few words on what it is for, as one on this computer does.
+
+#### Learning
+
 - Learning (in the sidebar; Settings → Schedule, on): courses for any goal in a tab of their own. The Planner sets out the
   steps by weeks, the Teacher explains, the Composer writes the tasks, the Checker solves them without seeing the
   answers, each on a model of your choice; the app works out anew whatever can be calculated, and what did not hold is
@@ -36,24 +59,19 @@ All notable changes to Workroom Agent are listed here. The format follows
   what should be different: the Planner shows what would change, and changes it at your word. Notes: select text in a
   lesson or write one yourself, take it into a lesson or talk it over with an agent. Your own textbook with the page
   named, a date to be ready by, a course as a file for somebody else.
-- The model names a new chat: a short title written at the start of its first answer and taken out of it
-  before it is shown. No request is spent on it and the server's cache holds. A title of your own is never
-  touched (Settings → Agent, on). Ask the agent for another name
-  at any time, and it renames the chat itself.
-- Show it once (“Record” in the browser panel, “Actions” in the sidebar): what you do on a site is written down
-  as steps and done again by the app without a model: by a button, a schedule, a watcher or a command. It checks each
-  step, asks when the site has changed (in the app, Telegram or a channel) and remembers the answer. Passwords are
-  not recorded; before it pays, sends or deletes, or on a site it does not know, it asks.
-- Lists of a page can be opened and chosen from in the browser panel. A schedule can repeat every month.
-- Point and fix (“Point” in the browser panel): mark places of a page in the browser panel, on
-  one page or several, say what to change at each, and send them all as one message. After the turn the
-  answer shows each place before and after.
-- Memory in the sidebar, in place of the notebook's window; the notes kept so far open as they are. Each
-  note says where it comes from, how long it holds (always, until a date, for one chat's task) and how
-  often it was of use. What is outdated goes to Past, is no longer given to the agent and is erased with
-  the trash. Under an answer, one folded line names the notes it really drew on (Settings → Agent hides
-  it), and each can be read right there. Two notes that disagree are shown side by side for you to choose. The chat's model can look for
-  repeats and disagreements when asked; the whole memory goes to a Markdown file and back.
+
+#### Watching, asking and showing
+
+- Watchers (“Watchers” in the sidebar, on): the app keeps an eye on a page or one place on it, a news feed, a value
+  of a JSON answer, a folder, whether a server answers, a command, a tool of the user's own MCP server or a source
+  of their own in one Python file, and tells when what they asked for happens: in the app, in Telegram and the
+  other channels (at once, or only when it was not seen), by a task for the agent, a scheme, an action shown once or a request to their
+  own address. Plain code looks and compares; a model is asked only where the user wants one. Each keeps a journal
+  that also says when nobody looked. The agent sets one up from a chat, and only on data it has really read.
+  Beside the form stands the watcher as it will be, with what it sees at this moment.
+  ([docs/WATCHERS.en.md](docs/WATCHERS.en.md))
+- A watcher can be asked for in your own words, at the top of its window: the agent finds where to look, checks it and
+  sets the watcher up in a chat of its own.
 - Ask about anything on the screen: `Ctrl+Alt+S` in any program darkens the screen a little, a click takes the window
   under the pointer, a drag a piece, `Enter` the whole screen. A small card beside it takes the question (or one of
   four ready ones) and writes the answer; “Continue in the chat” opens it as a usual chat. The same from the tray's
@@ -64,18 +82,112 @@ All notable changes to Workroom Agent are listed here. The format follows
   The answer may look something up on the internet with the servers you have on for that, and the card says what is
   being done: which site is read, what is searched for. A question can go to the chat that is open instead of a new one:
   the card shows both, and which is the usual one is set in the same place.
-- “To the background” beside “Stop current tool”: a console command the turn stands still for goes on as it is, the same
-  process with its whole output, and the agent goes on with its work. It has the command's number, waits for it when it
-  needs the result, and hears of its end.
-- An agent can add lines to a closed `.env` without seeing it, for instance a key it takes out of the code. A card
-  shows each line, with secrets by name, and says to you alone when a name is there already. The rest of the
-  file is shown to no model and stays byte for byte (docs/LOCKS.en.md).
-- “+” beside the message field has a menu: a file, as before, or a screenshot for the message.
+- Show it once (“Record” in the browser panel, “Actions” in the sidebar): what you do on a site is written down
+  as steps and done again by the app without a model: by a button, a schedule, a watcher or a command. It checks each
+  step, asks when the site has changed (in the app, Telegram or a channel) and remembers the answer. Passwords are
+  not recorded; before it pays, sends or deletes, or on a site it does not know, it asks.
+- Point and fix (“Point” in the browser panel): mark places of a page in the browser panel, on
+  one page or several, say what to change at each, and send them all as one message. After the turn the
+  answer shows each place before and after.
+- Lists of a page can be opened and chosen from in the browser panel.
+
+#### Models
+
+- Your own model in one press (the first-run setup, Settings → Model servers): the app picks an engine and a model
+  for this computer, tries the engine before the download, goes on with a download after a break, checks every
+  file by its SHA-256, asks the model for an answer and a tool call, and chooses it for new chats. What was brought
+  can be updated, taken back to the version before, moved or deleted there.
 - Saved connections (Settings → Connection): each remembers its address, key, model, context size, reasoning
   and generation parameters, and one press switches between them. Every chat keeps its own: the model menu
   lists the models by connection and changes the open chat only, after saying how much of it the new model
   reads anew. What you had set up becomes the first connection; nothing overwrites one without asking, and
   a key goes to its own server only.
+- The model is chosen from the server's own list, with a search, wherever a model is asked for: Connection,
+  Other models, webhooks. “Test connection” tries what is typed, saves nothing, and says next to the button
+  what is wrong.
+- “Help of a stronger model” (Settings → Other models, off). When the app's own record says that the
+  chat's model is stuck (a check that failed three times with changes in between, five failed calls in
+  a row, the loop guard, a project check with no fixes left, a goal that stands still), a card offers to
+  ask another model: whom, why, about what it costs, and the exact text that would leave, a short
+  summary without secrets. The advice is added at the end of the chat, so the server keeps its cache.
+  It may be asked by itself within ceilings per chat, day and month; they hold for the paid models the
+  agent calls (`call_model`) too. The agent can ask with `ask_stronger_model`, the user from the chat's
+  menu; what other models cost is in the chat's cost and in the statistics.
+- The first screen, the tab above the chat and the corner of the sidebar say whether the model works on the
+  user's own computer or in a cloud.
+
+#### Answers, notes and memory
+
+- “Honest summary” (Settings → Agent, on). A line under each answer with what the app itself
+  recorded of the turn: checked after the last edit and how many tests passed, a check that failed,
+  edits made after the last check or never checked, a result that cannot be told, actions not done, an
+  answer cut off. Opened, it lists every edit and check with the way to its call; a button asks the
+  agent to check or to fix, and a switch of its own tells the agent by itself, once for a message.
+  Your own check commands can be named, for one project too. Channels, webhook answers (`facts`) and
+  a scheme's blocks show the same line. No model is asked.
+- “To the background” beside “Stop current tool”: a console command the turn stands still for goes on as it is, the same
+  process with its whole output, and the agent goes on with its work. It has the command's number, waits for it when it
+  needs the result, and hears of its end.
+- The model names a new chat: a short title written at the start of its first answer and taken out of it
+  before it is shown. No request is spent on it and the server's cache holds. A title of your own is never
+  touched (Settings → Agent, on). Ask the agent for another name
+  at any time, and it renames the chat itself.
+- “+” beside the message field has a menu: a file, as before, or a screenshot for the message.
+- Notes of your own, in one window with the bookmarks (“Bookmarks and notes” in the sidebar): select a piece of a chat and
+  press “To notes” beside it or in its menu, or write your own in the window. A note stays in its project until you show it
+  in all of them, leads back to the message it came from and outlives the chat. No model sees your notes: one goes to it
+  only when you put it into a message.
+- Memory in the sidebar, in place of the notebook's window; the notes kept so far open as they are. Each
+  note says where it comes from, how long it holds (always, until a date, for one chat's task) and how
+  often it was of use. What is outdated goes to Past, is no longer given to the agent and is erased with
+  the trash. Under an answer, one folded line names the notes it really drew on (Settings → Agent hides
+  it), and each can be read right there. Two notes that disagree are shown side by side for you to choose. The chat's model can look for
+  repeats and disagreements when asked; the whole memory goes to a Markdown file and back.
+
+#### Closed files, secrets and permissions
+
+- Locks (Settings → Locks, off as they come): files, folders and patterns closed to AI models. Every request
+  is compared with them right before it leaves, and their content is cut out, however it got into the chat;
+  tools and commands that name such a file are refused, and a second try asks the user. A model of the user's
+  own may read what they allow. `.aiignore` and the ignore files of other tools are read too, and only ever
+  add to the list. The same page has a strict mode, in which the system itself refuses the files to
+  every program while a command runs. ([docs/LOCKS.en.md](docs/LOCKS.en.md))
+- A whole project can be closed: only models of the user's own work there, its network is shut but for the
+  addresses they list, a command that needs it asks each time, and a journal shows what was sent and refused.
+- Secrets by name (Settings → Locks → Secrets): a login, a password or a token is written down once, and a model
+  sees `[[SECRET:name]]` in its place, in files, output, pages and databases alike. The value goes back only when
+  a tool runs: silently into a file that already holds it, anywhere else after a question that names the secret
+  and where it goes, full access or not. A page shows how a file looks to the model, and corrects it. In a tool's
+  answer on your own screen the name stands there too, and a click shows the value.
+- An agent can add lines to a closed `.env` without seeing it, for instance a key it takes out of the code. A card
+  shows each line, with secrets by name, and says to you alone when a name is there already. The rest of the
+  file is shown to no model and stays byte for byte (docs/LOCKS.en.md).
+- An MCP tool its server changed since it was first seen (a new description or new parameters) is
+  held back: the model gets it without the new text, and its first call shows what changed as a diff,
+  to accept (for the tool or for every change of that server) or refuse; a background agent cannot
+  accept it. A tool seen for the first time is kept without a question, and the servers that come
+  with the app change with it. A switch in Settings → Permissions, on as it comes.
+- Keys on their way into git (Settings → Permissions, on as it comes): what looks like a key written
+  into a file git could commit gets a notice in the chat (an ignored file such as .env says nothing),
+  and a commit or a push of the agent's that would carry one asks first, full access or not, with the
+  files and lines on its card. `git add` before the commit is read too.
+- Settings → Permissions, both off as they come: the rule of two (a chat that read outside content
+  and touched private data asks before a call that sends something out, full access or not, with the
+  chain on its card), and outside content in a frame (what a page, a search, an MCP server or a read
+  file gives the model comes between marks that say it is data, not instructions; only new results
+  change, so the server's cache holds).
+- A rule about files holds for more: deleting a folder with a closed file in it, a path written in any of the ways
+  Windows takes, calls of MCP servers and of the browser that name the file, files sent over SSH or copied to another
+  machine. It asks in full access too, and where a folder is too large to look through. “private”, “private/” and
+  “../other/*” work as they read, and the name of an npm or make task is no longer taken for a folder.
+- Permission rules are put together from fields too: what to do, which tool, which commands or files. A rule
+  can be changed, not only removed, and written as text as before. The rules of MCP servers show every rule
+  there is, those of servers long gone too.
+- An MCP server given another name keeps its rules, approvals and hooks, and its place in schemes and profiles. A rule
+  that cannot be told for certain stays as it is and is shown on the page, to be looked at.
+
+#### Security programs
+
 - Security programs (Settings → Bug bounty, off as it comes): limits for authorised security testing,
   a bug bounty program or a test by contract. A program belongs to project folders and says what may be
   tested (targets, exclusions, helper addresses that may only be read), from which devices, how fast,
@@ -93,10 +205,22 @@ All notable changes to Workroom Agent are listed here. The format follows
   Nothing is sent anywhere.
 - Schemes in a program's folder share one rate and one permission; a block may have only a part of the
   program; a target that answers with errors pauses the whole scheme. Three ready schemes to start from.
+- A program may keep its targets from a cloud model: it sees placeholders, the tools the real addresses.
+
+#### Schemes and schedule
+
 - A loop of a scheme says when it stops: after so many rounds, minutes of work or dollars, and under a
   program when every finding was reproduced or some rounds brought nothing new. The run keeps the reason.
 - Each scheme run that goes on has a strip and a Stop of its own.
-- A program may keep its targets from a cloud model: it sees placeholders, the tools the real addresses.
+- A schedule can repeat every month.
+
+#### Accessibility and languages
+
+- Settings → Accessibility holds everything about how the window reads, looks and sounds, over any theme:
+  the interface scale and the text size (they were in Appearance, which now leads here), line spacing, three
+  fonts that come with the app (Atkinson Hyperlegible Next, Andika and OpenDyslexic, with a plain word about
+  the languages they cannot write), high contrast with text at 7:1, colours for colour blindness (blue and orange
+  instead of green and red), and no animations, by its own switch or when the system asks.
 - Left-handed mode (Settings → Accessibility): one switch puts the sidebar on the right, the project panel,
   the crosses of the tabs and the second chat on the left, and opens the menus to the left of the pointer.
   Each of these can also be chosen by itself. The mouse buttons stay as the system has them.
@@ -104,19 +228,14 @@ All notable changes to Workroom Agent are listed here. The format follows
   behind it is out of reach while it is open, the edge of the project panel moves with the arrow keys, the
   focus stays on a button that is drawn anew and is seen on whatever has it, and a hidden line says when the
   agent works, waits for an answer, is done or failed (each once, never word by word).
-- The system's own contrast settings are followed: “more contrast” and the contrast themes of Windows.
-- Settings → Accessibility holds everything about how the window reads, looks and sounds, over any theme:
-  the interface scale and the text size (they were in Appearance, which now leads here), line spacing, three
-  fonts that come with the app (Atkinson Hyperlegible Next, Andika and OpenDyslexic, with a plain word about
-  the languages they cannot write), high contrast with text at 7:1, colours for colour blindness (blue and orange
-  instead of green and red), and no animations, by its own switch or when the system asks.
-- Two short sounds, one when an answer is needed and one when the agent has finished, also with the window
-  open. They belong to the notifications: the same switches say what they are for.
-- Keys for one hand: second keys for the main actions under the left or the right hand; the usual ones keep
-  working, and a key of your own comes first.
 - Menus, rows of tabs and lists work by the arrow keys, `Home`, `End` and `Esc`, as the ARIA patterns have
   them: a menu can be opened, gone through and left from the keyboard, a row of tabs is one stop for `Tab`,
   and `Delete` closes a tab above the chat. ([docs/ACCESSIBILITY.en.md](docs/ACCESSIBILITY.en.md))
+- Keys for one hand: second keys for the main actions under the left or the right hand; the usual ones keep
+  working, and a key of your own comes first.
+- The system's own contrast settings are followed: “more contrast” and the contrast themes of Windows.
+- Two short sounds, one when an answer is needed and one when the agent has finished, also with the window
+  open. They belong to the notifications: the same switches say what they are for.
 - Arabic and Urdu are read from right to left: the whole window turns round, with its dialogs, the first-run setup,
   extension blocks, an exported chat and the tray's menu. Choosing the language is enough, and the left-handed mode
   works with it. Code, the console, diffs, paths, commands, keys and the canvas of a scheme stay as they are.
@@ -124,120 +243,38 @@ All notable changes to Workroom Agent are listed here. The format follows
   Arabic line that begins with a product's name is still an Arabic line, and a long name is cut at its end.
 - Extension blocks are told the direction (`Workroom.direction`, `dir` on the frame) and can keep figures in order
   with `Workroom.ltr()`. ([docs/EXTENSIONS.en.md](docs/EXTENSIONS.en.md))
-- Locks (Settings → Locks, off as they come): files, folders and patterns closed to AI models. Every request
-  is compared with them right before it leaves, and their content is cut out, however it got into the chat;
-  tools and commands that name such a file are refused, and a second try asks the user. A model of the user's
-  own may read what they allow. `.aiignore` and the ignore files of other tools are read too, and only ever
-  add to the list. The same page has a strict mode, in which the system itself refuses the files to
-  every program while a command runs. ([docs/LOCKS.en.md](docs/LOCKS.en.md))
-- A whole project can be closed: only models of the user's own work there, its network is shut but for the
-  addresses they list, a command that needs it asks each time, and a journal shows what was sent and refused.
-- Secrets by name (Settings → Locks → Secrets): a login, a password or a token is written down once, and a model
-  sees `[[SECRET:name]]` in its place, in files, output, pages and databases alike. The value goes back only when
-  a tool runs: silently into a file that already holds it, anywhere else after a question that names the secret
-  and where it goes, full access or not. A page shows how a file looks to the model, and corrects it. In a tool's
-  answer on your own screen the name stands there too, and a click shows the value.
-- Devices (Settings → Devices, off as they come): the agent works on the user's other computers, servers and
-  phones. It runs a command on one of them or on a whole label, follows long ones, reads, writes and copies
-  files. A server is reached over SSH with the user's own keys, and nothing is installed on it; a computer or
-  a phone runs one small program and is added by six digits, a command or a QR code. Each call asks on a card
-  with the exact devices, full access or not, unless the user trusts a device with full access; a new device
-  needs their yes too, and neither the phone page nor a channel can give it. Closed files never go to a
-  device, a closed project asks about each call, a hidden secret goes only to the devices on its card, and Stop
-  ends the command there as well. A journal keeps what was done, where and by which program. The list is
-  shared with other MCP clients through machine-pilot-mcp, which comes with the app.
-- Watchers (“Watchers” in the sidebar, on): the app keeps an eye on a page or one place on it, a news feed, a value
-  of a JSON answer, a folder, whether a server answers, a command, a tool of the user's own MCP server or a source
-  of their own in one Python file, and tells when what they asked for happens: in the app, in Telegram and the
-  other channels (at once, or only when it was not seen), by a task for the agent, a scheme, an action shown once or a request to their
-  own address. Plain code looks and compares; a model is asked only where the user wants one. Each keeps a journal
-  that also says when nobody looked. The agent sets one up from a chat, and only on data it has really read.
-  Beside the form stands the watcher as it will be, with what it sees at this moment.
-  ([docs/WATCHERS.en.md](docs/WATCHERS.en.md))
-- Your own model in one press (the first-run setup, Settings → Model servers): the app picks an engine and a model
-  for this computer, tries the engine before the download, goes on with a download after a break, checks every
-  file by its SHA-256, asks the model for an answer and a tool call, and chooses it for new chats. What was brought
-  can be updated, taken back to the version before, moved or deleted there.
+
+#### Settings and the rest
+
+- Hooks are put together from lists: when, for which tools (the agent's own and those of the connected MCP
+  servers, with a search, or any tool) and what to run, with examples to start from. “Try” runs the command
+  once on a sample call and shows its answer and what the agent would hear.
+- Settings → Voice: the usual address of a program fills itself in, the language is chosen from a list, and
+  “Try the microphone” and “Listen to the voice” check everything before it is saved.
+- One switch gives the agent a browser (Settings → Browser). “Find my ID” finds the Telegram chat a message
+  was sent from. “Copy details for a bug report” is on the About page.
+- How long to wait for an MCP server to start, in the settings of each (Settings → MCP servers). Left empty, the
+  first message waits up to 15 seconds for a new server and not at all for a known one. A server that needs longer
+  than a minute gets as long as you say; it used to be given up after a minute whatever it was doing.
 - The links under the chats fold like a shade: dragged down by the bar on the line above them, they
   go one by one from the top into one “Menu” button that lists them (Settings goes last). A double
   click on the bar folds or unfolds them all, the arrow keys move it a row, and where it was left is
   kept. A window too short for them all folds what it cannot show the same way, instead of turning
   them into a row of unnamed icons.
-- An MCP tool its server changed since it was first seen (a new description or new parameters) is
-  held back: the model gets it without the new text, and its first call shows what changed as a diff,
-  to accept (for the tool or for every change of that server) or refuse; a background agent cannot
-  accept it. A tool seen for the first time is kept without a question, and the servers that come
-  with the app change with it. A switch in Settings → Permissions, on as it comes.
-- Keys on their way into git (Settings → Permissions, on as it comes): what looks like a key written
-  into a file git could commit gets a notice in the chat (an ignored file such as .env says nothing),
-  and a commit or a push of the agent's that would carry one asks first, full access or not, with the
-  files and lines on its card. `git add` before the commit is read too.
-- Settings → Permissions, both off as they come: the rule of two (a chat that read outside content
-  and touched private data asks before a call that sends something out, full access or not, with the
-  chain on its card), and outside content in a frame (what a page, a search, an MCP server or a read
-  file gives the model comes between marks that say it is data, not instructions; only new results
-  change, so the server's cache holds).
-- “Honest summary” (Settings → Agent, on). A line under each answer with what the app itself
-  recorded of the turn: checked after the last edit and how many tests passed, a check that failed,
-  edits made after the last check or never checked, a result that cannot be told, actions not done, an
-  answer cut off. Opened, it lists every edit and check with the way to its call; a button asks the
-  agent to check or to fix, and a switch of its own tells the agent by itself, once for a message.
-  Your own check commands can be named, for one project too. Channels, webhook answers (`facts`) and
-  a scheme's blocks show the same line. No model is asked.
-- “Help of a stronger model” (Settings → Other models, off). When the app's own record says that the
-  chat's model is stuck (a check that failed three times with changes in between, five failed calls in
-  a row, the loop guard, a project check with no fixes left, a goal that stands still), a card offers to
-  ask another model: whom, why, about what it costs, and the exact text that would leave, a short
-  summary without secrets. The advice is added at the end of the chat, so the server keeps its cache.
-  It may be asked by itself within ceilings per chat, day and month; they hold for the paid models the
-  agent calls (`call_model`) too. The agent can ask with `ask_stronger_model`, the user from the chat's
-  menu; what other models cost is in the chat's cost and in the statistics.
-- Hooks are put together from lists: when, for which tools (the agent's own and those of the connected MCP
-  servers, with a search, or any tool) and what to run, with examples to start from. “Try” runs the command
-  once on a sample call and shows its answer and what the agent would hear.
-- Permission rules are put together from fields too: what to do, which tool, which commands or files. A rule
-  can be changed, not only removed, and written as text as before. The rules of MCP servers show every rule
-  there is, those of servers long gone too.
-- A rule about files holds for more: deleting a folder with a closed file in it, a path written in any of the ways
-  Windows takes, calls of MCP servers and of the browser that name the file, files sent over SSH or copied to another
-  machine. It asks in full access too, and where a folder is too large to look through. “private”, “private/” and
-  “../other/*” work as they read, and the name of an npm or make task is no longer taken for a folder.
-- An MCP server given another name keeps its rules, approvals and hooks, and its place in schemes and profiles. A rule
-  that cannot be told for certain stays as it is and is shown on the page, to be looked at.
-- The model is chosen from the server's own list, with a search, wherever a model is asked for: Connection,
-  Other models, webhooks. “Test connection” tries what is typed, saves nothing, and says next to the button
-  what is wrong.
-- Settings → Voice: the usual address of a program fills itself in, the language is chosen from a list, and
-  “Try the microphone” and “Listen to the voice” check everything before it is saved.
-- One switch gives the agent a browser (Settings → Browser). “Find my ID” finds the Telegram chat a message
-  was sent from. “Copy details for a bug report” is on the About page.
-- The first screen, the tab above the chat and the corner of the sidebar say whether the model works on the
-  user's own computer or in a cloud.
 - The README says how to check a release file's build provenance (`gh attestation verify`).
-- How long to wait for an MCP server to start, in the settings of each (Settings → MCP servers). Left empty, the
-  first message waits up to 15 seconds for a new server and not at all for a known one. A server that needs longer
-  than a minute gets as long as you say; it used to be given up after a minute whatever it was doing.
 
 ### Changed
 
+#### Speed
+
+- An engine starts four times faster: 1.7 seconds from its start to the first request instead of 7 on the computer
+  it was measured on, and about 8 instead of 25 on one four times slower. The code of its libraries comes from one
+  file, which the engines write themselves into the app's data folder and which is closed to agents; what a chat
+  does not use is not loaded, and certificates are read with the first connection. What is sent to the model is the
+  same to the letter. After an update of the app the code of the libraries that stayed the same is still taken from it.
 - The first message no longer waits for the MCP servers the app knows: their tools go to the model as they were, the servers
   start beside, and a call waits for its own. With five servers on one processor core it leaves after 2.5 seconds instead
   of 6.9. While a new server is waited for, the line above the message box names it.
-- Asked for something the app has and you keep switched off (HTTP requests, a browser, control of programs), the agent
-  says so and where to switch it on, instead of that there is no such tool.
-- A chat begun with the version before keeps the agent's tools of then, word for word: its next request begins with the
-  last one, and the model server reads nothing again. What came since is for new chats: the agent's watchers, the terms
-  of its notes, your shown actions, and its asking you to point at a place on a page or on the screen.
-- Going back to the version before is safe: a task of every month does not stop it from saving settings, and what you
-  chose here (connections, watchers, the new switches) is as it was when you come again.
-- Settings → Experimental is empty and out of sight: what stood there has its place now and is on where that is safe
-  and costs nothing. On: the task queue, the task board and watchers (Schedule), the project library (Deep research),
-  the honest summary (Agent), models for this computer by the agent (Model servers); the team mode is chosen in the
-  scheme itself, and a project with check commands has them run without a switch besides. Off, in their places: hiding
-  secrets and the strict locks (Locks), the rule of two and outside text in a frame (Permissions), stray foreign letters
-  (Generation), the next message and choices, faster compaction (Agent), the hidden Chrome (Deep research), the help
-  of a stronger model (Other models), and the page for a phone, which has a tab of its own. What you had switched on
-  stays on; what you had used and switched off stays off. The search in Settings finds them by the old name too.
 - A message leaves at once instead of waiting a second. For as long as Settings → General → “Time to
   cancel a message” says (a second as it comes) × or Esc takes it back: its request is cut off, the
   chat, its goal and the engine are as they were, and the text, pictures and files are in the field
@@ -254,29 +291,42 @@ All notable changes to Workroom Agent are listed here. The format follows
 - The window opens while the app is still loading, with its logo and a word in the user's language until the
   page is there, which starts with its own language and English instead of all fifteen. After a restart of
   the computer the chats are read from the disk in half the time.
-- An engine starts four times faster: 1.7 seconds from its start to the first request instead of 7 on the computer
-  it was measured on, and about 8 instead of 25 on one four times slower. The code of its libraries comes from one
-  file, which the engines write themselves into the app's data folder and which is closed to agents; what a chat
-  does not use is not loaded, and certificates are read with the first connection. What is sent to the model is the
-  same to the letter. After an update of the app the code of the libraries that stayed the same is still taken from it.
 - An engine starts without the console's and SSH libraries, which are loaded when they are used. A
   long conversation no longer slows down every step of the agent before its request, and a long file
   the agent writes is not sent to the window again with every piece of it.
-- The line above the message box says where a message is until the model's first word: the engine is starting and nothing has
-  been sent yet, the request is being prepared, it is on its way, it is sent, or the server has it, with the seconds that
-  count. The moments are real ones: when the last byte left, when the server answered, when the first word came.
 - At rest the window draws nothing: the logo on the first screen stops after a few rounds. Changes in
   a long list of chats draw one row, a large chat is written to the disk less often while it is
   answered, and the model server's figures are asked without reading the certificates every time.
+
+#### Chats and models
+
+- The line above the message box says where a message is until the model's first word: the engine is starting and nothing has
+  been sent yet, the request is being prepared, it is on its way, it is sent, or the server has it, with the seconds that
+  count. The moments are real ones: when the last byte left, when the server answered, when the first word came.
+- Asked for something the app has and you keep switched off (HTTP requests, a browser, control of programs), the agent
+  says so and where to switch it on, instead of that there is no such tool.
+- A chat begun with the version before keeps the agent's tools of then, word for word: its next request begins with the
+  last one, and the model server reads nothing again. What came since is for new chats: the agent's watchers, the terms
+  of its notes, your shown actions, and its asking you to point at a place on a page or on the screen.
 - “Hide secrets from the model” (Settings → Locks → Secrets) no longer writes the real value into the answer: the chat
   keeps the placeholder, and the value goes in when a tool runs, by the same rules as a secret by name.
-- Text in every built-in theme stands out from its ground at 4.5:1 or more, the edge of an input field at 3:1
-  (a theme may name it: `field-line`), on the phone page and in a chat saved as a web page too. The hues
-  are kept, some of them a little darker or lighter. The smallest buttons have at least 24 by 24 pixels to hit.
-- Links in an answer are underlined, softly: their colour alone was too close to the words around them.
-- The text size reaches the letters it used to leave out: the card of the changed files, the panels of the
-  changes, the subagents and the browser, the parts of the context and the timeline.
-- How a scheme's block or helper fared is told by a sign, not only by the colour of its edge or dot.
+- The turn timeline is new, in two views picked in Settings → Extensions. Both say in words what the turn waited
+  for the longest, count every second once, so that the shares make 100%, name the pause after a server's refusal,
+  tell when the server lost its cache and why, and list the turns of the chat by their question. The simple view
+  is a list of the turn's steps, each with its length and its place in time; short steps and subagents open with
+  a click. The detailed view draws the agent and each subagent on a strip of its own, short steps together as
+  waves instead of a bar code, and a click zooms in until each has its name.
+
+#### Settings and looks
+
+- Settings → Experimental is empty and out of sight: what stood there has its place now and is on where that is safe
+  and costs nothing. On: the task queue, the task board and watchers (Schedule), the project library (Deep research),
+  the honest summary (Agent), models for this computer by the agent (Model servers); the team mode is chosen in the
+  scheme itself, and a project with check commands has them run without a switch besides. Off, in their places: hiding
+  secrets and the strict locks (Locks), the rule of two and outside text in a frame (Permissions), stray foreign letters
+  (Generation), the next message and choices, faster compaction (Agent), the hidden Chrome (Deep research), the help
+  of a stronger model (Other models), and the page for a phone, which has a tab of its own. What you had switched on
+  stays on; what you had used and switched off stays off. The search in Settings finds them by the old name too.
 - Settings are easier to read: every tab keeps to one column and one size of fields, long tabs are in groups,
   what is rarely changed is folded, help is in plain words, and an empty list says what it is for and offers
   an example. The line at the bottom says when a change of this tab takes effect.
@@ -285,19 +335,24 @@ All notable changes to Workroom Agent are listed here. The format follows
 - The variables and headers of an MCP server are lines of a name and a value, the values hidden. A line
   `NAME=value`, several of them or JSON can be pasted, and a saved value never comes to the page. A server that
   did not start says what to check, and one that cannot be brought back is removed only after a question.
-- The turn timeline is new, in two views picked in Settings → Extensions. Both say in words what the turn waited
-  for the longest, count every second once, so that the shares make 100%, name the pause after a server's refusal,
-  tell when the server lost its cache and why, and list the turns of the chat by their question. The simple view
-  is a list of the turn's steps, each with its length and its place in time; short steps and subagents open with
-  a click. The detailed view draws the agent and each subagent on a strip of its own, short steps together as
-  waves instead of a bar code, and a click zooms in until each has its name.
-- An extension may offer several views (`views` in its manifest), and the user picks one on its card. “Reload the
-  list” starts a block anew with its edited code; it used to go on with the old one.
 - The permission mode “Plan” is called “View only” and the switch in the Mode menu “Plan first”, so they are not
   taken for one another. The subagents' panel has the same name everywhere.
 - New skills go to the main folder. Where to install is under “Advanced”, and a choice made before stays.
+- An extension may offer several views (`views` in its manifest), and the user picks one on its card. “Reload the
+  list” starts a block anew with its edited code; it used to go on with the old one.
+- Text in every built-in theme stands out from its ground at 4.5:1 or more, the edge of an input field at 3:1
+  (a theme may name it: `field-line`), on the phone page and in a chat saved as a web page too. The hues
+  are kept, some of them a little darker or lighter. The smallest buttons have at least 24 by 24 pixels to hit.
+- Links in an answer are underlined, softly: their colour alone was too close to the words around them.
+- The text size reaches the letters it used to leave out: the card of the changed files, the panels of the
+  changes, the subagents and the browser, the parts of the context and the timeline.
+- How a scheme's block or helper fared is told by a sign, not only by the colour of its edge or dot.
+- Going back to the version before is safe: a task of every month does not stop it from saving settings, and what you
+  chose here (connections, watchers, the new switches) is as it was when you come again.
 
 ### Fixed
+
+#### Agent, tools and subagents
 
 - A subagent the agent gave a role to (general-purpose, verification) could not write a file or run a command in a chat
   that accepts edits or has full access: it was put back to asking, and in the background nobody is there to ask. Now it
@@ -306,132 +361,13 @@ All notable changes to Workroom Agent are listed here. The format follows
   instead of by the model, and then once more at once: one place weighed the messages without the system prompt and the
   tools and spoilt the count for all the others. In plain chats the model writes the summary now as well.
 - When the agent read several files at once while it planned, their contents could stand on each other's cards.
-- The line with the chat's title, which the app takes out of the first answer, was shown in later ones when the model
-  repeated it.
 - A tool's call with an argument under nearly its name (`cmd` for `cmd_command`, `filePath` for `path`), or with all of
   them one object deeper, was refused and made again a step later. Now it is made at once.
-- In the model menu the arrow keys lost their place when the server's list came in.
-- A picture that a tool of an MCP server returned, such as a screenshot or a chart, was not shown in the chat, and some
-  model servers refused the request that held it. Now it is shown under its call, and the model gets it after the
-  results of the step.
-- The chat could stand still in its middle under a turning wheel, as if it ended there: the browser gives a whole turn
-  to the block it began over, and an opened tool result or thought kept it at its very end. Now the chat goes on.
-- Buttons side by side stood too close in two dozen places, some only 3 or 4 pixels apart. A drop-down list is as wide as
-  its longest line, not only as the field it opens from.
-- In a chat with full access a device asked about every new command. The card itself now has “Don't ask again” for the
-  device, and “Until the end of the session” there is for everything on it, not for that one command.
-- A Windows computer over SSH is added even when Python is not in the PATH its SSH server gives (the usual case after
-  Python's own installer): the app asks that computer where its Python is. Without one, the notice says what to install.
-- A device's name can be typed with spaces ("my laptop" becomes `my-laptop`); it was refused in English, away from its field.
-- After Alt+Tab a whole window of the app, such as Settings, could stay framed in white until something else was pressed.
-- Opening a chat could run files of its folder. A project's file named like one of Python's modules (`bisect.py`) was run
-  by every MCP server written in Python at each start, and on Windows a `git.exe` or an `npx.cmd` lying in the
-  project in place of the real one. The servers then failed, and the first message waited for them, up to a minute.
-- An MCP server that does not start says why in its own words, in the answer and in Settings, where it was “unhandled
-  errors in a TaskGroup”. A broken one no longer holds up every chat.
-- Two chats starting at the same moment could leave a new MCP server unusable in one of them.
-- Importing a settings file asks before it changes a protection, where data goes, what the agent reads as
-  instructions or what it may do: each such thing is listed and taken only when ticked. Folders on other
-  computers are never taken, and a scheme from a file comes without full access.
-- Drawings in answers and extension blocks can no longer reach the network by any way the browser has (another
-  page, a call, a link's early connection), and the page's own server never turns a request into a path on the disk.
-- A closed file goes by the model that really hears the message. With another server chosen in Settings while an answer
-  was being written, with subagents still at work or with the fallback model in place, it could reach a cloud model
-  without the question. A closed file given to a model of your own now keeps the chat with such models.
-- The line above the message box names a tool only while it runs, not one of the turn before.
-- A chat saved to a file (Markdown, HTML, JSON) carries no secrets: names stand in place of those you keep in Settings,
-  and marks in place of whatever looks like a key.
-- A model on your own server no longer reads the last turn anew with every message. Its reasoning was left out of the
-  history when a turn ended, though the templates of newer models (Qwen 3.8, Qwen 4, DeepSeek V4, GLM 4.7) go on showing
-  it: the prompt changed in the middle, and the server's cache was lost from there on. With llama.cpp such a template
-  also got the reasoning twice, once empty.
-- A model finds the tools for your other devices by itself, and does not log in with `ssh` past them: when it tries, it
-  hears once that the computer is in the list, or how to add it.
-- A lost cache is explained as it was: refused requests and a cloud that keeps no cache are named, instead of
-  another chat, a subagent or a restart.
 - One of the Other models that may read or change files works again when the agent calls it; since 0.9.1 the call
   ended with “'int' object is not callable”. Those without access to files were not affected.
-- The card that asks before a file is changed shows the change as one: line by line, with its indents, what is added
-  and taken away in their colours. A line of code with a colon in it stood among the facts, and of two like lines one was
-  missing. The same change now comes with the question to the phone's page, Telegram and the channels.
-- A notice of several lines keeps them; a watcher's name and what it saw ran together.
-- The table the engine counts tokens by comes with the app. It was fetched from OpenAI's file storage at the first start of
-  an engine, and again whenever the temporary folder had been cleaned; nothing of yours was in that request.
-- A scheme whose own checks have passed no longer says on its blocks that the edits were not checked, and neither does
-  an answer whose edits were taken back.
-- The window that takes a turn back says that the files console commands changed go back too, as they do.
-- A long condition on a line of a scheme goes on two or three lines between the blocks; it lay over their text.
-- A site opened in the browser panel before the chat's first message stays open when that message is sent; the
-  message started another engine, and the browser went with the old one.
-- The browser panel shows the page where it stands while a place on it is pictured, for “Point” or for a recorded
-  step. Two pictures taken at the same moment left the page moved into the corner on every picture after them.
-- A list of a page opens in the browser panel as wide as its longest name; a month and its year stood on two lines.
-- A key the agent has put into a closed `.env` by its name in Secrets stays in its sight, by that name, in the code
-  it came from. The line was cut out of what the model had read before, so it could not take the key out of the code
-  any more, and the server read the chat anew from that place.
-- A file or a difference open in the side panel is read again when the agent changes it, and stays at the same
-  place; the old text stood there until it was opened anew. The changes in a tab of their own also notice an edit
-  that leaves the counts as they were.
-- The button that tests the connection answers again; it did nothing.
-- A prompt or a command begun and not finished is no longer dropped without a word when the settings are saved,
-  a changed shortcut counts as an unsaved change, and what is typed into an MCP server's form stays when the page
-  is drawn anew. A new MCP server with a name already taken no longer replaces the old one.
-- “See a file as the model does” (Settings → Locks → Secrets) takes a file chosen in a window, a typed path or one
-  of the project's settings files, and says when no project is open instead of finding nothing.
-- A hook whose rule cannot be read says so, and a hook's command no longer gets the app's own keys in its environment.
-- A bookmark is listed in plain words, without the marks of Markdown. A low window keeps several chats in sight.
-- The tabs of the browser, the changes and the console above the chat stay until they are closed: in every chat and
-  after the app is started again. The browser's tab used to be gone after another chat was looked at.
-- A window for choosing a file may stay open as long as it takes, and long work (skills from GitHub, trying a hook) is
-  waited for. What was chosen after half a minute used to be thrown away.
-- A folder, a file or a link opened from the app comes in front of its window on Windows. It used to open behind,
-  and the window had to be moved away.
-- A hook past its time is stopped together with what it started; the program went on and held the agent's turn. A
-  script chosen for a hook is written with its whole path, so another project's file of that name is never run.
-- Rules and hooks for a tool of an MCP server name it by the server (`mcp__server__tool`) and hold whatever other
-  servers call theirs.
-- The turn's timeline wrote down each request to the model twice, the second time as if reading the prompt had
-  taken all of it, so “Reading the prompt” and the number of requests were far too high. The tab reads turns
-  recorded so far without the doubles.
-- A turn of more than 600 steps lost its beginning on the timeline, and that time was called “other”. Now the
-  short steps of the beginning are kept together; for older turns the tab says what was not recorded.
-- The turn's timeline showed the reading of the prompt too short with OpenRouter: the server's signs of life were taken for
-  the beginning of the answer.
-- The card of the changed files kept its words in a narrow column, with the button over them, beside a second
-  chat or with large letters: with little room the button now takes a line of its own.
-- The first-run setup and other windows that draw a part of themselves anew keep the keyboard where it was; the
-  steps of the setup, the chosen language, look and server are told to a screen reader too.
-- “Answer again”, “Edit and send again” and “Continue” stopped before the model was asked, or failing
-  there (the engine did not start, an attached file is gone), leave the chat exactly as it was: the
-  earlier answer with its variants and marks. An edited message's new text goes to the message box,
-  and a missing file is named.
-- “Answer again” and “Edit and send again” send the message's pictures and files too.
-- A planned retry goes on only with the answer that failed: a new message or Stop calls it off, and
-  its notice has a button to cancel it.
-- Saving settings, whatever was changed in them, no longer replaces the open chat's permission mode and
-  model with the app-wide ones: a chat with full access went back to asking, and a chat that asks could
-  get full access without a word. A profile, an import and a new chat not begun yet follow the same
-  rule; a chat moved to another server no longer keeps the old server's model.
-- A message sent to a chat whose idle engine is just being closed is no longer lost.
-- The message box is emptied at Enter, so what is typed right after stays; a message that could not
-  be sent comes back in front of it.
-- An unsent message stays with its own chat: when two chats are clicked quickly, in the chat beside
-  the main one (it shows the same draft, and asks for the model that chat really goes on with), and on
-  the phone page, which empties its field only when the computer has the message.
-- On a loaded computer the window no longer opens without icons and chats: its files wait their turn
-  instead of being refused, and a page that lost one loads itself once more.
-- A chat opened beside the main one no longer stops the main one's live answer, and gets no “unread”
-  dot for an answer written on the screen.
-- While an answer is written, every way up stays where it led: a found word, the app's own Alt+Up,
-  Shift+Space, text selected past the edge, the scrollbar at any interface scale. In the middle of a
-  long chat the place read stays when the side panel opens or the window changes its width.
-- Text selected in an answer while it is written no longer leaves the answer cut off.
-- In a narrow window the buttons of your own message are under it, all in view.
 - A tool call with a mistake in its JSON (a Windows path with single backslashes, a comma too many) is
   answered with what is wrong, and the model makes it again; nothing of it is glued to later answers.
   Calls without an id, with the name in every piece or with their arguments as an object work too.
-- An answer that is empty, withheld by a content filter or cut off at the output limit says so instead
-  of “Task completed.”; one that was cut off can be continued.
 - A refusal that a repeat cannot cure (a wrong key, an unknown model, an empty balance) is one request
   and one message, not nine. Trouble the server tells of in the middle of a stream, or after “Stop
   thinking”, is waited out like any other.
@@ -440,6 +376,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 - After a compaction, a model that takes a system message only at the beginning (Qwen3.5) goes on.
 - A parameter from Settings the model refuses (such as temperature) is left out, and the chat says so
   once.
+- An answer that is empty, withheld by a content filter or cut off at the output limit says so instead
+  of “Task completed.”; one that was cut off can be continued.
 - Another model or setting, “Answer again”, an edit or a revert no longer stops the agent's background
   commands and subagents without a word: the chat asks whether to stop them or stay as it is, marks
   what was stopped, and the agent is told.
@@ -447,35 +385,140 @@ All notable changes to Workroom Agent are listed here. The format follows
   calls with their results and the answer so far.
 - A goal is checked while a command runs in the background (a development server never ends); only
   subagents are waited for. A verdict whose reason holds braces is read right.
-- A queue's task or a webhook's run stopped while its engine starts no longer holds up what follows.
+- A connection lost in the middle of an answer is waited out before the agent goes on, a task that was
+  asking when the app closed is marked stopped, and times on the Webhooks page follow the app's language.
+- An MCP call that failed is marked as failed, and a result that only begins with “Error” (“Errors: 0”)
+  is not; what a tool returned while planning is no longer part of the plan.
+- A warning about a repeated call no longer turns a tool's picture into text.
+
+#### Models, cache and costs
+
+- A model on your own server no longer reads the last turn anew with every message. Its reasoning was left out of the
+  history when a turn ended, though the templates of newer models (Qwen 3.8, Qwen 4, DeepSeek V4, GLM 4.7) go on showing
+  it: the prompt changed in the middle, and the server's cache was lost from there on. With llama.cpp such a template
+  also got the reasoning twice, once empty.
+- A lost cache is explained as it was: refused requests and a cloud that keeps no cache are named, instead of
+  another chat, a subagent or a restart.
+- The table the engine counts tokens by comes with the app. It was fetched from OpenAI's file storage at the first start of
+  an engine, and again whenever the temporary folder had been cleaned; nothing of yours was in that request.
 - A chat's cost and the statistics count every answer that was paid for: the earlier variants of an
   answer and those cut off by an edit. A chat that ran on your own computer shows no price when
   OpenRouter is in Settings now.
-- A date of another year says its year, a limit that ends tomorrow names the day, and the turn
-  timeline no longer shows “1 min 60 s”.
-- A long chat takes less of the window's time while an answer is written: its outline is drawn only when
-  it changes.
-- An MCP call that failed is marked as failed, and a result that only begins with “Error” (“Errors: 0”)
-  is not; what a tool returned while planning is no longer part of the plan.
-- A connection lost in the middle of an answer is waited out before the agent goes on, a task that was
-  asking when the app closed is marked stopped, and times on the Webhooks page follow the app's language.
-- With “the main agent answers first”, a subagent's card about a key in a commit, about the rule of two or
-  about a changed MCP tool still goes to you: no model settles it. The changed tool's card comes with full
-  access too.
-- A warning about a repeated call no longer turns a tool's picture into text.
-- The numbers of a researched answer ([1], [2, 3]) are links to the pages of its Sources list: the
-  page's title and site show on the mark, and a click opens it in the browser.
-- The row of a list of tool calls that stays on top has its outline in a subagent's tab and in the
-  chat beside the main one too, and stops as close under their edge as in the chat.
+- The turn's timeline showed the reading of the prompt too short with OpenRouter: the server's signs of life were taken for
+  the beginning of the answer.
+- The turn's timeline wrote down each request to the model twice, the second time as if reading the prompt had
+  taken all of it, so “Reading the prompt” and the number of requests were far too high. The tab reads turns
+  recorded so far without the doubles.
+- A turn of more than 600 steps lost its beginning on the timeline, and that time was called “other”. Now the
+  short steps of the beginning are kept together; for older turns the tab says what was not recorded.
+- With "Hide secrets from the model" on, a very long run of letters and digits (a dump in hex, say)
+  held each request up for a minute or more; it is read at once now.
+
+#### Safety
+
+- Opening a chat could run files of its folder. A project's file named like one of Python's modules (`bisect.py`) was run
+  by every MCP server written in Python at each start, and on Windows a `git.exe` or an `npx.cmd` lying in the
+  project in place of the real one. The servers then failed, and the first message waited for them, up to a minute.
+- Saving settings, whatever was changed in them, no longer replaces the open chat's permission mode and
+  model with the app-wide ones: a chat with full access went back to asking, and a chat that asks could
+  get full access without a word. A profile, an import and a new chat not begun yet follow the same
+  rule; a chat moved to another server no longer keeps the old server's model.
+- Importing a settings file asks before it changes a protection, where data goes, what the agent reads as
+  instructions or what it may do: each such thing is listed and taken only when ticked. Folders on other
+  computers are never taken, and a scheme from a file comes without full access.
+- Drawings in answers and extension blocks can no longer reach the network by any way the browser has (another
+  page, a call, a link's early connection), and the page's own server never turns a request into a path on the disk.
+- A chat saved to a file (Markdown, HTML, JSON) carries no secrets: names stand in place of those you keep in Settings,
+  and marks in place of whatever looks like a key.
+- A hook whose rule cannot be read says so, and a hook's command no longer gets the app's own keys in its environment.
+- A hook past its time is stopped together with what it started; the program went on and held the agent's turn. A
+  script chosen for a hook is written with its whole path, so another project's file of that name is never run.
+- Rules and hooks for a tool of an MCP server name it by the server (`mcp__server__tool`) and hold whatever other
+  servers call theirs.
 - With a proxy chosen for HTTP tools, the app's network server sent requests to this computer through
   it too: a server of the user's own could not be reached, and the proxy saw its address. This
   computer and the local addresses the user allowed are asked without the proxy now, the rest
   through it, on each step of a redirect anew. A proxy named in a call is used as named.
 - A client that is still sending when the app's relay refuses it (a proxy switched off, for one)
   reads the reason instead of "connection reset".
-- With "Hide secrets from the model" on, a very long run of letters and digits (a dump in hex, say)
-  held each request up for a minute or more; it is read at once now.
-- Settings opened from elsewhere at a page low in the list (Bug bounty, Proxies) show that page in the
+
+#### MCP servers
+
+- An MCP server that does not start says why in its own words, in the answer and in Settings, where it was “unhandled
+  errors in a TaskGroup”. A broken one no longer holds up every chat.
+- Two chats starting at the same moment could leave a new MCP server unusable in one of them.
+- A picture that a tool of an MCP server returned, such as a screenshot or a chart, was not shown in the chat, and some
+  model servers refused the request that held it. Now it is shown under its call, and the model gets it after the
+  results of the step.
+
+#### Messages and chats
+
+- A message sent to a chat whose idle engine is just being closed is no longer lost.
+- The message box is emptied at Enter, so what is typed right after stays; a message that could not
+  be sent comes back in front of it.
+- An unsent message stays with its own chat: when two chats are clicked quickly, in the chat beside
+  the main one (it shows the same draft, and asks for the model that chat really goes on with), and on
+  the phone page, which empties its field only when the computer has the message.
+- “Answer again”, “Edit and send again” and “Continue” stopped before the model was asked, or failing
+  there (the engine did not start, an attached file is gone), leave the chat exactly as it was: the
+  earlier answer with its variants and marks. An edited message's new text goes to the message box,
+  and a missing file is named.
+- “Answer again” and “Edit and send again” send the message's pictures and files too.
+- A planned retry goes on only with the answer that failed: a new message or Stop calls it off, and
+  its notice has a button to cancel it.
+- A queue's task or a webhook's run stopped while its engine starts no longer holds up what follows.
+- A chat opened beside the main one no longer stops the main one's live answer, and gets no “unread”
+  dot for an answer written on the screen.
+- The chat could stand still in its middle under a turning wheel, as if it ended there: the browser gives a whole turn
+  to the block it began over, and an opened tool result or thought kept it at its very end. Now the chat goes on.
+- While an answer is written, every way up stays where it led: a found word, the app's own Alt+Up,
+  Shift+Space, text selected past the edge, the scrollbar at any interface scale. In the middle of a
+  long chat the place read stays when the side panel opens or the window changes its width.
+- Text selected in an answer while it is written no longer leaves the answer cut off.
+- In a narrow window the buttons of your own message are under it, all in view.
+- A long chat takes less of the window's time while an answer is written: its outline is drawn only when
+  it changes.
+- The row of a list of tool calls that stays on top has its outline in a subagent's tab and in the
+  chat beside the main one too, and stops as close under their edge as in the chat.
+- The numbers of a researched answer ([1], [2, 3]) are links to the pages of its Sources list: the
+  page's title and site show on the mark, and a click opens it in the browser.
+- A bookmark is listed in plain words, without the marks of Markdown. A low window keeps several chats in sight.
+- A date of another year says its year, a limit that ends tomorrow names the day, and the turn
+  timeline no longer shows “1 min 60 s”.
+
+#### Window, panels and settings
+
+- On a loaded computer the window no longer opens without icons and chats: its files wait their turn
+  instead of being refused, and a page that lost one loads itself once more.
+- A folder, a file or a link opened from the app comes in front of its window on Windows. It used to open behind,
+  and the window had to be moved away.
+- A window for choosing a file may stay open as long as it takes, and long work (skills from GitHub, trying a hook) is
+  waited for. What was chosen after half a minute used to be thrown away.
+- A site opened in the browser panel before the chat's first message stays open when that message is sent; the
+  message started another engine, and the browser went with the old one.
+- A file or a difference open in the side panel is read again when the agent changes it, and stays at the same
+  place; the old text stood there until it was opened anew. The changes in a tab of their own also notice an edit
+  that leaves the counts as they were.
+- The tabs of the browser, the changes and the console above the chat stay until they are closed: in every chat and
+  after the app is started again. The browser's tab used to be gone after another chat was looked at.
+- The card that asks before a file is changed shows the change as one: line by line, with its indents, what is added
+  and taken away in their colours. A line of code with a colon in it stood among the facts, and of two like lines one was
+  missing. The same change now comes with the question to the phone's page, Telegram and the channels.
+- The card of the changed files kept its words in a narrow column, with the button over them, beside a second
+  chat or with large letters: with little room the button now takes a line of its own.
+- The window that takes a turn back says that the files console commands changed go back too, as they do.
+- The line above the message box names a tool only while it runs, not one of the turn before.
+- A notice of several lines keeps them.
+- A long condition on a line of a scheme goes on two or three lines between the blocks; it lay over their text.
+- Buttons side by side stood too close in two dozen places, some only 3 or 4 pixels apart. A drop-down list is as wide as
+  its longest line, not only as the field it opens from.
+- The first-run setup and other windows that draw a part of themselves anew keep the keyboard where it was; the
+  steps of the setup, the chosen language, look and server are told to a screen reader too.
+- The button that tests the connection answers again; it did nothing.
+- A prompt or a command begun and not finished is no longer dropped without a word when the settings are saved,
+  a changed shortcut counts as an unsaved change, and what is typed into an MCP server's form stays when the page
+  is drawn anew. A new MCP server with a name already taken no longer replaces the old one.
+- Settings opened from elsewhere at a page low in the list (Proxies, for one) show that page in the
   list too, not only its content.
 
 ## [0.9.1] - 2026-12-19
