@@ -2367,9 +2367,16 @@
     target.innerHTML = `<div class="question-header">${icon(locked?.icon || (isText && !reason ? "chat" : "shield"))}${escape(reason ? t("denyReason") : question.shown ? filled("shownAsks", { name: question.shown_name || "" }) : question.purpose === "mcp_change" && question.mcp ? t("mcpChanged").replace("{name}", `${question.mcp.server} / ${question.mcp.tool}`) : view?.title ? Way.apart(Way.text(view.title)) : t(isText ? "agentQuestion" : "question"))}${question.subagent_name ? `<span class="question-agent">${icon("agents")}${escape(question.subagent_name)}</span>` : ""}</div>${note}${said}<div class="question-body${view ? " facts" : ""}">${body}</div>${question.picture ? `<img class="question-picture" src="${escape(question.picture)}" alt="${escape(t("shownPicture"))}">` : ""}${deadline}${choices}<div class="question-actions">${locked ? locked.actions : isText ? (question.shown && question.options ? "" : `<input class="question-input" id="question-answer"${["password", "card"].includes(question.secret) ? ' type="password" autocomplete="off"' : ""} placeholder="${escape(t(reason ? "denyReasonPlaceholder" : choices ? "answerOwnPlaceholder" : "answerPlaceholder"))}"><button class="btn primary" data-action="answer" data-value="text">${escape(t(reason ? "denyAction" : "answer"))}</button>`) + `${question.shown && !question.options?.includes(t("shownStop")) ? `<button class="btn" data-action="shown-stop" data-id="${escape(question.shown)}">${icon("stop")}${escape(t("shownStop"))}</button>` : ""}${question.on_page && state.settings.point_edit ? `<button class="btn" data-action="point-show">${icon("cursor")}${escape(t("pointShow"))}</button>` : ""}${screenAsk.answerButton(question)}${question.shown ? "" : skip}` : `<button class="btn primary" data-action="answer" data-value="y"${tip("y")}>${escape(t("approve"))}</button>${question.kind === "tool_confirm" || view?.options?.a || /\ba \/ allowed\b|\na —|\na \/|\na \/ allowed/.test(question.message) ? `<button class="btn" data-action="answer" data-value="a"${tip("a")}>${escape(question.purpose === "mcp_change" && view?.options?.a ? view.options.a 
         // A security program's card in a scheme: a yes holds for the whole run, whichever of its chats asks.
         : t(question.kind === "program" && (state.current.scheme_block || state.current.scheme_helper) ? "allowScheme" : "allowSession"))}</button>` : ""}${always}<button class="btn" data-action="answer" data-value="n"${tip("n")}>${escape(t("denyAction"))}</button><button class="btn" data-action="answer" data-value="r"${tip("r")}>${escape(t("denyReason"))}</button>${denyRules(question).length ? `<button class="btn deny-always" data-action="deny-always-menu">${icon("lock")}${escape(t("denyAlways"))}</button>` : ""}`}</div>`;
-    const near = isText ? null : transcript.closeUp(state.current, question.call);
-    if (near) target.querySelector(".question-diff, .question-actions").before(near);
+    if (!isText) showPlace(target, question);
     renderDeadline();
+  }
+  /* Where a click on another device's screen goes. The picture is in the transcript of whoever asks: the chat or a subagent. */
+  async function showPlace(target, question) {
+    if (question.subagent_id) await agentReady(question.subagent_id);
+    if (target.dataset.id !== question.id || !state.current) return;
+    const asks = question.subagent_id ? state.current.subagents?.[question.subagent_id] : state.current;
+    const near = transcript.closeUp(state.current.id, asks?.messages, question.call);
+    if (near) target.querySelector(".question-diff, .question-actions").before(near);
   }
 
   /* A file change hunk by hunk (Settings -> Agent): each one accepted or rejected, then written as

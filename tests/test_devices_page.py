@@ -602,6 +602,12 @@ def test_the_card_shows_the_place_of_a_click_close_up(page):  # noqa: F811
     asked("machine_control", {"tool": "type_text", "args": {"text": "42"}})
     expect(page.locator("#question .question-actions")).to_be_visible()
     expect(near).to_have_count(0)
+    # A subagent asks: the picture is in its own transcript.
+    page.evaluate("""() => { const session = window.__fixture.session, step = { tool: "click", args: { x: 640, y: 300 } };
+      session.subagents = { s1: { id: "s1", name: "Проверка ноутбука", status: "running", messages: session.messages } }; session.messages = [];
+      session.question = { ...session.question, id: "from-subagent", subagent_id: "s1", subagent_name: "Проверка ноутбука", call: { name: "machine_control", args: { on: "laptop", observation_id: "obs_7", steps: [step] } } };
+      window.__fixture.emit(); }""")
+    expect(near.locator(".screen-aim")).to_have_count(1)
     asked("machine_run")
     expect(near).to_have_count(0)
 

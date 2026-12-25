@@ -464,8 +464,8 @@ window.Transcript = (() => {
         view.append(aim(place, `${(100 * (place.x + 0.5)) / image.naturalWidth}%`, `${(100 * (place.y + 0.5)) / image.naturalHeight}%`));
     }
     /* The same places on the card that asks about them, close up: the card itself pushes the picture out of sight. */
-    function closeUp(session, call) {
-      const seen = usesScreen(call) && (session?.messages || []).flatMap((message) => message.blocks || []).findLast(showsScreen);
+    function closeUp(id, messages, call) {
+      const seen = usesScreen(call) && (messages || []).flatMap((message) => message.blocks || []).findLast(showsScreen);
       const places = seen ? aims(call.args, String(seen.result || "")) : [];
       if (!places.length) return null;
       const box = build("div", "screen-near"), image = build("img", "");
@@ -493,7 +493,7 @@ window.Transcript = (() => {
         draw();
         new ResizeObserver(draw).observe(box);
       }, { once: true });
-      rpc("tool_media", { id: session.id, media_id: seen.media.at(-1).id }).then((source) => (image.src = source)).catch(() => {});
+      rpc("tool_media", { id, media_id: seen.media.at(-1).id }).then((source) => (image.src = source)).catch(() => {});
       return box;
     }
 
