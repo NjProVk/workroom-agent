@@ -44,6 +44,7 @@ the clip short ([scripts/demo](scripts/demo)).</sub>
 - **99.4% from the cache on Anthropic's own API too.** Measured with Claude Fable 5.2 in an hour of work on 15 December 2026: of 32.6M input tokens, 32.4M (99.4%) were read from the cache, 0.2M (0.6%) were new and were written into it for the next request, and only 118 tokens (0.0004%) were read without the cache. The app marks the end of each request for Claude's cache, so the next one finds everything before it there.
 - **Approvals and undo.** Edits and commands can wait for your approval. You can review changes hunk by hunk, undo a whole turn (including what its commands changed) and set rules per tool: allow, ask or deny.
 - **Closed means closed.** Files, folders and whole projects can be closed to AI models. A password or a token has a name, and the model sees the name, never the value ([docs/LOCKS.en.md](docs/LOCKS.en.md)).
+- **Your other computers too, screens included.** A server over SSH, a laptop after six digits are compared, a phone: the agent runs commands on one of them or on a whole group at once and moves files. Open a computer's screen to it, and it sees that screen and uses its mouse and keyboard, while a sign with a stop button stands there.
 - **Customizable.** Themes, icons, extensions with their own tabs and panels, and hooks before and after tool calls. The interface is translated into 15 languages.
 - **Notifications.** Telegram, ntfy, Matrix, Zulip, Slack, Discord, Gotify, Pushover, e-mail, Lark, Feishu, Mattermost or a webhook. Approvals and questions can be answered from ntfy, Matrix, Zulip, Telegram or your own server. Adding another service takes one Python file.
 - **Automation.** Webhooks start the agent from CI, cron or any script. Schemes connect several agents into one workflow, for example a developer and a reviewer on another model. A webhook can run a whole scheme: a server's error report becomes a fix that is reviewed, checked, pushed and deployed while you sleep. Watchers tell you when a page, a folder or a server changes, and what you showed once in the browser is done again without a model. `--server` runs everything without a window.
@@ -94,6 +95,24 @@ it. The screen is looked at only then, and before a picture goes to a server for
 asks.
 
 ![An error message clicked on the darkened screen, a question typed on the card beside it, the answer written there, and the same talk opened as a chat](docs/media/screen.webp)
+
+### Works on your other computers, screen included
+
+Add a server over SSH, or a laptop in the next room: one command on it, six digits to compare. The agent then
+runs commands there, on one computer or on a whole group at once, and moves files both ways. Open a device's
+screen to it, and it sees that screen and uses its mouse and keyboard, as it can on this computer: it reads what
+a program says there and presses the button that no command can press. It works over SSH too, where Python is all
+that computer needs. Windows and Linux with X11 work in full. Under Wayland the
+agent can only look, and only where `grim` is installed. For a Mac it is written, but not tried yet.
+
+- **Closed until you open it**, for each device by itself: only to look, or to control as well. The card that
+  asks shows on the picture where the mouse is going to click, until you allow more.
+- **Whoever sits there comes first.** While the agent looks, a sign stands on that screen with a button that stops
+  it at once; while somebody uses the mouse or the keyboard, the agent waits.
+- **You see what it sees.** The picture stands in the answer. It goes to the model of the chat and stays in the chat
+  on your computer, not on the other one.
+
+![An invoice program on a laptop does not open: the agent looks at its screen, starts the stopped database with a command and presses Retry there](docs/media/devices.webp)
 
 ### It draws what words cannot say
 
@@ -440,7 +459,8 @@ replaces the app's folder.
 - Help of a stronger model: when the app's own record says the chat's model is stuck, a card offers to ask
   another one, with what it would cost and the exact text that would leave.
 - Your other computers, servers and phones (Settings → Devices): the agent runs commands and moves files
-  there, and each call asks with the exact devices on its card.
+  there, sees a screen you have opened to it and uses its mouse and keyboard; each call asks with the
+  exact devices on its card.
 - Research: the agent searches with several queries at once, reads the pages, keeps notes with
   quotes the app checks, and cites what it read. Profiles for technical, scientific, news and other
   questions; built-in search (DuckDuckGo, Wikipedia, arXiv, OpenAlex, GitHub, Stack Overflow) and

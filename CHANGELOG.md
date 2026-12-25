@@ -8,6 +8,11 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Added
 
+- The screen of another device (Settings → Devices, closed for each one until you open it): the agent looks at it and,
+  if you allow that too, uses its mouse and keyboard, over SSH as well as through the program there. A card asks about
+  each look and each step, and shows on the picture where a click will go, until you allow it for the chat. Meanwhile a
+  sign with a stop button stands on that screen, and while somebody there uses the mouse or the keyboard the agent waits.
+  What it sees stands in the answer; the picture is kept with the chat on this computer, not on the device.
 - A watcher can be asked for in your own words, at the top of its window: the agent finds where to look, checks it and
   sets the watcher up in a chat of its own.
 - A device can be switched off and stays in the list with all its settings: nothing is done on it, whoever asks, until you
@@ -289,6 +294,9 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Fixed
 
+- A picture that a tool of an MCP server returned, such as a screenshot or a chart, was not shown in the chat, and some
+  model servers refused the request that held it. Now it is shown under its call, and the model gets it after the
+  results of the step.
 - The chat could stand still in its middle under a turning wheel, as if it ended there: the browser gives a whole turn
   to the block it began over, and an opened tool result or thought kept it at its very end. Now the chat goes on.
 - Buttons side by side stood too close in two dozen places, some only 3 or 4 pixels apart. A drop-down list is as wide as
