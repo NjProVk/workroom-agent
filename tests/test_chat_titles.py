@@ -136,6 +136,27 @@ def test_a_mark_nobody_asked_for_is_the_answers_own_text(app):  # noqa: F811
     assert asks(app)[-1] is False and words(session) == written and session["title"] == "Ошибка сборки"
 
 
+def test_a_title_the_model_repeats_in_later_answers_is_not_shown(app):  # noqa: F811
+    """It sees one at the head of its first answer and begins the next ones the same way, unasked."""
+    (app.project / "a.txt").write_text("hello", encoding="utf-8")
+    again = "<chat_title>Что в файле</chat_title>\n\n"
+    answering(app, text_plan(MARK + "\nПривет."), tool_plan([("c1", "read_file", {"path": "a.txt"})], text=again + "Читаю."),
+              text_plan(again + "В файле hello.", pieces=12))
+    session = app.send_message({"text": "что пишет сборка?"})
+    assert ended(app, session)
+    app.send_message({"id": session["id"], "text": "а что в файле?"})
+    assert ended(app, session)
+    assert [block["text"] for block in session["messages"][-1]["blocks"] if block["type"] == "content"] == ["Читаю.", "В файле hello."]
+    assert session["title"] == "Ошибка сборки"
+
+
+def test_a_chat_that_was_never_asked_shows_a_mark_as_written(app):  # noqa: F811
+    app.settings.save({"chat_titles": False})
+    answering(app, text_plan(MARK + "\nПривет."))
+    session = app.send_message({"text": "что пишет сборка?"})
+    assert ended(app, session) and words(session) == MARK + "\nПривет."
+
+
 def test_the_title_before_the_first_tool_does_not_wait_for_the_answer(app):  # noqa: F811
     (app.project / "a.txt").write_text("hello", encoding="utf-8")
     seen = []
@@ -258,9 +279,9 @@ def test_chats_the_app_named_itself_are_not_asked(app):  # noqa: F811
     app.send_message({"id": fork["id"], "text": "Go on"})
     assert ended(app, fork)
     assert len(app.api.requests) >= 4 and not any(asks(app))
-    # A mark written all the same changes no title, and the user sees it as it is.
+    # A mark written all the same changes no title, and the user sees it as it is, until the model begins to repeat it.
     assert parent["title"] == "the build passes" and scheduled["title"].startswith("Утро · ") and child["title"] == "Read the notes"
-    assert words(scheduled) == words(child) == words(fork) == MARK + "Сделано."
+    assert words(scheduled) == words(child) == MARK + "Сделано." and words(fork) == "Сделано."
 
 
 @pytest.mark.parametrize("message", [{"text": "/skill x"}, {"text": "Go on", "automatic": True}, {"text": "Report", "scheduled": "Morning"},

@@ -145,6 +145,12 @@ def build_plan_read_system_prompt(
     )
 
 
+def _with_id(payload: dict[str, Any], source: Any, key: str) -> dict[str, Any]:
+    """With the call's id: calls of one tool made at once have nothing else to tell their results apart."""
+    found = source.get(key) if isinstance(source, dict) else getattr(source, key, None)
+    return {**payload, "call_id": str(found)} if found else payload
+
+
 def _normalize_tool_call(call: Any) -> tuple[str, dict[str, Any]]:
     if isinstance(call, dict):
         name = str(call.get("name", "tool"))
@@ -278,7 +284,7 @@ async def stream_plan_with_file_tools(
                 tool_args_acc.clear()
                 for msg in msgs:
                     name, content = _tool_payload(msg)
-                    yield ("tool_result", {"name": name, "content": content})
+                    yield ("tool_result", _with_id({"name": name, "content": content}, msg, "tool_call_id"))
                 continue
 
             if node_name in ("model", "agent"):
@@ -288,7 +294,7 @@ async def stream_plan_with_file_tools(
                         tool_args_acc.clear()
                         for call in tool_calls:
                             name, args = _normalize_tool_call(call)
-                            yield ("tool_call", {"name": name, "args": args})
+                            yield ("tool_call", _with_id({"name": name, "args": args}, call, "id"))
 
                 if not used_messages_stream:
                     for msg in reversed(msgs):

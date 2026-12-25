@@ -1881,8 +1881,11 @@ class Worker:
                            "ctx_limit": self.control.ctx_limit, "tps": 0, "elapsed": 0})
         set_active_control(self.control)
         partial, cancelled_event, failed = [], False, False
-        # A title is taken out of the answer it was asked of; in any other one the user sees all that the model wrote.
-        titles, cut_short = chat_titles.TitleCutter() if self.name_chat else None, False
+        # A title is taken out of the answer it was asked of. With one in the conversation the model may begin its later
+        # answers the same way: that goes too, and nothing else, so the user sees all that the model wrote.
+        titles, cut_short = None, False
+        if self.name_chat or any(chat_titles.OPEN in str(message.content) for message in self.model.memory.get_all()):
+            titles = chat_titles.TitleCutter(only_first=not self.name_chat)
         started = time.monotonic()
         last_telemetry = started
         streamed_chars, received_stats = 0, False
@@ -1915,6 +1918,8 @@ class Worker:
                             self.control.push_inject(message)
                     if event.type == "tool_result" and partial and not partial[-1].endswith("\n"):
                         partial.append("\n\n")  # the next step's text is another paragraph, not this word's end
+                    if event.type == "tool_result" and plan["text"] and not plan["text"][-1].endswith("\n"):
+                        plan["text"].append("\n\n")
                     if event.type == "content":
                         partial.append(str(event.payload or ""))
                     if event.type in {"content", "thinking"}:

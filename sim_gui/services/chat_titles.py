@@ -82,9 +82,11 @@ def clean(text) -> str:
 # -- The answer ------------------------------------------------------------------------------------
 class TitleCutter:
     """Takes the marks out of a streamed answer. Only what may still turn out to be a mark is held
-    back; a mark inside code is left as written."""
+    back; a mark inside code is left as written. only_first: none was asked for, and only the one a text
+    begins with is taken out."""
 
-    def __init__(self):
+    def __init__(self, only_first=False):
+        self.only_first = only_first
         self.alone = False  # the text that has just ended was a title and nothing else
         self.begin()
 
@@ -131,7 +133,7 @@ class TitleCutter:
             if not sign:
                 self.held = before  # only blank so far: shown with the first word, or gone with the mark
                 break
-            code = self.in_code()
+            code = self.in_code() or self.only_first and not self.fresh
             mark = None if code else MARK.match(text)
             if mark:
                 self.cut, self.skip = True, not self.line
