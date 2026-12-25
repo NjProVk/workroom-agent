@@ -128,7 +128,8 @@ def problem(got) -> str:
 
 
 # The map -------------------------------------------------------------------------------------------------------------------
-LEVELS = {"new": "new to this, starts from the beginning", "some": "knows some of it, with gaps", "good": "knows it well and wants more"}
+LEVELS = {"new": "new to this, starts from the beginning", "some": "knows some of it, with gaps", "good": "knows it well and wants more",
+          "probe": "not known. Before the first lesson a check finds out which of the steps they know already, and those are left out. So draw the whole way, from the first thing that somebody with this very goal may still lack to the goal itself"}
 
 
 def fields(after) -> str:
@@ -160,7 +161,7 @@ Rules:
     user = f"""The learner says: {line(given.get("goal"), 400)}
 Level: {LEVELS.get(given.get("level"), LEVELS["new"])}
 Time: {days} lessons a week, {minutes} minutes each{f"; it has to be ready by {given['until']}" if given.get("until") else ""}
-Today: {today}{books(passages)}"""
+Today: {today}{f"{chr(10)}They know this already, and none of it comes again: {'; '.join(given['knows'])}" if given.get("knows") else ""}{books(passages)}"""
     return talked(system, user + ("\nThe books are the learner's own: keep to their order and their terms where they cover the goal." if passages else ""))
 
 
@@ -222,8 +223,8 @@ def mistakes(wrong) -> str:
 PROGRAM = "\n- A program, wherever it stands (a text, an example, an option, a piece to be put in its place), keeps its line breaks and the spaces its lines begin with: one command to a line, never several joined by semicolons. You have run it in your head as it stands."
 
 
-def ask_idea(course, step, passages=(), before=(), wish="") -> list[dict]:
-    """before: the titles of what was learned already."""
+def ask_idea(course, step, passages=(), before=(), wish="", part=False, wrong=()) -> list[dict]:
+    """before: the titles of what was learned already; part: the learner knows some of it, and wrong is what they wrote."""
     foreign = f" Examples are in {language(course['subject'])}, everything about them in {language(course['language'])}." if course.get("subject") else ""
     system = f"""You explain one small thing to an adult, shortly and exactly, the way a good teacher does at the board.
 
@@ -237,7 +238,8 @@ def ask_idea(course, step, passages=(), before=(), wish="") -> list[dict]:
 {ONLY_JSON}
 {{"before":"","idea":"","example":{{"text":"","steps":[""]}},"trap":""{',"quote":"","doc":1' if passages else ""}}}"""
     return talked(system, f"Course: {course['title']}\nStep: {step['title']}\nAfter it the learner can: {step['can']}\nIn it: {step['about']}" +
-                  (f"\nLearned already: {'; '.join(before)[:900]}" if before else "\nIt is the first step.") + asks(course, wish) + books(passages))
+                  (f"\nLearned already: {'; '.join(before)[:900]}" if before else "\nIt is the first step.") +
+                  ("\nThe learner knows a part of it and was not sure when asked: say it in half the words, and dwell on what is easily mixed up." + mistakes(wrong) if part else "") + asks(course, wish) + books(passages))
 
 
 SAFE = "\n- This can hurt somebody. Theory only: what it is, why it is dangerous, how to tell, when to call a specialist. No instructions for doing it, and nothing to try at home."
@@ -279,6 +281,15 @@ FORMS = {
 }
 
 
+# What every task keeps to, whatever it is for.
+SOUND = """- The answer is the word, the phrase or the number itself, never the number of a thing in a list: for that there are kinds of their own. The text never tells how to write it down (with commas, in capitals): that is not looked at.
+- Solve each task yourself first and look at the answer again; only then write it down.
+- The answer stands nowhere in the text, not in a sample either: "My favourite drink is tea. My favourite drink ___ tea." teaches copying. A sample is made of other words.
+- What decides the answer is its sense: what is to be said, the situation, what stands around the gap. Never a trick to leave only one: how many words or letters it has, "the most neutral", "word for word". Two or three right answers are fine when all of them are named.
+- "text": what to do, in one short sentence the way a person would say it. What it is to be done with (a sentence, a program, a situation) stands after an empty line, and only where there is any: a question that says it all by itself is the whole text, with no line put in to say where it might come from ("Price tags in a shop", "For a geography lesson"). It holds all that is needed and nothing that is not: what the lesson has explained is not explained again, and options, pieces and things to be put in order are not repeated, for the page shows them below. Nor is it said how the page works, which says it itself: "choose one", "tick all that fit", "on the left are the countries", "write only the number". Situations are from life, numbers are real ones."""
+THE_WAY = """- "steps": the way to the answer, 2 to 5 short steps; where there is nothing to work out (a word, a phrase), what it means, why it is said so, and one more example. "hints": two: a nudge, then the next step. A hint never says the answer or a part that gives it away."""
+
+
 def ask_tasks(course, step, count, *, asked=(), wrong=(), passages=(), harder=False, idea=None, note=None, wish="", kinds=()) -> list[dict]:
     """asked: the texts of the tasks there are; wrong: the learner's own mistakes; harder: the last ones were too easy; note:
     what the learner wrote down for themselves and wants to practise; wish: what they ask of this very lesson; kinds: only
@@ -289,13 +300,9 @@ def ask_tasks(course, step, count, *, asked=(), wrong=(), passages=(), harder=Fa
 
 Rules:
 - A task makes the learner do the thing itself: {step["can"] or step["title"]}. It is not a question about it: how many sentences a greeting has, what something is called, what the lesson said. Whoever has not learned it must not find the answer by reading the text once more.
-- The answer is the word, the phrase or the number itself, never the number of a thing in a list: for that there are kinds of their own. The text never tells how to write it down (with commas, in capitals): that is not looked at.
-- Solve each task yourself first and look at the answer again; only then write it down.
-- The answer stands nowhere in the text, not in a sample either: "My favourite drink is tea. My favourite drink ___ tea." teaches copying. A sample is made of other words.
-- What decides the answer is its sense: what is to be said, the situation, what stands around the gap. Never a trick to leave only one: how many words or letters it has, "the most neutral", "word for word". Two or three right answers are fine when all of them are named.
-- "text": what to do, in one short sentence the way a person would say it. What it is to be done with (a sentence, a program, a situation) stands after an empty line, and only where there is any: a question that says it all by itself is the whole text, with no line put in to say where it might come from ("Price tags in a shop", "For a geography lesson"). It holds all that is needed and nothing that is not: what the lesson has explained is not explained again, and options, pieces and things to be put in order are not repeated, for the page shows them below. Nor is it said how the page works, which says it itself: "choose one", "tick all that fit", "on the left are the countries", "write only the number". Situations are from life, numbers are real ones.
+{SOUND}
 - The tasks differ and go from easy to hard{', and the first is already hard: the last ones were too easy for this learner' if harder else ''}. None repeats one that was asked already.
-- "steps": the way to the answer, 2 to 5 short steps; where there is nothing to work out (a word, a phrase), what it means, why it is said so, and one more example. "hints": two: a nudge, then the next step. A hint never says the answer or a part that gives it away.
+{THE_WAY}
 - "traps": one or two answers people often give by mistake, written as the learner would write them, each with "say": what went wrong there, one or two sentences, without the right answer in them.
 - Every word for the learner is in {language(course["language"])}.{tone(course["language"])} {WORDS}{foreign}{PROGRAM if step.get("kind") == "computer" else ""}{SAFE if step.get("risk") else ""}
 
@@ -316,6 +323,46 @@ Each task also has "steps":[""], "hints":["",""], "traps":[{{"answer":"","say":"
     if asked:
         user += "\nAsked already:\n" + "\n".join(f"- {line(one, 160)}" for one in list(asked)[:30])
     return talked(system, user + books(passages))
+
+
+def ask_probe(course, steps, count, kinds, asked=()) -> list[dict]:
+    """The tasks of a check before a course, or after a break: each tells whether one step is known already. count: on each
+    of the steps; kinds: step's id -> the kinds of tasks for it."""
+    used, numbers = [way for way in FORMS if any(way in kinds[step["id"]] for step in steps)], {step["id"]: at for at, step in enumerate(course["steps"], 1)}
+    foreign = f"\n- The learner studies {language(course['subject'])}: what they read, fill in and build is in {language(course['subject'])}, the way people really say it; instructions, hints and explanations are in {language(course['language'])}, and so is the sense of a phrase wherever it decides the answer." if course.get("subject") else ""
+    system = f"""You write the tasks of a check. An adult learner may know a part of a plan already: your tasks find out which of its steps can be left out. A program checks what is answered, so what is right follows from the text.
+
+Rules:
+- Each task is on one step of the list and has its number in "step". It makes the learner do what this step is for, not talk about it, at the level at which the step ends: whoever can do it answers within a minute, and whoever has not learned it does not find the answer, not by common sense, not by striking out what cannot be, not by reading the text once more.
+- It needs nothing that only a lesson would have told them (its own words, its examples), and nothing from a later step.
+- Of the kinds named for a step take the one that shows best that it can be done: one where the answer is written, counted or put together before one where it is only picked. Where it is picked, there are four options or more, and each wrong one is what somebody who half knows it would take.
+{SOUND}
+- The tasks on one step differ: each takes another side of it. None repeats one that was asked already.
+{THE_WAY}
+- Every word for the learner is in {language(course["language"])}.{tone(course["language"])} {WORDS}{foreign}{PROGRAM if any(step["kind"] == "computer" for step in steps) else ""}
+
+Kinds:
+{chr(10).join("- " + FORMS[way] for way in used)}
+Each task also has "step":1, "steps":[""], "hints":["",""].
+
+{ONLY_JSON}
+{{"tasks":[]}}"""
+    rows = "\n".join(f"{numbers[step['id']]}. {step['title']}. After it the learner can: {step['can']}. In it: {step['about']} Kinds: {', '.join(kinds[step['id']])}.{' Theory only: what it is, why it is dangerous, how to tell; never how to do it.' if step.get('risk') else ''}" for step in steps)
+    user = f"Course: {course['title']}. {course['goal']}\nThe whole plan: {'; '.join(f'{at}. ' + step['title'] for at, step in enumerate(course['steps'], 1))}\n\nWrite {count} task{'s' if count > 1 else ''} on each of these steps:\n{rows}"
+    return talked(system, user + ("\n\nAsked already:\n" + "\n".join(f"- {line(one, 160)}" for one in list(asked)[:30]) if asked else ""))
+
+
+def read_probe(text, course, steps) -> list[tuple[dict, dict]]:
+    """[(the step, the task as it was written)]: one that does not say which step it is on tells nothing."""
+    numbers, out = {at: step for at, step in enumerate(course["steps"], 1) if step in steps}, []
+    for row in read_tasks(text):
+        said = re.search(r"\d+", str(row.get("step") or ""))
+        step = numbers.get(int(said[0])) if said else None
+        if step or len(steps) == 1 and not said:
+            out.append((step or steps[0], row))
+    if not out:
+        raise Unfit("unread", str(text or "")[:160])
+    return out
 
 
 def read_tasks(text) -> list[dict]:

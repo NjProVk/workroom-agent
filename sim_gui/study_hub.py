@@ -26,11 +26,12 @@ import time
 from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtWidgets import QFileDialog
 
-from .services import connections, external_models, library, strong_model, study, study_roles as roles
+from .services import connections, external_models, library, strong_model, study, study_probe, study_roles as roles
 from .services.research import quote_found
 from .services.settings import atomic_json
 from .services.study import Unfit
 from .services.wrong import Wrong, said
+from .study_probe_hub import ProbeDesk
 
 ROLES = ("map", "compose", "check", "teach")
 THINKS = {"map": "high", "compose": "high", "check": "high", "teach": "off"}
@@ -66,7 +67,8 @@ class StudyHub(QObject):
         self.folder = Path(bridge.settings.directory) / "study"
         self.lock = threading.RLock()
         self.courses, self.progresses = {}, {}
-        self.line = deque()        # what is to be prepared: {"kind": "map" | "lesson", "course", …}
+        self.probe = ProbeDesk(self)
+        self.line = deque()        # what is to be prepared: {"kind": "map" | "lesson" | "notes" | "probe", "course", …}
         self.job = None            # what is being prepared, for the page
         self.troubles = {}         # course -> {"key", "detail"}: why the last preparing ended
         self.worker, self.threads = None, set()
@@ -236,10 +238,13 @@ class StudyHub(QObject):
     def put(self, **work):
         """Something to prepare: once in the line, whoever asks for it."""
         with self.lock:
+            other = lambda one: one["kind"] != work["kind"] and "probe" in {one["kind"], work["kind"]}  # noqa: E731 - a check and a lesson are two works
             same = [one for one in self.line if one["course"] == work["course"]]
-            if same:
+            if same and other(same[0]):
+                self.line[self.line.index(same[0])] = work
+            elif same:
                 same[0].update(work, ahead=same[0].get("ahead", False) and work.get("ahead", False))
-            elif not (self.job and self.job["course"] == work["course"]):
+            elif not (self.job and self.job["course"] == work["course"]) or self.job.get("over") or other(self.job):
                 self.line.append(work)
             elif self.job.get("ahead") and not work.get("ahead"):
                 self.job["ahead"] = False  # the learner has come: it does not wait for the chats any more
@@ -261,7 +266,7 @@ class StudyHub(QObject):
                 self.stop.clear()
             trouble = None
             try:
-                {"map": self.draw_map, "notes": self.practise}.get(work["kind"], self.prepare)(work)
+                {"map": self.draw_map, "notes": self.practise, "probe": self.probe.prepare}.get(work["kind"], self.prepare)(work)
             except Stopped:
                 trouble = None
             except Trouble as exc:
@@ -306,7 +311,15 @@ class StudyHub(QObject):
             raise Trouble("map", reason.detail if reason else "")
         self.save({**course, "id": identifier, "models": draft["models"], "state": "plan", "given": given, "made": time.time()})
         progress = self.progress(self.courses[identifier])
+        progress.clear()
         progress.keep("spent", {key: spent.get(key, 0) + (progress.kept("spent") or {}).get(key, 0) for key in ("read", "written", "cost")})
+        if given["level"] == "probe":
+            with self.lock:
+                self.job.update(kind="probe", role="", step="", began=time.time())
+                progress.keep("probe", self.probe.fresh(self.courses[identifier], progress))
+            self.probe.go(self.courses[identifier])
+            self.tell(identifier, at_once=True)
+            self.probe.prepare(work)
 
     def read_books(self, course):
         """The map follows the learner's own books: it waits until they are read."""
@@ -336,7 +349,7 @@ class StudyHub(QObject):
         # one and thinks over each, for more than a few of them. What is made ahead has the time.
         waited = not ahead and not self.wide(course, "compose")
         plan = progress.plan(course, minutes, study.dawn(now, 1) + 1 if ahead and progress.lessons() and study.day_of(progress.lessons()[-1]["ended"]) == study.day_of(now) else now, chosen,
-                             1 if waited or not progress.lessons() else 0, 4 if waited else study.MOST_NEW)
+                             1 if waited or not progress.lessons() else 0, 4 if waited else study.MOST_NEW, quick=waited)
         steps = {step["id"]: step for step in course["steps"]}
         with self.lock:
             if self.job:
@@ -449,9 +462,10 @@ class StudyHub(QObject):
         passages = self.passages(course, f"{step['title']} {step['about']}")
         states = progress.states(course, time.time())
         before = [one["title"] for one in course["steps"] if states[one["id"]]["state"] != "new"][-12:]
+        part = bool(states[step["id"]].get("part"))
         for _attempt in range(3):
             self.going()
-            got = self.ask(course, "teach", roles.ask_idea(course, step, passages, before, wish), ahead=ahead, thinks="high")
+            got = self.ask(course, "teach", roles.ask_idea(course, step, passages, before, wish, part, progress.missed_in_check(step["id"])), ahead=ahead, thinks="high")
             try:
                 idea = roles.read_idea(got["text"], course)
             except Unfit:
@@ -470,7 +484,7 @@ class StudyHub(QObject):
         the learner wrote down, and on nothing else. Where the server answers several at once, each few kinds of tasks are
         asked for by themselves: the same words, in half the time."""
         kept, many, kinds = 0, self.wide(course, "compose"), study.ways(step, course)
-        more = {"wrong": [] if note else [row for row in progress.mistakes(course, time.time()) if row["step"] == step["id"]], "harder": bool(progress.kept("harder")), "note": note, "wish": wish,
+        more = {"wrong": [] if note else [*(row for row in progress.mistakes(course, time.time()) if row["step"] == step["id"]), *progress.missed_in_check(step["id"])], "harder": bool(progress.kept("harder")), "note": note, "wish": wish,
                 "idea": None if note else progress.kept("idea:" + step["id"]), "passages": self.passages(course, f"{step['title']} {step['about']}", 3)}
 
         def some(count, kinds, began) -> bool:
@@ -502,10 +516,10 @@ class StudyHub(QObject):
             count = max(2, need - kept + (SPARE if many else 0)) if any(read) else max(2, count // 2)  # too much for it at once
             self.tell(course["id"])
 
-    def formed(self, course, progress, step, row, asked, model) -> dict | None:
+    def formed(self, course, progress, step, row, asked, model, kinds=()) -> dict | None:
         """A task whose form holds and whose key the program does not refute."""
         try:
-            if row.get("kind") not in study.ways(step, course):
+            if row.get("kind") not in (kinds or study.ways(step, course)):
                 raise Unfit("kind", row.get("kind"))
             task = study.clean_task(row, step["id"], course)
             plain = " ".join(task["text"].casefold().split())
@@ -600,7 +614,8 @@ class StudyHub(QObject):
             states, lesson = progress.states(course, now), progress.open_lesson()
             following = next((step["title"] for step in course["steps"] if states[step["id"]]["state"] == "new"), "")
             rows.append({**{key: course.get(key) for key in ("id", "title", "icon", "state", "minutes")}, "steps": len(course["steps"]), "holds": sum(row["state"] in {"holds", "firm"} for row in states.values()),
-                         "begun": sum(row["state"] != "new" for row in states.values()), "next": following, "due": len(progress.due(now)), "week": progress.week(now), "lesson": lesson["state"] if lesson else ""})
+                         "begun": sum(row["state"] != "new" for row in states.values()), "next": following, "due": len(progress.due(now)), "week": progress.week(now), "lesson": lesson["state"] if lesson else "",
+                         "probe": (progress.kept("probe") or {}).get("state", "")})
         return rows
 
     def view(self, course) -> dict:
@@ -612,7 +627,13 @@ class StudyHub(QObject):
                 "pace": study.pace(course, states, now), "models": progress.kept("models") or {}, "thrown": (progress.kept("thrown") or [])[-20:][::-1], "spent": progress.kept("spent") or {},
                 "ready": [step["id"] for step in course["steps"] if progress.unseen(step["id"])], "books": shelf.docs() if shelf else None, "folder": str(self.folder / course["id"]),
                 "lessons": len(lessons), "last": lessons[-1]["result"] if lessons and lessons[-1].get("result") else None, "mistakes": progress.mistakes(course, now), "progress": self.numbers(progress, now),
-                "notes": self.notes_view(course, progress), "change": self.change_view(course, progress)}
+                "notes": self.notes_view(course, progress), "change": self.change_view(course, progress), "weeks": self.weeks(course, progress, states), "probe": self.probe.view(course, progress)}
+
+    @staticmethod
+    def weeks(course, progress, states) -> dict[str, int]:
+        """The week of each step. What a check has taken out makes room; what turned out not to be known has its place again."""
+        marks = {one: mark["how"] for one, mark in (progress.kept("marks") or {}).items()}
+        return study_probe.weeks(course["steps"], {one for one, how in marks.items() if how in {"shown", "likely"} and one in states and states[one]["state"] != "new"}, {one for one, how in marks.items() if how == "part"})
 
     @staticmethod
     def numbers(progress, now) -> list[dict]:
@@ -682,7 +703,9 @@ class StudyHub(QObject):
                 "start": self.start, "anew": self.anew, "stop": self.halt, "try": self.tried, "hint": self.hint, "solution": self.solution, "bad": self.bad, "at": self.moved, "finish": self.finish,
                 "answer_offer": self.answer_offer, "save_file": self.save_file, "open_file": self.open_file, "knows": self.knows,
                 "note": self.note, "note_edit": self.note_edit, "note_remove": self.note_remove, "note_work": self.note_work,
-                "wish_answer": self.wish_answer, "wish_out": self.wish_out}.get(action)
+                "wish_answer": self.wish_answer, "wish_out": self.wish_out,
+                "probe": self.probe.begin, "probe_go": self.probe.onward, "probe_say": self.probe.say, "probe_back": self.probe.back, "probe_try": self.probe.tried, "probe_bad": self.probe.bad, "probe_end": self.probe.end,
+                "probe_turn": self.probe.turn, "probe_drop": self.probe.drop, "probe_use": self.probe.use, "probe_harder": self.probe.harder}.get(action)
         if work is None:
             raise ValueError("Unknown request")
         told = work(args) or {}
@@ -692,11 +715,33 @@ class StudyHub(QObject):
         """A course that is under way has its next lesson ready, or being made: also where the last one was put away as made
         by older rules, or the app was closed too early."""
         course = self.load().get(str(args.get("id") or ""))
-        if not course or course.get("state") != "going" or course["id"] in self.troubles or not (course.get("ahead", True) and self.values.get("study_ahead", True)):
+        if course and course["id"] not in self.troubles:
+            self.probe.go(course)
+        if not course or course.get("state") != "going" or self.progress(course).kept("probe") or course["id"] in self.troubles or not (course.get("ahead", True) and self.values.get("study_ahead", True)):
             return
         progress = self.progress(course)
         if progress.lessons() and not progress.open_lesson():
             self.put(kind="lesson", course=course["id"], ahead=True)
+
+    def aside(self, work, finish):
+        """A question to a model that nobody waits for: finish gets its answer on the window's thread; no answer, no harm."""
+        def go():
+            try:
+                value, fine = work(), True
+            except Exception:
+                value, fine = None, False
+
+            def back():
+                self.threads.discard(thread)
+                if fine and not self.closing.is_set():
+                    finish(value)
+            try:
+                self.came.emit(back)
+            except RuntimeError:
+                pass
+        thread = threading.Thread(target=go, daemon=True, name="study-aside")
+        self.threads.add(thread)
+        thread.start()
 
     def answer_later(self, identifier, work, finish):
         """A request that asks a model: its answer goes back when the model has said its word."""
@@ -756,6 +801,7 @@ class StudyHub(QObject):
     def accept(self, args) -> dict:
         course = {**self.course(args.get("id")), "state": "going"}
         self.save(course)
+        self.progress(course).keep("probe", None)
         self.put(kind="lesson", course=course["id"])
         return {"id": course["id"]}
 
@@ -816,10 +862,10 @@ class StudyHub(QObject):
         return {"id": course["id"]}
 
     def knows(self, args) -> dict:
-        """The learner says a step is known already, or takes that back: tasks on it come all the same and tell."""
+        """The learner says a step is known already, or takes that back: a task on it comes all the same and tells."""
         course = self.course(args.get("id"))
         if args.get("step") in {step["id"] for step in course["steps"]}:
-            self.progress(course).keep("known:" + args["step"], bool(args.get("on", True)))
+            self.progress(course).knows(args["step"], bool(args.get("on", True)), time.time())
         return {"id": course["id"]}
 
     # A lesson ----------------------------------------------------------------------------------------------------------------------------

@@ -37,7 +37,7 @@ class Models:
 
     def __call__(self, profile, key, body, timeout, stop=None):
         system, user = body["messages"][0]["content"], body["messages"][-1]["content"]
-        role = next((name for name, words in {"map": "You draw the map", "split": "turned out too large", "idea": "You explain one small thing", "tasks": "You write tasks", "blind": "You check a task",
+        role = next((name for name, words in {"probe": "You write the tasks of a check", "map": "You draw the map", "split": "turned out too large", "idea": "You explain one small thing", "tasks": "You write tasks", "blind": "You check a task",
                                               "fair": "strict but fair", "change": "look after the map", "say": "went wrong in this very answer", "more": "want to understand it better", "explained": "Hold it against the points", "talk": "Answer their question"}.items() if words in system), "?")
         with self.lock:
             self.asked.append({"role": role, "model": profile["model"], "key": key, "system": system, "user": user, "body": body})
@@ -72,6 +72,18 @@ class Models:
                 text = f"Сколько будет {n} + 7?" if not (self.slips and at == 2) else f"Сколько будет НЕЯСНО {n} + 7?"
                 out.append({"kind": "number", "text": text, "answer": str(right), "check": {"kind": "number", "expr": f"{n}+7", "answer": str(right)}, "hints": [f"Дойди до десяти от {n}", "Прибавь остаток"],
                             "steps": [f"{n} + 7 = {n + 7}"], "traps": [{"answer": str(n + 6), "say": "Одну единицу ты потерял."}]})
+        return json.dumps({"tasks": out}, ensure_ascii=False)
+
+    def probe(self, _system, user):
+        """For each step of a check the number of tasks asked for, of the first kind named for it."""
+        count, out = int(re.search(r"Write (\d+) task", user)[1]), []
+        for step in re.findall(r"^(\d+)\. .+ After it the learner can: ", user, re.M):
+            for _at in range(count):
+                with self.lock:
+                    self.made += 1
+                    n = self.made
+                out.append({"step": int(step), "kind": "number", "text": f"Шаг {step}: сколько будет {n} + 7?", "answer": str(n + 7), "check": {"kind": "number", "expr": f"{n}+7", "answer": str(n + 7)}, "hints": ["Прибавь три, потом четыре"],
+                            "steps": [f"{n} + 7 = {n + 7}"]})
         return json.dumps({"tasks": out}, ensure_ascii=False)
 
     def blind(self, _system, user):
