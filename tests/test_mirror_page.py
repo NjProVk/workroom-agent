@@ -92,8 +92,9 @@ def test_an_empty_field_waits_where_its_language_begins(page):  # noqa: F811
 def test_keys_and_signed_numbers_are_not_turned_inside_out(arabic):
     assert seen(arabic.locator('.sidebar-link[data-action="settings"] kbd')) == "Ctrl+,"
     arabic.locator('[data-action="session"]').first.click()
-    card = arabic.locator("#change-card")
-    assert [seen(one) for one in card.locator(".added, .removed").all()] == ["+42", "−6", "+820", "−112"]
+    counts = arabic.locator("#change-card").locator(".added, .removed")
+    expect(counts).to_have_count(4)
+    assert [seen(one) for one in counts.all()] == ["+42", "−6", "+820", "−112"]
 
 
 def test_what_goes_from_one_to_another_goes_along_the_line(page):  # noqa: F811
@@ -611,7 +612,9 @@ def test_a_fact_that_begins_with_a_name_is_read_the_way_of_its_language(page, la
     page.evaluate("""(said) => { const s = window.__fixture.session; s.status = 'waiting'; s.question = { id: 'q1', kind: 'lock', message: 'x',
       view: { title: 'x', rows: [['x', said], ['x', 'C:/work/a (1).txt']], notes: [], options: {}, args: 0 } }; window.__fixture.emit(); }""", words.replace("{model}", "qwen3:30b"))
     page.locator('[data-action="session"]').first.click()
-    model, path = (seen(one) for one in page.locator("#question .question-facts dd").all())
+    facts = page.locator("#question .question-facts dd")
+    expect(facts).to_have_count(2)
+    model, path = (seen(one) for one in facts.all())
     assert model.strip("\u200f").endswith("qwen3:30b") and path == "C:/work/a (1).txt"
 
 

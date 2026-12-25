@@ -11,6 +11,7 @@ from test_settings_choices import draft, tab  # noqa: E402
 
 def test_the_title_comes_into_the_list_and_over_the_chat_with_the_answer(page):  # noqa: F811
     page.locator('.session-row').first.click()
+    expect(page.locator('#messages')).to_contain_text('Готово.')  # the chat is open: the news comes after it, as from the app
     page.evaluate("""() => { const s = window.__fixture.session;
       window.__fixture.send('session_delta', { id: s.id, title: 'Ошибка сборки', status: 'running', message_count: s.messages.length + 1,
         tail: { id: 'new', role: 'assistant', complete: false, blocks: [{ type: 'content', text: 'Посмотрим.' }] } }); }""")
