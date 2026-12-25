@@ -201,11 +201,19 @@ class ToolRuntimeMiddleware(AgentMiddleware):
         record_tool_result(result, name, request.tool_call.get("args", {}))
         return request, result
 
+    def _rightly_named(self, response):
+        """The answer with the arguments of its calls under their right names, before anyone sees a call: its card, the
+        permission rules and the history have what runs."""
+        from agent_sim.core.tool_call_parsing import rightly_named
+        if isinstance(getattr(response, "result", None), list):
+            response.result = [rightly_named(message, self.catalog.tools.values()) for message in response.result]
+        return response
+
     def wrap_model_call(self, request, handler):
-        return handler(self._model_request(request))
+        return self._rightly_named(handler(self._model_request(request)))
 
     async def awrap_model_call(self, request, handler):
-        return await handler(self._model_request(request))
+        return self._rightly_named(await handler(self._model_request(request)))
 
     def after_model(self, state, runtime):
         if state.get("messages"):

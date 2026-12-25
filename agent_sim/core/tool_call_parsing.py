@@ -22,7 +22,8 @@ def _schemas(tools):
             function = tool.get("function", tool)
             result[function.get("name")] = function.get("parameters", {})
         else:
-            result[tool.name] = tool.get_input_schema().model_json_schema()
+            own = getattr(tool, "args_schema", None)  # an MCP server's tool has its schema as it was sent
+            result[tool.name] = own if isinstance(own, dict) else tool.get_input_schema().model_json_schema()
     return result
 
 
@@ -187,6 +188,66 @@ def broken_calls_as_calls(message):
         calls.append({"name": call.get("name") or "unknown", "args": {}, "id": identifier, "type": "tool_call"})
     extra = {key: value for key, value in message.additional_kwargs.items() if key != "tool_calls"}
     return message.model_copy(update={"tool_calls": calls, "invalid_tool_calls": [], "additional_kwargs": extra}), wrong
+
+
+JSON_TYPES = {"string": str, "integer": int, "number": (int, float), "boolean": bool, "array": list, "object": dict}
+
+
+def _words(name) -> set:
+    return set(re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", str(name)).lower().replace("-", "_").split("_")) - {""}
+
+
+def _nearly(args, schema) -> dict:
+    """{the name given: the right one}, for each required argument that is missing while just one unknown name has its
+    words (oldString), or else shares one with it and with no other missing one."""
+    known, required = schema.get("properties") or {}, schema.get("required") or []
+    missing, strange = [name for name in required if name not in args], [name for name in args if name not in known]
+    near = {name: [other for other in strange if _words(name) == _words(other)] or [other for other in strange if _words(name) & _words(other)]
+            for name in missing}
+    found = {}
+    for name, others in near.items():
+        if len(others) != 1 or sum(others[0] in rows for rows in near.values()) != 1:
+            continue
+        value, kind = args[others[0]], JSON_TYPES.get((known.get(name) or {}).get("type"))
+        if kind is None or isinstance(value, kind) and (kind is bool or not isinstance(value, bool)):
+            found[others[0]] = name
+    return found
+
+
+def _unwrapped(args, schema) -> dict:
+    """The arguments themselves, when the model has put them one object deeper ({"arguments": {"path": …}})."""
+    name = next(iter(args), None)
+    if len(args) != 1 or name not in {"arguments", "args", "parameters", "input"} or name in (schema.get("properties") or {}):
+        return args
+    inner = args[name]
+    if isinstance(inner, str):
+        try:
+            inner = json.loads(inner)
+        except ValueError:
+            return args
+    return inner if inner and isinstance(inner, dict) else args
+
+
+def rightly_named(message, tools):
+    """The message with the arguments of its calls where the tool looks for them: under the right names (cmd for
+    cmd_command), and not in an object of their own. Only of a call that lacks a required one: it would be refused, and
+    the model would make it again a step later."""
+    calls, changed = [], False
+    for call in getattr(message, "tool_calls", None) or []:
+        tool, args = next((one for one in tools if one.name == call.get("name")), None), call.get("args")
+        if tool is not None and args and isinstance(args, dict):
+            schema = _schemas([tool])[tool.name]
+            if set(schema.get("required") or []) - set(args):
+                right = _unwrapped(args, schema)
+                names = _nearly(right, schema)
+                right = {names.get(name, name): value for name, value in right.items()}
+                if right != args:
+                    call, changed = {**call, "args": right}, True
+        calls.append(call)
+    if not changed:
+        return message
+    extra = {key: value for key, value in message.additional_kwargs.items() if key != "tool_calls"}
+    return message.model_copy(update={"tool_calls": calls, "additional_kwargs": extra})
 
 
 class ToolCallStreamRepair:
