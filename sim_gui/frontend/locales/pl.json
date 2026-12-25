@@ -3364,6 +3364,7 @@
   "devicesScreenReason_tools": "W tamtym systemie nie ma nic, co robi zdjęcia ekranu lub porusza myszą.",
   "devicesScreenReason_permission": "Tamten system czeka na zgodę: odpowiedz na jego pytanie na tamtym ekranie. Na Macu to „Ustawienia systemowe” → „Prywatność i ochrona” → nagrywanie ekranu i dostępność.",
   "devicesScreenReason_start": "Program, który robi zdjęcie, nie uruchomił się tam.",
+  "devicesScreenReason_sign": "Nie da się tam pokazać tabliczki, że agent patrzy, więc nie patrzy.",
   "devicesScreenReason_failed": "Tamten system nie oddał zdjęcia.",
   "devicesSave": "Zapisz urządzenie",
   "devicesUser": "Użytkownik",

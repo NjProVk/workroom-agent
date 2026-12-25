@@ -136,6 +136,20 @@ def test_names_and_labels_become_the_machines_themselves(chat, given, meant):
     assert f"Devices: {', '.join(names[one] for one in meant)}" in worker.asked[0].message
 
 
+@pytest.mark.parametrize("said, words", [
+    ("the person there has stopped it, and nobody sees its screen now. Only the user can allow it again: `machine-pilot-mcp screen desk look`", "has pressed Stop"),
+    ("the user allows its screen to be seen, and not its mouse and keyboard to be used. Only they can allow that, in a terminal of this computer: `machine-pilot-mcp screen desk control`",
+     "only to be looked at"),
+    ("the user has not allowed its screen to be seen. Only they can allow it, in a terminal of this computer: `machine-pilot-mcp screen desk look`, or `machine-pilot-mcp screen desk control` "
+     "for its mouse and keyboard too", "has not opened this device's screen")])
+def test_a_screen_closed_during_a_call_is_opened_again_in_settings_and_not_in_a_terminal(chat, said, words):
+    worker = chat("y", "y")
+    next(row for row in worker.told["machines"] if row["name"] == "desk")["screen"] = "look"
+    _, told = call(worker, "machine_screen", result=[{"type": "text", "text": f"Error executing tool machine_screen: desk: {said}"}], on="desk")
+    assert words in told and "Settings -> Devices -> desk" in told and "machine-pilot-mcp" not in told
+    assert call(worker, "machine_screen", result="desk: its screen is locked, and only the person there can unlock it", on="desk")[1].startswith("desk: its screen is locked")
+
+
 def test_a_copy_names_its_source_and_may_mean_this_computer(chat):
     worker = chat("y", "y")
     args, _ = call(worker, "machine_copy", source="local", path="dist/app.tar.gz", to="label:web", to_path="/srv/")

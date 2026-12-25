@@ -3328,6 +3328,7 @@
   "devicesScreenReason_tools": "Auf jenem System ist nichts installiert, das den Bildschirm aufnimmt oder die Maus bewegt.",
   "devicesScreenReason_permission": "Jenes System wartet auf eine Erlaubnis: Beantworten Sie die Frage auf jenem Bildschirm. Auf einem Mac ist es „Systemeinstellungen“ → „Datenschutz & Sicherheit“ → Bildschirmaufnahme und Bedienungshilfen.",
   "devicesScreenReason_start": "Das Hilfsprogramm für die Aufnahme ist dort nicht gestartet.",
+  "devicesScreenReason_sign": "Das Schild, das dort zeigt, dass der Agent zusieht, lässt sich nicht anzeigen. Deshalb sieht er nicht zu.",
   "devicesScreenReason_failed": "Jenes System hat kein Bild geliefert.",
   "devicesSave": "Gerät speichern",
   "devicesUser": "Benutzer",

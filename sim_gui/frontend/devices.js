@@ -10,7 +10,7 @@ window.DevicesPage = (function devicesPage() {
   // The hub's names of what is wrong that this page has words for; else its own text is shown.
   const REASONS = new Set(["not_let_in", "unknown_host", "other_host", "no_python", "no_python_windows", "no_way", "no_start", "away", "silent", "removed", "late", "left",
     "refused_there", "refused_here", "off"]);
-  const UNSEEN = new Set(["old_program", "owner", "locked", "secure", "nobody", "other", "disconnected", "none", "tools", "permission", "start", "failed"]);  // why a screen cannot be seen now
+  const UNSEEN = new Set(["old_program", "owner", "locked", "secure", "nobody", "other", "disconnected", "none", "tools", "permission", "sign", "start", "failed"]);  // why a screen cannot be seen now
   const BY_HAND = new Set(["not_let_in", "unknown_host", "other_host"]);
   const ACTS = new Set(["run", "copy", "read", "write", "stop", "add", "remove", "rename", "label", "on", "off", "screen", "look", "control"]);
   const UV = "irm https://astral.sh/uv/install.ps1 | iex";

@@ -3259,6 +3259,7 @@
   "devicesScreenReason_tools": "That system has nothing installed that takes a picture of the screen or moves the mouse.",
   "devicesScreenReason_permission": "That system waits for its user's permission: answer its question on that screen. On a Mac it is System Settings → Privacy & Security → Screen Recording and Accessibility.",
   "devicesScreenReason_start": "The helper that takes the picture did not start there.",
+  "devicesScreenReason_sign": "The sign that tells the person there that the agent looks cannot be shown, so the agent does not look.",
   "devicesScreenReason_failed": "That system gave no picture.",
   "devicesSave": "Save the device",
   "devicesUser": "User",

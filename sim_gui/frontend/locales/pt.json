@@ -3341,6 +3341,7 @@
   "devicesScreenReason_tools": "Naquele sistema não há nada instalado que capture a tela ou mova o mouse.",
   "devicesScreenReason_permission": "Aquele sistema espera uma permissão: responda à pergunta dele naquela tela. No Mac é “Ajustes do Sistema” → “Privacidade e Segurança” → gravação de tela e acessibilidade.",
   "devicesScreenReason_start": "O programa que tira a imagem não iniciou lá.",
+  "devicesScreenReason_sign": "Não é possível mostrar lá o aviso de que o agente está olhando, então ele não olha.",
   "devicesScreenReason_failed": "Aquele sistema não entregou a imagem.",
   "devicesSave": "Salvar o dispositivo",
   "devicesUser": "Usuário",

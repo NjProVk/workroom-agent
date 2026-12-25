@@ -3310,6 +3310,7 @@
   "devicesScreenReason_tools": "Hệ thống đó không cài gì để chụp màn hình hoặc di chuyển chuột.",
   "devicesScreenReason_permission": "Hệ thống đó đang chờ cấp quyền: hãy trả lời câu hỏi trên màn hình đó. Trên máy Mac là “Cài đặt hệ thống” → “Quyền riêng tư & Bảo mật” → ghi màn hình và trợ năng.",
   "devicesScreenReason_start": "Chương trình chụp màn hình không khởi động được ở đó.",
+  "devicesScreenReason_sign": "Không hiện được bảng báo rằng tác nhân đang xem ở đó, nên tác nhân không xem.",
   "devicesScreenReason_failed": "Hệ thống đó không trả về ảnh.",
   "devicesSave": "Lưu thiết bị",
   "devicesUser": "Người dùng",

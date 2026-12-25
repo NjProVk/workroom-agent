@@ -3341,6 +3341,7 @@
   "devicesScreenReason_tools": "En ese sistema no hay nada instalado que capture la pantalla o mueva el ratón.",
   "devicesScreenReason_permission": "Ese sistema espera un permiso: responde a su pregunta en esa pantalla. En un Mac es «Ajustes del Sistema» → «Privacidad y seguridad» → grabación de pantalla y accesibilidad.",
   "devicesScreenReason_start": "El programa que toma la imagen no arrancó allí.",
+  "devicesScreenReason_sign": "No se puede mostrar allí el cartel que avisa de que el agente mira, así que no mira.",
   "devicesScreenReason_failed": "Ese sistema no dio ninguna imagen.",
   "devicesSave": "Guardar el dispositivo",
   "devicesUser": "Usuario",

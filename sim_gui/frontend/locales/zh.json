@@ -3310,6 +3310,7 @@
   "devicesScreenReason_tools": "那个系统没有安装能截屏或移动鼠标的程序。",
   "devicesScreenReason_permission": "那个系统正在等待授权：请在那块屏幕上回答它的提问。在 Mac 上是“系统设置”→“隐私与安全性”→屏幕录制和辅助功能。",
   "devicesScreenReason_start": "负责截屏的程序没能在那里启动。",
+  "devicesScreenReason_sign": "那里无法显示“智能体正在查看”的提示牌，所以智能体不会查看。",
   "devicesScreenReason_failed": "那个系统没有返回截图。",
   "devicesSave": "保存设备",
   "devicesUser": "用户",

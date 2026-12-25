@@ -3310,6 +3310,7 @@
   "devicesScreenReason_tools": "그 시스템에는 화면을 찍거나 마우스를 움직이는 프로그램이 설치되어 있지 않습니다.",
   "devicesScreenReason_permission": "그 시스템이 허용을 기다리고 있습니다. 그 화면에 뜬 물음에 답하세요. Mac에서는 “시스템 설정” → “개인정보 보호 및 보안” → 화면 기록과 손쉬운 사용입니다.",
   "devicesScreenReason_start": "화면을 찍는 프로그램이 그곳에서 시작되지 않았습니다.",
+  "devicesScreenReason_sign": "에이전트가 보고 있다는 안내판을 그곳에 표시할 수 없어 에이전트가 보지 않습니다.",
   "devicesScreenReason_failed": "그 시스템이 화면 사진을 주지 않았습니다.",
   "devicesSave": "기기 저장",
   "devicesUser": "사용자",

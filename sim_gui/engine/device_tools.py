@@ -48,7 +48,9 @@ TERMINAL = ("Only the user starts this, in a terminal of their own: it acts on t
 SILENT = "The app did not answer which devices there are, so nothing was sent. Try once more; if it stays so, tell the user."
 SHUT = {"off": "{name}: the user has not opened this device's screen to agents. Only they can, in Settings -> Devices -> {name}. Go on without it, or tell them what "
                "you would look at there.",
-        "look": "{name}: the user has opened this device's screen only to be looked at. Only they can let you use its mouse and keyboard, in Settings -> Devices -> {name}."}
+        "look": "{name}: the user has opened this device's screen only to be looked at. Only they can let you use its mouse and keyboard, in Settings -> Devices -> {name}.",
+        "stopped": "{name}: the person at that device has pressed Stop, and its screen is closed to agents now. Only the user can open it again, in Settings -> Devices -> {name}. "
+                   "Tell them what was done there and what is left."}
 SUBAGENT = "Only the user can allow this, and you cannot ask them. Say in your report what is to be done on which device; the main agent can do it."
 
 
@@ -374,9 +376,15 @@ class DeviceGate:
     def after(self, payload):
         """post_tool_use."""
         name, result = own_name(str(payload.get("name") or "")), payload.get("result")
-        if name not in {"machine_run", "machine_copy", "machine_add"}:
+        if name not in {"machine_run", "machine_copy", "machine_add", *SCREENS}:
             return None
         text = result_text(getattr(result, "content", "")) or ""
+        if name in SCREENS:
+            if "`machine-pilot-mcp screen " not in text:
+                return None
+            # Closed since the card. The program's words send the user to a terminal; here it is opened in Settings.
+            row = next(iter(self.machines(name, dict(payload.get("args") or {}))), {"name": "This device"})
+            return {"updated_result": SHUT["stopped" if "has stopped it" in text else "look" if "mouse and keyboard to be used" in text else "off"].format(name=row["name"])}
         if name != "machine_add":
             begun = re.match(r"j\d+\b", text)  # the hub's own words come first, before anything of a machine's
             self.jobs.update([begun[0]] if begun else [])

@@ -3341,6 +3341,7 @@
   "devicesScreenReason_tools": "Rien sur ce système n’est installé pour photographier l’écran ou déplacer la souris.",
   "devicesScreenReason_permission": "Ce système attend une autorisation : répondez à sa question sur cet écran-là. Sur un Mac, c’est « Réglages Système » → « Confidentialité et sécurité » → enregistrement de l’écran et accessibilité.",
   "devicesScreenReason_start": "Le programme qui prend l’image n’a pas démarré là-bas.",
+  "devicesScreenReason_sign": "Le panneau qui signale là-bas que l’agent regarde ne peut pas s’afficher, alors il ne regarde pas.",
   "devicesScreenReason_failed": "Ce système n’a pas donné d’image.",
   "devicesSave": "Enregistrer l’appareil",
   "devicesUser": "Utilisateur",
