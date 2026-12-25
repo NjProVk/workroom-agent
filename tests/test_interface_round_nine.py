@@ -169,3 +169,10 @@ def test_retry_and_fallback_are_set_on_the_connection_page(page):  # noqa: F811
     page.locator('#save-settings').click()
     saved = page.evaluate("window.__fixture.calls.filter((c) => c.method === 'save_settings').at(-1).args")
     assert saved["fallback_model"] == "big-api" and saved["auto_retry_enabled"] is True
+
+
+def test_a_page_of_settings_that_is_not_there_opens_the_first_one(page):  # noqa: F811
+    """A window with a bare word for a name and nothing under it helps nobody."""
+    page.evaluate("window.__fixture.send('page_command', { action: 'settings', tab: 'gone' })")
+    expect(page.locator("#settings-tab-general")).to_have_attribute("aria-selected", "true")
+    expect(page.locator("#settings-main .settings-description").first).to_be_visible()

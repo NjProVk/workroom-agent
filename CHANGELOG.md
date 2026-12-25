@@ -6,6 +6,10 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- “Connection settings” beside a trouble in Learning opened an empty page of Settings instead of Connection.
+
 ## [0.10.0] - 2026-12-25
 
 The app reaches beyond one computer and one model: it works on your other devices, keeps watch by itself, teaches, and

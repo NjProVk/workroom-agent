@@ -4911,7 +4911,7 @@
   // Pages that can be out of the list: statistics switched off (Settings -> Appearance), nothing being tried out.
   const shownTabs = (tabs) => tabs.filter(([name]) => name === "statistics" ? state.settings.stats_page !== false : name !== "experimental" || experimental.any());
   // What led to Experimental (a tray item, a link from before) leads where most of it went.
-  const openTabOf = (tab) => (tab === "experimental" && !experimental.any() ? "agent" : tab);
+  const openTabOf = (tab) => (tab === "experimental" && !experimental.any() ? "agent" : SETTINGS_GROUPS.some(([, pages]) => pages.some(([name]) => name === tab)) ? tab : "general");
   // Another page of the open window; what was typed on the one before stays.
   function showSettingsTab(name) {
     const tab = openTabOf(name);

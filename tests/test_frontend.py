@@ -714,6 +714,20 @@ def test_every_line_the_page_names_is_there():
     assert not lost, lost
 
 
+def test_every_way_into_settings_leads_to_a_page():
+    """Learning's "Connection settings" asked for a page called "connection": a window opened with that word and nothing else."""
+    import re
+    page = {path.name: path.read_text(encoding="utf-8") for path in (ROOT / "sim_gui" / "frontend").glob("*.js")}
+    there = set(re.findall(r'\["(\w+)", "[\w-]+"\]', re.search(r"const SETTINGS_GROUPS = \[.*?\n  \];", page["app.js"], re.S)[0]))
+    assert {"provider", "general", "about"} <= there and "connection" not in there
+    asked = [(name, tab) for name, text in page.items() for rule in (r'\b(?:openSettings|settingsModal|showSettingsTab)\("(\w+)"', r'data-action="settings(?:-tab)?" data-tab="(\w+)"')
+             for tab in re.findall(rule, text)]
+    for path in (ROOT / "sim_gui").rglob("*.py"):
+        text = path.read_text(encoding="utf-8")
+        asked += [(path.name, tab) for rule in (r'"action": "settings", "tab": "(\w+)"', r'place = \{"tab": "(\w+)"') for tab in re.findall(rule, text)]
+    assert len(asked) > 25 and not [row for row in asked if row[1] not in there]
+
+
 def test_locale_files_have_the_same_keys_and_plural_forms():
     """Every language has every string of en.json, the same {placeholders}, the plural forms it
     needs and its own name (scripts/locales.py check says the same from the command line)."""

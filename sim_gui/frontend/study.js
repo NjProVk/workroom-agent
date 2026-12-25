@@ -681,7 +681,7 @@ window.StudyPage = (function studyPage() {
         case "study-books": await openBooks(view.course.folder, course.title); break;
         case "study-begin-again": view.goal.text ||= course?.asked || ""; await (course ? call("redraw") : begin()); break;
         case "study-stop-map": await call("stop"); await open(course ? view.id : ""); break;
-        case "study-connection": await host.openSettings("connection"); break;
+        case "study-connection": await host.openSettings("provider"); break;
         case "study-step": view.step = view.step === data.step ? "" : data.step; draw(); break;
         case "study-step-out": await call("edit", { steps: course.steps.map((step) => step.id).filter((id) => id !== data.step) }); break;
         case "study-known": await call("knows", { step: data.step, on: !!data.on }); break;
