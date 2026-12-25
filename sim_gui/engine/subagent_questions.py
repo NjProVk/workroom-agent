@@ -68,7 +68,7 @@ PATH_KINDS = {"path_read_confirm", "path_write_confirm"}
 HUMAN_KINDS = {"secret", "trifecta", "mcp_change", "program", "lock", "lock_again", "lock_rules", "lock_script", "lock_add", "lock_net", "secret_use",
                "machine", "machine_add", "watch_command"}
 # The tools of machine-pilot, also with the name of their server before them.
-MACHINE_TOOL = re.compile(r"(?:^|__)machine_(?:run|job|read|write|copy|label|add)(?:_\d+)?$")
+MACHINE_TOOL = re.compile(r"(?:^|__)machine_(?:run|job|read|write|copy|label|add|screen|control)(?:_\d+)?$")
 def at_computer(question) -> bool:
     """Whether only a person at this computer answers a card. The phone's page, Telegram, the channels and their webhook
     ask here, and then tell of it alone: whoever holds one of their keys must not let commands go to every device the user has.

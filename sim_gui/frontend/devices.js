@@ -10,8 +10,9 @@ window.DevicesPage = (function devicesPage() {
   // The hub's names of what is wrong that this page has words for; else its own text is shown.
   const REASONS = new Set(["not_let_in", "unknown_host", "other_host", "no_python", "no_python_windows", "no_way", "no_start", "away", "silent", "removed", "late", "left",
     "refused_there", "refused_here", "off"]);
+  const UNSEEN = new Set(["old_program", "owner", "locked", "secure", "nobody", "other", "disconnected", "none", "tools", "permission", "start", "failed"]);  // why a screen cannot be seen now
   const BY_HAND = new Set(["not_let_in", "unknown_host", "other_host"]);
-  const ACTS = new Set(["run", "copy", "read", "write", "stop", "add", "remove", "rename", "label"]);
+  const ACTS = new Set(["run", "copy", "read", "write", "stop", "add", "remove", "rename", "label", "on", "off", "screen", "look", "control"]);
   const UV = "irm https://astral.sh/uv/install.ps1 | iex";
 
   return { create(host) {
@@ -139,13 +140,19 @@ window.DevicesPage = (function devicesPage() {
       const on = item.state !== "off", turn = t(on ? "devicesSwitchOff" : "devicesSwitchOn");
       return `<div class="channel-row device-row ${item.state}"><span class="device-mark">${icon(picture(item))}<i></i></span><div class="channel-main"><strong>${escape(item.name)}</strong>` +
         (item.kind === "ssh" ? badge("SSH") : item.via === "bluetooth" ? badge("Bluetooth") : "") + (item.limited ? badge(t("devicesLimited")) : "") +
-        (item.trust === "full" ? badge(t("devicesTrusted"), " open") : "") + item.labels.map((label) => `<span class="device-label">${escape(label)}</span>`).join("") +
+        (item.trust === "full" ? badge(t("devicesTrusted"), " open") : "") + (item.screen !== "off" ? badge(t("devicesScreenBadge_" + item.screen), item.screen === "control" ? " open" : "") : "") + item.labels.map((label) => `<span class="device-label">${escape(label)}</span>`).join("") +
         `<small><span class="device-state">${tried?.busy ? escape(t("devicesTrying")) : status(item)}</span> · <bdi>${escape(dotted(facts))}</bdi></small>` +
-        (item.state === "trouble" && !tried?.busy ? `<div class="device-trouble">${explained(item, item.address)}</div>` : "") + `</div>` +
+        live(item) + (item.state === "trouble" && !tried?.busy ? `<div class="device-trouble">${explained(item, item.address)}</div>` : "") + `</div>` +
         `<div class="channel-buttons"><input class="switch" type="checkbox" id="devices-switch-${escape(item.id)}" data-devices-switch="${escape(item.id)}"${on ? " checked" : ""} title="${escape(turn)}" aria-label="${escape(words("devicesSwitch", { name: item.name }))}">` +
         (on ? button("devices-try", item.id, "activity", "devicesTry") : "") + button("devices-edit", item.id, "edit", "devicesSetUp") +
         button("devices-remove", item.id, "trash", "devicesRemove") + `</div></div>`;
     }
+    /* While an agent looks at that screen or works on it: here as there, with a way to end it. */
+    const live = (item) => item.live ? `<div class="device-live" role="status"><i></i><span>${escape(t("devicesScreenLive_" + item.live.kind))}</span>` +
+      `<button class="btn small" data-action="devices-screen-stop" data-id="${escape(item.id)}" id="devices-screen-stop-${escape(item.id)}">${icon("stop")}${escape(t("devicesScreenStop"))}</button></div>` : "";
+    /* Why nothing can be seen there now, in the page's words or in the program's own. */
+    const unseen = (item) => item.screen_trouble ? `<p class="device-care">${icon("alert")}<span>${rich(UNSEEN.has(item.screen_trouble.reason) ? t("devicesScreenReason_" + item.screen_trouble.reason) : item.screen_trouble.text)}` +
+      (item.screen_trouble.words ? `<small class="devices-words" dir="ltr">${escape(item.screen_trouble.words)}</small>` : "") + `</span></p>` : "";
     function ago(seconds) {
       const passed = Math.max(0, Date.now() / 1000 - seconds), form = new Intl.RelativeTimeFormat(language(), { numeric: "auto" });
       if (passed < 45) return form.format(0, "second");
@@ -263,6 +270,8 @@ window.DevicesPage = (function devicesPage() {
       const fact = (label, value, ltr = false) => value ? `<div><dt>${escape(label)}</dt><dd${ltr ? ' dir="ltr"' : ""}>${escape(value)}</dd></div>` : "";
       const trust = (kind) => `<label class="devices-trust"><input type="radio" name="devices-trust" value="${kind}" id="devices-trust-${kind}" data-devices-trust${draft.trust === kind ? " checked" : ""}>` +
         `<span><strong>${escape(t("devicesTrust_" + kind))}</strong><small>${escape(t("devicesTrustHelp_" + kind))}</small></span></label>`;
+      const screen = (kind) => `<label class="devices-trust"><input type="radio" name="devices-screen" value="${kind}" id="devices-screen-${kind}" data-devices-screen${draft.screen === kind ? " checked" : ""}>` +
+        `<span><strong>${escape(t("devicesScreen_" + kind))}</strong><small>${escape(t("devicesScreenHelp_" + kind))}</small></span></label>`;
       return back() + `<div class="devices-title-row ${item.state}"><span class="device-mark">${icon(picture(item))}<i></i></span><h3 class="devices-title" id="devices-heading" tabindex="-1">${escape(item.name)}</h3>` +
         `<small class="device-state">${view.tried[item.id]?.busy ? escape(t("devicesTrying")) : status(item)}</small></div>` +
         (item.state === "trouble" ? `<div class="devices-failed">${icon("alert")}<div>${explained(item, item.address)}</div></div>` : "") +
@@ -270,6 +279,8 @@ window.DevicesPage = (function devicesPage() {
         `<div class="devices-two">${field("edit-name", t("devicesName"), input("edit-name", 'data-edit="name" maxlength="40"', draft.name))}` +
         field("label-edit", t("devicesLabels"), labels("edit", draft.labels), t("devicesLabelsHelp")) + `</div>` +
         `<h4 class="settings-subheading">${icon("shield")}${escape(t("devicesCommands"))}</h4><div class="devices-trusts" role="radiogroup" aria-label="${escape(t("devicesCommands"))}">${trust("ask")}${trust("full")}</div>` +
+        (item.limited ? "" : `<h4 class="settings-subheading">${icon("monitor")}${escape(t("devicesScreen"))}</h4>${unseen(item)}<div class="devices-trusts" role="radiogroup" aria-label="${escape(t("devicesScreen"))}">${screen("off")}${screen("look")}${screen("control")}</div>` +
+          `<p class="devices-note">${escape(t("devicesScreenNote"))}</p>${live(item)}`) +
         `<dl class="devices-facts">` + fact(t("devicesSystem"), item.system) + fact(t("devicesUser"), item.user) + fact(t("devicesAddress"), item.address, true) +
         fact(t("devicesAddedAt"), when(item.added)) + fact(t("devicesSeenAt"), when(item.seen)) + `</dl>` +
         `<div class="channel-actions devices-save"><button class="btn primary" data-action="devices-save" id="devices-save">${escape(t("devicesSave"))}</button>` +
@@ -304,11 +315,15 @@ window.DevicesPage = (function devicesPage() {
       view.reading = false;
       draw();
     }
-    /* A command and its end are two entries of the hub's journal and one line here. */
+    /* A command and its end are two entries of the hub's journal and one line here, the newest first; so are the steps with a
+       mouse and what broke them off. */
     function joined(entries) {
-      const ends = new Map(), rows = [];
+      const ends = new Map(), halts = new Map(), rows = [];
       for (const one of entries) {
-        if (one.action === "end") ends.set(`${one.job} ${one.machine}`, one);
+        const at = `${one.client} ${one.machine}`;
+        if (one.action === "halt") halts.set(at, one);
+        else if (one.action === "control") { rows.push({ ...one, end: halts.get(at) }); halts.delete(at); }
+        else if (one.action === "end") ends.set(`${one.job} ${one.machine}`, one);
         else if (one.action === "copy") rows.push({ ...one, end: (one.machines || []).map((name) => ends.get(`${one.job} ${name}`)).find((end) => end && end.exit_code !== 0) || ends.get(`${one.job} ${one.machines?.[0]}`) });
         else rows.push({ ...one, end: one.action === "run" ? ends.get(`${one.job} ${one.machine}`) : null });
       }
@@ -320,6 +335,7 @@ window.DevicesPage = (function devicesPage() {
     }
     function outcome(one) {
       const end = one.end;
+      if (one.action === "control") return end ? `<span class="bad">${icon("close")}${escape(words("devicesOutcome_halt", { done: String(end.done ?? "?"), all: String((one.steps || []).length) }))}</span>` : `<span class="good">${icon("check")}${escape(t("devicesOutcome_done"))}</span>`;
       if (!["run", "copy"].includes(one.action)) return one.result ? escape({ created: t("devicesOutcome_created"), replaced: t("devicesOutcome_replaced"), same: t("devicesOutcome_same") }[one.result] || one.result) : "";
       if (!end) return `<em>${escape(t("devicesOutcome_running"))}</em>`;
       if (end.reason === "exit" && one.action === "run") return `<span class="${end.exit_code ? "bad" : "good"}">${icon(end.exit_code ? "close" : "check")}${escape(words("devicesExit", { code: String(end.exit_code) }))}</span>`;
@@ -328,10 +344,12 @@ window.DevicesPage = (function devicesPage() {
       return `<span class="bad">${icon("close")}${escape(t("devicesOutcome_" + kind))}</span>`;
     }
     function entry(one) {
-      const what = { run: one.command, copy: Way.along(`${one.source}:${one.path}`, one.to_path), read: one.path, write: one.path, stop: one.job, rename: one.to, label: (one.labels || []).join(", ") }[one.action] || one.address || "";
+      const what = { run: one.command, copy: Way.along(`${one.source}:${one.path}`, one.to_path), read: one.path, write: one.path, stop: one.job, rename: one.to, label: (one.labels || []).join(", "),
+        control: (one.steps || []).join("; "), look: one.what === "the screen" ? " " : one.what }[one.action] || one.address || "";
+      const said = one.action === "screen" ? `<strong>${escape(t("devicesScreen_" + one.right))}</strong>` : what.trim() ? `<code dir="ltr" title="${escape(what)}">${escape(what)}</code>` : "";
       return `<tr role="row"><td role="cell" class="when"><time datetime="${new Date(one.at * 1000).toISOString()}">${escape(clock(one.at))}</time></td>` +
         `<td role="cell" class="where"><strong>${escape(listed(one.machines))}</strong><small>${escape(one.client || one.by || "")}</small></td>` +
-        `<td role="cell" class="what"><small>${escape(ACTS.has(one.action) ? t("devicesAct_" + one.action) : one.action)}</small>${what ? `<code dir="ltr" title="${escape(what)}">${escape(what)}</code>` : ""}</td>` +
+        `<td role="cell" class="what"><small>${escape(ACTS.has(one.action) ? t("devicesAct_" + one.action) : one.action)}</small>${said}</td>` +
         `<td role="cell" class="result">${outcome(one)}</td></tr>`;
     }
 
@@ -366,16 +384,17 @@ window.DevicesPage = (function devicesPage() {
     async function save() {
       const typed = document.getElementById("devices-label-edit"), item = device(view.edit.id);
       if (typed?.value.trim()) addLabel(typed);
-      const { id, name, labels: rows, trust } = view.edit;
+      const { id, name, labels: rows, trust, screen } = view.edit;
       if (trust === "full" && item.trust !== "full" && !await ask({ title: words("devicesTrustAsk", { name: item.name }), text: t("devicesTrustAskText"), yes: t("devicesTrustYes") })) return false;
-      const answer = await call("change", { id, name, labels: rows, trust });
+      if (screen === "control" && item.screen !== "control" && !await ask({ title: words("devicesScreenAsk", { name: item.name }), text: t("devicesScreenAskText"), yes: t("devicesScreenYes") })) return false;
+      const answer = await call("change", { id, name, labels: rows, trust, screen });
       if (!answer.trouble) view.edit = null;
       draw(answer.trouble ? "devices-edit-name" : `devices-edit-${id}`);
       return !answer.trouble;
     }
     function changedEdit() {
       const item = view.edit && device(view.edit.id);
-      return !!item && (view.edit.name !== item.name || view.edit.trust !== item.trust || view.edit.labels.join() !== item.labels.join() || !!(view.typed.edit || "").trim());
+      return !!item && (view.edit.name !== item.name || view.edit.trust !== item.trust || view.edit.screen !== item.screen || view.edit.labels.join() !== item.labels.join() || !!(view.typed.edit || "").trim());
     }
     // One being added: an address or a code typed, and not tried yet.
     const begun = () => (view.adding || !!view.way) && !view.data?.trying && !!(view.form.target.trim() || view.form.code.trim());
@@ -470,12 +489,18 @@ window.DevicesPage = (function devicesPage() {
           }
           case "devices-edit": {
             const item = device(data.id);
-            view.edit = { id: item.id, name: item.name, labels: [...item.labels], trust: item.trust };
+            view.edit = { id: item.id, name: item.name, labels: [...item.labels], trust: item.trust, screen: item.screen };
             view.typed.edit = "";
+            // Whether its screen can be seen now is asked of the device itself: it may be locked by now.
+            if (item.state !== "off" && item.state !== "away" && (item.screen !== "off" || item.kind !== "ssh")) call("screen_look", { id: item.id }).then(() => view.edit?.id === item.id && draw(), () => {});
             draw("devices-heading");
             document.getElementById("settings-main").scrollTop = 0;
             break;
           }
+          case "devices-screen-stop":
+            await call("screen_stop", { id: data.id });
+            draw(view.edit ? "devices-heading" : `devices-edit-${data.id}`);
+            break;
           case "devices-save":
             await save();
             break;
@@ -551,6 +576,7 @@ window.DevicesPage = (function devicesPage() {
           await call("switch", { id: data.devicesSwitch, on: target.checked });
           draw(target.id);
         } else if ("devicesTrust" in data) view.edit.trust = target.value;
+        else if ("devicesScreen" in data) view.edit.screen = target.value;
         else if ("devicesOnly" in data) {
           view.only = target.value;
           draw(target.id);

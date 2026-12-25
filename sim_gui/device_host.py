@@ -25,6 +25,7 @@ from .services import machine_pilot, qr
 APP = "Workroom Agent"
 JOURNAL = 200  # entries at a time
 QUICK = 90.0  # the longest that a request of the page waits for the hub; what takes longer is told by an event
+SCREEN = ("off", "look", "control")  # what agents may do with a machine's screen
 # What the page may ask that needs no hub.
 OWN = {"state", "enable", "dismiss", "reveal"}
 
@@ -207,7 +208,9 @@ class DeviceHost(QObject):
         return {**{key: one.get(key) for key in ("id", "name", "kind", "labels", "via", "how", "address", "added", "seen", "problem", "words", "reason")},
                 "system": info.get("system", ""), "shell": info.get("shell", ""), "user": info.get("user", ""), "hostname": info.get("hostname", ""),
                 "limited": "run" not in (one.get("allows") or []), "online": one["online"], "state": state,
-                "trust": "full" if (self.values.get("device_trust") or {}).get(one["id"]) == "full" else "ask"}
+                "trust": "full" if (self.values.get("device_trust") or {}).get(one["id"]) == "full" else "ask",
+                "screen": one.get("screen") or "off", "live": {"kind": use["right"], "who": use["by"], "since": use["since"]} if (use := one.get("screen_use")) else None,
+                "screen_trouble": {"reason": one["screen_reason"], "text": one.get("screen_text") or "", "words": one.get("screen_words") or ""} if one.get("screen_reason") not in (None, "", "unknown") else None}
 
     def request_row(self, one) -> dict:
         info = one["machine"]
@@ -361,12 +364,26 @@ class DeviceHost(QObject):
                 add, remove = [one for one in wanted if one not in now["labels"]], [one for one in now["labels"] if one not in wanted]
                 if add or remove:
                     hub.ask("machine/label", on=[machine], add=add, remove=remove)
+            if args.get("screen") in SCREEN and args["screen"] != (now.get("screen") or "off"):
+                hub.ask("machine/screen", on=[machine], screen=args["screen"])
         finally:
             self.look()
         return self.view()
 
     def do_switch(self, args):
         self.following.ask("machine/switch", on=[str(args.get("id") or "")], off=not args.get("on"))
+        self.look()
+        return self.view()
+
+    def do_screen_stop(self, args):
+        """Whoever looks at that screen, or works on it, is stopped; the sign there goes away."""
+        self.following.ask("screen/stop", on=[str(args.get("id") or "")])
+        self.look()
+        return self.view()
+
+    def do_screen_look(self, args):
+        """Whether that screen can be seen now, asked of the machine anew: it may be locked, or have none."""
+        self.following.ask("screen/state", on=[str(args.get("id") or "")])
         self.look()
         return self.view()
 

@@ -349,8 +349,8 @@ class DesktopTools:
                         mcp_background.LAUNCH.reset(launched)
 
             update = {"func": invoke, "coroutine": ainvoke}
-            if server_name == self.pilot and tool.name == "machine_run":
-                update["description"] = f"{wrapped.description} The user is asked about each call, so put into one command what belongs together."
+            if server_name == self.pilot and (whole := {"machine_run": "command", "machine_control": "call"}.get(tool.name)):
+                update["description"] = f"{wrapped.description} The user is asked about each call, so put into one {whole} what belongs together."
             if offered:
                 update["args_schema"] = mcp_background.with_parameter(wrapped.args_schema)
             return wrapped.model_copy(update=update)

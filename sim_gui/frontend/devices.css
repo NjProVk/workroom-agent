@@ -54,6 +54,10 @@
 .device-label button svg { width: 10px; height: 10px; }
 .device-label button:hover { color: var(--danger); }
 .device-trouble { flex-basis: 100%; margin-block-start: 6px; padding: 9px 12px; border-radius: 8px; background: color-mix(in srgb, var(--danger) 7%, var(--card)); font-size: calc(11.5px * var(--text-scale, 1)); line-height: 1.6; }
+.device-live { display: flex; flex-basis: 100%; align-items: center; gap: 9px; margin-block-start: 6px; padding: 7px 8px 7px 12px; border-radius: 8px; background: color-mix(in srgb, var(--warn) 10%, var(--card)); font-size: calc(11.5px * var(--text-scale, 1)); }
+.device-live i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+.device-live span { flex: 1; min-width: 0; font-weight: 600; }
+.device-live .btn svg { width: 11px; height: 11px; }
 .devices-words { display: block; margin-block-start: 6px; color: var(--muted); font-family: var(--font-code); font-size: calc(10.5px * var(--text-scale, 1)); overflow-wrap: anywhere; text-align: start; }
 .devices-command { display: flex; align-items: center; gap: 8px; margin-block: 6px; }
 .devices-command code { flex: 0 1 auto; min-width: 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--code); font-size: calc(11.5px * var(--text-scale, 1)); line-height: 1.5; user-select: text; }

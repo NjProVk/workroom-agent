@@ -63,6 +63,10 @@ class Hub:
             row["labels"] = [label for label in row["labels"] if label not in params["remove"]] + params["add"]
         elif method == "machine/switch":
             next(one for one in self.machines if one["id"] == params["on"][0])["off"] = params["off"]
+        elif method == "machine/screen":
+            next(one for one in self.machines if one["id"] == params["on"][0])["screen"] = params["screen"]
+        elif method == "screen/stop":
+            next(one for one in self.machines if one["id"] == params["on"][0])["screen_use"] = None
         elif method == "machine/remove":
             self.machines.remove(row)
         elif method == "machine/try":
@@ -458,3 +462,55 @@ def test_a_device_is_switched_off_and_stays_in_the_list(tab):
     switch.check()
     expect(rows.nth(1).locator(".device-state")).to_have_text("На связи")
     assert asked(tab, "machine/switch") == [{"on": ["m-laptop"], "off": True}, {"on": ["m-laptop"], "off": False}]
+
+
+def test_a_screen_is_opened_to_the_agent_by_its_owner_alone(tab):
+    """Closed as it comes. To look is chosen, to control is asked about once more, and what the agent does there is seen here."""
+    root = tab.show(machines=[machine("laptop", "device"), machine("web1", screen_reason="none", screen_text="It has no desktop.")])
+    row = root.locator(".device-row", has_text="laptop")
+    expect(row.locator(".channel-badge")).to_have_count(0)
+    root.locator("#devices-edit-m-laptop").click()
+    expect(root.locator("#devices-screen-off")).to_be_checked()
+    root.locator("#devices-screen-look").check()
+    root.locator("#devices-save").click()
+    expect(row.locator(".channel-badge")).to_have_text("видит экран")
+    root.locator("#devices-edit-m-laptop").click()
+    root.locator("#devices-screen-control").check()
+    root.locator("#devices-save").click()
+    question = tab.locator(".settings-confirm-box")
+    expect(question).to_contain_text("Дать агенту управлять экраном laptop?")
+    question.locator('[data-confirm="no"]').click()
+    root.locator("#devices-save").click()
+    question.locator('[data-confirm="yes"]').click()
+    expect(row.locator(".channel-badge.open")).to_have_text("управляет экраном")
+    assert asked(tab, "machine/screen") == [{"on": ["m-laptop"], "screen": "look"}, {"on": ["m-laptop"], "screen": "control"}]
+    # While it works there, with a way to end it at once.
+    tab.hub.machines[0]["screen_use"] = {"right": "control", "by": "Workroom Agent", "since": time.time()}
+    tab.heard()
+    expect(row.locator(".device-live")).to_contain_text("Агент управляет этим экраном")
+    row.get_by_role("button", name="Остановить").click()
+    expect(row.locator(".device-live")).to_have_count(0)
+    assert asked(tab, "screen/stop") == [{"on": ["m-laptop"]}]
+    root.locator("#devices-edit-m-web1").click()
+    expect(root).to_contain_text("Рабочего стола на этом устройстве сейчас нет.")
+
+
+def test_the_journal_says_what_was_done_with_a_screen(tab):
+    now = time.time()
+    root = tab.show(machines=[machine("laptop", "device")], journal=[
+        {"at": now, "action": "halt", "client": "Workroom Agent", "machine": "laptop", "done": 1, "why": "person"},
+        {"at": now - 1, "action": "control", "client": "Workroom Agent", "machine": "laptop", "steps": ["click at 320,240", "type 14 characters"]},
+        {"at": now - 2, "action": "control", "client": "Workroom Agent", "machine": "laptop", "steps": ["press ctrl+s"]},
+        {"at": now - 3, "action": "look", "client": "Workroom Agent", "machine": "laptop", "what": "the screen"},
+        {"at": now - 4, "action": "screen", "machine": "laptop", "right": "control", "by": "Workroom Agent"},
+        {"at": now - 5, "action": "off", "machine": "laptop", "by": "Workroom Agent"}][::-1])
+    root.locator('[data-action="devices-tab"][data-tab="journal"]').click()
+    rows = root.locator(".devices-log tbody tr")
+    expect(rows).to_have_count(5)
+    expect(rows.nth(0)).to_contain_text("шагов сделано: 1 из 2")
+    expect(rows.nth(0)).to_contain_text("click at 320,240; type 14 characters")
+    expect(rows.nth(1)).to_contain_text("сделано")
+    expect(rows.nth(2)).to_contain_text("Снимок экрана")
+    expect(rows.nth(3)).to_contain_text("Смотреть и управлять")
+    expect(rows.nth(4)).to_contain_text("Выключено")
+

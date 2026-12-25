@@ -30,7 +30,7 @@ from sim_gui.engine.program_calls import Named, behind, of_command, of_tool
 COMMANDS = {"run_command": "cmd_command", "terminal_run": "command"}
 REMOTE = {"ssh_run_command": "cmd_command", "device_run": "command", "machine_run": "command"}  # run on another computer
 # The user's other machines (machine-pilot-mcp, Settings -> Devices): where a tool's call names them.
-MACHINES = {"machine_run": ("on",), "machine_read": ("on",), "machine_write": ("on",), "machine_copy": ("source", "to"),
+MACHINES = {"machine_run": ("on",), "machine_read": ("on",), "machine_write": ("on",), "machine_copy": ("source", "to"), "machine_screen": ("on",), "machine_control": ("on",),
             "device_run": ("devices", "labels")}
 # They read what a command left running has printed, and with it what it was refused meanwhile.
 READERS = {"task_output", "task_wait", "terminal_read"}

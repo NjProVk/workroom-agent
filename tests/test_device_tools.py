@@ -89,8 +89,8 @@ class Worker:
 @pytest.fixture(autouse=True)
 def machine_tools():
     for name, open_world in (("machine_list", False), ("machine_run", True), ("machine_job", True), ("machine_read", False), ("machine_write", False),
-                             ("machine_copy", False), ("machine_label", False), ("machine_add", False)):
-        tool_meta.define(name, is_mcp=True, server="machine-pilot", open_world=open_world, read_only=name in {"machine_list", "machine_read"})
+                             ("machine_copy", False), ("machine_label", False), ("machine_add", False), ("machine_screen", False), ("machine_control", True)):
+        tool_meta.define(name, is_mcp=True, server="machine-pilot", open_world=open_world, read_only=name in {"machine_list", "machine_read", "machine_screen"})
     yield
     for name in [name for name in tool_meta.TOOL_META if "machine_" in name]:
         tool_meta.TOOL_META.pop(name, None)
@@ -623,3 +623,61 @@ def test_a_call_to_another_machine_is_a_way_out(chat, name, args):
     rule.outside, rule.private = "read_pages https://evil.example", "read_file .env"
     assert call(worker, name, **args)[0]
     assert [card.kind for card in worker.asked] == ["trifecta"] and "web1 (Ubuntu 24.04)" in worker.asked[0].message
+
+
+# The screen of a machine ---------------------------------------------------------------------------------------
+def opened(right="off", **more):
+    """The machines, with this right to the desk's screen."""
+    return [{**one, "screen": right, **more} if one["id"] == DESK else {**one, "screen": "off"} for one in rows()]
+
+
+@pytest.mark.parametrize("right, tool, words", [("off", "machine_screen", "has not opened this device's screen"), ("off", "machine_control", "has not opened this device's screen"),
+                                                ("look", "machine_control", "only to be looked at")])
+@pytest.mark.parametrize("mode", ["default", FULL])
+def test_a_screen_the_user_has_not_opened_is_refused_and_no_card_offers_it(chat, right, tool, words, mode):
+    """Not even with full access and a trusted device: whose screen it is decides that, in Settings."""
+    worker = chat("y", mode=mode, machines=opened(right, trust="full"))
+    ran, reason = call(worker, tool, on="desk", **({"steps": [{"tool": "press_keys", "args": {"keys": "enter"}}]} if tool == "machine_control" else {}))
+    assert ran is None and words in reason and "Settings -> Devices" in reason and not worker.asked
+
+
+def test_looking_is_asked_about_once_for_the_chat(chat):
+    worker = chat("a", machines=opened("look"))
+    args, _ = call(worker, "machine_screen", on="desk", window_id="w12")
+    assert args == {"on": [DESK], "window_id": "w12"}
+    assert "Devices: desk (Windows 11)" in worker.asked[0].message and "goes to the model of this chat" in worker.asked[0].message
+    assert call(worker, "machine_screen", on=["desk"])[0] and len(worker.asked) == 1
+
+
+def test_what_the_mouse_and_the_keyboard_will_do_stands_on_the_card(chat):
+    worker = chat("a", machines=opened("control"))
+    steps = [{"tool": "click", "args": {"x": 320, "y": 240, "count": 2}}, {"tool": "type_text", "args": {"text": "line one\nrm -rf /"}}, {"tool": "press_keys", "args": {"keys": "ctrl+s"}},
+             {"tool": "drag", "args": {"start_x": 1, "start_y": 2, "end_x": 3, "end_y": 4}}, {"tool": "scroll", "args": {"x": 5, "y": 6, "dy": 3}}, {"tool": "pause", "args": {"ms": 500}}]
+    assert call(worker, "machine_control", on="desk", steps=steps, observation_id="obs_12")[0]["on"] == [DESK]
+    shown = worker.asked[0].extra["change_lines"]
+    assert shown == ["Click ×2: 320, 240", "Type: line one ⏎ rm -rf /", "Keys: ctrl+s", "Drag: 1, 2 → 3, 4", "Scroll: 5, 6 · 3", "Wait: 500 ms"]
+    # A yes for the chat is for this screen, whatever the steps are, and to look at it is less than to use it.
+    assert call(worker, "machine_control", on="desk", steps=[{"tool": "press_keys", "args": {"keys": "enter"}}])[0] and call(worker, "machine_screen", on="desk")[0] and len(worker.asked) == 1
+
+
+def test_a_yes_to_look_is_none_to_use_the_mouse(chat):
+    worker = chat("a", "n", machines=opened("control"))
+    assert call(worker, "machine_screen", on="desk")[0]
+    assert call(worker, "machine_control", on="desk", steps=[{"tool": "press_keys", "args": {"keys": "enter"}}])[0] is None and len(worker.asked) == 2
+
+
+def test_a_trusted_device_with_an_open_screen_asks_nothing_with_full_access(chat):
+    worker = chat(mode=FULL, machines=opened("control", trust="full"))
+    assert call(worker, "machine_control", on="desk", steps=[{"tool": "press_keys", "args": {"keys": "enter"}}])[0] and call(worker, "machine_screen", on="desk")[0] and not worker.asked
+
+
+def test_a_screen_is_one_machines(chat):
+    worker = chat("y", machines=[{**one, "screen": "control"} for one in rows()])
+    ran, reason = call(worker, "machine_screen", on="label:web")
+    assert ran is None and "one machine" in reason and not worker.asked
+
+
+def test_the_cards_of_a_screen_are_a_persons_alone():
+    from sim_gui.engine.subagent_questions import at_computer
+    assert all(at_computer({"call": {"name": name}}) for name in ("machine_screen", "machine_control", "pilot__machine_control_2"))
+

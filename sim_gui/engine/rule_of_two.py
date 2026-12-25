@@ -17,7 +17,7 @@ from sim_gui.engine.secret_guard import found
 from sim_gui.engine.turn_support import call_command
 
 WEB = {"web_search", "read_pages"}
-MACHINES = {"machine_run", "machine_write", "machine_copy"}  # they send something to another machine of the user's
+MACHINES = {"machine_run", "machine_write", "machine_copy", "machine_control"}  # they send something to another machine of the user's
 COMMANDS = {"run_command", "terminal_run", "ssh_run_command"}
 # A command that reaches another machine.
 NETWORK = re.compile(r"(?i)(?:^|[\s;&|(])(?:curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod|ssh|scp|sftp|rsync|nc|ncat|"

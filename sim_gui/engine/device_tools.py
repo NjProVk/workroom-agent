@@ -4,7 +4,9 @@ First, before any other gate, a call's names, labels and "all" become the ids of
 every gate and every card speaks of the machines the call will run on, whatever is renamed or labelled meanwhile.
 
 Last, after all of them, comes the card: a person says yes to each call, in a chat with full access too, until one press
-on that card lets everything go on these machines: to the end of the chat, or for good (`device_trust`). There is one
+on that card lets everything go on these machines: to the end of the chat, or for good (`device_trust`). A machine's
+screen is apart from that: the user opens it for each one in Settings, to be looked at or to be used, and until then a
+call to it is refused before any card. There is one
 card for a call. When another gate has asked about it already (a security program, a hidden secret, a closed project),
 its card names the machines and its yes is enough. None is shown for what only looks at the app's own list, and none
 in a chat with full access for machines that the user trusts with that.
@@ -31,7 +33,9 @@ from sim_gui.services import machine_pilot
 KIND, ADD = "machine", "machine_add"  # cards that only a person at this computer answers
 FULL = "bypassPermissions"
 # Where a call names the machines it works on.
-WORKS = {"machine_run": ("on",), "machine_read": ("on",), "machine_write": ("on",), "machine_copy": ("source", "to"), "machine_label": ("on",)}
+WORKS = {"machine_run": ("on",), "machine_read": ("on",), "machine_write": ("on",), "machine_copy": ("source", "to"), "machine_label": ("on",),
+         "machine_screen": ("on",), "machine_control": ("on",)}
+SCREENS = {"machine_screen": "look", "machine_control": "control"}  # and what of a screen each needs to be open
 LOCAL = "local"  # this computer, as machine_copy calls it
 SHOWN = 300      # lines of a file on the card
 WAITING = re.compile(r"(.+) waits until \d\d:\d\d for the user's yes")
@@ -42,6 +46,9 @@ KEYS = ("This path holds the keys of the user's other devices, or the app's sett
 TERMINAL = ("Only the user starts this, in a terminal of their own: it acts on the user's other devices, or lets another computer act on this one, "
             "without their yes. The machine_* tools work on the devices and ask the user.")
 SILENT = "The app did not answer which devices there are, so nothing was sent. Try once more; if it stays so, tell the user."
+SHUT = {"off": "{name}: the user has not opened this device's screen to agents. Only they can, in Settings -> Devices -> {name}. Go on without it, or tell them what "
+               "you would look at there.",
+        "look": "{name}: the user has opened this device's screen only to be looked at. Only they can let you use its mouse and keyboard, in Settings -> Devices -> {name}."}
 SUBAGENT = "Only the user can allow this, and you cannot ask them. Say in your report what is to be done on which device; the main agent can do it."
 
 
@@ -152,6 +159,13 @@ class DeviceGate:
                 if key == "source" and len(found) != 1:
                     return no("source names one machine, or \"local\" for this computer. Copy from each of them by itself.")
                 args[key] = found[0] if key == "source" else found
+            if name in SCREENS:
+                if len(args["on"]) != 1:
+                    return no("on names one machine: a screen is looked at by itself. Call it once for each of them.")
+                row = self.rows[args["on"][0]]
+                right = row.get("screen") or "off"
+                if right == "off" or right == "look" != SCREENS[name]:
+                    return no(SHUT[right].format(name=row["name"]))
         except ValueError as exc:
             return no(str(exc) + (", in Settings -> Devices." if "switched off by the user" in str(exc) else ""))
         call = embed.current_tool_call()
@@ -238,6 +252,8 @@ class DeviceGate:
         if name == "machine_run":
             told = {key: args.get(key) for key in ("command", "cwd", "stop_after", "one_by_one") if args.get(key) not in (None, "", False)}
             return {json.dumps([told, sorted(row["id"] for row in rows)], sort_keys=True, default=str)}, t("device.scopeCall")
+        if name in SCREENS:  # who may use a screen may look at it as well
+            return {(right, row["id"]) for row in rows for right in ("look", "control")[:1 + (name == "machine_control")]}, t("device.scopeControl" if name == "machine_control" else "device.scopeScreen")
         return set(), ""
 
     def card(self, name, args, rows) -> tuple[str, list[str], dict]:
@@ -264,7 +280,29 @@ class DeviceGate:
         if name == "machine_label":
             given = [(t("device.newLabels"), args.get("add")), (t("device.oldLabels"), args.get("remove"))]
             return t("device.labelTitle"), [on, *(f"{word}: {one_line(', '.join(listed(labels)))}" for word, labels in given if listed(labels))], {}
+        if name == "machine_screen":
+            return t("device.screenTitle"), [on, t("device.screenNote")], {}
+        if name == "machine_control":
+            return t("device.controlTitle"), [on], {"change_lines": self.steps(args)}
         return t("device.stopTitle"), [f"{t('device.job')}: {one_line(args.get('id'))}"], {}
+
+    @staticmethod
+    def steps(args) -> list[str]:
+        """What the mouse and the keyboard will do, a line for each step. What is typed is shown as it is."""
+        def told(step) -> str:
+            step = step if isinstance(step, dict) else {}
+            tool, given = str(step.get("tool") or ""), step.get("args") if isinstance(step.get("args"), dict) else {}
+            at = lambda x, y: f"{given.get(x)}, {given.get(y)}"  # noqa: E731
+            what = {"click": lambda: at("x", "y"), "mouse_move": lambda: at("x", "y"), "drag": lambda: f"{at('start_x', 'start_y')} → {at('end_x', 'end_y')}",
+                    "scroll": lambda: f"{at('x', 'y')} · {given.get('dy') or given.get('dx') or 0}", "type_text": lambda: given.get("text"), "press_keys": lambda: given.get("keys"),
+                    "pause": lambda: f"{given.get('ms')} ms", "window_control": lambda: given.get("action")}.get(tool)
+            if what is None:
+                return one_line(json.dumps(step, ensure_ascii=False, default=str))
+            more = "".join([f" ({given['button']})" if tool == "click" and given.get("button") not in (None, "", "left") else "", f" ×{given['count']}" if tool == "click" and given.get("count") not in (None, 1) else "",
+                            f" + {'+'.join(map(str, listed(given.get('modifiers'))))}" if tool == "click" and listed(given.get("modifiers")) else ""])
+            return f"{t('device.step_' + tool)}{more}: {one_line(what())}"
+        rows = args.get("steps") if isinstance(args.get("steps"), list) else []
+        return [told(step) for step in rows[:SHOWN]] + ([f"… (+{len(rows) - SHOWN})"] if len(rows) > SHOWN else [])
 
     def change(self, args) -> list[str]:
         """The file as it will stand, or each place that changes, for the card."""
