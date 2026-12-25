@@ -18,6 +18,8 @@ KEPT = [
     (r'\.markdown t[dh]\[align="(left|right)"\].*', "text-align", "the side the author of the table asked for"),
     (r"\.changes-page-file \.file-dir|\.term-cwd", "direction", "a path cut at its start: its end is what tells two apart"),
     (r"\.scheme-port\.(in|out)", "left|right", "a scheme's canvas is not turned: where its blocks lie is the person's own"),
+    (r"\.screen-aim > b", "left", "a mark on a picture of a screen, which is never turned"),
+    (r"\.st :is\(p, input, strong\)\.code, \.st-option code, \.st-tile code", "text-align", "a program is read from left to right in any language"),
     (r"\.setup-swatch\.\w+", "background", "a slanted sample of two colours, with no side of its own"),
     (r"i\.k-retry|\.k-lost|(i|\.bar)\.r-(server|you|lost)|\.folded\.lost|\.st-bar \.model", "background", "slanted stripes, with no side of their own"),
 ]
