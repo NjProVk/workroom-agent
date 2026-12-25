@@ -23,7 +23,7 @@ class World:
 
     def __init__(self, page, app, bridge):  # noqa: F811
         self.page, self.app, self.bridge, self.hub, self.models = page, app, bridge, bridge.study, Models()
-        self.told, self.answers = [], {}
+        self.told, self.answers, self.since = [], {}, 0
         bridge.changed.connect(lambda raw: self.told.append(json.loads(raw)))
         bridge.response.connect(lambda raw: self.answers.update({json.loads(raw)["id"]: json.loads(raw)}))
         page.expose_function("fixtureAnswer", self.answer)
@@ -32,7 +32,7 @@ class World:
         self.answers.pop("p", None)
         self.bridge.request(json.dumps({"id": "p", "method": method, "args": json.loads(args)}))
         spin_until(self.app, lambda: "p" in self.answers, timeout=20)
-        answer = self.answers["p"]
+        answer, self.since = self.answers["p"], len(self.told)  # what the app said before that is older than the answer
         return json.dumps({"error": answer.get("error"), "result": answer.get("result"), "wrong": answer.get("wrong")})
 
     def settle(self):

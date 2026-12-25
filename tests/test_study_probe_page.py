@@ -20,7 +20,7 @@ def follow(world, page):  # noqa: F811
     def heard():
         page.wait_for_timeout(40)  # what was pressed is on its way
         world.settle()
-        news, told[0] = [one for one in world.told[told[0]:] if one["type"] == "study"][-1:], len(world.told)
+        news, told[0] = [one for one in world.told[max(told[0], world.since):] if one["type"] == "study"][-1:], len(world.told)
         for event in news:
             page.evaluate("(payload) => window.__fixture.send('study', payload)", event["payload"])
         page.wait_for_timeout(20)

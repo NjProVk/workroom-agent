@@ -75,8 +75,9 @@ class ProbeDesk:
             yield check
             progress.keep("probe", check)
 
-    def go(self, course):
-        """What comes next: a page of questions, a task, a wait for one, or the end; and what is needed after that is asked for."""
+    def go(self, course, more=True):
+        """What comes next: a page of questions, a task, a wait for one, or the end. more: what is needed after that is asked
+        for; whoever is making tasks already looks for that itself."""
         progress = self.hub.progress(course)
         with self.hub.lock:
             check = progress.kept("probe")
@@ -92,7 +93,7 @@ class ProbeDesk:
                 elif what == "done":
                     check.update(state="done", ended=time.time())
                 progress.keep("probe", check)
-            wanted = check["state"] == "going" and self.wanted(look, told, check, have)
+            wanted = more and check["state"] == "going" and self.wanted(look, told, check, have)
         if wanted:
             self.hub.put(kind="probe", course=course["id"])
 
@@ -126,7 +127,7 @@ class ProbeDesk:
                 if check:
                     check["lacked"] += [one for one in none if one not in check["lacked"]]
                     progress.keep("probe", check)
-            self.go(course)
+            self.go(course, more=False)
             hub.tell(course["id"], at_once=True)
 
     def compose(self, course, progress, steps, many) -> set[str]:
@@ -152,7 +153,7 @@ class ProbeDesk:
                 with hub.lock:
                     if hub.job:
                         hub.job["done"] += len({task["step"] for task in good})
-                self.go(course)
+                self.go(course, more=False)
                 hub.tell(course["id"], at_once=True)
             with hub.lock:
                 progress.counted(got["model"], len(written), len(kept))
