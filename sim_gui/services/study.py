@@ -197,8 +197,12 @@ def squeezed(pieces) -> str:
     return re.sub(r"\s+", "", study_words.plain(" ".join(pieces)))
 
 
-def shuffled(rows, seed) -> list:
-    """In an order of their own that stays the same: the page may be drawn anew at any moment."""
+def shuffled(rows, seed, choice=False) -> list:
+    """In an order of their own that stays the same: the page may be drawn anew at any moment. choice: options that differ in
+    their number only, such as "Step 2", stand as they are counted."""
+    numbers = [re.search(r"\d+", row) for row in rows] if choice else []
+    if numbers and all(numbers) and len({row[:found.start()] + row[found.end():] for row, found in zip(rows, numbers)}) == 1:
+        return sorted(rows, key=lambda row: int(re.search(r"\d+", row)[0]))
     return sorted(rows, key=lambda row: hashlib.sha1(f"{seed}\0{row}".encode()).hexdigest())
 
 
@@ -273,7 +277,7 @@ def clean_task(raw, step, course=None) -> dict:
         if told < 0:
             raise Unfit("noAnswer")
         right = options[told]
-        task["options"] = shuffled(options, task["id"])
+        task["options"] = shuffled(options, task["id"], choice=True)
         task["answer"] = task["options"].index(right)
         # Names of the options stand in any hint; what must not is a word that says which.
     elif kind == "pick":
@@ -283,7 +287,7 @@ def clean_task(raw, step, course=None) -> dict:
         right = {place(one, options) for one in told}
         if -1 in right or not 2 <= len(right) <= len(options) - 2:
             raise Unfit("noAnswer")
-        task["options"] = shuffled(options, task["id"])
+        task["options"] = shuffled(options, task["id"], choice=True)
         task["answer"] = [one for one in task["options"] if options.index(one) in right]
     elif kind == "type":
         task["answer"], task["also"] = line(raw.get("answer"), 80), lines(raw.get("also"), 8, 80)
@@ -373,7 +377,7 @@ def clean_task(raw, step, course=None) -> dict:
 def said(task) -> str:
     """The right answer in words, for whoever has tried."""
     return {"choose": lambda: task["options"][task["answer"]], "pick": lambda: "; ".join(task["answer"]), "order": lambda: " → ".join(task["items"]), "match": lambda: "; ".join(" = ".join(pair) for pair in task["pairs"]),
-            "gaps": lambda: "; ".join(row[0] for row in task["gaps"]), "build": lambda: " ".join(task["items"]), "write": lambda: task["sample"],
+            "gaps": lambda: "; ".join(row[0] for row in task["gaps"]), "build": lambda: ("\n" if task.get("exact") else " ").join(task["items"]), "write": lambda: task["sample"],
             "explain": lambda: "; ".join(task["points"]), "do": lambda: ""}.get(task["kind"], lambda: task["answer"])()
 
 

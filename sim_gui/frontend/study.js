@@ -473,7 +473,7 @@ window.StudyPage = (function studyPage() {
         build: () => {
           const chosen = Array.isArray(typed) ? typed : open && Array.isArray(done.typed) ? done.typed : [], left = open ? [] : task.options.filter((one) => !chosen.includes(one));
           const tiles = (rows, action) => rows.map((one) => `<button type="button" class="st-tile" data-action="${action}" data-value="${escape(one)}"${off}>${piece(one)}</button>`).join("");
-          return `<div class="st-tray" role="group" aria-label="${escape(t("studyYourOrder"))}">${tiles(chosen, "study-unorder")}</div>` + (left.length ? `<div class="st-tiles">${tiles(left, "study-order")}</div>` : "");
+          return `<div class="st-tray${task.code ? " code" : ""}" role="group" aria-label="${escape(t("studyYourOrder"))}">${tiles(chosen, "study-unorder")}</div>` + (left.length ? `<div class="st-tiles${task.code ? " code" : ""}">${tiles(left, "study-order")}</div>` : "");
         },
         write: () => `<textarea id="study-answer" class="st-write${task.code ? " code" : ""}" data-study-text="${task.id}" rows="8" maxlength="4000" ${task.code ? 'dir="ltr" spellcheck="false"' : 'dir="auto"'} aria-label="${escape(t("studyAnswer"))}" placeholder="${escape(t("studyAnswer"))}"${off}></textarea>`,
         order: () => {

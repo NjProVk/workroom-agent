@@ -299,7 +299,7 @@
 .st-pairs > div { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.2fr); align-items: center; gap: 12px; }
 .st-pairs > div > svg { width: 14px; height: 14px; color: var(--muted); }
 /* First what to do, in the page's own letters, then what to do it with. */
-.st-text p:first-child:not(:only-child) { color: var(--muted); font-family: var(--font-ui); font-size: calc(15px * var(--text-scale, 1)); line-height: 1.5; }
+.st-text p:first-child:not(:only-child) { font-family: var(--font-ui); font-size: calc(16px * var(--text-scale, 1)); line-height: 1.5; }
 /* A piece of a program: its spaces and signs as they are. */
 .st :is(p, input, strong).code, .st-option code, .st-tile code { font-family: var(--font-code); white-space: pre-wrap; text-align: left; }
 .st p.code { padding: 10px 14px; border-radius: 9px; background: var(--code); font-size: calc(14px * var(--text-scale, 1)); line-height: 1.6; overflow-wrap: anywhere; }
@@ -318,6 +318,8 @@
 .st-tray, .st-tiles { display: flex; flex-wrap: wrap; gap: 8px; }
 .st-tray { min-height: 58px; padding: 9px 2px; border-block-end: 1.5px solid var(--field-line); }
 .st-tile { min-height: 38px; padding: 7px 14px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); color: var(--ink); font-size: calc(15px * var(--text-scale, 1)); }
+/* The lines of a program go one under another. */
+:is(.st-tray, .st-tiles).code { flex-direction: column; align-items: flex-start; }
 .st-tile:not(:disabled):hover { border-color: var(--accent); }
 .st-write { min-height: 190px; }
 .st-write.code, pre.st-sample { font-family: var(--font-code); font-size: calc(13px * var(--text-scale, 1)); tab-size: 4; }

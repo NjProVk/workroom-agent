@@ -220,6 +220,15 @@ def test_a_task_of_a_language_course_has_that_language_in_it(course):
         assert study.clean_task(IDLE, step, other)
 
 
+def test_steps_to_choose_from_stand_as_they_are_counted(course):
+    step = course["steps"][0]["id"]
+    for _again in range(6):  # whatever the draw
+        one = study.clean_task({"kind": "choose", "text": "В каком шаге ошибка?", "options": ["Шаг 3", "Шаг 1", "Шаг 10", "Шаг 2"], "answer": "Шаг 10"}, step, course)
+        assert one["options"] == ["Шаг 1", "Шаг 2", "Шаг 3", "Шаг 10"] and study.said(one) == "Шаг 10"
+    several = {tuple(study.clean_task({"kind": "choose", "text": "Когда основан Рим?", "options": ["753 год до н.э.", "509 год до н.э.", "753 год н.э."], "answer": 0}, step, course)["options"]) for _again in range(12)}
+    assert len(several) > 1
+
+
 def test_in_a_program_every_sign_counts(course):
     """Of real tasks seven good ones were thrown out, and Print("x") would have been as right as print("x")."""
     course = {**course, "steps": [{**step, "kind": "computer"} for step in course["steps"]]}

@@ -224,7 +224,7 @@ def ask_idea(course, step, passages=(), before=(), wish="") -> list[dict]:
     foreign = f" Examples are in {language(course['subject'])}, everything about them in {language(course['language'])}." if course.get("subject") else ""
     system = f"""You explain one small thing to an adult, shortly and exactly, the way a good teacher does at the board.
 
-- "before": one question that can be answered by guessing before the thing is known and makes the learner think of it. It gives nothing away.
+- "before": one question about the thing itself that can be guessed at before it is known, and that the explanation then answers ("What will print("3" + "5") show?"). Not about the learner, nor whether something is easy, useful or enough. It gives nothing away.
 - "idea": the thing itself, 60 to 160 words in two to four short paragraphs: first the thought, then why it is so, then what it is for. Every term is explained where it first comes.
 - "example": one case worked through: "text" and 2 to 5 "steps", each one move with its reason.
 - "trap": one or two sentences on what beginners usually take wrongly here and how to tell.
@@ -289,7 +289,7 @@ Rules:
 - Solve each task yourself first and look at the answer again; only then write it down.
 - The answer stands nowhere in the text, not in a sample either: "My favourite drink is tea. My favourite drink ___ tea." teaches copying. A sample is made of other words.
 - What decides the answer is its sense: what is to be said, the situation, what stands around the gap. Never a trick to leave only one: how many words or letters it has, "the most neutral", "word for word". Two or three right answers are fine when all of them are named.
-- "text": first what to do, in one short sentence the way a person would say it, then after an empty line what to do it with. It holds all that is needed and nothing that is not: what the lesson has explained is not explained again, and options, pieces and things to be put in order are not repeated, for the page shows them below. Situations are from life, numbers are real ones.
+- "text": first what to do, in one short sentence the way a person would say it, then after an empty line what to do it with. It holds all that is needed and nothing that is not: what the lesson has explained is not explained again, and options, pieces and things to be put in order are not repeated, for the page shows them below. Nor is it said how the page works, which says it itself: "choose one", "tick all that fit", "on the left are the countries", "write only the number". Situations are from life, numbers are real ones.
 - The tasks differ and go from easy to hard{', and the first is already hard: the last ones were too easy for this learner' if harder else ''}. None repeats one that was asked already.
 - "steps": the way to the answer, 2 to 5 short steps; where there is nothing to work out (a word, a phrase), what it means, why it is said so, and one more example. "hints": two: a nudge, then the next step. A hint never says the answer or a part that gives it away.
 - "traps": one or two answers people often give by mistake, written as the learner would write them, each with "say": what went wrong there, one or two sentences, without the right answer in them.
