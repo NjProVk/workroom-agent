@@ -22,7 +22,7 @@
 .note-text.whole { display: block; }
 .note-card > .link-button { justify-self: start; font-size: calc(11.5px * var(--text-scale, 1)); }
 .note-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; color: var(--muted); font-size: calc(11px * var(--text-scale, 1)); }
-.notes-grow { flex: 1; }
+.note-tools { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 8px; min-width: 0; margin-inline-start: auto; }
 .note-from { display: inline-flex; align-items: center; gap: 7px; min-width: 0; min-height: 26px; padding: 0; color: var(--muted); font-size: inherit; text-align: start; }
 .note-from svg { flex: none; width: 13px; height: 13px; }
 .note-of { max-width: 250px; overflow: hidden; color: var(--ink); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }

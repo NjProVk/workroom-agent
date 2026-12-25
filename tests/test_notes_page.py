@@ -310,6 +310,37 @@ def test_a_note_of_a_chat_that_is_gone_says_so(desk, page):  # noqa: F811
     expect(page.locator(CARD + " button.note-from")).to_have_count(0)
 
 
+def test_the_word_of_it_never_lies_over_the_window(desk, page):  # noqa: F811
+    """Said in the chat, it goes aside when a window opens over it; its own buttons keep their words on one line."""
+    for number in range(12):
+        desk.write(f"заметка {number}")
+    desk.open_chat()
+    desk.select()
+    page.locator(".note-keep").click()
+    told = page.locator(TOAST)
+    lines = "(node) => { const range = document.createRange(); range.selectNodeContents(node); return new Set([...range.getClientRects()].map((one) => Math.round(one.top))).size; }"
+    expect(told).to_be_visible()
+    assert told.locator(".toast-do").evaluate_all(f"(all) => all.map({lines})") == [1, 1]
+    desk.open()
+    box = page.locator(WINDOW).bounding_box()
+    page.wait_for_function("(low) => document.querySelector('#toasts .toast').getBoundingClientRect().top >= low", arg=box["y"] + box["height"])
+    page.locator(CARD).first.locator('[data-action="note-remove"]').click()
+    expect(told).to_contain_text("Заметка удалена")
+    assert told.bounding_box()["y"] >= box["y"] + box["height"] - 1
+
+
+@pytest.mark.parametrize("width", [700, 520])
+def test_what_is_done_with_a_note_stays_together_in_a_narrow_window(desk, page, width):  # noqa: F811
+    desk.write("Заметка", message="m")
+    desk.open_chat()
+    page.set_viewport_size({"width": width, "height": 760})
+    page.evaluate("document.querySelector('.sidebar-link[data-action=bookmarks-open]').click()")
+    page.locator(CARD).wait_for()
+    tops = page.locator(CARD + " .note-tools > *").evaluate_all("(all) => all.map((one) => { const box = one.getBoundingClientRect(); return Math.round(box.top + box.height / 2); })")
+    assert max(tops) - min(tops) <= 2 and len(tops) == 5
+    assert page.locator(WINDOW).evaluate("(node) => node.scrollWidth - node.clientWidth") == 0
+
+
 def test_the_switch_of_the_button_puts_both_away_and_the_menu_stays(desk, page):  # noqa: F811
     desk.open_chat()
     setting(page, quote_selection=False)

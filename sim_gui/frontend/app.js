@@ -238,6 +238,7 @@
     stack.style.bottom = place.bottom !== undefined ? UiZoom.page(screen.height - place.bottom) + "px" : "auto";
   }
   addEventListener("resize", () => placeToasts());
+  new MutationObserver(() => placeToasts()).observe($("#modal-root"), { childList: true }); // a window opened under one, or gone from under it
 
   let promptMarkdown = null;
   /* The user's own animations (Settings -> Appearance) in place of the spinner: while the model

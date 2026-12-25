@@ -3484,6 +3484,7 @@ body.settings-resizing {
   flex-direction: column;
   gap: 8px;
   align-items: center;
+  width: max-content;
   max-width: min(600px, calc(100% - 32px));
   pointer-events: none;
 }
@@ -3533,6 +3534,11 @@ body.settings-resizing {
 .toast button {
   margin-inline-start: 12px;
   text-decoration: underline;
+}
+.toast .toast-do {
+  flex: none;
+  min-height: 24px;
+  text-underline-offset: 3px;
 }
 .inline-status {
   font-size: calc(10px * var(--text-scale, 1));
