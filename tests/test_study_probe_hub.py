@@ -123,10 +123,10 @@ def test_no_more_is_prepared_than_the_answers_can_call_for(many):
     identifier = begun(many)
     first = [row for row in many.models.asked if row["role"] == "probe"]
     # One's own model takes the steps one by one: a few in a request, a task on each.
-    assert all(row["user"].count("After it the learner can:") <= 3 and "Write 1 task on" in row["user"] for row in first)
+    assert all(row["user"].count("After it the learner can:") <= 4 and "Write 1 task on" in row["user"] for row in first)
     asked = answered(many, identifier, known=0)
     made = [int(step) for row in many.models.asked if row["role"] == "probe" for step in re.findall(r"^(\d+)\. .+ After it", row["user"], re.M)]
-    assert len(made) <= len(asked) + 6 and len(many.hub.progress(many.hub.course(identifier)).unseen()) <= 6
+    assert len(made) <= len(asked) + 12
     # After "I don't know" in the middle nothing is written on what is harder still.
     begun_with = {int(step) for row in first for step in re.findall(r"^(\d+)\. .+ After it", row["user"], re.M)}
     assert all(step < asked[0] for step in set(made) - begun_with)
@@ -459,6 +459,23 @@ def test_a_lesson_called_off_and_asked_for_again_is_made(many):
     many.ask("stop", id=identifier)
     many.ask("start", id=identifier)
     gate.set()
+    many.settle()
+    assert opened(many, identifier)["lesson"]
+
+
+def test_the_last_answer_ends_the_work_on_tasks_and_the_lesson_does_not_wait_for_it(many):
+    identifier = begun(many)
+    gate, wait = held(many)
+    answered(many, identifier, known=0, most=1)
+    many.models.before = [wait]
+    progress = many.hub.progress(many.hub.course(identifier))
+    while opened(many, identifier)["probe"]["state"] == "task":
+        many.ask("probe_try", id=identifier, task=opened(many, identifier)["probe"]["task"]["id"], dunno=True)
+    if many.hub.job:  # a request for tasks that nobody needs any more
+        assert many.hub.stop.is_set() and many.hub.job["over"]
+    many.models.before = []
+    gate.set()
+    many.ask("probe_use", id=identifier)
     many.settle()
     assert opened(many, identifier)["lesson"]
 

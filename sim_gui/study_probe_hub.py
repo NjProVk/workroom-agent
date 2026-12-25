@@ -18,7 +18,8 @@ from .services import study, study_probe as probe, study_roles as roles
 from .services.study import Unfit
 from .services.wrong import Wrong
 
-TOGETHER = 2  # steps in one request, where a server answers several requests side by side
+TOGETHER, OWN = 2, 4  # steps in one request, where a server answers several side by side; of one's own model, one after another
+AHEAD, OWN_AHEAD = 1, 2  # answers that tasks are made for in advance: in a cloud they are paid for, one's own model works while the learner thinks
 ROUNDS = 2  # how often tasks for a step are asked for before it is left as it is
 HARDER = 1 / 3  # when no more than this part of the plan is new, a harder plan is offered
 SWAPPED = {"yes": "new", "likely": "new", "part": "likely", "gone": "held"}  # what a step becomes when the learner turns it over
@@ -92,14 +93,15 @@ class ProbeDesk:
                     check["now"] = {"task": task["id"], "step": step, "almost": 0}
                 elif what == "done":
                     check.update(state="done", ended=time.time())
+                    self.hub.call_off(course["id"], {"probe"})  # what is still being written would be for nothing
                 progress.keep("probe", check)
-            wanted = more and check["state"] == "going" and self.wanted(look, told, check, have)
+            wanted = more and check["state"] == "going" and self.wanted(look, told, check, have, self.hub.wide(course, "compose"))
         if wanted:
             self.hub.put(kind="probe", course=course["id"])
 
     @staticmethod
-    def wanted(look, told, check, have) -> dict[str, int]:
-        return look.wanted(told, check["said"], {one: len(rows) for one, rows in have.items()}, check["lacked"], (check["now"] or {}).get("step"))
+    def wanted(look, told, check, have, many) -> dict[str, int]:
+        return look.wanted(told, check["said"], {one: len(rows) for one, rows in have.items()}, check["lacked"], (check["now"] or {}).get("step"), AHEAD if many else OWN_AHEAD)
 
     # The tasks ------------------------------------------------------------------------------------------------------
     def prepare(self, work):
@@ -111,13 +113,14 @@ class ProbeDesk:
             hub.going()
             with hub.lock:
                 check = progress.kept("probe")
-                wanted = self.wanted(self.look(course, check), self.told(check), check, self.at_hand(course, progress)) if check and check["state"] == "going" else {}
+                wanted = self.wanted(self.look(course, check), self.told(check), check, self.at_hand(course, progress), many) if check and check["state"] == "going" else {}
                 if not wanted:
                     hub.job["over"] = True  # what is asked for from now on is a work of its own
                     return
-                hub.job.update(need=hub.job["done"] + len(wanted), own=not many)
-            made = self.compose(course, progress, [steps[one] for one in wanted], many)
-            failed.update({one: failed.get(one, 0) + 1 for one in wanted if one not in made})
+                hub.job.update(own=not many)
+            batch = list(wanted) if many else list(wanted)[:OWN]
+            made = self.compose(course, progress, [steps[one] for one in batch], many)
+            failed.update({one: failed.get(one, 0) + 1 for one in batch if one not in made})
             none = [one for one, times in failed.items() if times >= ROUNDS]
             with hub.lock:
                 check = progress.kept("probe")

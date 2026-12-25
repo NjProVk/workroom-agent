@@ -191,20 +191,23 @@ class Look:
             barred.add(one)
         return "done", ""
 
-    def wanted(self, told, said, have, barred=(), asked=None) -> dict[str, int]:
-        """The steps that a task is needed for, the likeliest first, each with how many: the next one to be asked about and,
-        whatever is answered there, the one after it. asked: the step whose task is before the learner already; have: what is
-        at hand."""
-        now = asked or self.next(told, said, barred)
-        if now is None:
-            return {}
-        likely = told.get(now) or self.chances(told, said)[now] >= .5
-        words, out = ("good", "opened", "wrong") if likely else ("opened", "wrong", "good"), {}
-        for rows in (*(() if asked else (told,)), *({**told, now: [*told.get(now, ()), word]} for word in words)):
-            if one := self.next(rows, said, barred):
-                lack = len(rows.get(one, ())) - len(told.get(one, ())) + (0 if one == asked else 1) - have.get(one, 0)
+    def wanted(self, told, said, have, barred=(), asked=None, deep=1) -> dict[str, int]:
+        """The steps that a task is needed for, the soonest and likeliest first, each with how many: the next one to be asked
+        about and, whatever is answered there, the one after it, so many answers deep. asked: the step whose task is before
+        the learner already; have: what is at hand."""
+        out, level = {}, [told]
+        for ahead in range(deep + 1):
+            later = []
+            for rows in level:
+                one = asked if asked and not ahead else self.next(rows, said, barred)
+                if one is None:
+                    continue
+                lack = len(rows.get(one, ())) - len(told.get(one, ())) + (one != asked) - have.get(one, 0)
                 if lack > 0:
                     out[one] = max(out.get(one, 0), lack)
+                likely = rows.get(one) or self.chances(rows, said)[one] >= .5
+                later += [{**rows, one: [*rows.get(one, ()), word]} for word in (("good", "opened", "wrong") if likely else ("opened", "wrong", "good"))] if ahead < deep else []
+            level = later
         return out
 
     def page(self, said) -> list[str]:

@@ -137,6 +137,9 @@ def test_what_is_prepared_covers_whatever_is_answered():
     assert look.wanted({}, {}, {}, asked=first).get(first, 0) == soon[first] - 1
     # The one before the learner need not be the best one: what comes after it is what is needed.
     assert set(look.wanted({}, {}, {}, asked="s4")) == {look.next({"s4": [said]}, {}) for said in ("good", "opened", "wrong")}
+    # Two answers ahead: what is needed sooner goes first.
+    farther = list(look.wanted({}, {}, {}, deep=2))
+    assert farther[:len(soon)] == list(soon) and len(soon) < len(farther) <= 9
     # At the end nothing more is needed.
     _look, told, _asked = walk(chain(12), lambda number: "good" if number <= 7 else "opened")
     assert look.wanted(told, {}, {}) == {}
