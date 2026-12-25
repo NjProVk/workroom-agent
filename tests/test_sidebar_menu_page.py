@@ -50,7 +50,9 @@ def test_the_shade_folds_the_links_into_the_menu_button(page):  # noqa: F811
     items.nth(0).click()
     assert wait_call(page, "bookmarks") == {}
     expect(page.locator('#popover')).to_be_hidden()
+    expect(page.locator('#modal-root [role="dialog"]')).to_be_visible()  # before that there is nothing to close
     page.keyboard.press('Escape')
+    expect(page.locator('#modal-root [role="dialog"]')).to_have_count(0)
     # A double click on the bar unfolds a folded menu, and folds an open one whole; Settings goes last.
     page.locator('#sidebar-grip').dblclick()
     expect(more).to_be_hidden()

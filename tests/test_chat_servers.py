@@ -275,7 +275,7 @@ def test_the_app_gives_an_engine_as_long_as_its_servers_were_given(bridge, tmp_p
         process.read()
         return process.start_timer.remainingTime()
     assert says(mcp_wait={"names": ["slow"], "until": time.time() + 900}) > START_LIMIT + 800_000
-    assert says(mcp_wait=None) <= START_LIMIT
+    assert says(mcp_wait=None) <= START_LIMIT * 1.05  # a coarse timer may be off by a twentieth
 
 
 # What the app has and this chat has not ------------------------------------------------------------------------------

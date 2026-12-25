@@ -255,6 +255,7 @@ def test_a_list_of_the_page_opens_in_the_panel(page):  # noqa: F811
       if (told?.result.choices) told.result.choices.options.push({ text: 'The whole of the year before', value: '0' });
       return told; }; }""")
     image.click(position={"x": 60, "y": 50})
+    expect(menu.locator("[role=option]")).to_have_count(3)
     assert len(set(menu.locator("[role=option]").evaluate_all("(rows) => rows.map((row) => row.offsetHeight)"))) == 1
     # Closed without a choice, nothing is sent.
     page.keyboard.press("Escape")
