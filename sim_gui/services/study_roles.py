@@ -275,7 +275,7 @@ FORMS = {
     "order": '{"kind":"order","text":"what is to be put in order, and by what","items":["3 to 7 things in the right order; no other order is right"], …}',
     "match": '{"kind":"match","text":"what goes with what","pairs":[["left","right"]], …} 3 to 6 pairs, no two of them could be swapped.',
     "explain": '{"kind":"explain","text":"a question that wants a thought in one\'s own words, not a definition","points":["2 to 4 things a good answer says, each a short true statement"], …}',
-    "do": '{"kind":"do","text":"what to do away from the computer in a few minutes, and by what the learner will see that it came out", …}',
+    "do": '{"kind":"do","text":"what to do away from the computer in a few minutes with things everybody has at hand, and by what the learner will see that it came out", …}',
 }
 
 
