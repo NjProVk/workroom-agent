@@ -6,8 +6,9 @@
 
 **Une application de bureau pour les agents IA qui tournent sur votre propre GPU.**
 
-Un agent de code pour modèles locaux : il lit votre code, le modifie avec votre autorisation et exécute les commandes.<br>
-Il garde le cache de prompt de llama.cpp chaud, pour que les longues discussions restent rapides.
+Un agent de code pour modèles locaux et API cloud, de la simple discussion aux schémas à plusieurs agents.<br>
+Il lit votre code, le modifie avec votre autorisation et exécute les commandes.<br>
+Il garde le cache de prompt chaud, pour que les longues discussions restent rapides sur votre GPU et peu coûteuses dans le cloud.
 
 **Préréglages prêts à l’emploi :** llama.cpp · Strata · Ollama · LM Studio · vLLM · Jan · OpenRouter · Claude · OpenAI · DeepSeek · Groq ·
 Mistral · Together AI · Fireworks · xAI — ou toute adresse OpenAI-compatible.
@@ -228,7 +229,7 @@ Des versions prêtes à l’emploi sont disponibles sur **[la page des versions]
 | macOS 11+ (Apple silicon / Intel) | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | Glissez *Workroom Agent* dans Applications. |
 | Linux x64 | `WorkroomAgent-<version>-linux-x64.AppImage` | Rendez le fichier exécutable avec `chmod +x`, puis lancez-le. |
 | Linux x64, en dossier | `WorkroomAgent-<version>-linux-x64.tar.gz` | Décompressez et lancez `./workroom-agent`. `./install-desktop-entry.sh` ajoute l’application au menu. |
-| Tout système, version légère | `WorkroomAgent-<version>-source.zip` | Environ 7 Mo. Nécessite Python 3.11+. Lancez `setup` puis `start` dans `app/`. |
+| Tout système, version légère | `WorkroomAgent-<version>-source.zip` | Environ 7 Mo. Nécessite Python 3.11+. Décompressez, puis lancez `setup` et ensuite `start` dans le dossier `app/` de l’archive. |
 
 Le fichier `SHA256SUMS.txt` fournit les sommes de contrôle. Les versions ne sont pas encore signées. Windows peut afficher *Windows a protégé votre ordinateur* (**Informations complémentaires → Exécuter quand même**). Au premier lancement sur macOS, faites un clic droit sur l’application et choisissez **Ouvrir**.
 
@@ -333,7 +334,13 @@ Dans les versions macOS et Linux, lancez l’application avec `--cli` (`./workro
 - Aide d’un modèle plus puissant : quand ce que l’application a enregistré montre que le modèle de la discussion est bloqué, une carte propose d’en interroger un autre, avec le prix approximatif et le texte exact qui partirait.
 - Vos autres ordinateurs, serveurs et téléphones (Paramètres → Appareils) : l’agent y exécute des commandes, y déplace des fichiers, voit un écran que vous lui avez ouvert et y utilise la souris et le clavier, et chaque appel demande, avec les appareils exacts sur sa carte.
 - Recherche : l’agent lance plusieurs requêtes à la fois, lit les pages, prend des notes avec des citations vérifiées par l’application et cite ses sources. Des profils sont prévus pour la technique, les sciences, l’actualité et d’autres sujets. Utilisez les services intégrés (DuckDuckGo, Wikipedia, arXiv, OpenAlex, GitHub, Stack Overflow) et vos propres services, comme votre instance SearXNG ou une API payante. Avant la première recherche, l’agent affiche un plan (ce qu’il a compris, ce qu’il va établir) et attend votre réponse.
-- Et, chacune avec son interrupteur à sa place dans les paramètres : les écritures étrangères retirées des réponses pendant leur diffusion (un mot chinois ou cyrillique qu’un modèle local glisse dans une autre langue), et un appel dont le nom de fichier ou la commande contient des lettres d’un autre alphabet d’apparence identique, retenu une fois ; une file de tâches que l’agent traite l’une après l’autre, avec un bilan ; un tableau des discussions selon ce qu’elles font ; la vérification propre au projet (linter, tests, build) à la fin d’un tour, ce qui échoue étant renvoyé à l’agent ; une ligne sous la réponse disant ce qui a été vérifié après la dernière modification, ce qui a échoué et ce qui n’a pas été fait, d’après ce que l’application a elle-même enregistré, sans interroger de modèle ; une bibliothèque de projet faite de PDF, Word, Markdown et pages web que l’agent cherche et cite ; une page pour le téléphone sur votre réseau ; des clés et mots de passe cachés aux modèles hors de votre ordinateur ; un résumé de compaction écrit dans la requête mise en cache de la discussion ; des sites qui ont besoin de JavaScript lus via un Chrome caché, chaque requête de la page étant vérifiée comme celles de l’agent.
+- Les écritures étrangères sont retirées des réponses pendant leur diffusion : un mot chinois ou cyrillique qu’un modèle local glisse dans une autre langue. Un appel dont le nom de fichier ou la commande contient des lettres d’un autre alphabet d’apparence identique est retenu une fois.
+- Une file de tâches que l’agent traite l’une après l’autre, avec un bilan, et un tableau des discussions selon ce qu’elles font.
+- La vérification propre au projet (linter, tests, build) à la fin d’un tour ; ce qui échoue est renvoyé à l’agent.
+- Une ligne sous la réponse : ce qui a été vérifié après la dernière modification, ce qui a échoué et ce qui n’a pas été fait, d’après ce que l’application a elle-même enregistré et sans interroger de modèle.
+- Une bibliothèque de projet : PDF, Word, Markdown et pages web que l’agent cherche et cite.
+- Les sites qui ont besoin de JavaScript sont lus via un Chrome caché, et chaque requête de la page est vérifiée comme celles de l’agent.
+- Une page pour le téléphone sur votre réseau.
 - Tâches planifiées et notifications de bureau.
 
 </details>
@@ -344,6 +351,7 @@ Dans les versions macOS et Linux, lancez l’application avec `--cli` (`./workro
 - Verrous : fichiers, dossiers, motifs et projets entiers fermés aux modèles d’IA. Leur contenu est retiré de chaque requête juste avant son départ ; vos propres modèles peuvent lire ce que vous autorisez ([docs/LOCKS.en.md](docs/LOCKS.en.md)).
 - Des secrets nommés : un mot de passe ou un jeton est noté une fois, et le modèle voit `[[SECRET:name]]` à sa place. La valeur n’est mise que lorsqu’un outil s’exécute, après une question qui nomme le secret et sa destination.
 - L’agent peut ajouter une ligne à un `.env` fermé sans voir le fichier.
+- Les clés et mots de passe rencontrés pendant le travail, nommés ou non, restent cachés aux modèles hors de votre ordinateur.
 - Un commit ou un push qui emporterait une clé demande d’abord, avec les fichiers et les lignes sur sa carte.
 - Un outil MCP que son serveur a changé depuis que vous l’avez vu est retenu jusqu’à ce que vous ayez vu ce qui a changé.
 - La règle de deux : une discussion qui a lu du contenu extérieur et touché à des données privées demande avant d’envoyer quoi que ce soit au dehors.
@@ -373,7 +381,7 @@ Dans les versions macOS et Linux, lancez l’application avec `--cli` (`./workro
 - Le mode d’autorisation et les outils qui demandent une autorisation sont transmis avec votre message. Un seul outil fixe appelle les outils différés, de sorte que la liste d’outils reste stable.
 - Slots llama.cpp : chaque discussion garde son slot et les sous-agents prennent ceux qui sont libres. Avec `--slot-save-path`, le cache est enregistré sur le disque du serveur pendant que le slot est occupé et rechargé ensuite.
 - L’indicateur de contexte utilise le compte fourni par le serveur. Le contexte peut être compressé automatiquement. Si le modèle ne répond plus, l’application cesse d’attendre. Un tour interrompu par le réseau fait l’objet d’une nouvelle tentative, puis passe si besoin sur un modèle de secours.
-- Une compaction que vous guidez : votre consigne permanente sur ce qu’un résumé garde, des messages épinglés conservés mot pour mot, et les messages remplacés enregistrés en entier dans le dossier de la discussion pour que l’agent les retrouve.
+- Une compaction que vous guidez : votre consigne permanente sur ce qu’un résumé garde, des messages épinglés conservés mot pour mot, et les messages remplacés enregistrés en entier dans le dossier de la discussion pour que l’agent les retrouve. Le résumé lui-même est écrit dans la requête mise en cache de la discussion.
 - Statistiques pour toutes les discussions : jetons, temps et utilisation du cache par jour et par modèle, ainsi que les tours les plus longs.
 
 </details>

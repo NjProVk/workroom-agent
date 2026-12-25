@@ -6,8 +6,9 @@
 
 **Aplikacja komputerowa dla agentów AI działających na Twoim GPU.**
 
-Agent do pracy z kodem na lokalnych modelach: czyta Twój kod, edytuje go za Twoją zgodą i wykonuje polecenia.<br>
-Utrzymuje pamięć podręczną promptów llama.cpp, dzięki czemu nawet długi czat działa szybko.
+Agent do pracy z kodem na lokalnych modelach i przez API w chmurze, od jednego czatu po schematy z wieloma agentami.<br>
+Czyta Twój kod, edytuje go za Twoją zgodą i wykonuje polecenia.<br>
+Utrzymuje pamięć podręczną promptów, dzięki czemu długi czat pozostaje szybki na Twoim GPU i tani w chmurze.
 
 **Gotowe ustawienia:** llama.cpp · Strata · Ollama · LM Studio · vLLM · Jan · OpenRouter · Claude · OpenAI · DeepSeek · Groq ·
 Mistral · Together AI · Fireworks · xAI — lub dowolny adres OpenAI-compatible.
@@ -228,7 +229,7 @@ Gotowe pakiety są na **[stronie wydań](https://github.com/NjProVk/workroom-age
 | macOS 11+ (Apple silicon / Intel) | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | Przeciągnij *Workroom Agent* do folderu Programy. |
 | Linux x64 | `WorkroomAgent-<version>-linux-x64.AppImage` | Nadaj uprawnienie do wykonania przez `chmod +x` i uruchom. |
 | Linux x64, folder | `WorkroomAgent-<version>-linux-x64.tar.gz` | Rozpakuj i uruchom `./workroom-agent`. `./install-desktop-entry.sh` dodaje aplikację do menu. |
-| Dowolny system, lekki pakiet | `WorkroomAgent-<version>-source.zip` | Około 7 MB. Wymaga Pythona 3.11+. Uruchom `setup`, a potem `start` w `app/`. |
+| Dowolny system, lekki pakiet | `WorkroomAgent-<version>-source.zip` | Około 7 MB. Wymaga Pythona 3.11+. Rozpakuj i w folderze `app/` z archiwum uruchom `setup`, a potem `start`. |
 
 Plik `SHA256SUMS.txt` obok pakietów zawiera sumy kontrolne wszystkich plików. Pakiety nie są jeszcze podpisane. Windows może wyświetlić komunikat *System Windows ochronił ten komputer* (**Więcej informacji → Uruchom mimo to**). W macOS przy pierwszym uruchomieniu kliknij aplikację prawym przyciskiem i wybierz **Otwórz**.
 
@@ -333,7 +334,13 @@ W pakietach dla macOS i Linuxa uruchom aplikację z `--cli` (`./workroom-agent -
 - Pomoc silniejszego modelu: gdy z zapisów samej aplikacji wynika, że model czatu utknął, karta proponuje zapytać inny, z przybliżoną ceną i dokładnym tekstem, który zostanie wysłany.
 - Twoje inne komputery, serwery i telefony (Ustawienia → Urządzenia): agent wykonuje na nich polecenia, przenosi pliki, widzi otwarty mu ekran i używa tam myszy i klawiatury, a każde wywołanie pyta o zgodę, z dokładnymi urządzeniami na karcie.
 - Analiza: agent wysyła kilka zapytań jednocześnie, czyta strony, zapisuje notatki z cytatami sprawdzanymi przez aplikację i powołuje się na przeczytane źródła. Dostępne są profile do pytań technicznych, naukowych, bieżących wiadomości i innych tematów, wbudowane wyszukiwarki (DuckDuckGo, Wikipedia, arXiv, OpenAlex, GitHub, Stack Overflow) oraz własne usługi, takie jak Twoja instancja SearXNG lub płatne API. Przed pierwszym wyszukiwaniem agent pokazuje plan (jak zrozumiał pytanie i co ustali) i czeka na Twoją odpowiedź.
-- A do tego, każde z własnym przełącznikiem na swoim miejscu w ustawieniach: obce pisma usuwane z odpowiedzi już w trakcie ich spływania (chińskie lub cyrylickie słowo, które model lokalny wtrąca w innym języku), a wywołanie, którego nazwa pliku lub polecenie zawiera podobnie wyglądające litery innego alfabetu, jest raz wstrzymywane; kolejka zadań, które agent wykonuje jedno po drugim, z podsumowaniem; tablica czatów według tego, co robią; własna kontrola projektu (linter, testy, budowanie) na końcu tury, a to, co nie przeszło, wraca do agenta; wiersz pod odpowiedzią mówiący, co sprawdzono po ostatniej zmianie, co nie przeszło i czego nie zrobiono, według zapisów samej aplikacji, bez pytania modelu; biblioteka projektu z PDF, Word, Markdown i stron WWW, którą agent przeszukuje i cytuje; strona dla telefonu w Twojej sieci; klucze i hasła ukryte przed modelami spoza komputera; podsumowanie przy kompresji pisane we własnym zapytaniu czatu z pamięci podręcznej; czytanie stron, które potrzebują JavaScriptu, przez ukryty Chrome, przy czym każde zapytanie strony jest sprawdzane jak zapytania samego agenta.
+- Obce pisma są usuwane z odpowiedzi już w trakcie ich spływania: chińskie lub cyrylickie słowo, które model lokalny wtrąca w innym języku. Wywołanie, którego nazwa pliku lub polecenie zawiera podobnie wyglądające litery innego alfabetu, jest raz wstrzymywane.
+- Kolejka zadań, które agent wykonuje jedno po drugim, z podsumowaniem, oraz tablica czatów według tego, co robią.
+- Własna kontrola projektu (linter, testy, budowanie) na końcu tury; to, co nie przeszło, wraca do agenta.
+- Wiersz pod odpowiedzią: co sprawdzono po ostatniej zmianie, co nie przeszło i czego nie zrobiono, według zapisów samej aplikacji i bez pytania modelu.
+- Biblioteka projektu: PDF, Word, Markdown i strony WWW, które agent przeszukuje i cytuje.
+- Strony, które potrzebują JavaScriptu, są czytane przez ukryty Chrome, a każde zapytanie strony jest sprawdzane jak zapytania samego agenta.
+- Strona dla telefonu w Twojej sieci.
 - Zaplanowane zadania i powiadomienia na pulpicie.
 
 </details>
@@ -344,6 +351,7 @@ W pakietach dla macOS i Linuxa uruchom aplikację z `--cli` (`./workroom-agent -
 - Blokady: pliki, foldery, wzorce i całe projekty zamknięte przed modelami AI. Ich treść jest wycinana z każdego żądania tuż przed wysłaniem; własnym modelom możesz pozwolić je czytać ([docs/LOCKS.en.md](docs/LOCKS.en.md)).
 - Nazwane sekrety: hasło lub token zapisujesz raz, a model widzi zamiast niego `[[SECRET:name]]`. Wartość jest wstawiana dopiero przy uruchomieniu narzędzia, po pytaniu, które mówi, jaki to sekret i dokąd trafi.
 - Agent może dodać wiersz do zamkniętego pliku `.env`, nie widząc jego zawartości.
+- Klucze i hasła napotkane podczas pracy, nazwane lub nie, są ukryte przed modelami spoza komputera.
 - Commit lub push, który zabrałby ze sobą klucz, najpierw pyta, z plikami i wierszami na karcie.
 - Narzędzie MCP, które serwer zmienił, odkąd zostało Ci pokazane, jest wstrzymywane, dopóki nie zobaczysz, co się zmieniło.
 - Zasada dwóch: czat, który czytał treści z zewnątrz i dotykał prywatnych danych, pyta, zanim cokolwiek wyśle na zewnątrz.
@@ -373,7 +381,7 @@ W pakietach dla macOS i Linuxa uruchom aplikację z `--cli` (`./workroom-agent -
 - Tryb uprawnień i lista narzędzi wymagających zgody są przesyłane z wiadomością. Odroczone narzędzia są wywoływane przez jedno stałe narzędzie, więc lista narzędzi w prompcie pozostaje stała.
 - Sloty llama.cpp: każdy czat zachowuje własny slot, a podagenci zajmują wolne. Z `--slot-save-path` pamięć podręczna czatu jest zapisywana na dysku serwera na czas zajęcia slotu i potem wczytywana.
 - Wskaźnik kontekstu korzysta z danych podawanych przez serwer. Kontekst można skracać automatycznie. Jeśli model przestanie odpowiadać, aplikacja przestaje czekać. Po zerwaniu połączenia tura jest ponawiana, w razie potrzeby na modelu zapasowym.
-- Kompresja, którą możesz kierować: twoja stała wskazówka, co ma zostać w podsumowaniu, przypięte wiadomości zachowane słowo w słowo i zastąpione wiadomości zapisane w całości w folderze czatu, aby agent mógł do nich zajrzeć.
+- Kompresja, którą możesz kierować: twoja stała wskazówka, co ma zostać w podsumowaniu, przypięte wiadomości zachowane słowo w słowo i zastąpione wiadomości zapisane w całości w folderze czatu, aby agent mógł do nich zajrzeć. Samo podsumowanie powstaje we własnym zapytaniu czatu z pamięci podręcznej.
 - Statystyki wszystkich czatów: tokeny, czas i użycie pamięci podręcznej według dni i modeli oraz najdłuższe tury.
 
 </details>

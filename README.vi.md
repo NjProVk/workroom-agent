@@ -6,8 +6,9 @@
 
 **Ứng dụng máy tính cho các tác nhân AI chạy trên GPU của bạn.**
 
-Tác nhân lập trình cho mô hình cục bộ: đọc mã của bạn, chỉnh sửa khi được bạn cho phép và chạy lệnh.<br>
-Nó giữ bộ nhớ đệm prompt của llama.cpp luôn sẵn sàng, nên cuộc trò chuyện dài vẫn phản hồi nhanh.
+Tác nhân lập trình cho mô hình cục bộ và API đám mây, từ một cuộc trò chuyện đến sơ đồ nhiều tác nhân.<br>
+Nó đọc mã của bạn, chỉnh sửa khi được bạn cho phép và chạy lệnh.<br>
+Nó giữ bộ nhớ đệm prompt luôn sẵn sàng, nên cuộc trò chuyện dài vẫn nhanh trên GPU của bạn và ít tốn kém trên đám mây.
 
 **Cấu hình có sẵn:** llama.cpp · Strata · Ollama · LM Studio · vLLM · Jan · OpenRouter · Claude · OpenAI · DeepSeek · Groq ·
 Mistral · Together AI · Fireworks · xAI — hoặc bất kỳ địa chỉ OpenAI-compatible nào.
@@ -228,7 +229,7 @@ Các bản dựng chạy ngay có trên **[trang phát hành](https://github.com
 | macOS 11+ (Apple silicon / Intel) | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | Kéo *Workroom Agent* vào Applications. |
 | Linux x64 | `WorkroomAgent-<version>-linux-x64.AppImage` | Cấp quyền thực thi bằng `chmod +x` rồi chạy. |
 | Linux x64, dạng thư mục | `WorkroomAgent-<version>-linux-x64.tar.gz` | Giải nén và chạy `./workroom-agent`. `./install-desktop-entry.sh` thêm ứng dụng vào menu. |
-| Mọi hệ thống, gói nhẹ | `WorkroomAgent-<version>-source.zip` | Khoảng 7 MB, cần Python 3.11+. Chạy `setup` rồi `start` trong `app/`. |
+| Mọi hệ thống, gói nhẹ | `WorkroomAgent-<version>-source.zip` | Khoảng 7 MB, cần Python 3.11+. Giải nén rồi chạy `setup`, sau đó `start` trong thư mục `app/` của gói. |
 
 Tệp `SHA256SUMS.txt` bên cạnh chứa mã kiểm tra của từng tệp. Các bản dựng chưa được ký. Windows có thể hiện *Windows protected your PC* (**More info → Run anyway**). Trên macOS, lần đầu nhấp chuột phải vào ứng dụng rồi chọn **Open**.
 
@@ -333,7 +334,13 @@ Trong bản dựng cho macOS và Linux, chạy trình khởi động với `--cl
 - Trợ giúp của mô hình mạnh hơn: khi ghi nhận của chính ứng dụng cho thấy mô hình của cuộc trò chuyện bị kẹt, một thẻ đề nghị hỏi mô hình khác, kèm chi phí dự kiến và đúng văn bản sẽ được gửi đi.
 - Các máy tính, máy chủ và điện thoại khác của bạn (Cài đặt → Thiết bị): tác nhân chạy lệnh, chuyển tệp, thấy màn hình bạn đã mở cho nó và dùng chuột, bàn phím ở đó, và mỗi lệnh gọi đều hỏi, với đúng các thiết bị ghi trên thẻ.
 - Nghiên cứu: tác nhân chạy nhiều truy vấn cùng lúc, đọc các trang, ghi chú kèm trích dẫn được ứng dụng kiểm tra và dẫn nguồn đã đọc. Có hồ sơ cho câu hỏi kỹ thuật, khoa học, tin tức và các chủ đề khác, cùng các dịch vụ tìm kiếm tích hợp sẵn (DuckDuckGo, Wikipedia, arXiv, OpenAlex, GitHub, Stack Overflow) và dịch vụ riêng như máy chủ SearXNG của bạn hoặc API trả phí. Trước lần tìm kiếm đầu tiên, tác nhân hiện kế hoạch (nó hiểu gì và sẽ làm rõ gì) rồi chờ bạn trả lời.
-- Ngoài ra, mỗi tính năng có công tắc ở đúng chỗ của nó trong Cài đặt: bỏ chữ viết lạ khỏi câu trả lời ngay khi đang truyền (một từ tiếng Trung hay chữ Kirin mà mô hình cục bộ chèn vào văn bản ngôn ngữ khác), và giữ lại một lần lệnh gọi có tên tệp hoặc câu lệnh chứa chữ cái trông giống hệt của bảng chữ khác; hàng đợi nhiệm vụ mà tác nhân làm lần lượt, kèm bản tóm tắt; bảng các cuộc trò chuyện theo việc chúng đang làm; kiểm tra riêng của dự án (linter, kiểm thử, build) khi một lượt kết thúc, phần thất bại được gửi lại cho tác nhân; một dòng dưới câu trả lời cho biết điều gì đã được kiểm tra sau lần sửa cuối, điều gì thất bại và điều gì chưa làm, theo ghi nhận của chính ứng dụng, không hỏi mô hình nào; thư viện dự án gồm PDF, Word, Markdown và trang web mà tác nhân tìm kiếm và trích dẫn; trang cho điện thoại trong mạng của bạn; khóa và mật khẩu được giấu khỏi các mô hình bên ngoài máy; bản tóm tắt khi nén được viết trong chính yêu cầu đã lưu đệm của cuộc trò chuyện; đọc trang web cần JavaScript qua Chrome ẩn, mọi yêu cầu của trang đều được kiểm tra như yêu cầu của chính tác nhân.
+- Chữ viết lạ được bỏ khỏi câu trả lời ngay khi đang truyền: một từ tiếng Trung hay chữ Kirin mà mô hình cục bộ chèn vào văn bản ngôn ngữ khác. Lệnh gọi có tên tệp hoặc câu lệnh chứa chữ cái trông giống hệt của bảng chữ khác bị giữ lại một lần.
+- Hàng đợi nhiệm vụ mà tác nhân làm lần lượt, kèm bản tóm tắt, và bảng các cuộc trò chuyện theo việc chúng đang làm.
+- Kiểm tra riêng của dự án (linter, kiểm thử, build) khi một lượt kết thúc; phần thất bại được gửi lại cho tác nhân.
+- Một dòng dưới câu trả lời: điều gì đã được kiểm tra sau lần sửa cuối, điều gì thất bại và điều gì chưa làm, theo ghi nhận của chính ứng dụng và không hỏi mô hình nào.
+- Thư viện dự án: PDF, Word, Markdown và trang web mà tác nhân tìm kiếm và trích dẫn.
+- Trang web cần JavaScript được đọc qua Chrome ẩn, mọi yêu cầu của trang đều được kiểm tra như yêu cầu của chính tác nhân.
+- Trang cho điện thoại trong mạng của bạn.
 - Tác vụ theo lịch và thông báo trên màn hình máy tính.
 
 </details>
@@ -344,6 +351,7 @@ Trong bản dựng cho macOS và Linux, chạy trình khởi động với `--cl
 - Khóa: tệp, thư mục, mẫu tên và cả dự án đóng với các mô hình AI. Nội dung của chúng được cắt khỏi mọi yêu cầu ngay trước khi gửi đi; mô hình của riêng bạn có thể đọc những gì bạn cho phép ([docs/LOCKS.en.md](docs/LOCKS.en.md)).
 - Bí mật theo tên: mật khẩu hoặc mã thông báo chỉ cần ghi một lần, và mô hình thấy `[[SECRET:name]]` ở chỗ của nó. Giá trị chỉ được đưa vào khi một công cụ chạy, sau câu hỏi nêu rõ bí mật nào và nó đi đâu.
 - Tác nhân có thể thêm một dòng vào tệp `.env` đã đóng mà không thấy nội dung tệp.
+- Khóa và mật khẩu gặp trong lúc làm việc, có tên hay không, đều được giấu khỏi các mô hình bên ngoài máy.
 - Commit hoặc push có chứa khóa sẽ hỏi trước, với các tệp và dòng ghi trên thẻ.
 - Công cụ MCP đã bị máy chủ của nó thay đổi kể từ lần đầu bạn thấy sẽ bị giữ lại cho đến khi bạn xem những gì đã thay đổi.
 - Quy tắc hai điều: cuộc trò chuyện đã đọc nội dung bên ngoài và chạm vào dữ liệu riêng tư sẽ hỏi trước khi gửi bất cứ thứ gì ra ngoài.
@@ -373,7 +381,7 @@ Trong bản dựng cho macOS và Linux, chạy trình khởi động với `--cl
 - Chế độ cấp quyền và danh sách công cụ cần cấp quyền đi cùng tin nhắn. Công cụ tải theo nhu cầu được gọi qua một công cụ cố định nên danh sách công cụ không thay đổi.
 - Slot llama.cpp: mỗi cuộc trò chuyện giữ slot riêng, tác nhân phụ dùng slot còn trống. Với `--slot-save-path`, bộ nhớ đệm của cuộc trò chuyện được lưu trên ổ đĩa máy chủ khi slot bị chiếm và tải lại sau đó.
 - Chỉ báo ngữ cảnh dùng số liệu máy chủ báo về. Ngữ cảnh có thể tự động nén. Khi mô hình im lặng, ứng dụng ngừng chờ. Lượt bị gián đoạn do mạng được thử lại, sau đó dùng mô hình dự phòng nếu cần.
-- Việc nén do bạn điều khiển: chỉ dẫn cố định về những gì bản tóm tắt giữ lại, các tin nhắn được ghim giữ nguyên từng chữ, và các tin nhắn bị thay thế được lưu đầy đủ trong thư mục cuộc trò chuyện để tác nhân tra cứu.
+- Việc nén do bạn điều khiển: chỉ dẫn cố định về những gì bản tóm tắt giữ lại, các tin nhắn được ghim giữ nguyên từng chữ, và các tin nhắn bị thay thế được lưu đầy đủ trong thư mục cuộc trò chuyện để tác nhân tra cứu. Chính bản tóm tắt được viết trong yêu cầu đã lưu đệm của cuộc trò chuyện.
 - Số liệu của mọi cuộc trò chuyện: token, thời gian và mức dùng bộ nhớ đệm theo ngày và mô hình, cùng các lượt dài nhất.
 
 </details>

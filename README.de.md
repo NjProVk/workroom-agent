@@ -6,8 +6,9 @@
 
 **Eine Desktop-App für KI-Agenten, die auf Ihrer eigenen GPU laufen.**
 
-Ein Coding-Agent für lokale Modelle: Er liest Ihren Code, ändert ihn mit Ihrer Genehmigung und führt Befehle aus.<br>
-Er hält den Prompt-Cache von llama.cpp warm, damit auch lange Chats schnell bleiben.
+Ein Coding-Agent für lokale Modelle und Cloud-APIs, vom einzelnen Chat bis zu Abläufen mit mehreren Agenten.<br>
+Er liest Ihren Code, ändert ihn mit Ihrer Genehmigung und führt Befehle aus.<br>
+Er hält den Prompt-Cache warm, damit lange Chats auf Ihrer GPU schnell und in der Cloud günstig bleiben.
 
 **Fertige Voreinstellungen:** llama.cpp · Strata · Ollama · LM Studio · vLLM · Jan · OpenRouter · Claude · OpenAI · DeepSeek · Groq ·
 Mistral · Together AI · Fireworks · xAI — oder eine beliebige OpenAI-compatible Adresse.
@@ -228,7 +229,7 @@ Startfertige Pakete finden Sie auf der **[Releases-Seite](https://github.com/NjP
 | macOS 11+ (Apple Silicon / Intel) | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | *Workroom Agent* in den Ordner „Programme“ ziehen. |
 | Linux x64 | `WorkroomAgent-<version>-linux-x64.AppImage` | Mit `chmod +x` ausführbar machen und starten. |
 | Linux x64, Ordner | `WorkroomAgent-<version>-linux-x64.tar.gz` | Entpacken und `./workroom-agent` starten. `./install-desktop-entry.sh` fügt die App zum Menü hinzu. |
-| Beliebiges System, kleines Paket | `WorkroomAgent-<version>-source.zip` | Etwa 7 MB. Benötigt Python 3.11+. In `app/` erst `setup`, dann `start` ausführen. |
+| Beliebiges System, kleines Paket | `WorkroomAgent-<version>-source.zip` | Etwa 7 MB. Benötigt Python 3.11+. Entpacken, dann im Ordner `app/` des Archivs erst `setup`, dann `start` ausführen. |
 
 Die Datei `SHA256SUMS.txt` neben den Paketen enthält alle Prüfsummen. Die Pakete sind noch nicht signiert. Windows kann *Der Computer wurde durch Windows geschützt* anzeigen (**Weitere Informationen → Trotzdem ausführen**). Unter macOS klicken Sie beim ersten Start mit der rechten Maustaste auf die App und wählen **Öffnen**.
 
@@ -333,7 +334,13 @@ Starten Sie in den Paketen für macOS und Linux den Launcher mit `--cli` (`./wor
 - Hilfe eines stärkeren Modells: Zeigen die Aufzeichnungen der App, dass das Modell des Chats feststeckt, bietet eine Karte an, ein anderes zu fragen, mit dem ungefähren Preis und genau dem Text, der hinausgeht.
 - Ihre anderen Computer, Server und Telefone (Einstellungen → Geräte): Der Agent führt dort Befehle aus, überträgt Dateien, sieht einen für ihn geöffneten Bildschirm und benutzt dort Maus und Tastatur, und jeder Aufruf fragt nach und nennt auf der Karte genau die Geräte.
 - Recherche: Der Agent stellt mehrere Suchanfragen gleichzeitig, liest die Seiten, hält Zitate in Notizen fest und verweist auf die gelesenen Quellen. Die App prüft die Zitate. Es gibt Profile für technische und wissenschaftliche Fragen, Nachrichten und weitere Themen, integrierte Suchdienste (DuckDuckGo, Wikipedia, arXiv, OpenAlex, GitHub, Stack Overflow) und eigene Dienste wie Ihre SearXNG-Instanz oder eine kostenpflichtige API. Vor der ersten Suche zeigt der Agent einen Rechercheplan – wie er die Frage verstanden hat und was er klären will – und wartet auf Ihre Antwort.
-- Und, jeweils mit einem Schalter an seinem Platz in den Einstellungen: fremde Schriften werden schon beim Streamen aus Antworten genommen (ein chinesisches oder kyrillisches Wort, das ein lokales Modell in eine andere Sprache einstreut), und ein Aufruf, dessen Dateiname oder Befehl ähnlich aussehende Buchstaben eines anderen Alphabets enthält, wird einmal zurückgehalten; eine Aufgabenwarteschlange, die der Agent nacheinander abarbeitet, mit Übersicht; ein Board der Chats nach dem, was sie gerade tun; die eigene Prüfung des Projekts (Linter, Tests, Build) am Ende eines Zugs, wobei Fehlgeschlagenes an den Agenten zurückgeht; eine Zeile unter der Antwort, die sagt, was nach der letzten Änderung geprüft wurde, was fehlschlug und was nicht getan wurde, nach den Aufzeichnungen der App selbst, ohne ein Modell zu fragen; eine Projektbibliothek aus PDF, Word, Markdown und Webseiten, die der Agent durchsucht und zitiert; eine Seite fürs Telefon in Ihrem Netz; Schlüssel und Passwörter, vor Modellen außerhalb Ihres Computers verborgen; eine Zusammenfassung beim Komprimieren in der eigenen zwischengespeicherten Anfrage des Chats; Websites, die JavaScript brauchen, über ein verborgenes Chrome gelesen, wobei jede Anfrage der Seite wie die des Agenten selbst geprüft wird.
+- Fremde Schriften werden schon beim Streamen aus Antworten genommen: ein chinesisches oder kyrillisches Wort, das ein lokales Modell in eine andere Sprache einstreut. Ein Aufruf, dessen Dateiname oder Befehl ähnlich aussehende Buchstaben eines anderen Alphabets enthält, wird einmal zurückgehalten.
+- Eine Aufgabenwarteschlange, die der Agent nacheinander abarbeitet, mit Übersicht, und ein Board der Chats nach dem, was sie gerade tun.
+- Die eigene Prüfung des Projekts (Linter, Tests, Build) am Ende eines Zugs; Fehlgeschlagenes geht an den Agenten zurück.
+- Eine Zeile unter der Antwort: was nach der letzten Änderung geprüft wurde, was fehlschlug und was nicht getan wurde, nach den Aufzeichnungen der App selbst, ohne ein Modell zu fragen.
+- Eine Projektbibliothek: PDF, Word, Markdown und Webseiten, die der Agent durchsucht und zitiert.
+- Websites, die JavaScript brauchen, werden über ein verborgenes Chrome gelesen; jede Anfrage der Seite wird wie die des Agenten selbst geprüft.
+- Eine Seite fürs Telefon in Ihrem Netz.
 - Geplante Aufgaben und Desktop-Benachrichtigungen.
 
 </details>
@@ -344,6 +351,7 @@ Starten Sie in den Paketen für macOS und Linux den Launcher mit `--cli` (`./wor
 - Sperren: Dateien, Ordner, Muster und ganze Projekte, die für KI-Modelle gesperrt sind. Ihr Inhalt wird aus jeder Anfrage herausgeschnitten, unmittelbar bevor sie hinausgeht; eigenen Modellen können Sie das Lesen erlauben ([docs/LOCKS.en.md](docs/LOCKS.en.md)).
 - Geheimnisse mit Namen: Ein Passwort oder Token wird einmal hinterlegt, und das Modell sieht an seiner Stelle `[[SECRET:name]]`. Der Wert wird erst eingesetzt, wenn ein Werkzeug läuft, nach einer Rückfrage, die das Geheimnis und sein Ziel nennt.
 - Der Agent kann eine Zeile zu einer gesperrten `.env` hinzufügen, ohne die Datei zu sehen.
+- Schlüssel und Passwörter, auf die der Agent stößt, bleiben vor Modellen außerhalb Ihres Computers verborgen, auch ohne Namen.
 - Ein Commit oder Push, der einen Schlüssel mitnehmen würde, fragt zuerst; die Karte zeigt Dateien und Zeilen.
 - Ein MCP-Werkzeug, das sein Server geändert hat, seit Sie es zuerst gesehen haben, wird zurückgehalten, bis Sie sich die Änderung angesehen haben.
 - Die Zweierregel: Ein Chat, der fremde Inhalte gelesen und private Daten berührt hat, fragt, bevor er etwas nach außen sendet.
@@ -373,7 +381,7 @@ Starten Sie in den Paketen für macOS und Linux den Launcher mit `--cli` (`./wor
 - Der Berechtigungsmodus und die genehmigungspflichtigen Werkzeuge werden mit Ihrer Nachricht übermittelt. Verzögert geladene Werkzeuge laufen über ein festes Werkzeug, damit sich die Werkzeugliste nicht ändert.
 - llama.cpp-Slots: Jeder Chat behält seinen Slot, und Unteragenten nehmen freie Slots. Mit `--slot-save-path` wird der Chat-Cache auf dem Serverlaufwerk gespeichert, solange der Slot anderweitig belegt ist, und danach wieder geladen.
 - Die Kontextanzeige nutzt die Angaben des Servers. Der Kontext kann automatisch komprimiert werden. Wenn ein Modell nicht mehr antwortet, beendet die App das Warten. Nach einem Netzwerkabbruch versucht sie die Runde erneut, bei Bedarf mit einem Ersatzmodell.
-- Steuerbares Komprimieren: Ihre feste Vorgabe, was eine Zusammenfassung behält, angeheftete Nachrichten, die wörtlich bleiben, und die ersetzten Nachrichten vollständig im Ordner des Chats, wo der Agent sie nachschlagen kann.
+- Steuerbares Komprimieren: Ihre feste Vorgabe, was eine Zusammenfassung behält, angeheftete Nachrichten, die wörtlich bleiben, und die ersetzten Nachrichten vollständig im Ordner des Chats, wo der Agent sie nachschlagen kann. Die Zusammenfassung selbst entsteht in der eigenen zwischengespeicherten Anfrage des Chats.
 - Statistik über alle Chats mit Token, Zeit und Cache-Nutzung nach Tag und Modell sowie den längsten Runden.
 
 </details>

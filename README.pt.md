@@ -6,8 +6,9 @@
 
 **Um aplicativo de desktop para agentes de IA que rodam na sua própria GPU.**
 
-Um agente de programação para modelos locais: lê seu código, edita com sua permissão e executa comandos.<br>
-Mantém o cache de prompts do llama.cpp aquecido, para que até um chat longo continue rápido.
+Um agente de programação para modelos locais e APIs na nuvem, de um único chat a esquemas com vários agentes.<br>
+Lê seu código, edita com sua permissão e executa comandos.<br>
+Mantém o cache de prompts aquecido, para que um chat longo continue rápido na sua GPU e barato na nuvem.
 
 **Predefinições prontas para usar:** llama.cpp · Strata · Ollama · LM Studio · vLLM · Jan · OpenRouter · Claude · OpenAI · DeepSeek · Groq ·
 Mistral · Together AI · Fireworks · xAI — ou qualquer endereço OpenAI-compatible.
@@ -228,7 +229,7 @@ Os pacotes prontos para uso estão na **[página de versões](https://github.com
 | macOS 11+ (Apple silicon / Intel) | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | Arraste *Workroom Agent* para Aplicativos. |
 | Linux x64 | `WorkroomAgent-<version>-linux-x64.AppImage` | Dê permissão de execução com `chmod +x` e rode o arquivo. |
 | Linux x64, em pasta | `WorkroomAgent-<version>-linux-x64.tar.gz` | Extraia e execute `./workroom-agent`. `./install-desktop-entry.sh` adiciona o aplicativo ao menu. |
-| Qualquer sistema, versão leve | `WorkroomAgent-<version>-source.zip` | Cerca de 7 MB. Precisa de Python 3.11+. Rode `setup` e depois `start` em `app/`. |
+| Qualquer sistema, versão leve | `WorkroomAgent-<version>-source.zip` | Cerca de 7 MB. Precisa de Python 3.11+. Descompacte e, na pasta `app/` do arquivo, rode `setup` e depois `start`. |
 
 O arquivo `SHA256SUMS.txt` ao lado dos pacotes lista as somas de verificação dos arquivos. Os pacotes ainda não estão assinados. O Windows pode mostrar *O Windows protegeu o computador* (**Mais informações → Executar assim mesmo**). No macOS, na primeira vez clique com o botão direito no aplicativo e escolha **Abrir**.
 
@@ -333,7 +334,13 @@ Nos pacotes para macOS e Linux, inicie o aplicativo com `--cli` (`./workroom-age
 - Ajuda de um modelo mais forte: quando os registros do próprio aplicativo mostram que o modelo do chat travou, um cartão oferece perguntar a outro, com o preço aproximado e o texto exato que sairia.
 - Seus outros computadores, servidores e celulares (Configurações → Dispositivos): o agente executa comandos e move arquivos neles, vê uma tela que você abriu para ele e usa lá o mouse e o teclado, e cada chamada pergunta, com os dispositivos exatos no cartão.
 - Pesquisa: o agente faz várias consultas ao mesmo tempo, lê as páginas, anota citações que o aplicativo confere e indica as fontes consultadas. Há perfis para questões técnicas, científicas, notícias e outros assuntos, busca integrada (DuckDuckGo, Wikipedia, arXiv, OpenAlex, GitHub, Stack Overflow) e serviços próprios, como sua instância do SearXNG ou uma API paga. Antes da primeira busca, o agente mostra um plano com o que entendeu e o que vai apurar, e aguarda a sua resposta.
-- E, cada um com a sua chave no lugar certo das configurações: escritas estrangeiras tiradas das respostas enquanto chegam (uma palavra chinesa ou cirílica que um modelo local põe em outro idioma), e uma chamada cujo nome de arquivo ou comando tem letras de outro alfabeto com a mesma aparência, retida uma vez; uma fila de tarefas que o agente faz uma depois da outra, com um resumo; um quadro dos chats pelo que estão fazendo; a verificação do próprio projeto (linter, testes, build) ao fim de um turno, com o que falha voltando ao agente; uma linha abaixo da resposta que diz o que foi verificado depois da última edição, o que falhou e o que não foi feito, segundo o que o próprio aplicativo registrou, sem consultar nenhum modelo; uma biblioteca do projeto com PDF, Word, Markdown e páginas web que o agente pesquisa e cita; uma página para o celular na sua rede; chaves e senhas escondidas dos modelos fora do seu computador; um resumo de compactação escrito na própria requisição em cache do chat; sites que precisam de JavaScript lidos por um Chrome oculto, com cada requisição da página verificada como as do próprio agente.
+- Escritas estrangeiras são tiradas das respostas enquanto elas chegam: uma palavra chinesa ou cirílica que um modelo local põe em outro idioma. Uma chamada cujo nome de arquivo ou comando tem letras de outro alfabeto com a mesma aparência é retida uma vez.
+- Uma fila de tarefas que o agente faz uma depois da outra, com um resumo, e um quadro dos chats pelo que estão fazendo.
+- A verificação do próprio projeto (linter, testes, build) ao fim de um turno; o que falha volta ao agente.
+- Uma linha abaixo da resposta: o que foi verificado depois da última edição, o que falhou e o que não foi feito, segundo o que o próprio aplicativo registrou e sem consultar nenhum modelo.
+- Uma biblioteca do projeto: PDF, Word, Markdown e páginas web que o agente pesquisa e cita.
+- Sites que precisam de JavaScript são lidos por um Chrome oculto, e cada requisição da página é verificada como as do próprio agente.
+- Uma página para o celular na sua rede.
 - Tarefas agendadas e notificações na área de trabalho.
 
 </details>
@@ -344,6 +351,7 @@ Nos pacotes para macOS e Linux, inicie o aplicativo com `--cli` (`./workroom-age
 - Cadeados: arquivos, pastas, padrões e projetos inteiros fechados para os modelos de IA. O conteúdo é cortado de cada solicitação logo antes de ela sair; aos seus próprios modelos você pode permitir a leitura ([docs/LOCKS.en.md](docs/LOCKS.en.md)).
 - Segredos com nome: uma senha ou um token é anotado uma vez, e o modelo vê `[[SECRET:name]]` no lugar. O valor só entra quando uma ferramenta é executada, depois de uma pergunta que diz qual é o segredo e para onde ele vai.
 - O agente pode acrescentar uma linha a um `.env` fechado sem ver o arquivo.
+- Chaves e senhas encontradas durante o trabalho, com nome ou sem, ficam escondidas dos modelos fora do seu computador.
 - Um commit ou push que levaria uma chave pergunta antes, com os arquivos e as linhas no cartão.
 - Uma ferramenta MCP que o servidor dela mudou desde que você a viu fica retida até você ver o que mudou.
 - A regra dos dois: um chat que leu conteúdo de fora e tocou em dados privados pergunta antes de enviar qualquer coisa para fora.
@@ -373,7 +381,7 @@ Nos pacotes para macOS e Linux, inicie o aplicativo com `--cli` (`./workroom-age
 - O modo de permissão e a lista de ferramentas que pedem permissão acompanham a mensagem. Ferramentas adiadas são chamadas por uma ferramenta fixa, então a lista de ferramentas se mantém.
 - Slots do llama.cpp: cada chat mantém o seu, e os subagentes usam os livres. Com `--slot-save-path`, o cache do chat fica no disco do servidor enquanto outra coisa usa seu slot e depois é carregado de volta.
 - O medidor de contexto usa a contagem do servidor. O contexto pode ser compactado automaticamente. Se o modelo parar de responder, o aplicativo deixa de esperar. Quando a rede interrompe um turno, ele é tentado de novo e, se necessário, retomado num modelo de reserva.
-- Uma compactação que você conduz: sua orientação fixa sobre o que um resumo mantém, mensagens fixadas que ficam palavra por palavra e as mensagens substituídas salvas por inteiro na pasta do chat para o agente consultar.
+- Uma compactação que você conduz: sua orientação fixa sobre o que um resumo mantém, mensagens fixadas que ficam palavra por palavra e as mensagens substituídas salvas por inteiro na pasta do chat para o agente consultar. O próprio resumo é escrito na requisição em cache do chat.
 - Estatísticas de todos os chats: tokens, tempo e uso do cache por dia e modelo, além dos turnos mais longos.
 
 </details>

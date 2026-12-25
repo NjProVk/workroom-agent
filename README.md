@@ -6,8 +6,9 @@
 
 **A desktop workroom for AI agents that run on your own GPU.**
 
-A coding agent for local models: it reads your code, edits it with your approval and runs commands.<br>
-It keeps llama.cpp's prompt cache warm, so long chats stay fast.
+A coding agent for local models and cloud APIs, from one chat to multi-agent schemes.<br>
+It reads your code, edits it with your approval and runs commands.<br>
+It keeps the prompt cache warm, so long chats stay fast on your GPU and cheap in the cloud.
 
 **Ready presets:** llama.cpp · Strata · Ollama · LM Studio · vLLM · Jan · OpenRouter · Claude · OpenAI · DeepSeek · Groq ·
 Mistral · Together AI · Fireworks · xAI — or any OpenAI-compatible address.
@@ -320,7 +321,7 @@ Python and everything the app needs are inside.
 | macOS 11+ (Apple silicon / Intel) | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | Drag *Workroom Agent* to Applications |
 | Linux x64 | `WorkroomAgent-<version>-linux-x64.AppImage` | `chmod +x` it and run |
 | Linux x64, a folder | `WorkroomAgent-<version>-linux-x64.tar.gz` | Unpack, run `./workroom-agent`; `./install-desktop-entry.sh` adds it to the menu |
-| Any system, light | `WorkroomAgent-<version>-source.zip` | About 7 MB; needs Python 3.11+: `setup` then `start` in `app/` |
+| Any system, light | `WorkroomAgent-<version>-source.zip` | About 7 MB; needs Python 3.11+. Unpack it, then run `setup` and `start` in its `app/` folder |
 
 `SHA256SUMS.txt` beside them lists every file's checksum. The builds are not signed yet: Windows may
 say *Windows protected your PC* (**More info → Run anyway**), and macOS asks once — right-click the app,
@@ -466,17 +467,19 @@ replaces the app's folder.
   questions; built-in search (DuckDuckGo, Wikipedia, arXiv, OpenAlex, GitHub, Stack Overflow) and
   your own services, such as a SearXNG of yours or a paid API. Before the first search the agent
   shows a brief of what it understood and will find out, and waits for your answer.
-- And, each with a switch where it belongs in Settings: foreign scripts
-  taken out of answers as they stream (a Chinese or Cyrillic word a local model drops into another
-  language), and a call whose file name or command has look-alike letters of another alphabet held
-  back once; a task queue the agent works through one task after another, with a digest; a board of
-  the chats by what they are doing; your project's own check (a linter, tests, a build) run when a
-  turn ends, with what fails sent back to the agent; a line under the answer with what was checked
-  after the last edit, what did not pass and what was not done, from the app's own record and with
-  no model asked; a project library of PDF, Word, Markdown and web pages the agent searches and
-  cites; a page for a phone on your network; keys and passwords hidden from models outside your
-  computer; a compaction summary written in the chat's own cached request; sites that need
-  JavaScript read through a hidden Chrome, every request of the page checked like the agent's own.
+- Foreign scripts taken out of answers as they stream: a Chinese or Cyrillic word a local model drops into
+  another language. A call whose file name or command has look-alike letters of another alphabet is held
+  back once.
+- A task queue the agent works through one task after another, with a digest, and a board of the chats by
+  what they are doing.
+- Your project's own check (a linter, tests, a build) run when a turn ends, with what fails sent back to the
+  agent.
+- A line under the answer: what was checked after the last edit, what did not pass and what was not done,
+  from the app's own record and with no model asked.
+- A project library: PDF, Word, Markdown and web pages the agent searches and cites.
+- Sites that need JavaScript are read through a hidden Chrome, and every request of the page is checked like
+  the agent's own.
+- A page for a phone on your network.
 - Scheduled tasks and desktop notifications.
 
 </details>
@@ -490,6 +493,7 @@ replaces the app's folder.
 - Secrets by name: a password or a token is written down once, and a model sees `[[SECRET:name]]` in its
   place. The value goes in only when a tool runs, after a question that names the secret and where it goes.
 - The agent can add a line to a closed `.env` without seeing the file.
+- Keys and passwords the agent comes across, named or not, are hidden from models outside your computer.
 - A commit or a push that would carry a key asks first, with the files and lines on its card.
 - An MCP tool its server has changed since you first saw it is held back until you have seen what changed.
 - The rule of two: a chat that read outside content and touched private data asks before it sends anything out.
@@ -542,7 +546,8 @@ replaces the app's folder.
 - The context meter counts what the server reports; automatic compaction; a model that falls silent is
   given up; a turn cut off by the network is tried again, then on a fallback model.
 - Compaction you can steer: your standing word on what a summary keeps, messages pinned to stay word
-  for word, and the replaced messages saved in full in the chat's folder for the agent to look up.
+  for word, and the replaced messages saved in full in the chat's folder for the agent to look up. The
+  summary itself is written in the chat's own cached request.
 - Statistics across all chats: tokens, time and cache use by day and by model, the longest turns.
 
 </details>
