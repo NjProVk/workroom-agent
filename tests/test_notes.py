@@ -120,6 +120,16 @@ def test_words_are_changed_taken_away_and_given_back(desk):
             desk.ask("edit", note=first["id"], text=empty)
 
 
+def test_notes_of_one_moment_keep_their_order(desk, monkeypatch):
+    """A clock may stand still for some milliseconds: a note had back came before those written after it."""
+    monkeypatch.setattr("sim_gui.notes_hub.now", lambda: "2026-12-25T10:00:00+00:00")
+    notes = [desk.keep(text) for text in ("One", "Two", "Three")]
+    for note in (notes[1], notes[0], notes[2]):
+        desk.ask("remove", note=note["id"])
+        desk.ask("back", note=note["id"])
+        assert desk.texts(scope="all") == ["Three", "Two", "One"]
+
+
 def test_a_long_note_is_kept_whole_and_too_long_a_one_is_refused(desk):
     assert len(desk.keep("x" * 20_000)["text"]) == 20_000
     with pytest.raises(ValueError, match="noteLong"):

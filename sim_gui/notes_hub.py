@@ -5,6 +5,7 @@ only when the user puts it into a message. They are kept beside the chats (servi
 """
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 from pathlib import Path
 import uuid
 
@@ -31,6 +32,13 @@ class NotesHub:
             raise ValueError("noteLost")
         return note
 
+    def moment(self) -> str:
+        """Now, and not the moment of another note: they stand in this order, also when one is had back."""
+        made, others = now(), {row["made"] for row in [*self.bridge.store.notes(), *self.taken.values()]}
+        while made in others:
+            made = (datetime.fromisoformat(made) + timedelta(microseconds=1)).isoformat()
+        return made
+
     @staticmethod
     def words(args) -> str:
         text = str(args.get("text") or "").strip()
@@ -47,7 +55,7 @@ class NotesHub:
         if action == "add":
             message = str(args.get("message") or "")
             here = session if message or args.get("scope") == "chat" else None  # written among a chat's notes, it is that chat's
-            note = {"id": uuid.uuid4().hex, "made": now(), "text": self.words(args), "project": self.home(session), "everywhere": False,
+            note = {"id": uuid.uuid4().hex, "made": self.moment(), "text": self.words(args), "project": self.home(session), "everywhere": False,
                     "chat": here["id"] if here else "", "message": message if here else "", "title": here.get("title") or "" if here else ""}
         elif action == "back":
             note = self.taken.pop(args.get("note"), None)

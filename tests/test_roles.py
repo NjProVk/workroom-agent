@@ -289,7 +289,11 @@ def test_buttons_that_sound_the_same_say_what_they_belong_to(chat):
     from test_locks_page import filled, settings
     filled(chat)
     settings(chat)
-    expect(chat.locator('#locks-root [data-action="lock-remove"]').last).to_have_attribute("aria-describedby", re.compile("."))
+    # The table may be drawn once more when the app's answer comes: every row of it, not the first drawing's last button.
+    rows = chat.locator('#locks-root .locks-table [data-action="lock-remove"]')
+    expect(rows).to_have_count(3)
+    for row in range(3):
+        expect(rows.nth(row)).to_have_attribute("aria-describedby", re.compile("."))
     said = chat.locator('#locks-root .locks-table [data-action="lock-remove"]').evaluate_all("(nodes) => nodes.map((node) => node.getAttribute('aria-describedby').split(' ').map((id) => document.getElementById(id).textContent).join(' '))")
     assert said == ["/.env", "*.pem", "docs/contract.pdf"]
     # A button with a name of its own needs none.
