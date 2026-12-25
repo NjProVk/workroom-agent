@@ -34,7 +34,9 @@ class Desk:
         page.evaluate("""() => { const before = window.__fixtureReply; window.shownAsked = 0; window.__fixtureReply = (method, args) => {
           if (method !== 'shown') return before?.(method, args);
           window.shownAsked += 1;
-          return window.shownAnswer(args).finally(() => { window.shownAsked -= 1; }); }; }""")
+          const told = window.shownAnswer(args);
+          told.finally(() => setTimeout(() => setTimeout(() => { window.shownAsked -= 1; }))); // after the fixture's own timer: the page has it
+          return told; }; }""")
 
     def relay(self, _runtime, action="frame", arguments=None):
         self.asked.append(action)

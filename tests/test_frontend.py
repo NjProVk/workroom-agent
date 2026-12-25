@@ -1214,7 +1214,8 @@ def test_generation_tab_with_presets_and_own_values(page):
 def test_settings_menu_fits_short_windows_and_large_text(page, height, scale):
     page.set_viewport_size({"width": 1440, "height": height})
     page.evaluate(f"document.documentElement.style.setProperty('--text-scale', '{scale}')")
-    page.locator('[data-action="settings"]').click()
+    page.keyboard.press("Control+,")  # with a wide font the sidebar's own link may be folded away in so low a window
+    page.locator('#settings-nav').wait_for()
     layout = page.evaluate("""() => {
       const nav = document.querySelector('#settings-nav'), footer = document.querySelector('.settings-footer');
       const about = nav.querySelector('[data-tab="about"]');

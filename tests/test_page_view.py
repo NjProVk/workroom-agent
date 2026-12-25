@@ -284,6 +284,7 @@ def test_a_step_opens_with_its_words_already_in_it_and_asks_once(page):  # noqa:
     page.evaluate(WATCH)
     step.locator("summary").click()
     expect(step.locator(".tool-result")).to_contain_text("the words of a.py")
+    page.wait_for_function("window.__seen.at(-1) === 'whole'")
     assert page.evaluate("window.__seen") == ["closed", "whole"]
     for _ in range(2):
         step.locator("summary").click()
@@ -306,6 +307,7 @@ def test_words_long_in_coming_are_said_to_be_on_their_way(page):  # noqa: F811
     step.locator("summary").click()  # impatient: nothing breaks, and nothing is asked twice
     expect(step.locator(".step-waiting")).to_be_visible()
     expect(step.locator(".tool-result")).to_contain_text("the words of a.py")
+    page.wait_for_function("window.__seen.at(-1) === 'whole'")
     assert page.evaluate("window.__seen") == ["closed", "waiting", "whole"] and step.locator(".step-waiting").count() == 0
     assert len(calls(page, "chat_step")) == 1
 
