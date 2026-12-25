@@ -247,6 +247,15 @@ def test_words_not_kept_yet_are_asked_about(desk, page):  # noqa: F811
     expect(page.locator(WINDOW)).to_have_count(0)
 
 
+def test_each_button_says_whose_note_it_is_about(desk, page):  # noqa: F811
+    for text in ("Первая", "Вторая, " + "слово " * 40, "Третья\nи ещё строка"):
+        desk.write(text, message="m")
+    desk.open_chat()
+    desk.open()
+    names = page.locator(CARD + " button").evaluate_all("(all) => all.map((one) => one.getAttribute('aria-label') || one.getAttribute('aria-describedby'))")
+    assert len(names) == len(set(names)) and "Удалить: Третья" in names and max(map(len, names)) < 120
+
+
 def test_a_long_note_is_folded(desk, page):  # noqa: F811
     desk.write("\n".join(f"строка {number}" for number in range(30)))
     desk.write("Короткая")

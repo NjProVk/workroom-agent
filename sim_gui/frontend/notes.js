@@ -75,26 +75,31 @@ window.NotesPage = { create(host) {
       `<p class="notes-empty">${escape(t("notesEmpty"))}</p>`
       : view.marks.map(mark).join("") || `<p class="notes-empty">${escape(t("bookmarksEmpty"))}</p>`;
     // Only what does not fit is folded: how much that is, the drawn text says.
-    for (const text of list.querySelectorAll(".note-text")) if (text.scrollHeight > text.clientHeight + 2 || whole.has(text.parentNode.dataset.note))
-      text.insertAdjacentHTML("afterend", `<button type="button" class="link-button" data-action="note-whole" data-note="${escape(text.parentNode.dataset.note)}" aria-expanded="${whole.has(text.parentNode.dataset.note)}">` +
-        `${escape(t(whole.has(text.parentNode.dataset.note) ? "noteFold" : "noteWhole"))}</button>`);
+    for (const text of list.querySelectorAll(".note-text")) {
+      const id = text.parentNode.dataset.note, open = whole.has(id);
+      if (open || text.scrollHeight > text.clientHeight + 2) text.insertAdjacentHTML("afterend", `<button type="button" class="link-button" data-action="note-whole" data-note="${escape(id)}" ` +
+        `aria-expanded="${open}" aria-describedby="note-of-${escape(id)}">${escape(t(open ? "noteFold" : "noteWhole"))}</button>`);
+    }
     list.scrollTop = top;
   }
 
   function card(note) {
-    const at = `data-note="${escape(note.id)}"`, when = time(note.made), small = (action, ic, words) =>
-      `<button type="button" class="icon-button small" data-action="${action}" ${at} title="${escape(words)}" aria-label="${escape(words)}">${icon(ic)}</button>`;
+    const at = `data-note="${escape(note.id)}"`, when = time(note.made);
+    // Every card has the same buttons: heard one by one, each says whose it is.
+    const line = note.text.split("\n", 1)[0], heard = (words) => `aria-label="${escape(`${words}: ${line.length > 60 ? line.slice(0, 59) + "…" : line}`)}"`;
+    const small = (action, ic, words) => `<button type="button" class="icon-button small" data-action="${action}" ${at} title="${escape(words)}" ${heard(words)}>${icon(ic)}</button>`;
     if (edited.has(note.id))
       return `<form class="note-card note-form" ${at} data-then="${escape(`[data-action="note-edit"][data-note="${note.id}"]`)}"><textarea rows="3" maxlength="20000" dir="auto" aria-label="${escape(t("promptEdit"))}">${escape(edited.get(note.id))}</textarea>` +
         `<div class="note-foot"><div class="note-tools"><button type="button" class="btn small" data-action="note-edit-cancel" ${at}>${escape(t("cancel"))}</button><button class="btn small primary" type="submit">${escape(t("save"))}</button></div></div></form>`;
     const words = (name, more = "") => `<span class="note-of" dir="auto">${escape(name)}</span>${more ? `<span>${escape(more)}</span>` : ""}${when ? `<span class="note-when">${escape(when)}</span>` : ""}`;
     const from = !note.chat ? `<span class="note-from">${icon("edit")}${words(t("noteOwn"))}</span>`
-      : note.chat.id ? `<button type="button" class="note-from" data-action="note-chat" ${at} title="${escape(t("noteChat"))}">${icon("chat")}${words(note.chat.title || t("untitled"))}${icon("arrow-up-right")}</button>`
+      : note.chat.id ? `<button type="button" class="note-from" data-action="note-chat" ${at} title="${escape(t("noteChat"))}" aria-describedby="note-of-${escape(note.id)}">${icon("chat")}${words(note.chat.title || t("untitled"))}${icon("arrow-up-right")}</button>`
       : `<span class="note-from">${icon("chat")}${words(note.chat.title || t("untitled"), t("noteGone"))}</span>`;
-    const where = !note.project ? "" : `<button type="button" class="note-where${note.everywhere ? " all" : ""}" data-action="note-everywhere" ${at} title="${escape(note.everywhere ? filled("noteHide", { name: note.project }) : t("noteShow"))}">` +
-      `${icon(note.everywhere ? "globe" : "folder")}<span>${escape(note.everywhere ? t("noteEverywhere") : filled("noteOnly", { name: note.project }))}</span></button>`;
-    return `<article class="note-card" ${at}><p class="note-text${whole.has(note.id) ? " whole" : ""}" dir="auto">${escape(note.text)}</p><div class="note-foot">${from}<div class="note-tools">${where}` +
-      `<button type="button" class="btn small" data-action="note-use" ${at}>${icon("quote")}${escape(t("noteUse"))}</button>` +
+    const place = note.everywhere ? t("noteEverywhere") : filled("noteOnly", { name: note.project });
+    const where = !note.project ? "" : `<button type="button" class="note-where${note.everywhere ? " all" : ""}" data-action="note-everywhere" ${at} title="${escape(note.everywhere ? filled("noteHide", { name: note.project }) : t("noteShow"))}" ${heard(place)}>` +
+      `${icon(note.everywhere ? "globe" : "folder")}<span>${escape(place)}</span></button>`;
+    return `<article class="note-card" ${at}><p class="note-text${whole.has(note.id) ? " whole" : ""}" id="note-of-${escape(note.id)}" dir="auto">${escape(note.text)}</p><div class="note-foot">${from}<div class="note-tools">${where}` +
+      `<button type="button" class="btn small" data-action="note-use" ${at} ${heard(t("noteUse"))}>${icon("quote")}${escape(t("noteUse"))}</button>` +
       `${small("note-copy", "copy", t("menuCopy"))}${small("note-edit", "edit", t("promptEdit"))}${small("note-remove", "trash", t("promptDelete"))}</div></div></article>`;
   }
   const mark = (row) => `<button class="search-result" data-action="bookmark-hit" data-id="${escape(row.session_id)}" data-message="${escape(row.message_id)}">${icon("bookmark")}` +
