@@ -16,7 +16,7 @@ window.StudyPage = (function studyPage() {
 
   return { create(host) {
     const { state, rpc, t, escape, icon, toast, ask, filled, plural, duration, money, lost, openBooks, inFront, tellAgent } = host;
-    const view = { data: null, course: null, id: "", lesson: false, at: null, goal: { text: "", level: "new", minutes: 25, days: 4, until: "" }, book: null, typed: {}, heard: {}, since: {},
+    const view = { data: null, course: null, id: "", lesson: false, at: null, goal: { text: "", level: "new", minutes: 25, days: 4, until: "" }, book: null, typed: {}, holes: {}, heard: {}, since: {},
       asking: "", words: { talk: "", wish: "", wishes: "", lesson: "", note: "", noted: "" }, sent: "", open: {}, step: "", topic: "", noted: "", result: null, drawn: {}, screen: "" };
     let root = null, ticking = 0;
     const $ = (selector) => root?.querySelector(selector);
@@ -480,14 +480,14 @@ window.StudyPage = (function studyPage() {
         gaps: () => "",
         build: () => {
           const chosen = Array.isArray(typed) ? typed : open && Array.isArray(done.typed) ? done.typed : [], left = open ? [] : task.options.filter((one) => !chosen.includes(one));
-          const tiles = (rows, action) => rows.map((one) => `<button type="button" class="st-tile" data-action="${action}" data-value="${escape(one)}"${off}>${piece(one)}</button>`).join("");
-          return `<div class="st-tray${task.lines ? " code" : ""}" role="group" aria-label="${escape(t("studyYourOrder"))}">${tiles(chosen, "study-unorder")}</div>` + (left.length ? `<div class="st-tiles${task.lines ? " code" : ""}">${tiles(left, "study-order")}</div>` : "");
+          const tiles = (rows, action) => rows.map((one) => `<button type="button" class="st-tile" data-action="${action}" data-value="${escape(one)}"${off}>${piece(one)}</button>`);
+          return `<div class="st-tray${task.lines ? " code" : ""}" role="group" aria-label="${escape(t("studyYourOrder"))}">${withHole(task, tiles(chosen, "study-unorder"), '<span class="st-tile st-hole" aria-hidden="true"></span>')}</div>` + (left.length ? `<div class="st-tiles${task.lines ? " code" : ""}">${tiles(left, "study-order").join("")}</div>` : "");
         },
         write: () => `<textarea id="study-answer" class="st-write${task.code ? " code" : ""}" data-study-text="${task.id}" rows="8" maxlength="4000" ${task.code ? 'dir="ltr" spellcheck="false"' : 'dir="auto"'} aria-label="${escape(t("studyAnswer"))}" placeholder="${escape(t("studyAnswer"))}"${off}></textarea>`,
         order: () => {
           const chosen = Array.isArray(typed) ? typed : open && Array.isArray(done.typed) ? done.typed : [], left = task.options.filter((one) => !chosen.includes(one));
           const row = (one) => (task.lines ? `<code dir="ltr">${escape(one)}</code>` : `<span dir="auto">${Way.said(one)}</span>`);
-          return `<ol class="st-order" aria-label="${escape(t("studyYourOrder"))}">${chosen.map((one) => `<li><button type="button" class="st-option" data-action="study-unorder" data-value="${escape(one)}" title="${escape(t("studyPutBack"))}"${off}>${row(one)}${open ? "" : icon("close")}</button></li>`).join("")}</ol>` +
+          return `<ol class="st-order" aria-label="${escape(t("studyYourOrder"))}">${withHole(task, chosen.map((one) => `<li><button type="button" class="st-option" data-action="study-unorder" data-value="${escape(one)}" title="${escape(t("studyPutBack"))}"${off}>${row(one)}${open ? "" : icon("close")}</button></li>`), '<li class="st-hole" aria-hidden="true"><i></i></li>')}</ol>` +
             (left.length && !open ? `<div class="st-pool${task.lines ? " code" : ""}">${left.map((one) => `<button type="button" class="st-option" data-action="study-order" data-value="${escape(one)}"${off}>${row(one)}</button>`).join("")}</div>` : "");
         },
         match: () => task.pairs ? pairsTold(task) : `<div class="st-pairs${uneven(task)}">${task.left.map((one, at) => `<div><span dir="auto">${Way.said(one)}</span>${icon("arrow-right", "flip")}<select data-study-pair="${escape(one)}" id="study-pair-${at}" aria-label="${escape(one)}"${off}><option value="">…</option><option value="${DUNNO}"${typed?.[one] === DUNNO ? " selected" : ""}>${escape(t("studyDontKnow"))}</option>` +
@@ -502,6 +502,23 @@ window.StudyPage = (function studyPage() {
         (task.source ? `<p class="st-muted">${escape(filled("studyFromBook", { place: from(task.source) }))}</p>` : "") + way() + send + said(task, heard) + (open ? opened(task) : ladder(task)) +
         `<footer class="st-task-foot">${open ? nextButton() : ""}<span class="st-grow"></span>${plain("study-bad", t("studyBad"), `data-id="${task.id}"`)}</footer>`);
     }
+    /* What was taken out from the middle leaves its place free, and another piece put in next goes there: to change one word
+       of a phrase nobody takes all of it apart. The very same piece was taken out to stand elsewhere: it goes to the end. */
+    function takeOut(task, value) {
+      const rows = view.typed[task.id], at = rows.indexOf(value), hole = view.holes[task.id];
+      const near = hole && (at === hole.at || at === hole.at - 1);
+      view.typed[task.id] = rows.filter((one) => one !== value);
+      const free = near ? { at: Math.min(at, hole.at), size: hole.size + 1 } : { at, size: 1, was: value };
+      view.holes[task.id] = free.at < rows.length - 1 ? free : null;
+    }
+    function putIn(task, value) {
+      const rows = [...(view.typed[task.id] || [])], free = view.holes[task.id], hole = free?.was === value ? null : free;
+      rows.splice(hole ? hole.at : rows.length, 0, value);
+      view.typed[task.id] = rows;
+      view.holes[task.id] = hole?.size > 1 ? { at: hole.at + 1, size: hole.size - 1 } : null;
+    }
+    /* The pieces that were chosen, with the free place among them. */
+    const withHole = (task, pieces, free) => { const hole = view.holes[task.id]; if (!hole || task.done.open) return pieces.join(""); return [...pieces.slice(0, hole.at), free, ...pieces.slice(hole.at)].join(""); };
     /* A text with gaps: each is filled where it stands, and says after a try whether it is right. */
     const gapsOf = (task) => view.typed[task?.id] || (Array.isArray(task?.done.typed) ? task.done.typed : []);
     function gapText(task, off) {
@@ -633,7 +650,7 @@ window.StudyPage = (function studyPage() {
       if (at.stage + 1 < rows.length) return go(at.stage + 1);
       const told = await call("finish");
       if (!told) return undefined;
-      Object.assign(view, { lesson: false, at: null, result: told.result || null, typed: {}, heard: {}, since: {} });
+      Object.assign(view, { lesson: false, at: null, result: told.result || null, typed: {}, holes: {}, heard: {}, since: {} });
       view.words.talk = "";
       draw();
       $("#study-result-close")?.focus({ preventScroll: true });
@@ -718,8 +735,8 @@ window.StudyPage = (function studyPage() {
         case "study-seen": view.open["seen:" + data.step] = true; draw(); break;
         case "study-next": await next(); break;
         case "study-option": view.typed[task.id] = data.value; draw(); break;
-        case "study-order": view.typed[task.id] = [...(view.typed[task.id] || []), data.value]; draw(); ($(".st-pool button") || $("#study-sure"))?.focus({ preventScroll: true }); break;
-        case "study-unorder": view.typed[task.id] = view.typed[task.id].filter((one) => one !== data.value); draw(); $(".st-pool button")?.focus({ preventScroll: true }); break;
+        case "study-order": putIn(task, data.value); draw(); ($(".st-pool button") || $("#study-sure"))?.focus({ preventScroll: true }); break;
+        case "study-unorder": takeOut(task, data.value); draw(); $(".st-pool button")?.focus({ preventScroll: true }); break;
         case "study-pick": {
           const chosen = view.typed[task.id] || (Array.isArray(task.done.typed) ? task.done.typed : []);
           view.typed[task.id] = chosen.includes(data.value) ? chosen.filter((one) => one !== data.value) : [...chosen, data.value];

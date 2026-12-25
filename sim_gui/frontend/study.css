@@ -322,6 +322,9 @@
 .st-tray, .st-tiles { display: flex; flex-wrap: wrap; gap: 8px; }
 .st-tray { min-height: 58px; padding: 9px 0; border-block-end: 1.5px solid var(--field-line); }
 .st-tile { min-height: 38px; padding: 7px 14px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); color: var(--ink); font-size: calc(15px * var(--text-scale, 1)); }
+/* Where a piece was taken out: the next one goes there. */
+.st-tile.st-hole { min-width: 64px; border-style: dashed; border-color: var(--accent); background: none; }
+.st-hole > i { flex: 1; height: 46px; border: 1px dashed var(--accent); border-radius: 10px; }
 /* The lines of a program go one under another. */
 :is(.st-tray, .st-tiles).code { flex-direction: column; align-items: flex-start; }
 .st-tile:not(:disabled):hover { border-color: var(--accent); }
