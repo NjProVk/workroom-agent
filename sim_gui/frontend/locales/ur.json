@@ -5524,6 +5524,7 @@
   "studyRemoveAsk": "کورس “{name}” حذف کریں؟",
   "studyRemoveText": "اس کا منصوبہ، مشقیں اور آپ کے جواب ختم ہو جائیں گے۔ فائلیں 30 دن تک ٹریش میں رہیں گی، جو ایپ کے سیکھنے کے فولڈر میں ہے۔",
   "studyNewTopic": "نیا موضوع",
+  "studyNewTopics": "نئے موضوعات: {n}",
   "studyLessonRepeat": "دہرائی",
   "studyTopic": "سبق کس بارے میں ہے",
   "studyTopicNext": "منصوبے کے مطابق",

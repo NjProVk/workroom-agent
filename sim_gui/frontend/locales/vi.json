@@ -5485,6 +5485,7 @@
   "studyRemoveAsk": "Xóa khóa học “{name}”?",
   "studyRemoveText": "Kế hoạch, bài tập và câu trả lời của bạn sẽ bị xóa. Các tệp vẫn nằm trong thùng rác của thư mục học tập trong ứng dụng thêm 30 ngày.",
   "studyNewTopic": "chủ đề mới",
+  "studyNewTopics": "chủ đề mới: {n}",
   "studyLessonRepeat": "Ôn tập",
   "studyTopic": "Bài học về gì",
   "studyTopicNext": "Theo đúng kế hoạch",

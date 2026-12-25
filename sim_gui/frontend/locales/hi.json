@@ -5524,6 +5524,7 @@
   "studyRemoveAsk": "कोर्स “{name}” मिटाएँ?",
   "studyRemoveText": "योजना, सवाल और आपके जवाब मिट जाएँगे। फ़ाइलें 30 दिन तक ऐप के पढ़ाई वाले फ़ोल्डर के ट्रैश में रहेंगी।",
   "studyNewTopic": "नया विषय",
+  "studyNewTopics": "नए विषय: {n}",
   "studyLessonRepeat": "दोहराव",
   "studyTopic": "पाठ किस बारे में है",
   "studyTopicNext": "जैसा योजना में है",

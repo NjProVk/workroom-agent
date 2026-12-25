@@ -5554,6 +5554,7 @@
   "studyRemoveAsk": "¿Eliminar el curso «{name}»?",
   "studyRemoveText": "Se van el plan, los ejercicios y tus respuestas. Los archivos quedan 30 días en la papelera de la carpeta de aprendizaje de la aplicación.",
   "studyNewTopic": "un tema nuevo",
+  "studyNewTopics": "temas nuevos: {n}",
   "studyLessonRepeat": "Repaso",
   "studyTopic": "De qué trata",
   "studyTopicNext": "Como va el plan",

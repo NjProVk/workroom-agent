@@ -5602,6 +5602,7 @@
   "studyRemoveAsk": "Удалить курс «{name}»?",
   "studyRemoveText": "Уйдут план, задания и твои ответы. Файлы ещё 30 дней лежат в корзине папки учёбы.",
   "studyNewTopic": "новая тема",
+  "studyNewTopics": "новых тем: {n}",
   "studyLessonRepeat": "Повторение",
   "studyTopic": "О чём урок",
   "studyTopicNext": "Как идёт по плану",

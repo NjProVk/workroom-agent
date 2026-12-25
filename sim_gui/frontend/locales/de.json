@@ -5524,6 +5524,7 @@
   "studyRemoveAsk": "Den Kurs „{name}“ löschen?",
   "studyRemoveText": "Der Plan, die Aufgaben und Ihre Antworten gehen verloren. Die Dateien bleiben 30 Tage im Papierkorb des Lernordners der App.",
   "studyNewTopic": "ein neues Thema",
+  "studyNewTopics": "neue Themen: {n}",
   "studyLessonRepeat": "Wiederholung",
   "studyTopic": "Worum es geht",
   "studyTopicNext": "Wie im Plan vorgesehen",

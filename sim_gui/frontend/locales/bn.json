@@ -5524,6 +5524,7 @@
   "studyRemoveAsk": "“{name}” কোর্সটি মুছবেন?",
   "studyRemoveText": "এর পরিকল্পনা, অনুশীলনী ও আপনার উত্তর মুছে যাবে। ফাইলগুলো আরও ৩০ দিন অ্যাপের শেখার ফোল্ডারের ট্র্যাশে থাকবে।",
   "studyNewTopic": "নতুন বিষয়",
+  "studyNewTopics": "নতুন বিষয়: {n}",
   "studyLessonRepeat": "পুনরাবৃত্তি",
   "studyTopic": "পাঠ কী নিয়ে",
   "studyTopicNext": "পরিকল্পনা অনুযায়ী",

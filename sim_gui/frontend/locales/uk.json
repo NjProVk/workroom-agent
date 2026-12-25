@@ -5602,6 +5602,7 @@
   "studyRemoveAsk": "Видалити курс «{name}»?",
   "studyRemoveText": "Зникнуть план, завдання й ваші відповіді. Файли ще 30 днів лежать у кошику теки навчання застосунку.",
   "studyNewTopic": "нова тема",
+  "studyNewTopics": "нових тем: {n}",
   "studyLessonRepeat": "Повторення",
   "studyTopic": "Про що урок",
   "studyTopicNext": "Як іде за планом",

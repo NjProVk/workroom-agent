@@ -5455,6 +5455,7 @@
   "studyRemoveAsk": "Delete the course “{name}”?",
   "studyRemoveText": "Its plan, tasks and your answers go. The files stay in the trash of the app's learning folder for 30 days.",
   "studyNewTopic": "a new topic",
+  "studyNewTopics": "new topics: {n}",
   "studyLessonRepeat": "Repeating",
   "studyTopic": "What it is about",
   "studyTopicNext": "As the plan goes",

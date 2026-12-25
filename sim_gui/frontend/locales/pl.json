@@ -5602,6 +5602,7 @@
   "studyRemoveAsk": "Usunąć kurs „{name}”?",
   "studyRemoveText": "Znikną plan, zadania i Twoje odpowiedzi. Pliki zostaną jeszcze 30 dni w koszu folderu nauki aplikacji.",
   "studyNewTopic": "nowy temat",
+  "studyNewTopics": "nowe tematy: {n}",
   "studyLessonRepeat": "Powtórka",
   "studyTopic": "O czym lekcja",
   "studyTopicNext": "Zgodnie z planem",

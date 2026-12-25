@@ -5485,6 +5485,7 @@
   "studyRemoveAsk": "删除课程“{name}”？",
   "studyRemoveText": "计划、题目和你的答案都会被删除。文件会在应用学习文件夹的回收站中保留 30 天。",
   "studyNewTopic": "新主题",
+  "studyNewTopics": "新主题：{n}",
   "studyLessonRepeat": "复习",
   "studyTopic": "这节课讲什么",
   "studyTopicNext": "按计划进行",

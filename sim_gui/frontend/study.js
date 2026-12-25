@@ -33,12 +33,14 @@ window.StudyPage = (function studyPage() {
     const words = (text, cls = "") => String(text || "").split(/\n{2,}/).filter((one) => one.trim()).flatMap(parted).map((one) => coded(one) ? `<p class="code" dir="ltr">${escape(one.replace(/^\n+|\s+$/g, ""))}</p>`
       : `<p dir="auto"${cls ? ` class="${cls}"` : ""}>${Way.said(one.trim()).replace(/\n/g, "<br>")}</p>`).join("");
     /* Where a program is learned: lines of one keep their spaces and stand in letters of one width. */
-    const LINE = /^\s*(#.*|(import|from|def|class|for|while|if|elif|else|try|except|return|with|const|let|var|function)\b.*[:;{)\w]|[\w.[\]"', ]+\s*[-+*/]?=[^=].*|[\w.]+\(.*\)?;?|[)\]}].*|.*[{;]|.*:)\s*$/;
+    const LINE = /^\s*(#.*|(import|from|def|class|for|while|if|elif|else|try|except|return|with|const|let|var|function)\b.*[:;{)\w]|[\w.[\]"', ]+\s*[-+*/]?=[^=].*|[\w.]+\(.*\)?;?|[)\]}].*|.*[{;]|([a-z_][\w./-]*|[\w/-]+\.\w+):)\s*$/;
+    // Lines that are nothing but code whatever stands in them: a tag, a part of a query, a command of a terminal.
+    const SURE = /^\s*(<[/!a-zA-Z][^>]*>?.*|(SELECT|FROM|WHERE|(LEFT|RIGHT|INNER|OUTER|CROSS|FULL)? ?JOIN|GROUP BY|ORDER BY|HAVING|LIMIT|INSERT INTO|UPDATE|DELETE FROM|VALUES|SET|CREATE TABLE|UNION)\b.*|[$>] \S.*|(git|npm|npx|pip|python3?|node|docker|sudo|curl|cd|mkdir|ssh|chmod) [\w./~-].*)$/;
     const programming = () => view.course?.course.steps.some((step) => step.kind === "computer");
-    const coded = (text) => programming() && /\w\(|\w ?=|:\s*(\n|$)|[{};]/.test(text) && text.split("\n").every((line) => !line.trim() || LINE.test(line)) && !/^\S+ [^\n(="]{12,}[.?!:]$/.test(text.trim());
+    const coded = (text) => programming() && (/\w\(|\w ?=|[{};]|^\s*(for|while|if|elif|else|try|except|finally|def|class|with|match|case)\b.*:\s*$/m.test(text) || SURE.test(text.split("\n").find((line) => line.trim()) || "")) && text.split("\n").every((line) => !line.trim() || LINE.test(line) || SURE.test(line)) && !/^\S+ [^\n(="]{12,}[.?!:]$/.test(text.trim());
     /* A paragraph where a program stands right under the words about it, each part by itself. */
     const parted = (text) => !programming() || coded(text) ? [text] : text.split("\n").reduce((parts, line) => {
-      const code = coded(line) || (parts.at(-1)?.code && LINE.test(line) && /^\s|^(else|try|finally)\b/.test(line));
+      const code = coded(line) || (parts.at(-1)?.code && (!line.trim() || LINE.test(line) && /^\s|^(else|try|finally)\b/.test(line)));
       if (parts.length && parts.at(-1).code === !!code) parts.at(-1).rows.push(line); else parts.push({ code: !!code, rows: [line] });
       return parts;
     }, []).map((part) => part.rows.join("\n"));
@@ -387,9 +389,9 @@ window.StudyPage = (function studyPage() {
       if (waits()) return `<section class="st-card st-today"><div><h2>${escape(t("studyWaitsTurn"))}</h2></div>${button("study-stop", "", t("cancel"))}</section>`;
       if (bad && !one) return troubled();
       if (!one) return `<section class="st-card st-today"><div><h2>${escape(t("studyNoLesson"))}</h2><p>${escape(t("studyMakingHelp"))}</p></div><div class="st-row">${button("study-another", "list", t("studyTopicPick"), `aria-expanded="${!!view.open.another}"`)}${button("study-start", "", t("studyPrepare"), "", " primary")}</div>${another()}</section>`;
-      const fresh = one.stages.some((stage) => stage.kind === "new"), steps = topics(one), tasks = (kind) => one.stages.filter((stage) => stage.kind === kind).flatMap((stage) => stage.tasks), takes = one.takes || one.minutes;
+      const fresh = one.stages.filter((stage) => stage.kind === "new").length, steps = topics(one), tasks = (kind) => one.stages.filter((stage) => stage.kind === kind).flatMap((stage) => stage.tasks), takes = one.takes || one.minutes;
       const recalled = [...new Set(tasks("recall").map((task) => task.title))].join(", ");
-      const rows = [tasks("recall").length && filled("studyRecallCount", { n: tasks("recall").length }) + (recalled ? ` (${recalled})` : ""), fresh && t("studyNewTopic"), tasks("practice").length && filled("studyPracticeCount", { n: tasks("practice").length })].filter(Boolean);
+      const rows = [tasks("recall").length && filled("studyRecallCount", { n: tasks("recall").length }) + (recalled ? ` (${recalled})` : ""), fresh > 1 ? filled("studyNewTopics", { n: fresh }) : fresh && t("studyNewTopic"), tasks("practice").length && filled("studyPracticeCount", { n: tasks("practice").length })].filter(Boolean);
       return (bad ? troubled() : "") + `<section class="st-card st-today now"><span class="st-mark">${courseIcon(course)}</span><div><p class="st-eyebrow">${Way.dots(escape(t(one.state === "going" ? "studyLessonOpen" : "studyToday")), escape(plural("studyMinutes", takes)))}</p>` +
         `<h2 dir="auto">${steps.length ? Way.dots(...steps.map((step) => Way.said(step.title))) : escape(t("studyLessonRepeat"))}</h2>${steps.map((step) => step.can ? `<p>${escape(t("studyStepCan"))} <span dir="auto">${Way.said(step.can)}</span></p>` : "").join("")}<p class="st-parts">${rows.map((row) => `<span dir="auto">${Way.said(row)}</span>`).join("<i>·</i>")}</p></div>` +
         `<div class="st-row">${one.state === "ready" && takes > SHORT + 2 ? button("study-short", "clock", t("studyShort")) : ""}${one.state === "ready" ? button("study-another", "refresh", t("studyAnew"), `aria-expanded="${!!view.open.another}"`) : ""}` +
@@ -488,7 +490,7 @@ window.StudyPage = (function studyPage() {
           return `<ol class="st-order" aria-label="${escape(t("studyYourOrder"))}">${chosen.map((one) => `<li><button type="button" class="st-option" data-action="study-unorder" data-value="${escape(one)}" title="${escape(t("studyPutBack"))}"${off}>${row(one)}${open ? "" : icon("close")}</button></li>`).join("")}</ol>` +
             (left.length && !open ? `<div class="st-pool${task.lines ? " code" : ""}">${left.map((one) => `<button type="button" class="st-option" data-action="study-order" data-value="${escape(one)}"${off}>${row(one)}</button>`).join("")}</div>` : "");
         },
-        match: () => task.pairs ? pairsTold(task) : `<div class="st-pairs">${task.left.map((one, at) => `<div><span dir="auto">${Way.said(one)}</span>${icon("arrow-right", "flip")}<select data-study-pair="${escape(one)}" id="study-pair-${at}" aria-label="${escape(one)}"${off}><option value="">…</option><option value="${DUNNO}"${typed?.[one] === DUNNO ? " selected" : ""}>${escape(t("studyDontKnow"))}</option>` +
+        match: () => task.pairs ? pairsTold(task) : `<div class="st-pairs${uneven(task)}">${task.left.map((one, at) => `<div><span dir="auto">${Way.said(one)}</span>${icon("arrow-right", "flip")}<select data-study-pair="${escape(one)}" id="study-pair-${at}" aria-label="${escape(one)}"${off}><option value="">…</option><option value="${DUNNO}"${typed?.[one] === DUNNO ? " selected" : ""}>${escape(t("studyDontKnow"))}</option>` +
           `${task.options.map((right) => `<option value="${escape(right)}"${(typed || (open && done.typed) || {})[one] === right ? " selected" : ""}>${escape(Way.sheer(right))}</option>`).join("")}</select></div>`).join("")}</div>`,
         explain: () => `<textarea id="study-answer" data-study-text="${task.id}" rows="4" maxlength="4000" dir="auto" aria-label="${escape(t("studyAnswer"))}" placeholder="${escape(t("studyAnswer"))}"${off}></textarea>`,
         do: () => "",
@@ -514,8 +516,11 @@ window.StudyPage = (function studyPage() {
       return task.text.split(/\n{2,}/).map((part) => `<p ${coded(part.replaceAll("___", "x")) ? 'class="code" dir="ltr"' : 'dir="auto"'}>${part.split("___").map((piece) => Way.said(piece).replace(/\n/g, "<br>")).reduce((all, piece) => all + gap() + piece)}</p>`).join("");
     }
     /* The pairs once they are open: what was known, what was mixed up with what, and the rest. */
+    /* Whole sentences on the left and a word or two on the right: the room goes where the words are. */
+    const longest = (rows) => Math.max(...rows.map((row) => row.length));
+    const uneven = (task) => longest(task.left) > 34 && longest(task.options) < 26 ? " uneven" : "";
     const known = (task) => task.left.filter((one) => task.done.typed?.[one] === task.pairs[one]).length;
-    const pairsTold = (task) => `<div class="st-pairs">${task.left.map((one) => {
+    const pairsTold = (task) => `<div class="st-pairs${uneven(task)}">${task.left.map((one) => {
       const mine = task.done.typed?.[one], right = task.pairs[one], good = mine === right;
       return `<div class="${good ? "right" : "missed"}"><span dir="auto">${Way.said(one)}</span>${good ? icon("check") : icon("arrow-right", "flip")}<span class="st-pair-told">${good ? `<span class="sr-only">${escape(t("studyRight"))}: </span>` : ""}` +
         `<b dir="auto">${Way.said(right)}</b>${!good && mine && mine !== DUNNO ? `<del dir="auto">${Way.said(mine)}</del>` : ""}</span></div>`;

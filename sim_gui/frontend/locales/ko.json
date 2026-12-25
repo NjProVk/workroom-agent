@@ -5485,6 +5485,7 @@
   "studyRemoveAsk": "‘{name}’ 코스를 삭제할까요?",
   "studyRemoveText": "계획과 문제, 내 답이 삭제됩니다. 파일은 앱 학습 폴더의 휴지통에 30일 동안 남아 있습니다.",
   "studyNewTopic": "새 주제",
+  "studyNewTopics": "새 주제: {n}",
   "studyLessonRepeat": "복습",
   "studyTopic": "수업 주제",
   "studyTopicNext": "계획대로",

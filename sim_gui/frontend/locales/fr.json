@@ -5554,6 +5554,7 @@
   "studyRemoveAsk": "Supprimer le cours « {name} » ?",
   "studyRemoveText": "Le plan, les exercices et vos réponses disparaissent. Les fichiers restent 30 jours dans la corbeille du dossier d’apprentissage de l’application.",
   "studyNewTopic": "un nouveau sujet",
+  "studyNewTopics": "nouveaux sujets : {n}",
   "studyLessonRepeat": "Révision",
   "studyTopic": "Sujet de la leçon",
   "studyTopicNext": "Selon le plan",

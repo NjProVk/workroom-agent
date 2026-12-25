@@ -5680,6 +5680,7 @@
   "studyRemoveAsk": "حذف الدورة «{name}»؟",
   "studyRemoveText": "ستُحذف خطتها وتمارينها وإجاباتك. وتبقى الملفات 30 يومًا في سلة المحذوفات داخل مجلد التعلّم الخاص بالتطبيق.",
   "studyNewTopic": "موضوع جديد",
+  "studyNewTopics": "مواضيع جديدة: {n}",
   "studyLessonRepeat": "مراجعة",
   "studyTopic": "موضوع الدرس",
   "studyTopicNext": "وفق الخطة",

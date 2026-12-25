@@ -5554,6 +5554,7 @@
   "studyRemoveAsk": "Excluir o curso “{name}”?",
   "studyRemoveText": "O plano, os exercícios e suas respostas serão perdidos. Os arquivos ficam 30 dias na lixeira da pasta de aprendizado do aplicativo.",
   "studyNewTopic": "um tema novo",
+  "studyNewTopics": "temas novos: {n}",
   "studyLessonRepeat": "Revisão",
   "studyTopic": "Sobre o que é",
   "studyTopicNext": "Como está no plano",
