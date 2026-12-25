@@ -674,6 +674,16 @@ def test_what_the_mouse_and_the_keyboard_will_do_stands_on_the_card(chat):
     assert call(worker, "machine_control", on="desk", steps=[{"tool": "press_keys", "args": {"keys": "enter"}}])[0] and call(worker, "machine_screen", on="desk")[0] and len(worker.asked) == 1
 
 
+def test_a_screen_that_was_closed_meanwhile_is_told_apart_from_one_never_opened(chat):
+    """The person at the laptop presses Stop, and the agent has to say that, not that the screen was never opened."""
+    worker = chat("a", machines=opened("look"))
+    assert call(worker, "machine_screen", on="desk")[0]
+    worker.told["machines"] = opened("off")
+    ran, reason = call(worker, "machine_screen", on="desk")
+    assert ran is None and "has pressed Stop, or the user has closed it" in reason and "Settings -> Devices -> desk" in reason
+    assert "has not opened" in call(chat("a", machines=opened("off")), "machine_screen", on="desk")[1]
+
+
 def test_a_yes_to_look_is_none_to_use_the_mouse(chat):
     worker = chat("a", "n", machines=opened("control"))
     assert call(worker, "machine_screen", on="desk")[0]

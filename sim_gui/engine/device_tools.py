@@ -50,7 +50,9 @@ SHUT = {"off": "{name}: the user has not opened this device's screen to agents. 
                "you would look at there.",
         "look": "{name}: the user has opened this device's screen only to be looked at. Only they can let you use its mouse and keyboard, in Settings -> Devices -> {name}.",
         "stopped": "{name}: the person at that device has pressed Stop, and its screen is closed to agents now. Only the user can open it again, in Settings -> Devices -> {name}. "
-                   "Tell them what was done there and what is left."}
+                   "Tell them what was done there and what is left.",
+        "closed": "{name}: you were at this device's screen a moment ago, and now it is closed to agents: the person there has pressed Stop, or the user has closed it here. "
+                  "Only the user can open it again, in Settings -> Devices -> {name}. Tell them what was done there and what is left."}
 SUBAGENT = "Only the user can allow this, and you cannot ask them. Say in your report what is to be done on which device; the main agent can do it."
 
 
@@ -117,6 +119,7 @@ class DeviceGate:
         self.worker = worker
         self.rows = {}         # id -> the machine as the app last told of it
         self.allowed = set()   # what the user allowed to the end of the chat
+        self.screens = set()   # the machines whose screens this chat has been at
         self.jobs = set()      # the numbers of what this chat has begun
 
     # The app and the machines ---------------------------------------------------------------------------------
@@ -167,7 +170,8 @@ class DeviceGate:
                 row = self.rows[args["on"][0]]
                 right = row.get("screen") or "off"
                 if right == "off" or right == "look" != SCREENS[name]:
-                    return no(SHUT[right].format(name=row["name"]))
+                    return no(SHUT["closed" if right == "off" and row["id"] in self.screens else right].format(name=row["name"]))
+                self.screens.add(row["id"])
         except ValueError as exc:
             return no(str(exc) + (", in Settings -> Devices." if "switched off by the user" in str(exc) else ""))
         call = embed.current_tool_call()

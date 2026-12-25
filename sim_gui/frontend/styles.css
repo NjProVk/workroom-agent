@@ -3839,14 +3839,31 @@ body.scrollbar-drag iframe {
   margin: auto;
 }
 .screen-near {
-  position: relative;
+  display: flex;
+  gap: 6px;
   margin: 9px 0 0;
+}
+.screen-near[hidden] {
+  display: none;
+}
+.screen-piece {
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
   overflow: hidden;
-  border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--code);
 }
-.screen-near img {
+/* Its edge, over the picture: a white window on a white card ends somewhere. */
+.screen-piece::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--line);
+  border-radius: inherit;
+  pointer-events: none;
+}
+.screen-piece img {
   position: absolute;
   max-width: none;
 }

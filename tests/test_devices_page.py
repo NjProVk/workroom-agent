@@ -585,20 +585,37 @@ def test_the_card_shows_the_place_of_a_click_close_up(page):  # noqa: F811
           session.question = { id: name + steps.length, kind: "machine", purpose: "machine", message: "", change_lines: ["Клик"], view: { title: "Управлять?", rows: [["Устройства", "laptop"]], notes: [], options: {} },
             call: { name, args: { on: "laptop", observation_id: "obs_7", steps } } }; window.__fixture.emit(); }""", [name, list(steps)])
     near = page.locator("#question .screen-near")
-    asked("machine_control", {"tool": "click", "args": {"x": 1230, "y": 700}})
+    pieces, marks = near.locator(".screen-piece"), near.locator(".screen-aim")
+
+    def whole(piece):
+        """Every mark of it, with its number, is seen whole."""
+        box = piece.bounding_box()
+        for one in piece.locator(".screen-aim, .screen-aim > b").all():
+            place = one.bounding_box()
+            assert box["x"] <= place["x"] and place["x"] + place["width"] <= box["x"] + box["width"] and box["y"] <= place["y"] and place["y"] + place["height"] <= box["y"] + box["height"], (box, place)
+    asked("machine_control", {"tool": "click", "args": {"x": 1230, "y": 690}})
     expect(near).to_be_visible()
     # In a corner of the screen: the mark is on its button, and the picture still fills the card.
-    box, mark, image = near.bounding_box(), near.locator(".screen-aim").bounding_box(), near.locator("img").bounding_box()
+    box, mark, image = pieces.bounding_box(), marks.bounding_box(), near.locator("img").bounding_box()
     assert 100 < box["height"] <= 152 and image["width"] == pytest.approx(1280, abs=1)
-    assert mark["x"] + mark["width"] / 2 - image["x"] == pytest.approx(1230.5, abs=1) and mark["y"] + mark["height"] / 2 - image["y"] == pytest.approx(700.5, abs=1)
+    assert mark["x"] + mark["width"] / 2 - image["x"] == pytest.approx(1230.5, abs=1) and mark["y"] + mark["height"] / 2 - image["y"] == pytest.approx(690.5, abs=1)
     assert image["x"] + image["width"] == pytest.approx(box["x"] + box["width"], abs=2) and image["y"] + image["height"] == pytest.approx(box["y"] + box["height"], abs=2)
-    # Two places far apart are both shown, on a smaller picture.
-    asked("machine_control", {"tool": "click", "args": {"x": 20, "y": 20}}, {"tool": "click", "args": {"x": 1230, "y": 700}})
-    expect(near.locator(".screen-aim")).to_have_text(["1", "2"])
-    box = near.bounding_box()
-    for mark in near.locator(".screen-aim").all():
-        place = mark.bounding_box()
-        assert box["x"] <= place["x"] and place["x"] + place["width"] <= box["x"] + box["width"] and box["y"] <= place["y"] + 13 <= box["y"] + box["height"]
+    # Two places far apart have a piece each, as large as they are on that screen. At its very edge a mark is still whole.
+    asked("machine_control", {"tool": "click", "args": {"x": 353, "y": 3}}, {"tool": "click", "args": {"x": 1278, "y": 700}})
+    expect(marks).to_have_text(["1", "2"])
+    expect(pieces).to_have_count(2)
+    for piece in pieces.all():
+        whole(piece)
+        assert piece.locator("img").bounding_box()["width"] == pytest.approx(1280, abs=1)
+    # Two that lie together share one, and more than a few are marked on the whole picture.
+    asked("machine_control", {"tool": "click", "args": {"x": 353, "y": 100}}, {"tool": "click", "args": {"x": 420, "y": 120}}, {"tool": "press_keys", "args": {"keys": "enter"}})
+    expect(pieces).to_have_count(1)
+    expect(marks).to_have_text(["1", "2"])
+    whole(pieces)
+    asked("machine_control", *({"tool": "click", "args": {"x": 100 + 230 * n, "y": 50 + 150 * (n % 5)}} for n in range(5)))
+    expect(marks).to_have_text(["1", "2", "3", "4", "5"])
+    expect(pieces).to_have_count(1)
+    whole(pieces)
     asked("machine_control", {"tool": "type_text", "args": {"text": "42"}})
     expect(page.locator("#question .question-actions")).to_be_visible()
     expect(near).to_have_count(0)

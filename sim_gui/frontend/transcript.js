@@ -463,35 +463,45 @@ window.Transcript = (() => {
       for (const place of places.filter(({ x, y }) => x < image.naturalWidth && y < image.naturalHeight))
         view.append(aim(place, `${(100 * (place.x + 0.5)) / image.naturalWidth}%`, `${(100 * (place.y + 0.5)) / image.naturalHeight}%`));
     }
-    /* The same places on the card that asks about them, close up: the card itself pushes the picture out of sight. */
+    /* The same places on the card that asks about them, close up: the card itself pushes the picture out of sight. Places
+       that lie together share one piece of it, a few apart have a piece each, many are marked on the whole of it, smaller. */
     function closeUp(id, messages, call) {
       const seen = usesScreen(call) && (messages || []).flatMap((message) => message.blocks || []).findLast(showsScreen);
       const places = seen ? aims(call.args, String(seen.result || "")) : [];
       if (!places.length) return null;
-      const box = build("div", "screen-near"), image = build("img", "");
+      const box = build("div", "screen-near"), image = build("img", ""), edge = 26; // room for a mark and its number
       box.setAttribute("aria-hidden", "true");
       box.hidden = true;
-      image.alt = "";
-      box.append(image);
-      const draw = () => {
-        const { naturalWidth: wide, naturalHeight: high } = image, there = places.filter(({ x, y }) => x < wide && y < high);
+      const reach = (list, side) => [Math.min(...list.map((place) => place[side])), Math.max(...list.map((place) => place[side]))];
+      function piece(there, room, tall) {
+        const { naturalWidth: wide, naturalHeight: high } = image, [x0, x1] = reach(there, "x"), [y0, y1] = reach(there, "y");
+        const scale = Math.min(1, (room - 2 * edge) / (x1 - x0 || 1), (tall - 2 * edge) / (y1 - y0 || 1));
+        // The places in the middle, and nothing beyond the picture's own edge but the room that a mark needs there.
+        const put = (size, whole, from, to) => {
+          const least = Math.min(size - whole * scale, size - edge - to * scale), most = Math.max(0, edge - from * scale);
+          return size >= whole * scale ? (size - whole * scale) / 2 : Math.min(most, Math.max(least, size / 2 - ((from + to) / 2) * scale));
+        };
+        const part = build("span", "screen-piece"), shown = image.cloneNode(), left = put(room, wide, x0, x1), top = put(tall, high, y0, y1);
+        shown.alt = "";
+        Object.assign(part.style, { width: `${room}px`, height: `${tall}px` });
+        Object.assign(shown.style, { width: `${wide * scale}px`, left: `${left}px`, top: `${top}px` });
+        part.append(shown, ...there.map((place) => aim(place, `${left + (place.x + 0.5) * scale}px`, `${top + (place.y + 0.5) * scale}px`)));
+        return part;
+      }
+      function draw() {
+        const there = places.filter(({ x, y }) => x < image.naturalWidth && y < image.naturalHeight);
         if (!there.length) return;
         box.hidden = false;
-        // In a low window it leaves the room to the lines and the buttons under it.
-        const room = box.clientWidth, tall = Math.max(90, Math.min(150, innerHeight * 0.15)), xs = there.map(({ x }) => x), ys = there.map(({ y }) => y);
-        const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-        const scale = Math.min(1, (room - 44) / (x1 - x0 || 1), (tall - 44) / (y1 - y0 || 1)), height = Math.min(tall, high * scale);
-        // The places in the middle, and nothing beyond the picture's own edge while it is larger than the card.
-        const put = (size, whole, from, to) => size >= whole * scale ? (size - whole * scale) / 2 : Math.min(0, Math.max(size - whole * scale, size / 2 - ((from + to) / 2) * scale));
-        const left = put(room, wide, x0, x1), top = put(height, high, y0, y1);
-        box.style.height = `${height}px`;
-        Object.assign(image.style, { width: `${wide * scale}px`, left: `${left}px`, top: `${top}px` });
-        box.querySelectorAll(".screen-aim").forEach((mark) => mark.remove());
-        box.append(...there.map((place) => aim(place, `${left + (place.x + 0.5) * scale}px`, `${top + (place.y + 0.5) * scale}px`)));
-      };
+        // In a low window, and above many lines, it leaves the room to them and to the buttons.
+        const room = box.clientWidth, tall = Math.max(90, Math.min(150, innerHeight * 0.15 - 12 * (call.args.steps.length - 1)));
+        const together = ["x", "y"].every((side, at) => reach(there, side)[1] - reach(there, side)[0] <= [room, tall][at] - 2 * edge);
+        const groups = together || there.length > 4 ? [there] : there.map((place) => [place]), width = (room - 6 * (groups.length - 1)) / groups.length;
+        box.replaceChildren(...groups.map((group) => piece(group, width, tall)));
+      }
       image.addEventListener("load", () => {
         draw();
-        new ResizeObserver(draw).observe(box);
+        let width = box.clientWidth;
+        new ResizeObserver(() => box.clientWidth !== width && ((width = box.clientWidth), draw())).observe(box);
       }, { once: true });
       rpc("tool_media", { id, media_id: seen.media.at(-1).id }).then((source) => (image.src = source)).catch(() => {});
       return box;
