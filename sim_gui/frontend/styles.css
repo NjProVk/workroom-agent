@@ -1444,7 +1444,9 @@ code {
 .tp-add,
 .tp-remove {
   display: block;
+  overflow: hidden;
   padding: 1px 6px;
+  text-overflow: ellipsis;
   white-space: pre;
 }
 .tp-add {
@@ -3110,7 +3112,9 @@ body.settings-resizing {
 .hook-timeout input,
 .skill-github input {
   width: 100%;
-  padding: 10px 12px;
+  /* As tall as the lists beside them, whatever the system's font. */
+  min-height: 38px;
+  padding: 8px 12px;
   border: 1px solid var(--line);
   background: var(--card);
   border-radius: 7px;
@@ -3297,7 +3301,7 @@ body.settings-resizing {
   flex-shrink: 0;
 }
 /* A form that is saved by itself has its own two buttons: the window's own pair waits until it is closed. */
-.settings-modal:has(.channel-editor, .devices-save, [data-action="secret-cancel"]) > .settings-footer {
+.settings-modal:has([data-action="channel-cancel"], [data-action="proxy-cancel"], [data-action="webhook-cancel"], [data-action="secret-cancel"], .devices-save) > .settings-footer {
   display: none;
 }
 .settings-footer > span {

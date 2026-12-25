@@ -53,9 +53,13 @@ def test_save_keeps_the_open_forms(page):  # noqa: F811
     page.locator('#proxy-host').fill("proxy.example.com")
     page.locator('#proxy-password').fill("s3cret")
     page.locator('#settings-tab-webhooks').click()
+    expect(page.locator(SAVE)).to_be_visible()  # no form is open on this page, only its own fields
     page.locator('#webhooks-public').fill("https://agent.example.com")
     page.locator('[data-action="webhook-add"]').click()
     asks_about(page)  # the proxy's form, from another page
+    # Beside a form with its own two buttons the window's pair waits; from another page Save keeps the forms as well.
+    expect(page.locator(SAVE)).to_be_hidden()
+    page.locator('#settings-tab-general').click()
     # The port is missing: its page is opened, the mistake said, the window stays with what was typed.
     page.locator(SAVE).click()
     expect(page.locator('.field-wrong')).to_be_visible()
@@ -66,6 +70,7 @@ def test_save_keeps_the_open_forms(page):  # noqa: F811
     page.locator('#settings-tab-webhooks').click()
     page.locator('[data-hook="name"]').fill("Parser")
     page.locator('[data-hook="project"]').fill("F:/work/parser")
+    page.locator('#settings-tab-general').click()
     page.locator(SAVE).click()
     page.wait_for_function("window.__fixture.calls.some((call) => call.method === 'save_settings')")
     assert calls(page, "proxy_save")[-1]["password"] == "s3cret" and calls(page, "webhook_save")[-1]["name"] == "Parser"

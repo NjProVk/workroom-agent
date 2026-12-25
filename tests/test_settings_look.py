@@ -34,6 +34,7 @@ def test_every_page_of_settings_stands_even(page, width):  # noqa: F811
     for tab in page.evaluate("[...document.querySelectorAll('[data-action=settings-tab]')].map((n) => n.dataset.tab)"):
         page.locator(f"#settings-tab-{tab}").click()
         assert page.evaluate("document.querySelector('#settings-main').scrollTop") == 0, tab
+        assert page.locator('[data-action="save-settings"]').is_visible(), tab  # it waits only beside a form with buttons of its own
         if tab in ADD and page.locator(f'[data-action="{ADD[tab]}"]').count():
             page.locator(f'[data-action="{ADD[tab]}"]').first.click()
         if found := page.evaluate(ROWS):

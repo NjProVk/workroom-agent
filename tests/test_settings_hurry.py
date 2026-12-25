@@ -342,6 +342,7 @@ def test_a_button_pressed_twice_adds_one(page):  # noqa: F811
     page.locator("#hook-name").fill("Parser")
     page.locator("#hook-project").fill("F:/work/atlas")
     twice(page, '[data-action="webhook-save"]')
+    page.locator("#settings-tab-general").click()
     page.locator(SAVE).click()  # and the window's own Save waits for it
     expect(page.locator(".toast").first).to_be_visible()
     assert len(calls(page, "webhook_save")) == 1
