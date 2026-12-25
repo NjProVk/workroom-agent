@@ -364,6 +364,7 @@ def test_a_state_has_a_sign_beside_its_colour(page):  # noqa: F811
     marks = page.locator(".agent-tab [data-action='agent-tab']").evaluate_all("(nodes) => nodes.map((node) => node.firstElementChild.outerHTML)")
     assert len(set(marks)) == 4
     page.locator(".sequence-summary, .tool-sequence summary").first.click()
+    expect(page.locator(".tool-block")).to_have_count(3)
     signs = page.locator(".tool-block").evaluate_all("(nodes) => nodes.map((node) => (node.querySelector('.tool-status, .tool-state') || node.querySelector('summary')).innerText.trim() + (node.querySelector('.tool-status svg, .tool-state svg')?.innerHTML || ''))")
     assert len(set(signs)) == 3, signs
 

@@ -31,8 +31,10 @@ class Desk:
         monkeypatch.setattr(shown_hub, "relay_request", self.relay)
         self.bridge.lock_desk.secret_desk.save({"name": "Кабинет", "kind": "password", "source": "kept", "value": "Sunny-Harbor-91!"})
         page.expose_function("shownAnswer", self.answer)
-        page.evaluate("""() => { const before = window.__fixtureReply; window.__fixtureReply = (method, args) => method === 'shown' ? window.shownAnswer(args)
-          : before?.(method, args); }""")
+        page.evaluate("""() => { const before = window.__fixtureReply; window.shownAsked = 0; window.__fixtureReply = (method, args) => {
+          if (method !== 'shown') return before?.(method, args);
+          window.shownAsked += 1;
+          return window.shownAnswer(args).finally(() => { window.shownAsked -= 1; }); }; }""")
 
     def relay(self, _runtime, action="frame", arguments=None):
         self.asked.append(action)
@@ -58,6 +60,7 @@ class Desk:
             return {"error": str(exc), "wrong": getattr(exc, "told", None)}  # as Bridge.reply says it
 
     def tell(self):
+        self.page.wait_for_function("!window.shownAsked")  # the app answers and tells in one line: its news never overtakes an answer
         self.page.evaluate("(payload) => window.__fixture.send('shown', payload)", self.hub.listing())
 
 

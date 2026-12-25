@@ -1323,6 +1323,7 @@ def test_a_message_leaves_at_once_and_can_be_taken_back(page):
     expect(page.locator('.modal')).to_have_count(0)  # saved and applied, not only sent
     assert page.evaluate("window.__fixture.settings.send_delay_ms") == "1000"
     page.locator('[data-action="session"]').click()
+    expect(page.locator('#messages')).to_contain_text('Готово.')
     before = page.locator('#messages').inner_text()
     cancelled = "window.__fixture.calls.filter(call => call.method === 'cancel').map(call => call.args)"
     for number, take_back in enumerate((page.locator('#send-button').click, lambda: page.keyboard.press('Escape')), 1):

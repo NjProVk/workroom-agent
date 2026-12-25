@@ -47,6 +47,12 @@ def point(page, selector, view="", **how):  # noqa: F811
     page.locator(view + " " + LAYER).click(position=spot(page, selector, view), **how)
 
 
+def typed(page, words):  # noqa: F811
+    """Into a mark's field, once it is there: letters no key of this keyboard has come as text, with no key pressed, and a page has nothing to hold them by."""
+    expect(page.locator(".point-editor textarea")).to_be_focused()
+    page.keyboard.type(words)
+
+
 def sent(page):  # noqa: F811
     return wait_call(page, "send", lambda args: args.get("points"))
 
@@ -144,7 +150,7 @@ def test_the_keyboard_alone_is_enough(page):  # noqa: F811
     page.keyboard.press("ArrowDown")  # back to where it came from
     expect(name).to_have_text("блок «Фильтр»")
     page.keyboard.press("Enter")
-    page.keyboard.type("Убрать")
+    typed(page, "Убрать")
     page.keyboard.press("Enter")
     expect(layer).to_be_focused()
     expect(page.locator("#attachments .point-chip")).to_contain_text("блок «Фильтр»")
@@ -158,9 +164,9 @@ def test_marks_on_two_pages_go_as_one_message(page):  # noqa: F811
     side(page)
     page.locator(".point-toggle").click()
     point(page, ".cta")
-    page.keyboard.type("Зелёная")
+    typed(page, "Зелёная")
     point(page, "#cards .card:nth-child(1)")  # a click elsewhere keeps what was written
-    page.keyboard.type("Сделай одинаковыми")
+    typed(page, "Сделай одинаковыми")
     point(page, "#cards .card:nth-child(3)", modifiers=["Shift"])
     expect(page.locator(".point-title")).to_contain_text("и ещё 1")
     expect(page.locator(".point-mark")).to_have_count(3)
@@ -170,7 +176,7 @@ def test_marks_on_two_pages_go_as_one_message(page):  # noqa: F811
     expect(page.locator(".point-others button")).to_have_text("ещё 2 на /")
     expect(page.locator(".point-mark")).to_have_count(0)
     point(page, "h1")
-    page.keyboard.type("Другое слово")
+    typed(page, "Другое слово")
     page.keyboard.press("Enter")
     expect(page.locator(".point-count")).to_have_text("3 правки на 2 страницах")
     # A mark at the message field leads to its page and opens there.
@@ -205,7 +211,7 @@ def test_the_browsers_own_tab_sends_by_itself(page):  # noqa: F811
     page.locator(f"{tab} .point-toggle").click()
     expect(page.locator(f"{tab} .point-all")).to_be_hidden()
     point(page, ".cta", tab)
-    page.keyboard.type("Крупнее")
+    typed(page, "Крупнее")
     page.keyboard.press("Enter")
     general = page.locator(f"{tab} .point-all textarea")
     general.fill("Не трогай цвета")
@@ -218,7 +224,7 @@ def test_the_browsers_own_tab_sends_by_itself(page):  # noqa: F811
     page.evaluate("window.__fixture.calls.length = 0")
     page.locator(f"{tab} .point-toggle").click()
     point(page, "h1", tab)
-    page.keyboard.type("Короче")
+    typed(page, "Короче")
     page.keyboard.press("Control+Enter")
     request = sent(page)
     assert request["text"] == "Поправь то, что я отметил на странице." and request["points"][0]["note"] == "Короче"
@@ -228,7 +234,7 @@ def test_marks_belong_to_the_chat_and_come_back_with_a_failed_message(page):  # 
     side(page)
     page.locator(".point-toggle").click()
     point(page, ".cta")
-    page.keyboard.type("Зелёная")
+    typed(page, "Зелёная")
     page.keyboard.press("Enter")
     page.locator('[data-action="new"]').first.click()
     expect(page.locator("#attachments .point-chip")).to_have_count(0)
@@ -248,7 +254,7 @@ def test_while_the_agent_drives_the_page_can_still_be_pointed_at(page):  # noqa:
     page.locator(".point-toggle").click()
     expect(page.locator(".browser-lock")).to_be_hidden()
     point(page, ".cta")
-    page.keyboard.type("Зелёная")
+    typed(page, "Зелёная")
     page.keyboard.press("Enter")
     point(page, "nav a", modifiers=["Control"])  # not while it is the agent's
     page.locator(LAYER).focus()
@@ -314,6 +320,7 @@ def test_the_agent_asks_to_be_shown_a_place(page):  # noqa: F811
     expect(page.locator(f"{tab} .point-question")).to_have_text("Какую кнопку сделать зелёной?")
     expect(page.locator(f"{tab} {LAYER}")).to_be_focused()
     point(page, ".cta", tab)
+    typed(page, "")
     page.keyboard.press("Control+Enter")
     answer = wait_call(page, "answer", lambda args: args.get("points"))
     assert (answer["question_id"], answer["value"]) == ("q1", "Вот здесь.") and answer["points"][0]["items"][0]["name"] == "Заказать"

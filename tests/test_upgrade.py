@@ -1,8 +1,10 @@
 """A data folder of the version before 0.10 (1983fe2) in this one, and back: its chats keep their tools to the character, so
 the model server keeps its cache of them; what was chosen here outlives a while with the version before."""
 import hashlib
+import inspect
 import json
 from pathlib import Path
+import re
 import time
 
 import pytest
@@ -13,8 +15,8 @@ from test_qt_bridge import bridge_with_chat
 from test_worker_integration import api  # noqa: F401 (fixture: a scripted model server)
 
 # The tools of a request of 1983fe2 with the library (empty) and the agent's tools for a model of one's own on, in their order:
-# name and the start of the SHA-256 of the description as it was sent. A description changed since needs its old words for the
-# chats of then (services/store.py, BEGAN), not a new line here.
+# name and the start of the SHA-256 of the description as it was sent (words() says what is left out of it). A description
+# changed since needs its old words for the chats of then (services/store.py, BEGAN), not a new line here.
 BEFORE = json.loads(Path(__file__).with_name("tools_before.json").read_text(encoding="utf-8"))
 NEW = {"chat_titles", "memory_line", "watchers", "point_edit", "show_once", "screen_key"}
 # The settings that version throws away.
@@ -30,8 +32,20 @@ def asked(qt, bridge, chat, text="Go on"):
     assert chat["status"] == "idle" and time.monotonic() < end
 
 
+def words(tool):
+    """The tool without what is this computer's own: the source's indentation, which Python before 3.13 leaves in a docstring,
+    the skills that are installed, and the shell with its rules."""
+    text = inspect.cleandoc(tool["function"]["description"])
+    if tool["function"]["name"] == "load_skill":
+        text = re.sub(r"Currently installed: .*?\. (?=Returns the skill body)", "", text, flags=re.S)
+    if tool["function"]["name"] == "run_command":
+        text = re.sub(r"^Execute a command in .*? and return its output", "Execute a command and return its output", text)
+        text = re.sub(r"^(POWERSHELL|SHELL) RULES:\n(- .*\n?)+", "", text, flags=re.M)
+    return {**tool, "function": {**tool["function"], "description": text}}
+
+
 def prints(request):
-    return [[tool["function"]["name"], hashlib.sha256(json.dumps(tool, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]] for tool in request["tools"]]
+    return [[tool["function"]["name"], hashlib.sha256(json.dumps(words(tool), ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]] for tool in request["tools"]]
 
 
 def usual(api):  # noqa: F811

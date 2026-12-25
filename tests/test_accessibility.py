@@ -195,9 +195,9 @@ def test_small_targets_can_be_hit(page):  # noqa: F811
     open_chat(page)
     page.evaluate("""() => { const s = window.__fixture.session; s.subagents = { a1: { id: 'a1', name: 'Scout', status: 'running', task: 'x', stats: {}, messages: [] } }; window.__fixture.emit(); }""")
     cross = page.locator(".agent-tab .tab-close").first
-    width = page.locator(".agent-tab").first.bounding_box()["width"]
+    width, name = (page.locator(part).first.bounding_box()["width"] for part in (".agent-tab", ".agent-tab > button:first-child"))
     assert min(size(cross)) >= 24
-    assert width < 90  # and the tab is no wider for it
+    assert width <= name + 24.5  # and the tab is no wider than its name and that
     for target in (page.locator(".topbar-project"), page.locator(".context-indicator")):
         assert size(target)[1] >= 24
     page.locator('[data-action="toggle-details"]').first.click()

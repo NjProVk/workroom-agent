@@ -268,7 +268,9 @@ def steps(page, delay, rows=None):  # noqa: F811
     reply(page, GIVE % (json.dumps(STEP), delay))
     page.locator('[data-message="a"] .work-summary').click()
     page.locator('[data-message="a"] .sequence-summary').click()
-    return page.locator('[data-message="a"] .tool-block').first
+    step = page.locator('[data-message="a"] .tool-block').first
+    step.wait_for()
+    return step
 
 
 # Every state of the step a frame shows: closed, open with nothing in it, open with something.

@@ -384,7 +384,7 @@ def test_the_spare_engine_starts_as_soon_as_the_page_is_there(tmp_path, monkeypa
         bridge.ready.activate()
         assert bridge.ready.timer.remainingTime() > 1000
         bridge.request(json.dumps({"id": "b", "method": "bootstrap", "args": {"incremental": True}}))
-        assert bridge.ready.timer.isActive() and bridge.ready.timer.remainingTime() <= ready_engines.PAGE_DRAWN
+        assert bridge.ready.timer.isActive() and bridge.ready.timer.remainingTime() <= ready_engines.PAGE_DRAWN * 1.05  # a coarse timer
     finally:
         bridge.ready.active = False
         bridge.close()

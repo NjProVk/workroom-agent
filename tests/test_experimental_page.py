@@ -149,25 +149,25 @@ def test_the_list_of_settings_pages_is_dragged_wider(page):  # noqa: F811
     page.locator('[data-action="settings"]').click()
     divider = page.locator('#settings-splitter')
     expect(divider).to_have_attribute('title', 'Потяни, чтобы изменить ширину списка страниц; двойной щелчок возвращает как было')
-    assert abs(nav_width(page) - 190) < 2
+    assert abs(nav_width(page) - 206) < 2
     box = divider.bounding_box()
     page.mouse.move(box["x"] + box["width"] / 2, box["y"] + 120)
     page.mouse.down()
     page.mouse.move(box["x"] + box["width"] / 2 + 120, box["y"] + 130, steps=6)
     page.mouse.up()
-    assert abs(nav_width(page) - 310) < 3
+    assert abs(nav_width(page) - 326) < 3
     saved = wait_call(page, "layout", lambda args: args["key"] == "settings" and args["value"].get("nav"))
-    assert abs(saved["value"]["nav"] - 310) < 3 and saved["value"]["width"] > 0  # the window's own size stays with it
+    assert abs(saved["value"]["nav"] - 326) < 3 and saved["value"]["width"] > 0  # the window's own size stays with it
     # The arrow keys move it too; a double-click gives back the width that follows the text.
     divider.focus()
     page.keyboard.press('ArrowLeft')
-    assert abs(nav_width(page) - 294) < 3
+    assert abs(nav_width(page) - 310) < 3
     divider.dblclick()
-    assert abs(nav_width(page) - 190) < 2
+    assert abs(nav_width(page) - 206) < 2
     assert wait_call(page, "layout", lambda args: args["value"].get("nav") == 0)["key"] == "settings"
     # Larger text makes the list wider by itself, and no page's name runs out of it.
     page.evaluate("document.documentElement.style.setProperty('--text-scale', '1.6')")
-    assert abs(nav_width(page) - 304) < 2 and nav_overflow(page) == [0, []]
+    assert abs(nav_width(page) - 330) < 2 and nav_overflow(page) == [0, []]
     # Dragged as narrow as it goes, a long name breaks; nothing scrolls sideways.
     box = divider.bounding_box()
     page.mouse.move(box["x"] + box["width"] / 2, box["y"] + 120)

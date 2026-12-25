@@ -97,6 +97,7 @@ def test_files_are_closed_and_looked_up_from_the_systems_window(page):  # noqa: 
     page.locator('[data-action="lock-pick"][data-use="add"]:not([data-folder])').click()
     expect(page.locator('.locks-table').first).to_contain_text('tools/check.py')
     page.locator('[data-action="lock-pick"][data-use="add"][data-folder]').click()
+    page.wait_for_function("window.__fixture.calls.filter((row) => row.method === 'locks_add').length === 2")
     added = page.evaluate("window.__fixture.calls.filter((row) => row.method === 'locks_add').map((row) => row.args.paths[0])")
     assert added[0] == "tools/check.py" and added[1].startswith("F:/work/folder-")
     page.locator('[data-action="lock-pick"][data-use="check"]:not([data-folder])').click()
