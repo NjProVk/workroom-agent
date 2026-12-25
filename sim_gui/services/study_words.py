@@ -73,8 +73,18 @@ def known(answer, also=()) -> set[str]:
     return set().union(*map(forms, [answer, *(also or [])]))
 
 
-def compare(typed, answer, also=(), traps=()) -> str:
-    """"right", "almost" (a letter off, or a mark over one: worth another look, no mistake yet) or "wrong"."""
+def as_code(text) -> str:
+    """A piece of a program: every sign counts and so does the case; spaces and the kind of quotes do not."""
+    return re.sub(r"\s+", "", unicodedata.normalize("NFC", str(text or "")).translate(QUOTES).replace("'", '"'))
+
+
+def compare(typed, answer, also=(), traps=(), exact=False) -> str:
+    """"right", "almost" (a letter off, or a mark over one: worth another look, no mistake yet) or "wrong". exact: it is a
+    piece of a program, where Print is not print."""
+    if exact:
+        if as_code(typed) in {as_code(one) for one in [answer, *(also or [])]}:
+            return "right"
+        return "almost" if forms(typed) & known(answer, also) else "wrong"
     right, given = known(answer, also), forms(typed)
     if given & right:
         return "right"

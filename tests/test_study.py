@@ -220,6 +220,24 @@ def test_a_task_of_a_language_course_has_that_language_in_it(course):
         assert study.clean_task(IDLE, step, other)
 
 
+def test_in_a_program_every_sign_counts(course):
+    """Of real tasks seven good ones were thrown out, and Print("x") would have been as right as print("x")."""
+    course = {**course, "steps": [{**step, "kind": "computer"} for step in course["steps"]]}
+    step = course["steps"][0]["id"]
+    make = lambda **raw: study.clean_task(raw, step, course)  # noqa: E731
+    one = make(kind="choose", text="Выбери строку, которая выведет Добрый день.", options=['print("Добрый день")', "print(Добрый день)", 'print "Добрый день"', 'Print("Добрый день")'], answer='print("Добрый день")')
+    assert study.judge(one, 'print("Добрый день")') == "right" and all(study.judge(one, option) == "wrong" for option in one["options"] if option != 'print("Добрый день")')
+    many = make(kind="pick", text="Отметь все строки, которые выведут Да.", options=['print("Да")', "print('Да')", "print(Да)", 'print("да")', 'print("Да"'], answer=['print("Да")', "print('Да')"])
+    assert study.judge(many, ["print('Да')", 'print("Да")']) == "right" and study.judge(many, ['print("Да")', 'print("да")']) == "wrong"
+    gap = make(kind="type", text='Впиши название команды:\n\n___("Стоп")', answer="print")
+    # Another case is worth another look; spaces and the kind of quotes are nothing.
+    assert [study.judge(gap, typed) for typed in ("print", "Print", "input")] == ["right", "almost", "wrong"]
+    whole = make(kind="type", text="Выведи на экран слово Ура!", answer='print("Ура!")')
+    assert [study.judge(whole, typed) for typed in ("print('Ура!')", 'print( "Ура!" )', 'print("ура!")', "print(Ура!)")] == ["right", "right", "almost", "wrong"]
+    # What is to be shown on the screen may stand in the text: the program around it is what is asked for.
+    assert make(kind="gaps", text='Выведи Утро и День:\n\nprint("Утро")\n___("___")', answers=[["print"], ["День"]])
+
+
 def test_things_to_be_put_in_order_do_not_stand_in_order_in_the_text(course):
     step = course["steps"][0]["id"]
     lines = ["— Buenos días. Me llamo Ana.", "— Buenos días, Ana. Me llamo Rosa.", "— Mucho gusto, Rosa."]

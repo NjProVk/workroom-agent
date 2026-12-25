@@ -12,7 +12,7 @@ import re
 import unicodedata
 
 from . import study_math, study_words
-from .study import FREE, ICONS, KINDS, WEEKS, Unfit, block, clean_course, in_words, line, lines, shown, squeezed, stray, ways as ways_of
+from .study import FREE, ICONS, KINDS, WEEKS, Unfit, block, clean_course, in_words, line, lines, place, shown, squeezed, stray, ways as ways_of
 
 # The name a prompt calls a language by, and how the app addresses its reader in it.
 LANGUAGES = {
@@ -378,13 +378,13 @@ def read_blind(text, task) -> dict:
     if str(got.get("trains")).casefold() == "false":
         return out("idle")
     if kind == "choose":
-        right, plain = task["options"][task["answer"]], study_words.plain
-        if plain(got.get("answer")) != plain(right):
+        if place(got.get("answer"), task["options"]) != task["answer"]:
             return out("another", got.get("answer"))
-        return out("several", lines(got.get("also"), 4)[0]) if [one for one in lines(got.get("also"), 6) if plain(one) != plain(right)] else {"say": "ok"}
+        more = [one for one in lines(got.get("also"), 6) if place(one, task["options"]) not in {task["answer"], -1}]
+        return out("several", more[0]) if more else {"say": "ok"}
     if kind == "pick":
         found = lines(got.get("all"), 8)
-        return {"say": "ok"} if {study_words.plain(one) for one in found} == {study_words.plain(one) for one in task["answer"]} else out("another", "; ".join(found))
+        return {"say": "ok"} if {place(one, task["options"]) for one in found} == {task["options"].index(one) for one in task["answer"]} else out("another", "; ".join(found))
     if kind == "type":
         same, others = study_words.blind(task["answer"], task.get("also"), got.get("best"), lines(got.get("all"), 8, 80))
         if not same:

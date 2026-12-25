@@ -236,12 +236,20 @@ def copied(text, answers) -> bool:
     return False
 
 
+def alike(options) -> bool:
+    """Whether two options are one and the same. Among pieces of a program one sign is a difference, and so is the case."""
+    code = any(re.search(r"""[()\[\]{}=<>"';\\]""", one) for one in options)
+    return len({one if code else study_words.plain(one) for one in options}) != len(options)
+
+
 def place(told, options) -> int:
     """Which of the options a model means: by its words, its number or its letter. -1 for none."""
     if isinstance(told, str) and re.fullmatch(r"[A-Ga-g]", told.strip()) and told.strip() not in options:
         told = "abcdefg".index(told.strip().casefold())
     if isinstance(told, str):
-        told = next((at for at, one in enumerate(options) if study_words.plain(one) == study_words.plain(told)), -1)
+        said_ = line(told, 300)
+        alike = [at for at, one in enumerate(options) if study_words.plain(one) == study_words.plain(told)]
+        told = options.index(said_) if said_ in options else alike[0] if len(alike) == 1 else -1  # print("a") is not Print("a")
     return told if isinstance(told, int) and not isinstance(told, bool) and 0 <= told < len(options) else -1
 
 
@@ -255,9 +263,11 @@ def clean_task(raw, step, course=None) -> dict:
         raise Unfit("short")
     task = {"id": raw["id"] if re.fullmatch(r"t[0-9a-f]{12}", str(raw.get("id") or "")) else fresh("t"), "step": step, "kind": kind, "text": text, "rules": RULES}
     answers = []
+    if kind in FREE and any(one["id"] == step and one["kind"] == "computer" for one in (course or {}).get("steps") or []):
+        task["exact"] = True  # a piece of a program
     if kind == "choose":
         options = lines(raw.get("options"), 8)
-        if not 2 <= len(options) <= 6 or len({study_words.plain(one) for one in options}) != len(options):
+        if not 2 <= len(options) <= 6 or alike(options):
             raise Unfit("options")
         told = place(raw.get("answer"), options)
         if told < 0:
@@ -268,7 +278,7 @@ def clean_task(raw, step, course=None) -> dict:
         # Names of the options stand in any hint; what must not is a word that says which.
     elif kind == "pick":
         options, told = lines(raw.get("options"), 8), raw.get("answer") if isinstance(raw.get("answer"), list) else []
-        if not 4 <= len(options) <= 7 or len({study_words.plain(one) for one in options}) != len(options):
+        if not 4 <= len(options) <= 7 or alike(options):
             raise Unfit("options")
         right = {place(one, options) for one in told}
         if -1 in right or not 2 <= len(right) <= len(options) - 2:
@@ -281,7 +291,7 @@ def clean_task(raw, step, course=None) -> dict:
             raise Unfit("noAnswer")
         answers = [task["answer"], *task["also"]]
         outside = re.sub(r"\([^)]*\)", " ", text)  # the verb in brackets may be the very form that is asked for
-        if len(study_words.plain(task["answer"])) > 2 and study_words.leaks([task["answer"]], outside) or copied(text, [answers]):
+        if not task.get("exact") and len(study_words.plain(task["answer"])) > 2 and study_words.leaks([task["answer"]], outside) or copied(text, [answers]):
             raise Unfit("answerInText")
     elif kind == "gaps":
         task["text"] = text = re.sub(r"_{3,}", "___", text)
@@ -290,7 +300,7 @@ def clean_task(raw, step, course=None) -> dict:
         if not 2 <= len(task["gaps"]) <= 6 or text.count("___") != len(task["gaps"]) or not all(task["gaps"]):
             raise Unfit("noAnswer")
         answers = [row[0] for row in task["gaps"]]
-        if any(len(study_words.plain(one)) > 2 and study_words.leaks([one], re.sub(r"\([^)]*\)", " ", text)) for one in answers) or copied(text, task["gaps"]):
+        if not task.get("exact") and any(len(study_words.plain(one)) > 2 and study_words.leaks([one], re.sub(r"\([^)]*\)", " ", text)) for one in answers) or copied(text, task["gaps"]):
             raise Unfit("answerInText")
     elif kind == "build":
         task["items"], task["extra"], task["also"] = lines(raw.get("items"), 12, 80), lines(raw.get("extra"), 5, 80), lines(raw.get("also"), 4, 300)
@@ -407,7 +417,7 @@ def judge(task, typed) -> str:
     if kind == "gaps":
         if not isinstance(typed, list) or len(typed) != len(task["gaps"]) or not all(str(one or "").strip() for one in typed):
             return "unread"
-        told = {study_words.compare(one, row[0], row[1:]) for one, row in zip(typed, task["gaps"])}
+        told = {study_words.compare(one, row[0], row[1:], exact=task.get("exact", False)) for one, row in zip(typed, task["gaps"])}
         return "wrong" if "wrong" in told else "almost" if "almost" in told else "right"
     if kind == "build":
         if not isinstance(typed, list) or not typed:
@@ -422,19 +432,19 @@ def judge(task, typed) -> str:
             return "unread"
         return "opened" if DUNNO in typed.values() else "right" if typed == dict(task["pairs"]) else "wrong"
     if kind == "pick":
-        return "unread" if not isinstance(typed, list) or not typed else "right" if {study_words.plain(one) for one in typed} == {study_words.plain(one) for one in task["answer"]} else "wrong"
+        return "unread" if not isinstance(typed, list) or not typed else "right" if {line(one, 300) for one in typed} == set(task["answer"]) else "wrong"
     if not str(typed if typed is not None else "").strip():
         return "unread"
     if kind == "choose":
-        return "right" if study_words.plain(typed) == study_words.plain(task["options"][task["answer"]]) else "wrong"
+        return "right" if line(typed, 300) == task["options"][task["answer"]] else "wrong"
     if kind == "number":
         return {True: "right", False: "wrong", None: "unread"}[study_math.answered(task["check"], typed)]
-    return study_words.compare(typed, task["answer"], task.get("also") or (), [trap["answer"] for trap in task.get("traps") or []])
+    return study_words.compare(typed, task["answer"], task.get("also") or (), [trap["answer"] for trap in task.get("traps") or []], task.get("exact", False))
 
 
 def filled(task, typed) -> list[bool]:
     """Which of the gaps are right: the rest of the text need not be thought over again."""
-    return [study_words.compare(one, row[0], row[1:]) == "right" for one, row in zip(typed, task["gaps"])] if task["kind"] == "gaps" and isinstance(typed, list) else []
+    return [study_words.compare(one, row[0], row[1:], exact=task.get("exact", False)) == "right" for one, row in zip(typed, task["gaps"])] if task["kind"] == "gaps" and isinstance(typed, list) else []
 
 
 def widened(task, others) -> dict:
