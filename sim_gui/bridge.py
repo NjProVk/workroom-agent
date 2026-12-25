@@ -409,6 +409,8 @@ class Bridge(QObject):
         self.watchers = WatchHub(self)
         from .memory_hub import MemoryHub
         self.memory = MemoryHub(self)
+        from .notes_hub import NotesHub
+        self.notes = NotesHub(self)  # the user's own, which no model is given
         from .shown_hub import ShownHub
         self.shown = ShownHub(self)  # what the person showed once in the browser
         from .study_hub import StudyHub
@@ -2285,7 +2287,10 @@ class Bridge(QObject):
             elif method == "bookmark":
                 self.reply(identifier, self.set_bookmark(args))
             elif method == "bookmarks":
-                self.reply(identifier, self.bookmarks(str(args.get("id") or "")))
+                project = self.notes.home(self.sessions.get(str(args.get("chat") or ""))) if args.get("project") else ""
+                self.reply(identifier, self.bookmarks(str(args.get("id") or ""), project))
+            elif method == "notes":
+                self.reply(identifier, self.notes.do(args))
             elif method == "pin_message":
                 self.reply(identifier, self.set_pin(args))
             elif method == "command_expand":
@@ -4056,10 +4061,13 @@ class Bridge(QObject):
         return {"instructions": str(values.get("compact_instructions") or ""),
                 "archive": bool(values.get("compact_archive", True)), "pinned": [row for row in pinned if row["text"].strip()]}
 
-    def bookmarks(self, sid=""):
-        """Bookmarked messages of one chat, or of every chat, newest bookmark first."""
-        rows = []
+    def bookmarks(self, sid="", project=""):
+        """Bookmarked messages of one chat, of a project's chats, or of every chat, newest bookmark first."""
+        from .services.locks import project_key
+        rows, key = [], project_key(project) if project else ""
         for session in ([self.session(sid)] if sid else self.sessions.values()):
+            if key and project_key(self.notes.home(session)) != key:
+                continue
             for message in session["messages"]:
                 if not message.get("bookmark"):
                     continue

@@ -50,6 +50,8 @@ class Store:
         self.connection.execute("CREATE TABLE IF NOT EXISTS drafts (id TEXT PRIMARY KEY, data TEXT NOT NULL)")
         # Deleted chats wait here until restored or until their time runs out.
         self.connection.execute("CREATE TABLE IF NOT EXISTS trash (id TEXT PRIMARY KEY, deleted TEXT NOT NULL, data TEXT NOT NULL, draft TEXT)")
+        # The user's own notes (notes_hub.py). They outlive the chats they were taken from.
+        self.connection.execute("CREATE TABLE IF NOT EXISTS notes (id TEXT PRIMARY KEY, made TEXT NOT NULL, data TEXT NOT NULL)")
         self.connection.commit()
 
     def list(self) -> list[dict]:
@@ -225,6 +227,19 @@ class Store:
             for old in sorted(folder.glob("sessions-????-??-??.sqlite3"))[:-keep]:
                 old.unlink(missing_ok=True)
             return made
+
+    def notes(self) -> list[dict]:
+        """The user's notes, the newest first."""
+        return [json.loads(row[0]) for row in self.connection.execute("SELECT data FROM notes ORDER BY made DESC, rowid DESC")]
+
+    def keep_note(self, note: dict) -> None:
+        self.connection.execute("INSERT INTO notes VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data",
+                                (note["id"], note["made"], json.dumps(note, ensure_ascii=False)))
+        self.connection.commit()
+
+    def drop_note(self, identifier: str) -> None:
+        self.connection.execute("DELETE FROM notes WHERE id=?", (identifier,))
+        self.connection.commit()
 
     def drafts(self) -> dict:
         return {row[0]: json.loads(row[1]) for row in self.connection.execute("SELECT id,data FROM drafts")}

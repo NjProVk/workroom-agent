@@ -78,8 +78,8 @@ window.ChatAids = (function chatAids() {
     const $ = (selector) => document.querySelector(selector);
     const on = (key) => state.settings[key] !== false;
 
-    /* -- Ask about this ----------------------------------------------------------------------- */
-    let quoteButton = null;
+    /* -- Ask about this, or keep it in the notes (notes.js) ------------------------------------------ */
+    let quoteButtons = null;
     function selectedQuote() {
       const selection = getSelection();
       if (!selection || selection.isCollapsed || !selection.rangeCount) return null;
@@ -88,36 +88,36 @@ window.ChatAids = (function chatAids() {
       const message = start?.closest?.("#messages .message, #split-pane .message");
       const end = range.endContainer.nodeType === 1 ? range.endContainer : range.endContainer.parentElement;
       if (!message || !message.contains(end)) return null;
-      const text = String(selection).trim();
-      return text ? { text, rect: range.getBoundingClientRect() } : null;
+      const text = String(selection).trim(), beside = message.closest("#split-pane") && state.split?.kind === "chat";
+      return text ? { text, rect: range.getBoundingClientRect(), message: message.dataset.message || "", chat: (beside ? state.split.id : state.current?.id) || "" } : null;
     }
     function hideQuote() {
-      if (quoteButton) quoteButton.hidden = true;
+      if (quoteButtons) quoteButtons.hidden = true;
     }
     function showQuote() {
       // Not over a dialog: the selection behind it is not what the reader is looking at.
       if (!on("quote_selection") || $("#modal-root")?.children.length) return hideQuote();
       const found = selectedQuote();
       if (!found || !found.rect.width) return hideQuote();
-      if (!quoteButton) {
-        quoteButton = document.createElement("button");
-        quoteButton.className = "quote-ask";
-        quoteButton.type = "button";
-        quoteButton.dataset.action = "quote-ask";
-        document.body.append(quoteButton);
-        // A press on it must not clear the selection before the click reads it.
-        quoteButton.addEventListener("mousedown", (event) => event.preventDefault());
+      if (!quoteButtons) {
+        quoteButtons = document.createElement("div");
+        quoteButtons.className = "quote-pair";
+        document.body.append(quoteButtons);
+        // A press on them must not clear the selection before the click reads it.
+        quoteButtons.addEventListener("mousedown", (event) => event.preventDefault());
       }
-      quoteButton.innerHTML = `${icon("quote")}<span>${escape(t("quoteAsk"))}</span>`;
-      over(quoteButton, found.rect);
+      quoteButtons.innerHTML = [["quote-ask", "quote", "quoteAsk"], ["note-keep", "note", "noteAdd"]].map(([action, ic, words]) =>
+        `<button type="button" class="${action}" data-action="${action}">${icon(ic)}<span>${escape(t(words))}</span></button>`).join("");
+      over(quoteButtons, found.rect);
     }
-    function quote() {
-      const found = selectedQuote();
+    /* What is selected, or a note's own words, as a quotation in the message field. */
+    function quote(own = "") {
+      const text = own || selectedQuote()?.text;
       hideQuote();
-      if (!found) return;
+      if (!text) return;
       const prompt = $("#prompt");
       if (!prompt) return;
-      const block = found.text.split(/\r?\n/).map((line) => "> " + line).join("\n") + "\n\n";
+      const block = text.split(/\r?\n/).map((line) => "> " + line).join("\n") + "\n\n";
       const before = prompt.value.slice(0, prompt.selectionStart), after = prompt.value.slice(prompt.selectionEnd);
       const lead = before && !before.endsWith("\n\n") ? (before.endsWith("\n") ? "\n" : "\n\n") : "";
       prompt.value = before + lead + block + after;
@@ -134,7 +134,7 @@ window.ChatAids = (function chatAids() {
     });
     document.addEventListener("scroll", hideQuote, true);
     document.addEventListener("pointerdown", (event) => {
-      if (quoteButton && !quoteButton.hidden && !quoteButton.contains(event.target)) hideQuote();
+      if (quoteButtons && !quoteButtons.hidden && !quoteButtons.contains(event.target)) hideQuote();
     }, true);
 
     /* -- Paths ----------------------------------------------------------------------------------- */
@@ -292,6 +292,6 @@ window.ChatAids = (function chatAids() {
       }
     }
 
-    return { quote, hideQuote, relative, changed, key, ordered, bindDrag, pathOf, linkPaths, known, pathsVersion: () => version };
+    return { quote, selected: selectedQuote, hideQuote, relative, changed, key, ordered, bindDrag, pathOf, linkPaths, known, pathsVersion: () => version };
   } };
 })();

@@ -94,6 +94,7 @@ window.Icons = (() => {
     bell: '<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 8 2.5 8h-17S6 15 6 9Z"/><path d="M10.3 20a1.9 1.9 0 0 0 3.4 0"/>',
     restore: '<path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/>',
     bookmark: '<path d="M7 4h10v16l-5-3.5L7 20z"/>',
+    note: '<path d="M20 9v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9z"/><path d="M15 4v3a2 2 0 0 0 2 2h3"/>',
     volume: '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
     command: '<path d="M8 6h8M8 12h8M8 18h5"/><path d="M4 6h.01M4 12h.01M4 18h.01"/>',
     keyboard: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/>',

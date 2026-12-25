@@ -18,6 +18,7 @@
     <link rel="stylesheet" href="study.css" />
     <link rel="stylesheet" href="points.css" />
     <link rel="stylesheet" href="memory.css" />
+    <link rel="stylesheet" href="notes.css" />
     <link rel="stylesheet" href="shown.css" />
     <link rel="stylesheet" href="access.css" />
     <link rel="stylesheet" href="connections.css" />
@@ -51,6 +52,7 @@
     <script defer src="watchers.js"></script>
     <script defer src="study.js"></script>
     <script defer src="memory.js"></script>
+    <script defer src="notes.js"></script>
     <script defer src="phonepage.js"></script>
     <script defer src="screen.js"></script>
     <script defer src="prompt_markdown.js"></script>
@@ -161,7 +163,7 @@
         <div class="sidebar-bottom">
           <div class="sidebar-grip" id="sidebar-grip" role="separator" aria-orientation="horizontal" tabindex="0" data-i18n-title="sidebarMenuGrip" data-i18n-label="sidebarMenuGrip"></div>
           <button class="sidebar-link sidebar-more" id="sidebar-more" data-action="sidebar-more" hidden><span data-icon="list"></span><span data-i18n="sidebarMenu"></span><span class="sidebar-more-count"></span><span data-icon="chevron-down"></span></button>
-          <button class="sidebar-link" data-action="bookmarks-open" data-scope="all" data-i18n-title="bookmarks"><span data-icon="bookmark"></span><span data-i18n="bookmarks"></span></button>
+          <button class="sidebar-link" data-action="bookmarks-open" data-i18n-title="notesTitle"><span data-icon="bookmark"></span><span data-i18n="notesTitle"></span></button>
           <button class="sidebar-link" data-action="notebook" data-i18n-title="memoryPage"><span data-icon="book"></span><span data-i18n="memoryPage"></span></button>
           <button class="sidebar-link" data-action="schemes-open" data-i18n-title="schemes"><span data-icon="layers"></span><span data-i18n="schemes"></span></button>
           <button class="sidebar-link" data-action="tasks-open-window" id="tasks-link" data-i18n-title="tasks" hidden><span data-icon="board"></span><span data-i18n="tasks"></span></button>
@@ -258,8 +260,8 @@
                 data-action="bookmarks-open"
                 data-scope="chat"
                 data-icon="bookmark"
-                data-i18n-title="bookmarksChat"
-                data-i18n-label="bookmarksChat"
+                data-i18n-title="notesTitleChat"
+                data-i18n-label="notesTitleChat"
               ></button>
               <button
                 class="icon-button"

@@ -728,7 +728,23 @@
           result = !!args.value;
           break;
         }
+        case "notes": {
+          // The app's own code behind it (tests/test_notes_page.py), or two notes that stay as they are.
+          if (window.notesBackend) {
+            window.notesBackend(method, args).then((answer) => callbacks.response.forEach((callback) => callback(JSON.stringify({ id, ...answer }))));
+            return;
+          }
+          const made = "2026-12-01T10:00:00+00:00", notes = args.scope === "chat" ? [] : [
+            { id: "n1", text: "Разделить проверки на пять частей", made, everywhere: false, project: "atlas", chat: { id: session.id, message: "a", title: session.title } },
+            { id: "n2", text: "Спросить про старый адрес", made, everywhere: true, project: "atlas", chat: null }];
+          result = { note: null, notes, total: notes.length, bookmarks: session.messages.filter((row) => row.bookmark).length, project: "atlas" };
+          break;
+        }
         case "bookmarks":
+          if (window.notesBackend) {
+            window.notesBackend(method, args).then((answer) => callbacks.response.forEach((callback) => callback(JSON.stringify({ id, ...answer }))));
+            return;
+          }
           result = session.messages.filter((row) => row.bookmark).map((row) => ({ session_id: session.id, title: session.title,
             message_id: row.id, role: row.role, at: row.at || "", marked: row.bookmark,
             snippet: row.text || (row.blocks || []).filter((block) => block.type === "content").map((block) => block.text).join(" ") }));

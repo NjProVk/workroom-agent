@@ -7672,7 +7672,7 @@ body.dropping .composer {
   color: var(--subtle);
 }
 .search-hit strong em,
-.bookmarks-modal strong em {
+.notes-modal strong em {
   font-style: normal;
   font-weight: 400;
   color: var(--muted);
@@ -8649,11 +8649,6 @@ mark,
 .message-actions .icon-button.on svg {
   fill: currentColor;
 }
-.bookmark-tabs {
-  display: flex;
-  gap: 4px;
-  margin-inline-start: auto;
-}
 .tab-button {
   padding: 4px 10px;
   border-radius: 6px;
@@ -8664,9 +8659,6 @@ mark,
 .tab-button:hover {
   background: var(--hover);
   color: var(--ink);
-}
-.bookmarks-modal .search-header strong {
-  font-weight: 600;
 }
 
 /* Command palette: the row the arrows are on. */

@@ -274,14 +274,16 @@ def test_messages_are_bookmarked_and_found_again(page):  # noqa: F811
     expect(answer).to_have_class(__import__("re").compile("bookmarked"))
     expect(answer.locator('[data-action="message-bookmark"]')).to_have_class(__import__("re").compile(r"\bon\b"))
     page.locator('#session-topline [data-action="bookmarks-open"]').click()
-    hit = page.locator('.bookmarks-modal [data-action="bookmark-hit"]')
+    hit = page.locator('.notes-modal [data-action="bookmark-hit"]')
     expect(hit).to_have_count(1)
     expect(hit).to_contain_text('Добавил поиск')
     hit.click()
-    expect(page.locator('.bookmarks-modal')).to_have_count(0)
-    # From the sidebar: all chats.
+    expect(page.locator('.notes-modal')).to_have_count(0)
+    # From the sidebar: of the project, on the same page of the window.
     page.locator('.sidebar-link[data-action="bookmarks-open"]').click()
-    expect(page.locator('.bookmarks-modal .tab-button.active')).to_have_text('Все закладки')
+    expect(page.locator('.notes-kinds .active')).to_have_text('Закладки 1')
+    expect(page.locator('.notes-scope .active')).to_have_text('Проект atlas')
+    expect(hit).to_have_count(1)
 
 
 def test_the_command_palette_runs_actions_and_opens_settings(page):  # noqa: F811

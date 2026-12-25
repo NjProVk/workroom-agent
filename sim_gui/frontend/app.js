@@ -159,11 +159,12 @@
      over it. A repeat, or a notice of the same kind (key: "on" then "off"), takes the place of the
      one before, so a failing action builds no wall of errors; a click or its × closes it, and the
      pointer over it keeps it until it leaves. */
-  function toast(message, error = false, key = "") {
+  /* `actions`: what can be done about it right there, [{ words, run }]; each can be done elsewhere too, for whoever is late. */
+  function toast(message, error = false, key = "", actions = []) {
     const stack = $("#toasts");
     // Python reports errors in English; known ones have a translation.
     const text = Way.text(t("errors")?.[message] ?? String(message));
-    const life = error ? 7500 : 3000;
+    const life = actions.length ? 9000 : error ? 7500 : 3000;
     let element = [...stack.children].find((row) => (key && row._key === key) || row._text === text);
     if (!element) {
       while (stack.children.length >= 3) stack.firstElementChild.remove();
@@ -173,17 +174,20 @@
         event.stopPropagation();
         clearTimeout(element._timer);
         element.remove();
+        const chosen = element._actions[event.target.closest(".toast-do")?.dataset.index];
+        if (chosen) Promise.resolve(chosen.run()).catch((failed) => toast(failed.message, true));
       });
-      element.addEventListener("mouseenter", () => clearTimeout(element._timer));
-      element.addEventListener("mouseleave", () => {
+      for (const stay of ["mouseenter", "focusin"]) element.addEventListener(stay, () => clearTimeout(element._timer));
+      for (const go of ["mouseleave", "focusout"]) element.addEventListener(go, () => {
+        clearTimeout(element._timer);
         element._timer = setTimeout(() => element.remove(), element._life);
       });
       stack.append(element);
     }
     element.className = "toast" + (error ? " error" : "");
     element.setAttribute("role", error ? "alert" : "status");
-    Object.assign(element, { _key: key, _text: text, _life: life });
-    element.innerHTML = `<span></span><button type="button" class="toast-close" aria-label="${escape(t("close"))}">${icon("close")}</button>`;
+    Object.assign(element, { _key: key, _text: text, _life: life, _actions: actions });
+    element.innerHTML = `<span></span>${actions.map(({ words }, index) => `<button type="button" class="toast-do" data-index="${index}">${escape(words)}</button>`).join("")}<button type="button" class="toast-close" aria-label="${escape(t("close"))}">${icon("close")}</button>`;
     element.firstElementChild.textContent = text;
     clearTimeout(element._timer);
     element._timer = setTimeout(() => element.remove(), life);
@@ -1447,6 +1451,8 @@
   // The learning mode: courses, in a tab of their own (Settings -> Schedule).
   const studyPage = StudyPage.create({ state, rpc, t, escape, icon, toast, ask, filled, plural, duration, money: (usd) => costs.money(usd), inFront: () => studyShown(),
     openBooks: (folder, name) => projectLibrary.open(folder, name), openSettings: (tab) => settingsModal(tab), tellAgent: (text) => tellAgent(text) });
+  const notesPage = NotesPage.create({ state, rpc, t, escape, icon, toast, filled, time: (at) => messageTime({ at }), selected: () => chatAids.selected(), quote: (text) => chatAids.quote(text),
+    showHit: (hit) => showSearchHit(hit), showChat: () => clickAction("code-tab"), close: (then) => requestCloseModal(then), closePopover: () => closePopover() });
   const phonePage = PhonePage.create({ state, rpc, t, escape, icon, toast, field, toggle, renderSettings: settingsRedraw });
   // What is a switch with a few settings under it, on whichever page it stands; and what is only being tried out.
   const features = Features.create({ state, t, escape, icon, field, textArea, toggle, phone: phonePage, help });
@@ -4024,21 +4030,6 @@
       `<button class="btn primary" data-action="close-modal">${escape(t("close"))}</button></div></footer></section></div>`;
   }
 
-  async function bookmarksDialog(scope = "all") {
-    closePopover();
-    const rows = await rpc("bookmarks", scope === "chat" && state.current ? { id: state.current.id } : {});
-    const tabs = (state.current ? [["chat", "bookmarksChat"]] : []).concat([["all", "bookmarksAll"]]).map(([name, label]) =>
-      `<button class="tab-button${scope === name ? " active" : ""}" aria-pressed="${scope === name}" data-action="bookmarks-open" data-scope="${name}">${escape(t(label))}</button>`).join("");
-    const list = rows.map((row) =>
-      `<button class="search-result" data-action="bookmark-hit" data-id="${escape(row.session_id)}" data-message="${escape(row.message_id)}">${icon("bookmark")}` +
-      `<span><strong>${escape(row.title || t("untitled"))}<em>${escape(t(row.role === "assistant" ? "searchKind_assistant" : "searchKind_user"))}${row.at && messageTime(row) ? " · " + escape(messageTime(row)) : ""}</em></strong>` +
-      `<small class="search-snippet">${escape(row.snippet || "")}</small></span>${icon("arrow-up-right")}</button>`).join("");
-    $("#modal-root").innerHTML =
-      `<div class="modal-overlay"><section class="modal search-modal bookmarks-modal" role="dialog" aria-modal="true" aria-label="${escape(t("bookmarks"))}">` +
-      `<div class="search-header">${icon("bookmark")}<strong>${escape(t("bookmarks"))}</strong><span class="bookmark-tabs">${tabs}</span><kbd>Esc</kbd></div>` +
-      `<div class="search-results">${list || `<div class="sidebar-empty">${escape(t("bookmarksEmpty"))}</div>`}</div></section></div>`;
-  }
-
   /* Command palette (Ctrl+Shift+P): every action and every setting, found by typing. */
   let paletteRows = [], paletteShown = [], paletteIndex = 0;
   function clickAction(action, data = {}) {
@@ -4059,8 +4050,9 @@
       ["search", t("searchSessions"), key("search"), () => searchModal()],
       ["settings", t("settings"), key("settings"), () => settingsModal()],
       ["keyboard", t("shortcutsSheet"), key("help"), () => shortcutSheet()],
-      ["bookmark", t("bookmarksAll"), "", () => bookmarksDialog("all")],
-      chat && ["bookmark", t("bookmarksChat"), "", () => bookmarksDialog("chat")],
+      ["note", t("notes"), "", () => notesPage.open({ kind: "notes" })],
+      ["bookmark", t("bookmarksAll"), "", () => notesPage.open({ kind: "bookmarks", scope: "all" })],
+      chat && ["bookmark", t("bookmarksChat"), "", () => notesPage.open({ kind: "bookmarks", scope: "chat" })],
       ["panel-" + access.side("sidebar_side"), t("shortcutSidebar"), key("sidebar"), () => document.body.classList.toggle("sidebar-hidden")],
       ["panel-" + access.side("details"), t("shortcutDetails"), key("details"), () => toggleDetails()],
       chat && ["activity", t("paletteStatistics"), "", () => openPanel("activity")],
@@ -5857,6 +5849,7 @@
       state.textTarget = editable;
     } else if (selected) {
       rows.push(["text-copy", "copy", "menuCopy"]);
+      if (chatAids.selected()) rows.push(["note-keep", "note", "noteAdd"], ["quote-ask", "quote", "quoteAsk"]);
       state.textTarget = null;
     }
     return rows.map(([action, ic, label]) =>
@@ -5986,7 +5979,7 @@
       if (signals.handle(action, button.dataset) || await prompts.handle(action, button.dataset) || ownCommands.handle(action, button.dataset) ||
           await modelServers.handle(action, button.dataset) || await ownModel.handle(action, button.dataset) ||
           await tasksPage.handle(action, button.dataset) || await answerChecks.handle(action, button.dataset) || await turnFacts.handle(action, button.dataset, button) ||
-          await help.handle(action, button.dataset, button) || points.handle(action, button.dataset) || await shownPage.handle(action, button.dataset) ||
+          await help.handle(action, button.dataset, button) || points.handle(action, button.dataset) || await shownPage.handle(action, button.dataset) || await notesPage.handle(action, button.dataset) ||
           await projectLibrary.handle(action, button.dataset) || await watchersPage.handle(action, button.dataset) || !["study-tab", "study-tab-close"].includes(action) && await studyPage.handle(action, button.dataset) || await memoryPage.handle(action, button.dataset, button) || await phonePage.handle(action, button.dataset) ||
           await screenAsk.handle(action, button.dataset, button) ||
           await externals.handle(action, button.dataset) ||
@@ -6092,6 +6085,7 @@
           toast(t("copied"));
           break;
         case "quote-ask":
+          closePopover();
           chatAids.quote();
           break;
         case "voice":
@@ -6388,9 +6382,6 @@
           if (message) speech.speak(message.id, answerText(message));
           break;
         }
-        case "bookmarks-open":
-          await bookmarksDialog(button.dataset.scope === "chat" && state.current ? "chat" : "all");
-          break;
         case "bookmark-hit":
           await showSearchHit({ id: button.dataset.id, message: button.dataset.message });
           break;
