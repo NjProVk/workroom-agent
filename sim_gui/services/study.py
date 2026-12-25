@@ -586,6 +586,9 @@ class Progress:
         for stage in lesson["stages"]:
             if "tasks" in stage:
                 stage["tasks"] = [one for one in stage["tasks"] if one not in gone or lesson["done"].get(one, {}).get("tries")]
+        # A new thing whose tasks have all gone is told in the next lesson, with tasks to it.
+        bare = {stage.get("step") for stage in lesson["stages"] if stage.get("tasks") == []}
+        lesson["stages"] = [stage for stage in lesson["stages"] if stage.get("tasks") != [] and not (stage["kind"] == "new" and stage["step"] in bare)]
         self.save_lesson({key: value for key, value in lesson.items() if key != "state"}, "out" if lesson["state"] == "ready" else lesson["state"])
 
     def drop(self, identifier):

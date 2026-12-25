@@ -235,6 +235,11 @@ def test_what_was_made_before_is_looked_through_again(course, progress):
     # What nobody has seen is made anew by today's rules; what teaches nothing does not come back, and what was done with it stays.
     assert [task["id"] for task in progress.unseen()] == [good["id"]] and progress.card(known["id"]) is None and len(progress.tries()) == 1
     assert progress.open_lesson()["stages"][0]["tasks"] == [known["id"], good["id"]]
+    # A new thing with no task left to it waits for the next lesson.
+    progress.save_lesson({**lesson, "stages": [{"kind": "recall", "tasks": [known["id"]]}, {"kind": "new", "step": step}, {"kind": "practice", "step": step, "tasks": [idle["id"]]}, {"kind": "result"}]}, "going")
+    progress.add([idle])
+    progress.tidy(course)
+    assert [stage["kind"] for stage in progress.open_lesson()["stages"]] == ["recall", "result"]
     # One that was not begun is put away as a whole.
     progress.add([bad])
     progress.save_lesson({**lesson, "done": {}, "stages": [{"kind": "practice", "step": step, "tasks": [bad["id"], good["id"]]}, {"kind": "result"}]}, "ready")
