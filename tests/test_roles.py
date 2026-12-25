@@ -177,14 +177,18 @@ def tabs_of(page, place):  # noqa: F811
       [node.dataset.tab || node.dataset.id || node.dataset.key || node.dataset.action, node.getAttribute('aria-selected'), node.tabIndex])""")
 
 
-def shows(page, place, wanted):  # noqa: F811
-    """The row of tabs comes to this: it is drawn a moment after what was pressed."""
+def settled(page, place, holds):  # noqa: F811
+    """The row of tabs once this holds for it: it is drawn a moment after what was pressed, and sometimes once more."""
     for _ in range(100):
         told = tabs_of(page, place)
-        if (told if isinstance(wanted[0], list) else [name for name, _on, _stop in told]) == wanted:
-            return
+        if holds(told):
+            return told
         page.wait_for_timeout(30)
-    assert told == wanted
+    raise AssertionError(told)
+
+
+def shows(page, place, wanted):  # noqa: F811
+    settled(page, place, lambda told: (told if isinstance(wanted[0], list) else [name for name, _on, _stop in told]) == wanted)
 
 
 def named_panel(page, tab):  # noqa: F811
@@ -239,11 +243,12 @@ def test_the_tabs_of_the_side_panel(chat):
     row = chat.locator(".details-tabs")
     expect(row).to_have_attribute("role", "tablist")
     assert row.get_attribute("aria-label")
-    names = [name for name, _on, _stop in tabs_of(chat, ".details-tabs")]
-    assert names[0] == "changes" and [name for name, on, stop in tabs_of(chat, ".details-tabs") if on == "true" and stop == 0] == ["changes"]
+    names = [name for name, _on, _stop in settled(chat, ".details-tabs", lambda told: [name for name, on, stop in told if on == "true" and stop == 0] == ["changes"])]
+    assert names[0] == "changes"
     chat.locator('.details-tabs [data-tab="changes"]').focus()
     press(chat, "ArrowRight")
-    assert chat.at() == names[1] and [name for name, on, _stop in tabs_of(chat, ".details-tabs") if on == "true"] == [names[1]]
+    settled(chat, ".details-tabs", lambda told: [name for name, on, _stop in told if on == "true"] == [names[1]])
+    assert chat.at() == names[1]
     assert named_panel(chat, f'.details-tabs [data-tab="{names[1]}"]')
     press(chat, "Home", "ArrowLeft")
     assert chat.at() == names[-1]
@@ -262,10 +267,10 @@ def test_the_pages_of_settings(chat):
     press(chat, "Enter")
     expect(chat.locator("#settings-main h3").first).to_have_text("Доступность")
     assert chat.at() == "accessibility" and named_panel(chat, '#settings-nav-tabs [data-tab="accessibility"]')
-    assert [name for name, on, stop in tabs_of(chat, "#settings-nav-tabs") if on == "true" and stop == 0] == ["accessibility"]
+    settled(chat, "#settings-nav-tabs", lambda told: [name for name, on, stop in told if on == "true" and stop == 0] == ["accessibility"])
     # While a setting is searched for, none of the pages is the one shown.
     chat.locator("#settings-search").fill("шрифт")
-    assert [name for name, on, _stop in tabs_of(chat, "#settings-nav-tabs") if on == "true"] == []
+    settled(chat, "#settings-nav-tabs", lambda told: told and not [name for name, on, _stop in told if on == "true"])
 
 
 @pytest.mark.parametrize("language, forward", [("ru", "ArrowRight"), ("ar", "ArrowLeft")])
@@ -279,7 +284,7 @@ def test_the_tabs_of_a_page_of_settings(chat, language, forward):
     expect(chat.locator("#locks-tab-secrets")).to_be_focused()
     expect(chat.locator("#locks-tab-secrets")).to_have_attribute("aria-selected", "true")
     assert named_panel(chat, "#locks-tab-secrets") and chat.locator(".locks-tabs").get_attribute("aria-label")
-    assert [stop for _name, _on, stop in tabs_of(chat, ".locks-tabs")] == [-1, 0]
+    shows(chat, ".locks-tabs", [["locks", "false", -1], ["secrets", "true", 0]])
     press(chat, "Home")
     expect(chat.locator("#locks-tab-locks")).to_be_focused()
 
