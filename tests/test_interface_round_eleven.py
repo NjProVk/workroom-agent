@@ -142,13 +142,13 @@ def test_a_frames_scrollbar_is_the_apps_slim_one_and_leaves_the_numbers_free():
 
 
 def test_the_context_list_keeps_its_numbers_clear_of_the_scrollbar(page):  # noqa: F811
-    from test_frontend import BREAKDOWN, open_statistics
+    from test_frontend import BREAKDOWN, open_statistics, unfold
     preload(page, [builtin("context-breakdown")])
     many = {**BREAKDOWN, "tools": {**BREAKDOWN.get("tools", {}),
                                     "system_tools": [{"name": f"tool_{index}", "tokens": 1400 - index} for index in range(40)]}}
     open_statistics(page, many)
     frame = page.frame_locator('.ext-block[data-extension="context-breakdown"] iframe')
-    frame.locator('.ctx-toggle[data-part="system_tools"]').click()
+    unfold(frame, "system_tools")
     listed = frame.locator('.ctx-list').first
     expect(listed).to_contain_text('tool_0')
     sizes = listed.evaluate("""node => ({ client: node.clientWidth, offset: node.offsetWidth, scroll: node.scrollHeight,

@@ -206,3 +206,8 @@ def test_a_tunnel_at_rest_gives_its_place_back_and_takes_it_again_with_new_traff
         second.leave()
         assert limits.places["example.com"].busy == 0
     run(work())
+
+
+def test_a_whole_time_is_not_a_second_longer():
+    """Asked again in the same tick of the clock, what is left of 900 s may come out as 900.0000001."""
+    assert [Later(left).seconds for left in (900.0000001, 900, 899.5, 1.2, 0.0)] == [900, 900, 900, 2, 1]

@@ -240,7 +240,7 @@ def test_a_long_retry_after_is_said_with_its_time(place):
         await here.desk.api(here.seat, "done", {"id": told["id"], "status": 429, "retry_after": 900})
         return await here.desk.api(here.seat, "check", {"method": "GET", "url": "https://www.example.com/", "tool": "http_request"})
     told = asyncio.run(work())
-    assert told["allow"] is False and "900 s" in told["reason"] or "899 s" in told["reason"]
+    assert told["allow"] is False and ("900 s" in told["reason"] or "899 s" in told["reason"])
 
 
 # Connections of the relay ------------------------------------------------------------------------------------

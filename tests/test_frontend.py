@@ -852,8 +852,13 @@ MORE_TEXT = r"""() => {
 
 def press(page, selector):
     """A click as a hand makes it. Playwright's own first moves the list to bring the node to the middle, which the chat takes
-    for the reader going up."""
-    box = page.locator(selector).last.bounding_box()
+    for the reader going up. The chat follows what comes: pressed once the node has come to rest."""
+    node, box = page.locator(selector).last, None
+    for _ in range(100):
+        before, box = box, node.bounding_box()
+        if box and box == before:
+            break
+        page.wait_for_timeout(50)
     page.mouse.click(box["x"] + 40, box["y"] + box["height"] / 2)
 
 
@@ -1910,6 +1915,21 @@ def click_until_called(page, button, called, attempts=3):
                 raise
 
 
+def unfold(frame, part):
+    """A part of the context block opened: a click in an extension's frame may be lost on a busy runner (see above)."""
+    toggle, listed = frame.locator(f'.ctx-toggle[data-part="{part}"]'), frame.locator('.ctx-list')
+    toggle.wait_for()
+    shown = listed.count()
+    for _ in range(3):
+        toggle.click()
+        try:
+            expect(listed).to_have_count(shown + 1, timeout=5000)
+            return
+        except AssertionError:
+            continue
+    expect(listed).to_have_count(shown + 1)
+
+
 def test_the_context_is_shown_by_its_parts(page):
     # A built-in extension: in its own sandboxed frame, right under the figures of Statistics.
     preload(page, [builtin("context-breakdown")])
@@ -1923,9 +1943,9 @@ def test_the_context_is_shown_by_its_parts(page):
                  "Свободно", "До автосжатия: 233,4K"):
         expect(section).to_contain_text(text)
     expect(frame.locator('.ctx-seg')).to_have_count(7)
-    frame.locator('.ctx-toggle[data-part="system_tools"]').click()
+    unfold(frame, "system_tools")
     expect(frame.locator('.ctx-list')).to_contain_text('run_command')
-    frame.locator('.ctx-toggle[data-part="memory_files"]').click()
+    unfold(frame, "memory_files")
     expect(frame.locator('.ctx-list').last).to_contain_text('Заметки из памяти')
     click_until_called(page, frame.locator('[data-action="context_exact"]'),
                        "window.__fixture.calls.some((call) => call.method === 'context_breakdown' && call.args.exact)")
@@ -1949,7 +1969,7 @@ def test_the_context_block_stays_loaded_through_turns_and_pinning(page):
     # The panel may draw its blocks once more as the page settles: a click that went to the frame
     # before that is clicked again, so the part is open in the frame the page keeps.
     for _ in range(3):
-        frame.locator('.ctx-toggle[data-part="system_tools"]').click()
+        unfold(frame, "system_tools")
         try:
             expect(frame.locator('.ctx-list')).to_contain_text('run_command', timeout=3000)
             break

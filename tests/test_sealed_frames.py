@@ -219,10 +219,8 @@ def test_an_extensions_block_reaches_nothing(opened):
              "actions": [], "height": 40, "names": {}, "descriptions": {}, "texts": {}, "enabled": True, "css": "",
              "code": "let gone=0;Workroom.onData(()=>{if(gone)return;gone=1;" + code + "});"} for name, code in outside.scripts().items()]
     page = open_page("sessionStorage.setItem('fixtureExtensions', " + json.dumps(json.dumps({"extensions": rows, "examples": [], "folder": "x"})) + ");")
-    if not page.locator(".ext-block").count():
-        page.evaluate("document.querySelector('[data-action=show-activity]')?.click()")
-    page.wait_for_selector(".ext-block", state="attached")
-    assert page.locator(".ext-block").count() == len(rows)
+    page.locator('[data-action="show-activity"]').click()  # there once the chat is open
+    playwright.expect(page.locator(".ext-block")).to_have_count(len(rows))
     seen, heard, asked = network()
     assert (seen, heard) == (set(), set())
     assert {path for path in asked if path != "/extension.html"} == set()

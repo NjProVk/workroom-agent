@@ -21,12 +21,17 @@ HOLD_MOST = 86400  # a Retry-After longer than a day is a day
 KEPT = 2000        # hosts remembered
 
 
+def whole(seconds: float) -> int:
+    """Up to a whole second. What is left of 900 s in the same tick of the clock is 900.0000001, and that is not 901."""
+    return math.ceil(seconds - 0.001)
+
+
 class Later(Exception):
     """The turn does not come soon enough: seconds until it may."""
 
     def __init__(self, seconds: float, why: str = "busy"):
         super().__init__(why)
-        self.seconds, self.why = max(1, math.ceil(seconds)), why
+        self.seconds, self.why = max(1, whole(seconds)), why
 
 
 class NeedsWord(Exception):
@@ -171,7 +176,7 @@ class Pace:
         """The hosts left alone now, each with the seconds to go; asks: those that wait for the user's word
         too, with none."""
         now = self.clock()
-        return [{"host": host, "seconds": 0 if place.asks else math.ceil(place.until - now)} for host, place in list(self.places.items())
+        return [{"host": host, "seconds": 0 if place.asks else whole(place.until - now)} for host, place in list(self.places.items())
                 if (asks if place.asks else place.until > now)]
 
     def state(self, host: str) -> dict:

@@ -74,6 +74,7 @@ def test_a_list_stands_by_its_own_words(page):  # noqa: F811
         setting(page, language=language)
         page.evaluate("() => { const s = window.__fixture.session; s.messages = s.messages.filter((one) => one.id !== 'said'); }")
         said = answer(page, f"{ours}\n\nثم\n\n{theirs}\n\n> цитата\n\n> اقتباس")
+        expect(said.locator("ul, blockquote")).to_have_count(4)
         assert said.locator("ul, blockquote").evaluate_all("(nodes) => nodes.map((node) => getComputedStyle(node).direction)") == ["ltr", "rtl", "ltr", "rtl"], language
 
 
