@@ -447,7 +447,7 @@ window.Transcript = (() => {
       });
     }
     function aim(place, left, top) {
-      const mark = build("span", "screen-aim", String(place.number));
+      const mark = build("span", "screen-aim", place.number ? `<b>${place.number}</b>` : "");
       mark.setAttribute("aria-hidden", "true");
       mark.style.left = left;
       mark.style.top = top;
@@ -478,9 +478,9 @@ window.Transcript = (() => {
         if (!there.length) return;
         box.hidden = false;
         // In a low window it leaves the room to the lines and the buttons under it.
-        const room = box.clientWidth, tall = Math.max(90, Math.min(150, innerHeight * 0.15)), edge = 34, xs = there.map(({ x }) => x), ys = there.map(({ y }) => y);
-        const [x0, x1, y0, y1] = [Math.min(...xs) - edge, Math.max(...xs) + edge, Math.min(...ys) - edge, Math.max(...ys) + edge];
-        const scale = Math.min(1, room / (x1 - x0), tall / (y1 - y0)), height = Math.min(tall, high * scale);
+        const room = box.clientWidth, tall = Math.max(90, Math.min(150, innerHeight * 0.15)), xs = there.map(({ x }) => x), ys = there.map(({ y }) => y);
+        const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+        const scale = Math.min(1, (room - 44) / (x1 - x0 || 1), (tall - 44) / (y1 - y0 || 1)), height = Math.min(tall, high * scale);
         // The places in the middle, and nothing beyond the picture's own edge while it is larger than the card.
         const put = (size, whole, from, to) => size >= whole * scale ? (size - whole * scale) / 2 : Math.min(0, Math.max(size - whole * scale, size / 2 - ((from + to) / 2) * scale));
         const left = put(room, wide, x0, x1), top = put(height, high, y0, y1);

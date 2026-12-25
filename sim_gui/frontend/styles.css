@@ -3853,21 +3853,26 @@ body.scrollbar-drag iframe {
 /* Where the mouse will go: seen on a light window and on a dark one alike. */
 .screen-aim {
   position: absolute;
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
   transform: translate(-50%, -50%);
   border: 2px solid #fff;
   border-radius: 50%;
-  background: color-mix(in srgb, #d92d20 34%, transparent);
-  box-shadow: 0 0 0 2px #d92d20, 0 1px 6px rgb(0 0 0 / 45%);
-  color: #fff;
-  font-size: calc(12px * var(--text-scale, 1));
-  font-weight: 700;
-  line-height: 1;
-  text-shadow: 0 0 3px #7a1410, 0 0 1px #7a1410;
+  box-shadow: 0 0 0 2px #d92d20, inset 0 0 0 1px #d92d20, 0 1px 6px rgb(0 0 0 / 45%);
   pointer-events: none;
+}
+.screen-aim > b {
+  position: absolute;
+  bottom: calc(100% - 7px);
+  left: calc(100% - 7px);
+  min-width: 17px;
+  padding: 2px 4px;
+  border-radius: 9px;
+  background: #d92d20;
+  color: #fff;
+  font-size: calc(11px * var(--text-scale, 1));
+  line-height: 13px;
+  text-align: center;
 }
 .tool-image figcaption {
   display: flex;
