@@ -8,6 +8,10 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Added
 
+- Notes of your own, in one window with the bookmarks (“Bookmarks and notes” in the sidebar): select a piece of a chat and
+  press “To notes” beside it or in its menu, or write your own in the window. A note stays in its project until you show it
+  in all of them, leads back to the message it came from and outlives the chat. No model sees your notes: one goes to it
+  only when you put it into a message.
 - The screen of another device (Settings → Devices, closed for each one until you open it): the agent looks at it and,
   if you allow that too, uses its mouse and keyboard, over SSH as well as through the program there. A card asks about
   each look and each step, and shows on the picture where a click will go, until you allow it for the chat. Meanwhile a
@@ -295,6 +299,7 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Fixed
 
+- In the model menu the arrow keys lost their place when the server's list came in.
 - A picture that a tool of an MCP server returned, such as a screenshot or a chart, was not shown in the chat, and some
   model servers refused the request that held it. Now it is shown under its call, and the model gets it after the
   results of the step.

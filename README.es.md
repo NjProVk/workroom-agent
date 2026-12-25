@@ -298,7 +298,7 @@ En las distribuciones de macOS y Linux, inicia el lanzador con `--cli` (`./workr
 - Espacios de trabajo con un nombre, una o varias carpetas y sus chats en forma de árbol.
 - Varios chats a la vez, cada uno con su propio proceso del motor, permisos, memoria y conexiones MCP.
 - El propio modelo pone nombre a un chat nuevo, en la primera línea de su primera respuesta; el nombre que pongas tú no se toca nunca.
-- Dos chats en paralelo, un índice para los chats largos, marcadores y búsqueda con filtros en todos los chats.
+- Dos chats en paralelo, un índice para los chats largos, marcadores, notas propias y búsqueda con filtros en todos los chats.
 - Edita, elimina o vuelve a enviar un mensaje. Abre una rama de chat a partir de cualquier mensaje. Genera otra respuesta conservando las anteriores como variantes.
 - «Preguntar sobre esto»: selecciona texto de una respuesta para citarlo en tu siguiente mensaje.
 - Elementos visuales en las respuestas, con maquetas, diagramas y gráficos pequeños en los colores de tu tema y botones que insertan una respuesta en el cuadro de texto.

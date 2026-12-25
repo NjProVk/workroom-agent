@@ -298,7 +298,7 @@ Dans les versions macOS et Linux, lancez l’application avec `--cli` (`./workro
 - Espaces de travail avec un nom, un ou plusieurs dossiers et leurs discussions, affichés en arborescence.
 - Plusieurs discussions simultanées, chacune avec son propre processus moteur, ses autorisations, sa mémoire et ses connexions MCP.
 - Le modèle nomme lui-même une nouvelle discussion, à la première ligne de sa première réponse ; un nom que vous donnez n’est jamais touché.
-- Deux chats côte à côte, un sommaire des longues discussions, des signets et une recherche avec filtres dans toutes les discussions.
+- Deux chats côte à côte, un sommaire des longues discussions, des favoris, vos propres notes et une recherche avec filtres dans toutes les discussions.
 - Modification, suppression ou renvoi d’un message. Création d’une branche de discussion depuis n’importe quel message. Régénération d’une réponse en conservant les variantes précédentes.
 - « Poser une question à ce sujet » : sélectionnez du texte dans une réponse pour le citer dans votre prochain message.
 - Visuels dans les réponses, avec des maquettes, des schémas et de petits graphiques aux couleurs de votre thème, et des boutons qui insèrent une réponse dans la zone de saisie.

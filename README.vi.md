@@ -298,7 +298,7 @@ Trong bản dựng cho macOS và Linux, chạy trình khởi động với `--cl
 - Không gian làm việc có tên, một hoặc nhiều thư mục và các cuộc trò chuyện, hiển thị theo dạng cây.
 - Mở nhiều cuộc trò chuyện cùng lúc, mỗi cuộc có tiến trình bộ máy, quyền, bộ nhớ và kết nối MCP riêng.
 - Mô hình tự đặt tên cho cuộc trò chuyện mới, ở dòng đầu tiên của câu trả lời đầu tiên. Tên do bạn đặt không bao giờ bị thay.
-- Hai cuộc trò chuyện cạnh nhau, mục lục cho cuộc trò chuyện dài, dấu trang và tìm kiếm qua mọi cuộc trò chuyện với bộ lọc.
+- Hai cuộc trò chuyện cạnh nhau, mục lục cho cuộc trò chuyện dài, dấu trang, ghi chú của riêng bạn và tìm kiếm qua mọi cuộc trò chuyện với bộ lọc.
 - Chỉnh sửa, xóa hoặc gửi lại tin nhắn. Tách một cuộc trò chuyện mới từ bất kỳ tin nhắn nào. Tạo lại câu trả lời và giữ các bản trước.
 - “Hỏi về nội dung này”: chọn văn bản trong câu trả lời để trích dẫn trong tin nhắn tiếp theo.
 - Nội dung trực quan trong câu trả lời gồm bản mẫu, sơ đồ và biểu đồ nhỏ theo màu giao diện của bạn, với các nút chèn câu trả lời vào ô nhập tin nhắn.

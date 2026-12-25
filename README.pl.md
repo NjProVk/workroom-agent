@@ -298,7 +298,7 @@ W pakietach dla macOS i Linuxa uruchom aplikację z `--cli` (`./workroom-agent -
 - Obszary robocze z nazwą, co najmniej jednym folderem i czatami, wyświetlane w drzewie.
 - Wiele czatów naraz, każdy z własnym procesem silnika, uprawnieniami, pamięcią i połączeniami MCP.
 - Nowy czat nazywa sam model, w pierwszym wierszu pierwszej odpowiedzi; nazwa nadana przez Ciebie nigdy nie jest ruszana.
-- Dwa czaty obok siebie, spis treści długiego czatu, zakładki i wyszukiwanie we wszystkich czatach z filtrami.
+- Dwa czaty obok siebie, spis treści długiego czatu, zakładki, własne notatki i wyszukiwanie we wszystkich czatach z filtrami.
 - Edycja, usuwanie i ponowne wysyłanie wiadomości. Rozgałęzianie czatu od dowolnej wiadomości. Ponowne generowanie odpowiedzi z zachowaniem wcześniejszych wariantów.
 - „Zapytaj o to”: zaznacz fragment odpowiedzi, aby zacytować go w następnej wiadomości.
 - Wizualizacje w odpowiedziach, w tym makiety, diagramy i małe wykresy w kolorach Twojego motywu, z przyciskami wstawiającymi odpowiedź do pola wiadomości.

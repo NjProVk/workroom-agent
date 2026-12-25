@@ -298,7 +298,7 @@ Nos pacotes para macOS e Linux, inicie o aplicativo com `--cli` (`./workroom-age
 - Espaços de trabalho com nome, uma ou mais pastas e seus chats, exibidos em árvore.
 - Vários chats ao mesmo tempo, cada um com processo do motor, permissões, memória e conexões MCP próprios.
 - O próprio modelo dá nome a um chat novo, na primeira linha da primeira resposta; um nome dado por você nunca é tocado.
-- Dois chats lado a lado, um índice para chats longos, marcadores e busca com filtros em todos os chats.
+- Dois chats lado a lado, um índice para chats longos, favoritos, suas próprias notas e busca com filtros em todos os chats.
 - Edite, exclua ou reenvie uma mensagem. Abra uma ramificação a partir de qualquer mensagem. Gere uma resposta novamente e preserve as anteriores como variantes.
 - «Perguntar sobre isto»: selecione um trecho da resposta para citá-lo em sua próxima mensagem.
 - Elementos visuais nas respostas, com mockups, diagramas e gráficos pequenos nas cores do seu tema e botões que inserem uma resposta no campo de mensagem.

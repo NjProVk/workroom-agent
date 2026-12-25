@@ -3,7 +3,7 @@
    one: it goes to a model only when the user puts it into a message. */
 window.NotesPage = { create(host) {
   "use strict";
-  const { state, rpc, t, escape, icon, toast, filled, time, selected, quote, showHit, showChat, close, closePopover } = host;
+  const { state, rpc, t, escape, icon, toast, filled, time, selected, quote, showHit, showChat, close, closePopover, placeToasts } = host;
   const $ = (selector) => document.querySelector(selector);
   const WRONG = new Set(["noteLost", "noteEmpty", "noteLong"]);
   const view = { kind: "", scope: "", data: null, marks: [], shown: 0, turn: 0 };
@@ -81,6 +81,7 @@ window.NotesPage = { create(host) {
         `aria-expanded="${open}" aria-describedby="note-of-${escape(id)}">${escape(t(open ? "noteFold" : "noteWhole"))}</button>`);
     }
     list.scrollTop = top;
+    placeToasts(); // the window is as high as what is in it
   }
 
   function card(note) {

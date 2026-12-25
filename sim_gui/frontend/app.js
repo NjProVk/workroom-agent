@@ -1453,7 +1453,7 @@
   const studyPage = StudyPage.create({ state, rpc, t, escape, icon, toast, ask, filled, plural, duration, money: (usd) => costs.money(usd), inFront: () => studyShown(),
     openBooks: (folder, name) => projectLibrary.open(folder, name), openSettings: (tab) => settingsModal(tab), tellAgent: (text) => tellAgent(text) });
   const notesPage = NotesPage.create({ state, rpc, t, escape, icon, toast, filled, time: (at) => messageTime({ at }), selected: () => chatAids.selected(), quote: (text) => chatAids.quote(text),
-    showHit: (hit) => showSearchHit(hit), showChat: () => clickAction("code-tab"), close: (then) => requestCloseModal(then), closePopover: () => closePopover() });
+    showHit: (hit) => showSearchHit(hit), showChat: () => clickAction("code-tab"), close: (then) => requestCloseModal(then), closePopover: () => closePopover(), placeToasts: () => placeToasts() });
   const phonePage = PhonePage.create({ state, rpc, t, escape, icon, toast, field, toggle, renderSettings: settingsRedraw });
   // What is a switch with a few settings under it, on whichever page it stands; and what is only being tried out.
   const features = Features.create({ state, t, escape, icon, field, textArea, toggle, phone: phonePage, help });

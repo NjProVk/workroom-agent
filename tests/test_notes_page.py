@@ -335,7 +335,12 @@ def test_the_word_of_it_never_lies_over_the_window(desk, page):  # noqa: F811
     page.wait_for_function("(low) => document.querySelector('#toasts .toast').getBoundingClientRect().top >= low", arg=box["y"] + box["height"])
     page.locator(CARD).first.locator('[data-action="note-remove"]').click()
     expect(told).to_contain_text("Заметка удалена")
-    assert told.bounding_box()["y"] >= box["y"] + box["height"] - 1
+    under = "() => document.querySelector('#toasts .toast').getBoundingClientRect().top >= document.querySelector('.notes-modal').getBoundingClientRect().bottom - 1"
+    page.wait_for_function(under)
+    for kind in ("bookmarks", "notes"):  # one is lower than the other
+        page.locator(f'.notes-kinds [data-name="{kind}"]').click()
+        expect(page.locator(".notes-kinds .active")).to_have_attribute("data-name", kind)
+        page.wait_for_function(under)
 
 
 @pytest.mark.parametrize("width", [700, 520])

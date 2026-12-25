@@ -298,7 +298,7 @@ Starten Sie in den Paketen für macOS und Linux den Launcher mit `--cli` (`./wor
 - Arbeitsbereiche mit Namen, einem oder mehreren Ordnern und ihren Chats in einer Baumansicht.
 - Mehrere Chats gleichzeitig, jeweils mit eigenem Engine-Prozess, Berechtigungen, Speicher und MCP-Verbindungen.
 - Das Modell benennt einen neuen Chat selbst, in der ersten Zeile seiner ersten Antwort; ein Name von Ihnen bleibt immer.
-- Zwei Chats nebeneinander, eine Übersicht für lange Chats, Lesezeichen und eine Suche mit Filtern über alle Chats.
+- Zwei Chats nebeneinander, eine Übersicht für lange Chats, Lesezeichen, eigene Notizen und eine Suche mit Filtern über alle Chats.
 - Nachrichten bearbeiten, löschen oder erneut senden. Von jeder Nachricht einen neuen Chat abzweigen. Antworten neu erstellen und frühere Varianten behalten.
 - „Dazu fragen“: Markieren Sie Text in einer Antwort, um ihn in Ihrer nächsten Nachricht zu zitieren.
 - Visualisierungen in Antworten mit Entwürfen, Schaubildern und kleinen Diagrammen in den Farben Ihres Designs und mit Schaltflächen, die eine Antwort ins Eingabefeld einfügen.

@@ -405,7 +405,7 @@ replaces the app's folder.
 - Workspaces: a name, one or more folders and their chats, shown as a tree.
 - Many chats at once, each with its own engine process, permissions, memory and MCP connections.
 - The model names a new chat itself, in the first line of its first answer; a name of your own is never touched.
-- Two chats side by side; an outline of a long chat; bookmarks; search across every chat with filters.
+- Two chats side by side; an outline of a long chat; bookmarks and notes of your own; search across every chat with filters.
 - Edit, delete or resend a message; branch a new chat from any message; write an answer again and keep
   the earlier ones as variants.
 - "Ask about this": select text in an answer to quote it in your next message.
