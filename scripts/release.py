@@ -66,6 +66,20 @@ def bump(version: str, root: Path = ROOT, today: datetime.date | None = None) ->
         changelog.write_text(text, encoding="utf-8")
 
 
+def flowing(text: str) -> str:
+    """The text with each paragraph and list entry on one line: GitHub breaks a release's lines where the text does."""
+    rows, code = [], False
+    for line in text.split("\n"):
+        if line.startswith("```"):
+            code = not code
+        goes_on = rows and rows[-1] and not code and line.strip() and not re.match(r"```|#|\||- |\d+\. ", line) and not re.match(r"```|#|\|", rows[-1])
+        if goes_on:
+            rows[-1] += " " + line.strip()
+        else:
+            rows.append(line)
+    return "\n".join(rows)
+
+
 def notes(tag: str, root: Path = ROOT) -> str:
     version = tag[1:] if tag.startswith("v") else tag
     name = f"WorkroomAgent-{version}"
@@ -82,7 +96,10 @@ def notes(tag: str, root: Path = ROOT) -> str:
     # A link to a file of the repository leads nowhere from a release's page: to that file at this tag.
     changes = re.sub(r"(?<!`)(\[[^\]`]+\])\((?!https?://|#)([^)\s]+)\)", rf"\1(https://github.com/{REPOSITORY}/blob/{tag}/\2)", section(version, root))
     rows = "\n".join(f"| {system} | [`{file}`]({base}/{file}) | {how} |" for system, file, how in files)
-    return f"""{changes}
+    # A few words of its own lead a version with a long list, and the files come before that list.
+    lead, heading, rest = changes.partition("### ")
+    first, last = (lead.strip(), f"## All the changes\n\n### {rest}\n\n") if lead.strip() and heading else (changes, "")
+    return flowing(f"""{first}
 
 ## Download
 
@@ -119,8 +136,8 @@ With the [GitHub CLI](https://cli.github.com/):
 gh attestation verify {name}-windows-x64-setup.exe --repo {REPOSITORY}
 ```
 
-**Full changes:** [CHANGELOG.md](https://github.com/{REPOSITORY}/blob/{tag}/CHANGELOG.md)
-"""
+{last}**Full changes:** [CHANGELOG.md](https://github.com/{REPOSITORY}/blob/{tag}/CHANGELOG.md)
+""")
 
 
 def main(argv: list[str]) -> int:

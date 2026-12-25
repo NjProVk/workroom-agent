@@ -66,6 +66,33 @@ def test_links_of_the_release_text_lead_to_the_files_of_that_version(tmp_path):
     assert not re.findall(r"\]\((?!https://|#)[^)\s]+\)", current)
 
 
+def test_a_sentence_of_the_release_text_is_one_line(tmp_path):
+    """GitHub breaks a line of a release where the file does: CHANGELOG.md's wrapped sentences came out in pieces."""
+    (tmp_path / "CHANGELOG.md").write_text("## [1.2.3] - 2026-12-25\n\nIt reaches\nfurther:\n\n### Added\n\n- One thing that\n  goes on\n  and on.\n- Two\n\n"
+                                           "```bash\nfirst\n  second\n```\n", encoding="utf-8")
+    text = tool().notes("v1.2.3", tmp_path)
+    assert text.startswith("It reaches further:\n\n## Download\n")
+    assert "\n### Added\n\n- One thing that goes on and on.\n- Two\n\n```bash\nfirst\n  second\n```\n" in text
+    code, before = False, ""
+    for line in tool().notes("v" + tool().current()).splitlines():
+        if line.startswith("```"):
+            code = not code
+        elif not code and line and before and not before.startswith("```"):
+            assert line.startswith(("- ", "|", "#")), (before, line)
+        before = line
+
+
+def test_the_files_come_before_a_long_list_of_changes(tmp_path):
+    """A version with a few words of its own first: those, the files, and then every change. Without them the changes lead."""
+    log = tmp_path / "CHANGELOG.md"
+    log.write_text("## [1.2.3] - 2026-12-25\n\nIn short: more.\n\n### Added\n\n- One\n\n## [1.2.2] - 2026-12-01\n\n### Fixed\n\n- Two\n", encoding="utf-8")
+    text = tool().notes("v1.2.3", tmp_path)
+    places = [text.index(part) for part in ("In short: more.", "## Download", "## First start", "## Check the files", "## All the changes", "### Added", "**Full changes:**")]
+    assert places == sorted(places)
+    small = tool().notes("v1.2.2", tmp_path)
+    assert small.startswith("### Fixed\n\n- Two\n\n## Download") and "All the changes" not in small
+
+
 def test_a_bump_moves_unreleased_changes_under_the_new_version(tmp_path):
     release = tool()
     (tmp_path / "sim_gui").mkdir()
