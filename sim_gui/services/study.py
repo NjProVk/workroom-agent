@@ -393,8 +393,8 @@ def shown(task) -> dict:
         out["pick"] = len(task["answer"])
     if task["kind"] == "gaps":
         out["gaps"] = len(task["gaps"])
-    if task["kind"] == "write":
-        out["code"] = task["code"]
+    if task.get("code") or task.get("exact"):
+        out["code"] = True
     if task["kind"] == "number":
         out["asks"] = {"equation": "roots", "derivative": "formula", "same": "formula"}.get(task["check"].get("kind"), "number")
     if task.get("source"):

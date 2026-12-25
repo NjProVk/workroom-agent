@@ -228,6 +228,26 @@ def test_gaps_are_filled_where_they_stand(world, page):  # noqa: F811
     expect(card.locator(".st-gap-told b")).to_have_text(["been", "since"])
 
 
+def test_a_program_looks_like_one(world, page):  # noqa: F811
+    """Its lines keep their spaces and stand in letters of one width; what is said about it does not."""
+    steps = [{"id": f"s{n}", "title": f"Шаг {n}", "can": "выводит текст", "about": "", "kind": "computer", "by": ["type"], "needs": [], "week": 1, "risk": ""} for n in (1, 2, 3)]
+    world.lesson({"kind": "gaps", "text": "Заполни пропуски, чтобы программа вывела числа от 0 до 2.\n\nfor i in ___(3):\n    ___(i)", "answers": [["range"], ["print"]]},
+                 {"kind": "choose", "text": "Выбери строку, которая выведет Да.", "options": ['print("Да")', 'Print("Да")', "print(Да)"], "answer": 'print("Да")'}, steps=steps)
+    card = page.locator("#study-task")
+    expect(card.locator(".st-text p")).to_have_count(2)
+    expect(card.locator(".st-text p.code")).to_have_count(1)
+    assert "\n    " in card.locator(".st-text p.code").evaluate("(node) => [...node.childNodes].map((one) => one.nodeName === 'BR' ? '\\n' : one.nodeName === 'INPUT' ? '_' : one.textContent).join('')")
+    card.locator(".st-gap").nth(0).fill("range")
+    card.locator(".st-gap").nth(1).fill("Print")
+    card.get_by_role("button", name="Точно").click()
+    expect(card.locator(".st-verdict")).to_contain_text("посмотри")  # another case: worth another look, and no mistake yet
+    card.locator(".st-gap").nth(1).fill("print")
+    card.get_by_role("button", name="Точно").click()
+    expect(card.locator(".st-verdict")).to_contain_text("Верно")
+    page.locator("#study-next").click()
+    expect(card.locator(".st-option code")).to_have_count(3)
+
+
 def test_a_phrase_is_built_out_of_pieces(world, page):  # noqa: F811
     world.lesson({"kind": "build", "text": "Скажи по-английски: я пошёл домой", "items": ["I", "went", "home"], "extra": ["go", "house"], "hints": ["Это уже было."]})
     card = page.locator("#study-task")

@@ -30,7 +30,13 @@ window.StudyPage = (function studyPage() {
     const button = (action, ic, label, more = "", look = "") => `<button type="button" class="btn${look}" data-action="${action}" ${more}>${ic ? icon(ic) : ""}${escape(label)}</button>`;
     const plain = (action, label, more = "") => `<button type="button" class="st-plain" data-action="${action}" ${more}>${escape(label)}</button>`;
     /* What a model wrote: its own direction, a paragraph where it left a line free. */
-    const words = (text, cls = "") => String(text || "").split(/\n{2,}/).filter((one) => one.trim()).map((one) => `<p dir="auto"${cls ? ` class="${cls}"` : ""}>${Way.said(one.trim()).replace(/\n/g, "<br>")}</p>`).join("");
+    const words = (text, cls = "") => String(text || "").split(/\n{2,}/).filter((one) => one.trim()).map((one) => coded(one) ? `<p class="code" dir="ltr">${escape(one.replace(/^\n+|\s+$/g, ""))}</p>`
+      : `<p dir="auto"${cls ? ` class="${cls}"` : ""}>${Way.said(one.trim()).replace(/\n/g, "<br>")}</p>`).join("");
+    /* Where a program is learned: lines of one keep their spaces and stand in letters of one width. */
+    const LINE = /^\s*(#.*|(import|from|def|class|for|while|if|elif|else|try|except|return|with|const|let|var|function)\b.*[:;{)\w]|[\w.[\]"', ]+\s*[-+*/]?=[^=].*|[\w.]+\(.*\)?;?|[)\]}].*|.*[{;]|.*:)\s*$/;
+    const programming = () => view.course?.course.steps.some((step) => step.kind === "computer");
+    const coded = (text) => programming() && /\w\(|\w ?=|:\s*(\n|$)|[{};]/.test(text) && text.split("\n").every((line) => !line.trim() || LINE.test(line)) && !/^\S+ [^\n(="]{12,}[.?!:]$/.test(text.trim());
+    const piece = (text) => (programming() && /\w\(|["'[\]{}=<>]/.test(text) ? `<code dir="ltr">${escape(text)}</code>` : `<span dir="auto">${Way.said(text)}</span>`);
     const bdi = (text) => `<bdi>${escape(text)}</bdi>`;
     const select = (path, rows, chosen, label) => `<select data-study="${path}" id="study-${path.replace(/\W/g, "-")}" aria-label="${escape(label)}">${rows.map(([value, name]) => `<option value="${escape(value)}"${String(value) === String(chosen) ? " selected" : ""}>${escape(name)}</option>`).join("")}</select>`;
     const minutes = (chosen) => [...new Set([...MINUTES, Number(chosen)])].sort((a, b) => a - b).map((one) => [one, plural("studyMinutes", one)]);
@@ -457,16 +463,16 @@ window.StudyPage = (function studyPage() {
       const off = open || checking ? " disabled" : "";
       const way = {
         choose: () => `<div class="st-options" role="group" aria-label="${escape(t("studyKind_choose"))}">${task.options.map((one, at) => `<button type="button" id="study-option-${at}" class="st-option${open && one === task.answer ? " right" : !open && heard.verdict === "wrong" && one === done.typed ? " wrong" : ""}" ` +
-          `data-action="study-option" data-value="${escape(one)}" aria-pressed="${one === (typed ?? (open ? done.typed : ""))}"${off}><b aria-hidden="true">${escape(number(at + 1))}</b><span dir="auto">${Way.said(one)}</span></button>`).join("")}</div>`,
+          `data-action="study-option" data-value="${escape(one)}" aria-pressed="${one === (typed ?? (open ? done.typed : ""))}"${off}><b aria-hidden="true">${escape(number(at + 1))}</b>${piece(one)}</button>`).join("")}</div>`,
         pick: () => {
           const chosen = Array.isArray(typed) ? typed : Array.isArray(done.typed) ? done.typed : [];
           return `<div class="st-options" role="group" aria-label="${escape(filled("studyKind_pick", { n: task.pick }))}">${task.options.map((one, at) => { const mine = chosen.includes(one), right = task.right?.includes(one);
-            return `<button type="button" id="study-option-${at}" class="st-option many${right ? " right" : open && mine ? " wrong" : ""}" data-action="study-pick" data-value="${escape(one)}" aria-pressed="${mine}"${off}><b aria-hidden="true">${mine || right ? icon("check") : ""}</b><span dir="auto">${Way.said(one)}</span></button>`; }).join("")}</div>`;
+            return `<button type="button" id="study-option-${at}" class="st-option many${right ? " right" : open && mine ? " wrong" : ""}" data-action="study-pick" data-value="${escape(one)}" aria-pressed="${mine}"${off}><b aria-hidden="true">${mine || right ? icon("check") : ""}</b>${piece(one)}</button>`; }).join("")}</div>`;
         },
         gaps: () => "",
         build: () => {
           const chosen = Array.isArray(typed) ? typed : open && Array.isArray(done.typed) ? done.typed : [], left = open ? [] : task.options.filter((one) => !chosen.includes(one));
-          const tiles = (rows, action) => rows.map((one) => `<button type="button" class="st-tile" data-action="${action}" data-value="${escape(one)}"${off}><span dir="auto">${Way.said(one)}</span></button>`).join("");
+          const tiles = (rows, action) => rows.map((one) => `<button type="button" class="st-tile" data-action="${action}" data-value="${escape(one)}"${off}>${piece(one)}</button>`).join("");
           return `<div class="st-tray" role="group" aria-label="${escape(t("studyYourOrder"))}">${tiles(chosen, "study-unorder")}</div>` + (left.length ? `<div class="st-tiles">${tiles(left, "study-order")}</div>` : "");
         },
         write: () => `<textarea id="study-answer" class="st-write${task.code ? " code" : ""}" data-study-text="${task.id}" rows="8" maxlength="4000" ${task.code ? 'dir="ltr" spellcheck="false"' : 'dir="auto"'} aria-label="${escape(t("studyAnswer"))}" placeholder="${escape(t("studyAnswer"))}"${off}></textarea>`,
@@ -479,7 +485,7 @@ window.StudyPage = (function studyPage() {
           `${task.options.map((right) => `<option value="${escape(right)}"${(typed || (open && done.typed) || {})[one] === right ? " selected" : ""}>${escape(Way.sheer(right))}</option>`).join("")}</select></div>`).join("")}</div>`,
         explain: () => `<textarea id="study-answer" data-study-text="${task.id}" rows="4" maxlength="4000" dir="auto" aria-label="${escape(t("studyAnswer"))}" placeholder="${escape(t("studyAnswer"))}"${off}></textarea>`,
         do: () => "",
-      }[task.kind] || (() => `<input id="study-answer" data-study-text="${task.id}" maxlength="400" dir="auto" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="${escape(t("studyAnswer"))}" placeholder="${escape(t(task.kind === "number" ? "studyAnswer_" + task.asks : "studyAnswer"))}"${off}>`);
+      }[task.kind] || (() => `<input id="study-answer"${task.code ? ' class="code"' : ""} data-study-text="${task.id}" maxlength="400" dir="${task.code ? "ltr" : "auto"}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="${escape(t("studyAnswer"))}" placeholder="${escape(t(task.kind === "number" ? "studyAnswer_" + task.asks : "studyAnswer"))}"${off}>`);
       const send = open ? "" : checking ? `<p class="st-work" role="status"><span class="spinner"></span>${escape(t("studyTeacherLooks"))}</p>`
         : task.kind === "do" ? `<div class="st-row">${button("study-did", "check", t("studyDid"), 'data-value="yes"', " primary")}${button("study-did", "", t("studyDidNot"), 'data-value="no"')}</div>`
           : `<div class="st-row st-send">${button("study-answer", "", t("studySure"), 'data-sure="1" id="study-sure"', " primary")}${button("study-answer", "", t("studyUnsure"), "")}${button("study-solution", "", t("studyDontKnow"), 'id="study-dunno"')}<small>${escape(t("studySureHelp"))}</small></div>`;
@@ -498,7 +504,7 @@ window.StudyPage = (function studyPage() {
         return done.open ? `<span class="st-gap-told ${right ? "right" : "missed"}"><b dir="auto">${Way.said(task.right[at])}</b>${!right && mine[at] ? `<del dir="auto">${Way.said(mine[at])}</del>` : ""}</span>`
           : `<input class="st-gap${done.marks ? right ? " right" : " wrong" : ""}" id="study-gap-${at}" data-study-gap="${at}" maxlength="80" dir="auto" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="${escape(filled("studyGapN", { n: at + 1 }))}"${off}>`;
       };
-      return task.text.split(/\n{2,}/).map((part) => `<p dir="auto">${part.split("___").map((piece) => Way.said(piece).replace(/\n/g, "<br>")).reduce((all, piece) => all + gap() + piece)}</p>`).join("");
+      return task.text.split(/\n{2,}/).map((part) => `<p ${coded(part.replaceAll("___", "x")) ? 'class="code" dir="ltr"' : 'dir="auto"'}>${part.split("___").map((piece) => Way.said(piece).replace(/\n/g, "<br>")).reduce((all, piece) => all + gap() + piece)}</p>`).join("");
     }
     /* The pairs once they are open: what was known, what was mixed up with what, and the rest. */
     const known = (task) => task.left.filter((one) => task.done.typed?.[one] === task.pairs[one]).length;
@@ -530,7 +536,7 @@ window.StudyPage = (function studyPage() {
     function opened(task) {
       const done = task.done, told = task.answer && !task.pairs && !task.gaps && !(done.verdict === "right" && ["choose", "pick", "order", "build", "match"].includes(task.kind));
       if (task.kind === "write") return `<div class="st-answer"><small>${escape(t("studySample"))}</small>${task.code ? `<pre class="st-sample" dir="ltr">${escape(task.answer)}</pre>` : `<div class="st-sample">${words(task.answer)}</div>`}</div>`;
-      return (told ? `<p class="st-answer"><small>${escape(t(task.kind === "explain" ? "studyPoints" : "studyAnswerIs"))}</small> <strong dir="auto">${Way.said(task.answer)}</strong></p>` : "") +
+      return (told ? `<p class="st-answer"><small>${escape(t(task.kind === "explain" ? "studyPoints" : "studyAnswerIs"))}</small> <strong${task.code ? ' class="code" dir="ltr"' : ' dir="auto"'}>${task.code ? escape(task.answer) : Way.said(task.answer)}</strong></p>` : "") +
         (task.steps?.length ? `<details class="st-solution"${done.verdict === "right" && !view.open["steps:" + task.id] ? "" : " open"} data-study-open="steps:${task.id}"><summary>${escape(t("studySolution"))}</summary><ol>${task.steps.map((one) => `<li dir="auto"><span>${Way.said(one)}</span></li>`).join("")}</ol></details>` : "") +
         (task.source_quote ? `<blockquote class="st-source"><p dir="auto">${Way.said(task.source_quote)}</p></blockquote>` : "");
     }

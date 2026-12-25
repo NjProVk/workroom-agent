@@ -300,6 +300,12 @@
 .st-pairs > div > svg { width: 14px; height: 14px; color: var(--muted); }
 /* First what to do, in the page's own letters, then what to do it with. */
 .st-text p:first-child:not(:only-child) { color: var(--muted); font-family: var(--font-ui); font-size: calc(15px * var(--text-scale, 1)); line-height: 1.5; }
+/* A piece of a program: its spaces and signs as they are. */
+.st :is(p, input, strong).code, .st-option code, .st-tile code { font-family: var(--font-code); white-space: pre-wrap; text-align: left; }
+.st p.code { padding: 10px 14px; border-radius: 9px; background: var(--code); font-size: calc(14px * var(--text-scale, 1)); line-height: 1.6; overflow-wrap: anywhere; }
+.st-option code, .st-tile code { padding: 0; background: none; font-size: calc(13.5px * var(--text-scale, 1)); }
+.st-text p.code { font-size: calc(16px * var(--text-scale, 1)); }
+.st-text p.code:has(.st-gap, .st-gap-told) { line-height: 2.35; }
 /* A gap in a text, where it stands; and a phrase built out of pieces. */
 .st-text:has(.st-gap, .st-gap-told) { line-height: 2.1; }
 .st-gap { width: 7.5em; padding: 2px 9px; border: 1px solid var(--field-line); border-radius: 8px; background: var(--panel); color: var(--ink); font: inherit; font-size: 0.86em; }
