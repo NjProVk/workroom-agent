@@ -225,9 +225,21 @@ def test_what_was_made_before_is_looked_through_again(course, progress):
     good = study.clean_task({"kind": "type", "text": "She is a doctor. He ___ a teacher.", "answer": "is"}, step, course)
     bad = {**good, "id": study.fresh("t"), "text": "He is at home. Fill in: He ___ at home."}
     idle = {**good, "id": study.fresh("t"), **IDLE}
-    progress.add([good, bad, idle])
-    assert set(progress.weed(course)) == {bad["id"], idle["id"]}
-    assert [task["id"] for task in progress.unseen()] == [good["id"]]
+    old = {key: value for key, value in {**good, "id": study.fresh("t"), "text": "They ___ at home now.", "answer": "are"}.items() if key != "rules"}
+    known = {**bad, "id": study.fresh("t")}
+    progress.add([good, bad, idle, old, known])
+    progress.tried(known, now=NOON - DAY)
+    lesson = {"id": "l1", "minutes": 25, "made": NOON, "began": 0.0, "done": {known["id"]: {"tries": 1}}, "instead": {}, "stages": [{"kind": "practice", "step": step, "tasks": [known["id"], idle["id"], good["id"]]}, {"kind": "result"}]}
+    progress.save_lesson(lesson, "going")
+    progress.tidy(course)
+    # What nobody has seen is made anew by today's rules; what teaches nothing does not come back, and what was done with it stays.
+    assert [task["id"] for task in progress.unseen()] == [good["id"]] and progress.card(known["id"]) is None and len(progress.tries()) == 1
+    assert progress.open_lesson()["stages"][0]["tasks"] == [known["id"], good["id"]]
+    # One that was not begun is put away as a whole.
+    progress.add([bad])
+    progress.save_lesson({**lesson, "done": {}, "stages": [{"kind": "practice", "step": step, "tasks": [bad["id"], good["id"]]}, {"kind": "result"}]}, "ready")
+    progress.tidy(course)
+    assert progress.open_lesson() is None
 
 
 def test_a_text_with_gaps_and_a_phrase_out_of_pieces(course):

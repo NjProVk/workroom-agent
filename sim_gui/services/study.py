@@ -26,6 +26,7 @@ from . import study_math, study_words
 
 FORMAT = "workroom-course"
 VERSION = 1
+RULES = 2  # by which tasks are asked for and checked: what is left from older ones and was not seen yet is made anew
 KINDS = ("remember", "understand", "computer", "hands", "speak")
 # Ways to try a thing, and who says whether it was right. Nobody but the program ever says "known".
 WAYS = {"choose": "program", "pick": "program", "type": "program", "gaps": "program", "number": "program", "order": "program", "build": "program", "match": "program", "explain": "model", "write": "model", "do": "self"}
@@ -252,7 +253,7 @@ def clean_task(raw, step, course=None) -> dict:
     text = block(raw.get("text"))
     if len(text) < 8:
         raise Unfit("short")
-    task = {"id": raw["id"] if re.fullmatch(r"t[0-9a-f]{12}", str(raw.get("id") or "")) else fresh("t"), "step": step, "kind": kind, "text": text}
+    task = {"id": raw["id"] if re.fullmatch(r"t[0-9a-f]{12}", str(raw.get("id") or "")) else fresh("t"), "step": step, "kind": kind, "text": text, "rules": RULES}
     answers = []
     if kind == "choose":
         options = lines(raw.get("options"), 8)
@@ -564,12 +565,28 @@ class Progress:
         return [task for task in (json.loads(row["data"]) for row in rows) if task["id"] not in aside]
 
     def weed(self, course) -> list[str]:
-        """What was made by an earlier version and would be thrown out by now goes before anybody sees it."""
-        idle = [task["id"] for task in self.unseen() if task["kind"] == "type" and copied(task["text"], [[task["answer"], *task.get("also", ())]])
-                or task["kind"] not in {"explain", "do"} and without_its_language(course, task["text"], *task.get("options", ()), said(task))]
-        for identifier in idle:
-            self.drop(identifier)
-        return idle
+        """What an earlier version made and this one would not. Tasks nobody has seen yet are made anew by today's rules;
+        those that teach nothing do not come back either, while what was done with them stays."""
+        idle = lambda task: task["kind"] == "type" and copied(task["text"], [[task["answer"], *task.get("also", ())]]) \
+            or task["kind"] not in {"explain", "do"} and without_its_language(course, task["text"], *task.get("options", ()), said(task))  # noqa: E731
+        with self.open() as base:
+            rows = [(row["id"], row["shown"], json.loads(row["data"])) for row in base.execute("select id, shown, data from tasks where state = 'ready'")]
+            gone = [identifier for identifier, seen, task in rows if idle(task) or not seen and task.get("rules", 0) < RULES]
+            for identifier in gone:
+                base.execute("update tasks set state = 'out' where id = ?", (identifier,))
+                base.execute("delete from cards where task = ?", (identifier,))
+        return gone
+
+    def tidy(self, course):
+        """The lesson there is, without what has gone. One that was not begun yet is made anew; of one left in the middle
+        nothing that was done is taken away."""
+        gone, lesson = set(self.weed(course)), self.open_lesson()
+        if not lesson or not gone & {one for stage in lesson["stages"] for one in stage.get("tasks", ())}:
+            return
+        for stage in lesson["stages"]:
+            if "tasks" in stage:
+                stage["tasks"] = [one for one in stage["tasks"] if one not in gone or lesson["done"].get(one, {}).get("tries")]
+        self.save_lesson({key: value for key, value in lesson.items() if key != "state"}, "out" if lesson["state"] == "ready" else lesson["state"])
 
     def drop(self, identifier):
         """The learner says the task itself is wrong: it is never shown again, and proves nothing."""
@@ -873,7 +890,7 @@ def shared(course, progress) -> dict:
         tasks = [json.loads(row["data"]) for row in base.execute("select data from tasks where state = 'ready' order by step, made")]
     ideas = {step["id"]: {key: value for key, value in idea.items() if key not in {"source", "model"}} for step in course["steps"] if (idea := progress.kept("idea:" + step["id"]))}
     return {"format": FORMAT, "version": VERSION, "course": {key: value for key, value in course.items() if key not in own},
-            "tasks": [{key: value for key, value in task.items() if key not in {"id", "source", "checked"}} for task in tasks[:2000] if not task.get("note")], "ideas": ideas}
+            "tasks": [{key: value for key, value in task.items() if key not in {"id", "source", "checked", "rules"}} for task in tasks[:2000] if not task.get("note")], "ideas": ideas}
 
 
 def arrived(data) -> tuple[dict, list[dict]]:

@@ -364,6 +364,20 @@ def test_the_teacher_does_not_give_away_the_tasks_ahead(desk):
     assert desk.models.asked[-1]["user"].startswith("[Практика, 1] А что во второй?") and "Answer in Russian" in desk.models.asked[-1]["user"]
 
 
+def test_a_course_has_its_next_lesson_whenever_it_is_opened(desk):
+    """What was made by older rules is made anew, and the page does not stand there without a lesson."""
+    desk.identifier = identifier = desk.course()
+    _lesson, tasks = desk.lesson(identifier)
+    desk.ask("try", id=identifier, task=tasks[0]["id"], typed=desk.right(tasks[0]))
+    desk.ask("finish", id=identifier)
+    desk.settle()
+    assert desk.ask("open", id=identifier)["open"]["lesson"] is None  # not to be prepared ahead, as the settings say
+    desk.bridge.settings.values["study_ahead"] = True
+    desk.ask("open", id=identifier)
+    desk.settle()
+    assert desk.ask("open", id=identifier)["open"]["lesson"]["state"] == "ready"
+
+
 def test_the_talk_outlives_the_app_and_ends_with_the_lesson(desk):
     desk.identifier = identifier = desk.course()
     _lesson, tasks = desk.lesson(identifier)

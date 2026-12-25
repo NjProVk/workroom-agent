@@ -116,6 +116,7 @@ class StudyHub(QObject):
             if course["id"] not in self.progresses:
                 self.progresses[course["id"]] = study.Progress(self.folder / course["id"])
                 self.progresses[course["id"]].reconsider()
+                self.progresses[course["id"]].tidy(course)
             return self.progresses[course["id"]]
 
     def books(self, course) -> library.Shelf | None:
@@ -662,7 +663,7 @@ class StudyHub(QObject):
             work, finish = later
             self.answer_later(identifier, work, finish)
             return
-        work = {"state": lambda _args: None, "open": lambda _args: None, "begin": self.begin, "redraw": self.redraw, "accept": self.accept, "edit": self.edit, "remove": self.remove, "team": self.choose,
+        work = {"state": lambda _args: None, "open": self.opened, "begin": self.begin, "redraw": self.redraw, "accept": self.accept, "edit": self.edit, "remove": self.remove, "team": self.choose,
                 "start": self.start, "anew": self.anew, "stop": self.halt, "try": self.tried, "hint": self.hint, "solution": self.solution, "bad": self.bad, "at": self.moved, "finish": self.finish,
                 "answer_offer": self.answer_offer, "save_file": self.save_file, "open_file": self.open_file, "knows": self.knows,
                 "note": self.note, "note_edit": self.note_edit, "note_remove": self.note_remove, "note_work": self.note_work,
@@ -671,6 +672,16 @@ class StudyHub(QObject):
             raise ValueError("Unknown request")
         told = work(args) or {}
         self.bridge.reply(identifier, {**self.news(told.pop("id", None) or str(args.get("id") or "")), **told})
+
+    def opened(self, args):
+        """A course that is under way has its next lesson ready, or being made: also where the last one was put away as made
+        by older rules, or the app was closed too early."""
+        course = self.load().get(str(args.get("id") or ""))
+        if not course or course.get("state") != "going" or course["id"] in self.troubles or not (course.get("ahead", True) and self.values.get("study_ahead", True)):
+            return
+        progress = self.progress(course)
+        if progress.lessons() and not progress.open_lesson():
+            self.put(kind="lesson", course=course["id"], ahead=True)
 
     def answer_later(self, identifier, work, finish):
         """A request that asks a model: its answer goes back when the model has said its word."""
