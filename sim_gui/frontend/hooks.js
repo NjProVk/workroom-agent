@@ -43,7 +43,7 @@ window.HooksPage = (function hooksPage() {
       const list = rows();
       return `<p class="settings-description">${escape(t("hooksDescription"))}</p>` +
         `<p class="hook-note">${icon("info")}<span>${escape(t("hooksNotWebhooks"))} <button class="link-button" data-action="settings-tab" data-tab="webhooks">${escape(t("hooksOpenWebhooks"))}</button></span></p>` +
-        toggle("hooks_enabled", "hooksEnabled", "hooksEnabledHelp") + (list.length ? offNote("hooks_enabled") : "") +
+        toggle("hooks_enabled", "hooksEnabled", "hooksEnabledHelp") + (list.length ? offNote("hooks_enabled", false) : "") +
         (list.length ? `<div class="hook-list" data-last='[data-action="hook-add"]'>${list.map(card).join("")}</div>` : "") +
         `<div class="hook-add"><button class="btn${list.length ? "" : " primary"}" data-action="hook-add">${icon("plus")}${escape(t("hookAdd"))}</button><span>${escape(t("hookReady"))}</span></div>` +
         `<div class="hook-ready-list">` + READY.map(([key, command], number) => `<button class="btn hook-ready" data-action="hook-ready" data-number="${number}"><span>${escape(t(key))}</span><code>${escape(command.split(/ 1>&2/)[0])}</code></button>`).join("") + `</div>` +

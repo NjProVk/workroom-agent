@@ -1523,7 +1523,7 @@
   const answerText = (message) => (message.blocks || []).filter((block) => block.type === "content").map((block) => block.text).join("\n\n");
   const channelsPage = ChannelsPage.create({ state, rpc, t, escape, icon, toast, ask });
   const webhooksPage = WebhooksPage.create({ state, rpc, t, escape, icon, toast, ask, modelField, lost: (row) => connections.lost(row) });
-  const hooksPage = HooksPage.create({ state, rpc, t, escape, icon, toast, toggle: (...args) => toggle(...args), offNote: (key) => offNote(key), projectArgs: () => projectArgs(), redraw: () => renderSettings() });
+  const hooksPage = HooksPage.create({ state, rpc, t, escape, icon, toast, toggle: (...args) => toggle(...args), offNote: (...args) => offNote(...args), projectArgs: () => projectArgs(), redraw: () => renderSettings() });
   // Settings -> Bug bounty: what may be tested, from where and how fast, and what was done.
   const programsPage = ProgramsPage.create({ state, rpc, t, escape, icon, toast, ask, plural, listed, dotted, filled, openTab: showSettingsTab,
     hasTab: (tab) => SETTINGS_GROUPS.some(([, tabs]) => tabs.some(([name]) => name === tab)),
@@ -4381,7 +4381,7 @@
       `<summary>${escape(t(title))}${icon("chevron-down")}</summary>${body}</details>`;
   }
   /* Over a list that does nothing while its page's own switch is off. Styles hide it once the switch is on. */
-  const offNote = (key) => `<div class="settings-off" data-off="${key}">${icon("info")}<span>${escape(t("settingsOff"))}</span><button class="btn" data-action="settings-on" data-key="${key}">${escape(t("settingsTurnOn"))}</button></div>`;
+  const offNote = (key, button = true) => `<div class="settings-off" data-off="${key}">${icon("info")}<span>${escape(t("settingsOff"))}</span>${button ? `<button class="btn" data-action="settings-on" data-key="${key}">${escape(t("settingsTurnOn"))}</button>` : ""}</div>`;
   /* Generation parameters. A parameter with its switch off is not sent, so the server's own
      value stays; the row then shows that value rather than an empty field. */
   const SAMPLING_GROUPS = [
@@ -5497,7 +5497,7 @@
         html += controls.builtins();
         break;
       case "shortcuts":
-        html += screenAsk.section(state.settingsDraft) + controls.shortcutSettings(accessPage.hands());
+        html += controls.shortcutSettings(screenAsk.section(state.settingsDraft) + accessPage.hands());
         break;
       case "generation":
         html += connections.note() + generationSettings() + features.scriptGuard(draft);

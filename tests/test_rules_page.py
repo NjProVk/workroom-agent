@@ -267,6 +267,7 @@ def test_a_list_that_does_nothing_says_so_until_it_is_switched_on(page):  # noqa
     page.locator('#settings-tab-hooks').click()
     page.locator('[data-action="hook-add"]').click()
     expect(page.locator('.settings-off')).to_be_visible()
+    expect(page.locator('.settings-off button')).to_have_count(0)  # the switch itself is right above it
     page.locator('#toggle-hooks_enabled').check()
     expect(page.locator('.settings-off')).to_be_hidden()
 
