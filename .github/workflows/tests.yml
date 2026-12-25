@@ -80,11 +80,13 @@ jobs:
           PYTHONIOENCODING: utf-8
 
   app:
-    name: App on ${{ matrix.os }}
+    name: App on ${{ matrix.os }}, part ${{ matrix.part }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-22.04, windows-latest]
+        # Side by side: one after another they take over an hour, more than a job is given here.
+        part: [1, 2, 3, 4, 5]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
@@ -117,13 +119,14 @@ jobs:
           python -m pip install --target mcp-servers/network/packages -r mcp-servers/network/requirements.txt
           python -m pip install --target mcp-servers/machine-pilot/packages -r mcp-servers/machine-pilot/requirements.txt
       - name: App tests
-        # -v names each test as it ends: should Qt crash, the log still says where.
-        run: python -m pytest tests -v --tb=short -rfE
+        # Every fifth file, from the part's own number on. -v names each test as it ends: should Qt crash, the log still says where.
+        shell: bash
+        run: python -m pytest $(ls tests/test_*.py | awk 'NR % 5 == ${{ matrix.part }} % 5') -v --tb=short -rfE
       - name: Screenshots of the page tests
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: page-screenshots-${{ matrix.os }}
+          name: page-screenshots-${{ matrix.os }}-${{ matrix.part }}
           path: .test-artifacts/
           if-no-files-found: ignore
           retention-days: 7

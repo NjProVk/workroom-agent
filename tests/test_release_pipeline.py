@@ -153,6 +153,18 @@ def test_tests_install_what_the_builds_ship():
     assert re.search(r"(?m)^psutil\b", (ROOT / "requirements.txt").read_text(encoding="utf-8"))
 
 
+def test_every_file_of_the_apps_tests_is_in_one_part():
+    app = yaml.safe_load((ROOT / ".github/workflows/tests.yml").read_text(encoding="utf-8"))["jobs"]["app"]
+    parts = app["strategy"]["matrix"]["part"]
+    run = next(step for step in app["steps"] if step.get("name") == "App tests")
+    chosen = re.search(r"\$\(ls tests/test_\*\.py \| awk 'NR % (\d+) == \$\{\{ matrix\.part \}\} % (\d+)'\)", run["run"])
+    assert parts == list(range(1, len(parts) + 1)) and {int(number) for number in chosen.groups()} == {len(parts)}
+    assert run["shell"] == "bash"  # on Windows as well
+    # What a part leaves behind when it fails has a name of its own: a second one of the same name is refused.
+    kept = next(step for step in app["steps"] if "upload-artifact" in str(step.get("uses")))
+    assert "${{ matrix.os }}" in kept["with"]["name"] and "${{ matrix.part }}" in kept["with"]["name"]
+
+
 def test_every_push_is_checked_for_mistakes_that_break_at_run_time():
     steps = yaml.safe_load((ROOT / ".github/workflows/tests.yml").read_text(encoding="utf-8"))["jobs"]["checks"]["steps"]
     lint = next(step["run"] for step in steps if "ruff" in str(step.get("run", "")))

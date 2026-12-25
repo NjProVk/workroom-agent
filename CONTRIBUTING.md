@@ -33,11 +33,12 @@ start.bat          # or ./start.sh; main.py --cli for the console without the wi
 
 ```bash
 python -m pytest agent_sim/tests     # the engine, about 2 minutes
-python -m pytest tests               # the app, about 25 minutes
+python -m pytest tests               # the app, over an hour: run the files your change touches
 python -m pytest tests -k frontend   # only the page
 ```
 
-Every pull request runs both on Windows, macOS and Linux (`.github/workflows/tests.yml`).
+Every pull request runs both on Windows and Linux, the app's in five parts side by side
+(`.github/workflows/tests.yml`); a release runs the engine's on macOS too.
 
 ## Translations
 
