@@ -214,11 +214,16 @@ def test_a_server_that_is_off_is_told_from_one_that_refuses(desk):
 
 def test_the_first_lesson_of_ones_own_model_is_there_soon(desk):
     """Its plan goes without long thoughts, and it has one step and a few tasks; these and their checks are thought over."""
+    desk.jobs = []
+    at = desk.hub.at
+    desk.hub.at = lambda *who, **more: (at(*who, **more), desk.jobs.append(desk.hub.shown_job()))
     desk.identifier = identifier = desk.course()
     thought = {(row["role"], row["body"]["chat_template_kwargs"]["enable_thinking"]) for row in desk.models.asked if row["role"] in {"map", "tasks", "blind"}}
     assert thought == {("map", False), ("tasks", True), ("blind", True)}
     stages = desk.ask("open", id=identifier)["open"]["lesson"]["stages"]
     assert [stage["kind"] for stage in stages] == ["new", "practice", "result"] and 3 <= len(stages[1]["tasks"]) <= 4
+    # The page can say that it takes minutes.
+    assert any((told or {}).get("own") for told in desk.jobs)
     # What is made ahead has the time: it is a whole one.
     desk.hub.put(kind="lesson", course=identifier, anew=True, ahead=True)
     desk.settle()

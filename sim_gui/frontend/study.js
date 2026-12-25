@@ -389,7 +389,7 @@ window.StudyPage = (function studyPage() {
         `<p dir="auto">${Way.said(text)}</p><small>${foot}</small></article>`;
       const passed = `<span class="st-line"><u style="inline-size:${at.need ? Math.round(100 * at.done / at.need) : 0}%"></u></span>${escape(filled("studyPassed", { n: at.done, all: at.need }))}`;
       const word = (index) => (index < now ? `${icon("check")}${escape(t("done"))}` : index === now ? `<span class="spinner"></span>` : `${icon("clock")}${escape(t("studyWaits"))}`);
-      return `<section class="st-team-work"><header class="st-work-head"><div><h2>${escape(t("studyPreparing"))}</h2><p>${escape(now < 0 ? t("studyWaitsTurn") : t("studyPreparingHelp"))}</p></div><p class="st-work"><span id="study-elapsed"></span></p>${button("study-stop", "", t("cancel"))}</header>` +
+      return `<section class="st-team-work"><header class="st-work-head"><div><h2>${escape(t("studyPreparing"))}</h2><p>${escape(now < 0 ? t("studyWaitsTurn") : [t("studyPreparingHelp"), at.own ? t("studyMakingHelp") : ""].join(" ").trim())}</p></div><p class="st-work"><span id="study-elapsed"></span></p>${button("study-stop", "", t("cancel"))}</header>` +
         `<div class="st-scheme">${box(0, "teach", filled("studyDoing_teach", { title: at.step }), word(0))}${box(1, "compose", t("studyDoing_compose"), at.made ? escape(filled("studyMade", { n: at.made })) : word(1))}` +
         `${box(2, "check", t("studyDoing_check"), at.need ? passed : word(2))}${box(3, "lesson", t("studyDoing_lesson"), at.thrown ? escape(filled("studyThrownCount", { n: at.thrown })) : word(3))}</div></section>`;
     }

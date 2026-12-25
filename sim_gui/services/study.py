@@ -184,6 +184,8 @@ def who_checks(course) -> dict:
 def ways(step, course=None) -> list[str]:
     """The kinds of tasks for a step. In a foreign language phrases are built, and written wherever more than words is learned."""
     found = [way for one in step["by"] for way in (one, BESIDE.get(one)) if way]
+    if step.get("kind") == "computer" and "type" in found:
+        found.append("write")  # a program is learned by writing one
     if (course or {}).get("subject") and {"type", "choose"} & set(step["by"]):
         found += ["build", "order"] if step["kind"] == "remember" else ["build", "order", "write"]
     return list(dict.fromkeys(found))

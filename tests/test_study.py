@@ -253,6 +253,7 @@ def test_a_text_with_gaps_and_a_phrase_out_of_pieces(course):
 
 def test_each_plain_way_brings_a_richer_one(course):
     assert study.ways({"by": ["choose", "number"]}) == ["choose", "pick", "number"] and study.ways({"by": ["type", "order"]}) == ["type", "gaps", "order", "build"]
+    assert study.ways({"by": ["type", "choose"], "kind": "computer"}) == ["type", "gaps", "choose", "pick", "write"]  # a program is learned by writing one
     # In a foreign language phrases are built and written, not only words filled in.
     assert study.ways({"by": ["type"], "kind": "understand"}, {"subject": "en"}) == ["type", "gaps", "build", "order", "write"] and study.ways({"by": ["explain", "do"]}) == ["explain", "write", "do"]
     assert study.ways({"by": ["type"], "kind": "remember"}, {"subject": "en"}) == ["type", "gaps", "build", "order"]

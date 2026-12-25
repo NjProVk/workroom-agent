@@ -339,7 +339,7 @@ class StudyHub(QObject):
         steps = {step["id"]: step for step in course["steps"]}
         with self.lock:
             if self.job:
-                self.job["need"] = sum(plan["missing"].values())
+                self.job.update(need=sum(plan["missing"].values()), own=not self.wide(course, "compose"))  # one's own model takes minutes
         for part in plan["parts"]:
             if part["fresh"] and (wish or not progress.kept("idea:" + part["step"])):
                 self.explain(course, progress, steps[part["step"]], ahead, wish)
