@@ -596,14 +596,15 @@ Settings → Notifications, approvals and the agent's questions arrive there and
 phone on your network can also open a page of its own (Settings → Phone): the chats, approvals, a message to the agent and the changed files; it is let in by a code
 shown on the computer.
 
-**Has it been tested with a real model?** Yes, once so far. In December 2026 the app was run against
-a local Qwen4 35B-A3B (Q6, served by Strata on one GPU, about 100 tokens a second): 23 scenarios,
-about a hundred agent turns, from plain chat to coding tasks with approvals, subagents, MCP servers,
-schemes and research. Nothing crashed, but the run found 13 bugs. All of them are fixed. Twelve of
-the fixes were then checked on the same model. The thirteenth has only an automated test. Other
-models, Linux, macOS, notification channels, webhooks, the phone page, the browser MCP and voice
-were not part of that run. Apart from that, the author uses Workroom Agent every day, with local
-models.
+**Has it been tested with real models?** Yes, twice in December 2026, on Windows, with 23 scenarios
+each time: from plain chat to coding tasks with approvals, subagents, MCP servers, schemes and
+research. First with a local Qwen4 35B-A3B (Q6, served by Strata on one GPU): nothing crashed, but
+the run found 13 bugs. Then with DeepSeek V4.1 Flash in the cloud, through OpenRouter, with a
+webhook and the built-in browser added: four more. All of them are fixed, and the whole second set
+then passed on the fixed code; the results were checked on the disk, not taken from the model's
+words. That last pass cost $0.09. Not tried with a model yet: Linux (the automated tests run there),
+macOS, notification channels, the phone page and voice. The author uses Workroom Agent every day,
+with local and cloud models.
 
 ## Known limits
 
