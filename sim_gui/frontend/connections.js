@@ -98,9 +98,14 @@ window.Connections = (function connections() {
     }
     const item = (model, row, chosen) => `<button class="menu-item ${chosen ? "selected" : ""}"${chosen ? ' aria-current="true"' : ""} data-action="set-model" data-value="${escape(model)}"${row ? ` data-connection="${escape(row.id)}"` : ""}>` +
       `${icon("cpu")}<span title="${escape(model)}" dir="auto">${escape(model)}</span>${chosen ? icon("check") : ""}</button>`;
+    /* Drawn anew by what is typed, and when a server answers: who is among the models by then stays on the same one. */
     function filter() {
-      const target = $("#model-list");
+      const target = $("#model-list"), held = target?.contains(document.activeElement) && document.activeElement;
       if (!target) return;
+      draw(target);
+      if (held && !held.isConnected) (Access.again(held, target) || $("#model-search")).focus({ preventScroll: true });
+    }
+    function draw(target) {
       // The field opens with the model in use, chosen for typing over: every model is listed until then.
       const typed = $("#model-search").value.trim(), query = typed === state.model ? "" : typed, now = current();
       const fits = (models) => [...new Set(models.filter(Boolean))].filter((model) => model.toLowerCase().includes(query.toLowerCase())).slice(0, SHOWN);

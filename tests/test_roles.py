@@ -155,6 +155,22 @@ def test_the_models_are_searched_and_gone_through(chat):
     expect(button).to_be_focused()
 
 
+def test_who_is_among_the_models_stays_there_when_the_server_answers(chat):
+    """The list comes from the server a while after the menu is open, and is drawn anew: the arrows went on from nowhere."""
+    chat.evaluate("""() => { const before = window.__fixtureReply;
+      window.__fixtureReply = (method, args) => method === 'models' ? { delay: 500 } : before?.(method, args); }""")
+    chat.locator("#model-button").focus()
+    press(chat, "Enter")
+    expect(chat.locator("#model-search")).to_be_focused()
+    press(chat, "ArrowDown")
+    assert chat.at() == "local-coder"
+    models = chat.locator('#model-list [data-action="set-model"]')
+    expect(models.nth(1)).to_be_visible()
+    assert chat.at() == "local-coder"
+    press(chat, "ArrowDown")
+    assert chat.at() == models.nth(1).get_attribute("data-value")
+
+
 # Rows of tabs ---------------------------------------------------------------------------------------------------------
 def tabs_of(page, place):  # noqa: F811
     return page.locator(place).locator('[role="tab"]').evaluate_all("""(nodes) => nodes.filter((node) => node.getClientRects().length).map((node) =>
