@@ -299,6 +299,17 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Fixed
 
+- A subagent the agent gave a role to (general-purpose, verification) could not write a file or run a command in a chat
+  that accepts edits or has full access: it was put back to asking, and in the background nobody is there to ask. Now it
+  may do what the chat may, unless you set less in Settings.
+- With automatic compaction on, a talk near a small context (28 or 32 thousand tokens) was compacted too early, by code
+  instead of by the model, and then once more at once: one place weighed the messages without the system prompt and the
+  tools and spoilt the count for all the others. In plain chats the model writes the summary now as well.
+- When the agent read several files at once while it planned, their contents could stand on each other's cards.
+- The line with the chat's title, which the app takes out of the first answer, was shown in later ones when the model
+  repeated it.
+- A tool's call with an argument under nearly its name (`cmd` for `cmd_command`, `filePath` for `path`), or with all of
+  them one object deeper, was refused and made again a step later. Now it is made at once.
 - In the model menu the arrow keys lost their place when the server's list came in.
 - A picture that a tool of an MCP server returned, such as a screenshot or a chart, was not shown in the chat, and some
   model servers refused the request that held it. Now it is shown under its call, and the model gets it after the
