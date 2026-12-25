@@ -133,7 +133,7 @@ class AgentDefinition:
     disallowed_tools: tuple[str, ...] = ()
     model: str = "inherit"
     max_turns: int = DEFAULT_MAX_TURNS
-    permission_mode: str = "default"
+    permission_mode: str = "inherit"  # the agent's own, or a stricter one
     effort: str | int | None = None
     mcp_servers: tuple[str, ...] = ()
     hooks: dict = field(default_factory=dict)
@@ -168,8 +168,8 @@ def load_agent_definitions(directory: str | Path | None = None) -> dict[str, Age
         turns = raw.get("max_turns", raw.get("maxTurns", DEFAULT_MAX_TURNS))
         if isinstance(turns, bool) or not isinstance(turns, int) or turns <= 0:
             raise ValueError(f"max_turns must be a positive integer: {folder.name}")
-        mode = raw.get("permission_mode", raw.get("permissionMode", "default"))
-        if mode not in MODES:
+        mode = raw.get("permission_mode", raw.get("permissionMode", "inherit"))
+        if mode not in MODES | {"inherit"}:
             raise ValueError(f"Unknown permission mode for {folder.name}: {mode}")
         if raw.get("isolation") not in (None, "", "none"):
             raise ValueError("Worktree isolation requires an explicit workspace adapter; it is not silently emulated.")
@@ -526,7 +526,8 @@ class SubagentManager:
         from agent_sim.core.permissions import get_permission_context, isolated_permissions
         from agent_sim.core.hooks import isolated_hooks
 
-        policy = get_permission_context().for_worker(definition.permission_mode if definition else None)
+        mode = definition.permission_mode if definition else "inherit"
+        policy = get_permission_context().for_worker(None if mode == "inherit" else mode)
         control = RunControl()
         if not job.get("session_id"):
             # Its own conversation id, made at random (never from the parent's); a follow-up keeps it.

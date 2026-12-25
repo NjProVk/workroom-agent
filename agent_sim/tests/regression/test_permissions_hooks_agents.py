@@ -222,6 +222,44 @@ def test_definitions_validate_and_tools_cannot_delegate(tmp_path):
         load_agent_definitions(tmp_path)
 
 
+@pytest.mark.parametrize("mode", ["plan", "default", "acceptEdits", "bypassPermissions"])
+def test_a_role_that_works_may_do_what_its_agent_may(monkeypatch, mode):
+    """general-purpose works "under inherited permissions": it was put back to asking, and in the background nobody
+    is there to ask, so in a chat that accepts edits it could not write a file."""
+    async def run():
+        manager, seen = SubagentManager(None, []), {}
+        manager.set_enabled(True)
+
+        async def execute(task, control):
+            from agent_sim.core.permissions import get_permission_context
+            seen[task] = get_permission_context().mode
+            return "done"
+
+        monkeypatch.setattr(manager, "_execute", execute)
+        with isolated_permissions(PermissionContext(mode=mode)):
+            for role in ("general-purpose", "verification", "explore", "plan"):
+                await manager.delegate(role, agent=role, background=False)
+        return seen
+
+    assert asyncio.run(run()) == {"general-purpose": mode, "verification": mode, "explore": "plan", "plan": "plan"}
+
+
+def test_the_role_that_checks_has_no_tool_that_changes_files():
+    from agent_sim.core.permissions import _WRITE_TOOLS
+    checks = load_agent_definitions()["verification"]
+    with isolated_permissions(PermissionContext(mode="bypassPermissions")):
+        left = select_agent_tools([SimpleNamespace(name=name) for name in [*sorted(_WRITE_TOOLS), "run_command", "read_file"]], checks)
+    assert [tool.name for tool in left] == ["run_command", "read_file"]
+
+
+def test_a_role_says_nothing_of_the_mode_and_keeps_the_agents(tmp_path):
+    folder = tmp_path / "worker"
+    folder.mkdir()
+    (folder / "prompt.md").write_text("Work", encoding="utf-8")
+    (folder / "meta.yaml").write_text("description: Worker", encoding="utf-8")
+    assert load_agent_definitions(tmp_path)["worker"].permission_mode == "inherit"
+
+
 def test_background_worker_inherits_narrowed_policy_and_returns_result(monkeypatch):
     async def run():
         manager = SubagentManager(None, [])

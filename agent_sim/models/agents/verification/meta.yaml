@@ -1,5 +1,5 @@
 description: Verify an implementation, inspect tests and report actionable regressions.
-disallowed_tools: [write_file, edit_file, create_directory]
+disallowed_tools: [write_file, edit_file, multi_edit, apply_patch, create_directory, delete_file]
 model: inherit
 max_turns: 1000
-permission_mode: default
+permission_mode: inherit
