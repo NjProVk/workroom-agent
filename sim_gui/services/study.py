@@ -957,6 +957,8 @@ class Progress:
             recall.append(other or identifier)
             taken.add(recall[-1])
         mixed = [identifier for identifier in dict.fromkeys([*filter(None, map(another, plan["proofs"])), *plan["mixed"]]) if identifier not in taken]
+        if plan["parts"] and not parts and not recall and not plan["mixed"]:
+            return None  # a question or two about what is known already make no lesson when nothing came out for the new step
         stages = [{"kind": "recall", "tasks": recall}] if recall else []
         for number, (part, new) in enumerate(parts):
             stages += [{"kind": "new", "step": part["step"]}] if part["fresh"] else []

@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import pytest
 from playwright.sync_api import expect
 
-from sim_gui.services import machine_pilot
+from sim_gui.services import external_models, machine_pilot
 import test_locks_page
 import test_secrets_page
 import test_shown_page
@@ -32,6 +32,8 @@ from test_programs_page import open_chat, tab, talk  # noqa: F401 (fixture)
 from test_strong_help_page import ADVICE, OFFER
 from test_strong_help_page import show as show_help
 from test_study_page import world as learning  # noqa: F401 (fixture)
+from test_study_probe_hub import Many
+from test_study_probe_page import follow, solve
 from test_turn_timeline_page import LOSSES, USUAL
 from test_turn_timeline_page import shown as show_timeline
 from test_watch_page import COIN, sample
@@ -420,6 +422,47 @@ def test_the_learning_tab(learning, page, theme, seen):  # noqa: F811
     page.locator("#study-talk").press("Enter")
     learning.settle()
     walk.look("a task with a mistake, a hint and the Teacher")
+    seen.setdefault("study", set()).update(walk.settle(theme))
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_the_check_before_a_course(learning, page, theme, seen, monkeypatch):  # noqa: F811
+    class Both(Many):  # two things done by hand, the rest by tasks
+        def map(self, system, user):
+            told = json.loads(super().map(system, user))
+            for row in told["steps"][:2]:
+                row.update(kind="hands", by=["do"])
+            return json.dumps(told, ensure_ascii=False)
+    learning.models = Both()
+    monkeypatch.setattr(external_models, "ask", learning.models)
+    follow(learning, page)
+    link = learning.show(theme=theme)
+    walk = Walk(page)
+    link.click()
+    page.locator("#study-choices .inline-select-trigger").first.click()
+    walk.look("the level, with the check to choose")
+    page.locator(".inline-select-noted").click()
+    page.locator("#study-goal").fill("Считать в уме")
+    page.locator("#study-goal").press("Enter")
+    learning.heard()
+    expect(page.locator(".st-say")).to_have_count(2)
+    page.locator("#study-say-s1-yes").check(force=True)
+    page.locator("#study-probe-said").click()
+    expect(page.locator(".st-say .field-wrong")).to_be_visible()
+    walk.look("questions of a check, one without an answer")
+    page.locator("#study-say-s2-hard").check(force=True)
+    page.locator("#study-probe-said").click()
+    learning.heard()
+    expect(page.locator("#study-sure")).to_be_visible()
+    page.locator("#study-sure").click()
+    walk.look("a task of a check")
+    solve(learning, page, known=7)
+    page.locator("#study-answers-open").click()
+    page.locator("#study-found li .btn").first.click()
+    walk.look("the outcome of a check with its answers")
+    page.locator('[data-action="study-probe-use"]').click()
+    learning.heard()
+    walk.look("a course after a check")
     seen.setdefault("study", set()).update(walk.settle(theme))
 
 

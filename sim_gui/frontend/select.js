@@ -44,6 +44,12 @@ window.InlineSelect = (() => {
       button.setAttribute("role", "option");
       button.setAttribute("aria-selected", String(option.selected));
       button.textContent = option.textContent;
+      if (option.dataset.note) { // what choosing it means, in a line of its own, apart from the plain ones
+        const note = document.createElement("small");
+        note.textContent = option.dataset.note;
+        button.append(note);
+        button.className = "inline-select-noted";
+      }
       button.onclick = () => {
         select.value = option.value;
         close(true);

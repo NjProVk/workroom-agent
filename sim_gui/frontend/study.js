@@ -7,9 +7,9 @@ window.StudyPage = (function studyPage() {
   const COURSE = { speaker: "volume" }; // a model names a course's icon by the thing, the app has it by another name
   const DUNNO = "?dunno"; // services/study.py: "I don't know" in the place of one answer
   const KINDS = { remember: "layers", understand: "spark", computer: "code", hands: "target", speak: "mic" };
-  const STATES = { new: "", begun: "clock", shaky: "alert", holds: "check", firm: "star" };
+  const STATES = { new: "", begun: "clock", shaky: "alert", likely: "check", holds: "check", firm: "star" };
   const IDEAS = { exam: "target", guitar: "volume", code: "code", anatomy: "layers", speak: "mic", draw: "palette" };
-  const LEVELS = ["new", "some", "good"], MINUTES = [10, 15, 25, 35, 45, 60], DAYS = [1, 2, 3, 4, 5, 6, 7], SHORT = 10;
+  const LEVELS = ["new", "some", "good", "probe"], MINUTES = [10, 15, 25, 35, 45, 60], DAYS = [1, 2, 3, 4, 5, 6, 7], SHORT = 10;
   const ANSWERS = "#study-answer, #study-task .st-option, #study-task .st-gap, #study-task .st-tile, #study-task .st-pairs button";
   const TOLD = ["explain", "write"]; // what a model holds against its points
   const FREE = ["type", "gaps", "build"]; // services/study.py: answers in one's own words
@@ -46,7 +46,7 @@ window.StudyPage = (function studyPage() {
     }, []).map((part) => part.rows.join("\n"));
     const piece = (text) => (programming() && /\w\(|["'[\]{}=<>]/.test(text) ? `<code dir="ltr">${escape(text)}</code>` : `<span dir="auto">${Way.said(text)}</span>`);
     const bdi = (text) => `<bdi>${escape(text)}</bdi>`;
-    const select = (path, rows, chosen, label) => `<select data-study="${path}" id="study-${path.replace(/\W/g, "-")}" aria-label="${escape(label)}">${rows.map(([value, name]) => `<option value="${escape(value)}"${String(value) === String(chosen) ? " selected" : ""}>${escape(name)}</option>`).join("")}</select>`;
+    const select = (path, rows, chosen, label) => `<select data-study="${path}" id="study-${path.replace(/\W/g, "-")}" aria-label="${escape(label)}">${rows.map(([value, name, note]) => `<option value="${escape(value)}"${String(value) === String(chosen) ? " selected" : ""}${note ? ` data-note="${escape(note)}"` : ""}>${escape(name)}</option>`).join("")}</select>`;
     const minutes = (chosen) => [...new Set([...MINUTES, Number(chosen)])].sort((a, b) => a - b).map((one) => [one, plural("studyMinutes", one)]);
     const days = () => DAYS.map((one) => [one, plural("studyDays", one)]);
 
@@ -77,20 +77,21 @@ window.StudyPage = (function studyPage() {
       }
     }
     function wrong(error) {
-      const field = { goal: "#study-goal", talk: "#study-talk", wishes: "#study-wishes-text", note: "#study-note", noted: "#study-noted" }[error.wrong?.field];
+      const field = { goal: "#study-goal", talk: "#study-talk", wishes: "#study-wishes-text", note: "#study-note", noted: "#study-noted", say: probe.UNSAID }[error.wrong?.field];
       if (field && $(field)) FieldWrong.show($(field), error.message);
       else toast(error.message, true);
     }
     /* Something was prepared, or did not come out. Whoever asked for it and looks elsewhere is told. */
     function update(payload) {
-      const before = view.data?.job;
+      const before = view.data?.job, waited = view.course?.probe?.state === "wait";
       take(payload);
       const course = before && !before.ahead && !payload.job && payload.courses.find((row) => row.id === before.course);
       if (before && !before.ahead && !payload.job && !inFront()) {
         const trouble = payload.troubles[before.course];
         if (trouble) toast(`${t("study")}: ${why(trouble)}`, true);
-        else if (course) toast(filled(before.kind === "map" ? "studyPlanReady" : "studyLessonReady", { name: course.title }));
+        else if (course && before.kind !== "probe") toast(filled(before.kind === "map" ? "studyPlanReady" : "studyLessonReady", { name: course.title }));
       }
+      if (waited && view.course?.probe && view.course.probe.state !== "wait" && !inFront()) toast(filled("studyProbeReady", { name: view.course.course.title }));
       draw();
     }
     function link() {
@@ -119,14 +120,17 @@ window.StudyPage = (function studyPage() {
       lesson: () => `<header class="st-lesson-name" id="study-name"></header><div class="st-stages" id="study-stages"></div><div class="st-lesson"><section class="st-card st-task" id="study-task"></section><aside><section class="st-card" id="study-again"></section>` +
         `<section class="st-card" id="study-idea"></section><section class="st-card st-talk" id="study-teacher"></section><section class="st-card" id="study-notes"></section></aside></div>`,
       result: () => `<section class="st-card st-result" id="study-result"></section>`,
+      probe: () => probe.FRAME,
+      outcome: () => probe.OUTCOME,
     };
     function screen() {
       if (!view.data) return "";
       if (view.result) return "result";
       if (!view.id) return "start";
       if (!view.course) return "making";
-      if (view.course.course.state === "plan") return job()?.kind === "map" ? "making" : "plan";
-      return view.lesson && lesson()?.state === "going" ? "lesson" : "course";
+      if (view.course.course.state === "plan" && job()?.kind === "map") return "making";
+      if (view.lesson && lesson()?.state === "going") return "lesson";
+      return probe.screen() || (view.course.course.state === "plan" ? "plan" : "course");
     }
     /* A part is drawn again only when it says something else: what is being typed beside it stays as it is. */
     function part(id, html) {
@@ -138,6 +142,7 @@ window.StudyPage = (function studyPage() {
       node.querySelectorAll("select").forEach(InlineSelect.attach);
       node.querySelectorAll("[data-study-text]").forEach((field) => { field.value = textOf(field.dataset.studyText); });
       node.querySelectorAll("[data-study-gap]").forEach((field) => { field.value = gapsOf(taskHere())[field.dataset.studyGap] ?? ""; });
+      node.querySelectorAll("[data-study-say]").forEach((field) => { field.checked = probe.ticked(field); });
       const again = held && document.getElementById(held);
       if (again) {
         again.focus({ preventScroll: true });
@@ -162,7 +167,7 @@ window.StudyPage = (function studyPage() {
           grow(goal);
         }
       }
-      ({ start: drawStart, making: drawMaking, plan: drawPlan, course: drawCourse, lesson: drawLesson, result: drawResult }[now] || (() => {}))();
+      ({ start: drawStart, making: drawMaking, plan: drawPlan, course: drawCourse, lesson: drawLesson, result: drawResult, probe: probe.draw, outcome: probe.drawOutcome }[now] || (() => {}))();
       tick();
     }
     /* The time a model has been at it, counted while it is on the screen. */
@@ -197,7 +202,7 @@ window.StudyPage = (function studyPage() {
     /* The start: a goal, and the courses there are ------------------------------------------------------------------ */
     function drawStart() {
       const goal = view.goal, docs = view.book?.docs || [];
-      part("study-choices", select("goal.level", LEVELS.map((one) => [one, t("studyLevel_" + one)]), goal.level, t("studyLevel")) + select("goal.minutes", minutes(goal.minutes), goal.minutes, t("studyLesson")) +
+      part("study-choices", select("goal.level", LEVELS.map((one) => [one, t("studyLevel_" + one), one === "probe" ? t("studyLevelProbeHelp") : ""]), goal.level, t("studyLevel")) + select("goal.minutes", minutes(goal.minutes), goal.minutes, t("studyLesson")) +
         select("goal.days", days(), goal.days, t("studyDaysWeek")) + `<label class="st-date"><span>${escape(t("studyUntil"))}</span><input type="date" id="study-until" data-study="goal.until" value="${escape(goal.until)}"></label>` +
         (state.settings.project_library ? button("study-book", "book", docs.length ? docs.length === 1 ? docs[0].name : plural("studyFiles", docs.length) : t("studyOwnBook"), `title="${escape(t("studyBooksHelp"))}"`) : ""));
       const rows = view.data.courses;
@@ -206,12 +211,12 @@ window.StudyPage = (function studyPage() {
     }
     function courseCard(row) {
       const at = view.data.job?.course === row.id ? view.data.job : null, bad = view.data.troubles[row.id];
-      const said = at ? t(at.kind === "map" ? "studyMakingPlan" : "studyPreparing") : bad ? why(bad) : row.state === "plan" ? t("studyPlanWaits") : row.lesson === "going" ? t("studyLessonOpen")
+      const said = at ? t(at.kind === "map" ? "studyMakingPlan" : at.kind === "probe" ? "studyProbeMaking" : "studyPreparing") : bad ? why(bad) : row.probe ? t(row.probe === "done" ? "studyProbeDone" : "studyProbeOpen") : row.state === "plan" ? t("studyPlanWaits") : row.lesson === "going" ? t("studyLessonOpen")
         : row.next ? filled("studyNext", { title: row.next }) : t("studyAllBegun");
       return `<article class="st-card st-course${row.lesson === "going" ? " now" : ""}"><header><span class="st-mark">${courseIcon(row)}</span><div><strong dir="auto">${Way.said(row.title)}</strong>` +
         `<small>${escape(filled("studyHolds", { n: row.holds, all: row.steps }))}</small></div></header><p>${at ? '<span class="spinner"></span> ' : ""}${escape(said)}</p>${row.state === "plan" ? "" : week(row.week)}` +
         `<footer><span>${icon("clock")}${escape(plural("studyMinutes", row.minutes))}</span>` +
-        button("study-open", "", t(row.state === "plan" ? "studyLookPlan" : row.lesson === "going" ? "watchResume" : "watchOpen"), `data-id="${row.id}"`, row.lesson === "going" ? " primary" : "") + `</footer></article>`;
+        button("study-open", "", t(row.probe === "going" ? "watchResume" : row.probe ? "watchOpen" : row.state === "plan" ? "studyLookPlan" : row.lesson === "going" ? "watchResume" : "watchOpen"), `data-id="${row.id}"`, row.lesson === "going" ? " primary" : "") + `</footer></article>`;
     }
     const week = (rows) => `<ul class="st-week" aria-label="${escape(t("studyThisWeek"))}">${rows.map((day) => {
       const date = new Date(day.date + "T12:00"), name = date.toLocaleDateString(language(), { weekday: "short" });
@@ -221,6 +226,7 @@ window.StudyPage = (function studyPage() {
     /* The plan is being drawn up -------------------------------------------------------------------------------------- */
     function drawMaking() {
       const at = job(), bad = trouble();
+      if (view.course?.probe && at?.kind !== "map") return void probe.drawMaking(at, bad);
       part("study-making", `<span class="st-mark">${icon(bad ? "alert" : at?.role === "books" ? "book" : ROLES.map)}</span>` +
         `<h1>${escape(bad ? t("studyPlanFailed") : at?.role === "books" ? t("studyReadingBook") : t("studyMakingPlan"))}</h1><p class="st-goal" dir="auto">${Way.said(view.goal.text || view.course?.course.asked || "")}</p>` +
         (bad ? `<p class="st-bad" role="alert">${escape(why(bad))}</p>` : `<p>${escape(t("studyMakingHelp"))}</p><p class="st-work"><span class="spinner"></span><span id="study-elapsed"></span>` +
@@ -231,11 +237,8 @@ window.StudyPage = (function studyPage() {
     const helps = (bad) => (["noModel", "key", "money", "model", "offline", "connection"].includes(bad.key) ? button("study-connection", "settings", t("studyModelSettings")) : "");
 
     /* The plan with its team ------------------------------------------------------------------------------------------- */
-    function top(facts) {
-      const course = view.course.course;
-      part("study-top", `<button type="button" class="st-back" data-action="study-home">${icon("arrow-left", "flip")}${escape(t("study"))}</button><div class="st-top"><div><h1 dir="auto">${Way.said(course.title)}</h1>` +
-        `<p dir="auto">${Way.said(course.goal)}</p></div>${facts}</div>`);
-    }
+    const head = (name, line, facts) => part("study-top", `<button type="button" class="st-back" data-action="study-home">${icon("arrow-left", "flip")}${escape(t("study"))}</button><div class="st-top"><div><h1 dir="auto">${name}</h1><p dir="auto">${line}</p></div>${facts}</div>`);
+    const top = (facts) => head(Way.said(view.course.course.title), Way.said(view.course.course.goal), facts);
     function drawPlan() {
       const { course, who, offers, pace } = view.course, all = who.program + who.model + who.self;
       top(`<dl class="st-facts">${[[t("studySteps"), number(course.steps.length)], [t("studyLesson"), plural("studyMinutes", course.minutes)], [t("studyDaysWeek"), plural("studyDays", course.days)]]
@@ -268,26 +271,29 @@ window.StudyPage = (function studyPage() {
 
     /* The steps by weeks: in the plan with what each one is, in the course with how it holds. */
     function road(plan) {
-      const { course, states } = view.course, weeks = new Map();
-      for (const step of course.steps) weeks.set(step.week, [...(weeks.get(step.week) || []), step]);
+      const { course, states } = view.course, weeks = new Map(), known = Object.values(view.course.weeks).includes(0) ? [[0, []]] : [];
+      for (const [at, steps] of known) weeks.set(at, steps); // what a check has found to be known stands first
+      for (const step of course.steps) weeks.set(view.course.weeks[step.id], [...(weeks.get(view.course.weeks[step.id]) || []), step]);
       const chip = (step) => {
-        const now = states[step.id].state, name = plan ? "" : t("studyState_" + now);
-        return `<button type="button" id="study-step-${step.id}" class="st-step ${plan ? "" : now}" data-action="study-step" data-step="${step.id}" aria-expanded="${view.step === step.id}"${name ? ` title="${escape(name)}"` : ""}>` +
+        const now = states[step.id].state, name = plan ? "" : t(states[step.id].part ? "studyStepPart" : "studyState_" + now);
+        return `<button type="button" id="study-step-${step.id}" class="st-step ${plan ? now === "likely" ? now : "" : now}${states[step.id].part ? " short" : ""}" data-action="study-step" data-step="${step.id}" aria-expanded="${view.step === step.id}"${name ? ` title="${escape(name)}"` : ""}>` +
           `${plan ? icon(KINDS[step.kind]) : STATES[now] ? icon(STATES[now]) : '<i aria-hidden="true"></i>'}<span dir="auto">${Way.said(step.title)}</span>${name ? `<span class="sr-only">, ${escape(name)}</span>` : ""}</button>`;
       };
       const more = (step) => {
         const now = states[step.id];
         return `<div class="st-step-more">${step.can ? `<p><b>${escape(t("studyStepCan"))}</b> <span dir="auto">${Way.said(step.can)}</span></p>` : ""}${step.about ? `<p class="st-muted" dir="auto">${Way.said(step.about)}</p>` : ""}` +
           (step.risk ? `<p class="st-risk">${icon("alert")}<span>${escape(t("studyRisk"))}</span></p>` : "") +
-          (plan ? "" : `<p class="st-muted">${escape(Way.dots(t("studyState_" + now.state), now.tries ? filled("studyTried", { right: now.right, all: now.tries }) : "", now.next && now.state !== "new" ? filled("studyComesBack", { when: inDays(daysTo(now.next)) }) : ""))}</p>`) +
-          `<div class="st-row">${now.tries ? "" : button("study-known", now.state === "holds" ? "refresh" : "check", t(now.state === "holds" ? "studyUnknown" : "studyKnown"), `data-step="${step.id}" data-on="${now.state === "holds" ? "" : "1"}"`)}` +
+          (plan ? "" : `<p class="st-muted">${escape(Way.dots(t(now.part ? "studyStepPart" : "studyState_" + now.state), now.tries || now.checked ? filled("studyTried", now.tries ? { right: now.right, all: now.tries } : { right: now.checked[0], all: now.checked[1] }) : "", now.next && now.state !== "new" ? filled("studyComesBack", { when: inDays(daysTo(now.next)) }) : ""))}</p>`) +
+          `<div class="st-row">${now.tries ? "" : button("study-known", now.state === "new" ? "check" : "refresh", t(now.state === "new" ? "studyKnown" : "studyUnknown"), `data-step="${step.id}" data-on="${now.state === "new" ? "1" : ""}"`)}` +
           (now.tries ? "" : button("study-step-out", "close", t("studyStepOut"), `data-step="${step.id}"`)) + `</div></div>`;
       };
       part("study-road", `<h2>${escape(t(plan ? "studyPlanWeeks" : "studyMap"))}</h2><ol class="st-road">${[...weeks].map(([at, steps]) => {
         const open = steps.find((step) => step.id === view.step);
-        return `<li><b title="${escape(filled("studyWeek", { n: at }))}"><span class="sr-only">${escape(filled("studyWeek", { n: at }))}</span><span aria-hidden="true">${escape(number(at))}</span></b><div>${steps.map(chip).join("")}${open ? more(open) : ""}</div></li>`;
-      }).join("")}</ol>${plan ? "" : `<p class="st-muted st-note">${escape(t("studyStateHelp"))}</p>`}`);
+        return `<li>${weekMark(at)}<div>${steps.map(chip).join("")}${open ? more(open) : ""}</div></li>`;
+      }).join("")}</ol>${plan ? probe.offer("studyProbeOffer", "studyProbeOfferHelp", "studyProbeMe") : `<p class="st-muted st-note">${escape(t("studyStateHelp"))}${Object.values(states).some((row) => row.state === "likely" || row.checked) ? ` ${escape(t("studyLikelyHelp"))}` : ""}</p>`}`);
     }
+    /* The number of a week; what was known before the course stands under a tick. */
+    const weekMark = (at) => { const name = at ? filled("studyWeek", { n: at }) : t("studyKnownBefore"); return `<b title="${escape(name)}"><span class="sr-only">${escape(name)}</span><span aria-hidden="true">${at ? escape(number(at)) : icon("check")}</span></b>`; };
 
     /* Who prepares the lessons, each with a model of its own. */
     function team() {
@@ -315,11 +321,11 @@ window.StudyPage = (function studyPage() {
       const { course, week: on, offers, thrown, progress, mistakes, states } = view.course, came = on.filter((day) => day.on).length;
       top(`<div class="st-weekbox"><b>${escape(filled("studyDaysOf", { n: came, all: course.days }))}</b>${week(on)}</div>`);
       part("study-today", today());
-      const held = { holds: 0, going: 0, ahead: 0 };
-      for (const row of Object.values(states)) held[["holds", "firm"].includes(row.state) ? "holds" : row.state === "new" ? "ahead" : "going"] += 1;
+      const held = { holds: 0, likely: 0, going: 0, ahead: 0 };
+      for (const row of Object.values(states)) held[["holds", "firm"].includes(row.state) ? "holds" : row.state === "new" ? "ahead" : row.state === "likely" ? "likely" : "going"] += 1;
       const parts = Object.entries(held).filter(([, count]) => count);
-      part("study-numbers", `<h2>${escape(t("studyNumbers"))}</h2>${chart(progress)}${bar(parts.map(([key, count]) => [{ holds: "program", going: "model", ahead: "self" }[key], count, t("studyHeld_" + key)]), true)}` +
-        (view.course.pace ? paceLine(view.course.pace) : ""));
+      part("study-numbers", `<h2>${escape(t("studyNumbers"))}</h2>${chart(progress)}${bar(parts.map(([key, count]) => [{ holds: "program", likely: "likely", going: "model", ahead: "self" }[key], count, t("studyHeld_" + key)]), true)}` +
+        (view.course.pace ? paceLine(view.course.pace) : "") + probe.offer("studyProbeOfferNow", "studyProbeOfferNowHelp", "studyProbeWhere"));
       road(false);
       part("study-mistakes", mistakes.length ? `<h2>${escape(t("studyMistakes"))}</h2><div class="st-table"><table class="st-errors"><thead><tr><th scope="col">${escape(t("studyMistakeWhat"))}</th><th scope="col">${escape(t("studyMistakeWas"))}</th>` +
         `<th scope="col">${escape(t("studyMistakeNow"))}</th><th scope="col">${escape(t("studyMistakeNext"))}</th></tr></thead><tbody>${mistakes.slice(0, 8).map((row) => `<tr><td><strong dir="auto">${Way.said(row.title)}</strong>` +
@@ -425,6 +431,7 @@ window.StudyPage = (function studyPage() {
       return { stage, task: Math.min(at.task, Math.max(0, (rows[stage]?.tasks?.length || 1) - 1)) };
     }
     const taskHere = () => {
+      if (probe.task()) return probe.task();
       const at = place();
       return stages()[at.stage]?.tasks?.[at.task];
     };
@@ -465,10 +472,9 @@ window.StudyPage = (function studyPage() {
     }
     const from = (source) => Way.dots(source.name, source.page ? filled("libraryPage", { n: source.page }) : "");
 
-    /* One task: its way of answering, what the answer was worth, the help there is. */
-    function taskCard(task, stage) {
-      const done = task.done, heard = view.heard[task.id] || {}, open = !!done.open, typed = view.typed[task.id], checking = view.asking === "try:" + task.id;
-      const off = open || checking ? " disabled" : "";
+    /* What is asked, and the way it is answered. off: once it is, or while it is being looked at. */
+    function asked(task, off) {
+      const done = task.done, heard = view.heard[task.id] || {}, open = !!done.open, typed = view.typed[task.id];
       const way = {
         choose: () => `<div class="st-options" role="group" aria-label="${escape(t("studyKind_choose"))}">${task.options.map((one, at) => `<button type="button" id="study-option-${at}" class="st-option${open && one === task.answer ? " right" : !open && heard.verdict === "wrong" && one === done.typed ? " wrong" : ""}" ` +
           `data-action="study-option" data-value="${escape(one)}" aria-pressed="${one === (typed ?? (open ? done.typed : ""))}"${off}><b aria-hidden="true">${escape(number(at + 1))}</b>${piece(one)}</button>`).join("")}</div>`,
@@ -495,11 +501,17 @@ window.StudyPage = (function studyPage() {
         explain: () => `<textarea id="study-answer" data-study-text="${task.id}" rows="4" maxlength="4000" dir="auto" aria-label="${escape(t("studyAnswer"))}" placeholder="${escape(t("studyAnswer"))}"${off}></textarea>`,
         do: () => "",
       }[task.kind] || (() => `<input id="study-answer"${task.code ? ' class="code"' : ""} data-study-text="${task.id}" maxlength="400" dir="${task.code ? "ltr" : "auto"}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="${escape(t("studyAnswer"))}" placeholder="${escape(t(task.kind === "number" ? "studyAnswer_" + task.asks : "studyAnswer"))}"${off}>`);
+      return `<div class="st-text${task.text.length > 240 || task.text.split("\n").length > 6 ? " long" : ""}">${task.gaps ? gapText(task, off) : words(task.text)}</div>` +
+        (task.source ? `<p class="st-muted">${escape(filled("studyFromBook", { place: from(task.source) }))}</p>` : "") + way();
+    }
+    /* One task: its way of answering, what the answer was worth, the help there is. */
+    function taskCard(task, stage) {
+      const done = task.done, heard = view.heard[task.id] || {}, open = !!done.open, checking = view.asking === "try:" + task.id;
+      const off = open || checking ? " disabled" : "";
       const send = open ? "" : checking ? `<p class="st-work" role="status"><span class="spinner"></span>${escape(t("studyTeacherLooks"))}</p>`
         : task.kind === "do" ? `<div class="st-row">${button("study-did", "check", t("studyDid"), 'data-value="yes"', " primary")}${button("study-did", "", t("studyDidNot"), 'data-value="no"')}</div>`
           : `<div class="st-row st-send">${button("study-answer", "", t("studySure"), 'data-sure="1" id="study-sure"', " primary")}${button("study-answer", "", t("studyUnsure"), "")}${button("study-solution", "", t("studyDontKnow"), 'id="study-dunno"')}<small>${escape(t("studySureHelp"))}</small></div>`;
-      part("study-task", `<header class="st-task-head"><span class="st-eyebrow">${escape(filled("studyKind_" + task.kind, { n: task.pick }))}</span>${stage.kind === "recall" || task.step !== stage.step ? `<small dir="auto">${Way.said(task.title)}</small>` : ""}</header><div class="st-text${task.text.length > 240 || task.text.split("\n").length > 6 ? " long" : ""}">${task.gaps ? gapText(task, off) : words(task.text)}</div>` +
-        (task.source ? `<p class="st-muted">${escape(filled("studyFromBook", { place: from(task.source) }))}</p>` : "") + way() + send + said(task, heard) + (open ? opened(task) : ladder(task)) +
+      part("study-task", `<header class="st-task-head"><span class="st-eyebrow">${escape(filled("studyKind_" + task.kind, { n: task.pick }))}</span>${stage.kind === "recall" || task.step !== stage.step ? `<small dir="auto">${Way.said(task.title)}</small>` : ""}</header>${asked(task, off)}` + send + said(task, heard) + (open ? opened(task) : ladder(task)) +
         `<footer class="st-task-foot">${open ? nextButton() : ""}<span class="st-grow"></span>${plain("study-bad", t("studyBad"), `data-id="${task.id}"`)}</footer>`);
     }
     /* What was taken out from the middle leaves its place free, and another piece put in next goes there: to change one word
@@ -620,7 +632,7 @@ window.StudyPage = (function studyPage() {
         $(ANSWERS)?.focus();
         return;
       }
-      await send(task, task.gaps ? [...gapsOf(task)] : typed, sure);
+      await (probe.task() ? probe.send : send)(task, task.gaps ? [...gapsOf(task)] : typed, sure);
     }
     async function send(task, typed, sure) {
       const told = await call("try", { task: task.id, typed, sure, seconds: Math.round((Date.now() - (view.since[task.id] || Date.now())) / 1000) }, TOLD.includes(task.kind) ? "try:" + task.id : "");
@@ -658,6 +670,7 @@ window.StudyPage = (function studyPage() {
     }
     async function handle(action, data) {
       if (!action.startsWith("study-")) return false;
+      if (action.startsWith("study-probe")) return probe.handle(action, data);
       const task = taskHereOr(), course = view.course?.course;
       switch (action) {
         case "study-home": await open(); break;
@@ -772,7 +785,7 @@ window.StudyPage = (function studyPage() {
       }
       return true;
     }
-    const taskHereOr = () => (view.lesson && lesson() ? taskHere() : null);
+    const taskHereOr = () => (probe.task() || view.lesson && lesson() ? taskHere() : null);
 
     function listen(node) {
       node.addEventListener("submit", async (event) => {
@@ -817,6 +830,7 @@ window.StudyPage = (function studyPage() {
         else if (group === "course") await call("edit", { [name]: ["minutes", "days"].includes(name) ? Number(value) : value });
         else if (group === "lesson") view.topic = value;
         else if (group === "team") await call("team", { role: name, chosen: value ? { model: value, connection: "now" } : {} });
+        else if (target.dataset.studySay) probe.say(target);
         else if (target.dataset.studyPair) view.typed[taskHere().id] = { ...view.typed[taskHere().id], [target.dataset.studyPair]: value };
       });
       node.addEventListener("toggle", ({ target }) => {
@@ -924,6 +938,7 @@ window.StudyPage = (function studyPage() {
     }
     const same = (one, other) => one.replace(/\\/g, "/").toLowerCase() === other.replace(/\\/g, "/").toLowerCase();
 
+    const probe = StudyProbe.create({ ...host, view, button, plain, words, part, call, draw, job, trouble, why, helps, asked, said, head, weekMark, number, bdi, KINDS, first: () => $(ANSWERS), $ });
     return { mount, unmount, handle, update, link, read, busy: () => !!view.data?.job && !view.data.job.ahead };
   } };
 })();

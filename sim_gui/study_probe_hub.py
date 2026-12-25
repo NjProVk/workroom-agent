@@ -183,7 +183,7 @@ class ProbeDesk:
         course, progress, check = self.open(args)
         page, told = self.look(course, check).page(check["said"]), args.get("said") if isinstance(args.get("said"), dict) else {}
         if any(told.get(one) not in probe.WORDS for one in page):
-            raise Wrong("Answer each question first", "studyProbeSayAll")
+            raise Wrong("Answer each question first", "studyProbeSayAll", field="say")
         with self.hub.lock:
             check = progress.kept("probe")
             check["said"].update({one: told[one] for one in page})
@@ -337,7 +337,7 @@ class ProbeDesk:
         steps, numbers = {step["id"]: step for step in course["steps"]}, {one: at for at, one in enumerate(look.ids, 1)}
         marks = {"yes": "yes", "likely": "likely", "held": "likely", "part": "no", "gone": "no"}
         asked = {**self.told(check), **check["said"]}
-        out = {"state": "done" if not going else "words" if page else "task" if now else "wait", "fresh": course["state"] == "plan", "answered": len(check["answers"]), "began": check["made"],
+        out = {"state": "done" if not going else "words" if page else "task" if now else "wait", "fresh": course["state"] == "plan", "answered": len(check["answers"]), "said": len(check["said"]),
                "way": [{"id": one, "title": steps[one]["title"], "mark": marks.get(row["group"]) or ("no" if one in asked else ""), "now": bool(now) and now["step"] == one} for one, row in groups.items()] if look.tasks else []}
         if page:
             before = len([one for one in look.words if one in check["said"]])
@@ -353,10 +353,10 @@ class ProbeDesk:
     def result(self, course, progress, check, groups) -> dict:
         steps, titles = course["steps"], {step["id"]: step["title"] for step in course["steps"]}
         gone, short = ({one for one, row in groups.items() if row["group"] in names} for names in ({"yes", "likely"}, {"part"}))
-        weeks, left = probe.weeks(steps, gone, short), [one for one in titles if one not in gone]
+        weeks, left = probe.weeks(steps, gone, short), [one for one, row in groups.items() if row["group"] in {"new", "part", "gone"}]
         answers = [(one, task) for one in check["answers"] if not one.get("bad") and (task := progress.task(one["task"]))]
         waits = {one["task"] for one in check["answers"] if one["verdict"] == "wrong" and "say" not in one} if self.hub.threads else set()
-        return {"steps": [{"id": one, "title": titles[one], "swapped": row["group"] != row["was"], **row} for one, row in groups.items()], "weeks": weeks, "left": len(left), "weeks_was": len({step["week"] for step in steps}),
+        return {"steps": [{"id": one, "title": titles[one], "swapped": row["group"] != row["was"], **row} for one, row in groups.items()], "weeks": weeks, "were": len([one for one in titles if one not in check["kept"]]), "left": len(left), "weeks_was": len({step["week"] for step in steps}),
                 "weeks_now": len({weeks[one] for one in left}), "tasks": len(check["answers"]), "words": len(check["said"]), "minutes": max(1, round(sum(one["seconds"] for one in check["answers"]) / 60)) if check["answers"] else 0,
                 "lacked": [titles[one] for one in check["lacked"] if one in titles and not self.told(check).get(one)], "harder": course["state"] == "plan" and bool(gone) and len([one for one in left if groups[one]["group"] == "new"]) <= HARDER * len(steps),
                 "answers": [{**self.hub.task_view(task, {"open": True, "verdict": one["verdict"], "typed": one["typed"], "say": one.get("say", ""), "pardoned": bool(one.get("pardoned"))}, titles), "sure": one["sure"], "looked": one["task"] in waits} for one, task in answers]}

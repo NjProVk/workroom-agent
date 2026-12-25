@@ -2892,6 +2892,20 @@ summary::-webkit-details-marker {
   padding: 4px;
   box-shadow: var(--shadow);
 }
+/* A choice that says what it means, apart from the plain ones above it. */
+.inline-select-menu .inline-select-noted {
+  max-width: 290px;
+  margin-top: 5px;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 7px 7px;
+}
+.inline-select-noted small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  line-height: 1.4;
+  white-space: normal;
+}
 .inline-select-menu button {
   display: block;
   width: 100%;
