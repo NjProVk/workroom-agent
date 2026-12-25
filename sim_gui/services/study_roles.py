@@ -344,11 +344,15 @@ BLIND = {
 }
 
 
+def aim_of(task, course) -> str:
+    """What the step of a task teaches."""
+    return next((". In it: ".join(filter(None, (step["can"] or step["title"], step["about"]))) for step in (course or {}).get("steps") or [] if step["id"] == task["step"]), "")
+
+
 def ask_blind(task, course) -> list[dict]:
     """Only what the learner would see, and a clean page; and whether whoever does it practises what it is there for."""
     what, form = BLIND[task["kind"]]
-    aim = next((". In it: ".join(filter(None, (step["can"] or step["title"], step["about"]))) for step in (course or {}).get("steps") or [] if step["id"] == task["step"]), "")
-    if aim:
+    if aim := aim_of(task, course):
         what += '\nThe aim below is what the lesson teaches. "trains" is false only when the task can be done without knowing any of it: by reading its own text again, by counting in it. A task on a part of the aim trains it, and so does an easy one. How the task fits the aim is never a "problem".'
         form = form[:-1] + ',"trains":true}'
     seen = shown(task)
@@ -428,7 +432,8 @@ def ask_fair(task, others, course) -> list[dict]:
     system = f"""A learner did this task and answered otherwise than the key says. Decide for each of the answers whether a strict but fair teacher has to accept it: it keeps to the task, and the sentence with it is right and usual. It is not accepted when it breaks the task, sounds unnatural or changes the sense.
 {ONLY_JSON}
 {{"count":[true, false]}} in the order of the answers."""
-    return talked(system, f"Task: {task['text']}\nThe key: {key_of(task)}\nAnswers{' (the number of the gap first)' if task['kind'] == 'gaps' else ''}:\n" + "\n".join(f"{at}. {one}" for at, one in enumerate(others, 1)))
+    aim = aim_of(task, course)
+    return talked(system, f"Task: {task['text']}\nThe key: {key_of(task)}\n" + (f"What the task teaches, and what an answer may not miss: {aim}\n" if aim else "") + f"Answers{' (the number of the gap first)' if task['kind'] == 'gaps' else ''}:\n" + "\n".join(f"{at}. {one}" for at, one in enumerate(others, 1)))
 
 
 def read_fair(text, others) -> list[str]:
@@ -486,14 +491,16 @@ def key_of(task) -> str:
     return said(task)
 
 
-def ask_say(task, typed, course) -> list[dict]:
+def ask_say(task, typed, course, idea=None) -> list[dict]:
     """What went wrong in an answer. Where it is in the learner's own words, first whether anything did: the program holds it
-    against the key sign by sign, and a right answer can be written another way."""
-    look = """ A program compared their answer with the key and found another one. First decide whether it is a mistake at all. It is none when a fair teacher has to take it: the same thing written another way (commas, spaces, capitals, a short form), or another answer that fits this very task and is right and usual. Then "right" is true and "say" is "". An article too many or missing, a wrong ending, tense or word is a mistake, however small: put the answer into the sentence and read it as a native speaker would. Never call the way it is written down a mistake.""" if task["kind"] in FREE else " They have just answered wrongly and will try again."
+    against the key sign by sign, and a right answer can be written another way. idea: how the lesson explained it; in a
+    lesson on the polite word the blunt one is a mistake, though everybody understands it."""
+    look = """ A program compared their answer with the key and found another one. First decide whether it is a mistake at all: write "read", the whole sentence or line as it stands with their answer in it, and in a few words whether a native speaker, or the program, would take it so. It is none when a fair teacher has to take it: the same thing written another way (commas, spaces, capitals, a short form), or another answer that fits this very task and is right and usual. Then "right" is true and "say" is "". An article too many or missing, a wrong ending, tense or word is a mistake, however small: put the answer into the sentence and read it as a native speaker would. So is an answer that misses the very thing this lesson teaches, or does what the lesson warns of, even if people would understand it. Never call the way it is written down a mistake.""" if task["kind"] in FREE else " They have just answered wrongly and will try again."
     system = f"""You are a teacher beside the learner.{look} Of a mistake say in one to three short sentences what went wrong in this very answer and what to look at. Never say the right answer, nor anything it follows from at once. No praise, no preamble, no question about how they feel.
-Write in {language(course["language"])}.{tone(course["language"])} {WORDS}""" + (f'\n\n{ONLY_JSON}\n{{"right":false,"say":""}}' if task["kind"] in FREE else "")
+Write in {language(course["language"])}.{tone(course["language"])} {WORDS}""" + (f'\n\n{ONLY_JSON}\n{{"read":"","right":false,"say":""}}' if task["kind"] in FREE else "")
     way = "\n".join(f"- {one}" for one in task.get("solution") or [])
-    return talked(system, f"Task: {task['text']}\nThe right answer, for you only: {key_of(task)}" + (f"\nThe way to it, for you only:\n{way}" if way else "") + f"\nThe learner answered: {line(typed if isinstance(typed, str) else json.dumps(typed, ensure_ascii=False), 400)}")
+    known = "".join(f"\n{name}: {one}" for name, one in (("The lesson teaches", aim_of(task, course)), ("The lesson warns of", (idea or {}).get("trap")), ("Pieces that do not belong, for you only", "; ".join(task.get("extra") or ()))) if one)
+    return talked(system, f"Task: {task['text']}\nThe right answer, for you only: {key_of(task)}" + (f"\nThe way to it, for you only:\n{way}" if way else "") + known + f"\nThe learner answered: {line(typed if isinstance(typed, str) else json.dumps(typed, ensure_ascii=False), 400)}")
 
 
 def read_say(text, task) -> tuple[bool, str]:

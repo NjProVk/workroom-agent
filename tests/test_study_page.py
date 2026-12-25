@@ -275,6 +275,21 @@ def test_a_program_is_put_together_line_by_line(world, page):  # noqa: F811
     expect(card.locator(".st-text p")).to_have_count(4)
 
 
+@pytest.mark.parametrize("text, parts", [
+    ('Что покажет страница?\n\n<p id="greeting">Hello</p>\n<script>\n  document.title = "Bye";\n</script>', ["", "code"]),
+    ("Кого вернёт запрос?\n\nSELECT name\nFROM users\nWHERE age > 18", ["", "code"]),
+    ("Запусти команду:\ngit commit -m first\nЧто она сделает?", ["", "code", ""]),
+    ("Из таблицы выбери имена.\nОтвет запиши сам: одно слово.", [""]),
+    ("Example:\nprint(5)", ["", "code"]),
+    ("Что покажет программа?\n\nfor i in range(2):\n    if i:\n        print(i)\n    else:\n        print(\"нет\")", ["", "code"]),
+])
+def test_tags_queries_and_commands_are_told_from_words(world, page, text, parts):  # noqa: F811
+    steps = [{"id": f"s{n}", "title": f"Шаг {n}", "can": "", "about": "", "kind": "computer", "by": ["type"], "needs": [], "week": 1, "risk": ""} for n in (1, 2, 3)]
+    world.lesson({"kind": "type", "text": text, "answer": "ответ"}, steps=steps)
+    expect(page.locator("#study-task .st-text p").first).to_be_visible()
+    assert page.locator("#study-task .st-text p").evaluate_all("(rows) => rows.map((one) => one.className)") == parts
+
+
 def test_a_phrase_is_built_out_of_pieces(world, page):  # noqa: F811
     world.lesson({"kind": "build", "text": "Скажи по-английски: я пошёл домой", "items": ["I", "went", "home"], "extra": ["go", "house"], "hints": ["Это уже было."]})
     card = page.locator("#study-task")

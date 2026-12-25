@@ -262,6 +262,8 @@ def test_lines_of_a_program_keep_their_breaks_and_spaces(course):
     assert study.said(order) == 'for i in range(3):\n    print(i)\nprint("Готово")'
     steps = make(kind="order", text="Расставь шаги проверки программы.", items=["Запусти  файл.", "Введи число.", "Сравни с суммой."])
     assert "code" not in study.shown(steps) and study.said(steps) == "Запусти файл. → Введи число. → Сравни с суммой."
+    query = make(kind="order", text="Расставь части запроса.", items=["SELECT name", "FROM users", "WHERE age > 18", "ORDER BY name"])
+    assert study.shown(query)["lines"] and study.said(query).split("\n") == query["items"]
     built = make(kind="build", text="Собери программу, которая выводит Да.", items=["x = 1", "if x:", '    print("Да")'], extra=['    Print("Да")'])
     assert [study.judge(built, typed) for typed in (built["items"], ["x = 1", "if x:", '    Print("Да")'])] == ["right", "wrong"]
     assert study.said(built) == 'x = 1\nif x:\n    print("Да")'

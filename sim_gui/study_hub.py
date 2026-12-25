@@ -1054,11 +1054,14 @@ class StudyHub(QObject):
     def later_say(self, args):
         """What went wrong in this very answer, without the right one. Said aloud all the same, the prepared hint stands in.
         And whether anything did: what is right in other words is taken, and is no mistake."""
-        course, _progress, _lesson, task, done = self.current(args)
-        typed = done.get("typed")
+        course, progress, _lesson, task, done = self.current(args)
+        typed, idea = done.get("typed"), progress.kept("idea:" + task["step"])
+        # A short thought makes this judgement right (of 32 known answers 32, without it 29) and takes a cloud a second more;
+        # one's own model would think for a minute, with the learner waiting.
+        thinks = "low" if task["kind"] in study.FREE and self.wide(course, "teach") else ""
 
         def work():
-            fine, text = roles.read_say(self.ask(course, "teach", roles.ask_say(task, typed, course), ahead=None)["text"], task)
+            fine, text = roles.read_say(self.ask(course, "teach", roles.ask_say(task, typed, course, idea), ahead=None, thinks=thinks)["text"], task)
             if fine:
                 return None
             text, cut = roles.veiled(text, task, study.in_words(typed))

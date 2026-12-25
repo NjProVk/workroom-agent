@@ -285,3 +285,13 @@ def test_what_the_learner_asks_of_the_lessons_reaches_whoever_makes_them():
     assert roles.read_change('{"add": [], "out": [], "every": "Короче", "say": "Хорошо."}', made, states)["every"] == "Короче"
     with pytest.raises(Unfit):
         roles.read_change("Хорошо, сделаю.", made, states)
+
+
+def test_the_second_look_knows_what_the_lesson_teaches():
+    """In a lesson on the polite "Quisiera" the blunt "Quiero", a piece put there to tempt, was taken for right."""
+    learned = course()
+    one = study.clean_task({"kind": "build", "text": "Ask for a room, politely.", "items": ["Quisiera", "una", "habitación"], "extra": ["Quiero"]}, learned["steps"][0]["id"], learned)
+    asked = said(roles.ask_say(one, ["Quiero", "una", "habitación"], learned, {"trap": "Quiero sounds blunt at a desk."}))
+    assert "The lesson warns of: Quiero sounds blunt at a desk." in asked and "Pieces that do not belong, for you only: Quiero" in asked
+    assert learned["steps"][0]["can"] in asked and "misses the very thing this lesson teaches" in asked
+    assert learned["steps"][0]["can"] in said(roles.ask_fair(one, ["Quiero una habitación"], learned))

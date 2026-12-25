@@ -263,7 +263,7 @@ def copied(text, answers) -> bool:
 
 def programs(rows) -> bool:
     """Whether every one of them is a line of a program, and none a step in words."""
-    return all(re.search(r"""[()\[\]{}=<>;\\]|^\s|:$|^(else|try|finally|return|break|continue|pass|end)\b""", one) for one in rows)
+    return all(re.search(r"""[()\[\]{}=<>;\\]|^\s|:$|^(else|try|finally|return|break|continue|pass|end|SELECT|FROM|WHERE|(LEFT |INNER )?JOIN|GROUP BY|ORDER BY|HAVING|LIMIT|SET|VALUES)\b""", one) for one in rows)
 
 
 def alike(options) -> bool:
