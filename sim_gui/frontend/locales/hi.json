@@ -2047,6 +2047,7 @@
   "searchKind_tool": "टूल",
   "searchKind_error": "त्रुटि",
   "exportSaved": "सेव हुआ",
+  "exportHidden": "छिपाए गए गुप्त मान: {count}",
   "exportMarkdownFilter": "Markdown — पढ़ने या भेजने के लिए",
   "exportHtmlFilter": "HTML पेज — ब्राउज़र में खोलने के लिए",
   "exportJsonFilter": "JSON — Workroom Agent में आयात के लिए",

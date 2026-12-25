@@ -2035,6 +2035,7 @@
   "searchKind_tool": "工具",
   "searchKind_error": "错误",
   "exportSaved": "已保存",
+  "exportHidden": "已隐藏的密钥：{count}",
   "exportMarkdownFilter": "Markdown — 用于阅读或发送",
   "exportHtmlFilter": "HTML 页面 — 在浏览器中打开",
   "exportJsonFilter": "JSON — 用于导入 Workroom Agent",

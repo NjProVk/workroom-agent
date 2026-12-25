@@ -2035,6 +2035,7 @@
   "searchKind_tool": "công cụ",
   "searchKind_error": "lỗi",
   "exportSaved": "Đã lưu",
+  "exportHidden": "bí mật đã ẩn: {count}",
   "exportMarkdownFilter": "Markdown để đọc hoặc gửi",
   "exportHtmlFilter": "Trang HTML để mở trong trình duyệt",
   "exportJsonFilter": "JSON để nhập vào Workroom Agent",

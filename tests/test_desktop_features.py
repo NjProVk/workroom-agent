@@ -79,7 +79,7 @@ def test_cli_import_keeps_order_and_desktop_roundtrip(tmp_path, monkeypatch):
         assert [block["type"] for block in blocks] == ["thinking", "tool", "content", "tool", "content"]
         assert blocks[1]["name"] == "read_file"
         assert blocks[1]["output"]["chars"] == len(long_output)
-        bridge.export_session(session["id"])
+        call(app, bridge, "export", id=session["id"])
         monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args: (str(export), ""))
         restored = bridge.sessions[call(app, bridge, "import")["id"]]
         assert restored["messages"][-1]["blocks"][1]["output"]["chars"] == len(long_output)

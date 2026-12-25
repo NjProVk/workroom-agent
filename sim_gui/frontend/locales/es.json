@@ -2054,6 +2054,7 @@
   "searchKind_tool": "herramienta",
   "searchKind_error": "error",
   "exportSaved": "Guardado",
+  "exportHidden": "secretos ocultos: {count}",
   "exportMarkdownFilter": "Markdown para leer o enviar",
   "exportHtmlFilter": "Página HTML para abrir en un navegador",
   "exportJsonFilter": "JSON para importar en Workroom Agent",

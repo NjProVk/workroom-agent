@@ -17,7 +17,7 @@ import time
 import uuid
 
 from sim_gui.engine.secret_keeper import Places
-from sim_gui.engine.secret_mask import NOT_A_SECRET, Mask
+from sim_gui.engine.secret_mask import NOT_A_SECRET, Mask, chat_salt
 from sim_gui.services import named_secrets
 from sim_gui.services.locks import UNWALKED, real
 from sim_gui.services.named_secrets import KINDS, LOGIN_WORDS, NamedSecrets, Secret, SETTINGS_FILE, line_mark, segments
@@ -49,6 +49,23 @@ def kind_of(name: str) -> str:
 def names_a_secret(name: str) -> bool:
     found = segments(name)
     return bool(found & (LOGIN_WORDS | named_secrets.PASSWORD_WORDS)) or "key" in found and len(found) > 2
+
+
+# Fields of a chat that are never anybody's text: with one of them changed, the chat could not be opened again.
+FIXED = {"id", "message_id", "call_id", "tool_call_id", "type", "role", "state", "status", "output", "media", "created", "updated", "at"}
+
+
+def without_secrets(value, mask, path=""):
+    """A chat, or the engine's memory of it, with marks in place of the secrets. path: the file a text comes from."""
+    if isinstance(value, str):
+        return mask.text(value, path)
+    if isinstance(value, list):
+        return [without_secrets(item, mask, path) for item in value]
+    if isinstance(value, dict):
+        args = value.get("args")
+        path = str(args.get("path") or args.get("file_path") or "") if isinstance(args, dict) else path
+        return {key: item if key in FIXED else without_secrets(item, mask, path) for key, item in value.items()}
+    return value
 
 
 class SecretDesk:
@@ -124,6 +141,13 @@ class SecretDesk:
                 "secrets": secrets, "names_mode": values.get("secrets_mode", "all"),
                 # The values that cannot be had now, so nothing hides them: the chat says so.
                 "missing": [row["name"] for row in list(self.rows) if row["name"] not in had]}
+
+    def for_a_file(self, runtime, known=()) -> Mask:
+        """What hides secrets in a chat that is saved to a file: all of the user's own and what looks like a key to anyone,
+        whatever a model of theirs may see. The marks are those of the chat."""
+        mask = Mask()
+        mask.configure("all", self.bridge.settings.values.get("secret_mask_words") or "", known, chat_salt(runtime), self.secrets(), "all")
+        return mask
 
     def request(self, httpx, request):
         """What the app itself sends to a model (a title, a judge, embeddings): the same names in it."""

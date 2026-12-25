@@ -2095,6 +2095,7 @@
   "searchKind_tool": "الأداة",
   "searchKind_error": "خطأ",
   "exportSaved": "محفوظ",
+  "exportHidden": "أسرار مخفية: {count}",
   "exportMarkdownFilter": "Markdown للقراءة أو الإرسال",
   "exportHtmlFilter": "صفحة HTML لفتحها في المتصفح",
   "exportJsonFilter": "JSON للاستيراد إلى Workroom Agent",

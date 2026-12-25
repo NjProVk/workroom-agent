@@ -2071,6 +2071,7 @@
   "searchKind_tool": "инструмент",
   "searchKind_error": "ошибка",
   "exportSaved": "Сохранено",
+  "exportHidden": "секретов скрыто: {count}",
   "exportMarkdownFilter": "Markdown — прочитать или отправить",
   "exportHtmlFilter": "HTML-страница — открыть в браузере",
   "exportJsonFilter": "JSON — импорт в Workroom Agent",

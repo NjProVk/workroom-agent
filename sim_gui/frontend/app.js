@@ -6626,7 +6626,7 @@
         case "export": {
           closePopover();
           const saved = await rpc("export", { id: button.dataset.id || state.current.id });
-          if (saved) toast(`${t("exportSaved")}: ${saved}`);
+          if (saved) toast(`${t("exportSaved")}: ${saved.path}` + (saved.hidden ? ` · ${t("exportHidden").replace("{count}", saved.hidden)}` : ""));
           break;
         }
         case "copy-message": {

@@ -2047,6 +2047,7 @@
   "searchKind_tool": "Werkzeug",
   "searchKind_error": "Fehler",
   "exportSaved": "Gespeichert",
+  "exportHidden": "verborgene Geheimnisse: {count}",
   "exportMarkdownFilter": "Markdown zum Lesen oder Senden",
   "exportHtmlFilter": "HTML-Seite zum Öffnen im Browser",
   "exportJsonFilter": "JSON zum Import in Workroom Agent",

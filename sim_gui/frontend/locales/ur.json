@@ -2047,6 +2047,7 @@
   "searchKind_tool": "ٹول",
   "searchKind_error": "خرابی",
   "exportSaved": "محفوظ ہو گیا",
+  "exportHidden": "چھپائی گئی خفیہ قدریں: {count}",
   "exportMarkdownFilter": "Markdown — پڑھنے یا بھیجنے کے لیے",
   "exportHtmlFilter": "HTML صفحہ — براؤزر میں کھولنے کے لیے",
   "exportJsonFilter": "JSON — Workroom Agent میں درآمد کے لیے",

@@ -27,6 +27,7 @@ from .terminal_host import TerminalHost
 from .channel_hub import ChannelHub
 from .page_view import PageView, to_json
 from . import lock_desk
+from .secret_desk import without_secrets
 from .webhooks import WebhookServer
 from .scheme_team import EVENTS as TEAM_EVENTS
 from .schemes import SchemeRunner
@@ -2515,7 +2516,7 @@ class Bridge(QObject):
                 process = self.processes.get(args["id"])
                 self.reply(identifier, process.diagnostics if process else self.last_diagnostics.get(args["id"], ""))
             elif method == "export":
-                self.reply(identifier, self.export_session(args["id"]))
+                self.export_session(identifier, self.session(args["id"]))
             elif method == "trash":
                 self.reply(identifier, self.trash_view())
             elif method == "trash_restore":
@@ -5498,9 +5499,8 @@ class Bridge(QObject):
             self.process_options.pop(identifier, None)
         process.deleteLater()
 
-    def export_session(self, identifier):
+    def export_session(self, rpc, session):
         """Markdown or HTML to read and send; JSON to import into Workroom Agent again."""
-        session = self.session(identifier)
         name = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', " ", session.get("title") or "").strip()[:60] or session["id"][:8]
         filters = {"markdown": self.settings.text("exportMarkdownFilter") + " (*.md)",
                    "html": self.settings.text("exportHtmlFilter") + " (*.html)",
@@ -5508,26 +5508,33 @@ class Bridge(QObject):
         path, chosen = QFileDialog.getSaveFileName(self.dialog_parent(), self.settings.text("exportSession"),
                                                    name + ".md", ";;".join(filters.values()), filters["markdown"])
         if not path:
-            return None
+            self.reply(rpc, None)
+            return
         suffix = Path(path).suffix.lower()
         kind = {".md": "markdown", ".markdown": "markdown", ".html": "html", ".htm": "html", ".json": "json"}.get(suffix) \
             or next((key for key, label in filters.items() if label == chosen), "markdown")
         if not suffix:
             path += {"markdown": ".md", "html": ".html", "json": ".json"}[kind]
+        session = deepcopy(session)  # it is read aside, and an agent may be writing in it
+        self.background(rpc, lambda: self.write_export(session, Path(path), kind))
+
+    def write_export(self, session, path, kind):
+        """The file is read elsewhere, by others too: in place of the secrets it has the marks a model sees."""
+        runtime = self.settings.directory / "runtime" / session["id"]
+        mask = self.lock_desk.secret_desk.for_a_file(runtime, [self.settings.connection_key(session["options"].get("connection")),
+                                                               *external_models.keys(self.settings.values["external_agents"]).values()])
+        shown = without_secrets(session, mask)
         if kind == "json":
-            memory = self.settings.directory / "runtime" / identifier / "memory.json"
-            safe_session = {**session, "options": {key: value for key, value in session["options"].items()
-                                                  if key not in {"mcp_overrides", "protected_key", "telegram_chat_id"}}}
-            payload = {"format": "agent-sim-desktop", "version": 2, "session": safe_session,
-                       "outputs": transfers.export_outputs(session, Outputs(memory.parent)),
-                       "memory": json.loads(memory.read_text(encoding="utf-8")) if memory.exists() else None}
-            atomic_json(Path(path), payload)
-            return path
-        labels = chat_export.labels_from(self.settings.text)
-        document = chat_export.to_markdown(session, labels) if kind == "markdown" else \
-            chat_export.to_html(session, labels, self.settings.values.get("language", "en"))
-        Path(path).write_text(document, encoding="utf-8")
-        return path
+            memory = runtime / "memory.json"
+            options = {key: value for key, value in shown["options"].items() if key not in {"mcp_overrides", "protected_key", "telegram_chat_id"}}
+            atomic_json(path, {"format": "agent-sim-desktop", "version": 2, "session": {**shown, "options": options},
+                               "outputs": transfers.export_outputs(session, Outputs(runtime), mask.text),
+                               "memory": without_secrets(json.loads(memory.read_text(encoding="utf-8")), mask) if memory.exists() else None})
+        else:
+            labels = chat_export.labels_from(self.settings.text)
+            path.write_text(chat_export.to_markdown(shown, labels) if kind == "markdown" else
+                            chat_export.to_html(shown, labels, self.settings.values.get("language", "en")), encoding="utf-8")
+        return {"path": str(path), "hidden": len(mask.take())}
 
     def import_project(self, suggestion=""):
         for candidate in (suggestion, self.settings.values.get("default_project")):

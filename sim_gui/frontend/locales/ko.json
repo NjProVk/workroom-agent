@@ -2035,6 +2035,7 @@
   "searchKind_tool": "도구",
   "searchKind_error": "오류",
   "exportSaved": "저장됨",
+  "exportHidden": "숨긴 비밀: {count}",
   "exportMarkdownFilter": "Markdown — 읽기 또는 전송용",
   "exportHtmlFilter": "HTML 페이지 — 브라우저에서 열기",
   "exportJsonFilter": "JSON — Workroom Agent으로 가져오기",

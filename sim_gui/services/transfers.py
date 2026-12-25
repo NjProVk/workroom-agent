@@ -164,7 +164,8 @@ def desktop_transcript(data, outputs):
             "title": str(source.get("title", ""))[:180], "description": str(source.get("description", ""))[:3000]}
 
 
-def export_outputs(session, outputs):
+def export_outputs(session, outputs, words=None):
+    """words(text): what a text among them is written as."""
     bundled = {}
     total = 0
     for source in [session, *session.get("subagents", {}).values()]:
@@ -179,7 +180,10 @@ def export_outputs(session, outputs):
                         total += path.stat().st_size
                         if total > 48 * 1024 * 1024:
                             raise ValueError("Bundled outputs exceed 48 MiB")
-                        bundled[identifier] = base64.b64encode(path.read_bytes()).decode("ascii")
+                        raw = path.read_bytes()
+                        if words is not None and path.suffix == ".txt":
+                            raw = words(raw.decode("utf-8", "replace")).encode("utf-8")
+                        bundled[identifier] = base64.b64encode(raw).decode("ascii")
     return bundled
 
 

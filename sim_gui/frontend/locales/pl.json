@@ -2071,6 +2071,7 @@
   "searchKind_tool": "narzędzie",
   "searchKind_error": "błąd",
   "exportSaved": "Zapisano",
+  "exportHidden": "ukryte sekrety: {count}",
   "exportMarkdownFilter": "Markdown do czytania lub wysłania",
   "exportHtmlFilter": "Strona HTML do otwarcia w przeglądarce",
   "exportJsonFilter": "JSON do importu do Workroom Agent",

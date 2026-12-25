@@ -1978,6 +1978,7 @@
   "searchKind_tool": "tool",
   "searchKind_error": "error",
   "exportSaved": "Saved",
+  "exportHidden": "secrets hidden: {count}",
   "exportMarkdownFilter": "Markdown — to read or send",
   "exportHtmlFilter": "HTML page — to open in a browser",
   "exportJsonFilter": "JSON — to import into Workroom Agent",
