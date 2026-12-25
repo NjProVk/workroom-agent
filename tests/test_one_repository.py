@@ -174,3 +174,10 @@ def test_no_code_in_the_repository_imports_the_private_folders():
              for number, line in enumerate((ROOT / name).read_text(encoding="utf-8", errors="replace").splitlines(), 1)
              if private.search(imported(name, line))]
     assert not found, found
+
+
+def test_a_first_setup_shows_no_error_where_nothing_is_wrong():
+    """The bundled servers' packages go to folders of their own; pip compared them with the app's and said "ERROR"."""
+    for name in ("setup.sh", "setup.bat"):
+        for line in (ROOT / name).read_text(encoding="utf-8").replace("\\\n", " ").splitlines():
+            assert "--target" not in line or "--no-warn-conflicts" in line, (name, line)

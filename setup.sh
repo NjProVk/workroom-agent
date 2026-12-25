@@ -21,10 +21,11 @@ fi
 .venv/bin/python -m pip install -r requirements.txt -r requirements-engine.txt
 # The MCP servers that come with the app run on packages of their own (scripts/vendor_mcp.py):
 # network, browser and machine-pilot everywhere, desktop-pilot on Linux (it does not run on macOS).
+# pip would compare them with the app's own packages and say "ERROR" where nothing is wrong.
 servers="network browser machine-pilot"
 if [ "$(uname)" = "Linux" ]; then servers="$servers desktop-pilot"; fi
 for server in $servers; do
-  .venv/bin/python -m pip install --upgrade --target "mcp-servers/$server/packages" \
+  .venv/bin/python -m pip install --upgrade --no-warn-conflicts --target "mcp-servers/$server/packages" \
     -r "mcp-servers/$server/requirements.txt" || echo "$server's packages were not installed; the app works without it."
 done
 chmod +x start.sh start-cli.sh 2>/dev/null || true

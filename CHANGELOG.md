@@ -449,6 +449,7 @@ keeps closed files and secrets away from models. The main things:
 - An MCP server that does not start says why in its own words, in the answer and in Settings, where it was “unhandled
   errors in a TaskGroup”. A broken one no longer holds up every chat.
 - Two chats starting at the same moment could leave a new MCP server unusable in one of them.
+- `setup.bat` and `setup.sh` no longer show pip's “ERROR” about the bundled servers' packages, which were installed right.
 - A picture that a tool of an MCP server returned, such as a screenshot or a chart, was not shown in the chat, and some
   model servers refused the request that held it. Now it is shown under its call, and the model gets it after the
   results of the step.
