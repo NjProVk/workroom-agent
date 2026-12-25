@@ -485,7 +485,7 @@ def key_of(task) -> str:
 def ask_say(task, typed, course) -> list[dict]:
     """What went wrong in an answer. Where it is in the learner's own words, first whether anything did: the program holds it
     against the key sign by sign, and a right answer can be written another way."""
-    look = """ A program compared their answer with the key and found another one. First decide whether it is a mistake at all. It is none when a fair teacher has to take it: the same thing written another way (commas, spaces, capitals, a short form), or another answer that fits this very task and is right and usual. Then "right" is true and "say" is "". Never call the way it is written down a mistake.""" if task["kind"] in FREE else " They have just answered wrongly and will try again."
+    look = """ A program compared their answer with the key and found another one. First decide whether it is a mistake at all. It is none when a fair teacher has to take it: the same thing written another way (commas, spaces, capitals, a short form), or another answer that fits this very task and is right and usual. Then "right" is true and "say" is "". An article too many or missing, a wrong ending, tense or word is a mistake, however small: put the answer into the sentence and read it as a native speaker would. Never call the way it is written down a mistake.""" if task["kind"] in FREE else " They have just answered wrongly and will try again."
     system = f"""You are a teacher beside the learner.{look} Of a mistake say in one to three short sentences what went wrong in this very answer and what to look at. Never say the right answer, nor anything it follows from at once. No praise, no preamble, no question about how they feel.
 Write in {language(course["language"])}.{tone(course["language"])} {WORDS}""" + (f'\n\n{ONLY_JSON}\n{{"right":false,"say":""}}' if task["kind"] in FREE else "")
     way = "\n".join(f"- {one}" for one in task.get("solution") or [])
@@ -577,7 +577,7 @@ def ask_talk(course, step, words, *, idea=None, task=None, stages=(), written=""
             places[one["id"]] = f"{name}, {number}"
             here = bool(task) and one["id"] == task["id"]
             done = was if here else done
-            rows.append(f"{number}. {line(one['text'], 240)}" + (" (on the screen now)" if here else f" (they answered: {in_words(was.get('typed')) or 'nothing, they opened the solution'}; the right answer: {line(key_of(one), 200)})" if was.get("open") else ""))
+            rows.append(f"{number}. {line(one['text'], 240)}" + (" (on the screen now)" if here else f" (they answered: {in_words(was.get('typed')) or 'nothing, they opened the solution'}; the right answer: {line(key_of(one), 200)})" if was.get("open") else " (still ahead: do not say its answer)"))
     system = f"""You are the teacher in a lesson, beside the learner, and see the screen they see. Answer their question, in two to six short sentences, exactly and plainly: what a phrase means, a word, a translation, the rule, why it is said so, with an example of your own where it helps. Speak of the thing they ask about and not of the lesson, the page or the program. Go on from the talk so far: do not say again what was said, and do not close every answer with the same words. What does not belong to the lesson you answer in one sentence and come back to it. Say so when you are not sure. You are an AI, and say so when asked.
 Write in {language(course["language"])}.{tone(course["language"])} {WORDS}
 Course: {course["title"]}
@@ -592,7 +592,7 @@ Step: {step["title"]}. After it the learner can: {step["can"]}"""
 
 The answer to the task on the screen is not open to them yet. Explain all they ask about it, and this very sentence too. {free(task)} Do not say whether what they have written is right: they see it when they answer. Never put them off until they have tried: that helps nobody. Only when they ask for the answer itself, tell them that it opens with "{solution}" below the task."""
     talk = [{"role": "assistant", "content": block(row.get("content"), 2000)} if row.get("role") == "assistant" else
-            {"role": "user", "content": (f"[{places[row['task']]}] " if row.get("task") in places else "") + block(row.get("content"), 2000)} for row in list(words)[-16:]]
+            {"role": "user", "content": (f"[{places[row['task']]}] " if row.get("task") in places else "") + block(row.get("content"), 2000)} for row in list(words)[-24:]]
     if task:
         talk[-1]["content"] += f"\n\n(On their screen now:\n{on_screen(task, done, written)}\nAnswer in {language(course['language'])} what they wrote above; it need not be about this task.)"
     return [{"role": "system", "content": system}, *talk]
