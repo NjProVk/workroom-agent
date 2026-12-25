@@ -13,7 +13,9 @@ from test_frontend import page, preload  # noqa: F401,E402 (fixture)
 ADD = {"hooks": "hook-add", "webhooks": "webhook-add", "notifications": "channel-add", "proxies": "proxy-add", "prompts": "prompt-new", "servers": "server-new",
        "commands": "command-new", "schedules": "schedule-add", "research": "research-service-add"}
 ROWS = r"""() => { const out = [], root = document.querySelector('#settings-main'), seen = (n) => n.getClientRects().length && getComputedStyle(n).visibility !== 'hidden';
-  const fields = [...root.querySelectorAll('input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file], .inline-select *), .inline-select-trigger')].filter(seen);
+  // A list whose chosen words take two lines is higher for that, and may be.
+  const lines = (n) => { const r = document.createRange(); r.selectNodeContents(n); return new Set([...r.getClientRects()].filter((b) => b.width > 9).map((b) => Math.round(b.top))).size; };
+  const fields = [...root.querySelectorAll('input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file], .inline-select *), .inline-select-trigger')].filter((n) => seen(n) && lines(n) < 2);
   for (const a of fields) for (const b of fields) { if (a === b) continue; const p = a.getBoundingClientRect(), q = b.getBoundingClientRect();
     if (p.right <= q.left && q.left - p.right < 60 && Math.abs((p.top + p.bottom) / 2 - (q.top + q.bottom) / 2) < 12 && Math.abs(p.height - q.height) > 1.5)
       out.push(`${a.id || a.className} ${Math.round(p.height)} | ${b.id || b.className} ${Math.round(q.height)}`); }
