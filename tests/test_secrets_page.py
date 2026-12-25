@@ -267,5 +267,7 @@ def test_pictures(page, look):  # noqa: F811
     page.locator('.secret-form .inline-select-trigger').first.click()
     shot(page, f"{look}-2")
     page.keyboard.press("Escape")
+    page.locator('#secret-cover').scroll_into_view_if_needed()
+    shot(page, f"{look}-4")
     page.locator('.secret-legend').scroll_into_view_if_needed()
     shot(page, f"{look}-3")

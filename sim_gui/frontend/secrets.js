@@ -53,7 +53,7 @@ window.SecretsPage = (function secretsPage() {
       const place = document.getElementById("secret-files");
       if (place) place.innerHTML = quick();
     }
-    const index = () => heading("secretAdd") + heading("secretMode") + heading("secretFindTitle") + heading("secretLookTitle") + mask();
+    const index = () => heading("secretAdd") + heading("secretMode") + heading("secretCover") + heading("secretFindTitle") + heading("secretLookTitle") + mask();
 
     function body() {
       const data = view.data;
@@ -421,8 +421,9 @@ window.SecretsPage.signs = function signs(root, icon, label, id = "") {
       sign.setAttribute("aria-pressed", "false");
       Object.assign(sign.dataset, { action: "secret-peek", mark: text, ...(id ? { id } : {}) });
       sign.innerHTML = icon("key");
-      const words = document.createElement("span");
-      words.textContent = name && !name.startsWith("hidden_") ? name.replaceAll("_", " ") : "•••";
+      const words = document.createElement("span"), named = name && !name.startsWith("hidden_");
+      words.textContent = named ? name.replaceAll("_", " ") : "•••";
+      if (!named) sign.setAttribute("aria-label", label);
       sign.append(words);
       pieces.append(sign);
     });
@@ -455,5 +456,6 @@ window.SecretsPage.peek = async function peek(sign, value, t) {
   sign.classList.toggle("open", !open);
   sign.setAttribute("aria-pressed", String(!open));
   sign.title = t(open ? "secretShow" : "secretHide");
+  if (sign.hasAttribute("aria-label")) sign.setAttribute("aria-label", open ? sign.title : words.textContent);
   return true;
 };
