@@ -83,7 +83,7 @@ Nhấn `Ctrl+Alt+S` trong bất kỳ chương trình nào. Màn hình tối đi 
 
 ### Làm việc cả trên các máy khác của bạn, kể cả màn hình
 
-Hãy thêm một máy chủ qua SSH, hoặc chiếc laptop ở phòng bên: một lệnh trên máy đó và sáu chữ số để đối chiếu. Tác nhân chạy lệnh ở đó, trên một máy hoặc cùng lúc trên cả nhóm, và chuyển tệp theo hai chiều. Mở màn hình của thiết bị cho nó, nó sẽ thấy màn hình ấy và dùng chuột, bàn phím ở đó như nó làm được trên máy này: đọc điều chương trình báo và bấm nút mà không lệnh nào bấm được. Qua SSH cũng được: máy đó chỉ cần có Python. Hoạt động đầy đủ trên Windows và Linux dùng X11. Trên Wayland, tác nhân chỉ xem được, và chỉ khi có cài `grim`. Cho Mac thì đã viết, nhưng chưa thử.
+Hãy thêm một máy chủ qua SSH, hoặc chiếc laptop ở phòng bên: một lệnh trên máy đó và sáu chữ số để đối chiếu. Tác nhân chạy lệnh ở đó, trên một máy hoặc cùng lúc trên cả nhóm, và chuyển tệp theo hai chiều. Mở màn hình của thiết bị cho nó, nó sẽ thấy màn hình ấy và dùng chuột, bàn phím ở đó như nó làm được trên máy này: đọc điều chương trình báo và bấm nút mà không lệnh nào bấm được. Qua SSH cũng được: máy đó chỉ cần có Python. Hoạt động đầy đủ trên Windows và Linux dùng X11. Cho Wayland (chỉ xem, cần có `grim`) và cho Mac thì đã viết, nhưng chưa thử trên máy thật.
 
 - **Đóng cho đến khi bạn mở**, riêng cho từng thiết bị: chỉ xem, hoặc cả điều khiển. Thẻ hỏi cho thấy ngay trên ảnh chuột sẽ bấm vào đâu, cho đến khi bạn cho phép nhiều hơn.
 - **Người ngồi trước máy được ưu tiên.** Trong lúc tác nhân xem, trên màn hình đó có một bảng báo với nút dừng mọi thứ ngay lập tức; khi có người dùng chuột hoặc bàn phím, tác nhân sẽ chờ.

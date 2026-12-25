@@ -102,8 +102,8 @@ Add a server over SSH, or a laptop in the next room: one command on it, six digi
 runs commands there, on one computer or on a whole group at once, and moves files both ways. Open a device's
 screen to it, and it sees that screen and uses its mouse and keyboard, as it can on this computer: it reads what
 a program says there and presses the button that no command can press. It works over SSH too, where Python is all
-that computer needs. Windows and Linux with X11 work in full. Under Wayland the
-agent can only look, and only where `grim` is installed. For a Mac it is written, but not tried yet.
+that computer needs. Windows and Linux with X11 work in full. For Wayland
+(only to look, with `grim` installed) and macOS it is written, but not tried on a real computer yet.
 
 - **Closed until you open it**, for each device by itself: only to look, or to control as well. The card that
   asks shows on the picture where the mouse is going to click, until you allow more.
