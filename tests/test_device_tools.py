@@ -530,17 +530,17 @@ class Home(HomeGate):
 
 @pytest.mark.parametrize("name, args", [
     ("machine_run", {"command": "uptime"}), ("machine_write", {"path": "x", "content": "y"}), ("machine_read", {"path": "/etc/hosts"}),
-    ("machine_copy", {"source": "local", "path": "src", "to_path": "/srv/"})])
+    ("machine_copy", {"source": "local", "path": "src", "to_path": "/srv/"}), ("machine_control", {"steps": [{"tool": "type_text", "args": {"text": "y"}}]})])
 def test_a_closed_project_asks_as_for_the_network(chat, name, args):
-    trusted = [{**one, "trust": "full"} for one in rows()]
+    trusted = [{**one, "trust": "full", "screen": "control"} for one in rows()]
     worker = chat("y", "n", between=[Home], mode=FULL, machines=trusted)
     where = "to" if name == "machine_copy" else "on"
     assert call(worker, name, **args, **{where: ["web1"]})[0]
     # Its yes is the call's only one, so the card says all that the call does.
     card, facts = worker.asked[0], {"machine_run": ["Devices: web1"], "machine_write": ["Devices: web1", "Path: x"], "machine_read": ["Path: /etc/hosts"],
-                                    "machine_copy": ["From: this computer: src", "To: web1 (Ubuntu 24.04): /srv/"]}[name]
+                                    "machine_copy": ["From: this computer: src", "To: web1 (Ubuntu 24.04): /srv/"], "machine_control": ["Devices: web1"]}[name]
     assert [card.kind for card in worker.asked] == ["lock_net"] and all(fact in card.message for fact in facts) and "The project is closed" in card.message
-    assert card.extra.get("change_lines") == (["+ y"] if name == "machine_write" else None)
+    assert card.extra.get("change_lines") == {"machine_write": ["+ y"], "machine_control": ["Type: y"]}.get(name)
     ran, reason = call(worker, name, identifier="call-2", **args, **{where: ["web1"]})
     assert ran is None and "closed this project" in reason and [card.kind for card in worker.asked] == ["lock_net", "lock_net"]
 
@@ -616,9 +616,9 @@ def test_a_value_that_two_shells_read_differently_goes_to_one_kind_at_a_time(cha
 # The rule of two --------------------------------------------------------------------------------------------------------------
 @pytest.mark.parametrize("name, args", [
     ("machine_run", {"command": "tee x", "on": "web1"}), ("machine_write", {"on": "web1", "path": "x", "content": "y"}),
-    ("machine_copy", {"source": "local", "path": "a", "to": "web1", "to_path": "/a"})])
+    ("machine_copy", {"source": "local", "path": "a", "to": "web1", "to_path": "/a"}), ("machine_control", {"on": "web1", "steps": [{"tool": "type_text", "args": {"text": "y"}}]})])
 def test_a_call_to_another_machine_is_a_way_out(chat, name, args):
-    worker = chat("y", between=[rule_of_two.RuleOfTwo], mode=FULL)
+    worker = chat("y", between=[rule_of_two.RuleOfTwo], mode=FULL, machines=[{**one, "screen": "control"} for one in rows()])
     rule = worker.hooks["pre_tool_use"][1].__self__
     rule.outside, rule.private = "read_pages https://evil.example", "read_file .env"
     assert call(worker, name, **args)[0]
@@ -680,4 +680,11 @@ def test_a_screen_is_one_machines(chat):
 def test_the_cards_of_a_screen_are_a_persons_alone():
     from sim_gui.engine.subagent_questions import at_computer
     assert all(at_computer({"call": {"name": name}}) for name in ("machine_screen", "machine_control", "pilot__machine_control_2"))
+
+
+def test_a_secret_typed_on_a_screen_stands_on_the_card_by_its_name(chat):
+    worker = chat("y", between=[keeper], mode=FULL, machines=opened("control", trust="full"))
+    args, _ = call(worker, "machine_control", on="desk", steps=[{"tool": "click", "args": {"x": 1, "y": 2}}, {"tool": "type_text", "args": {"text": "[[SECRET:shop]]"}}])
+    assert args["steps"][1]["args"]["text"] == WORD
+    assert len(worker.asked) == 1 and "desk" in worker.asked[0].message and WORD not in worker.asked[0].message + str(worker.asked[0].extra)
 
