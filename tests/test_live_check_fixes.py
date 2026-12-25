@@ -241,6 +241,7 @@ def test_the_bridge_follows_the_engines_mode(tmp_path):
 
 # -- An MCP tool's result is shown as its text ---------------------------------------------------
 def test_an_mcp_result_is_its_text_not_a_python_list(tmp_path):
+    from langchain_core.messages.content import create_image_block
     from agent_sim.models.agent.run import AgentModel
     from sim_gui.services.outputs import Outputs
     blocks = [{"type": "text", "text": "HTTP 200 OK\nURL: https://example.com\n\nExample Domain", "id": "lc_0b3d"}]
@@ -250,6 +251,12 @@ def test_an_mcp_result_is_its_text_not_a_python_list(tmp_path):
     picture = [{"type": "text", "text": "A chart"}, {"type": "image", "data": "AAAA"}]
     assert AgentModel._result_text(picture) == str(picture)
     outputs = Outputs(tmp_path / "runtime")
+    # Under either name: the client's adapter renamed it once, and no screenshot was shown in a chat any more.
+    dot = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jWZkAAAAASUVORK5CYII="
+    for shot in ({"type": "image", "data": dot, "mimeType": "image/png"}, dict(create_image_block(base64=dot, mime_type="image/png"))):
+        for content in ([{"type": "text", "text": "The screen"}, shot], str([{"type": "text", "text": "The screen"}, shot])):
+            shown = outputs.capture({"name": "screenshot", "content": content})
+            assert len(shown["media"]) == 1 and shown["content"] == "The screen\n[Image]"
     # An engine that still sends the list as Python text, and a subagent's result (the list itself).
     for content in (str(blocks), blocks):
         shown = outputs.capture({"name": "fetch", "content": content})["content"]

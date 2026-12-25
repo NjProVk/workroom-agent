@@ -21,6 +21,7 @@ from agent_sim.core.vision import (
     prepare_vision_messages,
 )
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages.content import create_image_block
 from openai import BadRequestError
 
 NO_VISION = ("this server was started without the vision encoder "
@@ -303,3 +304,20 @@ def test_partial_stream_is_not_replayed(vision_settings, monkeypatch):
     assert asyncio.run(collect()) == ["partial"]
     assert len(calls) == 1
     assert not llm.vision_available
+
+
+@pytest.mark.parametrize("shot", [create_image_block(base64="QUJD", mime_type="image/jpeg"), {"type": "image", "data": "QUJD", "mimeType": "image/jpeg"},
+                                  {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,QUJD"}}])
+def test_a_picture_from_a_server_follows_the_results_of_its_step(shot):
+    """Many servers take a picture only from the user, and some refuse the whole request over one in a tool's result."""
+    calls = [{"id": name, "name": "machine_screen", "args": {}} for name in "ab"]
+    messages = [HumanMessage("Look"), AIMessage("", tool_calls=calls), ToolMessage([{"type": "text", "text": "laptop obs_1"}, shot], tool_call_id="a", name="machine_screen"),
+                ToolMessage("done", tool_call_id="b"), AIMessage("I see it.")]
+    prepared = prepare_vision_messages(messages, enabled=True)
+    assert [message.type for message in prepared] == ["human", "ai", "tool", "tool", "human", "ai"]
+    assert isinstance(prepared[2].content, str) and prepared[2].content.startswith("laptop obs_1\n") and prepared[2].tool_call_id == "a"
+    assert prepared[4].content[-1] == {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,QUJD"}} and "machine_screen" in prepared[4].content[0]["text"]
+    assert messages[2].content[1] == shot  # the chat's own history stays as it is
+    # What was sent stays word for word the beginning of the next request: the cache holds.
+    assert prepare_vision_messages(messages[:4], enabled=True) == prepared[:5]
+

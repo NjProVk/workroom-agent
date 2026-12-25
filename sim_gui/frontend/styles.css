@@ -3824,6 +3824,14 @@ body.scrollbar-drag iframe {
   object-fit: contain;
   margin: auto;
 }
+.tool-image.device-screen {
+  width: fit-content;
+  max-width: min(100%, 520px);
+  margin: 12px 0 16px;
+}
+.device-screen figcaption {
+  font-size: calc(11px * var(--text-scale, 1));
+}
 .tool-image figcaption {
   display: flex;
   align-items: center;

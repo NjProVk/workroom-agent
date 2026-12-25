@@ -514,3 +514,31 @@ def test_the_journal_says_what_was_done_with_a_screen(tab):
     expect(rows.nth(3)).to_contain_text("Смотреть и управлять")
     expect(rows.nth(4)).to_contain_text("Выключено")
 
+
+def test_the_screen_of_a_device_is_seen_in_the_answer(page):  # noqa: F811
+    """The last picture alone, and without opening the list of calls. Pictures of other tools stay in their calls."""
+    def shown(*calls, complete=False):
+        blocks = [{"type": "tool", "name": name, "args": {"on": "laptop"}, "state": "done", "result": "", "started": 1, "ended": 2, "media": [{"id": f"{identifier}.png", "bytes": 9000}]} for name, identifier in calls]
+        page.evaluate("""([blocks, complete]) => { const session = window.__fixture.session; session.status = complete ? "idle" : "running";
+          session.messages = [{ id: "u", role: "user", text: "Посмотри", attachments: [] }, { id: "a", role: "assistant", complete, blocks: complete ? [...blocks, { type: "content", text: "Готово." }] : blocks }];
+          session.changes = null; window.__fixture.emit(); }""", [blocks, complete])
+    page.locator('[data-action="session"][data-id="fixture-session"]').first.click()
+    screen = page.locator("#messages .device-screen")
+    shown(("screenshot", "own"))
+    expect(page.locator("#messages .tool-sequence")).to_have_count(1)
+    expect(screen).to_have_count(0)
+    shown(("machine_screen", "first"))
+    expect(screen).to_have_count(1)
+    expect(screen.locator("img")).to_have_attribute("src", re.compile("^data:image"))
+    expect(screen.locator("figcaption")).to_have_text("laptop")
+    first = screen.element_handle()
+    shown(("machine_screen", "first"), ("machine_run", "none"))
+    assert first.evaluate("(node) => node.isConnected")  # the same picture is not drawn anew
+    shown(("machine_screen", "first"), ("pilot__machine_control_2", "second"), complete=True)
+    expect(page.locator("#messages")).to_contain_text("Готово.")
+    expect(screen).to_have_count(1)
+    assert not first.evaluate("(node) => node.isConnected")  # another picture stands in its place
+    expect(screen.locator("img")).to_have_attribute("src", re.compile("^data:image"))
+    screen.click()
+    expect(page.locator(".media-viewer")).to_be_visible()
+

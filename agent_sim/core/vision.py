@@ -65,6 +65,21 @@ def has_images(messages) -> bool:
             for block in message.content)) for message in messages)
 
 
+def _as_url(block) -> dict:
+    """A picture's block, in whichever of its shapes, as the one that every server with vision reads."""
+    if block.get("image_url"):
+        url = block["image_url"]
+        return {"type": "image_url", "image_url": url if isinstance(url, dict) else {"url": url}}
+    data = block.get("base64") or block.get("data")
+    mime = block.get("mime_type") or block.get("mimeType") or "image/png"
+    return {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{data}" if data else str(block.get("url") or "")}}
+
+
+def _with_pictures(message) -> bool:
+    return isinstance(message, ToolMessage) and isinstance(message.content, list) and any(
+        isinstance(block, dict) and block.get("type") in IMAGE_TYPES for block in message.content)
+
+
 def prepare_vision_messages(messages, *, enabled: bool):
     """Never mutate graph history; strip old images as well as the latest attachment."""
     output, attachments = [], []
@@ -88,6 +103,14 @@ def prepare_vision_messages(messages, *, enabled: bool):
                 notice = VISION_UNAVAILABLE if not enabled else "Image attachment is missing image data."
                 output.append(message.model_copy(update={
                     "content": f"{notice}\nFile: {path}", "status": "error"}))
+            continue
+        if enabled and _with_pictures(message):
+            # A server's screenshot: most take a picture only from the user, and some refuse the whole request
+            # over one inside a tool's result. It follows the results of its step, as view_image's does.
+            pictures = [block for block in message.content if isinstance(block, dict) and block.get("type") in IMAGE_TYPES]
+            words = [block.get("text", "") if isinstance(block, dict) else str(block) for block in message.content if block not in pictures]
+            output.append(message.model_copy(update={"content": "\n".join([*filter(None, words), "[The picture follows the results of this step.]"])}))
+            attachments.extend([{"type": "text", "text": f"The picture that {message.name or 'the tool'} returned:"}, *map(_as_url, pictures)])
             continue
         if not enabled and isinstance(message.content, list):
             content = [block if not isinstance(block, dict) or block.get("type") not in IMAGE_TYPES

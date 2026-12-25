@@ -214,8 +214,8 @@ class LockExit:
             # What the user wrote while the agent worked comes as a tool's message of this name.
             user = value.get("role") == "user" or value.get("name") == "user_steering" if "role" in value else user
             source = value.get("source") if isinstance(value.get("source"), dict) else value
-            data = source.get("data")
-            if isinstance(data, str) and len(data) > 100 and ("media_type" in source or "mimeType" in source or value.get("type") in {"image", "input_audio"}):
+            data = source.get("data") or source.get("base64")
+            if isinstance(data, str) and len(data) > 100 and ("media_type" in source or "mimeType" in source or "mime_type" in source or value.get("type") in {"image", "input_audio"}):
                 lock = self.picture(data, own, found)
                 return value if lock is None else {"type": "text", "text": mark(lock)}
             changed = {name: self.walk(item, own, found, name, user) for name, item in value.items()}

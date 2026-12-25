@@ -16,6 +16,7 @@ window.Transcript = (() => {
       return "edit";
     if (/browser|web|http|navigate|fetch|url/i.test(name)) return "globe";
     if (/delegate|subagent|^call_model$|^continue_model$|^start_session$|^session_status$/i.test(name)) return "agents";
+    if (/(?:^|__)machine_/.test(name)) return "monitor";
     if (/image|screenshot|photo/i.test(name)) return "image";
     if (/search|grep|find/i.test(name)) return "search";
     return "files";
@@ -395,6 +396,42 @@ window.Transcript = (() => {
       return node;
     }
 
+    /* A picture a tool returned (a screenshot): it opens in the middle of the window, as one in an answer does. */
+    function picture(context, descriptor, known, words) {
+      const figure = build("figure", "tool-image");
+      const caption = build("figcaption", "", words);
+      const image = build("img", "");
+      image.alt = t("toolImage");
+      image.loading = "lazy";
+      const open = build("button", "chat-media-zoom", icon("zoom-in"));
+      open.type = "button";
+      open.dataset.action = "media-view";
+      open.title = t("mediaOpen");
+      open.setAttribute("aria-label", open.title);
+      figure.dataset.action = "media-view";
+      figure.tabIndex = 0;
+      figure.setAttribute("role", "button");
+      figure.setAttribute("aria-label", open.title);
+      figure.append(image, open, caption);
+      if (known.has(descriptor.id))
+        image.src = known.get(descriptor.id);
+      else
+        rpc("tool_media", { id: context, media_id: descriptor.id })
+          .then((source) => {
+            known.set(descriptor.id, source);
+            if (image.isConnected) image.src = source;
+          })
+          .catch(error);
+      return figure;
+    }
+
+    /* The screen of the user's other device as the agent saw it last in this answer. What is done there is seen here, and
+       not only by whoever opens the list of calls. */
+    function lastScreen(message) {
+      const seen = (message.blocks || []).findLast((block) => block.type === "tool" && block.media?.length && /(?:^|__)machine_(?:screen|control)(?:_\d+)?$/.test(block.name || ""));
+      return seen && { picture: seen.media.at(-1), device: [seen.args?.on].flat().filter(Boolean).join(", ") };
+    }
+
     function toolBody(view, block) {
       view.whole = block;
       const fingerprint = JSON.stringify([
@@ -444,38 +481,8 @@ window.Transcript = (() => {
           open.dataset.id = started[1];
           view.body.append(open);
         }
-        for (const descriptor of block.media || []) {
-          const figure = build("figure", "tool-image");
-          const caption = build(
-            "figcaption",
-            "",
-            `${icon("image")} ${size(descriptor.bytes)}`,
-          );
-          const image = build("img", "");
-          image.alt = t("toolImage");
-          image.loading = "lazy";
-          // A picture a tool returned (a screenshot) opens in the middle of the window, as one in an answer does.
-          const open = build("button", "chat-media-zoom", icon("zoom-in"));
-          open.type = "button";
-          open.dataset.action = "media-view";
-          open.title = t("mediaOpen");
-          open.setAttribute("aria-label", open.title);
-          figure.dataset.action = "media-view";
-          figure.tabIndex = 0;
-          figure.setAttribute("role", "button");
-          figure.setAttribute("aria-label", open.title);
-          figure.append(image, open, caption);
-          view.body.append(figure);
-          if (view.media.has(descriptor.id))
-            image.src = view.media.get(descriptor.id);
-          else
-            rpc("tool_media", { id: view.context, media_id: descriptor.id })
-              .then((source) => {
-                view.media.set(descriptor.id, source);
-                if (image.isConnected) image.src = source;
-              })
-              .catch(error);
-        }
+        for (const descriptor of block.media || [])
+          view.body.append(picture(view.context, descriptor, view.media, `${icon("image")} ${size(descriptor.bytes)}`));
       }
     }
     function updateMore(view, remaining) {
@@ -1001,6 +1008,15 @@ window.Transcript = (() => {
       }
       for (const group of grouped.slice(split))
         nodes.push(groupNode(view, group, message, context, grouped));
+      const screen = lastScreen(message);
+      if (screen) {
+        if (view.screen?.shown !== screen.picture.id) {
+          const figure = picture(context.id, screen.picture, view.screens ||= new Map(), `${icon("monitor")}<bdi>${escape(screen.device)}</bdi>`);
+          figure.classList.add("device-screen");
+          view.screen = { shown: screen.picture.id, figure };
+        }
+        nodes.push(view.screen.figure);
+      }
       // The library's passages the answer cites: listed under it, and marked in its text.
       const cited = message.complete && message.sources?.length && options.sources ? options.sources(message) : "";
       if (cited) {

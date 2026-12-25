@@ -72,9 +72,10 @@ class Outputs:
                             media.append(image)
                     except (ValueError, TypeError):
                         pass
-                if value.get("type") == "image" and value.get("data"):
+                # The adapter of the MCP client calls it base64, the protocol itself data.
+                if value.get("type") == "image" and (picture := value.get("base64") or value.get("data")):
                     try:
-                        image = self.raster(base64.b64decode(value["data"], validate=True))
+                        image = self.raster(base64.b64decode(picture, validate=True))
                         if image:
                             media.append(image)
                     except (ValueError, TypeError):
