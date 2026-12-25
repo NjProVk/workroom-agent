@@ -159,6 +159,16 @@ Dale a la aplicación una página, un canal de noticias, una carpeta, un servido
 
 Escribe qué quieres aprender, por ejemplo «matemáticas para un examen» o «guitarra desde cero», y para qué día. Un modelo traza el plan, otro explica y responde a tus preguntas, un tercero escribe los ejercicios y un cuarto los resuelve sin ver las respuestas; lo que no supera la revisión no te llega nunca. El curso lo lleva la propia aplicación: vuelve a calcular todo lo que se puede calcular, recuerda lo que confundiste y trae de vuelta cada cosa antes de que se te olvide. Añade tu propio libro: las lecciones lo seguirán y dirán la página. Todo esto funciona igual de bien con un modelo tuyo que con uno en la nube.
 
+Algunos cursos con los que ya se ha probado, y lo que haces en ellos:
+
+- **Un idioma:** «Inglés para un viaje: el hotel, la cafetería, el camino». Ordenas una conversación en la recepción, construyes frases con piezas y escribes lo que dirías tú; las explicaciones siguen en tu idioma.
+- **Un lenguaje de programación:** «Programas pequeños en Python», «JavaScript para una página web». Dices qué imprime un programa, completas lo que falta, ordenas sus líneas y escribes uno propio.
+- **Ciberdefensa:** «Desde cero: cómo se entra por la fuerza y cómo protegerse». Encuentras lo que delata un correo de phishing y eliges qué es seguro hacer; después, enlaces, contraseñas, inicio de sesión en dos pasos y qué hacer primero tras un ataque.
+- **Una entrevista de trabajo:** «Prepararme para una entrevista de tester». Buscas el paso equivocado de un caso de prueba, escribes un informe de error y distingues los tipos de pruebas.
+- **Escuela y aficiones:** química de 8.º curso, las capitales de Europa, buenas fotos con el móvil, la guitarra desde cero.
+
+![Una meta escrita, su plan por semanas, una frase construida con un error que se explica, y una pregunta al Profesor](docs/media/learning.webp)
+
 ### El modelo no ve tus claves
 
 Cierra `.env` una vez y ningún modelo en la nube verá lo que contiene, sea cual sea la herramienta o el comando que pruebe; uno tuyo, solo si lo permites. Aun así, el agente puede llevar allí una clave de tu código: una tarjeta muestra la línea que quiere añadir, el resto del archivo sigue cerrado y nada se escribe sin tu sí. ([docs/LOCKS.en.md](docs/LOCKS.en.md))

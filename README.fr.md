@@ -159,6 +159,16 @@ Donnez à l’application une page, un flux, un dossier, un serveur ou une comma
 
 Écrivez ce que vous voulez apprendre, par exemple « les maths pour un examen » ou « la guitare depuis le début », et pour quelle date. Un modèle dresse le plan, un autre explique et répond à vos questions, un troisième écrit les exercices, un quatrième les résout sans voir les réponses ; ce qui ne passe pas ne vous parvient jamais. C’est l’application elle-même qui mène le cours : elle recalcule tout ce qui peut se calculer, se souvient de ce que vous avez confondu et fait revenir chaque chose avant qu’elle ne s’oublie. Ajoutez votre propre manuel : les leçons le suivront en citant la page. Tout cela fonctionne aussi bien avec un modèle à vous qu’avec un modèle dans le cloud.
 
+Quelques cours sur lesquels c’est déjà essayé, et ce que vous y faites :
+
+- **Une langue :** « L’anglais pour un voyage : l’hôtel, le café, la route ». Vous remettez dans l’ordre une conversation à la réception, vous construisez des phrases à partir de morceaux et vous écrivez ce que vous diriez ; les explications restent dans votre langue.
+- **Un langage de programmation :** « Petits programmes en Python », « JavaScript pour une page web ». Vous dites ce qu’affiche un programme, vous complétez ce qui manque, vous remettez ses lignes dans l’ordre et vous en écrivez un.
+- **La cyberdéfense :** « À partir de zéro : comment on pirate et comment s’en protéger ». Vous trouvez ce qui trahit un message d’hameçonnage et choisissez ce qu’il est sûr de faire ; ensuite les liens, les mots de passe, la connexion à deux facteurs et les premiers gestes après un piratage.
+- **Un entretien d’embauche :** « Se préparer à un entretien de testeur ». Vous trouvez l’étape fausse d’un cas de test, vous rédigez un rapport de bogue et vous distinguez les types de tests.
+- **École et loisirs :** la chimie de quatrième, les capitales d’Europe, de belles photos au téléphone, la guitare à partir de zéro.
+
+![Un but saisi, son plan par semaines, une phrase construite avec une erreur qui est expliquée, et une question au Professeur](docs/media/learning.webp)
+
 ### Le modèle ne voit pas vos clés
 
 Fermez `.env` une fois, et aucun modèle dans le cloud ne verra ce qu’il contient, quel que soit l’outil ou la commande qu’il essaie ; un modèle à vous, seulement si vous l’autorisez. L’agent peut tout de même y déplacer une clé de votre code : une carte montre la ligne qu’il veut ajouter, le reste du fichier reste fermé, et rien n’est écrit sans votre oui. ([docs/LOCKS.en.md](docs/LOCKS.en.md))

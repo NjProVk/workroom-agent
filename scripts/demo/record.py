@@ -48,11 +48,12 @@ if os.name == "nt":  # drawn so, Qt knows only the fonts it is shown
 import scenes  # noqa: E402
 import scenes_beside  # noqa: E402
 import scenes_hands  # noqa: E402
+import scenes_learning  # noqa: E402
 import scenes_more  # noqa: E402
 import scenes_pages  # noqa: E402
 import style  # noqa: E402
 
-scenes.SCENES.update({**scenes_more.MORE, **scenes_beside.BESIDE, **scenes_pages.PAGES, **scenes_hands.HANDS})
+scenes.SCENES.update({**scenes_more.MORE, **scenes_beside.BESIDE, **scenes_pages.PAGES, **scenes_hands.HANDS, **scenes_learning.LEARNING})
 
 VIEW = {"width": 1440, "height": 810}  # 16:9, as a screen is
 PRIVATE_FIELDS = """document.addEventListener("DOMContentLoaded", () => {
@@ -167,7 +168,7 @@ class Model(BaseHTTPRequestHandler):
                     chunk({"content": piece})
                     time.sleep(0.028)
                 chunk({"content": "\n</think>\n"})
-            for piece in pieces(text, 6):
+            for piece in pieces(text, 6 if move.get("written", True) else 4000):  # what nobody watches being written comes at once
                 chunk({"content": piece})
                 time.sleep(0.022)
             if call:

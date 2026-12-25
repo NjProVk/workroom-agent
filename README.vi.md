@@ -159,6 +159,16 @@ Webhook có thể khởi động một sơ đồ thay cho một tác nhân đơn
 
 Hãy viết điều bạn muốn học, ví dụ “ôn thi môn Toán” hay “học guitar từ con số 0”, và muốn học xong vào ngày nào. Một mô hình lập kế hoạch, một mô hình khác giải thích và trả lời câu hỏi của bạn, mô hình thứ ba soạn bài tập, mô hình thứ tư giải các bài tập đó mà không xem đáp án; những gì không qua kiểm tra sẽ không bao giờ có trong bài học của bạn. Còn khóa học do chính ứng dụng dẫn dắt: ứng dụng tính lại mọi thứ có thể tính được, nhớ những chỗ bạn nhầm lẫn và đưa từng phần quay lại trước khi bạn quên. Hãy thêm giáo trình của bạn, các bài học sẽ bám theo đó và ghi rõ số trang. Tất cả đều chạy tốt trên mô hình của riêng bạn cũng như trên mô hình đám mây.
 
+Một số khóa học đã được thử, và những gì bạn làm trong đó:
+
+- **Một ngôn ngữ:** “Tiếng Anh cho chuyến đi: khách sạn, quán cà phê, đường đi”. Bạn sắp xếp lại một cuộc nói chuyện ở quầy lễ tân, ghép câu từ các mảnh và viết điều mình sẽ nói; phần giải thích vẫn bằng ngôn ngữ của bạn.
+- **Một ngôn ngữ lập trình:** “Những chương trình nhỏ bằng Python”, “JavaScript cho trang web”. Bạn nói chương trình in ra gì, điền chỗ còn thiếu, sắp xếp các dòng và tự viết một chương trình.
+- **Phòng thủ mạng:** “Từ đầu: người ta xâm nhập thế nào và tự bảo vệ ra sao”. Bạn tìm ra dấu hiệu của một email lừa đảo và chọn cách làm an toàn; sau đó là liên kết, mật khẩu, đăng nhập hai lớp và những bước đầu tiên sau khi bị xâm nhập.
+- **Phỏng vấn xin việc:** “Chuẩn bị phỏng vấn vị trí kiểm thử”. Bạn tìm bước sai trong một ca kiểm thử, viết báo cáo lỗi và phân biệt các loại kiểm thử.
+- **Trường học và sở thích:** hóa học lớp 8, thủ đô các nước châu Âu, chụp ảnh đẹp bằng điện thoại, học guitar từ đầu.
+
+![Mục tiêu được nhập, kế hoạch theo tuần, một câu ghép sai được giải thích, và một câu hỏi cho Giáo viên](docs/media/learning.webp)
+
 ### Mô hình không nhìn thấy khóa của bạn
 
 Đóng `.env` một lần, và không mô hình đám mây nào thấy nội dung bên trong, dù nó thử công cụ hay lệnh nào; mô hình của riêng bạn chỉ thấy khi bạn cho phép. Tác nhân vẫn có thể chuyển một khóa từ mã của bạn vào tệp đó: một thẻ hiện dòng nó muốn thêm, phần còn lại của tệp vẫn đóng, và không có gì được ghi trước khi bạn đồng ý. ([docs/LOCKS.en.md](docs/LOCKS.en.md))

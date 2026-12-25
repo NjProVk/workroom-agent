@@ -227,6 +227,22 @@ whatever can be calculated, remembers what you mixed up, and brings each thing b
 your own textbook, and the lessons follow it and name the page. All of it works on a model of your own as well
 as on one in the cloud.
 
+Some of the courses it has been tried on, and what you do in them:
+
+- **A language:** “English for a trip: the hotel, the café, the road”. You put a talk at the reception in order,
+  build phrases out of pieces and write what you would say; the explanations stay in your own language.
+- **A programming language:** “Small programs in Python”, “JavaScript for a web page”. You say what a program
+  prints, fill in what is missing, put its lines in order and write one of your own.
+- **Cyber defence:** “From scratch: how things are broken into, and how to protect them”. You find what gives a
+  phishing letter away and choose what is safe to do; then links, passwords, two-factor sign-in and the first
+  steps after a break-in.
+- **A job interview:** “Getting ready for a tester's interview”. You find the wrong step in a test case, write a
+  bug report and tell the kinds of testing apart.
+- **School and hobbies:** chemistry for the 8th grade, the capitals of Europe, good photos with a phone, the
+  guitar from scratch.
+
+![A goal typed, its plan by weeks, a phrase built with a mistake that is explained, and a question to the Teacher](docs/media/learning.webp)
+
 ### Keys stay out of the model's sight
 
 Close `.env` once, and no cloud model ever sees what is in it, whatever tool or command it tries; a model of

@@ -1,0 +1,413 @@
+{
+ "goal": "Spanish for a trip: the hotel, the café, the road",
+ "plan": {
+  "title": "Spanish for a trip",
+  "goal": "You will be able to handle short, polite Spanish exchanges for a hotel stay, a café order and finding the way on the road.",
+  "subject": "es",
+  "icon": "globe",
+  "steps": [
+   {
+    "title": "Ask for a Room",
+    "can": "asks for a room at a hotel desk with a polite Spanish request.",
+    "about": "Teach the polite request Quisiera una habitación and the words hotel, habitación and recepción. The learner chooses or orders the phrase for a room at a hotel desk and says it aloud.",
+    "kind": "speak",
+    "by": [
+     "choose",
+     "order",
+     "do"
+    ],
+    "needs": [],
+    "week": 1
+   },
+   {
+    "title": "Give Nights and Guests",
+    "can": "writes the number of nights and guests into a hotel request.",
+    "about": "Teach numbers one to seven, noches, personas and para. The learner writes number words or matches phrases such as para dos noches and para dos personas to a hotel request.",
+    "kind": "remember",
+    "by": [
+     "type",
+     "match"
+    ],
+    "needs": [
+     1
+    ],
+    "week": 1
+   },
+   {
+    "title": "Ask the Price",
+    "can": "matches a room price question to a euro answer.",
+    "about": "Teach ¿Cuánto cuesta? and answers such as cuesta cincuenta euros, plus the word euros. The learner matches the price question to a euro answer and chooses the correct question for a room price.",
+    "kind": "understand",
+    "by": [
+     "match",
+     "choose"
+    ],
+    "needs": [
+     1
+    ],
+    "week": 1
+   },
+   {
+    "title": "Check In and Choose Breakfast",
+    "can": "says a short check-in line with a reservation name and asks whether breakfast is included.",
+    "about": "Teach tengo una reserva, a nombre de and ¿Está incluido el desayuno? with desayuno incluido and no incluido. The learner orders check-in phrases, matches the breakfast question to an answer and says the check-in line aloud.",
+    "kind": "speak",
+    "by": [
+     "order",
+     "match",
+     "do"
+    ],
+    "needs": [
+     1,
+     2
+    ],
+    "week": 1
+   },
+   {
+    "title": "Order Coffee and Water",
+    "can": "orders a coffee and a water in a café with a short polite phrase.",
+    "about": "Teach un café, un agua, por favor and the difference between un and una in short orders. The learner chooses and orders a café order and says it aloud.",
+    "kind": "speak",
+    "by": [
+     "choose",
+     "order",
+     "do"
+    ],
+    "needs": [],
+    "week": 2
+   },
+   {
+    "title": "Ask for the Menu",
+    "can": "writes missing food words and matches simple dishes to café orders.",
+    "about": "Teach la carta, el menú, pan, bocadillo and tortilla with Quisiera for food orders. The learner types a missing food word and matches simple dishes to café orders.",
+    "kind": "remember",
+    "by": [
+     "type",
+     "match"
+    ],
+    "needs": [
+     5
+    ],
+    "week": 2
+   },
+   {
+    "title": "Ask Price and Pay",
+    "can": "matches bill questions to answers and chooses card or cash.",
+    "about": "Teach la cuenta, ¿Cuánto es?, tarjeta, efectivo and pagar con tarjeta or efectivo. The learner matches bill questions to answers and chooses card or cash for a payment.",
+    "kind": "understand",
+    "by": [
+     "match",
+     "choose"
+    ],
+    "needs": [
+     3,
+     5
+    ],
+    "week": 2
+   },
+   {
+    "title": "Use Polite Café Phrases",
+    "can": "orders words into polite café phrases and chooses the polite reply.",
+    "about": "Teach por favor, gracias, de nada and para mí in short café exchanges. The learner orders words into polite phrases and chooses the polite reply.",
+    "kind": "remember",
+    "by": [
+     "order",
+     "choose"
+    ],
+    "needs": [
+     5,
+     6
+    ],
+    "week": 2
+   },
+   {
+    "title": "Ask Where the Street Is",
+    "can": "asks where a street or station is with a short Spanish question.",
+    "about": "Teach ¿Dónde está la calle...? and ¿Dónde está la estación? with calle, estación, parada and plaza. The learner orders the question and chooses the correct place word, then says it aloud.",
+    "kind": "speak",
+    "by": [
+     "order",
+     "choose",
+     "do"
+    ],
+    "needs": [],
+    "week": 3
+   },
+   {
+    "title": "Follow Left and Right",
+    "can": "follows simple directions using left, right, straight on and the second street.",
+    "about": "Teach izquierda, derecha, todo recto, la primera calle and la segunda calle, plus cerca and lejos. The learner chooses a route from short directions, orders direction words and matches phrases to their meanings.",
+    "kind": "understand",
+    "by": [
+     "choose",
+     "order",
+     "match"
+    ],
+    "needs": [
+     9
+    ],
+    "week": 3
+   },
+   {
+    "title": "Ask Distance and Transport",
+    "can": "writes missing travel words and matches walking, bus and taxi phrases.",
+    "about": "Teach ¿Cuánto falta?, ¿Está lejos?, a pie, en autobús and en taxi with minutes. The learner types missing words and matches transport phrases to short questions.",
+    "kind": "remember",
+    "by": [
+     "type",
+     "match"
+    ],
+    "needs": [
+     9,
+     10
+    ],
+    "week": 3
+   },
+   {
+    "title": "Take a Taxi to the Hotel",
+    "can": "asks for a taxi and gives a hotel destination in a short phrase.",
+    "about": "Teach Necesito un taxi, al hotel, a esta dirección and por favor. The learner chooses and orders a taxi request with a destination and says it aloud.",
+    "kind": "speak",
+    "by": [
+     "choose",
+     "order",
+     "do"
+    ],
+    "needs": [
+     1,
+     9,
+     11
+    ],
+    "week": 3
+   },
+   {
+    "title": "Read Travel Signs",
+    "can": "matches common hotel, café and road signs to their meanings.",
+    "about": "Teach common signs: recepción, habitaciones, libre, ocupado, salida, aseos, parada, abierto and cerrado. The learner matches signs to meanings and chooses where a sign would be seen.",
+    "kind": "remember",
+    "by": [
+     "match",
+     "choose"
+    ],
+    "needs": [
+     1,
+     5,
+     9
+    ],
+    "week": 4
+   },
+   {
+    "title": "Fix a Room or Order Problem",
+    "can": "asks for a different room or says an order is wrong with a polite phrase.",
+    "about": "Teach No es lo que pedí, puede cambiar la habitación, falta and algo no está bien with polite phrasing. The learner orders a complaint phrase, matches a problem to a phrase and says it aloud.",
+    "kind": "speak",
+    "by": [
+     "order",
+     "match",
+     "do"
+    ],
+    "needs": [
+     1,
+     6,
+     8
+    ],
+    "week": 4
+   },
+   {
+    "title": "Ask for Help When Lost",
+    "can": "asks someone to repeat or speak slowly and says that they do not understand.",
+    "about": "Teach No entiendo, ¿Puede repetir?, más despacio, por favor and ¿Dónde estoy? The learner chooses the right help phrase, matches it to a situation and says it aloud.",
+    "kind": "speak",
+    "by": [
+     "choose",
+     "match",
+     "do"
+    ],
+    "needs": [
+     9,
+     10
+    ],
+    "week": 4
+   },
+   {
+    "title": "Put the Trip Together",
+    "can": "completes a short hotel, café and street exchange in the right phrase order.",
+    "about": "Review the core hotel, café and road phrases in three short exchanges. The learner orders phrases, matches questions to replies and chooses polite responses to complete each exchange.",
+    "kind": "understand",
+    "by": [
+     "order",
+     "match",
+     "choose"
+    ],
+    "needs": [
+     4,
+     7,
+     8,
+     10,
+     12,
+     14,
+     15
+    ],
+    "week": 4
+   }
+  ],
+  "cannot": [
+   "It will not make you fluent or ready for long conversations with fast speakers.",
+   "It does not cover emergencies, medical care, legal problems or booking by phone.",
+   "It cannot prepare you for every regional accent or every local food and street name."
+  ],
+  "promise": [
+   "You can ask for a hotel room, give nights and guests, ask about breakfast and handle a simple room problem.",
+   "You can order a café meal, ask for the bill, pay by card or cash and use polite phrases.",
+   "You can ask for a street or station, follow left and right, take a taxi and ask for slower speech."
+  ]
+ },
+ "idea": {
+  "before": "At a hotel desk, what Spanish phrase would you use to ask for a room politely?",
+  "idea": "At a hotel desk, the polite request for a room is Quisiera una habitación. Quisiera means 'I would like'; it is a softened way to say 'I want', so it sounds polite rather than demanding. Una habitación means 'a room'; habitación is the room word, and the accent on the ó is part of its spelling. Hotel means 'hotel', and recepción means 'reception desk' or 'reception area'. The phrase works because it names the thing you want without a direct demand: 'I would like a room'. Use it at the desk when you arrive, before giving your name or details. The words hotel and recepción help you find the desk and understand the signs.",
+  "example": {
+   "text": "You are at the hotel and see the sign recepción. You want a room.",
+   "steps": [
+    "Find the desk marked recepción: that is the reception desk, where room requests are made.",
+    "Begin with Quisiera: this means 'I would like' and makes the request polite.",
+    "Add una habitación: this means 'a room' and names what you want.",
+    "Say the whole phrase aloud: Quisiera una habitación. This is the request for a room."
+   ]
+  },
+  "trap": "Beginners often use Quiero una habitación, which is 'I want a room' and can sound blunt at a desk, instead of Quisiera una habitación. The polite form has the -iera ending, and the room word keeps its accent in habitación."
+ },
+ "tasks": [
+  {
+   "kind": "build",
+   "text": "Ask the receptionist for a room, politely.",
+   "items": [
+    "Quisiera",
+    "una",
+    "habitación"
+   ],
+   "extra": [
+    "Quiero",
+    "recepción"
+   ],
+   "answer": "Quisiera una habitación.",
+   "steps": [
+    "Start with the softened form of 'I want'.",
+    "Then name the thing you want with the words for 'a room'.",
+    "Leave out the extra words that do not fit the request."
+   ],
+   "hints": [
+    "You need the polite form, not the direct form.",
+    "The request names what you want after the polite verb."
+   ],
+   "traps": [
+    {
+     "answer": "Quiero una habitación.",
+     "say": "This is too direct and sounds demanding."
+    },
+    {
+     "answer": "Quisiera una recepción.",
+     "say": "Recepción is the desk, not a room to sleep in."
+    }
+   ]
+  },
+  {
+   "kind": "order",
+   "text": "Put the lines in order to make a conversation at the hotel reception desk.",
+   "items": [
+    "Buenas tardes. Quisiera una habitación.",
+    "Sí, claro. ¿Para cuántas noches?",
+    "Para dos noches, por favor.",
+    "Muy bien. Es la habitación 12."
+   ],
+   "steps": [
+    "The guest speaks first: a greeting and the request open the conversation.",
+    "The receptionist answers and asks how many nights.",
+    "The guest gives the number of nights.",
+    "The receptionist closes by giving the room number."
+   ],
+   "hints": [
+    "Who speaks first when you arrive at a desk?",
+    "The question about nights must come before the answer about nights."
+   ],
+   "traps": [
+    {
+     "answer": "Buenas tardes. Quisiera una habitación. / Muy bien. Es la habitación 12. / Sí, claro. ¿Para cuántas noches? / Para dos noches, por favor.",
+     "say": "The room number comes before the receptionist has asked how many nights, so the exchange jumps ahead."
+    },
+    {
+     "answer": "Sí, claro. ¿Para cuántas noches? / Buenas tardes. Quisiera una habitación. / Para dos noches, por favor. / Muy bien. Es la habitación 12.",
+     "say": "The receptionist asks how many nights before the guest has asked for a room."
+    }
+   ]
+  },
+  {
+   "kind": "choose",
+   "text": "You arrive at the hotel desk and want a room. What do you say politely?",
+   "options": [
+    "Quisiera una habitación.",
+    "Quiero una habitación.",
+    "Tengo una habitación.",
+    "Busco una habitación."
+   ],
+   "answer": "Quisiera una habitación.",
+   "steps": [
+    "Think of a softened way to say 'I want'.",
+    "Name the thing you want: a room.",
+    "Put the polite form before the words for 'a room'."
+   ],
+   "hints": [
+    "A direct 'I want' can sound blunt at a desk.",
+    "Use the form that means 'I would like'."
+   ],
+   "traps": [
+    {
+     "answer": "Quiero una habitación.",
+     "say": "This is a direct demand and can sound blunt at a hotel desk."
+    },
+    {
+     "answer": "Tengo una habitación.",
+     "say": "This says you already have a room, not that you want one."
+    }
+   ]
+  },
+  {
+   "kind": "pick",
+   "text": "Which phrases ask for a room politely at the hotel desk?",
+   "options": [
+    "Quisiera una habitación.",
+    "Por favor, quisiera una habitación.",
+    "Quiero una habitación.",
+    "¿Dónde está la recepción?",
+    "Quisiera un hotel grande.",
+    "Habitación una quisiera."
+   ],
+   "answer": [
+    "Quisiera una habitación.",
+    "Por favor, quisiera una habitación."
+   ],
+   "steps": [
+    "Picture yourself arriving at the hotel desk.",
+    "Look for the softened way to say 'I would like'.",
+    "Check that the phrase names a room, not the hotel or the desk.",
+    "Pick every phrase that does this politely."
+   ],
+   "hints": [
+    "Think of the softened verb that means 'I would like', not the direct demand.",
+    "Check that the phrase names a room and not the hotel building."
+   ],
+   "traps": [
+    {
+     "answer": "Quiero una habitación.",
+     "say": "This is a direct demand. It can sound blunt at a hotel desk, and the question asks for a polite request."
+    },
+    {
+     "answer": "Quisiera un hotel grande.",
+     "say": "This asks for a hotel, not a room, so it does not fit the situation at the reception desk."
+    }
+   ]
+  }
+ ],
+ "mistake": "Quiero is the blunt 'I want', the form the lesson warns against at a hotel desk. Use the softened form that starts the polite request instead.",
+ "question": "But everybody would understand quiero?",
+ "reply": "Yes, everyone would understand quiero: it is perfectly clear Spanish. The issue is not understanding but tone. Quiero una habitación sounds like “I want a room”, which can come across as blunt at a desk."
+}

@@ -150,13 +150,13 @@ Rules:
 {fields(after)}
 - "needs": the numbers of the earlier steps this one cannot do without. "week": 1 to {WEEKS}.
 - What can hurt somebody when it is learned alone (mains electricity, gas, medicines, weapons, heights, diving, wild plants, driving) is theory only, never "do", and "cannot" says that a teacher is needed for it.
-- "cannot": one to three honest sentences on what this course will not give. "promise": one to three on what the learner will be able to do at the end, nothing that the time does not allow.
+- "cannot": one to three honest sentences on what this course will not give. "promise": one to three on what the learner will be able to do at the end, nothing that the time does not allow. These and "goal" are read by the learner: speak to them ("You will be able to order a meal"), never about them ("The learner will be able to").
 - "subject": the two-letter code of the language when the goal is a foreign language, else "".
 - "icon": one of {", ".join(ICONS)}.
 - Every word for the learner is in {words}.{tone(given.get("language"))} {WORDS} No numbering in titles.
 
 {ONLY_JSON}
-{{"title":"name of the course, 2 to 6 words","goal":"one sentence: what the learner will be able to do","subject":"","icon":"","steps":[{{"title":"","can":"","about":"","kind":"{KINDS[1]}","by":["number"],"needs":[],"week":1}}],"cannot":[""],"promise":[""]}}"""
+{{"title":"name of the course, 2 to 6 words","goal":"one sentence, said to the learner: what they will be able to do","subject":"","icon":"","steps":[{{"title":"","can":"","about":"","kind":"{KINDS[1]}","by":["number"],"needs":[],"week":1}}],"cannot":[""],"promise":[""]}}"""
     user = f"""The learner says: {line(given.get("goal"), 400)}
 Level: {LEVELS.get(given.get("level"), LEVELS["new"])}
 Time: {days} lessons a week, {minutes} minutes each{f"; it has to be ready by {given['until']}" if given.get("until") else ""}

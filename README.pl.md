@@ -159,6 +159,16 @@ Wskaż aplikacji stronę, kanał wiadomości, folder, serwer lub polecenie i pow
 
 Napisz, czego chcesz się nauczyć, „matematyka do egzaminu” albo „gitara od zera”, i do jakiego dnia. Jeden model układa plan, drugi objaśnia i odpowiada na Twoje pytania, trzeci pisze zadania, a czwarty rozwiązuje je, nie widząc odpowiedzi; co nie przejdzie sprawdzenia, nigdy do Ciebie nie trafi. Sam kurs prowadzi aplikacja: przelicza od nowa wszystko, co da się policzyć, pamięta, co Ci się myliło, i przywraca każdą rzecz, zanim ją zapomnisz. Dodaj własny podręcznik, a lekcje pójdą za nim i podadzą stronę. Wszystko to działa zarówno na Twoim własnym modelu, jak i na modelu w chmurze.
 
+Kilka kursów, na których to już wypróbowano, i co się w nich robi:
+
+- **Język:** „Angielski na wyjazd: hotel, kawiarnia, droga”. Ustawiasz w kolejności rozmowę w recepcji, budujesz zdania z kawałków i piszesz, co sam byś powiedział; objaśnienia pozostają w Twoim języku.
+- **Język programowania:** „Małe programy w Pythonie”, „JavaScript na stronie internetowej”. Mówisz, co wypisze program, uzupełniasz to, czego brakuje, ustawiasz jego wiersze i piszesz własny.
+- **Cyberobrona:** „Od zera: jak się włamują i jak się przed tym bronić”. Znajdujesz, co zdradza wiadomość phishingową, i wybierasz, co bezpiecznie zrobić; dalej odnośniki, hasła, logowanie dwuetapowe i pierwsze kroki po włamaniu.
+- **Rozmowa o pracę:** „Przygotowanie do rozmowy na testera”. Szukasz błędnego kroku w przypadku testowym, piszesz zgłoszenie błędu i rozróżniasz rodzaje testów.
+- **Szkoła i hobby:** chemia z ósmej klasy, stolice Europy, dobre zdjęcia telefonem, gitara od zera.
+
+![Wpisany cel, plan na tygodnie, zdanie zbudowane z błędem, który zostaje wyjaśniony, i pytanie do Nauczyciela](docs/media/learning.webp)
+
 ### Model nie widzi Twoich kluczy
 
 Zamknij `.env` raz, a żaden model w chmurze nie zobaczy jego zawartości, bez względu na to, jakiego narzędzia lub polecenia spróbuje; Twój własny tylko za Twoją zgodą. Mimo to agent może przenieść tam klucz z Twojego kodu: karta pokazuje wiersz, który chce dodać, reszta pliku pozostaje zamknięta i nic nie zostanie zapisane bez Twojej zgody. ([docs/LOCKS.en.md](docs/LOCKS.en.md))

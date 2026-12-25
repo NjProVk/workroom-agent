@@ -159,6 +159,16 @@ Geben Sie der App eine Seite, einen Feed, einen Ordner, einen Server oder einen 
 
 Schreiben Sie, was Sie lernen möchten, etwa „Mathematik für die Prüfung“ oder „Gitarre von Grund auf“, und bis wann. Ein Modell stellt den Plan auf, ein anderes erklärt und beantwortet Ihre Fragen, ein drittes schreibt die Aufgaben, ein viertes löst sie, ohne die Antworten zu sehen; was dabei durchfällt, bekommen Sie nie zu sehen. Den Kurs selbst führt die App: Alles, was sich nachrechnen lässt, rechnet sie nach, sie merkt sich, was Sie verwechselt haben, und holt jede Sache zurück, bevor sie in Vergessenheit gerät. Fügen Sie Ihr eigenes Lehrbuch hinzu, dann richten sich die Lektionen danach und nennen die Seite. Das alles geht mit einem eigenen Modell genauso gut wie mit einem in der Cloud.
 
+Einige Kurse, an denen das schon erprobt ist, und was Sie darin tun:
+
+- **Eine Sprache:** „Englisch für die Reise: Hotel, Café, Straße“. Sie bringen ein Gespräch an der Rezeption in die richtige Reihenfolge, bauen Sätze aus Bausteinen und schreiben, was Sie selbst sagen würden; die Erklärungen bleiben in Ihrer Sprache.
+- **Eine Programmiersprache:** „Kleine Programme in Python“, „JavaScript für eine Webseite“. Sie sagen, was ein Programm ausgibt, ergänzen, was fehlt, ordnen seine Zeilen und schreiben ein eigenes.
+- **Cyberabwehr:** „Von Grund auf: wie eingebrochen wird und wie man sich davor schützt“. Sie finden, was eine Phishing-Mail verrät, und wählen, was sicher ist; danach Links, Passwörter, Zwei-Faktor-Anmeldung und die ersten Schritte nach einem Einbruch.
+- **Ein Vorstellungsgespräch:** „Vorbereitung auf ein Gespräch als Tester“. Sie finden den falschen Schritt in einem Testfall, schreiben einen Fehlerbericht und unterscheiden die Arten des Testens.
+- **Schule und Hobbys:** Chemie der 8. Klasse, die Hauptstädte Europas, gute Fotos mit dem Handy, Gitarre von Grund auf.
+
+![Ein Ziel wird eingegeben, der Plan nach Wochen, ein Satz mit einem Fehler, der erklärt wird, und eine Frage an den Lehrer](docs/media/learning.webp)
+
 ### Schlüssel bekommt das Modell nicht zu sehen
 
 Sperren Sie `.env` einmal, und kein Cloud-Modell sieht, was darin steht, mit welchem Werkzeug oder Befehl es das auch versucht; Ihr eigenes nur, wenn Sie es erlauben. Einen Schlüssel aus Ihrem Code kann der Agent trotzdem dorthin verschieben: Eine Karte zeigt die Zeile, die er hinzufügen möchte, der Rest der Datei bleibt gesperrt, und ohne Ihr Ja wird nichts geschrieben. ([docs/LOCKS.en.md](docs/LOCKS.en.md))
