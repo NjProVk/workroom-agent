@@ -45,6 +45,7 @@
   "compact.notYet": "Not enough history to compact yet.",
   "compact.byModel": "the model wrote a summary",
   "compact.cleared": "old tool results folded",
+  "compact.thoughts": "reasoning of earlier turns left out",
   "compact.extractive": "a summary built without the model",
   "compact.cut": "a very large fresh result cut",
   "compact.done": "summary ready",

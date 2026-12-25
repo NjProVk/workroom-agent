@@ -45,6 +45,7 @@
   "compact.notYet": "Za mało historii, by ją skompresować.",
   "compact.byModel": "model napisał podsumowanie",
   "compact.cleared": "stare wyniki narzędzi zwinięte",
+  "compact.thoughts": "rozumowanie wcześniejszych tur pominięte",
   "compact.extractive": "podsumowanie zbudowane bez modelu",
   "compact.cut": "bardzo duży świeży wynik przycięty",
   "compact.done": "podsumowanie gotowe",

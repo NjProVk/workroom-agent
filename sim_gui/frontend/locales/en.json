@@ -2025,7 +2025,7 @@
   "subagentToolStopped": "Tool call stopped by the user",
   "subagentNoTool": "The tool had already finished; nothing to stop",
   "keepTurnTools": "Do not shrink the context between messages",
-  "keepTurnToolsHelp": "Agent mode. On (the default): a finished turn stays in the history whole: its tool calls, their results and the answer; not the reasoning. The agent sees what it really did, and the model server finds the conversation in its cache. Off: only the final answer stays and the context is smaller, but after a few turns that read “asked, done” a model may start to report work it never did. While this is on, “Pass on previous tool results” is not needed.",
+  "keepTurnToolsHelp": "Agent mode. On (the default): a finished turn stays in the history whole: its tool calls, their results and the answer. The reasoning stays too when your local server shows it to the model again: without it the server would lose its cache. The agent sees what it really did, and the model server finds the conversation in its cache. Off: only the final answer stays and the context is smaller, but after a few turns that read “asked, done” a model may start to report work it never did. While this is on, “Pass on previous tool results” is not needed.",
   "extensions": "Extensions",
   "extensionsDescription": "Your own blocks in the Activity panel. Each extension is a folder in extensions with extension.json and block.js. A block runs in an isolated frame, with no network and no access to the app, and sees only the data it asks for. Turn a new one on with its switch and press “Save”.",
   "extensionsEmpty": "The extensions folder is empty. Add an example, or give the documentation to another AI to write a block.",

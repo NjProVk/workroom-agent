@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import uuid
 
-METHODS = {"model": "summary written by the model", "cleared": "old tool results folded",
+METHODS = {"model": "summary written by the model", "cleared": "old tool results folded", "thoughts": "reasoning of earlier turns left out",
            "extractive": "summary built without the model", "cut": "an oversized fresh result cut to fit"}
 
 

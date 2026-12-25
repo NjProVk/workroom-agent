@@ -45,6 +45,7 @@
   "compact.notYet": "아직 압축할 만큼 기록이 많지 않습니다.",
   "compact.byModel": "모델이 요약을 썼습니다",
   "compact.cleared": "오래된 도구 결과를 접었습니다",
+  "compact.thoughts": "이전 턴의 추론을 뺐습니다",
   "compact.extractive": "모델 없이 만든 요약",
   "compact.cut": "아주 큰 최근 결과를 잘랐습니다",
   "compact.done": "요약 준비됨",

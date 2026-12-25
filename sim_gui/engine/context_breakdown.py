@@ -98,6 +98,7 @@ def dropped_text(worker) -> list[str]:
 
 def compute(worker, exact=False) -> dict:
     from agent_sim.core.config import get_settings, use_full_tool_schemas
+    from agent_sim.core.reasoning import kept_text
     from agent_sim.core.summarize import GAUGE, count_tokens, message_text
     from agent_sim.core.tool_meta import get_tool_meta
     from agent_sim.core.tool_results import media_summary
@@ -127,7 +128,7 @@ def compute(worker, exact=False) -> dict:
         if isinstance(message, SystemMessage) and message.name != "context_summary":
             continue
         text = message_text(message)
-        texts["messages"].append(text)
+        texts["messages"].append("\n".join(filter(None, (text, kept_text(message)))))
         message_count += 1
         if media_summary(message.content) is not None:
             fixed["messages"] += 1024

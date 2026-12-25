@@ -685,17 +685,23 @@ class AgentModel(BaseModel):
     def _keep_turn(self, messages: list, start: int, anchor, final: str) -> bool:
         """keep_turn_tools: the turn's own messages (tool calls, their results, the answer) join the
         history instead of a one-message summary, so the next turn sees what the tools returned.
-        Reasoning is not kept. Returns False to fall back to the summary."""
+        Reasoning is kept for a server whose template renders it (core/reasoning.py) and left out for
+        the others. Returns False to fall back to the summary."""
         if not getattr(get_settings(), "keep_turn_tools", False):
             return False
         if start <= 0 or len(messages) < start or messages[start - 1] is not anchor:
             return False  # the history was compacted during the turn: the summary is the safe record
         import re
         from langchain_core.messages import AIMessage, ToolMessage
+        from agent_sim.core import reasoning
 
-        kept = []
+        kept, renders = [], reasoning.template_of(getattr(self, "_llm", None)).get("keeps")
         for message in messages[start:]:
-            if isinstance(message, AIMessage):
+            if isinstance(message, AIMessage) and renders:
+                message = reasoning.keep(message)
+                if not str(message.content).strip() and not message.tool_calls:
+                    continue
+            elif isinstance(message, AIMessage):
                 content = message.content
                 if isinstance(content, str):
                     content = re.sub(r"<think>.*?</think>\s*", "", content, flags=re.S | re.I).strip()

@@ -45,6 +45,7 @@
   "compact.notYet": "Pas encore assez d'historique à compacter.",
   "compact.byModel": "le modèle a écrit un résumé",
   "compact.cleared": "anciens résultats d'outils repliés",
+  "compact.thoughts": "raisonnement des tours précédents retiré",
   "compact.extractive": "un résumé construit sans le modèle",
   "compact.cut": "un résultat récent très volumineux coupé",
   "compact.done": "résumé prêt",

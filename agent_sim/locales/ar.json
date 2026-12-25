@@ -45,6 +45,7 @@
   "compact.notYet": "لا يوجد سجل كافٍ للضغط بعد.",
   "compact.byModel": "كتب النموذج ملخصًا",
   "compact.cleared": "طُويت نتائج الأدوات القديمة",
+  "compact.thoughts": "حُذف استدلال الأدوار السابقة",
   "compact.extractive": "ملخص بُني دون النموذج",
   "compact.cut": "قُصّت نتيجة حديثة كبيرة جدًا",
   "compact.done": "الملخص جاهز",

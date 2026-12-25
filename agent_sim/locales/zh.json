@@ -45,6 +45,7 @@
   "compact.notYet": "历史还不够多，暂时无需压缩。",
   "compact.byModel": "模型写了摘要",
   "compact.cleared": "旧的工具结果已折叠",
+  "compact.thoughts": "已去掉先前各轮的推理",
   "compact.extractive": "不借助模型生成的摘要",
   "compact.cut": "截短了一个很大的新结果",
   "compact.done": "摘要已就绪",

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import re
 import threading
+import time
 
 from . import claude, hosts
 
@@ -14,6 +15,7 @@ CONTEXT_KEYS = ("n_ctx", "n_ctx_slot", "ctx_size", "context_size", "context_leng
                 "loaded_context_length", "max_context_length", "max_model_len", "max_seq_len")
 
 _provider_cache: dict[str, str] = {}
+_template_cache: dict[tuple[str, str], tuple[dict, float]] = {}  # what a template does, and until when that is believed
 _provider_lock = threading.Lock()
 
 
@@ -129,6 +131,42 @@ def detect_slots(base_url, api_key="", timeout=3.0) -> int:
     return 0
 
 
+def _ask_template(root, api_key, model, timeout) -> dict | None:
+    """None when the server did not answer."""
+    import httpx
+
+    try:
+        response = httpx.get(root + "/props", params={"model": model} if model else None, headers=_headers(api_key),
+                             timeout=timeout, follow_redirects=False, verify=hosts.tls())
+        said = response.json() if response.status_code == 200 else {}
+    except httpx.HTTPError:
+        return None
+    except ValueError:
+        return {}
+    template, caps = (said.get("chat_template"), said.get("chat_template_caps")) if isinstance(said, dict) else (None, None)
+    if not isinstance(template, str) or not isinstance(caps, dict):
+        return {}
+    return {"field": "reasoning_content" in template, "keeps": bool(caps.get("supports_preserve_reasoning"))}
+
+
+def template_facts(base_url, api_key="", model="", timeout=1.0) -> dict:
+    """What a server's chat template does with reasoning (llama.cpp and Strata say it in /props): "field", it takes it beside
+    the answer, as reasoning_content; "keeps", it renders that of every turn, not of the last one only. {} when the server
+    does not say. Asked once for the life of the process; one that gave no answer is asked again after a minute."""
+    _, root = _root(base_url)
+    if not root:
+        return {}
+    key, now = (root, str(model or "")), time.monotonic()
+    with _provider_lock:
+        found, until = _template_cache.get(key, ({}, 0.0))
+    if now < until:
+        return found
+    told = _ask_template(root, api_key, model, timeout)
+    with _provider_lock:
+        _template_cache[key] = (told or {}, now + 60 if told is None else float("inf"))
+    return told or {}
+
+
 def detect_provider(base_url, api_key="", timeout=2.0) -> str:
     """Strata shares llama.cpp's address and /v1 path, so the address alone cannot tell them
     apart; its /health names the service. The Strata app's own address answers /health with its
@@ -176,3 +214,4 @@ def cached_provider(base_url, api_key="", timeout=1.0) -> str:
 def forget_providers() -> None:
     with _provider_lock:
         _provider_cache.clear()
+        _template_cache.clear()

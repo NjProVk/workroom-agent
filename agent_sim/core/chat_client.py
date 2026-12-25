@@ -10,7 +10,7 @@ from pydantic import PrivateAttr
 from langchain_core.messages import AIMessage, SystemMessage
 from langchain_openai import ChatOpenAI as _ChatOpenAI
 
-from agent_sim.core import claude, refused_fields
+from agent_sim.core import claude, reasoning, refused_fields
 from agent_sim.core.tool_call_parsing import CallPieces, plain_arguments
 from agent_sim.core.vision import (
     VisionState, has_images, is_vision_unsupported_error,
@@ -242,6 +242,7 @@ class ChatOpenAI(_ChatOpenAI):
                 for key in _REASONING_FIELDS:
                     if key in message.additional_kwargs:
                         raw[key] = message.additional_kwargs[key]
+                reasoning.put_back(raw, message, self)
         from agent_sim.core.prompt_cache import mark_payload
         mark_payload(payload, self.model_name, self.openai_api_base)
         if claude.is_anthropic(self.openai_api_base):

@@ -45,6 +45,7 @@
   "compact.notYet": "Noch nicht genug Verlauf zum Verdichten.",
   "compact.byModel": "das Modell hat eine Zusammenfassung geschrieben",
   "compact.cleared": "alte Werkzeugergebnisse eingeklappt",
+  "compact.thoughts": "Schlussfolgerungen früherer Durchläufe weggelassen",
   "compact.extractive": "eine Zusammenfassung ohne das Modell erstellt",
   "compact.cut": "ein sehr großes frisches Ergebnis gekürzt",
   "compact.done": "Zusammenfassung fertig",

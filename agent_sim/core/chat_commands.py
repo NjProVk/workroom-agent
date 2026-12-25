@@ -28,8 +28,8 @@ def system(text: str) -> str:
 def compact_report(result) -> str:
     if not result.compacted:
         return system(result.reason or t("compact.notYet"))
-    method_keys = {"model": "compact.byModel", "cleared": "compact.cleared", "extractive": "compact.extractive",
-                   "cut": "compact.cut"}
+    method_keys = {"model": "compact.byModel", "cleared": "compact.cleared", "thoughts": "compact.thoughts",
+                   "extractive": "compact.extractive", "cut": "compact.cut"}
     how = t(method_keys.get(getattr(result, "method", ""), "compact.done"))
     cleared = t("compact.clearedCount", count=result.cleared) if getattr(result, "cleared", 0) else ""
     return system(t("compact.report", before=result.before_tokens, after=result.after_tokens, how=how + cleared))

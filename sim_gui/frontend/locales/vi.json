@@ -2082,7 +2082,7 @@
   "subagentToolStopped": "Người dùng đã dừng lệnh gọi công cụ",
   "subagentNoTool": "Công cụ đã xong, không có gì để dừng",
   "keepTurnTools": "Giữ ngữ cảnh giữa các tin",
-  "keepTurnToolsHelp": "Chế độ tác nhân. Bật (mặc định): một lượt đã xong được giữ nguyên trong lịch sử: các lệnh gọi công cụ, kết quả của chúng và câu trả lời, trừ suy luận. Tác nhân thấy những gì nó thực sự đã làm, và máy chủ mô hình tìm thấy cuộc trò chuyện trong bộ nhớ đệm. Tắt: chỉ còn câu trả lời cuối và ngữ cảnh nhỏ hơn, nhưng sau vài lượt kiểu “được yêu cầu, đã xong”, mô hình có thể bắt đầu báo cáo công việc mà nó chưa hề làm. Khi tùy chọn này đang bật thì không cần “Chuyển kết quả công cụ trước đó”.",
+  "keepTurnToolsHelp": "Chế độ tác nhân. Bật (mặc định): một lượt đã xong được giữ nguyên trong lịch sử: các lệnh gọi công cụ, kết quả của chúng và câu trả lời. Suy luận cũng được giữ nếu máy chủ cục bộ của bạn cho mô hình xem lại; nếu không, máy chủ sẽ mất bộ nhớ đệm. Tác nhân thấy những gì nó thực sự đã làm, và máy chủ mô hình tìm thấy cuộc trò chuyện trong bộ nhớ đệm. Tắt: chỉ còn câu trả lời cuối và ngữ cảnh nhỏ hơn, nhưng sau vài lượt kiểu “được yêu cầu, đã xong”, mô hình có thể bắt đầu báo cáo công việc mà nó chưa hề làm. Khi tùy chọn này đang bật thì không cần “Chuyển kết quả công cụ trước đó”.",
   "extensions": "Tiện ích mở rộng",
   "extensionsDescription": "Các khối của riêng bạn trong bảng Hoạt động. Mỗi tiện ích là một thư mục trong extensions, có extension.json và block.js. Khối chạy trong khung cách ly, không có mạng và không truy cập ứng dụng, chỉ thấy dữ liệu mà nó yêu cầu. Bật tiện ích mới bằng công tắc của nó rồi nhấn “Lưu”.",
   "extensionsEmpty": "Thư mục extensions trống. Thêm ví dụ hoặc đưa tài liệu cho AI để viết khối.",

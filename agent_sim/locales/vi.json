@@ -45,6 +45,7 @@
   "compact.notYet": "Chưa đủ lịch sử để nén.",
   "compact.byModel": "mô hình đã viết bản tóm tắt",
   "compact.cleared": "các kết quả công cụ cũ đã được thu gọn",
+  "compact.thoughts": "đã bỏ suy luận của các lượt trước",
   "compact.extractive": "bản tóm tắt dựng không cần mô hình",
   "compact.cut": "một kết quả mới rất lớn đã bị cắt",
   "compact.done": "bản tóm tắt sẵn sàng",

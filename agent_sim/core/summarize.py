@@ -3,7 +3,8 @@
 Compaction runs in stages, cheapest first, and stops as soon as the context fits:
 
 1. Old tool results are cleared: each becomes a one-line note naming the call and the gist
-   of what it returned. The model can call the tool again; nothing else changes.
+   of what it returned. The model can call the tool again. The reasoning of finished turns
+   goes with them; nothing else changes.
 2. Older messages are replaced by a structured handoff summary written by the model. A
    previous summary is updated rather than summarized again (anchored, iterative), and a
    history longer than the model can read at once is folded in part by part. Thinking is
@@ -34,6 +35,7 @@ from langchain.agents.middleware.types import AgentMiddleware
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, RemoveMessage, SystemMessage, ToolMessage
 from langgraph.graph.message import REMOVE_ALL_MESSAGES
 from agent_sim.core.debug import ignored as _ignored
+from agent_sim.core.reasoning import kept_text, without as without_reasoning
 
 SUMMARY_NAME = "context_summary"
 _SUMMARY_HEADER = (
@@ -108,8 +110,8 @@ def estimate_tokens(messages: list[BaseMessage]) -> int:
     from agent_sim.core.tool_results import media_summary
     # Media encoder token counts vary by server; reserve a modest estimate instead
     # of treating the base64 transport as hundreds of thousands of text tokens.
-    return sum(4 + count_tokens(message_text(message)) + (1024 if media_summary(message.content) is not None else 0)
-               for message in messages)
+    return sum(4 + count_tokens(message_text(message)) + count_tokens(kept_text(message))
+               + (1024 if media_summary(message.content) is not None else 0) for message in messages)
 
 
 # ---------------------------------------------------------------------------
@@ -155,9 +157,10 @@ def measure(messages: list[BaseMessage], overhead: int = 0) -> int:
 
 
 def _forget_usage(messages: list[BaseMessage]) -> list[BaseMessage]:
-    """After compaction the server's old counts describe messages that are gone."""
+    """After compaction the server's old counts describe messages that are gone. The reasoning of finished turns
+    goes too: it was kept for the server's cache, which is read anew now."""
     return [m.model_copy(update={"usage_metadata": None}) if isinstance(m, AIMessage) and getattr(m, "usage_metadata", None)
-            else m for m in messages]
+            else m for m in map(without_reasoning, messages)]
 
 
 def compaction_limits(ctx_limit: int | None = None, *, threshold_tokens: int | None = None,
@@ -838,7 +841,7 @@ def _can_shrink(messages, keep, oversized=False) -> bool:
         return True
     if oversized and any(isinstance(m, ToolMessage) for m in messages):
         return True  # one fresh result too big for the context is cut to fit
-    return clear_old_tool_results(messages, keep_last=4)[1] > 0
+    return any(map(kept_text, messages)) or clear_old_tool_results(messages, keep_last=4)[1] > 0
 
 
 def compact_messages(messages: list[BaseMessage], *, ctx_limit: int | None = None,
@@ -872,11 +875,12 @@ def compact_messages(messages: list[BaseMessage], *, ctx_limit: int | None = Non
         folded, count = clear_old_tool_results(messages, keep_last=4)
         folded = _forget_usage(folded)
         after = estimate_tokens(folded) + overhead
-        if not count or after >= before:
+        if not (count or any(map(kept_text, messages))) or after >= before:
             return skipped()
-        _hook("post_compact", {"before_tokens": before, "after_tokens": after, "summary": "", "method": "cleared",
+        method = "cleared" if count else "thoughts"
+        _hook("post_compact", {"before_tokens": before, "after_tokens": after, "summary": "", "method": method,
                                "cleared": count, "trigger": trigger})
-        return CompactionResult(folded, True, before, after, "", method="cleared", cleared=count)
+        return CompactionResult(folded, True, before, after, "", method=method, cleared=count)
     recent, cleared = clear_old_tool_results(recent, keep_last=4)
     summary = extractive_summary(older, summary_budget)
     archive = _archive(older)
@@ -938,18 +942,19 @@ async def _pipeline(messages, unchanged, skipped, progress, *, model, context, t
 
     async def cleared_result():
         projected, count, size = folded
+        method = "cleared" if count else "thoughts"
         await _ahook("post_compact", {"before_tokens": before, "after_tokens": size, "summary": "",
-                                      "method": "cleared", "cleared": count, "trigger": trigger,
+                                      "method": method, "cleared": count, "trigger": trigger,
                                       "seconds": round(time.monotonic() - started, 1)})
-        return CompactionResult(projected, True, before, size, "", method="cleared", cleared=count)
+        return CompactionResult(projected, True, before, size, "", method=method, cleared=count)
 
-    # Stage 1, automatic only: clearing old results is often enough and costs nothing.
+    # Stage 1, automatic only: clearing old results and old reasoning is often enough and costs nothing.
     if not force:
         await progress({"stage": "clearing"})
         cleared_messages, cleared = clear_old_tool_results(messages, keep_last=4)
         cleared_messages = _forget_usage(cleared_messages)
         after = GAUGE.scale(estimate_tokens(cleared_messages) + overhead)
-        if cleared and after < before:
+        if (cleared or any(map(kept_text, messages))) and after < before:
             folded = (cleared_messages, cleared, after)
         if folded and after <= threshold * 0.5:
             return await cleared_result()
