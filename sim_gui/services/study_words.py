@@ -78,9 +78,20 @@ def as_code(text) -> str:
     return re.sub(r"\s+", "", unicodedata.normalize("NFC", str(text or "")).translate(QUOTES).replace("'", '"'))
 
 
+NUMBER = re.compile(r"(?<![\w.,])[-−+]?\d+(?:[.,]\d+)?(?!\w|[.,]\d)")
+
+
+def same_number(text, answers) -> bool:
+    """Whether a few words around a number say one of the answers that is a number: "it prints 8", "8 roubles"."""
+    said = [one.replace(",", ".").replace("−", "-").lstrip("+") for one in NUMBER.findall(str(text or ""))]
+    return len(said) == 1 and said[0] in {str(one).strip().replace(",", ".").replace("−", "-") for one in answers if NUMBER.fullmatch(str(one).strip())}
+
+
 def compare(typed, answer, also=(), traps=(), exact=False) -> str:
     """"right", "almost" (a letter off, or a mark over one: worth another look, no mistake yet) or "wrong". exact: it is a
     piece of a program, where Print is not print."""
+    if same_number(typed, [answer, *(also or [])]):
+        return "right"
     if exact:
         if as_code(typed) in {as_code(one) for one in [answer, *(also or [])]}:
             return "right"
@@ -103,12 +114,12 @@ def compare(typed, answer, also=(), traps=(), exact=False) -> str:
 def blind(answer, also, best, more) -> tuple[bool, list[str]]:
     """(does the one who solved it without the key say the same, first of all or among what they would take as well, which
     other answers they hold right)."""
-    right = known(answer, also)
-    others = []
+    right, others = known(answer, also), []
+    same = lambda word: bool(forms(word) & right) or same_number(word, [answer, *(also or [])])  # noqa: E731
     for word in [best, *(more or [])]:
-        if word and not forms(word) & right and plain(word) not in map(plain, others):
+        if word and not same(word) and plain(word) not in map(plain, others):
             others.append(str(word).strip())
-    return any(forms(word) & right for word in [best, *(more or [])]), others
+    return any(same(word) for word in [best, *(more or [])]), others
 
 
 def spelled(text) -> list[tuple[str, int, int]]:

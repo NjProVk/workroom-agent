@@ -26,7 +26,7 @@ def test_how_an_answer_is_written_down_is_no_mistake(typed, answer, told):
     assert words.compare(typed, answer) == told
 
 
-@pytest.mark.parametrize("typed, answer", [("15", "1,5"), ("1.5", "1,5"), ("print x", "print(x)"), ("x = 5", "x == 5"), ("12", "1, 2"), ("1234", "1, 234"), ("213", "2, 3, 1")])
+@pytest.mark.parametrize("typed, answer", [("15", "1,5"), ("print x", "print(x)"), ("x = 5", "x == 5"), ("12", "1, 2"), ("1234", "1, 234"), ("213", "2, 3, 1")])
 def test_where_the_signs_are_the_answer_they_count(typed, answer):
     assert words.compare(typed, answer) != "right"
 
@@ -64,3 +64,19 @@ def test_a_text_that_names_the_answer(answer, text, told):
     (["since"], "С какого момента это длится?", "С какого момента это длится?")])
 def test_only_the_answer_is_cut_out_of_a_text(answers, text, left):
     assert words.cut(text, words.places(answers, text)) == left and not words.leaks(answers, left)
+
+
+@pytest.mark.parametrize("typed, answer, verdict", [
+    ("напечатает 8", "8", "right"), ("8 рублей", "8", "right"), ("Ответ: 0,5", "0.5", "right"), ("-3 градуса", "-3", "right"), ("1.5", "1,5", "right"),
+    ("8.0", "8", "wrong"), ("3 и 8", "8", "wrong"), ("-8", "8", "wrong"), ("18", "8", "wrong"), ("в 8", "в 9", "wrong"),
+])
+def test_a_number_may_have_words_around_it(typed, answer, verdict):
+    for exact in (False, True):
+        assert words.compare(typed, answer, exact=exact) == verdict
+
+
+def test_the_same_number_in_other_words_is_no_other_answer():
+    """A good task on what a program prints was thrown out for "it prints 8", "the number 8" and "8"."""
+    assert words.blind("8", [], "8", ["число 8", "программа напечатает 8", "выведет 8"]) == (True, [])
+    assert words.blind("8", [], "it prints 8", ["10"]) == (True, ["10"])
+

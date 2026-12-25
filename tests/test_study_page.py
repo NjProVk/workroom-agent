@@ -248,6 +248,33 @@ def test_a_program_looks_like_one(world, page):  # noqa: F811
     expect(card.locator(".st-option code")).to_have_count(3)
 
 
+def test_a_program_is_put_together_line_by_line(world, page):  # noqa: F811
+    """One line under another, each with the spaces it begins with; and so is the answer, under its name."""
+    steps = [{"id": f"s{n}", "title": f"Шаг {n}", "can": "выводит числа", "about": "", "kind": "computer", "by": ["order"], "needs": [], "week": 1, "risk": ""} for n in (1, 2, 3)]
+    rows = ["for i in range(3):", "    print(i)", 'print("Готово")']
+    world.lesson({"kind": "order", "text": "Расставь строки: программа выводит 0, 1, 2 и слово Готово.", "items": rows},
+                 {"kind": "build", "text": "Собери программу, которая выводит 5.", "items": ["a = 2", "b = 3", "print(a + b)"], "extra": ["print(a * b)"]},
+                 {"kind": "choose", "text": "Какая программа выведет 0, 1 и 2?\n\nСравни начала строк. Вот как выглядит вызов:\nprint(5)\nОн выводит пять.", "options": ["for i in range(3):\nprint(i)", "for i in range(3):\n    print(i)"], "answer": 1}, steps=steps)
+    card = page.locator("#study-task")
+    places = lambda look: [(round(box["x"]), round(box["y"])) for box in (one.bounding_box() for one in card.locator(look).all())]  # noqa: E731
+    pool = places(".st-pool .st-option")
+    assert len({x for x, _y in pool}) == 1 and len({y for _x, y in pool}) == 3
+    for row in rows:
+        card.locator(".st-pool .st-option", has_text=row.strip()).first.click()
+    assert card.locator(".st-order code").all_text_contents() == rows
+    card.get_by_role("button", name="Точно").click()
+    expect(card.locator(".st-verdict")).to_contain_text("Верно")
+    page.locator("#study-next").click()
+    assert len({x for x, _y in places(".st-tiles .st-tile")}) == 1
+    page.locator("#study-dunno").click()
+    expect(card.locator(".st-answer pre")).to_have_text("a = 2\nb = 3\nprint(a + b)")
+    page.locator("#study-next").click()
+    assert card.locator(".st-option code").all_text_contents().count("for i in range(3):\n    print(i)") == 1
+    # A line of a program among the words about it stands by itself.
+    expect(card.locator(".st-text p.code")).to_have_text("print(5)")
+    expect(card.locator(".st-text p")).to_have_count(4)
+
+
 def test_a_phrase_is_built_out_of_pieces(world, page):  # noqa: F811
     world.lesson({"kind": "build", "text": "Скажи по-английски: я пошёл домой", "items": ["I", "went", "home"], "extra": ["go", "house"], "hints": ["Это уже было."]})
     card = page.locator("#study-task")

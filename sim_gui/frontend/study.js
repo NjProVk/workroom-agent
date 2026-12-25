@@ -30,12 +30,18 @@ window.StudyPage = (function studyPage() {
     const button = (action, ic, label, more = "", look = "") => `<button type="button" class="btn${look}" data-action="${action}" ${more}>${ic ? icon(ic) : ""}${escape(label)}</button>`;
     const plain = (action, label, more = "") => `<button type="button" class="st-plain" data-action="${action}" ${more}>${escape(label)}</button>`;
     /* What a model wrote: its own direction, a paragraph where it left a line free. */
-    const words = (text, cls = "") => String(text || "").split(/\n{2,}/).filter((one) => one.trim()).map((one) => coded(one) ? `<p class="code" dir="ltr">${escape(one.replace(/^\n+|\s+$/g, ""))}</p>`
+    const words = (text, cls = "") => String(text || "").split(/\n{2,}/).filter((one) => one.trim()).flatMap(parted).map((one) => coded(one) ? `<p class="code" dir="ltr">${escape(one.replace(/^\n+|\s+$/g, ""))}</p>`
       : `<p dir="auto"${cls ? ` class="${cls}"` : ""}>${Way.said(one.trim()).replace(/\n/g, "<br>")}</p>`).join("");
     /* Where a program is learned: lines of one keep their spaces and stand in letters of one width. */
     const LINE = /^\s*(#.*|(import|from|def|class|for|while|if|elif|else|try|except|return|with|const|let|var|function)\b.*[:;{)\w]|[\w.[\]"', ]+\s*[-+*/]?=[^=].*|[\w.]+\(.*\)?;?|[)\]}].*|.*[{;]|.*:)\s*$/;
     const programming = () => view.course?.course.steps.some((step) => step.kind === "computer");
     const coded = (text) => programming() && /\w\(|\w ?=|:\s*(\n|$)|[{};]/.test(text) && text.split("\n").every((line) => !line.trim() || LINE.test(line)) && !/^\S+ [^\n(="]{12,}[.?!:]$/.test(text.trim());
+    /* A paragraph where a program stands right under the words about it, each part by itself. */
+    const parted = (text) => !programming() || coded(text) ? [text] : text.split("\n").reduce((parts, line) => {
+      const code = coded(line) || (parts.at(-1)?.code && LINE.test(line) && /^\s|^(else|try|finally)\b/.test(line));
+      if (parts.length && parts.at(-1).code === !!code) parts.at(-1).rows.push(line); else parts.push({ code: !!code, rows: [line] });
+      return parts;
+    }, []).map((part) => part.rows.join("\n"));
     const piece = (text) => (programming() && /\w\(|["'[\]{}=<>]/.test(text) ? `<code dir="ltr">${escape(text)}</code>` : `<span dir="auto">${Way.said(text)}</span>`);
     const bdi = (text) => `<bdi>${escape(text)}</bdi>`;
     const select = (path, rows, chosen, label) => `<select data-study="${path}" id="study-${path.replace(/\W/g, "-")}" aria-label="${escape(label)}">${rows.map(([value, name]) => `<option value="${escape(value)}"${String(value) === String(chosen) ? " selected" : ""}>${escape(name)}</option>`).join("")}</select>`;
@@ -473,13 +479,14 @@ window.StudyPage = (function studyPage() {
         build: () => {
           const chosen = Array.isArray(typed) ? typed : open && Array.isArray(done.typed) ? done.typed : [], left = open ? [] : task.options.filter((one) => !chosen.includes(one));
           const tiles = (rows, action) => rows.map((one) => `<button type="button" class="st-tile" data-action="${action}" data-value="${escape(one)}"${off}>${piece(one)}</button>`).join("");
-          return `<div class="st-tray${task.code ? " code" : ""}" role="group" aria-label="${escape(t("studyYourOrder"))}">${tiles(chosen, "study-unorder")}</div>` + (left.length ? `<div class="st-tiles${task.code ? " code" : ""}">${tiles(left, "study-order")}</div>` : "");
+          return `<div class="st-tray${task.lines ? " code" : ""}" role="group" aria-label="${escape(t("studyYourOrder"))}">${tiles(chosen, "study-unorder")}</div>` + (left.length ? `<div class="st-tiles${task.lines ? " code" : ""}">${tiles(left, "study-order")}</div>` : "");
         },
         write: () => `<textarea id="study-answer" class="st-write${task.code ? " code" : ""}" data-study-text="${task.id}" rows="8" maxlength="4000" ${task.code ? 'dir="ltr" spellcheck="false"' : 'dir="auto"'} aria-label="${escape(t("studyAnswer"))}" placeholder="${escape(t("studyAnswer"))}"${off}></textarea>`,
         order: () => {
           const chosen = Array.isArray(typed) ? typed : open && Array.isArray(done.typed) ? done.typed : [], left = task.options.filter((one) => !chosen.includes(one));
-          return `<ol class="st-order" aria-label="${escape(t("studyYourOrder"))}">${chosen.map((one) => `<li><button type="button" class="st-option" data-action="study-unorder" data-value="${escape(one)}" title="${escape(t("studyPutBack"))}"${off}><span dir="auto">${Way.said(one)}</span>${open ? "" : icon("close")}</button></li>`).join("")}</ol>` +
-            (left.length && !open ? `<div class="st-pool">${left.map((one) => `<button type="button" class="st-option" data-action="study-order" data-value="${escape(one)}"${off}><span dir="auto">${Way.said(one)}</span></button>`).join("")}</div>` : "");
+          const row = (one) => (task.lines ? `<code dir="ltr">${escape(one)}</code>` : `<span dir="auto">${Way.said(one)}</span>`);
+          return `<ol class="st-order" aria-label="${escape(t("studyYourOrder"))}">${chosen.map((one) => `<li><button type="button" class="st-option" data-action="study-unorder" data-value="${escape(one)}" title="${escape(t("studyPutBack"))}"${off}>${row(one)}${open ? "" : icon("close")}</button></li>`).join("")}</ol>` +
+            (left.length && !open ? `<div class="st-pool${task.lines ? " code" : ""}">${left.map((one) => `<button type="button" class="st-option" data-action="study-order" data-value="${escape(one)}"${off}>${row(one)}</button>`).join("")}</div>` : "");
         },
         match: () => task.pairs ? pairsTold(task) : `<div class="st-pairs">${task.left.map((one, at) => `<div><span dir="auto">${Way.said(one)}</span>${icon("arrow-right", "flip")}<select data-study-pair="${escape(one)}" id="study-pair-${at}" aria-label="${escape(one)}"${off}><option value="">…</option><option value="${DUNNO}"${typed?.[one] === DUNNO ? " selected" : ""}>${escape(t("studyDontKnow"))}</option>` +
           `${task.options.map((right) => `<option value="${escape(right)}"${(typed || (open && done.typed) || {})[one] === right ? " selected" : ""}>${escape(Way.sheer(right))}</option>`).join("")}</select></div>`).join("")}</div>`,
@@ -489,7 +496,7 @@ window.StudyPage = (function studyPage() {
       const send = open ? "" : checking ? `<p class="st-work" role="status"><span class="spinner"></span>${escape(t("studyTeacherLooks"))}</p>`
         : task.kind === "do" ? `<div class="st-row">${button("study-did", "check", t("studyDid"), 'data-value="yes"', " primary")}${button("study-did", "", t("studyDidNot"), 'data-value="no"')}</div>`
           : `<div class="st-row st-send">${button("study-answer", "", t("studySure"), 'data-sure="1" id="study-sure"', " primary")}${button("study-answer", "", t("studyUnsure"), "")}${button("study-solution", "", t("studyDontKnow"), 'id="study-dunno"')}<small>${escape(t("studySureHelp"))}</small></div>`;
-      part("study-task", `<header class="st-task-head"><span class="st-eyebrow">${escape(filled("studyKind_" + task.kind, { n: task.pick }))}</span>${stage.kind === "recall" || task.step !== stage.step ? `<small dir="auto">${Way.said(task.title)}</small>` : ""}</header><div class="st-text">${task.gaps ? gapText(task, off) : words(task.text)}</div>` +
+      part("study-task", `<header class="st-task-head"><span class="st-eyebrow">${escape(filled("studyKind_" + task.kind, { n: task.pick }))}</span>${stage.kind === "recall" || task.step !== stage.step ? `<small dir="auto">${Way.said(task.title)}</small>` : ""}</header><div class="st-text${task.text.length > 240 || task.text.split("\n").length > 6 ? " long" : ""}">${task.gaps ? gapText(task, off) : words(task.text)}</div>` +
         (task.source ? `<p class="st-muted">${escape(filled("studyFromBook", { place: from(task.source) }))}</p>` : "") + way() + send + said(task, heard) + (open ? opened(task) : ladder(task)) +
         `<footer class="st-task-foot">${open ? nextButton() : ""}<span class="st-grow"></span>${plain("study-bad", t("studyBad"), `data-id="${task.id}"`)}</footer>`);
     }
@@ -536,7 +543,8 @@ window.StudyPage = (function studyPage() {
     function opened(task) {
       const done = task.done, told = task.answer && !task.pairs && !task.gaps && !(done.verdict === "right" && ["choose", "pick", "order", "build", "match"].includes(task.kind));
       if (task.kind === "write") return `<div class="st-answer"><small>${escape(t("studySample"))}</small>${task.code ? `<pre class="st-sample" dir="ltr">${escape(task.answer)}</pre>` : `<div class="st-sample">${words(task.answer)}</div>`}</div>`;
-      return (told ? `<p class="st-answer"><small>${escape(t(task.kind === "explain" ? "studyPoints" : "studyAnswerIs"))}</small> <strong${task.code ? ' class="code" dir="ltr"' : ' dir="auto"'}>${task.code ? escape(task.answer) : Way.said(task.answer)}</strong></p>` : "") +
+      return (told && task.code && task.answer.includes("\n") ? `<div class="st-answer"><small>${escape(t("studyAnswerIs"))}</small><pre class="st-sample" dir="ltr">${escape(task.answer)}</pre></div>`
+        : told ? `<p class="st-answer"><small>${escape(t(task.kind === "explain" ? "studyPoints" : "studyAnswerIs"))}</small> <strong${task.code ? ' class="code" dir="ltr"' : ' dir="auto"'}>${task.code ? escape(task.answer) : Way.said(task.answer)}</strong></p>` : "") +
         (task.steps?.length ? `<details class="st-solution"${done.verdict === "right" && !view.open["steps:" + task.id] ? "" : " open"} data-study-open="steps:${task.id}"><summary>${escape(t("studySolution"))}</summary><ol>${task.steps.map((one) => `<li dir="auto"><span>${Way.said(one)}</span></li>`).join("")}</ol></details>` : "") +
         (task.source_quote ? `<blockquote class="st-source"><p dir="auto">${Way.said(task.source_quote)}</p></blockquote>` : "");
     }

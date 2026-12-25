@@ -74,8 +74,15 @@ def block(value, most=1500) -> str:
     return re.sub(r"\n{3,}", "\n\n", str(value if isinstance(value, (str, int, float)) else "").replace("\r\n", "\n")).strip()[:most].strip()
 
 
-def lines(value, count, most=300) -> list[str]:
-    return [one for one in (line(row, most) for row in (value if isinstance(value, list) else [value] if value else [])) if one][:count]
+def as_written(value, most=300) -> str:
+    """A piece of a program: its line breaks, and the spaces each line begins with, are part of what it says."""
+    text = str(value if isinstance(value, (str, int, float)) and not isinstance(value, bool) else "").replace("\r\n", "\n").expandtabs(4)
+    return "\n".join(row.rstrip() for row in text.split("\n")).strip("\n")[:most].rstrip()
+
+
+def lines(value, count, most=300, code=False) -> list[str]:
+    clean = as_written if code else line
+    return [one for one in (clean(row, most) for row in (value if isinstance(value, list) else [value] if value else [])) if one][:count]
 
 
 # The map ---------------------------------------------------------------------------------------------------------------
@@ -192,9 +199,9 @@ def ways(step, course=None) -> list[str]:
     return list(dict.fromkeys(found))
 
 
-def squeezed(pieces) -> str:
+def squeezed(pieces, exact=False) -> str:
     """What was built out of pieces, whatever stands between them."""
-    return re.sub(r"\s+", "", study_words.plain(" ".join(pieces)))
+    return study_words.as_code("".join(pieces)) if exact else re.sub(r"\s+", "", study_words.plain(" ".join(pieces)))
 
 
 def shuffled(rows, seed, choice=False) -> list:
@@ -240,6 +247,11 @@ def copied(text, answers) -> bool:
     return False
 
 
+def programs(rows) -> bool:
+    """Whether every one of them is a line of a program, and none a step in words."""
+    return all(re.search(r"""[()\[\]{}=<>;\\]|^\s|:$|^(else|try|finally|return|break|continue|pass|end)\b""", one) for one in rows)
+
+
 def alike(options) -> bool:
     """Whether two options are one and the same. Among pieces of a program one sign is a difference, and so is the case."""
     code = any(re.search(r"""[()\[\]{}=<>"';\\]""", one) for one in options)
@@ -251,9 +263,9 @@ def place(told, options) -> int:
     if isinstance(told, str) and re.fullmatch(r"[A-Ga-g]", told.strip()) and told.strip() not in options:
         told = "abcdefg".index(told.strip().casefold())
     if isinstance(told, str):
-        said_ = line(told, 300)
+        same = next((one for one in (as_written(told), line(told, 300)) if one in options), None)
         alike = [at for at, one in enumerate(options) if study_words.plain(one) == study_words.plain(told)]
-        told = options.index(said_) if said_ in options else alike[0] if len(alike) == 1 else -1  # print("a") is not Print("a")
+        told = options.index(same) if same else alike[0] if len(alike) == 1 else -1  # print("a") is not Print("a")
     return told if isinstance(told, int) and not isinstance(told, bool) and 0 <= told < len(options) else -1
 
 
@@ -266,11 +278,11 @@ def clean_task(raw, step, course=None) -> dict:
     if len(text) < 8:
         raise Unfit("short")
     task = {"id": raw["id"] if re.fullmatch(r"t[0-9a-f]{12}", str(raw.get("id") or "")) else fresh("t"), "step": step, "kind": kind, "text": text, "rules": RULES}
-    answers = []
-    if kind in FREE and any(one["id"] == step and one["kind"] == "computer" for one in (course or {}).get("steps") or []):
+    answers, code = [], any(one["id"] == step and one["kind"] == "computer" for one in (course or {}).get("steps") or [])
+    if kind in FREE and code:
         task["exact"] = True  # a piece of a program
     if kind == "choose":
-        options = lines(raw.get("options"), 8)
+        options = lines(raw.get("options"), 8, code=code)
         if not 2 <= len(options) <= 6 or alike(options):
             raise Unfit("options")
         told = place(raw.get("answer"), options)
@@ -281,7 +293,7 @@ def clean_task(raw, step, course=None) -> dict:
         task["answer"] = task["options"].index(right)
         # Names of the options stand in any hint; what must not is a word that says which.
     elif kind == "pick":
-        options, told = lines(raw.get("options"), 8), raw.get("answer") if isinstance(raw.get("answer"), list) else []
+        options, told = lines(raw.get("options"), 8, code=code), raw.get("answer") if isinstance(raw.get("answer"), list) else []
         if not 4 <= len(options) <= 7 or alike(options):
             raise Unfit("options")
         right = {place(one, options) for one in told}
@@ -307,11 +319,11 @@ def clean_task(raw, step, course=None) -> dict:
         if not task.get("exact") and any(len(study_words.plain(one)) > 2 and study_words.leaks([one], re.sub(r"\([^)]*\)", " ", text)) for one in answers) or copied(text, task["gaps"]):
             raise Unfit("answerInText")
     elif kind == "build":
-        task["items"], task["extra"], task["also"] = lines(raw.get("items"), 12, 80), lines(raw.get("extra"), 5, 80), lines(raw.get("also"), 4, 300)
+        task["items"], task["extra"], task["also"] = lines(raw.get("items"), 12, 80, code), lines(raw.get("extra"), 5, 80, code), lines(raw.get("also"), 4, 300, code)
         pieces = [*task["items"], *task["extra"]]
-        if len(task["items"]) < 3 or len({study_words.plain(one) for one in pieces}) != len(pieces):
+        if len(task["items"]) < 3 or len({one if code else study_words.plain(one) for one in pieces}) != len(pieces):
             raise Unfit("options")
-        if squeezed(task["items"]) in squeezed([text]):
+        if squeezed(task["items"], code) in squeezed([text], code):
             raise Unfit("answerInText")
         mixed = shuffled(pieces, task["id"])
         task["options"] = mixed if mixed[:len(task["items"])] != task["items"] else mixed[1:] + mixed[:1]
@@ -325,9 +337,13 @@ def clean_task(raw, step, course=None) -> dict:
             raise Unfit("noAnswer")
         answers = [task["answer"]]
     elif kind == "order":
-        task["items"] = lines(raw.get("items"), 8)
+        task["items"] = lines(raw.get("items"), 8, code=code)
         if not 3 <= len(task["items"]) or len(set(task["items"])) != len(task["items"]):
             raise Unfit("options")
+        if code and programs(task["items"]):
+            task["exact"] = True
+        else:
+            task["items"] = lines(task["items"], 8)
         # The things stand below the text, in no order; written out in it as well, they would tell the right one.
         same = {study_words.plain(one) for one in task["items"]}
         task["text"] = text = block("\n".join(row for row in text.split("\n") if study_words.plain(row) not in same))
@@ -374,10 +390,15 @@ def clean_task(raw, step, course=None) -> dict:
     return task
 
 
+def by_lines(task) -> bool:
+    """Whether what is put together is a program, one line under another, and not one line out of its words."""
+    return bool(task.get("exact") and task.get("items") and programs(task["items"]))
+
+
 def said(task) -> str:
     """The right answer in words, for whoever has tried."""
-    return {"choose": lambda: task["options"][task["answer"]], "pick": lambda: "; ".join(task["answer"]), "order": lambda: " → ".join(task["items"]), "match": lambda: "; ".join(" = ".join(pair) for pair in task["pairs"]),
-            "gaps": lambda: "; ".join(row[0] for row in task["gaps"]), "build": lambda: ("\n" if task.get("exact") else " ").join(task["items"]), "write": lambda: task["sample"],
+    return {"choose": lambda: task["options"][task["answer"]], "pick": lambda: "; ".join(task["answer"]), "order": lambda: ("\n" if by_lines(task) else " → ").join(task["items"]), "match": lambda: "; ".join(" = ".join(pair) for pair in task["pairs"]),
+            "gaps": lambda: "; ".join(row[0] for row in task["gaps"]), "build": lambda: ("\n" if by_lines(task) else " ").join(task["items"]), "write": lambda: task["sample"],
             "explain": lambda: "; ".join(task["points"]), "do": lambda: ""}.get(task["kind"], lambda: task["answer"])()
 
 
@@ -399,6 +420,8 @@ def shown(task) -> dict:
         out["gaps"] = len(task["gaps"])
     if task.get("code") or task.get("exact"):
         out["code"] = True
+    if by_lines(task):
+        out["lines"] = True
     if task["kind"] == "number":
         out["asks"] = {"equation": "roots", "derivative": "formula", "same": "formula"}.get(task["check"].get("kind"), "number")
     if task.get("source"):
@@ -426,7 +449,8 @@ def judge(task, typed) -> str:
     if kind == "build":
         if not isinstance(typed, list) or not typed:
             return "unread"
-        return "right" if squeezed(map(str, typed)) in {squeezed(task["items"]), *(squeezed([one]) for one in task.get("also") or ())} else "wrong"
+        exact = task.get("exact", False)
+        return "right" if squeezed(map(str, typed), exact) in {squeezed(task["items"], exact), *(squeezed([one], exact) for one in task.get("also") or ())} else "wrong"
     if kind == "do":
         return "self"
     if kind == "order":
@@ -436,13 +460,16 @@ def judge(task, typed) -> str:
             return "unread"
         return "opened" if DUNNO in typed.values() else "right" if typed == dict(task["pairs"]) else "wrong"
     if kind == "pick":
-        return "unread" if not isinstance(typed, list) or not typed else "right" if {line(one, 300) for one in typed} == set(task["answer"]) else "wrong"
+        return "unread" if not isinstance(typed, list) or not typed else "right" if {one if one in task["options"] else line(one, 300) for one in map(str, typed)} == set(task["answer"]) else "wrong"
     if not str(typed if typed is not None else "").strip():
         return "unread"
     if kind == "choose":
-        return "right" if line(typed, 300) == task["options"][task["answer"]] else "wrong"
+        return "right" if task["options"][task["answer"]] in {str(typed), line(typed, 300)} else "wrong"
     if kind == "number":
-        return {True: "right", False: "wrong", None: "unread"}[study_math.answered(task["check"], typed)]
+        told = study_math.answered(task["check"], typed)
+        if told is None and str(typed).strip() not in task["text"] and (value := study_math.roman(typed)):
+            told = study_math.answered(task["check"], str(value))
+        return {True: "right", False: "wrong", None: "unread"}[told]
     return study_words.compare(typed, task["answer"], task.get("also") or (), [trap["answer"] for trap in task.get("traps") or []], task.get("exact", False))
 
 

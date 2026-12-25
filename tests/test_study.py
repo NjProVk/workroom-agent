@@ -247,6 +247,35 @@ def test_in_a_program_every_sign_counts(course):
     assert make(kind="gaps", text='Выведи Утро и День:\n\nprint("Утро")\n___("___")', answers=[["print"], ["День"]])
 
 
+def test_lines_of_a_program_keep_their_breaks_and_spaces(course):
+    """A line without the spaces it begins with is another program, and two lines in one are none."""
+    course = {**course, "steps": [{**step, "kind": "computer"} for step in course["steps"]]}
+    step = course["steps"][0]["id"]
+    make = lambda **raw: study.clean_task(raw, step, course)  # noqa: E731
+    loop, flat = "for i in range(3):\n    print(i)", "for i in range(3):\nprint(i)"
+    one = make(kind="choose", text="Какая программа выведет 0, 1 и 2?", options=[flat, loop, "for i in range(3)\n    print(i)"], answer=loop)
+    assert [study.judge(one, option) for option in (loop, flat)] == ["right", "wrong"]
+    many = make(kind="pick", text="Какие программы выведут 0, 1 и 2?", options=[flat, loop, loop.replace("    ", "  "), loop.replace("(3)", "(2)")], answer=[loop, loop.replace("    ", "  ")])
+    assert study.judge(many, many["answer"]) == "right" and study.judge(many, [loop, flat]) == "wrong"
+    order = make(kind="order", text="Расставь строки: программа выводит 0, 1, 2 и слово Готово.", items=["for i in range(3):", "\tprint(i)", 'print("Готово")'])
+    assert study.shown(order)["code"] and study.judge(order, ["for i in range(3):", "    print(i)", 'print("Готово")']) == "right"
+    assert study.said(order) == 'for i in range(3):\n    print(i)\nprint("Готово")'
+    steps = make(kind="order", text="Расставь шаги проверки программы.", items=["Запусти  файл.", "Введи число.", "Сравни с суммой."])
+    assert "code" not in study.shown(steps) and study.said(steps) == "Запусти файл. → Введи число. → Сравни с суммой."
+    built = make(kind="build", text="Собери программу, которая выводит Да.", items=["x = 1", "if x:", '    print("Да")'], extra=['    Print("Да")'])
+    assert [study.judge(built, typed) for typed in (built["items"], ["x = 1", "if x:", '    Print("Да")'])] == ["right", "wrong"]
+    assert study.said(built) == 'x = 1\nif x:\n    print("Да")'
+
+
+def test_a_valence_may_be_written_as_the_lesson_writes_it(course):
+    """Chemistry writes it as II, and so does whoever learns it. Where the numeral is the very thing to be read, it is no answer."""
+    step = course["steps"][0]["id"]
+    make = lambda text, answer: study.clean_task({"kind": "number", "text": text, "answer": answer, "check": {"kind": "number", "expr": answer, "answer": answer}}, step, course)  # noqa: E731
+    iron = make("Найди валентность железа в Fe₂O₃.", "3")
+    assert [study.judge(iron, typed) for typed in ("III", "Ⅲ", "ІІІ", "iii", "3", "II", "IIII", "abc")] == ["right"] * 5 + ["wrong", "unread", "unread"]
+    assert study.judge(make("Какое число записано: XIV?", "14"), "XIV") == "unread"
+
+
 def test_things_to_be_put_in_order_do_not_stand_in_order_in_the_text(course):
     step = course["steps"][0]["id"]
     lines = ["— Buenos días. Me llamo Ana.", "— Buenos días, Ana. Me llamo Rosa.", "— Mucho gusto, Rosa."]

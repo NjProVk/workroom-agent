@@ -464,6 +464,19 @@ def keyed(typed) -> str:
     return "".join(str(unicodedata.digit(sign)) if unicodedata.category(sign) == "Nd" else sign for sign in text)
 
 
+ROMAN = re.compile(r"(?=.)M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})")
+
+
+def roman(typed) -> int | None:
+    """The number a Roman numeral stands for, typed on any keyboard: chemistry writes a valence as III."""
+    text = unicodedata.normalize("NFKC", str(typed or "")).strip().translate(str.maketrans("ІХСМ", "IXCM"))
+    text = text.upper() if re.fullmatch(r"[ivx]{2,}", text) else text
+    if not ROMAN.fullmatch(text):
+        return None
+    worth = ["IVXLCDM".index(sign) for sign in text]
+    return sum((-1 if at + 1 < len(worth) and worth[at + 1] > one else 1) * (1, 5, 10, 50, 100, 500, 1000)[one] for at, one in enumerate(worth))
+
+
 def answered(check, typed) -> bool | None:
     typed = keyed(typed)
     if not typed.strip():

@@ -28,7 +28,7 @@ LANGUAGES = {
         "km": "Khmer", "lo": "Lao", "mn": "Mongolian", "sw": "Swahili", "am": "Amharic", "af": "Afrikaans", "sq": "Albanian", "bs": "Bosnian"}.items()},
 }
 ONLY_JSON = "Answer with JSON only, nothing around it."
-WORDS = "Plain signs only: no LaTeX, no Markdown, no emoji. Write x² or x^2, √(x + 1), 3/4, ≤, π."
+WORDS = "Plain signs only: no LaTeX, no Markdown, no emoji. Write x² or x^2, √(x + 1), 3/4, ≤, π, H₂O."
 
 
 def language(code) -> str:
@@ -219,6 +219,9 @@ def mistakes(wrong) -> str:
 
 
 # The new thing itself --------------------------------------------------------------------------------------------------------
+PROGRAM = "\n- A program, wherever it stands (a text, an example, an option, a piece to be put in its place), keeps its line breaks and the spaces its lines begin with: one command to a line, never several joined by semicolons. You have run it in your head as it stands."
+
+
 def ask_idea(course, step, passages=(), before=(), wish="") -> list[dict]:
     """before: the titles of what was learned already."""
     foreign = f" Examples are in {language(course['subject'])}, everything about them in {language(course['language'])}." if course.get("subject") else ""
@@ -229,7 +232,7 @@ def ask_idea(course, step, passages=(), before=(), wish="") -> list[dict]:
 - "example": one case worked through: "text" and 2 to 5 "steps", each one move with its reason.
 - "trap": one or two sentences on what beginners usually take wrongly here and how to tell.
 - Say nothing you are not sure of: no invented rules, names, numbers, quotations. What is in doubt is left out.
-- Every word for the learner is in {language(course["language"])}.{tone(course["language"])}{foreign} {WORDS}{' "quote": one sentence word for word from the books that the idea rests on, "doc": the number of the book in brackets; keep to what the books say.' if passages else ""}{SAFE if step.get("risk") else ""}
+- Every word for the learner is in {language(course["language"])}.{tone(course["language"])}{foreign} {WORDS}{' "quote": one sentence word for word from the books that the idea rests on, "doc": the number of the book in brackets; keep to what the books say.' if passages else ""}{PROGRAM if step.get("kind") == "computer" else ""}{SAFE if step.get("risk") else ""}
 
 {ONLY_JSON}
 {{"before":"","idea":"","example":{{"text":"","steps":[""]}},"trap":""{',"quote":"","doc":1' if passages else ""}}}"""
@@ -293,7 +296,7 @@ Rules:
 - The tasks differ and go from easy to hard{', and the first is already hard: the last ones were too easy for this learner' if harder else ''}. None repeats one that was asked already.
 - "steps": the way to the answer, 2 to 5 short steps; where there is nothing to work out (a word, a phrase), what it means, why it is said so, and one more example. "hints": two: a nudge, then the next step. A hint never says the answer or a part that gives it away.
 - "traps": one or two answers people often give by mistake, written as the learner would write them, each with "say": what went wrong there, one or two sentences, without the right answer in them.
-- Every word for the learner is in {language(course["language"])}.{tone(course["language"])} {WORDS}{foreign}{SAFE if step.get("risk") else ""}
+- Every word for the learner is in {language(course["language"])}.{tone(course["language"])} {WORDS}{foreign}{PROGRAM if step.get("kind") == "computer" else ""}{SAFE if step.get("risk") else ""}
 
 Kinds, and no others:
 {chr(10).join("- " + FORMS[way] for way in ways)}
@@ -350,7 +353,7 @@ def ask_blind(task, course) -> list[dict]:
     seen = shown(task)
     user = f"Task: {seen['text']}"
     if task["kind"] in {"choose", "pick"}:
-        user += (f"\nRight ones among them: {len(task['answer'])}" if task["kind"] == "pick" else "") + "\nOptions:\n" + "\n".join(f"- {one}" for one in seen["options"])
+        user += (f"\nRight ones among them: {len(task['answer'])}" if task["kind"] == "pick" else "") + "\nOptions:\n" + "\n".join("- " + ("\n" if "\n" in one else "") + one for one in seen["options"])
     if task["kind"] == "build":
         user += "\nPieces:\n" + "\n".join(f"- {one}" for one in seen["options"])
     if task["kind"] == "order":
@@ -383,7 +386,7 @@ def read_blind(text, task) -> dict:
         more = [one for one in lines(got.get("also"), 6) if place(one, task["options"]) not in {task["answer"], -1}]
         return out("several", more[0]) if more else {"say": "ok"}
     if kind == "pick":
-        found = lines(got.get("all"), 8)
+        found = lines(got.get("all"), 8, code=True)
         return {"say": "ok"} if {place(one, task["options"]) for one in found} == {task["options"].index(one) for one in task["answer"]} else out("another", "; ".join(found))
     if kind == "type":
         same, others = study_words.blind(task["answer"], task.get("also"), got.get("best"), lines(got.get("all"), 8, 80))
@@ -399,10 +402,10 @@ def read_blind(text, task) -> dict:
             asked += [f"{at}: {one}" for one in others]
         return {"say": "ask", "others": asked} if asked else {"say": "ok"}
     if kind == "build":
-        order = lines(got.get("order"), 14, 80)
-        if squeezed(order) != squeezed(task["items"]):
+        order, exact = lines(got.get("order"), 14, 80), task.get("exact", False)
+        if squeezed(order, exact) != squeezed(task["items"], exact):
             return out("another", " ".join(order))
-        others = [one for one in lines(got.get("others"), 3, 300) if squeezed([one]) != squeezed(task["items"])]
+        others = [one for one in lines(got.get("others"), 3, 300) if squeezed([one], exact) != squeezed(task["items"], exact)]
         return {"say": "ask", "others": others} if others else {"say": "ok"}
     if kind == "number":
         return {"say": "ok"} if study_math.agree(task["check"], got.get("value")) else out("another", json.dumps(got.get("value"), ensure_ascii=False))
