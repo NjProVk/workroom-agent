@@ -351,7 +351,7 @@ class ProbeDesk:
         told = self.told(check)
         asked, count = {**told, **check["said"]}, sum(map(len, told.values()))
         out = {"state": "done" if not going else "words" if page else "task" if now else "wait", "fresh": course["state"] == "plan", "answered": count, "said": len(check["said"]),
-               "way": [{"id": one, "title": steps[one]["title"], "mark": marks.get(row["group"]) or ("no" if one in asked else ""), "now": bool(now) and now["step"] == one} for one, row in groups.items()] if look.tasks else []}
+               "way": [{"id": one, "title": steps[one]["title"], "mark": "likely" if row["why"] == "light" else marks.get(row["group"]) or ("no" if one in asked else ""), "now": bool(now) and now["step"] == one} for one, row in groups.items()] if look.tasks else []}
         if page:
             before = len([one for one in look.words if one in check["said"]])
             out["words"] = {"rows": [{key: steps[one][key] for key in ("id", "title", "can")} for one in page], "from": before + 1, "to": before + len(page), "all": len(look.words)}

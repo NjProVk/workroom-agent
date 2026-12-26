@@ -304,7 +304,11 @@ def test_what_can_be_guessed_is_marked_and_counts_for_little(many):
             return json.dumps({**json.loads(super().blind(system, user)), "guess": '"guess"' in system})
     many.models.__class__ = Easy
     identifier = begun(many)
+    [first] = answered(many, identifier, known=12, most=1)
+    way = opened(many, identifier)["probe"]["way"]
+    assert way[first - 1]["now"] or way[first - 1]["mark"] == "likely"  # it was right: "not yet" on the strip would be a lie
     answered(many, identifier, known=12)
+    assert not any(row["mark"] == "no" for row in opened(many, identifier)["probe"]["way"])
     probe = opened(many, identifier)["probe"]
     assert probe["state"] == "done" and all(row["why"] in {"light", "unasked"} and row["group"] != "yes" for row in probe["result"]["steps"])
     assert len(groups(probe).get("likely", [])) < 12
