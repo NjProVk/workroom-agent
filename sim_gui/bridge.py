@@ -3048,7 +3048,7 @@ class Bridge(QObject):
             prompt = talk_note + "\n\n" + prompt
         session["options"] = {k: v for k, v in current.items() if k != "mcp_overrides"}
         session["updated"] = now()
-        if not session["title"]:
+        if not session["title"] and not args.get("from_chat"):
             session["title"] = (goal[1] if goal else text if not args.get("continuation") else "").replace("\n", " ")[:75]
             if session["title"] and not goal:
                 session["title_by"] = "words"

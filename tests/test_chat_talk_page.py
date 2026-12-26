@@ -137,7 +137,7 @@ def test_the_question_names_the_chat_and_what_would_be_sent(shown, page):  # noq
     shown.show(shown.site)
     card = page.locator("#question")
     expect(card.locator(".question-header")).to_have_text("Write to another chat?")
-    expect(card.locator("dd")).to_have_text(["“Game” · game", ASK, HOLD])
+    expect(card.locator("dd")).to_have_text(["Game · game", ASK, HOLD])
     expect(card.locator(".question-actions .btn")).to_have_text(["Send", "Always between these two chats", "Deny", re.compile("reason")])
     assert "mono" not in card.locator("dd").nth(1).evaluate("(node) => getComputedStyle(node).fontFamily").lower().split(",")[0]
     card.get_by_role("button", name="Always between these two chats").click()
@@ -185,6 +185,19 @@ def test_the_menu_of_an_older_chat_has_the_offer_and_other_messages_go_as_ever(s
     page.locator("#prompt").press("Enter")
     page.wait_for_function("window.__fixture.calls.some((one) => one.method === 'send')")
     expect(dialog).to_have_count(0)
+
+
+def test_what_was_allowed_for_good_stands_in_settings_until_it_is_taken_back(shown, page):  # noqa: F811
+    shown.calls(shown.site, "r1", action="send", chat=shown.game["id"], text=ASK, reply=False, always=True)
+    page.locator('[data-action="settings"]').first.click()
+    page.locator('[data-action="settings-tab"][data-tab="agent"]').click()
+    row = page.locator("#talk-pairs li")
+    expect(row).to_have_count(1)
+    expect(row).to_contain_text("Site")
+    expect(row).to_contain_text("Game")
+    row.get_by_role("button", name="Ask again").click()
+    expect(row).to_have_count(0)
+    assert not shown.talk.kept.lasting()
 
 
 def test_the_setting(page):  # noqa: F811

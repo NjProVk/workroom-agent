@@ -216,6 +216,31 @@ def test_nobody_waits_for_ever_and_what_comes_late_comes_as_a_message(desk, monk
     assert desk.sent(desk.site)[-1]["type"] == "inject" and next(one for one in desk.site["messages"] if one["role"] == "steering")["chat"]["text"] == "Done now."
 
 
+def test_last_words_that_come_late_come_as_a_message_too(desk, monkeypatch):
+    """The agent was told that the answer will come: an agent that answers in its chat only must not leave it waiting."""
+    from sim_gui import chat_talk
+    monkeypatch.setattr(chat_talk, "WAIT", 0.05)
+    game = desk.chat("Game")
+    desk.calls(desk.site, action="send", chat=game["id"], text="Which port?", reply=True)
+    spin_until(desk.qt, lambda: desk.answer(desk.site) is not None)
+    desk.ends(desk.site, "I asked.")
+    desk.ends(game, "Port 8080.")
+    assert desk.site["messages"][-1]["chat"]["text"] == "Port 8080." and "Port 8080." in desk.sent(desk.site)[-1]["text"]
+    desk.ends(desk.site, "Thanks.")
+    # Once: neither its next turn nor an answer by the tool is told twice.
+    desk.bridge.send_message({"id": game["id"], "text": "Go on"})
+    desk.ends(game, "Going on.")
+    assert len(desk.sent(desk.site)) == 1
+    desk.calls(desk.site, "r2", action="send", chat=game["id"], text="And now?", reply=True)
+    spin_until(desk.qt, lambda: desk.answer(desk.site, "r2") is not None)
+    desk.ends(desk.site, "I asked again.")
+    game["messages"].append({"id": "g", "role": "assistant", "blocks": []})
+    desk.calls(game, "g1", action="send", chat=desk.site["id"], text="Port 9090.", reply=False)
+    before = len(desk.sent(desk.site))
+    desk.ends(game, "I told them.")
+    assert len(desk.sent(desk.site)) == before
+
+
 def test_a_request_to_wait_stands_in_both_chats_until_all_is_done(desk):
     game = desk.chat("Game")
     desk.calls(desk.site, action="send", chat=game["id"], text=ASK, hold="No new builds: the driver is being updated", reply=False)
@@ -327,7 +352,7 @@ def test_the_user_is_asked_once_and_the_card_says_whom_and_what(desk):
     game = desk.chat("Game")
     look = desk.calls(desk.site, action="look", chat="Game", text=ASK, hold="no builds")
     assert not look["agreed"] and not look["over"] and look["card"]["title"] == "Write to another chat?"
-    assert ["To", "“Game” · game"] in look["card"]["rows"] and ["Message", ASK] in look["card"]["rows"] and ["Asks to wait", "no builds"] in look["card"]["rows"]
+    assert ["To", "Game · game"] in look["card"]["rows"] and ["Message", ASK] in look["card"]["rows"] and ["Asks to wait", "no builds"] in look["card"]["rows"]
     desk.calls(desk.site, "r2", action="send", chat=game["id"], text=ASK, reply=False, always=True)
     assert desk.calls(desk.site, "r3", action="look", chat="Game", text="More")["agreed"] and desk.bridge.talk.kept.agreed(game["id"], desk.site["id"], 10 ** 10)
     # In Settings: no question at all.
@@ -348,6 +373,57 @@ def test_two_agents_do_not_talk_for_ever(desk):
     assert look["over"] and any("3" in note for note in look["card"]["notes"])
     desk.bridge.send_message({"id": game["id"], "text": "Go on"})  # the user's own word in either of them
     assert not desk.calls(desk.site, "l4", action="look", chat="Game", text="Hi")["over"]
+
+
+def test_the_users_yes_after_so_many_messages_lets_them_go_on(desk):
+    desk.bridge.settings.save({"chat_talk_limit": 2})
+    game = desk.chat("Game")
+    for at in range(2):
+        desk.calls(desk.site, f"s{at}", action="send", chat=game["id"], text="Hi", reply=False)
+        desk.ends(game, "Hi.")
+    assert desk.calls(desk.site, "l", action="look", chat="Game", text="Hi")["over"]
+    desk.calls(desk.site, "s2", action="send", chat=game["id"], text="Hi", reply=False, asked=True)
+    assert not desk.calls(desk.site, "l2", action="look", chat="Game", text="Hi")["over"]
+
+
+def test_what_was_allowed_for_good_is_seen_and_taken_back(desk):
+    game = desk.chat("Game")
+    desk.calls(desk.site, action="send", chat=game["id"], text=ASK, reply=False, always=True)
+    told = desk.press(desk.site, "pairs")["result"]["pairs"]
+    assert told == [{"chats": sorted([desk.site["id"], game["id"]]), "titles": [desk.bridge.sessions[one]["title"] for one in sorted([desk.site["id"], game["id"]])]}]
+    assert desk.press(desk.site, "forget", chats=told[0]["chats"])["result"] == {"pairs": []}
+    assert not desk.calls(desk.site, "r2", action="look", chat="Game", text="Hi")["agreed"]  # and the talk they were in is over with it
+
+
+def test_a_chat_that_wrote_can_be_answered_though_nobody_else_sees_it(desk):
+    game = desk.chat("Game")
+    desk.site["temporary"] = True
+    desk.bridge.processes[game["id"]] = FakeProcess()
+    assert desk.calls(game, "g0", action="list")["chats"] == []
+    desk.calls(desk.site, action="send", chat=game["id"], text="Which port?", reply=True)
+    look = desk.calls(game, "g1", action="look", chat=desk.site["id"][:8], text="8080")
+    assert look["to"] == desk.site["id"] and look["answers"]
+
+
+def test_calls_made_at_once_keep_their_own_words(desk):
+    game, letters = desk.chat("Game"), desk.chat("Letters")
+    blocks = desk.site["messages"][-1]["blocks"]
+    blocks += [{"type": "tool", "name": "message_chat", "args": {"chat": name, "text": f"To {name}"}, "state": "running", "result": "", "started": 1.0} for name in ("Game", "Letters")]
+    for request, chat in (("r1", game), ("r2", letters)):
+        desk.bridge.receive(desk.site["id"], {"type": "chat_talk", "payload": {"id": request, "action": "send", "chat": chat["id"], "text": f"To {chat['title']}", "reply": False}})
+    assert [(block["talk"]["title"], block["talk"]["rows"][0][2]) for block in blocks] == [("Game", "To Game"), ("Letters", "To Letters")]
+
+
+def test_a_chat_without_a_name_is_not_named_by_a_note_of_the_apps(desk):
+    fresh = desk.chat("")
+    fresh["messages"] = [{"id": "u", "role": "user", "text": "Hello", "attachments": [], "images": []}]
+    desk.calls(desk.site, action="send", chat=fresh["id"], text=ASK, reply=False)
+    assert fresh["title"] == ""
+
+
+def test_a_block_of_a_scheme_has_its_own_ways(desk):
+    desk.site["scheme_block"] = "b1"
+    assert "scheme" in desk.calls(desk.site, action="list")["error"]
 
 
 def test_a_stopped_turn_waits_no_more(desk):

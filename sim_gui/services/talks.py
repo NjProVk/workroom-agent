@@ -76,6 +76,21 @@ class Talks:
     def count(self, one, other) -> int:
         return self.row(one, other)["count"]
 
+    def from_now(self, one, other):
+        """The user let the two go on: they are counted from here."""
+        with self.lock:
+            self.rows[pair(one, other)] = {**self.row(one, other), "count": 0}
+            self.keep()
+
+    def lasting(self) -> list[list[str]]:
+        """The pairs that never ask again."""
+        return [key.split(" ") for key, row in self.rows.items() if row["always"]]
+
+    def forget(self, one, other):
+        with self.lock:
+            if self.rows.pop(pair(one, other), None) is not None:
+                self.keep()
+
     def user_wrote(self, chat):
         with self.lock:
             told = [key for key, row in self.rows.items() if row["count"] and chat in key.split(" ")]

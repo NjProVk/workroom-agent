@@ -15530,21 +15530,48 @@ button.facts-head:hover {
   width: 13px;
   height: 13px;
 }
-.row-waits {
+.session-row-text .row-waits {
   display: flex;
   align-items: center;
   gap: 5px;
   color: var(--accent);
 }
-.row-waits svg {
+.session-row-text .row-waits svg {
   flex: none;
   width: 10px;
   height: 10px;
 }
-.row-waits span {
+.session-row-text .row-waits span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.talk-pairs:empty {
+  display: none;
+}
+.talk-pairs {
+  margin: 4px 0 18px;
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.talk-pairs ul {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.talk-pairs li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+}
+.talk-pairs li span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.talk-pairs .btn {
+  flex: none;
 }
 .talk-card {
   margin: 0 0 16px;

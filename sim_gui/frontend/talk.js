@@ -49,8 +49,16 @@ window.ChatTalk = (function chatTalk() {
         `${row.pending ? `<p class="talk-pending">${escape(t("talkPending"))}</p>` : ""}</section>`;
     }
 
+    /* Settings -> Agent: whether the user is asked, how much two agents may write alone, and what was allowed for good. */
     function settings() {
-      return field("chat_talk", "talkMode", "talkModeHelp", ["ask", "always", "off"].map((mode) => [mode, t("talkMode_" + mode)])) + field("chat_talk_limit", "talkLimit", "talkLimitHelp", null, "number");
+      rpc("chat_talk", { action: "pairs" }).then((told) => lasting(told?.pairs || [])).catch(() => {});
+      return field("chat_talk", "talkMode", "talkModeHelp", ["ask", "always", "off"].map((mode) => [mode, t("talkMode_" + mode)])) + field("chat_talk_limit", "talkLimit", "talkLimitHelp", null, "number") +
+        `<div class="talk-pairs" id="talk-pairs"></div>`;
+    }
+    function lasting(pairs) {
+      const box = $("#talk-pairs");
+      if (box) setMarkup(box, pairs.length ? `<strong>${escape(t("talkPairs"))}</strong><ul>${pairs.map(({ chats, titles }) =>
+        `<li><span><bdi>${escape(titles[0])}</bdi> ↔ <bdi>${escape(titles[1])}</bdi></span><button type="button" class="btn small" data-action="talk-forget" data-chats="${escape(chats.join(" "))}">${escape(t("talkForget"))}</button></li>`).join("")}</ul>` : "");
     }
 
     /* A chat keeps the tools it began with, or its server would read it anew: the newer ones come at the user's word. */
@@ -80,6 +88,10 @@ window.ChatTalk = (function chatTalk() {
         if (!await ask({ title: t("toolsRenew"), text: t("toolsRenewText"), yes: t("toolsRenewYes"), danger: false })) return true;
         await renew();
         toast(t("toolsRenewed"));
+        return true;
+      }
+      if (action === "talk-forget") {
+        lasting((await rpc("chat_talk", { action: "forget", chats: data.chats.split(" ") })).pairs);
         return true;
       }
       const name = { "talk-done": "done", "talk-lift": "lift" }[action];

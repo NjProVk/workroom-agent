@@ -84,7 +84,7 @@ def talk_tool(tools, StructuredTool):
             decision = check_tool_permission(NAME, given, read_only=False)
         if decision.behavior == "deny":
             return f"Error: {decision.reason}"
-        always = False
+        yes = always = False
         if look["over"] and mode == "bypassPermissions":
             return ("Error: the two of you have written enough to each other without the user. Stop here: tell your user where things stand. "
                     "With their next word you may write again.")
@@ -92,5 +92,5 @@ def talk_tool(tools, StructuredTool):
             yes, always = agreed(look["card"])
             if not yes:
                 return "The user declined: nothing was sent."
-        return heard(worker.ask_app("chat_talk", {"action": "send", **given, "chat": look["to"], "reply": bool(reply), "always": always}, WAIT, on_cancel="chat_talk_cancel"))
+        return heard(worker.ask_app("chat_talk", {"action": "send", **given, "chat": look["to"], "reply": bool(reply), "always": always, "asked": yes}, WAIT, on_cancel="chat_talk_cancel"))
     return StructuredTool.from_function(message_chat, name=NAME, description=DOC)

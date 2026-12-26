@@ -55,6 +55,7 @@ class ChatTalk:
         self.bridge = bridge
         self.kept = Talks(bridge.settings.directory / "talks.json")
         self.waits = {}  # request of an agent's engine -> {"from", "to", "message", "alone", "block"}: it waits for the other chat
+        self.owed = []  # the same after it has stopped waiting: what the other says at the end of its turn is still an answer
 
     @property
     def values(self):
@@ -84,6 +85,8 @@ class ChatTalk:
             return CLOSED
         if self.bridge.program_hub.program_of(session) is not None:
             return "This chat is held to a security program: what it finds stays in it."
+        if session.get("scheme_block") or session.get("scheme_helper"):
+            return "This chat is a part of a scheme: it writes to the other blocks of its scheme, not to the user's chats."
         return ""
 
     def seen(self, session) -> list[dict]:
@@ -108,6 +111,9 @@ class ChatTalk:
     def find(self, session, name) -> dict:
         """The chat meant by its id, its title or a part of the title; the reason when it is none or more than one."""
         chats, said = self.seen(session), " ".join(str(name or "").split()).strip("\"'“”«»„ ").casefold()
+        # One that wrote to this chat may be answered, also where it stands in nobody's list.
+        wrote = {(row.get("chat") or {}).get("id") for row in session["messages"]} - {one["id"] for one in chats}
+        chats += [one for one in map(self.bridge.sessions.get, sorted(filter(None, wrote))) if one is not None and one["id"] != session["id"] and not self.refusal(one)]
         by_title = lambda fits: [one for one in chats if fits(" ".join(str(one.get("title") or "").split()).casefold())]  # noqa: E731
         found = [one for one in chats if len(said) >= 8 and one["id"].startswith(said)] or by_title(lambda title: title == said) or by_title(lambda title: bool(said) and said in title)
         if len(found) == 1:
@@ -162,7 +168,7 @@ class ChatTalk:
             raise ValueError("Write the message: text.")
         count, limit = self.kept.count(session["id"], target["id"]), max(1, int(self.values.get("chat_talk_limit") or 10))
         over = count >= limit
-        rows = [[self.words("talkTo"), f"“{name_of(target)}” · {folder_of(target)}"], [self.words("talkWhat"), text or self.words("talkDoneSaid" if payload.get("done") else "talkHoldAsks")]]
+        rows = [[self.words("talkTo"), f"{name_of(target)} · {folder_of(target)}"], [self.words("talkWhat"), text or self.words("talkDoneSaid" if payload.get("done") else "talkHoldAsks")]]
         return {"to": target["id"], "title": name_of(target), "over": over, "agreed": self.values.get("chat_talk") == "always" or self.kept.agreed(session["id"], target["id"]),
                 # The other one wrote first and has no answer yet: that one is let through in plan mode as well.
                 "answers": any(wait["from"] == target["id"] and wait["to"] == session["id"] for wait in self.waits.values()) or self.asked_by(session, target),
@@ -186,13 +192,16 @@ class ChatTalk:
         text = text or (self.words("talkDoneSaid") if lifted else hold)
         waits = bool(payload.get("reply")) and not lifted
         self.kept.agree(me, them, always=bool(payload.get("always")))
+        if payload.get("asked"):
+            self.kept.from_now(me, them)
         self.kept.said(me, them)
+        self.owed = [one for one in self.owed if (one["from"], one["to"]) not in ((them, me), (me, them))]  # it has its answer, or asks again
         if lifted:
             self.kept.release(lifted["id"])
         if hold:
             self.kept.hold(me, them, hold)
         now = time.time()
-        block = self.block(session)
+        block = self.block(session, str(payload.get("text") or ""))
         if block is not None:
             block["talk"] = {"chat": them, "title": name_of(target), "rows": [[now, "me", text]], **({"hold": hold} if hold else {}), **({"done": True} if lifted else {}), **({"waits": now} if waits else {})}
         self.holds_changed(session, target)
@@ -231,10 +240,11 @@ class ChatTalk:
             process.write({"type": "tool_background"})
 
     @staticmethod
-    def block(session) -> dict | None:
-        """The agent's call that is being answered, in its chat."""
+    def block(session, text) -> dict | None:
+        """The agent's call that is being answered, in its chat; of several made at once the one with these words."""
         answer = next((row for row in reversed(session["messages"]) if row["role"] == "assistant"), None)
-        return next((block for block in reversed((answer or {}).get("blocks") or []) if block.get("type") == "tool" and block.get("name") == "message_chat" and block.get("state") == "running"), None)
+        calls = [block for block in (answer or {}).get("blocks") or [] if block.get("type") == "tool" and block.get("name") == "message_chat" and block.get("state") == "running" and "talk" not in block]
+        return next((block for block in calls if text and (block.get("args") or {}).get("text") == text), calls[-1] if calls else None)
 
     # The answers -----------------------------------------------------------------------------------------------------------
     def answer(self, request, value):
@@ -255,11 +265,13 @@ class ChatTalk:
         target = self.bridge.sessions.get((wait or {}).get("to"))
         if target is not None:
             self.answer(request, {"late": True, "title": name_of(target), "state": self.state(target)})
+            self.owed.append(wait)
 
     def turn_ended(self, session):
         """A chat has ended its turn without a word to the one that waits for it. Where the turn was about nothing else, or
-        the chat has no tool to answer with, its last words are the answer."""
-        for request, wait in [(key, wait) for key, wait in self.waits.items() if wait["to"] == session["id"]]:
+        the chat has no tool to answer with, its last words are the answer; to one that waits no more they go as a message."""
+        waiting = [(key, wait) for key, wait in self.waits.items() if wait["to"] == session["id"]] + [("", wait) for wait in self.owed if wait["to"] == session["id"]]
+        for request, wait in waiting:
             if any(row["id"] == wait["message"] and row.get("pending") for row in session["messages"]):
                 continue  # not read yet: the next turn begins with it
             last = session["messages"][-1] if session["messages"] else {}
@@ -268,15 +280,22 @@ class ChatTalk:
             words = words if wait["alone"] or not session.get("talk_tool") else ""
             sender = self.bridge.sessions.get(wait["from"])
             closed = bool(words and (sender is None or self.leaks(session, sender)))
+            if not request:
+                self.owed.remove(wait)
+                if words and not closed:
+                    self.kept.said(session["id"], sender["id"])
+                    self.deliver(sender, told(session, words[:LONGEST], sender), {"id": session["id"], "title": name_of(session), "at": time.time(), "text": words[:LONGEST]})
+                continue
             self.answer(request, {"answer": "" if closed else words[:LONGEST], "title": name_of(session), "ended": True, **({"closed": True} if closed else {})})
 
     def engine_gone(self, sid):
         """Nobody is left there to hear an answer."""
         for request in [key for key, wait in self.waits.items() if wait["from"] == sid]:
-            self.waits.pop(request)
+            self.owed.append(self.waits.pop(request))
 
     def gone(self, sid):
         """A chat was deleted."""
+        self.owed = [wait for wait in self.owed if sid not in (wait["from"], wait["to"])]
         for request, wait in [(key, wait) for key, wait in self.waits.items() if sid in (wait["from"], wait["to"])]:
             if wait["from"] == sid:
                 self.waits.pop(request)
@@ -304,8 +323,15 @@ class ChatTalk:
 
     def action(self, args) -> dict:
         """What the user presses on the page: done (in the chat that asked), lift (in the one that waits), and renew (a chat
-        of an earlier version gets the tools of now, and its model reads it anew once)."""
-        session, action = self.bridge.session(args.get("id")), args.get("action")
+        of an earlier version gets the tools of now, and its model reads it anew once). In Settings: pairs, those that never
+        ask again, and forget one."""
+        action = args.get("action")
+        if action in {"pairs", "forget"}:
+            if action == "forget":
+                self.kept.forget(*args["chats"])
+            known = self.bridge.sessions
+            return {"pairs": [{"chats": pair, "titles": [name_of(known[one]) for one in pair]} for pair in self.kept.lasting() if all(one in known for one in pair)]}
+        session = self.bridge.session(args.get("id"))
         if action == "renew":
             session["began"] = BEGAN
             for tools in ("own_model_tools", "watch_tools", "memory_terms", "shown_tool", "talk_tool"):
