@@ -169,7 +169,9 @@ Dê ao aplicativo uma página, um feed, uma pasta, um servidor ou um comando e d
 
 ### Aprenda algo novo
 
-Escreva o que você quer aprender, “matemática para a prova” ou “violão do zero”, e até que dia. Um modelo monta o plano, outro explica e responde às suas perguntas, um terceiro escreve os exercícios e um quarto os resolve sem ver as respostas; o que não passa na conferência nunca chega até você. Quem conduz o curso é o próprio aplicativo: ele calcula de novo tudo o que dá para calcular, lembra o que você confundiu e traz cada coisa de volta antes que seja esquecida. Adicione o seu próprio livro, e as aulas seguem por ele e dizem a página. Tudo isso funciona tanto em um modelo seu quanto em um modelo na nuvem.
+Escreva o que você quer aprender, “matemática para a prova” ou “violão do zero”, e até que dia. Um modelo monta o plano, outro explica e responde às suas perguntas, um terceiro escreve os exercícios e um quarto os resolve sem ver as respostas; o que não passa na conferência nunca chega até você. Quem conduz o curso é o próprio aplicativo: ele calcula de novo tudo o que dá para calcular, lembra o que você confundiu e traz cada coisa de volta antes que seja esquecida.
+
+Já sabe alguma coisa? Até dez exercícios curtos descobrem quanto, e o plano começa de onde você está. Você escolhe a profundidade, breve ou a fundo, para o curso inteiro ou para um só tema. Adicione o seu próprio livro, e as aulas seguem por ele e dizem a página. Tudo isso funciona tanto em um modelo seu quanto em um modelo na nuvem.
 
 Alguns cursos em que isso já foi testado, e o que você faz neles:
 
@@ -330,7 +332,7 @@ Nos pacotes para macOS e Linux, inicie o aplicativo com `--cli` (`./workroom-age
 - Memória: as notas do agente, comuns a todos os chats e próprias de cada projeto; cada uma diz de onde veio, quanto tempo vale e quantas vezes ajudou. Uma linha abaixo da resposta mostra as que ele usou; as instruções do projeto ficam em `AGENTS.md`.
 - Mostrar uma vez: grave o que você faz em um site no painel do navegador, e o aplicativo refaz sozinho, sem modelo, por um botão, por agendamento ou para um vigia. Senhas não são gravadas, e antes de pagar, enviar ou excluir ele pergunta.
 - Vigias: o aplicativo fica de olho em uma página, um feed, um valor, uma pasta, um servidor ou um comando e, quando acontece o que você pediu, avisa você ou dá uma tarefa ao agente ([docs/WATCHERS.en.md](docs/WATCHERS.en.md)).
-- Aprender: um curso para qualquer objetivo. Os modelos que você escolher montam um plano, explicam e escrevem os exercícios; o aplicativo confere cada exercício antes que ele chegue até você, mantém o ritmo e traz de volta o que vai sendo esquecido.
+- Aprender: um curso para qualquer objetivo. Os modelos que você escolher montam um plano, explicam e escrevem os exercícios; o aplicativo descobre o que você já sabe, confere cada exercício antes que ele chegue até você, mantém o ritmo e traz de volta o que vai sendo esquecido. Cada tema pode ser visto de forma breve ou a fundo.
 - Ajuda de um modelo mais forte: quando os registros do próprio aplicativo mostram que o modelo do chat travou, um cartão oferece perguntar a outro, com o preço aproximado e o texto exato que sairia.
 - Seus outros computadores, servidores e celulares (Configurações → Dispositivos): o agente executa comandos e move arquivos neles, vê uma tela que você abriu para ele e usa lá o mouse e o teclado, e cada chamada pergunta, com os dispositivos exatos no cartão.
 - Pesquisa: o agente faz várias consultas ao mesmo tempo, lê as páginas, anota citações que o aplicativo confere e indica as fontes consultadas. Há perfis para questões técnicas, científicas, notícias e outros assuntos, busca integrada (DuckDuckGo, Wikipedia, arXiv, OpenAlex, GitHub, Stack Overflow) e serviços próprios, como sua instância do SearXNG ou uma API paga. Antes da primeira busca, o agente mostra um plano com o que entendeu e o que vai apurar, e aguarda a sua resposta.

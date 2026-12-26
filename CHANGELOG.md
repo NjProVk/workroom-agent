@@ -6,24 +6,10 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
-### Added
-
-- **Learning: as briefly or as thoroughly as you like.** “Depth” is chosen with the goal and can be changed in a course under
-  way. Brief gives the gist, one example and up to 4 tasks on a topic; thorough says why it is so, sets a second case beside
-  the example and gives up to 12 tasks, two of them in your own words. The weeks of the plan follow. In a lesson the same
-  switch changes one topic alone, and an explanation that was written already is there again at once. How tasks are checked
-  and what counts as known stays the same.
-
-### Fixed
-
-- In courses on programming, tasks that count with whole division and its remainder were thrown out unread.
-- In courses on programming 3 counted as right where the program prints 3.0. The answer is looked at once more now, and
-  the lesson says what the difference is.
-
 ## [0.10.1] - 2026-12-26
 
-Learning can find out first what you know already and leave it out of the plan, and “Connection settings” there opens the
-right page again.
+Learning can find out first what you know already and leave it out of the plan, and it goes into each topic as briefly or
+as thoroughly as you like. “Connection settings” there opens the right page again.
 
 ### Added
 
@@ -32,6 +18,11 @@ right page again.
   is gone through faster, and you agree to it first. A right answer that common sense could have found counts for little.
   What was not asked is called probably known, and the first lessons ask about it once. Things done by hand are asked in
   words. In a course under way the same check after a break brings back what was forgotten.
+- **Learning: as briefly or as thoroughly as you like.** “Depth” is chosen with the goal and can be changed in a course under
+  way. Brief gives the gist, one example and up to 4 tasks on a topic; thorough says why it is so, sets a second case beside
+  the example and gives up to 12 tasks, two of them in your own words. The weeks of the plan follow. In a lesson the same
+  switch changes one topic alone, and an explanation that was written already is there again at once. How tasks are checked
+  and what counts as known stays the same.
 
 ### Changed
 
@@ -44,6 +35,9 @@ right page again.
 - A plan of a course drawn anew took “I know this already” over from the old one, for other steps.
 - “Prepare the lesson” right after “Cancel” prepared nothing.
 - In courses on programming a good task was thrown out when its answer could be written with a space more or other quotes.
+- In courses on programming, tasks that count with whole division and its remainder were thrown out unread.
+- In courses on programming 3 counted as right where the program prints 3.0. The answer is looked at once more now, and
+  the lesson says what the difference is.
 
 ## [0.10.0] - 2026-12-25
 

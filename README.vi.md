@@ -169,7 +169,9 @@ Webhook có thể khởi động một sơ đồ thay cho một tác nhân đơn
 
 ### Học một điều mới
 
-Hãy viết điều bạn muốn học, ví dụ “ôn thi môn Toán” hay “học guitar từ con số 0”, và muốn học xong vào ngày nào. Một mô hình lập kế hoạch, một mô hình khác giải thích và trả lời câu hỏi của bạn, mô hình thứ ba soạn bài tập, mô hình thứ tư giải các bài tập đó mà không xem đáp án; những gì không qua kiểm tra sẽ không bao giờ có trong bài học của bạn. Còn khóa học do chính ứng dụng dẫn dắt: ứng dụng tính lại mọi thứ có thể tính được, nhớ những chỗ bạn nhầm lẫn và đưa từng phần quay lại trước khi bạn quên. Hãy thêm giáo trình của bạn, các bài học sẽ bám theo đó và ghi rõ số trang. Tất cả đều chạy tốt trên mô hình của riêng bạn cũng như trên mô hình đám mây.
+Hãy viết điều bạn muốn học, ví dụ “ôn thi môn Toán” hay “học guitar từ con số 0”, và muốn học xong vào ngày nào. Một mô hình lập kế hoạch, một mô hình khác giải thích và trả lời câu hỏi của bạn, mô hình thứ ba soạn bài tập, mô hình thứ tư giải các bài tập đó mà không xem đáp án; những gì không qua kiểm tra sẽ không bao giờ có trong bài học của bạn. Còn khóa học do chính ứng dụng dẫn dắt: ứng dụng tính lại mọi thứ có thể tính được, nhớ những chỗ bạn nhầm lẫn và đưa từng phần quay lại trước khi bạn quên.
+
+Bạn đã biết một phần rồi? Tối đa mười bài tập ngắn sẽ cho thấy bạn biết đến đâu, và kế hoạch bắt đầu từ trình độ hiện tại của bạn. Bạn chọn học ngắn gọn hay kỹ lưỡng, cho cả khóa học hoặc chỉ cho một chủ đề. Hãy thêm giáo trình của bạn, các bài học sẽ bám theo đó và ghi rõ số trang. Tất cả đều chạy tốt trên mô hình của riêng bạn cũng như trên mô hình đám mây.
 
 Một số khóa học đã được thử, và những gì bạn làm trong đó:
 
@@ -330,7 +332,7 @@ Trong bản dựng cho macOS và Linux, chạy trình khởi động với `--cl
 - Bộ nhớ: các ghi chú tác nhân giữ cho mọi cuộc trò chuyện và cho từng dự án, mỗi ghi chú cho biết nó đến từ đâu, có hiệu lực bao lâu và đã giúp ích bao nhiêu lần. Một dòng dưới câu trả lời nêu các ghi chú đã dùng. Chỉ dẫn dự án nằm trong `AGENTS.md`.
 - Làm mẫu một lần: ghi lại những gì bạn làm trên một trang web trong bảng trình duyệt, và ứng dụng tự làm lại, không cần mô hình, bằng một nút, theo lịch hoặc cho một trình theo dõi. Mật khẩu không được ghi lại, và trước khi thanh toán, gửi hoặc xóa, ứng dụng sẽ hỏi.
 - Trình theo dõi: ứng dụng để mắt đến một trang, một nguồn tin, một giá trị, một thư mục, một máy chủ hoặc một lệnh. Khi có thay đổi đúng như bạn đã nói, ứng dụng báo cho bạn hoặc giao tác vụ cho tác nhân ([docs/WATCHERS.en.md](docs/WATCHERS.en.md)).
-- Học tập: khóa học cho mọi mục tiêu. Các mô hình bạn chọn lập kế hoạch, giải thích và soạn bài tập; ứng dụng kiểm tra từng bài tập trước khi bạn thấy, giữ nhịp học và cho bạn ôn lại những gì sắp quên.
+- Học tập: khóa học cho mọi mục tiêu. Các mô hình bạn chọn lập kế hoạch, giải thích và soạn bài tập; ứng dụng tìm hiểu bạn đã biết gì, kiểm tra từng bài tập trước khi bạn thấy, giữ nhịp học và cho bạn ôn lại những gì sắp quên. Mỗi chủ đề có thể học ngắn gọn hay kỹ lưỡng, tùy bạn.
 - Trợ giúp của mô hình mạnh hơn: khi ghi nhận của chính ứng dụng cho thấy mô hình của cuộc trò chuyện bị kẹt, một thẻ đề nghị hỏi mô hình khác, kèm chi phí dự kiến và đúng văn bản sẽ được gửi đi.
 - Các máy tính, máy chủ và điện thoại khác của bạn (Cài đặt → Thiết bị): tác nhân chạy lệnh, chuyển tệp, thấy màn hình bạn đã mở cho nó và dùng chuột, bàn phím ở đó, và mỗi lệnh gọi đều hỏi, với đúng các thiết bị ghi trên thẻ.
 - Nghiên cứu: tác nhân chạy nhiều truy vấn cùng lúc, đọc các trang, ghi chú kèm trích dẫn được ứng dụng kiểm tra và dẫn nguồn đã đọc. Có hồ sơ cho câu hỏi kỹ thuật, khoa học, tin tức và các chủ đề khác, cùng các dịch vụ tìm kiếm tích hợp sẵn (DuckDuckGo, Wikipedia, arXiv, OpenAlex, GitHub, Stack Overflow) và dịch vụ riêng như máy chủ SearXNG của bạn hoặc API trả phí. Trước lần tìm kiếm đầu tiên, tác nhân hiện kế hoạch (nó hiểu gì và sẽ làm rõ gì) rồi chờ bạn trả lời.

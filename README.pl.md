@@ -169,7 +169,9 @@ Wskaż aplikacji stronę, kanał wiadomości, folder, serwer lub polecenie i pow
 
 ### Naucz się czegoś nowego
 
-Napisz, czego chcesz się nauczyć, „matematyka do egzaminu” albo „gitara od zera”, i do jakiego dnia. Jeden model układa plan, drugi objaśnia i odpowiada na Twoje pytania, trzeci pisze zadania, a czwarty rozwiązuje je, nie widząc odpowiedzi; co nie przejdzie sprawdzenia, nigdy do Ciebie nie trafi. Sam kurs prowadzi aplikacja: przelicza od nowa wszystko, co da się policzyć, pamięta, co Ci się myliło, i przywraca każdą rzecz, zanim ją zapomnisz. Dodaj własny podręcznik, a lekcje pójdą za nim i podadzą stronę. Wszystko to działa zarówno na Twoim własnym modelu, jak i na modelu w chmurze.
+Napisz, czego chcesz się nauczyć, „matematyka do egzaminu” albo „gitara od zera”, i do jakiego dnia. Jeden model układa plan, drugi objaśnia i odpowiada na Twoje pytania, trzeci pisze zadania, a czwarty rozwiązuje je, nie widząc odpowiedzi; co nie przejdzie sprawdzenia, nigdy do Ciebie nie trafi. Sam kurs prowadzi aplikacja: przelicza od nowa wszystko, co da się policzyć, pamięta, co Ci się myliło, i przywraca każdą rzecz, zanim ją zapomnisz.
+
+Coś już umiesz? Najwyżej dziesięć krótkich zadań sprawdzi, ile, a plan zacznie się tam, gdzie jesteś. Krótko czy dokładnie, decydujesz Ty: dla całego kursu albo dla jednego tematu. Dodaj własny podręcznik, a lekcje pójdą za nim i podadzą stronę. Wszystko to działa zarówno na Twoim własnym modelu, jak i na modelu w chmurze.
 
 Kilka kursów, na których to już wypróbowano, i co się w nich robi:
 
@@ -330,7 +332,7 @@ W pakietach dla macOS i Linuxa uruchom aplikację z `--cli` (`./workroom-agent -
 - Pamięć: notatki agenta, wspólne dla wszystkich czatów i osobne dla każdego projektu; każda mówi, skąd pochodzi, jak długo jest ważna i ile razy pomogła. Wiersz pod odpowiedzią wymienia te, z których skorzystała; instrukcje projektu są w `AGENTS.md`.
 - Pokaż raz: nagraj w panelu przeglądarki, co robisz na stronie, a aplikacja powtórzy to sama, bez modelu, po naciśnięciu przycisku, według harmonogramu lub dla czujki. Hasła nie są nagrywane, a przed płatnością, wysłaniem lub usunięciem aplikacja pyta.
 - Czujki: aplikacja pilnuje strony, kanału wiadomości, wartości, folderu, serwera lub polecenia, a gdy stanie się to, o co prosisz, daje znać Tobie albo zadanie agentowi ([docs/WATCHERS.en.md](docs/WATCHERS.en.md)).
-- Nauka: kurs do każdego celu. Modele, które wybierzesz, układają plan, objaśniają i piszą zadania; aplikacja sprawdza każde zadanie, zanim je zobaczysz, pilnuje tempa i przywraca to, co się zapomina.
+- Nauka: kurs do każdego celu. Modele, które wybierzesz, układają plan, objaśniają i piszą zadania; aplikacja ustala, co już umiesz, sprawdza każde zadanie, zanim je zobaczysz, pilnuje tempa i przywraca to, co się zapomina. Każdy temat możesz przejść krótko albo dokładnie.
 - Pomoc silniejszego modelu: gdy z zapisów samej aplikacji wynika, że model czatu utknął, karta proponuje zapytać inny, z przybliżoną ceną i dokładnym tekstem, który zostanie wysłany.
 - Twoje inne komputery, serwery i telefony (Ustawienia → Urządzenia): agent wykonuje na nich polecenia, przenosi pliki, widzi otwarty mu ekran i używa tam myszy i klawiatury, a każde wywołanie pyta o zgodę, z dokładnymi urządzeniami na karcie.
 - Analiza: agent wysyła kilka zapytań jednocześnie, czyta strony, zapisuje notatki z cytatami sprawdzanymi przez aplikację i powołuje się na przeczytane źródła. Dostępne są profile do pytań technicznych, naukowych, bieżących wiadomości i innych tematów, wbudowane wyszukiwarki (DuckDuckGo, Wikipedia, arXiv, OpenAlex, GitHub, Stack Overflow) oraz własne usługi, takie jak Twoja instancja SearXNG lub płatne API. Przed pierwszym wyszukiwaniem agent pokazuje plan (jak zrozumiał pytanie i co ustali) i czeka na Twoją odpowiedź.

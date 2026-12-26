@@ -245,9 +245,9 @@ the plan, another explains and answers your questions, a third writes the tasks,
 seeing the answers; what does not pass never reaches you. The app itself runs the course: it works out anew
 whatever can be calculated, remembers what you mixed up, and brings each thing back before it is forgotten.
 
-Know some of it already? Up to ten short tasks find out how much, and the plan begins where you stand. Add your
-own textbook, and the lessons follow it and name the page. All of it works on a model of your own as well as on
-one in the cloud.
+Know some of it already? Up to ten short tasks find out how much, and the plan begins where you stand. You choose
+how deep to go, briefly or thoroughly, for the whole course or for a single topic. Add your own textbook, and the
+lessons follow it and name the page. All of it works on a model of your own as well as on one in the cloud.
 
 Some of the courses it has been tried on, and what you do in them:
 
