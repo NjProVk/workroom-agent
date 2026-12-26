@@ -69,6 +69,46 @@ def test_what_is_typed_right_after_enter_stays(fast):
     assert until(lambda: calls(page, "save_draft")[-1]["text"] == "and the second")
 
 
+def test_enter_pressed_while_a_message_goes_sends_the_next_one_after_it(fast):
+    """On a slow computer the first is still on its way: the key did nothing, and the second message stayed in the field."""
+    page = fast  # noqa: F811
+    open_chat(page)
+    reply(page, "return method === 'send' ? { delay: 400 } : null")
+    sent = lambda: [one["text"] for one in calls(page, "send")]  # noqa: E731
+    page.fill("#prompt", "the first")
+    page.press("#prompt", "Enter")
+    page.fill("#prompt", "the second")
+    page.press("#prompt", "Enter")
+    assert sent() == ["the first"] and typed(page) == "the second"
+    assert until(lambda: sent() == ["the first", "the second"]) and typed(page) == ""
+    # What was written further after the key is not finished: it stays. Neither does a key alone send anything.
+    page.wait_for_timeout(500)
+    page.fill("#prompt", "the third")
+    page.press("#prompt", "Enter")
+    page.fill("#prompt", "and a")
+    page.press("#prompt", "Enter")
+    page.keyboard.type(" thought more")
+    page.wait_for_timeout(600)
+    assert sent()[2:] == ["the third"] and typed(page) == "and a thought more"
+    page.press("#prompt", "Enter")
+    page.press("#prompt", "Enter")
+    page.wait_for_timeout(600)
+    assert sent()[3:] == ["and a thought more"] and not calls(page, "cancel")
+
+
+def test_the_next_message_does_not_go_after_one_that_came_back(fast):
+    page = fast  # noqa: F811
+    open_chat(page)
+    reply(page, "return method === 'send' ? { delay: 300, error: 'No such model' } : null")
+    page.fill("#prompt", "the first")
+    page.press("#prompt", "Enter")
+    page.fill("#prompt", "the second")
+    page.press("#prompt", "Enter")
+    expect(page.locator("#toasts")).to_contain_text("No such model")
+    page.wait_for_timeout(400)
+    assert len(calls(page, "send")) == 1 and typed(page) == "the first\n\nthe second"
+
+
 def test_a_message_that_could_not_be_sent_comes_back_before_what_was_typed_after_it(fast):
     page = fast  # noqa: F811
     open_chat(page)

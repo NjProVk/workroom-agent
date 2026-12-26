@@ -71,6 +71,7 @@
     counter = 0,
     renderQueued = false,
     sending = false,
+    again = null, // what Enter was pressed on while a message was on its way
     saving = false,
     draftTimer,
     lastFrame = 0,
@@ -2938,7 +2939,10 @@
   }
   async function send() {
     if (state.undo) return stopRun();
-    if (sending) return;
+    if (sending) {
+      if ($("#prompt").value.trim() || holdsThings()) again = $("#prompt").value; // it goes when the one before it has gone
+      return;
+    }
     if (state.current?.question?.on_page && state.points.length) return answerWithPlaces(state.current.question);
     if (cancelPendingSend()) return;
     const typed = $("#prompt").value.trim();
@@ -3047,7 +3051,9 @@
     return sent;
   }
   async function sendMessage(text, fresh, undo) {
+    let gone = false;
     sending = true;
+    again = null;
     closePopover();
     // The field is free for the next message at once; what is in it when this one has gone stays.
     const oldDraftKey = draftKey();
@@ -3108,6 +3114,7 @@
       }
       if (fresh || !state.current) state.draftMode = {};
       enter(session, oldDraftKey);
+      gone = true;
       state.model = chatModel(session); // the user may have stayed with the engine at work
       renderConversation();
       scrollToEnd();
@@ -3120,6 +3127,9 @@
       sending = false;
       renderComposer();
       $("#prompt").focus();
+      const next = again;
+      again = null;
+      if (gone && next !== null && $("#prompt").value === next) sendKey();
     }
   }
 
