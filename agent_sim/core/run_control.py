@@ -32,6 +32,9 @@ class RunControl:
     partial_content: str = ""
     cancelled: bool = False
     injected_count: int = 0
+    # Somebody wrote to the agent, and the message waits for its step to end: a call that only waits for what goes on
+    # without it (task_wait, a pause) ends now, for nothing is cut off by that.
+    message_waiting: bool = False
     ui_mode: str = "classic"
     runtime_command_handler: Callable[[str], str | None] | None = field(default=None, repr=False)
     # Told when a model request waits to be repeated (model_retry): the server's limit or trouble.
@@ -54,6 +57,7 @@ class RunControl:
         self.running = True
         self.cancelled = False
         self.injected_count = 0
+        self.message_waiting = False
         self.partial_content = ""
         self.status_text = "Ctrl+K=stop tool · Ctrl+P=stop turn · Enter=inject"
 
@@ -104,16 +108,6 @@ class RunControl:
         if call is not None:
             call.move_requested.set()
         return call is not None
-
-    def let_message_in(self) -> None:
-        """A message for the agent has come in the middle of a step that may take an hour: commands go on in the background,
-        and what only waits for one stops waiting, so the step ends and the message is read."""
-        while self.request_tool_background():
-            pass
-        with self._tool_lock:
-            for call in self._tool_calls.values():
-                if call.waits:
-                    call.move_requested.set()
 
     def handle_runtime_command(self, text: str) -> str | None:
         if self.runtime_command_handler is not None:

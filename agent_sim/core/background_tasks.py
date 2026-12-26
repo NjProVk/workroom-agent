@@ -188,8 +188,6 @@ class BackgroundTaskManager:
             regex = re.compile(re.escape(pattern), re.IGNORECASE)
         decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
         call, started, position, text = _current_tool_call.get(), time.monotonic(), 0, ""
-        if call is not None:
-            call.waits = True
         task.waiting += 1  # its end is reported here, not again as a notice
         try:
             while True:
@@ -231,7 +229,7 @@ class BackgroundTaskManager:
                 if call is not None and call.stop_requested.is_set():
                     return {"ready": False, "waited_seconds": waited,
                             "reason": "the user stopped the wait; the command keeps running"}
-                if call is not None and call.move_requested.is_set():
+                if control is not None and control.message_waiting:
                     return {"ready": False, "waited_seconds": waited,
                             "reason": "the wait was cut short: a message has come for you, read it first; the command keeps running"}
                 if not chunk:
@@ -301,8 +299,6 @@ async def task_wait(task_id: str, timeout_seconds: float = 0, max_chars: int = 1
     if timeout_seconds < 0:
         return "Error: timeout_seconds must be 0 (no limit) or more."
     call, started = _current_tool_call.get(), time.monotonic()
-    if call is not None:
-        call.waits = True
     task.waiting += 1
     try:
         while not task.done.is_set():
@@ -311,7 +307,7 @@ async def task_wait(task_id: str, timeout_seconds: float = 0, max_chars: int = 1
                 return f"Stopped waiting: the run was cancelled. Task {task_id} keeps running."
             if call is not None and call.stop_requested.is_set():
                 return f"Stopped waiting at the user's request. Task {task_id} keeps running; task_output shows its output."
-            if call is not None and call.move_requested.is_set():
+            if control is not None and control.message_waiting:
                 return (f"The wait was cut short: a message has come for you, read it first. Task {task_id} keeps running; "
                         "you are told when it ends, or wait for it again.")
             if timeout_seconds and time.monotonic() - started >= timeout_seconds:

@@ -18,6 +18,11 @@ All notable changes to Workroom Agent are listed here. The format follows
 - A chat of an earlier version can be given the newer tools, from its menu or when you ask it for what it cannot do yet: its
   model then reads the chat once more, which is why that is never done by itself.
 
+### Changed
+
+- A message you write while the agent only waits, for a command it runs in the background or in a pause, is read at once: the
+  wait ends, and the command goes on.
+
 ### Fixed
 
 - A message you write while the agent works came in after the first of several calls it had made at once and cut the others

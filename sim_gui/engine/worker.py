@@ -385,13 +385,22 @@ class Worker:
         return None if answer is True else answer
 
     def hold(self, text, identifier=None):
+        """identifier: of a message somebody wrote; the app's own notices have none."""
         with self.lock:
             self.held.append({"id": identifier, "text": text})
+        self.tell_waits()
+
+    def tell_waits(self):
+        """A step that only waits (for a command in the background, a pause) ends once somebody has written: it is read now
+        and not when the build is over. What the app itself notes can wait."""
+        if self.control is not None:
+            self.control.message_waiting = any(row["id"] for row in self.held)
 
     def take_held(self):
         """The held messages' texts, now on their way to the agent; the app hears which ones."""
         with self.lock:
             held, self.held = self.held, []
+        self.tell_waits()
         delivered = [row["id"] for row in held if row["id"]]
         if delivered:
             emit("steering_delivered", {"ids": delivered})
@@ -406,6 +415,7 @@ class Worker:
                 self.held.remove(found)
         if found is None or self.control is None:
             return
+        self.tell_waits()
         self.control.push_inject(found["text"])
         emit("steering_delivered", {"ids": [identifier]})
 
@@ -415,6 +425,7 @@ class Worker:
             found = next((row for row in self.held if row["id"] == identifier), None)
             if found is not None:
                 self.held.remove(found)
+        self.tell_waits()
         emit("steering_taken", {"id": identifier, "ok": found is not None})
 
     # What a cancelled message leaves in no trace: told to the agent with it, they are told again.
@@ -790,12 +801,10 @@ class Worker:
                 elif kind == "stop_tool" and self.control:
                     emit("notice", self.control.request_tool_cancel())
                 elif kind == "tool_background" and self.control:
-                    if command.get("message"):  # from another chat, whose agent waits for this one to read it
-                        self.control.let_message_in()
-                        if hasattr(self, "desktop_tools"):
-                            self.desktop_tools.end_pause(message=True)
-                    else:
-                        self.control.request_tool_background()  # ended meanwhile, there is nothing to send there
+                    # Ended meanwhile, there is nothing to send there. message: another chat's agent waits for this one
+                    # to read what it wrote, so everything the step runs goes there, and not the latest command alone.
+                    while self.control.request_tool_background() and command.get("message"):
+                        pass
                 elif kind == "stop_thinking":
                     # The chat's own agent, or the subagent the user stopped in its tab.
                     from sim_gui.engine.model_gate import THINKING

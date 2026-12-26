@@ -171,12 +171,13 @@ def test_agent_pause_and_shared_notebook(tmp_path, api):
         client.send(type="end_pause")
         client.until("turn_finished", timeout=12)
         assert any("The user ended the wait" in str(event["payload"]) for event in client.seen if event["type"] == "tool_result")
-        # Another chat's agent has written: this one is to read it, and not when its pause is over.
-        client.send(type="send", text="Pause once more")
+        # Somebody writes meanwhile: it is read now, and not when the pause is over.
+        client.send(type="send", text="Pause once more", steering_wait=True)
         client.until("pause")
-        client.send(type="tool_background", message=True)
+        client.send(type="inject", text="Use port 8080", wait=True, id="m1")
         client.until("turn_finished", timeout=12)
         assert any("a message has come for you" in str(event["payload"]) for event in client.seen if event["type"] == "tool_result")
+        assert any(event["type"] == "steering_delivered" and event["payload"]["ids"] == ["m1"] for event in client.seen)
         # Two notebooks: a note says which one it is for, and a call without that is refused.
         api.tool_override = ("notebook_save", {"title": "Предпочтение", "text": "Тёмная тема"})
         client.send(type="send", text="Remember this preference")

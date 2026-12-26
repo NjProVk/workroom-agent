@@ -114,14 +114,12 @@ def test_what_ended_meanwhile_or_is_no_command_is_not_moved():
     asyncio.run(run())
 
 
-def test_a_message_ends_what_only_waits_and_moves_what_runs(tmp_path):
-    """Another chat's agent wrote in the middle of a step that may take an hour: the step ends, the work goes on."""
+def test_a_message_ends_what_only_waits_and_what_it_waited_for_goes_on(tmp_path):
+    """Somebody wrote in the middle of a wait that may take an hour: it is read now, and not when the build is over."""
+    from agent_sim.core.run_control import isolated_run_control
     slow = script(tmp_path, "print('begun', flush=True)\ntime.sleep(20)\n")
 
-    async def run():
-        control = RunControl()
-        control.reset_for_turn()
-
+    async def run(control):
         def begin(name, handler):
             class Request:
                 tool_call = {"id": name, "name": name}
@@ -142,10 +140,16 @@ def test_a_message_ends_what_only_waits_and_moves_what_runs(tmp_path):
         while not control.can_move():
             await asyncio.sleep(0.02)
         began = time.monotonic()
-        control.let_message_in()
+        control.message_waiting = True
+        assert control.request_tool_background()
         replies = await asyncio.gather(waits, ready, again, read)
         return task, replies, time.monotonic() - began
-    task, (waited, ready, moved_on, read), took = asyncio.run(run())
+    async def scoped():
+        control = RunControl()
+        control.reset_for_turn()
+        with isolated_run_control(control):
+            return await run(control)
+    task, (waited, ready, moved_on, read), took = asyncio.run(scoped())
     try:
         assert "a message has come" in waited and task in waited and "a message has come" in ready["reason"] and not ready["ready"]
         assert number(moved_on) in background_tasks.tasks and read == "text" and took < 4

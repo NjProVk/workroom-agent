@@ -424,6 +424,7 @@ class DesktopTools:
 
     def install(self, model):
         from langchain_core.tools import StructuredTool
+        from agent_sim.core.run_control import get_active_control
 
         async def pause(seconds: int, reason: str = "") -> str:
             """Wait for something that needs time, such as a build, a download or a slow server.
@@ -444,8 +445,9 @@ class DesktopTools:
                     if control is not None and control.cancel.is_set():
                         return "The run was cancelled during the wait."
                     if self.pause_stop:
-                        return (f"The wait was cut short after {round(time.monotonic() - started)} seconds: a message has come for you, read it first."
-                                if self.pause_stop == "message" else f"The user ended the wait after {round(time.monotonic() - started)} seconds.")
+                        return f"The user ended the wait after {round(time.monotonic() - started)} seconds."
+                    if getattr(get_active_control(), "message_waiting", False):  # a subagent's is its own
+                        return f"The wait was cut short after {round(time.monotonic() - started)} seconds: a message has come for you, read it first."
                     await asyncio.sleep(.15)
                 return f"Waited {seconds} seconds."
             finally:
@@ -980,8 +982,8 @@ class DesktopTools:
         return [StructuredTool.from_function(terminal_run, name="terminal_run"),
                 StructuredTool.from_function(terminal_read, name="terminal_read")]
 
-    def end_pause(self, message=False):
-        self.pause_stop = "message" if message else True
+    def end_pause(self):
+        self.pause_stop = True
 
     def begin_turn(self, text=""):
         self.pause_used = 0

@@ -272,8 +272,8 @@ class ChatTalk:
         return next((message["id"] for message in reversed(target["messages"]) if message.get("chat") == row), "")
 
     def hurry(self, sid, message):
-        """A step may take an hour: a command that runs goes on in the background, a wait for one ends, and the agent reads what
-        it was sent."""
+        """A step may take an hour: a command that runs goes on in the background, and the agent reads what it was sent. A wait
+        for one ends by itself (the engine's message_waiting)."""
         session, process = self.bridge.sessions.get(sid), self.bridge.processes.get(sid)
         if process is not None and session is not None and any(row["id"] == message and row.get("pending") for row in session["messages"]):
             process.write({"type": "tool_background", "message": True})
