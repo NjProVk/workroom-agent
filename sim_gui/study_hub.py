@@ -894,9 +894,13 @@ class StudyHub(QObject):
             if key in args:
                 course[key] = clean(args[key]) or course[key] if key == "title" else clean(args[key])
         self.save(course)
-        lesson = self.progress(course).open_lesson() if (course.get("depth") or "usual") != depth else None
-        if lesson and lesson["state"] == "ready":  # it was made for the depth before; what fits goes into the new one
-            self.put(kind="lesson", course=course["id"], anew=True, same=True, step=next((one["step"] for one in lesson["stages"] if one.get("step")), ""))
+        if (course.get("depth") or "usual") != depth:
+            lesson = self.progress(course).open_lesson()
+            with self.lock:
+                making = any(one["course"] == course["id"] and one["kind"] == "lesson" for one in (*self.line, *([self.job] if self.job else ())))
+            if lesson and lesson["state"] == "ready" or making and not lesson:  # made for the depth before; what fits goes into the new one
+                self.call_off(course["id"], {"lesson"})
+                self.put(kind="lesson", course=course["id"], anew=True, same=True, step=next((one["step"] for one in (lesson or {"stages": ()})["stages"] if one.get("step")), ""))
         return {"id": course["id"]}
 
     def remove(self, args) -> dict:

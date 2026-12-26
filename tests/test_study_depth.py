@@ -2,6 +2,7 @@
 and what a change does to the lesson there is. The models are played (test_study_hub.Models)."""
 import json
 import re
+import threading
 
 import pytest
 
@@ -245,6 +246,26 @@ def test_a_lesson_that_waits_is_put_together_anew_out_of_what_there_is(deep):
     deep.ask("edit", id=identifier, depth="nonsense")
     deep.settle()
     assert len(deep.models.asked) == everything and deep.hub.course(identifier)["depth"] == "thorough"
+
+
+def test_a_lesson_that_is_just_being_made_is_made_for_the_new_depth(deep):
+    """Changed while the team is at work: what they have made already goes into the lesson all the same."""
+    identifier = deep.ask("begin", goal="Считать в уме", level="new", minutes=25, days=4)["draft"]
+    deep.settle()
+    hold, real = threading.Event(), deep.models.idea
+
+    def slow(system, user):
+        hold.wait(20)
+        return real(system, user)
+    deep.models.idea = slow
+    deep.ask("accept", id=identifier)
+    spin_until(deep.app, lambda: asked(deep, "idea") == 1)
+    assert deep.hub.progress(deep.hub.course(identifier)).open_lesson() is None
+    deep.ask("edit", id=identifier, depth="thorough")
+    hold.set()
+    deep.settle()
+    told = lesson(deep, identifier)
+    assert told["stages"][0]["depth"] == "thorough" and told["stages"][0]["idea"]["idea"].startswith("Подробно") and len(of(told, told["stages"][0]["step"])) == 12
 
 
 def test_a_lesson_that_is_going_on_is_left_alone_and_the_next_one_follows(deep):
