@@ -103,7 +103,7 @@ def _written(text) -> str:
     return t
 
 
-KINDS = (ast.Expression, ast.BinOp, ast.UnaryOp, ast.Call, ast.Name, ast.Constant, ast.Load, ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow, ast.UAdd, ast.USub)
+KINDS = (ast.Expression, ast.BinOp, ast.UnaryOp, ast.Call, ast.Name, ast.Constant, ast.Load, ast.Add, ast.Sub, ast.Mult, ast.Div, ast.FloorDiv, ast.Mod, ast.Pow, ast.UAdd, ast.USub)
 
 
 class Expression:
@@ -176,8 +176,10 @@ class Expression:
             if isinstance(node.op, ast.Mult):
                 return a * b
             value = self.part(node.right)(env)
-            if isinstance(node.op, ast.Div):
+            if isinstance(node.op, (ast.Div, ast.FloorDiv)):
                 return a / abs(value)
+            if isinstance(node.op, ast.Mod):
+                return abs(value)
             return _power(a, value) if value > 0 else abs(self.part(node)(env))
         return abs(self.part(node)(env))
 

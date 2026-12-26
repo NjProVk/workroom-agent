@@ -14,6 +14,10 @@ All notable changes to Workroom Agent are listed here. The format follows
   switch changes one topic alone, and an explanation that was written already is there again at once. How tasks are checked
   and what counts as known stays the same.
 
+### Fixed
+
+- In courses on programming, tasks that count with whole division and its remainder were thrown out unread.
+
 ## [0.10.1] - 2026-12-26
 
 Learning can find out first what you know already and leave it out of the plan, and “Connection settings” there opens the

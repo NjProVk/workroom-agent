@@ -120,3 +120,14 @@ def test_a_number_is_read_from_any_keyboard(typed):
 
 def test_a_power_typed_small_stays_a_power():
     assert m.answered({"kind": "same", "answer": "x^2 + 1"}, "x² + 1") is True
+
+
+@pytest.mark.parametrize("expr,answer,verdict", [("23//4+23%4", "8", "ok"), ("(2+3)**2-10//3", "22", "ok"), ("17 % 5", "2", "ok"), ("-7 // 2", "-4", "ok"), ("17%5", "3", "wrong"), ("5 // 0", "0", "cannot")])
+def test_whole_division_and_what_is_left_are_counted_as_a_program_does(expr, answer, verdict):
+    """A course of Python asks for them, and tasks with them were thrown out unread."""
+    assert m.program({"kind": "number", "expr": expr, "answer": answer})[0] == verdict
+
+
+def test_a_per_cent_behind_a_number_is_no_sign_of_a_program():
+    check = {"kind": "number", "expr": "30/200*100", "answer": "15"}
+    assert m.answered(check, "15%") is True and m.answered(check, "15 %") is True and m.answered(check, "14%") is False
