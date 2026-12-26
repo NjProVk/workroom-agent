@@ -3,7 +3,7 @@ import random
 
 import pytest
 
-from sim_gui.services import study, study_probe as probe
+from sim_gui.services import study, study_probe as probe, study_roles as roles
 
 
 def plan(*rows, subject=""):
@@ -411,7 +411,27 @@ def test_a_check_is_no_lesson(course, progress):
     checked(progress, course, ("s4", "right"), ("s6", "wrong"), ("s6", "wrong"), ("s5", "opened"))
     assert progress.tries() == [] and progress.mistakes(course, NOON) == [] and progress.offers(course, NOON) == []
     assert not any(day["on"] for day in progress.week(NOON))
-    assert progress.missed_in_check("s6") == [{"typed": "wordy", "answer": "word101"}, {"typed": "wordy", "answer": "word102"}] and progress.missed_in_check("s5") == []
+    missed = progress.missed_in_check("s6")
+    assert [(one["typed"], one["answer"]) for one in missed] == [("wordy", "word101"), ("wordy", "word102")] and progress.missed_in_check("s5") == []
+
+
+def test_the_teacher_is_told_what_was_written_and_where(course, progress):
+    """Gaps, pieces, several options: an answer that is a list, and a program whose answer has semicolons of its own."""
+    def made(step, **raw):
+        one = study.clean_task({"hints": [], "steps": ["Look."], **raw}, step, course)
+        progress.add([one])
+        return one
+    gaps = made("s1", kind="gaps", text="Fill in: SELECT name FROM staff ORDER BY ___, ___;", answers=[["salary DESC"], ["name ASC;"]])
+    build = made("s2", kind="build", text="Say that you went home.", items=["I", "went", "home"], extra=["go"])
+    order = made("s3", kind="order", text="What comes first?", items=["wake up", "have breakfast", "go out"])
+    pick = made("s4", kind="pick", text="Which of them are fruit?", options=["pear", "plum", "carrot", "bread"], answer=["pear", "plum"])
+    wrong = lambda one, typed: {"task": one["id"], "step": one["step"], "at": NOON, "typed": typed, "verdict": "wrong", "sure": True, "almost": 0, "seconds": 9}  # noqa: E731
+    progress.settle(course, {"id": "p1", "said": {}, "swap": [], "answers": [wrong(gaps, ["salary", ""]), wrong(build, ["I", "go", "home"]), wrong(order, ["go out", "wake up", "have breakfast"]), wrong(pick, ["pear", "bread"])]}, {}, NOON)
+    told = [progress.missed_in_check(f"s{at}")[0] for at in range(1, 5)]
+    assert [(one["typed"], one["answer"]) for one in told] == [("1: salary, 2: (nothing)", "1: salary DESC, 2: name ASC;"), ("I go home", "I went home"),
+                                                              ("go out → wake up → have breakfast", "wake up → have breakfast → go out"), ("pear; bread", "; ".join(pick["answer"]))]
+    asked = roles.ask_idea(course, course["steps"][0], part=True, wrong=progress.missed_in_check("s1"))[1]["content"]
+    assert "In “Fill in: SELECT name FROM staff ORDER BY ___, ___;” they wrote: 1: salary, 2: (nothing); right: 1: salary DESC, 2: name ASC;" in asked
 
 
 def test_how_long_the_answers_took_sizes_the_first_lesson(course, progress):

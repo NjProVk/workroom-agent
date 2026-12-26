@@ -215,7 +215,7 @@ def read_split(text) -> list[dict]:
 
 
 def mistakes(wrong) -> str:
-    rows = [f"- wrote: {line(one.get('typed'), 120)}; right: {line(one.get('answer'), 120)}" for one in list(wrong or ())[:8]]
+    rows = [f"- {f'In “{line(one['text'], 300)}” they ' if one.get('check') else ''}wrote: {line(one.get('typed'), 120)}; right: {line(one.get('answer'), 120)}" for one in list(wrong or ())[:8]]
     return "\nThe learner's own recent mistakes here:\n" + "\n".join(rows) if rows else ""
 
 

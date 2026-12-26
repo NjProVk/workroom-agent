@@ -762,9 +762,19 @@ class Progress:
             return [dict(row) for row in base.execute("select * from tries where lesson like 'p%' order by at, id")]
 
     def missed_in_check(self, step) -> list[dict]:
-        """What the learner wrote there and what was right: the lesson on that step begins from it."""
+        """What the learner wrote there, in which task, and what was right: the lesson on that step begins from it."""
+        def told(task, parts):
+            """Gaps go by their numbers: a program may have semicolons of its own."""
+            return ", ".join(f"{at}: {one or '(nothing)'}" for at, one in enumerate(parts, 1)) if task["kind"] == "gaps" else said({**task, "answer" if task["kind"] == "pick" else "items": parts})
+
+        def written(task, typed):
+            try:
+                parts = json.loads(typed) if task["kind"] in {"gaps", "build", "order", "pick"} else None
+            except ValueError:
+                parts = None
+            return told(task, parts) if isinstance(parts, list) else typed
         rows = [(one["typed"], self.task(one["task"])) for one in self.checks() if one["step"] == step and one["verdict"] == "wrong" and one["typed"]]
-        return [{"typed": typed, "answer": said(task)} for typed, task in rows if task]
+        return [{"typed": written(task, typed), "text": task["text"], "check": True, "answer": told(task, [row[0] for row in task["gaps"]]) if task["kind"] == "gaps" else said(task)} for typed, task in rows if task]
 
     # What a check has shown ----------------------------------------------------------------------------------
     def marks(self) -> dict[str, dict]:

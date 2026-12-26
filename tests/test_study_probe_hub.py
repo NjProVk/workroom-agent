@@ -171,7 +171,7 @@ def test_nobody_waits_for_the_slowest_of_the_requests(cloud):
     first = look.next({}, {})
     hangs.append(number({"step": look.next({first: ["good"]}, {})}))  # what comes after a right answer
     identifier = cloud.ask("begin", goal="Считать в уме", level="probe", minutes=25, days=4)["draft"]
-    now = lambda: (opened(cloud, identifier) or {}).get("probe") or {}  # noqa: E731
+    now = lambda: (cloud.ask("open", id=identifier).get("open") or {}).get("probe") or {}  # noqa: E731 - at first there is no course yet
     try:
         spin_until(cloud.app, lambda: now().get("state") == "task")
         task = now()["task"]
