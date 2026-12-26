@@ -40,7 +40,7 @@ LOCAL = {"engine_path", "python_path", "default_project", "workspaces", "active_
          "schedules",
          # What decides whether the agent asks first: the user sets it on this computer.
          "permission_mode", "permission_allow", "permission_ask", "permission_deny", "external_access_mode",
-         "subagents_permission_mode", "hunk_review_full_access", "strong_help_mode",
+         "subagents_permission_mode", "hunk_review_full_access", "strong_help_mode", "chat_talk",
          # The security programs are a file of this computer, for its folders: so is whether they hold.
          "programs_enabled",
          # So are the locks and the user's own secrets: a file must not say which server is the user's own.
@@ -112,7 +112,7 @@ ASKED = (
         "external_agents": ("external", other), "external_agents_enabled": ("externalEnable", on), "fallback_model": ("fallbackModel", other), "screen_model": ("screenModel", other),
         "goal_judge": ("goalJudge", other), "study_ahead": ("studyAheadTitle", on), "strong_help": ("helpTitle", on), "strong_help_model": ("helpModel", other),
         "strong_help_chat_limit": ("helpChatLimit", other), "strong_help_day_limit": ("helpDayLimit", other),
-        "strong_help_month_limit": ("helpMonthLimit", other), "strong_help_calls": ("helpCallsLimit", larger)}),
+        "strong_help_month_limit": ("helpMonthLimit", other), "strong_help_calls": ("helpCallsLimit", larger), "chat_talk_limit": ("talkLimit", larger)}),
     Asked("research", "researchServices", {"research_services": ("researchServices", other)}),
     Asked("voice", "voice", {
         "voice_url": ("voiceUrl", other), "voice_api": ("voiceApi", other), "voice_model": ("voiceModel", other),

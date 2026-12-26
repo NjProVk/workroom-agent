@@ -457,6 +457,8 @@ replaces the app's folder.
 - Watchers: the app keeps an eye on a page, a feed, a value, a folder, a server or a command, and when it
   changes the way you said, it tells you or gives the agent a task
   ([docs/WATCHERS.en.md](docs/WATCHERS.en.md)).
+- Chats write to each other: the agent of one asks another to wait, asks it something or passes on what it
+  found. You are asked before the first message, and a request to wait survives a restart of the computer.
 - Learning: a course for any goal. The models you choose draw up a plan, explain and write the tasks;
   the app finds out what you know already, checks every task before you see it, keeps the pace and brings
   back what is being forgotten. Each topic is gone into as briefly or as thoroughly as you like.

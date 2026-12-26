@@ -6,6 +6,17 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Chats that write to each other.** The agent of one chat can ask that of another to wait with something, ask it a question
+  or pass on what it found, and the answer comes back to it. A request to wait stands above the message box of both chats
+  until you press “All done” or “Do not wait”; it is still there after a restart of the computer. An idle chat begins a turn
+  with the message, one at work reads it at the end of its step while a long command goes on in the background. To the other
+  chat it is an agent's request and never your permission. You are asked before the first message and may allow two chats for
+  good; Settings → Agent switches it off and limits how much they write without you. Closed projects take no part.
+- A chat of an earlier version can be given the newer tools, from its menu or when you ask it for what it cannot do yet: its
+  model then reads the chat once more, which is why that is never done by itself.
+
 ## [0.10.1] - 2026-12-26
 
 Learning can find out first what you know already and leave it out of the plan, and it goes into each topic as briefly or
