@@ -526,6 +526,27 @@ def test_a_stronger_model_and_the_honest_summary(page, theme, seen):  # noqa: F8
 
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
+def test_chats_that_write_to_each_other(page, theme, seen):  # noqa: F811
+    dress(page, theme)
+    walk = Walk(page)
+    open_chat(page)
+    page.evaluate("""() => { const s = window.__fixture.session, now = Date.now() / 1000, tool = (more, ...rows) => ({ type: 'tool', name: 'message_chat', args: {}, state: 'done', result: 'ok', started: now - 60, ended: now - 50,
+        talk: { chat: 'game', title: 'Игра', rows }, ...more });
+      window.__fixture.send('session', { ...s, id: 'game', title: 'Игра', messages: [], holds: [{ id: 'h', by: s.id, to: 'game', what: 'Не запускать сборки', since: now - 60 }] });
+      s.holds = [{ id: 'h', by: s.id, to: 'game', what: 'Не запускать сборки', since: now - 60 }, { id: 'i', by: 'game', to: s.id, what: 'Не трогать порт 8080', since: now - 30 }];
+      s.messages.push({ id: 'from', role: 'steering', text: 'x', automatic: true, pending: true, attachments: [], chat: { id: 'game', title: 'Игра', at: now - 70, text: 'Какой у тебя порт?', hold: 'Не трогать порт 8080' } },
+        { id: 'to', role: 'assistant', blocks: [tool({}, [now - 60, 'me', 'Не запускай сборки.'], [now - 50, 'them', 'Хорошо.']), tool({ state: 'running', ended: undefined, talk: { chat: 'game', title: 'Игра', waits: now, rows: [[now - 5, 'me', 'Спасибо.']] } })] });
+      s.status = 'running'; window.__fixture.emit(); }""")
+    expect(page.locator(".talk-card")).to_have_count(2)
+    expect(page.locator("#talk-bars .talk-bar")).to_have_count(2)
+    walk.look("two chats that write to each other")
+    page.evaluate("""() => { const s = window.__fixture.session; s.status = 'waiting'; s.question = { id: 'q', kind: 'chat_talk', purpose: 'chat_talk', message: 'raw', view: { title: 'Написать другому чату?', rows: [['Кому', 'Игра · game'], ['Что', 'Можно продолжать.']],
+      notes: ['Для того чата это просьба другого агента.'], options: { a: 'Всегда этим двум чатам' }, args: 0 } }; window.__fixture.emit(); }""")
+    walk.look("may this chat write to another")
+    seen.setdefault("talk", set()).update(walk.settle(theme))
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
 def test_the_first_run_and_ones_own_model(desk, theme, seen):  # noqa: F811
     page = desk.page  # noqa: F811
     page.evaluate("sessionStorage.setItem('fixtureFresh', '1')")
@@ -662,6 +683,6 @@ def test_the_check_sees_a_fault(page):  # noqa: F811
 
 
 def test_the_list_of_known_faults_holds_nothing_that_is_gone(seen):
-    if set(seen) - {"devices", "points", "shown"} != {"chat", "settings", "forms", "timeline", "program", "locks", "help", "own", "watchers", "study"}:
+    if set(seen) - {"devices", "points", "shown"} != {"chat", "settings", "forms", "timeline", "program", "locks", "help", "own", "watchers", "study", "talk"}:
         pytest.skip("only with the screens looked at in the same run")
     assert set(KNOWN) <= set().union(*seen.values()), "mended: take these lines out of axe_known.json"

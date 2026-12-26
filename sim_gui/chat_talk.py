@@ -16,7 +16,7 @@ from .services.store import BEGAN
 from .services.talks import Talks
 
 WAIT = 180  # seconds an agent waits for the answer of another; what comes later comes as a message
-PATIENCE = 8  # seconds a message may wait for the end of a step before a command that runs goes to the background
+PATIENCE = 5  # seconds a message may wait for the end of a step before a command that runs goes to the background
 LONGEST, LONGEST_HOLD, SHOWN = 20000, 200, 30
 CLOSED = "The user closed this project (Settings -> Locks): nothing of it goes to another chat."
 LEAKS = "This chat has read files that are closed to other people's models, and that chat's model is one of those: nothing goes from here to it."
