@@ -6,6 +6,11 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-26
+
+Learning can find out first what you know already and leave it out of the plan, and “Connection settings” there opens the
+right page again.
+
 ### Added
 
 - **Learning: a check of what you know already.** Choose “Check what I know” as your level, or press it under a plan: up
@@ -23,6 +28,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 - “Connection settings” beside a trouble in Learning opened an empty page of Settings instead of Connection.
 - A plan of a course drawn anew took “I know this already” over from the old one, for other steps.
+- “Prepare the lesson” right after “Cancel” prepared nothing.
+- In courses on programming a good task was thrown out when its answer could be written with a space more or other quotes.
 
 ## [0.10.0] - 2026-12-25
 
@@ -1515,7 +1522,8 @@ keeps closed files and secrets away from models. The main things:
 - First version in this repository: the desktop workspace for agents on your own GPU, with
   approvals, the turn timeline, changes and undo per turn, themes, extensions and the browser tab.
 
-[Unreleased]: https://github.com/NjProVk/workroom-agent/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/NjProVk/workroom-agent/compare/v0.10.1...HEAD
+[0.10.1]: https://github.com/NjProVk/workroom-agent/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/NjProVk/workroom-agent/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/NjProVk/workroom-agent/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/NjProVk/workroom-agent/compare/v0.8.0...v0.9.0
