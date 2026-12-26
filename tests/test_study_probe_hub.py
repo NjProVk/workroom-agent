@@ -149,6 +149,7 @@ def test_in_a_cloud_each_step_is_asked_for_by_itself_and_only_when_it_is_needed(
     identifier = begun(cloud)
     rows = [row for row in cloud.models.asked if row["role"] == "probe"]
     assert len(rows) >= 2 and all("Write 1 task on" in row["user"] and len(steps_of(row)) == 1 for row in rows)
+    assert {row["body"]["reasoning"]["effort"] for row in rows} == {"low"} and "high" in {row["body"]["reasoning"]["effort"] for row in cloud.models.asked if row["role"] == "blind"}
     assert steps_of(rows[0]) == [number(opened(cloud, identifier)["probe"]["task"])]
     asked = answered(cloud, identifier, known=7)
     made = [steps_of(row)[0] for row in cloud.models.asked if row["role"] == "probe"]

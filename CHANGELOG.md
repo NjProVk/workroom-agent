@@ -10,9 +10,9 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 - **Learning: a check of what you know already.** Choose “Check what I know” as your level, or press it under a plan: up
   to 10 short tasks find out where you stand, from the middle of the plan on. What you know leaves the plan, what is shaky
-  is gone through faster, and you agree to it first. What was not asked is called probably known, and the first lessons
-  ask about it once. Things done by hand are asked in words. In a course under way the same check after a break brings
-  back what was forgotten.
+  is gone through faster, and you agree to it first. A right answer that common sense could have found counts for little.
+  What was not asked is called probably known, and the first lessons ask about it once. Things done by hand are asked in
+  words. In a course under way the same check after a break brings back what was forgotten.
 
 ### Changed
 

@@ -135,6 +135,7 @@ def test_whoever_answers_does_not_wait_when_something_as_good_is_at_hand():
     assert look.now({}, {}, {first: 1}) == ("ask", first)
     assert look.now({}, {}, {beside: 1}) == ("ask", beside)
     assert look.now({}, {}, {"s1": 1}) == ("wait", first)  # that they greet each other says next to nothing
+    assert look.now({}, {}, {"s2": 1}) == ("wait", first) and look.now({"s8": ["good"]}, {}, {"s10": 1})[0] == "ask"  # it begins in the middle, as it says
     assert look.now({}, {}, {}, coming=False) == ("done", "")
     assert look.now({}, {}, {"s3": 1}, coming=False) == ("ask", "s3")
 
@@ -142,16 +143,17 @@ def test_whoever_answers_does_not_wait_when_something_as_good_is_at_hand():
 def test_what_is_prepared_covers_whatever_is_answered():
     look = probe.Look(chain(12))
     first = look.next({}, {})
-    after = {look.next({first: [said]}, {}) for said in ("good", "opened", "wrong")}
     soon = look.wanted({}, {}, {})
-    assert list(soon)[0] == first and set(soon) == {first} | after and len(soon) <= 4
-    # A step that is asked about once more after a slip needs two.
-    assert soon[first] == (2 if look.next({first: ["wrong"]}, {}) == first else 1)
+    assert list(soon)[0] == first and soon == dict.fromkeys([first, *(look.next({first: [said]}, {}) for said in ("good", "opened"))], 1)
     # What is there already is not made again, and what is before the learner is there.
-    assert look.wanted({}, {}, {one: 2 for one in soon}) == {}
+    assert look.wanted({}, {}, {one: 1 for one in soon}) == {}
     assert look.wanted({}, {}, {}, asked=first).get(first, 0) == soon[first] - 1
     # The one before the learner need not be the best one: what comes after it is what is needed.
-    assert set(look.wanted({}, {}, {}, asked="s4")) == {look.next({"s4": [said]}, {}) for said in ("good", "opened", "wrong")}
+    assert set(look.wanted({}, {}, {}, asked="s4")) == {look.next({"s4": [said]}, {}) for said in ("good", "opened")}
+    # The second task on a step where a slip was likely is asked for after the slip, and meanwhile there is something else to do.
+    slipped = {first: ["wrong"]}
+    assert look.next(slipped, {}) == first and look.wanted(slipped, {}, {}).get(first) == 1
+    assert look.now(slipped, {}, dict.fromkeys(set(soon) - {first}, 1))[0] == "ask"
     # Two answers ahead: what is needed sooner goes first.
     farther = list(look.wanted({}, {}, {}, deep=2))
     assert farther[:len(soon)] == list(soon) and len(soon) < len(farther) <= 9
@@ -181,7 +183,7 @@ def test_what_is_prepared_reckons_with_a_task_that_can_be_guessed():
         look = probe.Look(course)
         first = look.next({}, {})
         wanted = look.wanted({}, {}, {}, asked=first, light=True)
-        assert {look.next({first: [word]}, {}) for word in ("light", "opened", "wrong")} - {None} == set(wanted)
+        assert {look.next({first: [word]}, {}) for word in ("light", "opened")} - {None} == set(wanted)
 
 
 def test_a_step_done_by_common_sense_stays_open_but_not_for_ever():

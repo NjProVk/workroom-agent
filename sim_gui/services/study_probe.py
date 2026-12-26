@@ -19,7 +19,8 @@ HOLD = .85  # from this chance on a step nobody asked about is taken out of the 
 PLAIN = .12  # what is as clear as that is not worth a task
 SURPRISE = .45  # a wrong answer where a right one was as likely as that may be a slip
 LITTLE = .04  # less doubt than that taken away is not worth a task
-ENOUGH = .8  # a task at hand is taken instead of a better one still being made when it tells that part of what the other would
+ENOUGH = .35  # a task at hand is taken instead of a better one still being made when it tells that part of what the other would
+MIDDLE = .3  # the first question is no farther than that part of the plan from where the learner is thought to stand
 SPOTS = 31  # places along the plan, and a little beyond both ends, where the learner may stand
 SPREAD = .35  # how far from there the learner may well stand, as a part of the plan
 BESIDE, KIN = .2, .9  # how much an answer says of a step on another line: with nothing in common below them, and with all of it
@@ -91,8 +92,8 @@ class Look:
         spots = [(-.25 + 1.5 * at / (SPOTS - 1)) * count for at in range(SPOTS)]
         self.curve = [[1 / (1 + math.exp(-(spot - at) / wide)) for at in range(count)] for spot in spots]
         # Whoever asks to be checked knows something of it: about the middle of a plan, or as far as they have got in a course.
-        border = next((at for at, one in enumerate(self.ids) if one not in self.kept), count) if self.kept else count / 2
-        self.first = [math.exp(-((spot - border) / (count * SPREAD)) ** 2 / 2) for spot in spots]
+        self.border = next((at for at, one in enumerate(self.ids) if one not in self.kept), count) if self.kept else count / 2
+        self.first = [math.exp(-((spot - self.border) / (count * SPREAD)) ** 2 / 2) for spot in spots]
         self.kin = {one: {other: self.akin(one, other) for other in self.ids} for one in self.tasks}
 
     def akin(self, one, other) -> float:
@@ -201,14 +202,14 @@ class Look:
 
     def now(self, told, said, have, barred=(), coming=True) -> tuple[str, str]:
         """("ask", step), ("wait", step) or ("done", ""). have: step -> how many tasks are at hand; coming: whether more are
-        being made. Nobody waits for the best question while one nearly as good lies there."""
+        being made. Nobody waits for the best question while one that is of use lies there."""
         barred = set(barred)
         while one := self.next(told, said, barred):
             if have.get(one):
                 return "ask", one
             if coming:
                 gains = self.gains(told, said, barred)
-                near = max((other for other in gains if have.get(other)), key=gains.get, default=None)
+                near = max((other for other in gains if have.get(other) and (told or abs(self.at[other] - self.border) <= MIDDLE * len(self.ids))), key=gains.get, default=None)
                 return ("ask", near) if near and gains[near] >= ENOUGH * gains.get(one, max(gains.values())) else ("wait", one)
             barred.add(one)
         return "done", ""
@@ -216,7 +217,8 @@ class Look:
     def wanted(self, told, said, have, barred=(), asked=None, deep=1, light=False) -> dict[str, int]:
         """The steps that a task is needed for, the soonest and likeliest first, each with how many: the next one to be asked
         about and, whatever is answered there, the one after it, so many answers deep. asked: the step whose task is before
-        the learner already, light when that one can be guessed; have: what is at hand."""
+        the learner already, light when that one can be guessed; have: what is at hand. The second task that a slip calls for
+        is made when there was one."""
         out, level = {}, [told]
         for ahead in range(deep + 1):
             later = []
@@ -228,7 +230,7 @@ class Look:
                 if lack > 0:
                     out[one] = max(out.get(one, 0), lack)
                 likely, right = rows.get(one) or self.chances(rows, said)[one] >= .5, "light" if light and not ahead else "good"
-                later += [{**rows, one: [*rows.get(one, ()), word]} for word in ((right, "opened", "wrong") if likely else ("opened", "wrong", right))] if ahead < deep else []
+                later += [{**rows, one: [*rows.get(one, ()), word]} for word in ((right, "opened") if likely else ("opened", right))] if ahead < deep else []
             level = later
         return out
 

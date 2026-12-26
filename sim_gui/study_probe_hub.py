@@ -161,7 +161,7 @@ class ProbeDesk:
         hub, kinds = self.hub, {step["id"]: probe.kinds(step, course) for step in steps}
         hub.at("compose", step=steps[0]["title"])
         asked = [text for step in steps for text in progress.texts(step["id"])]
-        got = hub.ask(course, "compose", roles.ask_probe(course, steps, 1, kinds, asked), ahead=False)
+        got = hub.ask(course, "compose", roles.ask_probe(course, steps, 1, kinds, asked), ahead=False, thinks="low" if many else "")  # one task at a time is as good that way, and there in half the time
         try:
             written = roles.read_probe(got["text"], course, steps)
         except Unfit:

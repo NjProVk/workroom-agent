@@ -142,6 +142,7 @@ def desk(tmp_path, monkeypatch):
 
         def settle(self):
             spin_until(app, lambda: self.hub.worker is None and not self.hub.threads, timeout=30)
+            app.processEvents()  # the last thing it told, a moment before it was done
 
         def course(self, accept=True):
             identifier = self.ask("begin", goal="Считать в уме", level="new", minutes=25, days=4)["draft"]

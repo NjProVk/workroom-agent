@@ -37,6 +37,7 @@ class World:
 
     def settle(self):
         spin_until(self.app, lambda: self.hub.worker is None and not self.hub.threads, timeout=30)
+        self.app.processEvents()  # the last thing it told, a moment before it was done
 
     def heard(self):
         """What the app told the page meanwhile."""
