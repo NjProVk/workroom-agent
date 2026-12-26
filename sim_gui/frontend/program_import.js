@@ -78,7 +78,9 @@ window.ProgramImport = { create(host) {
     if (answer.problem) view.problem = reason(answer.problem);
     else if (answer.programs) Object.assign(view, { programs: answer.programs, at: answer.at });
     else if (answer.found) Object.assign(view, { found: answer.found, keepWords: true });
-    draw(answer.found ? "bounty-take-found" : focus);
+    // The focus goes on from this panel, not from a field of the program that is written in by now.
+    const here = document.activeElement, away = here?.matches("input, textarea") && !here.closest("#bounty-take-panel");
+    draw(away ? "" : answer.found ? "bounty-take-found" : focus);
   }
   async function handle(action, data, draft, draw) {
     switch (action) {

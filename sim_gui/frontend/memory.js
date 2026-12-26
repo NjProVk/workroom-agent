@@ -70,10 +70,10 @@ window.MemoryPage = (function memoryPage() {
       if (!body || !view.data) return;
       if (view.tab === "other" && !view.data.others.length) view.tab = view.data.project ? "project" : "all";
       const held = body.contains(document.activeElement) ? document.activeElement.id : null, top = body.scrollTop;
-      body.innerHTML = view.editing ? editor() : view.file ? incoming() : head() + attention() + browse();
+      const stayed = Redraw.into(body, view.editing ? editor() : view.file ? incoming() : head() + attention() + browse());
       body.querySelectorAll("select").forEach(InlineSelect.attach);
       body.scrollTop = top;
-      if (held !== null && !view.editing) (held && document.getElementById(held) || $("#memory-panel"))?.focus({ preventScroll: true });
+      if (held !== null && !view.editing && !stayed) (held && document.getElementById(held) || $("#memory-panel"))?.focus({ preventScroll: true });
     }
     function head() {
       return `<div class="memory-head"><p>${escape(t("memoryIntro"))}</p><div class="memory-actions">` +

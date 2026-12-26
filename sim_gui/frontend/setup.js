@@ -131,14 +131,14 @@ window.SetupWizard = (function setupWizard() {
       const next = step === "ready"
         ? `<button class="btn primary" data-action="setup-finish">${icon("zap")}${escape(t("setupStart"))}</button>`
         : `<button class="btn primary" data-action="setup-next"${step === "model" && view.busy ? " disabled" : ""}>${escape(t("setupNext"))}</button>`;
-      root.innerHTML = `<header class="setup-head"><div class="setup-brand"><span class="brand-symbol">${window.Icons.logo()}</span><span>Workroom Agent</span></div>` +
+      const stayed = Redraw.into(root, `<header class="setup-head"><div class="setup-brand"><span class="brand-symbol">${window.Icons.logo()}</span><span>Workroom Agent</span></div>` +
         `<ol class="setup-steps">${dots}</ol><button class="setup-skip" data-action="setup-skip">${escape(t("setupSkip"))}</button></header>` +
-        `<div class="setup-body">${body}</div><footer class="setup-foot">${back}<span class="scheme-spacer"></span>${next}</footer>`;
+        `<div class="setup-body">${body}</div><footer class="setup-foot">${back}<span class="scheme-spacer"></span>${next}</footer>`, true);
       root.querySelector(".setup-body").scrollTop = kept;
       // Another step begins at its heading, for the eye and for a screen reader.
       const heading = root.querySelector("#setup-title");
       heading.tabIndex = -1;
-      (root.querySelector("[data-setup-focus]") || (same ? null : heading))?.focus({ preventScroll: true });
+      if (!stayed) (root.querySelector("[data-setup-focus]") || (same ? null : heading))?.focus({ preventScroll: true });
     }
     function look() {
       const languages = host.languages().map(([code, name]) =>

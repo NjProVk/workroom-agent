@@ -291,16 +291,16 @@ window.OwnModel = (function ownModel() {
       const held = active && (active.dataset.ownInput ? `[data-own-input="${active.dataset.ownInput}"]` : active.dataset.action ? `[data-action="${active.dataset.action}"]${active.dataset.key ? `[data-key="${CSS.escape(active.dataset.key)}"]` : ""}` : "");
       const caret = active?.selectionStart ?? null, scrolled = root.querySelector(".setup-body")?.scrollTop || 0, same = root.dataset.tab === draft.tab;
       root.dataset.tab = draft.tab;
-      root.innerHTML = `<header class="setup-head"><strong id="own-dialog-title">${escape(t("ownDialogTitle"))}</strong>` +
+      const stayed = Redraw.into(root, `<header class="setup-head"><strong id="own-dialog-title">${escape(t("ownDialogTitle"))}</strong>` +
         `<button class="icon-button small" data-action="own-close" aria-label="${escape(t("close"))}">${icon("close")}</button></header>` +
         `<div class="own-tabs" role="tablist" aria-label="${escape(t("ownDialogTitle"))}">${TABS.map((name) => `<button role="tab" id="own-tab-${name}" aria-controls="own-panel" tabindex="${draft.tab === name ? 0 : -1}" aria-selected="${draft.tab === name}" class="${draft.tab === name ? "on" : ""}" data-action="own-tab" data-key="${name}">${escape(t("ownTab_" + name))}</button>`).join("")}</div>` +
         `<div class="setup-body" role="tabpanel" id="own-panel" aria-labelledby="own-tab-${draft.tab}">${{ engine: engineTab, model: modelTab, where: whereTab, sources: sourcesTab }[draft.tab]()}</div>` +
         `<footer class="setup-foot"><small class="own-warn" role="status">${escape(draft.error)}</small><span class="scheme-spacer"></span>` +
-        `<button class="btn" data-action="own-close">${escape(t("cancel"))}</button><button class="btn primary" data-action="own-apply"${draft.busy ? " disabled" : ""}>${escape(t("done"))}</button></footer>`;
+        `<button class="btn" data-action="own-close">${escape(t("cancel"))}</button><button class="btn primary" data-action="own-apply"${draft.busy ? " disabled" : ""}>${escape(t("done"))}</button></footer>`);
       if (same) root.querySelector(".setup-body").scrollTop = scrolled;
       if (draft.show) root.querySelector(draft.show)?.scrollIntoView({ block: "start" });
       draft.show = "";
-      if (held) {
+      if (held && !stayed) {
         const node = root.querySelector(held);
         node?.focus({ preventScroll: true });
         if (caret !== null && node?.setSelectionRange && node.type !== "checkbox") try { node.setSelectionRange(caret, caret); } catch { /* a field without a caret */ }

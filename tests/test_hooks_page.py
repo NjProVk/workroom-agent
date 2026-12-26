@@ -113,6 +113,19 @@ def test_ready_ones_a_script_and_trying_it(page):  # noqa: F811
     expect(page.locator('#settings-tab-webhooks')).to_have_attribute("aria-selected", "true")
 
 
+def test_the_next_hook_is_written_while_the_first_is_tried(page):  # noqa: F811
+    hooks(page)
+    page.locator('[data-action="hook-ready"]').nth(1).click()
+    page.locator('[data-action="hook-ready"]').nth(1).click()
+    page.evaluate("window.__fixture.hookTry = { kind: 'told', text: 'F841 never used' }; window.__fixtureReply = (method) => (method === 'hook_try' ? { delay: 250 } : null)")
+    page.locator('[data-action="hook-try"]').first.click()
+    seconds = page.locator('[data-tool-hook="timeout"][data-index="1"]')
+    seconds.fill("")  # an empty number is not thirty again while its next one is being thought of
+    expect(page.locator(".hook-tried")).to_be_visible()
+    page.keyboard.type("90")
+    expect(seconds).to_have_value("90")
+
+
 @pytest.mark.parametrize("event, code, kind, text", [
     ("pre_tool_use", "", "goes", ""),
     ("pre_tool_use", "sys.stderr.write('not here'); sys.exit(2)", "denied", "not here"),

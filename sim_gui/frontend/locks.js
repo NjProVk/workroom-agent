@@ -123,9 +123,9 @@ window.LocksPage = (function locksPage() {
     function draw() {
       const root = document.getElementById("locks-root");
       if (!root) return;
-      const at = document.activeElement?.id, place = document.activeElement?.selectionStart;
-      root.innerHTML = tabs();
+      const at = document.activeElement?.id, place = document.activeElement?.selectionStart, stayed = Redraw.into(root, tabs());
       root.querySelectorAll("select").forEach(InlineSelect.attach);
+      if (stayed) return;
       const field = at && document.getElementById(at);
       if (field && root.contains(field)) {
         field.focus({ preventScroll: true });

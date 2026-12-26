@@ -53,6 +53,7 @@ The file viewer checks `Path.resolve()` and allows only approved paths inside th
 - New interface action: add a `data-action` handler in `frontend/app.js` and, if access to Python is needed, a separate allowed RPC operation in `bridge.py`.
 - New setting: update `DEFAULTS`, validation, and, if needed, `ENGINE_KEYS` in `services/settings.py`. Add the field to the frontend and text to `frontend/locales`.
 - New event: transform the history in `services/store.py` and render the block in the frontend.
+- A part of the page that is drawn anew by itself (an event of the app, a late answer) gets its HTML through `Redraw.into` (`frontend/redraw.js`): the field somebody types in stays in the page, with its cursor, its selection and a word half composed. `innerHTML` would take it away.
 - Long-running operation: use `Bridge.background` to keep the Qt main thread free.
 - Add new tools and agent behaviors to the original `agent_sim`. The GUI continues to use the same engine.
 

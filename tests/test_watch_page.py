@@ -421,6 +421,26 @@ def test_a_look_that_is_no_longer_wanted_changes_nothing(world, page):  # noqa: 
     expect(form.locator("#watch-tried")).to_be_empty()
 
 
+def test_the_form_is_filled_on_while_the_first_look_is_taken(world, page):  # noqa: F811
+    """The address is left with Tab, which begins the look, and its answer comes in the middle of the next words."""
+    page.evaluate("""() => { const ask = window.fixtureAnswer; window.held = [];
+      window.fixtureAnswer = (method, args) => { const told = ask(method, args); return JSON.parse(args).action === 'try' ? new Promise((go) => window.held.push(() => told.then(go))) : told; }; }""")
+    world.show().click()
+    page.locator("#watch-new").click()
+    form = page.locator("#watch-form")
+    for field, first, then, whole in (("#watch-name", "Квартира ", "на Лесной", "Квартира на Лесной"), ("#watch-most-told", "1", "2", "12")):
+        form.locator("#watch-address").fill(FLAT)
+        form.locator("#watch-try").click()
+        page.wait_for_function("window.held.length === 1")
+        form.locator(field).click()
+        page.keyboard.press("Control+a")
+        page.keyboard.type(first)
+        page.evaluate("window.held.shift()()")
+        expect(form.locator("#watch-tried")).to_contain_text("92 000")
+        page.keyboard.type(then)
+        expect(form.locator(field)).to_have_value(whole)
+
+
 def test_a_site_that_never_answered_is_not_called_unseen(world, page):  # noqa: F811
     world.there[FLAT] = Trouble("away")
     row = world.save(name="Квартира", source={"kind": "page", "address": FLAT, "local": True})

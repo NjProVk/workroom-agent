@@ -114,12 +114,14 @@ window.WhatIf = (function whatIf() {
       if (!known) return typedFields(model);
       const claude = /^https:\/\/api\.anthropic\.com/i.test(place.host());
       const result = count([offer("x", listed.ok ? listed : own, !claude || switched("claude_prompt_cache"))]);
-      if (!result) return says(t("wiCounting"), true);
-      if (result.failed) return says(t("wiFailed"));
+      // The prices are typed one after another: their fields stay while the sum of the first is counted.
+      const fields = listed.ok ? "" : typedFields(model);
+      if (!result) return says(t("wiCounting"), true) + fields;
+      if (result.failed) return says(t("wiFailed")) + fields;
       const one = result.offers.x || {}, atHome = LOCAL.has(place.provider()) || !cloudHost(place.host());
       const note = one.compactions ? t("wiSqueezed").replace("{count}", one.compactions) : "";
       return (atHome ? says(t("wiLocal")) : "") + (one.small ? says(t("wiSmall")) : line(one.usd, listed.ok ? listed.name || listed.id : model, note)) +
-        facts(result) + (listed.ok ? says(t("wiSource").replace("{model}", listed.id)) : typedFields(model));
+        facts(result) + (listed.ok ? says(t("wiSource").replace("{model}", listed.id)) : fields);
     }
 
     /* Other models beside the one set here: each at its public prices. */
@@ -168,16 +170,11 @@ window.WhatIf = (function whatIf() {
       for (const root of document.querySelectorAll("[data-what-if]")) {
         const place = places.get(root.dataset.whatIf);
         if (!place) continue;
-        const at = root.contains(document.activeElement) ? document.activeElement : null;
-        const name = at && ["data-wi-model", "data-wi-price"].find((attribute) => at.hasAttribute(attribute));
-        const value = name && at.getAttribute(name), typed = name ? at.value : "";
-        const chose = at?.classList.contains("inline-select-trigger");
+        const chose = root.contains(document.activeElement) && document.activeElement.classList.contains("inline-select-trigger");
         window.InlineSelect?.close();
-        root.innerHTML = inner(place);
+        Redraw.into(root, inner(place), true);
         root.querySelectorAll("select").forEach((select) => window.InlineSelect?.attach(select));
-        const again = name ? root.querySelector(value ? `[${name}="${value}"]` : `[${name}]`) : chose ? root.querySelector(".inline-select-trigger") : null;
-        if (again && name) again.value = typed;
-        again?.focus({ preventScroll: true });
+        if (chose) root.querySelector(".inline-select-trigger")?.focus({ preventScroll: true });
       }
     }
     /* A figure has come: the blocks and the companies' tables show it. */

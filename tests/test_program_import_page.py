@@ -151,6 +151,22 @@ def test_an_answer_for_a_form_that_was_left_goes_nowhere(tab, form, monkeypatch)
     expect(form.locator('#bounty-take-find')).to_be_enabled()
 
 
+def test_the_form_is_filled_on_while_a_program_is_looked_for(tab, form, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(scope_import, "listing", lambda platform, _folder: LISTS[platform])
+    form.locator('#bounty-take-name').fill('shop')
+    name = form.locator('#bounty-name')
+    tab.evaluate("""() => { const ask = window.fixtureAnswer; window.held = [];
+      window.fixtureAnswer = (method, args) => { const told = ask(method, args); return method === 'program_import' ? new Promise((go) => window.held.push(() => told.then(go))) : told; }; }""")
+    form.locator('[data-action="bounty-take-find"]').click()
+    tab.wait_for_function("window.held.length === 1")
+    name.click()
+    tab.keyboard.type("Shop ")
+    tab.evaluate("window.held.shift()()")
+    expect(form.locator('#bounty-take-find')).to_be_enabled()
+    tab.keyboard.type("of tests")
+    expect(name).to_have_value("Shop of tests")
+
+
 def test_the_targets_are_hidden_from_a_cloud_model_with_a_switch(tab, form):  # noqa: F811
     form.locator('#bounty-name').fill('Shop')
     form.locator('#bounty-folder').click()

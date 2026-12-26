@@ -112,10 +112,10 @@ window.HooksPage = (function hooksPage() {
         row[key] = input.type === "checkbox" ? input.checked : key === "timeout" ? Number(input.value) || 30 : input.value;
       }
     }
-    function again(work) {
+    function again(work, news = false) {
       capture();
       work?.();
-      redraw();
+      redraw(news);
     }
     function choose(row, index, name, on) {
       const mine = chosen(row).filter((one) => one !== name);
@@ -221,7 +221,7 @@ window.HooksPage = (function hooksPage() {
           }
           mine.busy = false;
           if (root()?.querySelector("[data-hook-row]")) {
-            again();
+            again(null, true);
             if (mine.tried) Access.say(outcome(mine.tried));
           }
           return true;

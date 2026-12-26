@@ -28,6 +28,8 @@ window.ModelField = (function modelField() {
     const boxOf = (key) => document.querySelector(`[data-model-field="${CSS.escape(key)}"]`);
     const keyOf = (node) => node?.closest?.("[data-model-field]")?.dataset.modelField;
     const known = (key) => lists.get(JSON.stringify(places.get(key).source()));
+    /* The page may have been drawn anew around the field (redraw.js), and the list went with it. */
+    const listed = () => (open && boxOf(open.key)?.querySelector(".model-menu") ? open : (open = null));
 
     /* source(): what to ask with; keyField: where its API key is typed; fill: the only model of a server is put into an empty field. */
     function markup(key, { id, label, value, attributes, help = "", placeholder = "", source, fill = true, keyField = "" }) {
@@ -108,7 +110,8 @@ window.ModelField = (function modelField() {
       note(key);
       const input = box.querySelector("input");
       if (pressed && place.fill && answer.models.length === 1 && !input.value.trim()) return pick(key, answer.models[0]);
-      if (pressed) input.focus({ preventScroll: true });
+      const here = document.activeElement;
+      if (pressed && (here === document.body || box.contains(here))) input.focus({ preventScroll: true }); // else another field is written in by now
       if (document.activeElement === input) show(key);
     }
     /* What a check of the same server has found: no second question for it. */
@@ -123,8 +126,8 @@ window.ModelField = (function modelField() {
       if (!key || !places.has(key)) return;
       const name = event.target.closest("[data-model-name]")?.dataset.modelName;
       if (name !== undefined) pick(key, name);
-      else if (event.target.closest("[data-model-show]")) open ? close() : ask(key, true);
-      else if (event.target.matches("input")) known(key) ? open || show(key) : ask(key, false);
+      else if (event.target.closest("[data-model-show]")) listed() ? close() : ask(key, true);
+      else if (event.target.matches("input")) known(key) ? listed() || show(key) : ask(key, false);
     });
     document.addEventListener("input", (event) => {
       for (const [key, { source, keyField }] of places) if (keyField && event.target.id === keyField) given.set(key, originOf(source().url));
@@ -138,7 +141,7 @@ window.ModelField = (function modelField() {
       const key = event.target.matches?.("[data-model-field] input") && keyOf(event.target);
       if (!key || !places.has(key)) return;
       const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-      if (step && !open) known(key) ? show(key) : ask(key, false);
+      if (!listed() && step) known(key) ? show(key) : ask(key, false);
       else if (step) {
         const rows = [...boxOf(key).querySelectorAll("[data-model-name]")];
         open.at = open.at < 0 && step < 0 ? rows.length - 1 : (open.at + step + rows.length) % rows.length;

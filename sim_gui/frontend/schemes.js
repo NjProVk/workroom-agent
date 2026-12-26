@@ -620,18 +620,17 @@ window.SchemesPage = (function schemesPage() {
       const selected = view.selected;
       if (selected.kind === "block") {
         const block = view.scheme.blocks.find((row) => row.id === selected.id);
-        if (block) { root.innerHTML = blockForm(block); return; }
+        if (block) return Redraw.into(root, blockForm(block));
       }
       if (selected.kind === "link") {
         const link = view.scheme.links.find((row) => row.id === selected.id);
-        if (link) { root.innerHTML = linkForm(link); return; }
+        if (link) return Redraw.into(root, linkForm(link));
       }
       if (selected.kind === "helper") {
         const { block, helper } = team.find(view.scheme, selected.id);
-        if (helper) { root.innerHTML = team.helperForm(block, helper, view.scheme, view.data); return; }
+        if (helper) return Redraw.into(root, team.helperForm(block, helper, view.scheme, view.data));
       }
-      if (selected.kind === "finish") { root.innerHTML = finishForm(view.scheme); return; }
-      root.innerHTML = schemeForm(view.scheme);
+      return Redraw.into(root, selected.kind === "finish" ? finishForm(view.scheme) : schemeForm(view.scheme));
     }
     /* The scheme's own panel says, in order, what it is, how it starts (by hand, or from another
        program through a webhook made right here), what happens when the work is done (set up in

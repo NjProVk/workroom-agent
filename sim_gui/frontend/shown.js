@@ -86,15 +86,15 @@ window.ShownPage = { create(host) {
     const at = active?.id && main.contains(active) ? { id: active.id, from: active.selectionStart, to: active.selectionEnd } : null;
     const typed = same ? [...main.querySelectorAll("[data-typed][id]")].map((node) => [node.id, node.dataset.of, node.value]) : [];
     Object.assign(view, { what, html, drawing: true }); // a field taken away says "changed", as if it had been left
-    main.innerHTML = html;
+    const stayed = same ? Redraw.into(main, html, !!active?.dataset.typed) : void (main.innerHTML = html);
     view.drawing = false;
     main.querySelectorAll("select").forEach(InlineSelect.attach);
     for (const [id, of, value] of typed) {
       const node = document.getElementById(id);
-      if (node && node.dataset.of === of) keepTyped(node, value);
+      if (node && node.dataset.of === of && !(stayed && node === active)) keepTyped(node, value);
     }
     main.scrollTop = top;
-    const field = at && document.getElementById(at.id);
+    const field = at && !stayed && document.getElementById(at.id);
     if (field) {
       field.focus({ preventScroll: true });
       try { field.setSelectionRange(at.from, at.to); } catch { /* a number has no caret */ }

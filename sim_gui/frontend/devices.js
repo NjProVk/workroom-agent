@@ -58,8 +58,7 @@ window.DevicesPage = (function devicesPage() {
       view.loading = false;
       draw();
     }
-    /* Drawn only when something in it is different. The field that is typed into stays the very same one: what is marked in a
-       number cannot be read, and so not put back into another. view.html "": it goes back to what holds. */
+    /* Drawn only when something in it is different, around the field that is typed in. view.html "": it goes back to what holds. */
     function draw(focus = "") {
       const node = root();
       if (!node) return;
@@ -68,14 +67,13 @@ window.DevicesPage = (function devicesPage() {
       const active = node.contains(document.activeElement) ? document.activeElement : null, held = focus || active?.id || "";
       const at = active && !focus && active.selectionStart != null ? [active.selectionStart, active.selectionEnd] : null;
       const main = document.getElementById("settings-main"), top = main?.scrollTop || 0;
-      const typed = active?.matches("input:not([type=checkbox])") && active.id && !focus && view.html ? active : null;
+      const news = !focus && !!view.html;
       view.drawing = true;
-      node.innerHTML = view.html = html;
-      if (typed) document.getElementById(typed.id)?.replaceWith(typed);
+      const stayed = Redraw.into(node, view.html = html, news);
       view.drawing = false;
       node.querySelectorAll("select").forEach(InlineSelect.attach);
       if (main) main.scrollTop = top;
-      const next = held && document.getElementById(held);
+      const next = held && (focus || !stayed) && document.getElementById(held);
       if (next) {
         next.focus({ preventScroll: !focus });
         if (at) next.setSelectionRange(...at);
@@ -561,10 +559,6 @@ window.DevicesPage = (function devicesPage() {
         if (data.labelFor && /[,\s]$/.test(target.value)) addLabel(target);
       });
       node.addEventListener("change", changed);
-      // Drawn anew under the user's hands, a field no longer says that it was changed: leaving it keeps what was typed.
-      node.addEventListener("focusout", ({ target }) => {
-        if (target.dataset.config in view.config) changed({ target });
-      });
       node.addEventListener("keydown", (event) => {
         const { target, key } = event, data = target.dataset;
         if (key === "Enter" && data.labelFor && target.value.trim()) { event.preventDefault(); addLabel(target); }

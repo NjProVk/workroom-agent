@@ -27,7 +27,7 @@ window.ChannelsPage = (function channelsPage() {
     function draw() {
       const root = document.getElementById("channels-root");
       if (!root) return;
-      root.innerHTML = body();
+      Redraw.into(root, body(), true);
       root.querySelectorAll("select").forEach(InlineSelect.attach); // the app's own lists, as on every page
     }
     /* A switch with its text, as the rest of Settings has them (not a bare checkbox). */
@@ -215,6 +215,7 @@ window.ChannelsPage = (function channelsPage() {
             view.result[data.id] = { ok: false, text: error.message };
           }
           view.data = await rpc("channels", {});
+          capture(); // a form may have been opened meanwhile
           break;
         case "channel-folder":
           await rpc("channel_folder", {});

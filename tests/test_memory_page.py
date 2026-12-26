@@ -330,6 +330,24 @@ def test_the_notes_of_a_project_that_was_renamed(desk, tmp_path):
     assert len(desk.own.all()) == 2
 
 
+def test_the_search_goes_on_while_the_notes_are_tidied(desk, monkeypatch):
+    monkeypatch.setattr(desk.bridge.memory, "tidy_plan", lambda *_args: lambda: {"id": "x", "own": True})
+    monkeypatch.setattr(desk.bridge.memory, "tidy", lambda _args: lambda: {"cards": []})
+    page = desk.page
+    page.evaluate("""() => { const ask = window.memoryBackend; window.held = [];
+      window.memoryBackend = (args) => { const told = ask(args); return args.action === 'tidy' ? new Promise((go) => window.held.push(() => told.then(go))) : told; }; }""")
+    desk.open()
+    search = page.locator("#memory-search")
+    page.locator("#memory-tidy").click()
+    page.wait_for_function("window.held.length === 1")
+    search.click()
+    page.keyboard.type("модели ")
+    page.evaluate("window.held.shift()()")
+    expect(page.locator(".toast")).to_contain_text(["Порядок"])
+    page.keyboard.type("диске")
+    expect(search).to_have_value("модели диске")
+
+
 def test_the_connection_picked_for_a_new_chat_goes_with_the_request(desk, monkeypatch):
     asked = []
     monkeypatch.setattr(desk.bridge.memory, "tidy_plan", lambda _session, _books, args: asked.append(args) or (lambda: {"id": "x", "own": True}))

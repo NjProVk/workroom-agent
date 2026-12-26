@@ -123,10 +123,9 @@ window.WatchersPage = (function watchersPage() {
     function part(id, html) {
       const node = document.getElementById(id);
       if (!node || view.drawn[id] === html) return;
-      const held = node.contains(document.activeElement) ? document.activeElement.id : "";
-      node.innerHTML = view.drawn[id] = html;
+      const held = node.contains(document.activeElement) ? document.activeElement.id : "", stayed = Redraw.into(node, view.drawn[id] = html);
       node.querySelectorAll("select").forEach(InlineSelect.attach);
-      if (held) document.getElementById(held)?.focus({ preventScroll: true });
+      if (held && !stayed) document.getElementById(held)?.focus({ preventScroll: true });
     }
     function draw() {
       if (!isOpen() || !view.data) return;
@@ -288,20 +287,20 @@ window.WatchersPage = (function watchersPage() {
       const active = focus || (node.contains(document.activeElement) ? document.activeElement.id : ""), top = node.scrollTop;
       const step = (number, title, body) => `<section class="watch-step" aria-labelledby="watch-step-${number}"><h4 id="watch-step-${number}"><b aria-hidden="true">${number}</b>${escape(t(title))}</h4>${body}</section>`;
       view.drawn["watch-detail"] = "";
-      node.innerHTML = `<div class="watch-making"><form id="watch-form" class="watch-form" onsubmit="return false"><h3>${escape(t(one.id ? "watchEdit" : "watchNewTitle"))}</h3>` + (one.id ? "" : inWords()) +
+      const stayed = Redraw.into(node, `<div class="watch-making"><form id="watch-form" class="watch-form" onsubmit="return false"><h3>${escape(t(one.id ? "watchEdit" : "watchNewTitle"))}</h3>` + (one.id ? "" : inWords()) +
         field("name", t("watchName"), input("name", "name", one.name, `maxlength="80" placeholder="${escape(t("watchNameHint"))}"`)) +
         step(1, "watchStep1", source(one)) + step(2, "watchStep2", when(one)) + step(3, "watchStep3", steps(one)) + further(one) +
         `<footer class="watch-foot"><button type="button" class="btn primary" data-action="watch-save" id="watch-save"${view.busy ? " disabled" : ""}>${icon("check")}${escape(t(one.id ? "save" : "watchStart"))}</button>` +
         `<button type="button" class="btn" data-action="watch-cancel">${escape(t("cancel"))}</button>` +
         (view.tried?.trouble && view.saving ? `<button type="button" class="btn" data-action="watch-anyway">${escape(t("watchAnyway"))}</button>` : "") + `</footer></form>` +
-        `<aside id="watch-ahead" aria-label="${escape(t("watchAhead"))}"></aside></div>`;
+        `<aside id="watch-ahead" aria-label="${escape(t("watchAhead"))}"></aside></div>`) && !focus;
       view.drawn["watch-ahead"] = "";
       fillWords();
       ahead();
       node.querySelectorAll("button:not([type])").forEach((button) => { button.type = "button"; });
       node.querySelectorAll("select").forEach(InlineSelect.attach);
       node.scrollTop = top;
-      const held = active && document.getElementById(active);
+      const held = active && !stayed && document.getElementById(active);
       if (held) (held.closest(".inline-select")?.querySelector(".inline-select-trigger") || held).focus({ preventScroll: !focus });
     }
 
@@ -426,17 +425,18 @@ window.WatchersPage = (function watchersPage() {
         `<div class="watch-two">${field("most-told", t("watchMostToldLabel"), input("most-told", "most.told", one.most.told, 'inputmode="numeric"'))}${field("most-model", t("watchMostModelLabel"), input("most-model", "most.model", one.most.model, 'inputmode="numeric"'))}</div></section>`;
     }
 
-    /* What is typed goes to the form's own copy at once. ------------------------------------------------------------- */
+    /* What is typed goes to the form's own copy at once; true when it was another thing before. ----------------------- */
     function put(path, given) {
-      const names = path.split("."), last = names.pop();
-      names.reduce((at, name) => (at[name] ??= {}), view.form)[last] = given;
+      const names = path.split("."), last = names.pop(), at = names.reduce((part, name) => (part[name] ??= {}), view.form), other = at[last] !== given;
+      at[last] = given;
+      return other;
     }
     function typed(event) {
       if (event.target.id === "watch-say") view.say = event.target.value;
       const path = isOpen() && view.form && event.target.dataset?.watch;
       if (!path) return;
-      put(path, event.target.type === "checkbox" ? event.target.checked : event.target.value);
-      if (path.startsWith("source.")) view.tried = view.saving = null; // what was seen was of another source
+      const other = put(path, event.target.type === "checkbox" ? event.target.checked : event.target.value);
+      if (other && path.startsWith("source.")) view.tried = view.saving = null; // what was seen was of another source
       ahead();
       if (event.type === "change" && path.endsWith(".model")) { // chosen anew: of the connection in use
         put(path.replace(/model$/, "connection"), "now");

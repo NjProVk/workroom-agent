@@ -143,7 +143,7 @@ window.ExternalModels = (function externalModels() {
           results[row.id] = answer;
           if (state.settingsTab === "external" && state.settingsDraft) {
             capture();
-            renderSettings();
+            renderSettings(true);
           }
           return true;
         }

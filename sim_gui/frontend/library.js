@@ -89,7 +89,7 @@ window.ProjectLibrary = (function projectLibrary() {
       const node = document.getElementById(id);
       if (!node || view.drawn[id] === html) return;
       view.drawn[id] = html;
-      node.innerHTML = html;
+      Redraw.into(node, html, true);
     }
 
     /* folder, name: a library that belongs to no project of the chat's, a course's own books. */

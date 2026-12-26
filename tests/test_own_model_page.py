@@ -179,6 +179,19 @@ def test_the_window_closes_by_esc_alone_and_keeps_what_was_chosen(desk, tmp_path
     expect(desk.card()).to_contain_text("Другая папка")
 
 
+def test_a_folder_is_written_over_while_the_window_is_drawn_anew(desk):
+    setup(desk)
+    desk.card().locator('[data-action="own-change"][data-tab="engine"]').click()
+    window = desk.page.locator(".own-dialog")
+    window.locator('[data-action="own-tab"][data-key="where"]').click()
+    folder = window.locator('[data-own-input="folder_models"]')
+    folder.click()
+    desk.page.keyboard.press("Control+a")
+    desk.page.evaluate("window.__fixture.send('own_model', null)")
+    desk.page.keyboard.type("D:/models")
+    expect(folder).to_have_value("D:/models")
+
+
 def test_failures_say_what_to_do(desk, monkeypatch):
     type(desk.world).starts = False
     desk.settings()

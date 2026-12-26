@@ -72,12 +72,12 @@ window.ProgramsPage = (function programsPage() {
       if (!node) return;
       const held = focus || (node.contains(document.activeElement) ? document.activeElement.id : "");
       const main = document.getElementById("settings-main"), top = main?.scrollTop || 0;
-      node.innerHTML = body();
+      const stayed = Redraw.into(node, body());
       node.querySelectorAll("select").forEach(InlineSelect.attach);
       node.querySelectorAll("textarea[data-lines]").forEach(grow);
       node.querySelectorAll("textarea[data-grows]").forEach(growPlain);
       if (main) main.scrollTop = top;
-      if (held) document.getElementById(held)?.focus({ preventScroll: !focus });
+      if (held && (focus || !stayed)) document.getElementById(held)?.focus({ preventScroll: !focus });
     }
     function body() {
       if (view.data && view.draft) return editor(view.draft);

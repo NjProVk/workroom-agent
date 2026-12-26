@@ -122,7 +122,7 @@ window.ModelServers = (function modelServers() {
     let shown = null; // { id, text }: a server's output under its card
     let looked = ""; // the model beside which no vision file was found
     const open = () => state.settingsDraft && state.settingsTab === "servers";
-    const redraw = () => { if (open()) renderSettings(); };
+    const redraw = () => { if (open()) renderSettings(true); };
     const kindOf = (row) => ENGINES[row.engine] || ENGINES.custom;
     /* What this computer has for the engine in the editor (model_catalog.py): its program, found where
        the profile says, on PATH or where its installer puts it, and its models. Strata names a model

@@ -404,7 +404,7 @@ window.ResearchSettings = (function researchSettings() {
           }
           if (state.settingsTab === "research" && state.settingsDraft) {
             capture();
-            renderSettings();
+            renderSettings(true);
           }
           return true;
         }

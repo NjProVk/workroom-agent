@@ -138,14 +138,15 @@ window.StudyPage = (function studyPage() {
     function part(id, html) {
       const node = root && document.getElementById(id);
       if (!node || view.drawn[id] === html) return false;
-      const held = node.contains(document.activeElement) ? document.activeElement.id : "", marked = held && document.activeElement.selectionStart;
-      node.innerHTML = view.drawn[id] = html;
+      const active = document.activeElement, held = node.contains(active) ? active.id : "", marked = held && active.selectionStart;
+      const said = held && ("studyText" in active.dataset ? textOf(active.dataset.studyText) : "studyGap" in active.dataset ? gapsOf(taskHere())[active.dataset.studyGap] ?? "" : null);
+      const stayed = Redraw.into(node, view.drawn[id] = html, said === active?.value);
       node.hidden = !html;
       node.querySelectorAll("select").forEach(InlineSelect.attach);
       node.querySelectorAll("[data-study-text]").forEach((field) => { field.value = textOf(field.dataset.studyText); });
       node.querySelectorAll("[data-study-gap]").forEach((field) => { field.value = gapsOf(taskHere())[field.dataset.studyGap] ?? ""; });
       node.querySelectorAll("[data-study-say]").forEach((field) => { field.checked = probe.ticked(field); });
-      const again = held && document.getElementById(held);
+      const again = held && !stayed && document.getElementById(held);
       if (again) {
         again.focus({ preventScroll: true });
         try { if (marked != null) again.setSelectionRange(marked, marked); } catch { /* a field without a cursor */ }
@@ -153,6 +154,12 @@ window.StudyPage = (function studyPage() {
       return true;
     }
     const textOf = (path) => view.words[path] ?? String(view.typed[path] ?? "");
+    /* A model's answer comes late: the focus goes on from the part it was asked in, not from another field that is written in by now. */
+    function lead(part, node) {
+      const here = document.activeElement, away = here?.matches("input, textarea") && !here.closest("#" + part);
+      if (!away) node?.focus({ preventScroll: true });
+      return !away;
+    }
     function draw() {
       if (!root?.isConnected) return;
       const now = screen(), name = `${now}:${view.id}`;
@@ -654,12 +661,8 @@ window.StudyPage = (function studyPage() {
       view.heard[task.id] = { ...told.heard, sure };
       draw();
       const now = taskHere();
-      if (now?.id === task.id && now.done.open) $("#study-next")?.focus({ preventScroll: true });
-      else if (now?.id === task.id) {
-        const field = $(ANSWERS);
-        field?.focus({ preventScroll: true });
-        field?.select?.();
-      }
+      if (now?.id === task.id && now.done.open) lead("study-task", $("#study-next"));
+      else if (now?.id === task.id && lead("study-task", $(ANSWERS))) $(ANSWERS)?.select?.();
       if (told.heard?.ask) await call("say", { task: task.id }, "say:" + task.id);
     }
     async function go(stage, task = 0) {
@@ -763,7 +766,7 @@ window.StudyPage = (function studyPage() {
         case "study-depth":
           if ($("#study-depth-" + data.depth)?.getAttribute("aria-pressed") === "true") break;
           await call("depth", { step: data.step, depth: data.depth }, `depth:${data.step}:${data.depth}`);
-          $("#study-depth-" + data.depth)?.focus({ preventScroll: true });
+          lead("study-task", $("#study-depth-" + data.depth));
           break;
         case "study-next": await next(); break;
         case "study-option": view.typed[task.id] = data.value; draw(); break;
@@ -778,8 +781,8 @@ window.StudyPage = (function studyPage() {
         case "study-answer": await answer(!!data.sure); break;
         case "study-did": await send(task, data.value, true); break;
         case "study-more": await call("more", { task: task.id }, "more:" + task.id); break;
-        case "study-hint": await call("hint", { task: task.id }); $(ANSWERS)?.focus({ preventScroll: true }); break;
-        case "study-solution": await call("solution", { task: task.id }); $("#study-next")?.focus({ preventScroll: true }); break;
+        case "study-hint": await call("hint", { task: task.id }); if (!document.activeElement?.matches(ANSWERS)) lead("study-task", $(ANSWERS)); break;
+        case "study-solution": await call("solution", { task: task.id }); lead("study-task", $("#study-next")); break;
         case "study-bad":
           if (await ask({ title: t("studyBadAsk"), text: t("studyBadText"), yes: t("studyBadYes") })) await call("bad", { task: data.id });
           break;
@@ -884,7 +887,7 @@ window.StudyPage = (function studyPage() {
       if (!told) view.words.talk = [text, view.words.talk].filter(Boolean).join("\n"); // unanswered, it is the learner's again
       view.drawn["study-teacher"] = "";
       draw();
-      $("#study-talk")?.focus({ preventScroll: true });
+      lead("study-teacher", $("#study-talk"));
     }
     async function wish() {
       const text = view.words.wishes.trim();
@@ -901,7 +904,7 @@ window.StudyPage = (function studyPage() {
         view.drawn["study-wishes"] = "";
         draw();
       }
-      ($("#study-wish-yes") || $("#study-wishes-text"))?.focus({ preventScroll: true });
+      lead("study-wishes", $("#study-wish-yes") || $("#study-wishes-text"));
     }
 
     /* Notes out of a lesson: a button over what is selected in it ------------------------------------------------------- */

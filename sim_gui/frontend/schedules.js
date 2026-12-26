@@ -81,7 +81,7 @@ window.Schedules = (function schedules() {
       }
       if (state.settingsTab === "schedules" && state.settingsDraft) {
         capture();
-        renderSettings();
+        renderSettings(true);
       }
     }
 
@@ -165,7 +165,7 @@ window.Schedules = (function schedules() {
       view = next;
       if (state.settingsTab === "schedules" && state.settingsDraft && document.querySelector("[data-schedule]")) {
         capture();
-        renderSettings();
+        renderSettings(true);
       }
     }
 

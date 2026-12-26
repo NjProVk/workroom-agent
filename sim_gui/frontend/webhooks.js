@@ -32,7 +32,7 @@ window.WebhooksPage = (function webhooksPage() {
     function draw() {
       const root = document.getElementById("webhooks-root");
       if (!root) return;
-      root.innerHTML = body();
+      Redraw.into(root, body(), true);
       root.querySelectorAll("select").forEach(InlineSelect.attach); // the app's own lists, as on every page
     }
     /* A switch with its text, as the rest of Settings has them (not a bare checkbox). */
@@ -99,13 +99,14 @@ window.WebhooksPage = (function webhooksPage() {
     /* Whether calls are taken, at once; the address and the port as they stand in the fields. */
     async function configure(enabled) {
       capture();
-      const { host: address, port, public_url } = { ...view.data, ...view.server };
+      const { host: address, port, public_url } = { ...view.data, ...view.server }, sent = JSON.stringify(view.server);
       try {
         view.data = await rpc("webhooks_configure", { enabled, host: address, port: Number(port), public_url });
       } catch (error) {
         return wrong(error, "data-hook-server");
       }
-      view.server = null;
+      capture(); // what was typed while the app answered is not kept yet
+      if (JSON.stringify(view.server) === sent) view.server = null;
       draw();
       const { running, base_url, error } = view.data;
       Access.say(running ? t("webhooksListening").replace("{url}", base_url) : error || t("webhooksOff"));

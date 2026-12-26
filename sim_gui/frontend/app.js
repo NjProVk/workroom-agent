@@ -1446,7 +1446,7 @@
     closeModal: (...of) => closeModal(...of), selectSession: (id) => selectSession(id), money: (usd) => costs.money(usd), setMarkup });
   // Tasks in the sidebar, and what goes with them: a project's check before
   // the answer, its library, the page for a phone.
-  const settingsRedraw = () => { captureSettings(); renderSettings(); };
+  const settingsRedraw = () => { captureSettings(); renderSettings(true); };
   const tasksPage = TasksPage.create({ state, rpc, t, escape, icon, toast, plural, duration, ask, lost: (row) => connections.lost(row), closeModal: () => closeModal(),
     openChat: (id) => selectSession(id) });
   const answerChecks = AnswerChecks.create({ state, rpc, t, escape, icon, toast, renderSettings: settingsRedraw,
@@ -1536,7 +1536,7 @@
   const answerText = (message) => (message.blocks || []).filter((block) => block.type === "content").map((block) => block.text).join("\n\n");
   const channelsPage = ChannelsPage.create({ state, rpc, t, escape, icon, toast, ask });
   const webhooksPage = WebhooksPage.create({ state, rpc, t, escape, icon, toast, ask, modelField, lost: (row) => connections.lost(row) });
-  const hooksPage = HooksPage.create({ state, rpc, t, escape, icon, toast, toggle: (...args) => toggle(...args), offNote: (...args) => offNote(...args), projectArgs: () => projectArgs(), redraw: () => renderSettings() });
+  const hooksPage = HooksPage.create({ state, rpc, t, escape, icon, toast, toggle: (...args) => toggle(...args), offNote: (...args) => offNote(...args), projectArgs: () => projectArgs(), redraw: (news) => renderSettings(news) });
   // Settings -> Bug bounty: what may be tested, from where and how fast, and what was done.
   const programsPage = ProgramsPage.create({ state, rpc, t, escape, icon, toast, ask, plural, listed, dotted, filled, openTab: showSettingsTab,
     hasTab: (tab) => SETTINGS_GROUPS.some(([, tabs]) => tabs.some(([name]) => name === tab)),
@@ -4954,7 +4954,8 @@
     ["settingsAllAtOnce", ["locks", "bounty", "devices", "webhooks", "servers", "proxies"]],
     ["nextTurn", ["provider", "generation", "agent", "research", "prompts", "commands", "subagents", "external", "permissions", "builtins", "hooks", "browser"]],
   ].flatMap(([key, tabs]) => tabs.map((tab) => [tab, key])));
-  function renderSettings() {
+  /* news: drawn by itself (redraw.js), not by a press of the user. */
+  function renderSettings(news = false) {
     // While something is searched for, its results stand here; the page is drawn once the search is cleared.
     if (!state.settingsDraft || settingsQuery()) return;
     // One stop for Tab in the list of pages (the open one); the arrow keys go through the list (roles.js).
@@ -4966,7 +4967,7 @@
     InlineSelect.close();
     const note = $(".settings-modal .settings-footer > span");
     if (note) note.textContent = SETTINGS_NOTES[state.settingsTab] && !settingsQuery() ? t(SETTINGS_NOTES[state.settingsTab]) : "";
-    $("#settings-main").innerHTML = `<div class="settings-page">${settingsPage(state.settingsTab)}</div>`;
+    Redraw.into($("#settings-main"), `<div class="settings-page">${settingsPage(state.settingsTab)}</div>`, news);
     $("#settings-main").setAttribute("aria-labelledby", "settings-tab-" + state.settingsTab);
     $$("#settings-main select").forEach(InlineSelect.attach);
     access.mark(state.settingsDraft);
@@ -4997,10 +4998,10 @@
       const marked = held && "selectionStart" in held ? [held.selectionStart, held.selectionEnd] : null;
       captureSettings();
       const main = $("#settings-main"), top = main.scrollTop;
-      renderSettings();
+      renderSettings(true);
       main.scrollTop = top;
       const field = held?.id && document.getElementById(held.id);
-      if (!field) return;
+      if (!field || field === document.activeElement) return;
       field.focus({ preventScroll: true });
       try { if (marked && marked[0] != null) field.setSelectionRange(...marked); } catch { /* a field without a cursor */ }
     });

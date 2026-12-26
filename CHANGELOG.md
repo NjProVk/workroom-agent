@@ -6,6 +6,15 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- What you type in Settings, in the first-run window and in the app's other windows stays as you typed it when news comes in at
+  that moment: a server starts, a scheduled task ends, a check answers. The cursor used to jump to the start or out of the
+  field, and a number marked to be written over came out as two numbers in one. In the forms of proxies and channels, in the
+  prices of the cost calculator and in the library's address, words were lost.
+- First start: an address typed while the app was still looking for servers went on in the field of the key.
+- Learning: when the teacher or a check of your answer takes a while and you write elsewhere by then, the cursor stays there.
+
 ## [0.11.0] - 2026-12-26
 
 The agent of one chat can write to that of another: ask it to wait, ask it a question, pass on what it found. And a message

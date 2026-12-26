@@ -366,6 +366,20 @@ def test_a_file_that_came_is_shown_in_its_folder(desk, tmp_path):
     assert until(desk, lambda: opened == [file])
 
 
+def test_how_often_is_written_over_while_the_action_is_heard_of(desk):
+    row = action(desk, schedule={"repeat": "interval", "every": 60, "time": "10:00", "enabled": True})
+    every = window(desk, row).locator("#shown-every")
+    every.click()
+    desk.page.keyboard.press("Control+a")
+    desk.hub.save({**desk.hub.find(row["id"]), "name": "Счёт за этот месяц"})
+    desk.tell()
+    expect(desk.page.locator(".shown-main")).to_contain_text("Счёт за этот месяц")
+    desk.page.keyboard.type("15")
+    expect(every).to_have_value("15")
+    desk.page.keyboard.press("Tab")
+    assert until(desk, lambda: desk.hub.find(row["id"])["schedule"]["every"] == 15)
+
+
 def test_an_empty_day_of_the_month_is_no_first_of_it(desk):
     row = action(desk, schedule={"repeat": "monthly", "day": 5, "time": "10:00", "enabled": True})
     box = window(desk, row)

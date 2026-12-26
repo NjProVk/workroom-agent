@@ -35,7 +35,7 @@ window.ProxiesPage = (function proxiesPage() {
     function draw() {
       const root = document.getElementById("proxies-root");
       if (!root) return;
-      root.innerHTML = body();
+      Redraw.into(root, body(), true);
       root.querySelectorAll("select").forEach(InlineSelect.attach);
     }
     const flag = (attributes, text, on, help = "") =>
@@ -211,6 +211,7 @@ window.ProxiesPage = (function proxiesPage() {
           } catch (error) {
             view.checks[data.id] = { ok: false, error: "proxyFailed", detail: error.message };
           }
+          capture(); // a form may have been opened meanwhile
           draw();
           Access.say(outcome(view.checks[data.id]));
           return true;

@@ -525,6 +525,43 @@ def test_a_question_leaves_its_field_at_once_and_comes_back_only_unanswered(worl
     expect(page.locator("#study-lines .mine")).to_have_count(1)
 
 
+def test_the_next_question_is_written_while_the_teacher_answers(world, page):  # noqa: F811
+    world.lesson({"kind": "gaps", "text": "I have ___ here ___ 2019.", "answers": [["been", "lived"], ["since"]], "hints": ["Когда это началось?"]})
+    page.evaluate("""() => { const ask = window.fixtureAnswer; window.held = [];
+      window.fixtureAnswer = (method, args) => { const told = ask(method, args); return new Promise((go) => window.held.push(() => told.then(go))); }; }""")
+    field, later = page.locator("#study-talk"), lambda: (page.wait_for_function("window.held.length === 1"), page.evaluate("window.held.shift()()"))
+    field.fill("Почему так?")
+    field.press("Enter")
+    page.keyboard.type("А ещё")
+    page.keyboard.press("Control+a")
+    later()
+    expect(page.locator("#study-lines")).to_contain_text(world.models.says)
+    page.keyboard.type("Почему нет?")
+    expect(field).to_have_value("Почему нет?")
+    # A gap is written over as well while the hint asked for before it comes.
+    gap = page.locator('[data-study-gap="1"]')
+    gap.fill("for")
+    page.locator('#study-task [data-action="study-hint"]').click()
+    gap.click()
+    page.keyboard.press("Control+a")
+    later()
+    expect(page.locator("#study-task")).to_contain_text("Когда это началось?")
+    page.keyboard.type("since")
+    expect(gap).to_have_value("since")
+    # Asked, and back to the task: the teacher's answer does not take the learner from it.
+    field.fill("Ты здесь?")
+    field.press("Enter")
+    gap.click()
+    page.keyboard.press("Control+a")
+    page.keyboard.type("fo")
+    later()
+    expect(page.locator("#study-lines .mine")).to_have_count(2)
+    page.wait_for_timeout(100)
+    page.keyboard.type("r")
+    expect(gap).to_have_value("for")
+    expect(field).to_have_value("")
+
+
 # The course in the learner's hands ----------------------------------------------------------------------------------------------
 def test_the_plan_is_changed_by_hand_and_gets_other_models(world, page):  # noqa: F811
     identifier = world.course(begin=False)
