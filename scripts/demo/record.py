@@ -48,6 +48,7 @@ if os.name == "nt":  # drawn so, Qt knows only the fonts it is shown
 
 import scenes  # noqa: E402
 import scenes_beside  # noqa: E402
+import scenes_chats  # noqa: E402
 import scenes_devices  # noqa: E402
 import scenes_hands  # noqa: E402
 import scenes_learning  # noqa: E402
@@ -55,7 +56,7 @@ import scenes_more  # noqa: E402
 import scenes_pages  # noqa: E402
 import style  # noqa: E402
 
-scenes.SCENES.update({**scenes_more.MORE, **scenes_beside.BESIDE, **scenes_pages.PAGES, **scenes_hands.HANDS, **scenes_learning.LEARNING, **scenes_devices.DEVICES})
+scenes.SCENES.update({**scenes_more.MORE, **scenes_beside.BESIDE, **scenes_pages.PAGES, **scenes_hands.HANDS, **scenes_learning.LEARNING, **scenes_devices.DEVICES, **scenes_chats.CHATS})
 
 VIEW = {"width": 1440, "height": 810}  # 16:9, as a screen is
 PRIVATE_FIELDS = """document.addEventListener("DOMContentLoaded", () => {

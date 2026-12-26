@@ -130,6 +130,12 @@ Se um subagente ficar bloqueado, primeiro pergunta ao agente principal, que resp
 
 ![Dois revisores: um recebe uma resposta do agente principal e o outro usa o modelo de outro provedor](docs/media/agents.webp)
 
+### Os chats escrevem uns para os outros
+
+Dois projetos dividem um computador, e um chat está prestes a atrapalhar o outro. Diga a ele: “peça ao chat do jogo para não iniciar novas compilações, estou atualizando o driver de vídeo”. Ele escreve ao agente daquele chat e mostra a resposta. O pedido fica nos dois chats até você apertar **Tudo pronto**, mesmo depois de reiniciar o computador. Se mesmo assim você pedir uma compilação ao chat que espera, ele primeiro lembra você do pedido; com o driver pronto, ele continua sozinho. Para o outro chat é o pedido de um agente, nunca a sua permissão, e o aplicativo pergunta a você antes da primeira mensagem.
+
+![Um chat pede a outro que não inicie compilações enquanto o driver de vídeo é atualizado: a resposta, um lembrete e a compilação que começa sozinha depois de “Tudo pronto”](docs/media/chats.webp)
+
 ### Esquemas: desenhe sua equipe de agentes
 
 Desenhe blocos de planejamento, programação e revisão, cada um com seu prompt do sistema, ferramentas (todas, somente leitura, selecionadas ou nenhuma), MCP e subagentes. Nas configurações avançadas do bloco, escolha modelo e provedor, raciocínio, temperatura e outros parâmetros, servidores e ferramentas MCP e quantos subagentes ele pode usar. Ligue os blocos e descreva com suas palavras quando o trabalho deve passar por cada conexão, por exemplo «os testes falharam» ou «o layout mudou». O bloco lê a condição e escolhe o caminho. Também há modelos prontos: sempre, se seguro, se inseguro ou quando algo for mencionado. O bloco principal verifica os critérios de conclusão e devolve o trabalho para outra rodada até que sejam atendidos. Ele pode retomar a conversa do bloco ou começá-la de novo. O cartão «Chegada» no esquema define o que conta como concluído, as verificações prévias e as ações seguintes: avisar, criar um commit, enviar alterações ou implantar. Quando uma verificação, como os testes, falha, a saída vai para o bloco escolhido.

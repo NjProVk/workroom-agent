@@ -130,6 +130,12 @@ Un sous-agent bloqué interroge d’abord l’agent principal, qui répond à pa
 
 ![Deux sous-agents vérifient le travail : l’un reçoit une réponse de l’agent principal, l’autre tourne sur le modèle d’un autre fournisseur](docs/media/agents.webp)
 
+### Les discussions s’écrivent
+
+Deux projets partagent un ordinateur, et une discussion va gêner l’autre. Dites-lui : « demande à la discussion du jeu de ne lancer aucune nouvelle compilation, je mets à jour le pilote graphique ». Elle écrit à l’agent de l’autre discussion et vous montre la réponse. La demande reste affichée dans les deux discussions jusqu’à ce que vous appuyiez sur **C’est prêt**, même après un redémarrage de l’ordinateur. Si vous demandez quand même une compilation à celle qui attend, elle vous rappelle d’abord la demande ; une fois le pilote en place, elle reprend d’elle-même. Pour l’autre discussion, c’est la demande d’un agent, jamais votre autorisation, et l’application vous consulte avant le premier message.
+
+![Une discussion demande à une autre de ne lancer aucune compilation pendant la mise à jour du pilote graphique : la réponse, un rappel, puis la compilation qui démarre d’elle-même après « C’est prêt »](docs/media/chats.webp)
+
 ### Schémas : dessinez votre équipe d’agents
 
 Dessinez des blocs pour la planification, le code ou la vérification. Chacun a son prompt système, ses outils (tous, en lecture seule, sélectionnés ou aucun), ses accès MCP et ses sous-agents. Dans les paramètres avancés, choisissez le modèle et le fournisseur, le raisonnement, la température et les autres paramètres, les serveurs et outils MCP ainsi que le nombre de sous-agents autorisés. Reliez les blocs et décrivez dans vos mots quand le travail doit suivre chaque lien (« les tests échouent », « la mise en page a changé »). Le bloc lit la condition et choisit sa route. Des modèles sont aussi disponibles : toujours, si sûr, si pas sûr ou si un élément est mentionné. Le bloc principal vérifie les critères de fin et renvoie le travail autant de fois que nécessaire. La discussion du bloc peut reprendre ou recommencer. La carte « Arrivée » sur le schéma définit les critères, les vérifications préalables et les actions qui suivent : notifier, créer un commit, pousser ou déployer. En cas d’échec d’une vérification, par exemple des tests, sa sortie est envoyée au bloc de votre choix.

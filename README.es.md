@@ -130,6 +130,12 @@ Si un subagente se atasca, primero pregunta al agente principal, que responde a 
 
 ![Dos subagentes revisan: uno recibe respuesta del agente principal, el otro usa un modelo de otro proveedor](docs/media/agents.webp)
 
+### Los chats se escriben entre sí
+
+Dos proyectos comparten un ordenador y un chat está a punto de estorbar al otro. Dile: «pide al chat del juego que no empiece compilaciones nuevas, estoy actualizando el controlador gráfico». Escribe al agente de ese chat y te muestra la respuesta. La petición queda en ambos chats hasta que pulses **Todo listo**, incluso después de reiniciar el ordenador. Si aun así pides una compilación al chat que espera, primero te la recuerda; cuando el controlador está listo, sigue por sí solo. Para el otro chat es la petición de un agente, nunca tu permiso, y la aplicación te pregunta antes del primer mensaje.
+
+![Un chat pide a otro que no empiece compilaciones mientras se actualiza el controlador gráfico: la respuesta, un recordatorio y la compilación que empieza sola tras «Todo listo»](docs/media/chats.webp)
+
 ### Esquemas: dibuja tu equipo de agentes
 
 Dibuja bloques de planificación, programación y revisión. Cada uno tiene su prompt del sistema, herramientas (todas, solo lectura, seleccionadas o ninguna), MCP y subagentes. En la configuración avanzada de cada bloque eliges el modelo y el proveedor, el razonamiento, la temperatura y los demás parámetros, los servidores y herramientas MCP y cuántos subagentes puede usar. Conecta los bloques y describe con tus palabras cuándo debe seguir el trabajo por cada enlace, por ejemplo «las pruebas fallan» o «ha cambiado el diseño». El bloque lee la condición y elige la ruta. También hay plantillas: siempre, si está seguro, si no está seguro o si menciona algo. El bloque principal compara el resultado con los criterios de finalización y devuelve el trabajo para otra ronda hasta que se cumplan. Puede continuar la conversación del bloque o empezarla de nuevo. La tarjeta «Meta» del esquema indica qué cuenta como terminado, qué comprobaciones se ejecutan antes y qué sucede después: avisar, crear un commit, subir cambios o desplegar. Si una comprobación como las pruebas falla, su salida se envía al bloque que elijas.

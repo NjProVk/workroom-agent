@@ -130,6 +130,12 @@ Wenn ein Unteragent nicht weiterkommt, fragt er zuerst den Hauptagenten. Dieser 
 
 ![Zwei Unteragenten bei der Prüfung: Einer fragt den Hauptagenten, der andere nutzt das Modell eines anderen Anbieters](docs/media/agents.webp)
 
+### Chats schreiben einander
+
+Zwei Projekte teilen sich einen Computer, und ein Chat kommt dem anderen gleich in die Quere. Sagen Sie ihm: „Bitte den Chat des Spiels, keine neuen Builds zu starten, ich aktualisiere den Grafiktreiber.“ Er schreibt dem Agenten dort und zeigt Ihnen die Antwort. Die Bitte steht in beiden Chats, bis Sie **Alles fertig** drücken, auch nach einem Neustart des Computers. Verlangen Sie vom wartenden Chat trotzdem einen Build, erinnert er Sie zuerst daran; ist der Treiber installiert, macht er von selbst weiter. Für den anderen Chat ist es die Bitte eines Agenten, nie Ihre Erlaubnis, und vor der ersten Nachricht werden Sie gefragt.
+
+![Ein Chat bittet einen anderen, keine Builds zu starten, während der Grafiktreiber aktualisiert wird: die Antwort, eine Erinnerung und der Build, der nach „Alles fertig“ von selbst beginnt](docs/media/chats.webp)
+
 ### Abläufe: Zeichnen Sie Ihr Agententeam
 
 Zeichnen Sie Blöcke für Planung, Programmierung und Prüfung. Jeder Block hat einen eigenen Systemprompt, eigene Werkzeuge (alle, nur lesende, ausgewählte oder keine), MCP und Unteragenten. In den erweiterten Einstellungen wählen Sie Modell und Anbieter, Schlussfolgerungstiefe, Temperatur und weitere Parameter, MCP-Server und Werkzeuge sowie die erlaubte Anzahl von Unteragenten. Verbinden Sie die Blöcke und beschreiben Sie in eigenen Worten, wann die Arbeit einer Verbindung folgt, etwa „die Tests schlagen fehl“ oder „das Layout hat sich geändert“. Der Block liest die Bedingung und wählt seinen Weg. Alternativ gibt es Vorlagen: immer, wenn sicher, wenn unsicher oder wenn etwas erwähnt wird. Der Hauptblock prüft die Abschlusskriterien und schickt die Arbeit zur nächsten Runde zurück, bis sie erfüllt sind. Dabei setzt er das Gespräch des Blocks fort oder startet es neu. Die Karte „Ziel“ legt die Abschlusskriterien, vorherige Prüfungen und die anschließenden Schritte fest: benachrichtigen, committen, pushen oder bereitstellen. Schlägt etwa ein Test fehl, geht seine Ausgabe an den gewählten Block.

@@ -130,6 +130,12 @@ Nếu gặp vướng mắc, tác nhân phụ hỏi tác nhân chính trước. T
 
 ![Hai tác nhân làm nhiệm vụ kiểm tra: một hỏi tác nhân chính và nhận câu trả lời, một chạy trên mô hình của nhà cung cấp khác](docs/media/agents.webp)
 
+### Các cuộc trò chuyện nhắn cho nhau
+
+Hai dự án dùng chung một máy tính, và một cuộc trò chuyện sắp cản trở cuộc kia. Hãy nói với nó: “nhờ cuộc trò chuyện của trò chơi đừng bắt đầu bản dựng mới, tôi đang cập nhật driver đồ họa”. Nó nhắn cho tác nhân bên kia và cho bạn xem câu trả lời. Lời nhờ nằm ở cả hai cuộc trò chuyện cho đến khi bạn nhấn **Xong rồi**, kể cả sau khi khởi động lại máy tính. Nếu bạn vẫn nhờ cuộc trò chuyện đang chờ tạo bản dựng, nó nhắc bạn trước; khi driver đã xong, nó tự tiếp tục. Với cuộc trò chuyện kia, đây là lời nhờ của một tác nhân, không bao giờ là sự cho phép của bạn, và bạn được hỏi trước tin nhắn đầu tiên.
+
+![Một cuộc trò chuyện nhờ cuộc khác đừng bắt đầu bản dựng trong lúc cập nhật driver đồ họa: câu trả lời, lời nhắc và bản dựng tự bắt đầu sau “Xong rồi”](docs/media/chats.webp)
+
 ### Sơ đồ: tự vẽ nhóm tác nhân
 
 Vẽ các khối để lập kế hoạch, viết mã và kiểm tra. Mỗi khối có prompt hệ thống, công cụ (tất cả, chỉ đọc, được chọn hoặc không có), MCP và tác nhân phụ riêng. Trong cài đặt nâng cao của khối, bạn chọn mô hình và nhà cung cấp, mức suy luận, nhiệt độ và các tham số khác, máy chủ và công cụ MCP, cùng số tác nhân phụ được phép sử dụng. Nối các khối và mô tả khi nào công việc đi theo từng đường, chẳng hạn “kiểm thử thất bại” hoặc “bố cục đã thay đổi”. Khối đọc điều kiện và chọn đường đi. Bạn cũng có thể dùng mẫu có sẵn: luôn, khi chắc chắn, khi không chắc hoặc khi nhắc đến một nội dung. Khối chính đối chiếu kết quả với tiêu chí hoàn tất và gửi lại để làm tiếp cho tới khi đạt. Khối nhận việc có thể tiếp tục cuộc trò chuyện hoặc bắt đầu lại. Thẻ “Đích” đặt tiêu chí hoàn tất, các kiểm tra thực hiện trước và hành động tiếp theo: thông báo, tạo commit, đẩy thay đổi hoặc triển khai. Nếu kiểm tra như chạy kiểm thử thất bại, đầu ra được gửi lại khối bạn chọn.

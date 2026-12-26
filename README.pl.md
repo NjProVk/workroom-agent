@@ -130,6 +130,12 @@ Podagent, który utknie, najpierw pyta głównego agenta. Ten odpowiada na podst
 
 ![Dwóch podagentów sprawdza pracę: jeden uzyskuje odpowiedź od głównego agenta, a drugi pracuje na modelu innego dostawcy](docs/media/agents.webp)
 
+### Czaty piszą do siebie
+
+Dwa projekty dzielą jeden komputer i jeden czat zaraz przeszkodzi drugiemu. Powiedz mu: „poproś czat gry, żeby nie zaczynał nowych kompilacji, aktualizuję sterownik karty graficznej”. Napisze do agenta tamtego czatu i pokaże odpowiedź. Prośba stoi w obu czatach, dopóki nie naciśniesz **Wszystko gotowe**, także po ponownym uruchomieniu komputera. Jeśli mimo to poprosisz czekający czat o kompilację, najpierw Ci o tej prośbie przypomni, a gdy sterownik będzie gotowy, sam pójdzie dalej. Dla drugiego czatu to prośba agenta, nigdy Twoje pozwolenie, a przed pierwszą wiadomością aplikacja zapyta Ciebie.
+
+![Jeden czat prosi drugi, żeby nie zaczynał kompilacji podczas aktualizacji sterownika karty graficznej: odpowiedź, przypomnienie i kompilacja, która rusza sama po „Wszystko gotowe”](docs/media/chats.webp)
+
 ### Schematy: narysuj zespół agentów
 
 Rysuj bloki planowania, pisania kodu i sprawdzania. Każdy może mieć własny prompt systemowy, narzędzia (wszystkie, tylko do odczytu, wybrane lub żadne), MCP i podagentów. W ustawieniach zaawansowanych bloku wybierzesz też model i dostawcę, poziom rozumowania, temperaturę i inne parametry, serwery i narzędzia MCP oraz liczbę dozwolonych podagentów. Połącz bloki i opisz własnymi słowami, kiedy praca ma przebiegać danym połączeniem, na przykład „testy nie przechodzą” lub „układ się zmienił”. Blok odczytuje warunek i wybiera drogę. Możesz też użyć szablonu: zawsze, gdy pewny, gdy niepewny lub gdy coś się pojawia w tekście. Główny blok porównuje wynik z kryteriami ukończenia i odsyła pracę do poprawek, aż te kryteria zostaną spełnione. Może wznowić rozmowę bloku albo zacząć ją od nowa. Karta „Meta” na schemacie określa warunki ukończenia, sprawdzenia przed zakończeniem i kolejne działania: powiadomienie, commit, wypchnięcie zmian lub wdrożenie. Nieudane sprawdzenie, na przykład test, wraca wraz z wynikiem do wybranego bloku.

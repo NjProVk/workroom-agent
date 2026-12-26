@@ -174,6 +174,17 @@ server, another provider — in a tab of its own like the rest.
 
 ![Two reviewers: one asks the main agent and is answered, the other runs on another provider's model](docs/media/agents.webp)
 
+### Chats that write to each other
+
+Two projects share one computer, and one chat is about to get in the other's way. Tell it “ask the
+game's chat to start no new builds, I'm updating the graphics driver”: it writes to the agent there and
+shows you the answer. The request stands in both chats until you press **All done**, even after a
+restart of the computer. Ask the waiting chat for a build all the same, and it reminds you first; once
+the driver is in, it goes on by itself. To the other chat it is an agent's request, never your
+permission, and you are asked before the first message.
+
+![One chat asks another to start no new builds while the graphics driver is updated: the answer, a reminder, and the build that starts by itself after “All done”](docs/media/chats.webp)
+
 ### Schemes: a team of agents you draw
 
 Draw blocks — a planner, a coder, a reviewer — each with its own system prompt, its own tools (all,

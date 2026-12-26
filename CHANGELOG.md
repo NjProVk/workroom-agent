@@ -6,6 +6,9 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+The agent of one chat can write to that of another: ask it to wait, ask it a question, pass on what it found. And a message
+you send while the agent works no longer costs it the results of what it was doing.
+
 ### Added
 
 - **Chats that write to each other.** The agent of one chat can ask that of another to wait with something, ask it a question
