@@ -5779,6 +5779,7 @@
   "studyWrong": "Noch nicht richtig",
   "studyAlmost": "Fast: Sehen Sie sich die Buchstaben noch einmal an",
   "studyAlmostSaid": "Fast: Es fehlt noch etwas",
+  "studyAlmostNumber": "Fast: Die Zahl stimmt, aber das Programm schreibt sie anders",
   "studyUnread": "Antworten Sie zuerst",
   "studyUnread_pick": "Wählen Sie genau so viele: {n}",
   "studyUnread_number": "Hier wird eine Zahl gebraucht: 12, 0,5 oder 3/4",

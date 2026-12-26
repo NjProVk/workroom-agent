@@ -229,6 +229,22 @@ def test_steps_to_choose_from_stand_as_they_are_counted(course):
     assert len(several) > 1
 
 
+def test_what_a_program_prints_has_its_point(course):
+    """print(12 / 4) shows 3.0. Who writes 3 has counted right and not said what stands on the screen: a lesson that had just
+    taught this took it for right."""
+    code = {**course, "steps": [{**step, "kind": "computer"} for step in course["steps"]]}
+    step, say = course["steps"][0]["id"], "Деление всегда даёт число с точкой."
+    make = lambda course, key="3.0": study.clean_task({"kind": "number", "text": "Что выведет команда?\n\nprint(12 / 4)", "answer": key, "check": {"kind": "number", "expr": "12/4", "answer": key},  # noqa: E731
+                                                       "traps": [{"answer": "3", "say": say}, {"answer": "8", "say": "Это разность."}]}, step, course)
+    tried = lambda task: [study.judge(task, typed) for typed in ("3.0", "3,0", "3", " 3 ", "6/2", "8")]  # noqa: E731
+    assert tried(make(code)) == ["right", "right", "almost", "almost", "right", "wrong"]
+    assert study.trap_of(make(code), "3") == say and study.trap_of(make(code), "8") == "Это разность."
+    # In sums it is one and the same, and a key without a point may be a slip of the model's: 3.0 is right then.
+    assert tried(make(course)) == tried(make(code, "3")) == ["right"] * 5 + ["wrong"]
+    assert [trap["answer"] for trap in make(course)["traps"]] == ["8"]
+    assert "point" not in study.shown(make(code))  # the page is not told what the key looks like
+
+
 def test_in_a_program_every_sign_counts(course):
     """Of real tasks seven good ones were thrown out, and Print("x") would have been as right as print("x")."""
     course = {**course, "steps": [{**step, "kind": "computer"} for step in course["steps"]]}

@@ -5738,6 +5738,7 @@
   "studyWrong": "Chưa đúng",
   "studyAlmost": "Gần đúng: hãy xem lại các chữ cái",
   "studyAlmostSaid": "Gần đúng: còn thiếu ý",
+  "studyAlmostNumber": "Gần đúng: con số đúng rồi, nhưng chương trình viết nó khác",
   "studyUnread": "Hãy trả lời trước",
   "studyUnread_pick": "Chọn đúng số lượng: {n}",
   "studyUnread_number": "Ở đây cần một con số: 12 hoặc 0,5 hoặc 3/4",

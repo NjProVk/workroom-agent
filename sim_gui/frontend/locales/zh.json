@@ -5738,6 +5738,7 @@
   "studyWrong": "还不对",
   "studyAlmost": "差一点：再检查一下拼写",
   "studyAlmostSaid": "差一点：还少了点什么",
+  "studyAlmostNumber": "差一点：数字是对的，但程序显示的写法不一样",
   "studyUnread": "请先作答",
   "studyUnread_pick": "请正好选 {n} 个",
   "studyUnread_number": "这里需要一个数：12、0.5 或 3/4",

@@ -574,7 +574,7 @@ window.StudyPage = (function studyPage() {
       // In one's own words an answer may be right in another way than the key: it is not called wrong before somebody has looked.
       if (looks && FREE.includes(task.kind)) return `<div class="st-verdict" role="status"><span class="spinner"></span><div><strong>${escape(t("studyTeacherLooks"))}</strong></div></div>`;
       const verdict = done.open ? { right: "studyRight", said: "studySaid", opened: "studyOpened", wrong: task.kind === "do" ? "studySaid" : "studyOpened" }[done.verdict]
-        : heard.verdict === "almost" ? TOLD.includes(task.kind) ? "studyAlmostSaid" : "studyAlmost" : heard.verdict === "unread" ? task.asks ? "studyUnread_" + task.asks : task.pick ? "studyUnread_pick" : "studyUnread" : done.verdict === "wrong" ? "studyWrong" : "";
+        : heard.verdict === "almost" ? TOLD.includes(task.kind) ? "studyAlmostSaid" : task.asks ? "studyAlmostNumber" : "studyAlmost" : heard.verdict === "unread" ? task.asks ? "studyUnread_" + task.asks : task.pick ? "studyUnread_pick" : "studyUnread" : done.verdict === "wrong" ? "studyWrong" : "";
       if (!verdict) return '<div role="status"></div>';
       const good = done.open && ["right", "said"].includes(done.verdict), text = done.open && !TOLD.includes(task.kind) ? "" : heard.verdict === "almost" ? heard.say : done.say;
       return `<div class="st-verdict ${good ? "right" : done.open ? "" : heard.verdict === "almost" || heard.verdict === "unread" ? "almost" : "wrong"}" role="status">${icon(good ? "check-circle" : done.open ? "info" : "alert")}<div><strong>${escape(filled(verdict, { n: task.pick }))}</strong>` +

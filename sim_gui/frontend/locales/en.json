@@ -5710,6 +5710,7 @@
   "studyWrong": "Not right yet",
   "studyAlmost": "Almost: look at the letters once more",
   "studyAlmostSaid": "Almost: something is missing",
+  "studyAlmostNumber": "Almost: the number is right, but the program writes it differently",
   "studyUnread": "Give an answer first",
   "studyUnread_pick": "Choose exactly this many: {n}",
   "studyUnread_number": "A number is wanted here: 12, 0.5 or 3/4",

@@ -365,6 +365,8 @@ def clean_task(raw, step, course=None) -> dict:
                          for key, value in list(raw["check"].items())[:10]}
         if not task["answer"]:
             raise Unfit("noAnswer")
+        if code and study_math.pointed(task["answer"]):
+            task["point"] = raw.get("point") is not False  # a program prints 3.0, and 3 is not what stands on the screen
         answers = [task["answer"]]
     elif kind == "order":
         task["items"] = lines(raw.get("items"), 8, code=code)
@@ -408,7 +410,7 @@ def clean_task(raw, step, course=None) -> dict:
         if not isinstance(trap, dict) or not line(trap.get("answer")) or not line(trap.get("say")):
             continue
         wrong, say = line(trap["answer"], 120), block(trap["say"], 400)
-        if judge(task, wrong) == "wrong" and not study_words.leaks(answers, say):
+        if judge(task, wrong) in {"wrong", "almost" if kind == "number" else "wrong"} and not study_words.leaks(answers, say):
             task["traps"].append({"answer": wrong, "say": say})
     del task["traps"][4:]
     source = raw.get("source")
@@ -499,6 +501,8 @@ def judge(task, typed) -> str:
         told = study_math.answered(task["check"], typed)
         if told is None and str(typed).strip() not in task["text"] and (value := study_math.roman(typed)):
             told = study_math.answered(task["check"], str(value))
+        if told and task.get("point") and study_math.pointed(typed) is False:
+            return "almost"
         return {True: "right", False: "wrong", None: "unread"}[told]
     return study_words.compare(typed, task["answer"], task.get("also") or (), [trap["answer"] for trap in task.get("traps") or []], task.get("exact", False))
 

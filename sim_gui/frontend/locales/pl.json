@@ -5861,6 +5861,7 @@
   "studyWrong": "Jeszcze nie",
   "studyAlmost": "Prawie: spójrz jeszcze raz na litery",
   "studyAlmostSaid": "Prawie: czegoś brakuje",
+  "studyAlmostNumber": "Prawie: liczba się zgadza, ale program zapisze ją inaczej",
   "studyUnread": "Najpierw odpowiedz",
   "studyUnread_pick": "Wybierz dokładnie tyle: {n}",
   "studyUnread_number": "Tu potrzebna jest liczba: 12, 0,5 lub 3/4",

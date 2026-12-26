@@ -5811,6 +5811,7 @@
   "studyWrong": "Todavía no",
   "studyAlmost": "Casi: mira otra vez las letras",
   "studyAlmostSaid": "Casi: falta algo",
+  "studyAlmostNumber": "Casi: el número es correcto, pero el programa lo escribe de otra forma",
   "studyUnread": "Responde primero",
   "studyUnread_pick": "Elige exactamente: {n}",
   "studyUnread_number": "Aquí hace falta un número: 12, 0,5 o 3/4",

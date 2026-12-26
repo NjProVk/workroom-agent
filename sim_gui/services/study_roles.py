@@ -500,7 +500,10 @@ def read_blind(text, task) -> dict:
         others = [one for one in lines(got.get("others"), 3, 300) if squeezed([one], exact) != squeezed(task["items"], exact)]
         return {"say": "ask", "others": others} if others else {"say": "ok"}
     if kind == "number":
-        return {"say": "ok"} if study_math.agree(task["check"], got.get("value")) else out("another", json.dumps(got.get("value"), ensure_ascii=False))
+        if not study_math.agree(task["check"], got.get("value")):
+            return out("another", json.dumps(got.get("value"), ensure_ascii=False))
+        # The point of 3.0 matters when both of them wrote it.
+        return {"say": "ok", "loose": True} if task.get("point") and not study_math.pointed(got.get("value")) else {"say": "ok"}
     if kind == "order":
         order = lines(got.get("order"), 10)
         if [study_words.plain(one) for one in order] != [study_words.plain(one) for one in task["items"]]:

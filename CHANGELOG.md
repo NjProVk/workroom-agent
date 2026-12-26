@@ -17,6 +17,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 ### Fixed
 
 - In courses on programming, tasks that count with whole division and its remainder were thrown out unread.
+- In courses on programming 3 counted as right where the program prints 3.0. The answer is looked at once more now, and
+  the lesson says what the difference is.
 
 ## [0.10.1] - 2026-12-26
 

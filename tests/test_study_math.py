@@ -131,3 +131,9 @@ def test_whole_division_and_what_is_left_are_counted_as_a_program_does(expr, ans
 def test_a_per_cent_behind_a_number_is_no_sign_of_a_program():
     check = {"kind": "number", "expr": "30/200*100", "answer": "15"}
     assert m.answered(check, "15%") is True and m.answered(check, "15 %") is True and m.answered(check, "14%") is False
+
+
+def test_a_whole_number_may_be_written_with_a_point():
+    """As a program prints what a division gives; of anything else there is nothing to say."""
+    assert [m.pointed(one) for one in ("3.0", "3,0", " -2.00 ", "٣٫٠", "3", " -12", 3.0, 3)] == [True, True, True, True, False, False, True, False]
+    assert [m.pointed(one) for one in ("3.5", "6/2", "3 шт", "", None)] == [None] * 5

@@ -630,6 +630,7 @@ class StudyHub(QObject):
                 except Unfit:
                     continue
                 task = {**task, "light": True} if guessed and roles.light(got["text"]) else task
+                task = {**task, "point": False} if told.get("loose") else task
                 if told["say"] == "ask":
                     try:
                         fair = roles.read_fair(self.ask(course, "check", roles.ask_fair(task, told["others"], course), ahead=ahead)["text"], told["others"])
@@ -1106,7 +1107,7 @@ class StudyHub(QObject):
         if verdict == "almost" and done.get("almost", 0) < 2:
             done["almost"] = done.get("almost", 0) + 1
             self.keep_lesson(progress, lesson)
-            return {"id": course["id"], "heard": {"task": task["id"], "verdict": "almost", "say": say}}
+            return {"id": course["id"], "heard": {"task": task["id"], "verdict": "almost", "say": say or (study.trap_of(task, args.get("typed")) if task["kind"] == "number" else "")}}
         help_ = done["help"]
         if verdict == "almost":  # the thought was there, and not the whole of it
             verdict, help_ = "right", max(1, help_)

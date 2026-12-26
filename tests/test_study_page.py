@@ -252,6 +252,20 @@ def test_a_program_looks_like_one(world, page):  # noqa: F811
     expect(card.locator(".st-option code")).to_have_count(3)
 
 
+def test_a_number_without_its_point_is_almost_right(world, page):  # noqa: F811
+    steps = [{"id": f"s{n}", "title": f"Шаг {n}", "can": "выводит число", "about": "", "kind": "computer", "by": ["number"], "needs": [], "week": 1, "risk": ""} for n in (1, 2, 3)]
+    world.lesson({"kind": "number", "text": "Что выведет команда?\n\nprint(12 / 4)", "answer": "3.0", "check": {"kind": "number", "expr": "12/4", "answer": "3.0"},
+                  "traps": [{"answer": "3", "say": "Деление всегда даёт число с точкой."}]}, steps=steps)
+    card = page.locator("#study-task")
+    card.locator("#study-answer").fill("3")
+    card.get_by_role("button", name="Точно").click()
+    expect(card.locator(".st-verdict.almost")).to_contain_text("число верное")  # nothing about letters
+    expect(card.locator(".st-verdict")).to_contain_text("Деление всегда даёт число с точкой.")
+    card.locator("#study-answer").fill("3.0")
+    card.get_by_role("button", name="Точно").click()
+    expect(card.locator(".st-verdict")).to_contain_text("Верно")
+
+
 def test_a_program_is_put_together_line_by_line(world, page):  # noqa: F811
     """One line under another, each with the spaces it begins with; and so is the answer, under its name."""
     steps = [{"id": f"s{n}", "title": f"Шаг {n}", "can": "выводит числа", "about": "", "kind": "computer", "by": ["order"], "needs": [], "week": 1, "risk": ""} for n in (1, 2, 3)]

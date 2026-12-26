@@ -5811,6 +5811,7 @@
   "studyWrong": "Pas encore juste",
   "studyAlmost": "Presque : regardez encore les lettres",
   "studyAlmostSaid": "Presque : il manque quelque chose",
+  "studyAlmostNumber": "Presque : le nombre est juste, mais le programme l’écrit autrement",
   "studyUnread": "Répondez d’abord",
   "studyUnread_pick": "Choisissez-en exactement : {n}",
   "studyUnread_number": "Il faut un nombre ici : 12, 0,5 ou 3/4",

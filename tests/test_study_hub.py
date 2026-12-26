@@ -435,6 +435,38 @@ def test_the_talk_outlives_the_app_and_ends_with_the_lesson(desk):
     assert desk.ask("start", id=identifier)["open"]["lesson"]["talk"] == []
 
 
+def test_a_printed_number_without_its_point_is_looked_at_again(desk):
+    """The composer had written what to say to just this, and it was thrown away: 3 counted as right."""
+    def drawn(*_told):
+        steps = [{"title": f"Вывод {at}", "can": "говорит, что выведет программа", "about": "", "kind": "computer", "by": ["number"], "needs": [], "week": 1} for at in (1, 2, 3)]
+        return json.dumps({"title": "Python", "goal": "Пишет программы", "icon": "code", "subject": "", "cannot": [], "promise": [], "steps": steps}, ensure_ascii=False)
+
+    def made(_system, user):
+        out = []
+        for _at in range(int(re.search(r"Make (\d+) task", user)[1])):
+            with desk.models.lock:
+                desk.models.made += 1
+                n = desk.models.made + 1
+            out.append({"kind": "number", "text": f"Что выведет команда?\n\nprint({n * 3} / 3)", "answer": f"{n}.0", "check": {"kind": "number", "expr": f"{n * 3}/3", "answer": f"{n}.0"},
+                        "steps": ["Раздели."], "hints": [], "traps": [{"answer": str(n), "say": "Деление всегда даёт число с точкой."}]})
+        return json.dumps({"tasks": out}, ensure_ascii=False)
+
+    def solved(_system, user):
+        n = int(re.search(r"print\((\d+) / 3\)", user)[1]) // 3
+        return json.dumps({"value": float(n) if n % 2 else n, "problem": None})  # of every other one it says the number alone
+    desk.models.map, desk.models.tasks, desk.models.blind = drawn, made, solved
+    desk.identifier = identifier = desk.course()
+    _lesson, tasks = desk.lesson(identifier)
+    whole = lambda task: desk.hub.progress(desk.hub.course(identifier)).task(task["id"])  # noqa: E731
+    sure = next(task for task in tasks if int(float(whole(task)["answer"])) % 2)
+    doubted = next(task for task in tasks if not int(float(whole(task)["answer"])) % 2)
+    told = desk.ask("try", id=identifier, task=sure["id"], typed=whole(sure)["answer"][:-2])
+    assert told["heard"] == {"task": sure["id"], "verdict": "almost", "say": "Деление всегда даёт число с точкой."}
+    assert desk.ask("try", id=identifier, task=sure["id"], typed=whole(sure)["answer"])["heard"]["verdict"] == "right"
+    # Where the one who solved it wrote no point either, nobody can say that it matters.
+    assert desk.ask("try", id=identifier, task=doubted["id"], typed=whole(doubted)["answer"][:-2])["heard"]["verdict"] == "right"
+
+
 def test_an_explanation_in_own_words_is_held_against_its_points(desk):
     desk.identifier = identifier = desk.course(accept=False)
     course = desk.hub.course(identifier)

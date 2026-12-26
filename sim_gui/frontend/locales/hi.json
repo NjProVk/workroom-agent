@@ -5779,6 +5779,7 @@
   "studyWrong": "अभी सही नहीं है",
   "studyAlmost": "लगभग सही: अक्षर एक बार फिर देखें",
   "studyAlmostSaid": "लगभग सही: कुछ छूट गया है",
+  "studyAlmostNumber": "लगभग सही: संख्या सही है, पर प्रोग्राम उसे अलग तरह से लिखता है",
   "studyUnread": "पहले जवाब दें",
   "studyUnread_pick": "ठीक इतने चुनें: {n}",
   "studyUnread_number": "यहाँ संख्या चाहिए: 12, 0.5 या 3/4",

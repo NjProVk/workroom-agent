@@ -479,6 +479,13 @@ def roman(typed) -> int | None:
     return sum((-1 if at + 1 < len(worth) and worth[at + 1] > one else 1) * (1, 5, 10, 50, 100, 500, 1000)[one] for at, one in enumerate(worth))
 
 
+def pointed(text) -> bool | None:
+    """Whether a whole number is written with a point, as a program prints what a division gives: 3.0. None for anything
+    that is no whole number."""
+    found = re.fullmatch(r"\s*[-+−]?\d+([.,]0+)?\s*", keyed(text))
+    return bool(found[1]) if found else None
+
+
 def answered(check, typed) -> bool | None:
     typed = keyed(typed)
     if not typed.strip():

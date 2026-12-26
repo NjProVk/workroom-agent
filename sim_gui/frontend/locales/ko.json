@@ -5738,6 +5738,7 @@
   "studyWrong": "아직 정답이 아닙니다",
   "studyAlmost": "거의 맞았습니다: 글자를 다시 살펴보세요",
   "studyAlmostSaid": "거의 맞았습니다: 빠진 내용이 있습니다",
+  "studyAlmostNumber": "거의 맞았습니다: 수는 맞지만 프로그램은 다르게 표시합니다",
   "studyUnread": "먼저 답해 주세요",
   "studyUnread_pick": "정확히 {n}개를 고르세요",
   "studyUnread_number": "숫자가 필요합니다: 12, 0.5 또는 3/4",
