@@ -6477,6 +6477,10 @@ td.pp-pick {
   font-family: var(--font-code);
   overflow-wrap: anywhere;
 }
+.question-words .question-facts dd {
+  font-family: var(--font-ui);
+  white-space: pre-wrap;
+}
 /* The command as it will run: every line of it, kept as written, never folded into one. */
 .question-facts dd.question-command {
   white-space: pre-wrap;
@@ -15488,5 +15492,157 @@ button.facts-head:hover {
   .secret-mode .inline-select {
     flex: none;
     width: 100%;
+  }
+}
+
+/* Chats that write to each other (talk.js): the strip of one that waits, and what two agents wrote. ------------------- */
+.talk-bars {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 10px;
+}
+.talk-bars.hidden {
+  display: none;
+}
+.talk-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-block: 7px;
+  padding-inline: 12px 8px;
+  border: 1px solid var(--accent-soft);
+  border-inline-start: 3px solid var(--accent);
+  border-radius: 9px;
+  background: var(--panel, var(--bg));
+}
+.talk-bar .goal-mark {
+  display: flex;
+}
+.talk-bar .goal-mark svg {
+  width: 15px;
+  height: 15px;
+}
+.talk-bar .btn {
+  flex: none;
+  white-space: nowrap;
+}
+.talk-bar .btn svg {
+  width: 13px;
+  height: 13px;
+}
+.row-waits {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent);
+}
+.row-waits svg {
+  flex: none;
+  width: 10px;
+  height: 10px;
+}
+.row-waits span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.talk-card {
+  margin: 0 0 16px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--card);
+  color: var(--ink);
+  font-family: var(--font-ui);
+}
+.message.advised .talk-card {
+  margin: 0;
+}
+.talk-card > header {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 42px;
+  padding-block: 6px;
+  padding-inline: 14px 8px;
+  font-size: calc(12px * var(--text-scale, 1));
+  font-weight: 550;
+}
+.talk-card > header > svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--accent);
+}
+.talk-card > header > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.talk-card > header .btn {
+  flex: none;
+  padding: 5px 10px;
+  font-size: calc(11px * var(--text-scale, 1));
+  white-space: nowrap;
+}
+.talk-card > header .btn svg {
+  width: 12px;
+  height: 12px;
+}
+.talk-rows {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 9px 14px;
+  margin: 0;
+  padding: 11px 14px 14px;
+  border-top: 1px solid var(--line);
+  list-style: none;
+  font-size: calc(12.5px * var(--text-scale, 1));
+  line-height: calc(1.5 * var(--line-scale, 1));
+}
+.talk-rows > li {
+  display: contents;
+}
+.talk-rows time {
+  color: var(--muted);
+  font-family: var(--font-code);
+  font-size: calc(11px * var(--text-scale, 1));
+  white-space: nowrap;
+}
+.talk-who {
+  max-width: 96px;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.talk-who.them {
+  color: var(--accent);
+}
+.talk-text {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.talk-waits .talk-text,
+.talk-pending {
+  color: var(--muted);
+}
+.talk-pending {
+  margin: 0;
+  padding: 0 14px 12px;
+  font-size: calc(11px * var(--text-scale, 1));
+}
+@media (max-width: 800px) {
+  .talk-rows {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 2px 12px;
+  }
+  .talk-who {
+    max-width: none;
+  }
+  .talk-text {
+    grid-column: 1 / -1;
+    margin-bottom: 9px;
   }
 }

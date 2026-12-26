@@ -1817,7 +1817,7 @@ class Bridge(QObject):
                 self.page_languages = {"en", self.settings.values.get("language") or "en"} if own else None
                 self.reply(identifier, {"settings": self.settings.public(), "sessions": self.summaries(), "drafts": self.store.drafts(),
                                         "translations": self.settings.page_translations() if own else self.settings.translations(), "version": VERSION, "layout": self.layout(),
-                                        "defaults": self.settings.defaults(), "commands": self.take_page_queue()})
+                                        "defaults": self.settings.defaults(), "commands": self.take_page_queue(), "began": BEGAN})
                 self.ready.page_ready()
             elif method == "words":
                 self.reply(identifier, i18n.strings(str(args.get("language") or "")))

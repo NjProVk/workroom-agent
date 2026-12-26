@@ -1,7 +1,7 @@
 /* Workspaces and their chats, one tree. A chat without a workspace sits under "Chats". */
 "use strict";
 window.Sidebar = (() => {
-  function create({ state, t, escape, icon, plural, basename }) {
+  function create({ state, t, escape, icon, plural, basename, waits = () => "" }) {
     const running = (session) => ["running", "starting", "waiting"].includes(session.status);
 
     function age(value) {
@@ -17,7 +17,7 @@ window.Sidebar = (() => {
         ? `<span class="row-state waiting" title="${escape(t("waiting"))}">${icon("shield")}</span>`
         : state.actionsAsk?.has(session.id) ? `<span class="row-state waiting" title="${escape(t("shownAsking"))}">${icon("question")}</span>`
         : running(session) ? `<span class="row-running" title="${escape(t("running"))}"></span>` : "";
-      const place = nested ? "" : `<small>${escape(session.temporary ? t("temporaryFolder") : basename(session.project))}</small>`;
+      const place = waits(session) || (nested ? "" : `<small>${escape(session.temporary ? t("temporaryFolder") : basename(session.project))}</small>`);
       // Several chats chosen at once (Ctrl or Shift and a click): each row shows a tick box.
       const choosing = state.selected?.size > 0;
       const chosen = choosing && state.selected.has(session.id);

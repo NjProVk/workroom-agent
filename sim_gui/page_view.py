@@ -46,7 +46,7 @@ def _row_value(value):
 
 
 def _mark(block, state=0) -> int:
-    parts = (block.get(key) for key in ("text", "result", "state", "args", "output", "media"))
+    parts = (block.get(key) for key in ("text", "result", "state", "args", "output", "media", "talk"))
     return hash((state, *(part if isinstance(part, str) else repr(part) for part in parts))) & 0xFFFFFFFF
 
 
@@ -59,7 +59,8 @@ def _step(block, todos=False, state=0):
         args = {}
     elif not todos and block.get("name") not in ROW_IS_ARGS:
         args = {key: _row_value(args[key]) for key in ROW_ARGS if args.get(key)}
-    return {**{key: block[key] for key in ("type", "name", "state", "started", "ended") if key in block}, "args": args, "held": _mark(block, state)}
+    # talk: what was written to another chat, which stands open in the answer (frontend/talk.js).
+    return {**{key: block[key] for key in ("type", "name", "state", "started", "ended", "talk") if key in block}, "args": args, "held": _mark(block, state)}
 
 
 def messages(rows, main=False, whole=lambda block: block, state=0):

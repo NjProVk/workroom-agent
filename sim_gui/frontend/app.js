@@ -722,7 +722,8 @@
   }
 
   const summaryKeys = ["title", "description", "project", "workspace_id", "pinned", "archived", "status", "updated", "created", "source",
-    "background_running", "unread"];
+    "background_running", "unread", "holds"];
+  const same = (one, other) => one === other || !!one && !!other && typeof one === "object" && JSON.stringify(one) === JSON.stringify(other);
   function updateSummary(session) {
     const summary = { id: session.id };
     for (const key of summaryKeys) if (key in session) summary[key] = session[key];
@@ -730,7 +731,7 @@
     const previous = state.sessions[index];
     if (index < 0) state.sessions.unshift(summary);
     else state.sessions[index] = { ...previous, ...summary };
-    if (!previous || summaryKeys.some((key) => key in summary && previous[key] !== summary[key])) renderSidebar();
+    if (!previous || summaryKeys.some((key) => key in summary && !same(previous[key], summary[key]))) renderSidebar();
   }
 
   function currentWorkspace() {
@@ -909,6 +910,7 @@
     workbench.renderTodo();
     workbench.renderProfileChip();
     renderGoalBar();
+    talk.render();
     renderRunStatus();
     renderComposerStats();
     renderQuestion();
@@ -1387,6 +1389,8 @@
     memory: { on: () => memoryPage.line.on(), draw: (...args) => memoryPage.line.draw(...args) },
     // What a stronger model advised (Settings -> Other models).
     advice: (...args) => help.advice(...args),
+    // What the agents of two chats wrote to each other (talk.js).
+    talk: { card: (...args) => talk.card(...args), message: (...args) => talk.message(...args) },
     // What a security program did not let through (Settings -> Bug bounty).
     refusals: (block, chat) => programChat.notice(block, chat),
     // The library's passages an answer cites: marks in its text, and the passages under it.
@@ -1407,6 +1411,7 @@
   const setMarkup = Transcript.markup;
   const help = StrongHelp.create({ state, rpc, t, escape, icon, plural, formatNumber, setMarkup, field, tick: tickCalls, money: (usd) => costs.money(usd),
     markdown: (text) => safeMarkdown(text), closePopover: () => closePopover() });
+  const talk = ChatTalk.create({ state, rpc, t, escape, icon, setMarkup, field, clock, ask, toast, closePopover: () => closePopover() });
   // The turning marks step at the same moments: one frame for all of them, not one for each.
   document.addEventListener("animationstart", (event) => {
     if (event.animationName === "spin") for (const turn of event.target.getAnimations()) turn.startTime = 0;
@@ -1424,7 +1429,7 @@
       state.surfaceAgent = id;
       renderConversation();
     } });
-  const sidebar = Sidebar.create({ state, t, escape, icon, plural, basename, setMarkup });
+  const sidebar = Sidebar.create({ state, t, escape, icon, plural, basename, setMarkup, waits: (session) => talk.waits(session) });
   const prompts = PromptLibrary.create({ state, rpc, t, escape, icon, toast, popover, closePopover, setPrompt, saveDraft,
     renderComposer, renderSettings, settingsModal, setMarkup, chatMode, chooseMode, field });
   // Who serves a model on OpenRouter: for the chat's own model and for the other models alike.
@@ -2371,7 +2376,8 @@
     // when the agent tries again.
     const locked = isText ? null : locksPage.card(question);
     target.classList.toggle("question-warn", locked?.tone === "warn");
-    target.innerHTML = `<div class="question-header">${icon(locked?.icon || (isText && !reason ? "chat" : "shield"))}${escape(reason ? t("denyReason") : question.shown ? filled("shownAsks", { name: question.shown_name || "" }) : question.purpose === "mcp_change" && question.mcp ? t("mcpChanged").replace("{name}", `${question.mcp.server} / ${question.mcp.tool}`) : view?.title ? Way.apart(Way.text(view.title)) : t(isText ? "agentQuestion" : "question"))}${question.subagent_name ? `<span class="question-agent">${icon("agents")}${escape(question.subagent_name)}</span>` : ""}</div>${note}${said}<div class="question-body${view ? " facts" : ""}">${body}</div>${question.picture ? `<img class="question-picture" src="${escape(question.picture)}" alt="${escape(t("shownPicture"))}">` : ""}${deadline}${choices}<div class="question-actions">${locked ? locked.actions : isText ? (question.shown && question.options ? "" : `<input class="question-input" id="question-answer"${["password", "card"].includes(question.secret) ? ' type="password" autocomplete="off"' : ""} placeholder="${escape(t(reason ? "denyReasonPlaceholder" : choices ? "answerOwnPlaceholder" : "answerPlaceholder"))}"><button class="btn primary" data-action="answer" data-value="text">${escape(t(reason ? "denyAction" : "answer"))}</button>`) + `${question.shown && !question.options?.includes(t("shownStop")) ? `<button class="btn" data-action="shown-stop" data-id="${escape(question.shown)}">${icon("stop")}${escape(t("shownStop"))}</button>` : ""}${question.on_page && state.settings.point_edit ? `<button class="btn" data-action="point-show">${icon("cursor")}${escape(t("pointShow"))}</button>` : ""}${screenAsk.answerButton(question)}${question.shown ? "" : skip}` : `<button class="btn primary" data-action="answer" data-value="y"${tip("y")}>${escape(t("approve"))}</button>${question.kind === "tool_confirm" || view?.options?.a || /\ba \/ allowed\b|\na —|\na \/|\na \/ allowed/.test(question.message) ? `<button class="btn" data-action="answer" data-value="a"${tip("a")}>${escape(question.purpose === "mcp_change" && view?.options?.a ? view.options.a 
+    target.classList.toggle("question-words", question.purpose === "chat_talk"); // a message to a chat is read, not run
+    target.innerHTML = `<div class="question-header">${icon(locked?.icon || (isText && !reason ? "chat" : "shield"))}${escape(reason ? t("denyReason") : question.shown ? filled("shownAsks", { name: question.shown_name || "" }) : question.purpose === "mcp_change" && question.mcp ? t("mcpChanged").replace("{name}", `${question.mcp.server} / ${question.mcp.tool}`) : view?.title ? Way.apart(Way.text(view.title)) : t(isText ? "agentQuestion" : "question"))}${question.subagent_name ? `<span class="question-agent">${icon("agents")}${escape(question.subagent_name)}</span>` : ""}</div>${note}${said}<div class="question-body${view ? " facts" : ""}">${body}</div>${question.picture ? `<img class="question-picture" src="${escape(question.picture)}" alt="${escape(t("shownPicture"))}">` : ""}${deadline}${choices}<div class="question-actions">${locked ? locked.actions : isText ? (question.shown && question.options ? "" : `<input class="question-input" id="question-answer"${["password", "card"].includes(question.secret) ? ' type="password" autocomplete="off"' : ""} placeholder="${escape(t(reason ? "denyReasonPlaceholder" : choices ? "answerOwnPlaceholder" : "answerPlaceholder"))}"><button class="btn primary" data-action="answer" data-value="text">${escape(t(reason ? "denyAction" : "answer"))}</button>`) + `${question.shown && !question.options?.includes(t("shownStop")) ? `<button class="btn" data-action="shown-stop" data-id="${escape(question.shown)}">${icon("stop")}${escape(t("shownStop"))}</button>` : ""}${question.on_page && state.settings.point_edit ? `<button class="btn" data-action="point-show">${icon("cursor")}${escape(t("pointShow"))}</button>` : ""}${screenAsk.answerButton(question)}${question.shown ? "" : skip}` : `<button class="btn primary" data-action="answer" data-value="y"${tip("y")}>${escape(t(question.purpose === "chat_talk" ? "talkSend" : "approve"))}</button>${question.kind === "tool_confirm" || view?.options?.a || /\ba \/ allowed\b|\na —|\na \/|\na \/ allowed/.test(question.message) ? `<button class="btn" data-action="answer" data-value="a"${tip("a")}>${escape(["mcp_change", "chat_talk"].includes(question.purpose) && view?.options?.a ? view.options.a 
         // A security program's card in a scheme: a yes holds for the whole run, whichever of its chats asks.
         : t(question.kind === "program" && (state.current.scheme_block || state.current.scheme_helper) ? "allowScheme" : "allowSession"))}</button>` : ""}${always}<button class="btn" data-action="answer" data-value="n"${tip("n")}>${escape(t("denyAction"))}</button><button class="btn" data-action="answer" data-value="r"${tip("r")}>${escape(t("denyReason"))}</button>${denyRules(question).length ? `<button class="btn deny-always" data-action="deny-always-menu">${icon("lock")}${escape(t("denyAlways"))}</button>` : ""}`}</div>`;
     if (!isText) showPlace(target, question);
@@ -2979,6 +2985,8 @@
       return;
     }
     const fresh = !!own && own.action === "chat";
+    // A chat of an earlier version cannot write to others yet, and here it is asked to.
+    if (!fresh && !await talk.before(text)) return;
     // Without a folder the app makes a temporary one for the chat.
     const delay = sendDelay();
     if (!delay || fresh || !isRunning()) return dispatch(text, fresh, delay);
@@ -3295,6 +3303,7 @@
     if (state.current && session.id === state.current.id && !session.temporary)
       menu.push(["check-open", "shield", t("checkMenu")]);
     menu.unshift(...help.menu(session));
+    menu.push(...talk.menu(session));
     if (state.settings.split_view !== false && state.current && session.id !== state.current.id)
       menu.splice(1, 0, ["split-open", "panel-" + access.side("split_side"), t("splitOpen")]);
     popover(anchor, menu.map(([action, ic, label]) =>
@@ -5274,6 +5283,7 @@
           toggle("tool_preamble", "toolPreamble", "toolPreambleHelp") +
           toggle("chat_titles", "chatTitles", "chatTitlesHelp") +
           toggle("engine_ready", "engineReady", "engineReadyHelp") +
+          part("agents", "talkTitle") + talk.settings() +
           part("quote", "expAnswers") +
           features.turnFacts(draft) +
           toggle("suggest_next", "suggestNextTitle", "suggestNextHelp") +
@@ -5980,7 +5990,7 @@
       if (signals.handle(action, button.dataset) || await prompts.handle(action, button.dataset) || ownCommands.handle(action, button.dataset) ||
           await modelServers.handle(action, button.dataset) || await ownModel.handle(action, button.dataset) ||
           await tasksPage.handle(action, button.dataset) || await answerChecks.handle(action, button.dataset) || await turnFacts.handle(action, button.dataset, button) ||
-          await help.handle(action, button.dataset, button) || points.handle(action, button.dataset) || await shownPage.handle(action, button.dataset) || await notesPage.handle(action, button.dataset) ||
+          await help.handle(action, button.dataset, button) || await talk.handle(action, button.dataset, button) || points.handle(action, button.dataset) || await shownPage.handle(action, button.dataset) || await notesPage.handle(action, button.dataset) ||
           await projectLibrary.handle(action, button.dataset) || await watchersPage.handle(action, button.dataset) || !["study-tab", "study-tab-close"].includes(action) && await studyPage.handle(action, button.dataset) || await memoryPage.handle(action, button.dataset, button) || await phonePage.handle(action, button.dataset) ||
           await screenAsk.handle(action, button.dataset, button) ||
           await externals.handle(action, button.dataset) ||
@@ -7603,6 +7613,7 @@
     });
     desktop.changed.connect(receiveChanged);
     const initial = await rpc("bootstrap", { incremental: true, own_language: true });
+    state.began = initial.began;
     translations = initial.translations || window.__fixtureTranslations || {};
     state.settings = initial.settings;
     Icons.setCustom(state.settings.custom_icons, state.settings.app_logo);

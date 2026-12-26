@@ -15,6 +15,7 @@ window.Transcript = (() => {
     if (/write|edit|create|patch|delete|rename|mkdir/i.test(name))
       return "edit";
     if (/browser|web|http|navigate|fetch|url/i.test(name)) return "globe";
+    if (name === "message_chat") return "chat";
     if (/delegate|subagent|^call_model$|^continue_model$|^start_session$|^session_status$/i.test(name)) return "agents";
     if (/(?:^|__)machine_/.test(name)) return "monitor";
     if (/image|screenshot|photo/i.test(name)) return "image";
@@ -766,7 +767,13 @@ window.Transcript = (() => {
       blocks.forEach((block, index) => {
         if (block.type === "content" && !String(block.text || "").trim())
           return;
-        if (["tool", "thinking"].includes(block.type)) {
+        if (block.talk && options.talk) {
+          // Written to another chat: calls that follow each other are one talk.
+          sequence = null;
+          const last = result.at(-1);
+          if (last?.type === "talk" && last.blocks[0].block.talk.chat === block.talk.chat) last.blocks.push({ block, index });
+          else result.push({ key: `talk-${index}`, type: "talk", blocks: [{ block, index }] });
+        } else if (["tool", "thinking"].includes(block.type)) {
           if (!sequence) {
             sequence = {
               key: `sequence-${index}`,
@@ -858,7 +865,10 @@ window.Transcript = (() => {
       const drawn = [view.display, message.complete, group === grouped.at(-1), ...(group.blocks || [group]).map((item) => item.block)];
       // (A notice may offer what depends on the notices after it.)
       if (node?._drawn?.length === drawn.length && group.type !== "notice" && node._drawn.every((value, index) => value === drawn[index])) return node;
-      if (group.type === "sequence") {
+      if (group.type === "talk") {
+        if (!node) view.groups.set(group.key, (node = build("section", "talk-card")));
+        options.talk.card(node, group.blocks.map((item) => item.block));
+      } else if (group.type === "sequence") {
         if (!node) {
           node = build("details", "tool-sequence");
           node.dataset.sequence = message.id + "-" + group.key;
@@ -961,6 +971,7 @@ window.Transcript = (() => {
 
     /* A notice the user may have to act on: it is not folded away with the work, wherever it came. */
     const stands = (block) => block?.key === "programRefused" && !!block.params?.rows?.length;
+    const stays = (group) => group.type === "talk" || stands(group.block);
 
     /* A finished answer leads with its result. Text, thinking and tool calls that came before
        the final text fold into one row and are built only when opened. */
@@ -985,7 +996,15 @@ window.Transcript = (() => {
       if (message.role !== "assistant") {
         // Sent by the app itself (a background command ended), not typed by the user.
         article.classList.toggle("automatic", !!message.automatic);
-        article.classList.toggle("advised", !!message.advice);
+        article.classList.toggle("advised", !!(message.advice || message.chat));
+        if (message.chat && options.talk) {
+          // Of another chat's agent (Settings -> Agent): its card, nothing of the user's to change.
+          const drawn = JSON.stringify([message.chat, message.pending, options.timeKey?.()]);
+          if (view.advice !== drawn) options.talk.message(view.textNode, message);
+          view.advice = drawn;
+          view.time.hidden = view.actions.hidden = view.waitActions.hidden = true;
+          return;
+        }
         if (message.advice && options.advice) {
           // Of a stronger model (Settings -> Other models): a folded row, nothing of the user's to change.
           const drawn = JSON.stringify([message.advice, message.pending, options.timeKey?.()]);
@@ -1074,7 +1093,7 @@ window.Transcript = (() => {
           foldable(work);
           view.work = work;
         }
-        const early = grouped.slice(0, split).filter((group) => !stands(group.block));
+        const early = grouped.slice(0, split).filter((group) => !stays(group));
         const tools = early.reduce((sum, group) => sum + (group.type === "sequence"
           ? group.blocks.filter((item) => item.block.type === "tool").length : 0), 0);
         const parts = [t("workLog")];
@@ -1087,7 +1106,7 @@ window.Transcript = (() => {
         work._pending = () => early.map((group) => groupNode(view, group, message, context, grouped));
         fillWork(work);
         nodes.push(work);
-        for (const group of grouped.slice(0, split)) if (stands(group.block)) nodes.push(groupNode(view, group, message, context, grouped));
+        for (const group of grouped.slice(0, split)) if (stays(group)) nodes.push(groupNode(view, group, message, context, grouped));
       }
       for (const group of grouped.slice(split))
         nodes.push(groupNode(view, group, message, context, grouped));

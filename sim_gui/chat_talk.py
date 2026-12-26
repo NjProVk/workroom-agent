@@ -12,6 +12,7 @@ import time
 
 from PySide6.QtCore import QTimer
 
+from .services.store import BEGAN
 from .services.talks import Talks
 
 WAIT = 180  # seconds an agent waits for the answer of another; what comes later comes as a message
@@ -31,7 +32,8 @@ def folder_of(session) -> str:
 
 def quoted(text) -> str:
     """A message between its marks: an end mark inside would let the rest of it stand outside."""
-    return f"<message_from_chat>\n{str(text).replace('</message_from_chat', '<\\/message_from_chat')}\n</message_from_chat>"
+    inside = str(text).replace("</message_from_chat", "<\\/message_from_chat")
+    return f"<message_from_chat>\n{inside}\n</message_from_chat>"
 
 
 def told(sender, text, target, hold="", over="", lifted="") -> str:
@@ -301,8 +303,15 @@ class ChatTalk:
         return row
 
     def action(self, args) -> dict:
-        """What the user presses on the page: done (in the chat that asked), lift (in the one that waits)."""
+        """What the user presses on the page: done (in the chat that asked), lift (in the one that waits), and renew (a chat
+        of an earlier version gets the tools of now, and its model reads it anew once)."""
         session, action = self.bridge.session(args.get("id")), args.get("action")
+        if action == "renew":
+            session["began"] = BEGAN
+            for tools in ("own_model_tools", "watch_tools", "memory_terms", "shown_tool", "talk_tool"):
+                session.pop(tools, None)
+            self.bridge.mark(session, True)
+            return {"ok": True}
         side = {"done": "by", "lift": "to"}.get(action)
         if side is None:
             raise ValueError("Unknown action")
@@ -315,12 +324,16 @@ class ChatTalk:
         if action == "done":
             text = self.words("talkDoneSaid")
             self.kept.said(row["by"], row["to"])
+            block = next((block for message in reversed(asker["messages"]) for block in reversed(message.get("blocks") or []) if (block.get("talk") or {}).get("chat") == row["to"]), None)
+            if block is not None:
+                block["talk"]["rows"].append([now, "me", text])
+                self.bridge.mark(asker, True)
             self.deliver(target, told(asker, text, target, over=row["what"]), {**meta, "at": now, "text": text, "done": True})
             asker.setdefault("talk_news", []).append(f"The user told the chat “{name_of(target)}” that all is done: it no longer waits (“{row['what']}”).")
         else:
             text = (f"[From the app: the user pressed “Do not wait”. You need not wait for the chat “{meta['title']}” any more (“{row['what']}”): "
                     "go on with what you put off because of it, if anything.]")
-            self.deliver(target, text, {**meta, "at": now, "text": self.words("talkLiftedSaid"), "lifted": True})
+            self.deliver(target, text, {**meta, "at": now, "text": self.words("talkLifted", name=meta["title"]), "lifted": True})
             if asker is not None:
                 asker.setdefault("talk_news", []).append(f"The user told the chat “{name_of(target)}” not to wait for this one any longer (“{row['what']}”).")
         return {"ok": True}
