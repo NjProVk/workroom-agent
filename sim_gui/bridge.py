@@ -132,7 +132,8 @@ NETWORK_ERROR = re.compile(
 # Fields the sidebar and search need. Everything else stays out of frequent messages.
 SUMMARY_KEYS = ("id", "title", "description", "project", "workspace_id", "pinned", "archived",
                 "status", "created", "updated", "source", "parent_id", "temporary", "background_running", "unread",
-                "worktree")  # its own branch, when it works on one (the sidebar's menu merges or deletes it)
+                "worktree",  # its own branch, when it works on one (the sidebar's menu merges or deletes it)
+                "holds")  # which chat waits for whose word (chat_talk.py)
 # What a background command looks like to the page: no more than this many per chat.
 BACKGROUND_SHOWN = 30
 # The agent's answer when the user lets a question go unanswered (Settings -> Agent).
@@ -310,7 +311,7 @@ PAGE_ONLY = frozenset({"protected_key", "protected_own_secrets", "own_secrets", 
     "compact_instructions", "compact_archive", "secret_mask", "secret_mask_words", "subagents_messages",
     "task_queue", "task_board", "answer_check", "answer_checks", "turn_facts", "turn_facts_return", "turn_facts_checks",
     "strong_help_chat_limit", "strong_help_day_limit", "strong_help_month_limit", "strong_help_calls", "library_mode", "library_embed_url", "library_embed_model",
-    "own_model_tools", "watchers", "study", "study_ahead", "device_trust", "point_edit", "show_once", "memory_line", "screen_key", "screen_key_told", "screen_where", "screen_model", "screen_hosts", "library_before",
+    "chat_talk", "chat_talk_limit", "own_model_tools", "watchers", "study", "study_ahead", "device_trust", "point_edit", "show_once", "memory_line", "screen_key", "screen_key_told", "screen_where", "screen_model", "screen_hosts", "library_before",
     "phone_page", "phone_port", "phone_view_only",
     "goal_judge", "goal_max_turns", "goal_stall_turns",
     "show_cache_stats", "cache_warn_tokens", "answer_variants", "split_view", "split_width", "sidebar_menu_fold",
@@ -418,6 +419,9 @@ class Bridge(QObject):
         self.lock_desk = lock_desk.LockDesk(self)
         self.help.exit.locks = lock_desk.HelpLocks(self.lock_desk)
         self.lock_desk.guard_own_requests()
+        from .chat_talk import ChatTalk
+        self.talk = ChatTalk(self)  # chats that write to each other
+        self.talk.load()
         threading.Thread(target=self.lock_desk.secret_desk.warm, daemon=True).start()
         # One's own model: the engine and the model fetched, started and tried (the setup, Settings -> Model servers).
         from .own_model_hub import OwnModelHub
@@ -573,6 +577,7 @@ class Bridge(QObject):
         self.lock_desk.forget(sid)
         self.checks.forget(sid)
         self.help.forget(sid)
+        self.talk.gone(sid)
         self.queue.chat_gone(sid)
         if sid in self.slot_recent:
             self.slot_recent.remove(sid)
@@ -2041,6 +2046,8 @@ class Bridge(QObject):
                 self.reply(identifier, self.goal_action(args))
             elif method == "help":
                 self.reply(identifier, self.help.action(args))
+            elif method == "chat_talk":
+                self.reply(identifier, self.talk.action(args))
             elif method == "regenerate":
                 self.reply(identifier, self.regenerate(args))
             elif method == "variant":
@@ -2756,11 +2763,12 @@ class Bridge(QObject):
         for tools, there in (("own_model_tools", bool(self.settings.values.get("own_model_tools"))),  # Settings -> Model servers
                              ("watch_tools", bool(self.settings.values.get("watchers"))),
                              ("memory_terms", True),  # the terms of its notes (engine/memory_use.py)
+                             ("talk_tool", began >= 2),  # writes to other chats (chat_talk.py), since the version after 0.10.1
                              ("shown_tool", self.shown.enabled() and bool(self.shown.rows))):  # the actions shown once, when there are any
             if tools not in session:
                 session[tools] = bool(began) and there
         current.update(chat_began=began, chat_model_tools=session["own_model_tools"], chat_watch_tools=session["watch_tools"],
-                       memory_terms=session["memory_terms"], chat_shown_tool=session["shown_tool"])
+                       memory_terms=session["memory_terms"], chat_shown_tool=session["shown_tool"], chat_talk_tool=session["talk_tool"])
         # The library's tools came then with an empty library too.
         current["library_tools"] = not began and bool(self.settings.values.get("library_before"))
         # The main model server did not answer: this chat goes on with the fallback model for now.
@@ -2993,14 +3001,17 @@ class Bridge(QObject):
                 raise ValueError("Stop the current turn before running a slash command")
             # By default it waits for the agent's current step to end instead of cutting it off; until
             # then the user can take it back.
-            wait = bool(self.settings.values.get("steering_wait", True))
+            wait = bool(args.get("from_chat") or self.settings.values.get("steering_wait", True))
+            if not args.get("automatic"):
+                self.talk.user_wrote(session)
             message_id = uuid.uuid4().hex
             process.write({"type": "inject", "text": prompt, "wait": wait, "id": message_id, "locks_sent": locks_sent, "locks_given": locks_given})
             if wait and (sent_with["images"] or sent_with["files"]):
                 self.steering_files[message_id] = sent_with
             session["messages"].append({"id": message_id, "role": "steering", "text": text, "attachments": attachments,
                                         "images": images, **marked, "at": now(), **({"pending": True} if wait else {}),
-                                        **({"automatic": True, "advice": args["advice"]} if args.get("advice") else {})})
+                                        **({"automatic": True, "advice": args["advice"]} if args.get("advice") else {}),
+                                        **({"automatic": True, "chat": args["from_chat"]} if args.get("from_chat") else {})})
             # Keep the running assistant as the final message so stream events append to its blocks.
             if len(session["messages"]) >= 2 and session["messages"][-2]["role"] == "assistant":
                 session["messages"][-2], session["messages"][-1] = session["messages"][-1], session["messages"][-2]
@@ -3015,6 +3026,7 @@ class Bridge(QObject):
             session["check_fixes"] = 0
             session.pop("facts_sent", None)
             self.help.user_wrote(session)
+            self.talk.user_wrote(session)
             if (session.get("check") or {}).get("status") == "running":
                 session.pop("check", None)
             if goal:
@@ -3031,6 +3043,9 @@ class Bridge(QObject):
         program_note = "" if typed else self.program_hub.note(session)
         if program_note:
             prompt = program_note + "\n\n" + prompt
+        talk_note = "" if typed else self.talk.note(session, about=(args.get("from_chat") or {}).get("id") or "")
+        if talk_note:
+            prompt = talk_note + "\n\n" + prompt
         session["options"] = {k: v for k, v in current.items() if k != "mcp_overrides"}
         session["updated"] = now()
         if not session["title"]:
@@ -3044,6 +3059,7 @@ class Bridge(QObject):
                                         **({"check": True} if args.get("check") else {}),
                                         **({"facts": True} if args.get("facts") else {}),
                                         **({"advice": args["advice"]} if args.get("advice") else {}),
+                                        **({"chat": args["from_chat"]} if args.get("from_chat") else {}),
                                         **({"skill": skill["name"]} if skill else {}),
                                         **({"command": own[0]["name"]} if own else {}),
                                         **({"scheduled": str(args["scheduled"])[:120]} if args.get("scheduled") else {})})
@@ -3074,6 +3090,7 @@ class Bridge(QObject):
             self.sent[session["id"]] = held
             QTimer.singleShot(max(0, min(5000, int(args["undo"]))) + UNDO_GRACE, self, lambda: self.settle(session["id"], held["id"]))
         shown = text if not args.get("continuation") else next((row["text"] for row in reversed(session["messages"]) if row["role"] in {"user", "steering"}), text)
+        shown = args["from_chat"]["text"] if args.get("from_chat") else shown
         process.send({"type": "command" if typed else "send", "text": prompt,
                       # For the turn's timeline: the words the chat shows (the engine reads more), and since when the user waits.
                       "title": shown[:1000], "asked": session["stats"]["turn_started"],
@@ -4245,7 +4262,7 @@ class Bridge(QObject):
                 child[key] = dict(source[key])
         child.update({key: source[key] for key in ("program", "program_tools", "program_part") if key in source})
         # The copy goes on from the same requests: with the same tools the model server has them in its cache.
-        child.update({key: source[key] for key in ("began", "own_model_tools", "watch_tools", "memory_terms", "shown_tool") if key in source})
+        child.update({key: source[key] for key in ("began", "own_model_tools", "watch_tools", "memory_terms", "shown_tool", "talk_tool") if key in source})
         child["stats"] = {key: source["stats"][key] for key in ("ctx_limit", "ctx_source", "model", "provider", "reasoning")
                           if key in (source.get("stats") or {})}
         runtime, origin = self.settings.directory / "runtime" / child["id"], self.settings.directory / "runtime" / source["id"]
@@ -5103,6 +5120,9 @@ class Bridge(QObject):
         if event["type"] == "watch":
             self.watchers.agent(session, event)
             return
+        if event["type"] in {"chat_talk", "chat_talk_cancel"}:
+            self.talk.agent(session, event)
+            return
         if event["type"] == "memory_used":
             self.memory.heard(session, event.get("payload") or [])
             return
@@ -5360,6 +5380,10 @@ class Bridge(QObject):
                 retrying = self.after_network_failure(session, failure)
             elif not session["messages"] or not session["messages"][-1].get("interrupted"):
                 self.retries.pop(identifier, None)  # it went through
+        if event["type"] == "worker_exit":
+            self.talk.engine_gone(identifier)
+        if event["type"] == "turn_finished" and not retrying or event["type"] == "worker_exit":
+            self.talk.turn_ended(session)
         if event["type"] == "turn_finished" and not retrying and not self.pending_steering.get(identifier) \
                 and not self.pending_background.get(identifier) and not self.goal_continues(session):
             # The project's check runs first (Settings -> Agent): the turn is over when it

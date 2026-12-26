@@ -164,6 +164,8 @@ class DesktopTools:
             "own_model_download": {"destructive": True},
             # Watchers: the tool itself asks before it sets one up or changes one (watch_tools.py).
             "watch": {"read_only": True},
+            # Other chats of the app: the tool itself asks before the first message (talk_tool.py).
+            "message_chat": {"read_only": True},
             # What the user showed once in the browser: the tool itself asks before it starts one (shown_tool.py).
             "recorded_actions": {"read_only": True},
         }.items():
@@ -590,6 +592,9 @@ class DesktopTools:
         if self.options.get("chat_watch_tools"):
             from sim_gui.engine.watch_tools import watch_tool
             additions.append(watch_tool(self, StructuredTool))
+        if self.options.get("chat_talk_tool"):
+            from sim_gui.engine.talk_tool import talk_tool
+            additions.append(talk_tool(self, StructuredTool))
         if self.options.get("chat_shown_tool"):
             from sim_gui.engine.shown_tool import shown_tool
             additions.append(shown_tool(self, StructuredTool))

@@ -50,8 +50,8 @@ class RuleOfTwo:
 
     @staticmethod
     def sends(name, args) -> bool:
-        if name in WEB or own_name(name) in MACHINES:
-            return True
+        if name in WEB or own_name(name) in MACHINES or name == "message_chat" and str(args.get("chat") or "").strip():
+            return True  # another chat has ways out of its own
         if name in COMMANDS:
             return bool(NETWORK.search(call_command({"args": args}) or ""))
         meta = get_tool_meta(name)
@@ -60,7 +60,7 @@ class RuleOfTwo:
     @staticmethod
     def brings(name, args) -> bool:
         meta = get_tool_meta(name)
-        return name in WEB or meta.is_mcp or (name in COMMANDS and bool(NETWORK.search(call_command({"args": args}) or "")))
+        return name in WEB or name == "message_chat" or meta.is_mcp or (name in COMMANDS and bool(NETWORK.search(call_command({"args": args}) or "")))
 
     def pre_tool_use(self, payload):
         name, args = str(payload.get("name") or ""), dict(payload.get("args") or {})

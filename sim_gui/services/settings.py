@@ -274,6 +274,9 @@ DEFAULTS = {
     # Settings -> Agent: a line under an answer with what the app itself recorded of its turn (turn_facts.py);
     # the agent told once that its edits were not checked; the user's own check commands, one per line.
     "turn_facts": True, "turn_facts_return": False, "turn_facts_checks": "",
+    # Settings -> Agent: chats that write to each other (sim_gui/chat_talk.py): "ask" the user before two of them begin,
+    # "always" or "off"; and how many messages they may write without a word of the user's.
+    "chat_talk": "ask", "chat_talk_limit": 10,
     # Settings -> Other models: a stronger model of Other models (its id) asked when the chat's own is stuck
     # (sim_gui/strong_help.py). mode: "ask" the user each time, "auto" within the ceilings, "button" only.
     # The ceilings are in dollars, 0 is none; calls: a day, for a model whose price is not known.
@@ -927,6 +930,14 @@ class Settings:
         from sim_gui import answer_checks
         candidate["answer_checks"] = answer_checks.clean(candidate["answer_checks"])
         candidate["turn_facts_checks"] = str(candidate["turn_facts_checks"] or "")[:10000]
+        if candidate["chat_talk"] not in {"ask", "always", "off"}:
+            raise ValueError("Messages between chats: unknown mode")
+        try:
+            candidate["chat_talk_limit"] = int(candidate["chat_talk_limit"] or 0)
+        except (TypeError, ValueError):
+            candidate["chat_talk_limit"] = 0
+        if not 1 <= candidate["chat_talk_limit"] <= 200:
+            raise Wrong("Messages between chats: the limit is a number from 1 to 200", "wrongNumber", field="chat_talk_limit", low=1, high=200)
         if candidate["strong_help_mode"] not in {"ask", "auto", "button"}:
             raise ValueError("Help of a stronger model: unknown mode")
         for key, most in (("strong_help_chat_limit", 10000), ("strong_help_day_limit", 10000), ("strong_help_month_limit", 10000),
