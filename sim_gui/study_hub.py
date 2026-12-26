@@ -266,7 +266,7 @@ class StudyHub(QObject):
                 self.stop.clear()
             trouble = None
             try:
-                {"map": self.draw_map, "notes": self.practise, "probe": self.probe.prepare}.get(work["kind"], self.prepare)(work)
+                {"map": self.draw_map, "notes": self.practise, "probe": self.probe.prepare, "depth": self.deepen}.get(work["kind"], self.prepare)(work)
             except Stopped:
                 trouble = None
             except Trouble as exc:
@@ -340,21 +340,23 @@ class StudyHub(QObject):
         minutes = work.get("minutes") or course["minutes"]
         progress.weed(course)
         chosen, wish, left = work.get("step", ""), work.get("wish", ""), progress.open_lesson()
-        if work.get("anew") and left:
+        if work.get("anew") and left and not work.get("same"):
             progress.put_aside([one for stage in left["stages"] for one in stage.get("tasks", ()) if one])
         if wish:  # what there is was made without it
             progress.put_aside([task["id"] for task in progress.unseen()])
         self.from_notes(course, progress, ahead)
         # The very first lesson is not kept waiting for more than one step, and one's own model, which takes the tasks one by
-        # one and thinks over each, for more than a few of them. What is made ahead has the time.
+        # one and thinks over each, for more than a few of them. What is made ahead has the time. Of steps that are gone into
+        # briefly one alone would make no lesson.
         waited = not ahead and not self.wide(course, "compose")
+        few = 1 if course.get("depth") != "brief" else 2 if waited else 3
         plan = progress.plan(course, minutes, study.dawn(now, 1) + 1 if ahead and progress.lessons() and study.day_of(progress.lessons()[-1]["ended"]) == study.day_of(now) else now, chosen,
-                             1 if waited or not progress.lessons() else 0, 4 if waited else study.MOST_NEW, quick=waited)
+                             few if waited or not progress.lessons() else 0, 4 if waited else study.MOST_NEW, quick=waited)
         steps = {step["id"]: step for step in course["steps"]}
         with self.lock:
             if self.job:
                 self.job.update(need=sum(plan["missing"].values()), own=not self.wide(course, "compose"))  # one's own model takes minutes
-        told = [part["step"] for part in plan["parts"] if part["fresh"] and (wish or not progress.kept("idea:" + part["step"]))]
+        told = [part["step"] for part in plan["parts"] if part["fresh"] and (wish or not self.fits(course, progress, part["step"]))]
 
         def work_out(identifier):
             if identifier in told:
@@ -370,6 +372,64 @@ class StudyHub(QObject):
             if left and left["state"] == "ready":
                 progress.save_lesson({key: value for key, value in left.items() if key != "state"}, "out")
             progress.save_lesson(lesson, "ready")
+
+    # How deep a step is gone into ------------------------------------------------------------------------------------
+    @staticmethod
+    def fits(course, progress, step) -> bool:
+        """Whether there is an explanation at the depth that is wanted. One that was written earlier becomes the present one."""
+        idea = progress.idea(step, progress.depths(course)[step])
+        if idea and idea != progress.idea(step):
+            progress.keep_idea(step, idea)
+        return bool(idea)
+
+    def later_depth(self, args):
+        """The step before the learner, briefly or thoroughly: the explanation at once, the tasks while it is read. The choice
+        holds for this step alone; nothing changes when the Teacher has no answer."""
+        course, step, depth = self.course(args.get("id")), str(args.get("step") or ""), args.get("depth")
+        progress, steps = self.progress(course), {one["id"]: one for one in course["steps"]}
+        if step not in steps or depth not in study.DEPTHS:
+            raise ValueError("Unknown depth")
+
+        def work():
+            return progress.idea(step, depth) or self.explained(course, progress, steps[step], depth, guess=(progress.idea(step) or {}).get("before", ""))
+
+        def finish(idea):
+            with self.lock:
+                progress.keep("depths", {**(progress.kept("depths") or {}), step: depth})
+                progress.keep_idea(step, idea)
+            if self.resize(course, progress, step):
+                self.put(kind="depth", course=course["id"], step=step)
+            return self.news(course["id"])
+        return work, finish
+
+    def resize(self, course, progress, step) -> int:
+        """The open lesson gets as many tasks on a step as its depth wants, out of what is there. What was not tried yet and is
+        too much stays for later lessons. How many are missing."""
+        with self.lock:
+            lesson = progress.open_lesson()
+            stage = next((one for one in (lesson or {"stages": ()})["stages"] if one["kind"] == "practice" and one["step"] == step), None)
+            if stage is None:
+                return 0
+            most = study.tasks_for(progress.depths(course)[step])
+            theirs = [one for one in stage["tasks"] if (progress.task(one) or {}).get("step") == step]
+            spare = [one for one in reversed(theirs) if one not in lesson["done"]][:max(0, len(theirs) - most)]
+            taken = {one for row in lesson["stages"] for one in row.get("tasks", ())}
+            more = [task["id"] for task in progress.unseen(step) if task["id"] not in taken][:max(0, most - len(theirs))]
+            stage["tasks"] = [one for one in stage["tasks"] if one not in spare] + more
+            progress.save_lesson({**{key: value for key, value in lesson.items() if key != "state"}, "takes": progress.takes(course, lesson["stages"])}, lesson["state"])
+            return max(0, most - len(theirs) - len(more))
+
+    def deepen(self, work):
+        """More tasks for a step of the lesson that is going on."""
+        course = self.course(work["course"])
+        progress, step = self.progress(course), next((one for one in course["steps"] if one["id"] == work.get("step")), None)
+        lack = self.resize(course, progress, step["id"]) if step else 0
+        if lack:
+            with self.lock:
+                if self.job:
+                    self.job.update(need=lack, own=not self.wide(course, "compose"))
+            self.compose(course, progress, step, lack, False)
+            self.resize(course, progress, step["id"])
 
     def side_by_side(self, course, what, rows) -> list:
         """The same for each of them: at once where the servers take it, one after another on one's own model."""
@@ -459,13 +519,19 @@ class StudyHub(QObject):
 
     def explain(self, course, progress, step, ahead, wish=""):
         self.at("teach", step=step["title"])
+        progress.keep_idea(step["id"], self.explained(course, progress, step, progress.depths(course)[step["id"]], ahead, wish), anew=bool(wish))
+
+    def explained(self, course, progress, step, depth, ahead=None, wish="", guess="") -> dict:
+        """What the Teacher says of a step. ahead: None when the learner looks at it and waits, which is no work of the line;
+        guess: the question before it, which they have seen already."""
         passages = self.passages(course, f"{step['title']} {step['about']}")
         states = progress.states(course, time.time())
         before = [one["title"] for one in course["steps"] if states[one["id"]]["state"] != "new"][-12:]
         part = bool(states[step["id"]].get("part"))
         for _attempt in range(3):
-            self.going()
-            got = self.ask(course, "teach", roles.ask_idea(course, step, passages, before, wish, part, progress.missed_in_check(step["id"])), ahead=ahead, thinks="high")
+            if ahead is not None:
+                self.going()
+            got = self.ask(course, "teach", roles.ask_idea(course, step, passages, before, wish, part, progress.missed_in_check(step["id"]), depth, guess), ahead=ahead, thinks="high")
             try:
                 idea = roles.read_idea(got["text"], course)
             except Unfit:
@@ -475,16 +541,16 @@ class StudyHub(QObject):
                 source = passages[number - 1] if 0 < number <= len(passages) else None
                 if source and quote_found(source["text"], quote):  # a quotation that is not there says nothing at all
                     idea["source"] = {"name": source["name"], "page": source["page"], "quote": quote}
-            progress.keep("idea:" + step["id"], {**idea, "model": got["model"]})
-            return
+            return {**idea, **({"before": guess} if guess else {}), "model": got["model"], "depth": depth}
         raise Trouble("idea", step["title"])
 
     def compose(self, course, progress, step, need, ahead, note=None, wish=""):
         """Tasks for a step until there are enough that passed, or until the composer has shown that it cannot. note: on what
         the learner wrote down, and on nothing else. Where the server answers several at once, each few kinds of tasks are
         asked for by themselves: the same words, in half the time."""
-        kept, many, kinds = 0, self.wide(course, "compose"), study.ways(step, course)
-        more = {"wrong": [] if note else [*(row for row in progress.mistakes(course, time.time()) if row["step"] == step["id"]), *progress.missed_in_check(step["id"])], "harder": bool(progress.kept("harder")), "note": note, "wish": wish,
+        kept, many, depth = 0, self.wide(course, "compose"), progress.depths(course).get(step["id"], "usual")
+        kinds = study.ways(step, course, depth)
+        more = {"depth": depth, "wrong": [] if note else [*(row for row in progress.mistakes(course, time.time()) if row["step"] == step["id"]), *progress.missed_in_check(step["id"])], "harder": bool(progress.kept("harder")), "note": note, "wish": wish,
                 "idea": None if note else progress.kept("idea:" + step["id"]), "passages": self.passages(course, f"{step['title']} {step['about']}", 3)}
 
         def some(count, kinds, began) -> bool:
@@ -494,7 +560,7 @@ class StudyHub(QObject):
                 rows = roles.read_tasks(got["text"])
             except Unfit:
                 return False
-            fit = [task for task in (self.formed(course, progress, step, row, asked, got["model"]) for row in rows) if task]
+            fit = [task for task in (self.formed(course, progress, step, row, asked, got["model"], study.ways(step, course, depth)) for row in rows) if task]
             self.at("check", step=step["title"])
             good = [{**task, **({"note": note["id"]} if note else {})} for task in self.solved(course, progress, fit, ahead)]
             for at, task in enumerate(good):  # each part goes from easy to hard, and so does the lesson
@@ -634,7 +700,7 @@ class StudyHub(QObject):
     def weeks(course, progress, states) -> dict[str, int]:
         """The week of each step. What a check has taken out makes room; what turned out not to be known has its place again."""
         marks = {one: mark["how"] for one, mark in (progress.kept("marks") or {}).items()}
-        return study_probe.weeks(course["steps"], {one for one, how in marks.items() if how in {"shown", "likely"} and one in states and states[one]["state"] != "new"}, {one for one, how in marks.items() if how == "part"})
+        return study_probe.weeks(course["steps"], {one for one, how in marks.items() if how in {"shown", "likely"} and one in states and states[one]["state"] != "new"}, {one for one, how in marks.items() if how == "part"}, progress.depths(course))
 
     @staticmethod
     def numbers(progress, now) -> list[dict]:
@@ -648,12 +714,12 @@ class StudyHub(QObject):
         return [{"from": datetime.fromordinal(key).date().isoformat(), "tries": row["tries"], "right": row["right"], "minutes": round(row["seconds"] / 60)} for key, row in sorted(weeks.items())][-12:]
 
     def lesson_view(self, course, progress, lesson) -> dict:
-        titles = {step["id"]: step["title"] for step in course["steps"]}
+        titles, depths = {step["id"]: step["title"] for step in course["steps"]}, progress.depths(course)
         stages = []
         for stage in lesson["stages"]:
             row = {"kind": stage["kind"], "step": stage.get("step", ""), "title": titles.get(stage.get("step"), "")}
             if stage["kind"] == "new":
-                row["idea"] = progress.kept("idea:" + stage["step"])
+                row.update(idea=progress.idea(stage["step"]), depth=depths.get(stage["step"], "usual"))
             if "tasks" in stage:
                 row["tasks"] = [self.task_view(task, lesson["done"].get(task["id"]), titles) for task in filter(None, map(progress.task, stage["tasks"]))]
             stages.append(row)
@@ -696,7 +762,7 @@ class StudyHub(QObject):
         action = str(args.get("action") or "state")
         if not self.enabled() and action != "state":
             raise ValueError("The learning mode is switched off in Settings")
-        if action in {"say", "more", "talk", "try", "answer_offer", "wish"} and (later := getattr(self, "later_" + action)(args)):
+        if action in {"say", "more", "talk", "try", "answer_offer", "wish", "depth"} and (later := getattr(self, "later_" + action)(args)):
             work, finish = later
             self.answer_later(identifier, work, finish)
             return
@@ -778,7 +844,7 @@ class StudyHub(QObject):
         goal = study.line(args.get("goal"), 400)
         if len(goal) < 3:
             raise Wrong("Say what you want to learn", "studySayGoal", field="goal")
-        return {"goal": goal, "level": args.get("level") if args.get("level") in study.LEVELS else "new", "minutes": args.get("minutes") or 25, "days": args.get("days") or 4,
+        return {"goal": goal, "level": args.get("level") if args.get("level") in study.LEVELS else "new", "minutes": args.get("minutes") or 25, "days": args.get("days") or 4, "depth": args.get("depth") if args.get("depth") in study.DEPTHS else "usual",
                 "until": study.line(args.get("until"), 10), "language": self.values.get("language") or "en"}
 
     def begin(self, args) -> dict:
@@ -793,7 +859,7 @@ class StudyHub(QObject):
 
     def redraw(self, args) -> dict:
         course = self.course(args.get("id"))
-        given = {**(course.get("given") or {"goal": course["asked"], "level": course["level"], "language": course["language"]}), **{key: args[key] for key in ("minutes", "days", "until", "level") if key in args}}
+        given = {**(course.get("given") or {"goal": course["asked"], "level": course["level"], "language": course["language"]}), **{key: args[key] for key in ("minutes", "days", "until", "level", "depth") if key in args}}
         if wish := study.line(args.get("wish"), 300):
             given["goal"] = study.line(f"{course['asked']}. {wish}", 400)
         self.put(kind="map", course=course["id"], given=given, models=course.get("models") or {})
@@ -809,6 +875,7 @@ class StudyHub(QObject):
     def edit(self, args) -> dict:
         """The learner's own hand on the map: a step out, another title, other times."""
         course = json.loads(json.dumps(self.course(args.get("id"))))
+        depth = course.get("depth") or "usual"
         if isinstance(args.get("steps"), list):
             kept = [step for step in course["steps"] if step["id"] in args["steps"]]
             if len(kept) < 3:
@@ -816,10 +883,13 @@ class StudyHub(QObject):
             there = {step["id"] for step in kept}
             course["steps"] = [{**step, "needs": [one for one in step["needs"] if one in there]} for step in kept]
         for key, clean in (("title", lambda value: study.line(value, 70)), ("minutes", lambda value: min(90, max(5, int(value)))), ("days", lambda value: min(7, max(1, int(value)))),
-                           ("until", lambda value: value if re.fullmatch(r"\d{4}-\d\d-\d\d", str(value)) else ""), ("ahead", bool)):
+                           ("until", lambda value: value if re.fullmatch(r"\d{4}-\d\d-\d\d", str(value)) else ""), ("ahead", bool), ("depth", lambda value: value if value in study.DEPTHS else depth)):
             if key in args:
                 course[key] = clean(args[key]) or course[key] if key == "title" else clean(args[key])
         self.save(course)
+        lesson = self.progress(course).open_lesson() if (course.get("depth") or "usual") != depth else None
+        if lesson and lesson["state"] == "ready":  # it was made for the depth before; what fits goes into the new one
+            self.put(kind="lesson", course=course["id"], anew=True, same=True, step=next((one["step"] for one in lesson["stages"] if one.get("step")), ""))
         return {"id": course["id"]}
 
     def remove(self, args) -> dict:

@@ -32,12 +32,14 @@ KINDS = ("remember", "understand", "computer", "hands", "speak")
 WAYS = {"choose": "program", "pick": "program", "type": "program", "gaps": "program", "number": "program", "order": "program", "build": "program", "match": "program", "explain": "model", "write": "model", "do": "self"}
 MINUTES = {"choose": 0.7, "pick": 1.0, "type": 0.9, "gaps": 1.4, "number": 2.0, "order": 1.0, "build": 0.9, "match": 1.2, "explain": 2.5, "write": 4.0, "do": 1.0}
 BESIDE = {"choose": "pick", "type": "gaps", "order": "build", "explain": "write"}  # the map names the plain ways; each brings a richer one
-IDEA = 2.5  # minutes of the new thing itself
+DEPTHS = ("brief", "usual", "thorough")  # how much is made of a step: words, examples, tasks; never how strictly a task is checked
+IDEA = {"brief": 1.5, "usual": 2.5, "thorough": 5.0}  # minutes of the new thing itself
+ROOM = {"brief": 0.5, "usual": 1.0, "thorough": 1.5}  # the time a step takes, beside one of the usual depth
 LEVELS = ("new", "some", "good", "probe")  # "probe": a check finds out (study_probe.py)
 ICONS = ("spark", "target", "code", "layers", "mic", "palette", "speaker", "book", "globe", "edit", "activity", "star")
 WEEKS = 4
 MOST_STEPS, MOST_NEW, MOST_AGAIN = 40, 8, 18  # steps of a course; in one lesson, tasks for a new step and tasks that come back
-PARTLY, PROOFS = 4, 3  # tasks for a new step that is known in part; steps taken for known that one lesson asks about
+PARTLY, PROOFS = {"brief": 3, "usual": 4, "thorough": 6}, 3  # tasks for a new step that is known in part; steps taken for known that one lesson asks about
 AGAIN = 7  # days until a thing proved in a check is asked once more
 # What must not be learned by trying alone at home: theory only, and a word about it. A model may add to this, never take away.
 RISKS = {
@@ -152,6 +154,7 @@ def clean_course(raw, given) -> dict:
     return {"format": FORMAT, "version": VERSION, "id": fresh("c"), "title": line(raw.get("title") or given.get("goal"), 70) or "…", "goal": line(raw.get("goal") or given.get("goal"), 240),
             "asked": line(given.get("goal"), 400), "language": line(given.get("language"), 12) or "en", "subject": subject(raw.get("subject")),
             "icon": raw.get("icon") if raw.get("icon") in ICONS else "spark", "level": given.get("level") if given.get("level") in LEVELS else "new",
+            "depth": given.get("depth") if given.get("depth") in DEPTHS else "usual",
             "minutes": number("minutes", 25, 5, 90), "days": number("days", 4, 1, 7), "until": until if re.fullmatch(r"\d{4}-\d\d-\d\d", until) else "",
             "steps": steps[:MOST_STEPS], "cannot": lines(raw.get("cannot"), 4, 220), "promise": lines(raw.get("promise"), 3, 220), "models": {}, "ahead": True}
 
@@ -205,13 +208,21 @@ def who_checks(course) -> dict:
 
 
 # Tasks -----------------------------------------------------------------------------------------------------------------
-def ways(step, course=None) -> list[str]:
-    """The kinds of tasks for a step. In a foreign language phrases are built, and written wherever more than words is learned."""
+def tasks_for(depth, usual=MOST_NEW) -> int:
+    """How many tasks a new step gets at most, where one of the usual depth gets so many."""
+    return {"brief": min(4, usual), "thorough": usual * 3 // 2}.get(depth, usual)
+
+
+def ways(step, course=None, depth="usual") -> list[str]:
+    """The kinds of tasks for a step. In a foreign language phrases are built, and written wherever more than words is learned.
+    Whoever wants to know a thing thoroughly says it in their own words as well."""
     found = [way for one in step["by"] for way in (one, BESIDE.get(one)) if way]
     if step.get("kind") == "computer" and "type" in found:
         found.append("write")  # a program is learned by writing one
     if (course or {}).get("subject") and {"type", "choose"} & set(step["by"]):
         found += ["build", "order"] if step["kind"] == "remember" else ["build", "order", "write"]
+    if depth == "thorough" and step.get("kind") != "hands":
+        found.append("explain")
     return list(dict.fromkeys(found))
 
 
@@ -903,6 +914,7 @@ class Progress:
         cost = lambda task: MINUTES[task["kind"]] * speed  # noqa: E731
         debt = sum(cost(task) for task in tasks.values())
         slow = (self.kept("tempo") or {}).get("slow") and (self.kept("last_new") or "") == day_of(now - DAY)
+        depths, whole = self.depths(course), course.get("depth") or "usual"
         order = [step for step in course["steps"] if step["id"] in (self.kept("focus") or [])] + course["steps"]
         started = {identifier for identifier, row in states.items() if row["state"] != "new"}
         step = chosen if chosen in states else "" if debt > minutes * 0.6 or slow else next((one["id"] for one in order if states[one["id"]]["state"] == "new" and set(one["needs"]) <= started), "")
@@ -912,16 +924,18 @@ class Progress:
                 break
             recall.append(identifier)
             room -= cost(tasks[identifier])
-        usual = {one["id"]: speed * sum(MINUTES[way] for way in ways(one, course)) / len(ways(one, course)) for one in course["steps"]}
+        asked = {one["id"]: ways(one, course, depths[one["id"]]) for one in course["steps"]}
+        usual = {one: speed * sum(MINUTES[way] for way in kinds) / len(kinds) for one, kinds in asked.items()}
         likely = [one["id"] for one in course["steps"] if states[one["id"]]["state"] == "likely" and one["id"] != step]
         proofs = [one for one in sorted(likely, key=lambda one: not self.unseen(one)) if not quick or self.unseen(one)][:PROOFS]
         left, plans = minutes - sum(cost(tasks[identifier]) for identifier in recall) - sum(usual[one] for one in proofs), []
-        most, following = parts or (1 if minutes <= 12 else 2 if minutes <= 35 else 3), step
-        while following and len(plans) < most and (not plans or left >= IDEA + 4 * usual[following]):
-            fresh_ = states[following]["state"] == "new"
-            count = min(PARTLY if states[following].get("part") else most_new, most_new, max(3, round((left - (IDEA if fresh_ else 0)) / usual[following] * 0.9)))
+        most, following = parts or max(1, round((1 if minutes <= 12 else 2 if minutes <= 35 else 3) / ROOM[whole] - 0.1)), step
+        while following and len(plans) < most and (not plans or left >= IDEA[depths[following]] + 4 * usual[following]):
+            fresh_, idea = states[following]["state"] == "new", IDEA[depths[following]]
+            limit = tasks_for(depths[following], most_new)
+            count = min(PARTLY[depths[following]] if states[following].get("part") else limit, limit, max(3, round((left - (idea if fresh_ else 0)) / usual[following] * 0.9)))
             plans.append({"step": following, "fresh": fresh_, "practice": count})
-            left -= count * usual[following] + (IDEA if fresh_ else 0)
+            left -= count * usual[following] + (idea if fresh_ else 0)
             started.add(following)
             following = next((one["id"] for one in order if states[one["id"]]["state"] == "new" and one["id"] not in {row["step"] for row in plans} and set(one["needs"]) <= started), "")
         taught = {row["step"] for row in plans}
@@ -947,6 +961,28 @@ class Progress:
         with self.open() as base:
             row = base.execute("select verdict from tries where task = ? and first = 1 order by at desc limit 1", (identifier,)).fetchone()
         return bool(row) and row["verdict"] in {"wrong", "opened"}
+
+    # How deep a step is gone into ----------------------------------------------------------------------------
+    def depths(self, course) -> dict[str, str]:
+        """step -> its depth: the one the learner chose for this very step, else that of the course."""
+        own, whole = self.kept("depths") or {}, course.get("depth") or "usual"
+        return {step["id"]: own.get(step["id"], whole) for step in course["steps"]}
+
+    def idea(self, step, depth="") -> dict | None:
+        """How a step was explained last; or at that depth, if it ever was."""
+        last = self.kept("idea:" + step)
+        if not depth or last and (last.get("depth") or "usual") == depth:
+            return last
+        return (self.kept("ideas:" + step) or {}).get(depth)
+
+    def keep_idea(self, step, idea, anew=False):
+        """The explanation the lesson shows from now on. The one before it stays, for whoever goes back to that depth; not when
+        all of them were asked for anew."""
+        last, others = self.kept("idea:" + step), {} if anew else self.kept("ideas:" + step) or {}
+        if last and not anew:
+            others[last.get("depth") or "usual"] = last
+        self.keep("ideas:" + step, others)
+        self.keep("idea:" + step, idea)
 
     def lesson(self, course, plan, now) -> dict | None:
         """The lesson itself, out of tasks that are there. None when there is nothing to show."""
@@ -980,9 +1016,12 @@ class Progress:
             stages.append({"kind": "practice", "step": "", "tasks": mixed})
         if not stages:
             return None
-        shown_ = [self.task(identifier)["kind"] for stage in stages for identifier in stage.get("tasks", ())]
-        takes = max(1, round(self.tempo() * sum(MINUTES[kind] for kind in shown_) + IDEA * sum(stage["kind"] == "new" for stage in stages)))
-        return {"id": fresh("l"), "minutes": plan["minutes"], "takes": takes, "made": now, "began": 0.0, "spent": 0.0, "at": {"stage": 0, "task": 0}, "done": {}, "instead": instead, "stages": [*stages, {"kind": "result"}]}
+        return {"id": fresh("l"), "minutes": plan["minutes"], "takes": self.takes(course, stages), "made": now, "began": 0.0, "spent": 0.0, "at": {"stage": 0, "task": 0}, "done": {}, "instead": instead, "stages": [*stages, {"kind": "result"}]}
+
+    def takes(self, course, stages) -> int:
+        """The minutes of a lesson, at this learner's pace."""
+        kinds, depths = [self.task(identifier)["kind"] for stage in stages for identifier in stage.get("tasks", ())], self.depths(course)
+        return max(1, round(self.tempo() * sum(MINUTES[kind] for kind in kinds) + sum(IDEA[depths.get(stage["step"], "usual")] for stage in stages if stage["kind"] == "new")))
 
     def save_lesson(self, lesson, state):
         with self.open() as base:
@@ -1069,7 +1108,7 @@ def pace(course, states, now) -> dict | None:
     days = (date.fromisoformat(course["until"]) - date.fromisoformat(day_of(now))).days
     left = sum(states[step["id"]]["state"] not in {"likely", "holds", "firm"} for step in course["steps"])
     lessons = max(0, days) * course["days"] // 7
-    return {"days": days, "left": left, "lessons": lessons, "fits": left <= lessons * 0.8}
+    return {"days": days, "left": left, "lessons": lessons, "fits": left * ROOM[course.get("depth") or "usual"] <= lessons * 0.8}
 
 
 # A file for another person ---------------------------------------------------------------------------------------------------

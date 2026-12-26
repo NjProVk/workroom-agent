@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 
-from .study import WAYS, strength, ways
+from .study import ROOM, WAYS, strength, ways
 
 MOST = 10  # tasks in one check
 PAGE = 4  # questions about experience on one page
@@ -261,13 +261,14 @@ class Look:
         return out
 
 
-def weeks(steps, out, short) -> dict[str, int]:
+def weeks(steps, out, short, depths=None) -> dict[str, int]:
     """The weeks once some of the plan is known, at the pace it had: a step gone through in half the time takes half the
-    room. 0 for what went out."""
-    if not out and not short:
+    room, and so does one that is gone into briefly. 0 for what went out. depths: step -> its depth."""
+    rooms = {step["id"]: ROOM[(depths or {}).get(step["id"], "usual")] * (.5 if step["id"] in short else 1) for step in steps}
+    if not out and set(rooms.values()) == {1}:
         return {step["id"]: step["week"] for step in steps}
     pace, room, told = len(steps) / max(1, len({step["week"] for step in steps})), 0.0, {}
     for step in steps:
         told[step["id"]] = 0 if step["id"] in out else 1 + int(room / pace + 1e-9)
-        room += 0 if step["id"] in out else .5 if step["id"] in short else 1
+        room += 0 if step["id"] in out else rooms[step["id"]]
     return told

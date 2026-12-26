@@ -359,7 +359,7 @@ def test_after_a_check_the_plan_begins_at_what_is_not_known(course, progress):
     assert states["s5"]["part"] and not states["s6"].get("part")
     planned = progress.plan(course, 25, NOON)
     # What is known in part is gone through in a part of the time, which leaves some for the step after it.
-    assert [part["step"] for part in planned["parts"]] == ["s5", "s6"] and planned["practice"] <= study.PARTLY
+    assert [part["step"] for part in planned["parts"]] == ["s5", "s6"] and planned["practice"] <= study.PARTLY["usual"]
     # What was not asked is asked now, one task on each, and what was proved is left alone.
     assert planned["proofs"] == ["s1", "s2", "s3"] and [planned["missing"][one] for one in planned["proofs"]] == [1, 1, 1] and "s4" not in planned["missing"]
     assert not {"s1", "s2", "s3"} & set(progress.plan(course, 25, NOON, quick=True)["missing"])  # nobody waits for these

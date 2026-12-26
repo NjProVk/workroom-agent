@@ -331,7 +331,7 @@ class ProbeDesk:
         course, _progress, check = self.open(args)
         groups = self.groups(course, check)
         knows = [step["title"] for step in course["steps"] if groups[step["id"]]["group"] in {"yes", "likely"}]
-        given = {**(course.get("given") or {"goal": course["asked"], "language": course["language"]}), "level": "good", "minutes": course["minutes"], "days": course["days"], "until": course["until"], "knows": knows}
+        given = {**(course.get("given") or {"goal": course["asked"], "language": course["language"]}), "level": "good", "minutes": course["minutes"], "days": course["days"], "until": course["until"], "depth": course.get("depth") or "usual", "knows": knows}
         self.hub.put(kind="map", course=course["id"], given=given, models=course.get("models") or {})
         return {"id": course["id"]}
 
@@ -367,9 +367,9 @@ class ProbeDesk:
     def result(self, course, progress, check, groups) -> dict:
         steps, titles = course["steps"], {step["id"]: step["title"] for step in course["steps"]}
         gone, short = ({one for one, row in groups.items() if row["group"] in names} for names in ({"yes", "likely"}, {"part"}))
-        weeks, left = probe.weeks(steps, gone, short), [one for one, row in groups.items() if row["group"] in {"new", "part", "gone"}]
+        weeks, left = probe.weeks(steps, gone, short, progress.depths(course)), [one for one, row in groups.items() if row["group"] in {"new", "part", "gone"}]
         answers = [(one, task) for one in check["answers"] if not one.get("bad") and (task := progress.task(one["task"]))]
-        return {"steps": [{"id": one, "title": titles[one], "swapped": row["group"] != row["was"], **row} for one, row in groups.items()], "weeks": weeks, "were": len([one for one in titles if one not in check["kept"]]), "left": len(left), "weeks_was": len({step["week"] for step in steps}),
+        return {"steps": [{"id": one, "title": titles[one], "swapped": row["group"] != row["was"], **row} for one, row in groups.items()], "weeks": weeks, "were": len([one for one in titles if one not in check["kept"]]), "left": len(left), "weeks_was": len(set(probe.weeks(steps, set(), set(), progress.depths(course)).values())),
                 "weeks_now": len({weeks[one] for one in left}), "tasks": len(answers), "words": len(check["said"]), "minutes": max(1, round(sum(one["seconds"] for one in check["answers"]) / 60)) if check["answers"] else 0,
                 "lacked": [title for one, title in titles.items() if one in check["lacked"] and groups[one]["group"] == "new" and not self.told(check).get(one)], "harder": course["state"] == "plan" and bool(gone) and len([one for one in left if groups[one]["group"] == "new"]) <= HARDER * len(steps),
                 "answers": [{**self.hub.task_view(task, {"open": True, "verdict": one["verdict"], "typed": one["typed"], "say": one.get("say", ""), "pardoned": bool(one.get("pardoned"))}, titles), "sure": one["sure"], "looked": one["task"] in self.looking} for one, task in answers]}
