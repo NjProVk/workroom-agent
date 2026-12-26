@@ -70,6 +70,12 @@ def test_todo_rejects_invalid_activity_and_completes_all_steps(monkeypatch):
     assert "[>]" not in todo_write.invoke({"todos": complete})
 
 
+def test_waiting_for_the_same_task_once_more_is_no_loop():
+    metrics = SessionMetrics()
+    assert not any(metrics.begin("task_wait", {"task_id": "a"})[1] for _ in range(3))
+    assert [bool(metrics.begin("task_output", {"task_id": "a"})[1]) for _ in range(2)] == [False, True]
+
+
 def test_metrics_counts_usage_once_and_warns_on_repeated_errors(monkeypatch):
     metrics = SessionMetrics()
     for index in range(3):

@@ -2,6 +2,7 @@
 when, what each agent reads, and what stays in both chats."""
 import json
 import re
+import sys
 import time
 
 import pytest
@@ -76,7 +77,7 @@ def talks(chat):
 
 def test_one_chat_asks_another_to_wait_and_they_come_to_terms(app):
     app.game["background_running"] = 1  # something runs there: it is asked at once, and not when it has work again
-    seen, theirs, cards = play(app, [write(chat=""), write(ASK, hold="no new builds: the driver is being updated"), write("I will wait.")],
+    seen, theirs, cards = play(app, [write(chat=""), write(ASK, ask_to_wait="no new builds: the driver is being updated"), write("I will wait.")],
                                [back("One build runs, two minutes more. Wait, or stop it?"), back("Built. I start no new ones.")])
     assert "“Game” (id" in seen[0] and "idle" in seen[0]
     assert "“Game” answered" in seen[1] and "One build runs" in seen[1] and "not the user's" in seen[1] and "Built." in seen[2]
@@ -96,11 +97,41 @@ def test_one_chat_asks_another_to_wait_and_they_come_to_terms(app):
 
 
 def test_an_idle_chat_is_asked_to_wait_without_its_model(app):
-    seen, _theirs, cards = play(app, [write(ASK, hold="no new builds")])
-    assert "does nothing now" in seen[0] and len(cards) == 1 and not app.game["messages"] and app.game["holds"]
+    seen, _theirs, cards = play(app, [write(ASK, ask_to_wait="no new builds")])
+    assert "does nothing now" in seen[0] and "“All done” here" in seen[0] and "done=true" in seen[0] and len(cards) == 1 and not app.game["messages"] and app.game["holds"]
     asked = len(app.api.requests)
     seen, _theirs, _cards = play(app, [write(done=True)], text="Done")
     assert "may go on" in seen[0] and not app.game["holds"] and not app.game["messages"] and len(app.api.requests) - asked == 2
+
+
+def test_a_message_reaches_an_agent_that_only_waits_for_its_own_build(app, tmp_path):
+    """Models start a long command in the background and wait for it with a call of its own: the wait ends, the build goes on."""
+    (tmp_path / "build.py").write_text("import time\ntime.sleep(45)\n", encoding="utf-8")
+    build, read = f'{"& " if sys.platform == "win32" else ""}"{sys.executable}" "{tmp_path / "build.py"}"', {}
+
+    def script(messages):
+        game = any("Build it" in str(one.get("content")) for one in messages if one.get("role") == "user")
+        heard = read["game" if game else "site"] = [str(one["content"]) for one in messages if one.get("role") == "tool"]
+        if not game:
+            return None if heard else write(ASK, ask_to_wait="no new builds")
+        if any("“Site” (id" in one for one in heard):
+            return None if any("“Site”" in one and "“Site” (id" not in one for one in heard) else write("One still runs.", chat="Site", reply=False)
+        return ("task_wait", {"task_id": json.loads(heard[0])["task_id"]}) if heard else ("run_command", {"cmd_command": build, "background": True})
+    app.api.main_script = script
+
+    def until(done, patience=40):
+        end = time.monotonic() + patience
+        while not done() and time.monotonic() < end:
+            app.qt.processEvents()
+            time.sleep(0.01)
+        assert done(), (app.site["messages"][-1:], app.game["messages"][-1:])
+    app.send_message({"id": app.game["id"], "text": "Build it", "permission_mode": "bypassPermissions"})
+    until(lambda: any(one.get("name") == "task_wait" and one.get("state") == "running" for one in app.game["messages"][-1].get("blocks") or []))
+    began = time.monotonic()
+    app.send_message({"id": app.site["id"], "text": "Ask the game", "permission_mode": "bypassPermissions"})
+    until(lambda: app.site["status"] == app.game["status"] == "idle")
+    assert time.monotonic() - began < 35 and app.game["background_running"] == 1
+    assert "a message has come" in read["game"][1] and "One still runs." in read["site"][0]
 
 
 def test_a_no_sends_nothing_and_full_access_asks_nothing(app):

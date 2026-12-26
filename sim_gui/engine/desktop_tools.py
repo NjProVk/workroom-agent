@@ -444,7 +444,8 @@ class DesktopTools:
                     if control is not None and control.cancel.is_set():
                         return "The run was cancelled during the wait."
                     if self.pause_stop:
-                        return f"The user ended the wait after {round(time.monotonic() - started)} seconds."
+                        return (f"The wait was cut short after {round(time.monotonic() - started)} seconds: a message has come for you, read it first."
+                                if self.pause_stop == "message" else f"The user ended the wait after {round(time.monotonic() - started)} seconds.")
                     await asyncio.sleep(.15)
                 return f"Waited {seconds} seconds."
             finally:
@@ -979,8 +980,8 @@ class DesktopTools:
         return [StructuredTool.from_function(terminal_run, name="terminal_run"),
                 StructuredTool.from_function(terminal_read, name="terminal_read")]
 
-    def end_pause(self):
-        self.pause_stop = True
+    def end_pause(self, message=False):
+        self.pause_stop = "message" if message else True
 
     def begin_turn(self, text=""):
         self.pause_used = 0

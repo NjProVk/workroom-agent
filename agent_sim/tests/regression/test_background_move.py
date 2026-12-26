@@ -114,6 +114,46 @@ def test_what_ended_meanwhile_or_is_no_command_is_not_moved():
     asyncio.run(run())
 
 
+def test_a_message_ends_what_only_waits_and_moves_what_runs(tmp_path):
+    """Another chat's agent wrote in the middle of a step that may take an hour: the step ends, the work goes on."""
+    slow = script(tmp_path, "print('begun', flush=True)\ntime.sleep(20)\n")
+
+    async def run():
+        control = RunControl()
+        control.reset_for_turn()
+
+        def begin(name, handler):
+            class Request:
+                tool_call = {"id": name, "name": name}
+            return asyncio.create_task(tool_control.run_cancellable_tool(Request(), lambda _request: handler(), control))
+        started = await console_tools.run_command.ainvoke({"cmd_command": slow, "background": True})
+        task = re.search(r"[0-9a-f]{12}", started)[0]
+        waits = begin("task_wait", lambda: task_wait.ainvoke({"task_id": task}))
+        ready = begin("ready", lambda: asyncio.to_thread(background_tasks.wait_for, task, "never said", 30))
+        runs = begin("run_command", lambda: console_tools.run_command.ainvoke({"cmd_command": slow}))
+        read = begin("read_file", lambda: asyncio.sleep(0.6, "text"))
+        while not control.can_move():
+            await asyncio.sleep(0.02)
+        control.request_tool_background()  # the user's own button moves a command, and ends no wait
+        assert number(await runs) in background_tasks.tasks
+        await asyncio.sleep(0.3)
+        assert not waits.done() and not ready.done()
+        again = begin("run_command", lambda: console_tools.run_command.ainvoke({"cmd_command": slow}))
+        while not control.can_move():
+            await asyncio.sleep(0.02)
+        began = time.monotonic()
+        control.let_message_in()
+        replies = await asyncio.gather(waits, ready, again, read)
+        return task, replies, time.monotonic() - began
+    task, (waited, ready, moved_on, read), took = asyncio.run(run())
+    try:
+        assert "a message has come" in waited and task in waited and "a message has come" in ready["reason"] and not ready["ready"]
+        assert number(moved_on) in background_tasks.tasks and read == "text" and took < 4
+        assert not background_tasks.tasks[task].done.is_set() and not background_tasks.tasks[task].waiting and not background_tasks.tasks[task].delivered
+    finally:
+        background_tasks.stop_all()
+
+
 def test_with_nobody_to_move_it_a_command_answers_as_before(tmp_path):
     reply = console_tools.run_command.invoke({"cmd_command": script(tmp_path, "print('quick')\n")})
     assert "quick" in reply and "[exit code: 0" in reply and not background_tasks.tasks and threading.active_count() < 60

@@ -33,7 +33,8 @@ class SessionMetrics:
             detail = next((args[key] for key in ("path", "file_path", "cmd_command", "query", "task_id") if args.get(key)), "")
             self.activity = (f"{name}: {detail}" if detail else name)[:50]
             self._active[started] = self.activity
-            warning = "Repeated identical tool call; change the approach or reuse the earlier result." if self._repeat >= 2 else ""
+            # Waiting for the same task once more is no loop: the wait before had its time, or a message cut it short.
+            warning = "Repeated identical tool call; change the approach or reuse the earlier result." if self._repeat >= 2 and name != "task_wait" else ""
         return started, warning
 
     def end(self, name, args, started, error=""):

@@ -105,6 +105,16 @@ class RunControl:
             call.move_requested.set()
         return call is not None
 
+    def let_message_in(self) -> None:
+        """A message for the agent has come in the middle of a step that may take an hour: commands go on in the background,
+        and what only waits for one stops waiting, so the step ends and the message is read."""
+        while self.request_tool_background():
+            pass
+        with self._tool_lock:
+            for call in self._tool_calls.values():
+                if call.waits:
+                    call.move_requested.set()
+
     def handle_runtime_command(self, text: str) -> str | None:
         if self.runtime_command_handler is not None:
             return self.runtime_command_handler(text)
@@ -288,6 +298,10 @@ def apply_user_steering(
                     tid = getattr(tc, "id", None)
                     name = getattr(tc, "name", "tool") or "tool"
                 if tid and tid not in answered:
+                    if name == "read_file":
+                        # Its text has reached nobody: "unchanged since last read" would send the model to look for it.
+                        from agent_sim.tools.file_tools import clear_read_cache
+                        clear_read_cache()
                     out.append(
                         ToolMessage(
                             content=(

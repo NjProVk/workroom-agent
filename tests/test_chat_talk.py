@@ -178,7 +178,52 @@ def test_a_chat_at_work_reads_it_after_its_step_and_a_long_command_goes_to_the_b
     end = time.monotonic() + 0.3
     while time.monotonic() < end:
         desk.qt.processEvents()
-    assert not any(one["type"] == "tool_background" for one in desk.bridge.processes[letters["id"]].written)
+    hurried = lambda chat: any(one["type"] == "tool_background" and one["message"] for one in desk.bridge.processes[chat["id"]].written)  # noqa: E731
+    assert not hurried(letters)
+    # A request to wait is hurried without an answer to wait for too, and what is only told is not.
+    sounds, notes = desk.chat("Sounds", status="running"), desk.chat("Notes", status="running")
+    desk.calls(desk.site, "r3", action="send", chat=notes["id"], text="The port is 8124 now.", reply=False)
+    desk.calls(desk.site, "r4", action="send", chat=sounds["id"], text=ASK, hold="no new builds", reply=False)
+    spin_until(desk.qt, lambda: hurried(sounds))
+    assert not hurried(notes)
+
+
+def test_an_agent_reads_what_the_message_asks_of_it_and_no_more(desk, monkeypatch):
+    """Seen with a real model: asked for a port, it began a notes file; told something, it wrote back and asked its user."""
+    from sim_gui import chat_talk
+    idle, busy = desk.chat("Idle"), desk.chat("Busy", status="running")
+    alone, answer = "begin nothing else", "Where it needs an answer"
+    desk.calls(desk.site, action="send", chat=idle["id"], text="Which port?", reply=True)
+    desk.calls(desk.site, "r2", action="send", chat=busy["id"], text="The port is 8124 now.", reply=False)
+    first, second = desk.sent(idle)[0]["text"], desk.sent(busy)[0]["text"]
+    assert alone in first and answer in first and alone not in second and answer not in second and "expects no answer" in second
+    # An answer that comes late is what this chat waited for: its turn goes on with the work.
+    monkeypatch.setattr(chat_talk, "WAIT", 0.05)
+    game = desk.chat("Game")
+    desk.calls(desk.site, "r3", action="send", chat=game["id"], text="Which port?", reply=True)
+    spin_until(desk.qt, lambda: desk.answer(desk.site, "r3") is not None)
+    desk.ends(desk.site, "I wait for the answer.")
+    game["messages"].append({"id": "g", "role": "assistant", "blocks": []})
+    desk.calls(game, "g1", action="send", chat=desk.site["id"], text="Port 9090.", reply=False)
+    late = desk.sent(desk.site)[-1]["text"]
+    assert "answers what this chat asked" in late and alone not in late and "Port 9090." in late
+
+
+def test_a_request_to_wait_is_for_now_and_the_user_hears_of_it_first(desk):
+    """Seen with a real model: "build it again" was taken for a yes in the middle of the driver's update, and "leave the port
+    alone" went into the project's notes for good."""
+    game, free = desk.chat("Game", background_running=1), desk.chat("Free")
+    desk.calls(desk.site, action="send", chat=game["id"], text=ASK, hold="no builds", reply=False)
+    desk.calls(desk.site, "r2", action="send", chat=free["id"], text=ASK, hold="no builds", reply=False)
+    said = [desk.sent(game)[-1]["text"]]
+    desk.ends(game, "I will wait.")
+    for chat in (game, free, free):
+        desk.bridge.send_message({"id": chat["id"], "text": "Build it again"})
+        said.append(desk.sent(chat)[-1]["text"])
+        desk.ends(chat, "Another chat asks to wait. Build all the same?")
+    assert len(said) == 4
+    for text in said:
+        assert (text is not said[0] or "stop only at your user's word" in text) and "tell them of this request first" in text and "“Do not wait” above the message box" in text and "no file and no note" in text and "The app tells you when it is over" in text
 
 
 def test_when_the_other_chat_says_nothing_its_last_words_are_the_answer(desk):

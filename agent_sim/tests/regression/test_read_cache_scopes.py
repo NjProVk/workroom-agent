@@ -29,6 +29,19 @@ def test_independent_scopes_receive_full_content_then_their_own_stub(project):
         assert file_tools.read_file.invoke({"path": "source.py"}) == file_tools.FILE_UNCHANGED_STUB
 
 
+def test_a_read_cut_off_by_a_message_is_read_anew(project):
+    """Its text never reached the model, which would be sent to look for it in the conversation."""
+    from langchain_core.messages import AIMessage, ToolMessage
+    from agent_sim.core.run_control import apply_user_steering
+    (project / "source.py").write_text("source text\n", encoding="utf-8")
+    file_tools.read_file.invoke({"path": "source.py"})
+    step = AIMessage(content="", tool_calls=[{"id": "a", "name": "read_file", "args": {"path": "source.py"}}])
+    apply_user_steering([step, ToolMessage(content="source text", tool_call_id="a", name="read_file")], "Hurry")
+    assert file_tools.read_file.invoke({"path": "source.py"}) == file_tools.FILE_UNCHANGED_STUB
+    told = apply_user_steering([step], "Hurry")
+    assert "Interrupted" in told[1].content and "source text" in file_tools.read_file.invoke({"path": "source.py"})
+
+
 def test_nested_scopes_restore_parent_receipts(project):
     (project / "source.py").write_text("source text\n", encoding="utf-8")
     with file_tools.scoped_read_cache("parent"):

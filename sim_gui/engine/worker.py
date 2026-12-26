@@ -790,7 +790,12 @@ class Worker:
                 elif kind == "stop_tool" and self.control:
                     emit("notice", self.control.request_tool_cancel())
                 elif kind == "tool_background" and self.control:
-                    self.control.request_tool_background()  # ended meanwhile, there is nothing to send there
+                    if command.get("message"):  # from another chat, whose agent waits for this one to read it
+                        self.control.let_message_in()
+                        if hasattr(self, "desktop_tools"):
+                            self.desktop_tools.end_pause(message=True)
+                    else:
+                        self.control.request_tool_background()  # ended meanwhile, there is nothing to send there
                 elif kind == "stop_thinking":
                     # The chat's own agent, or the subagent the user stopped in its tab.
                     from sim_gui.engine.model_gate import THINKING
@@ -1896,6 +1901,20 @@ class Worker:
         # The planner's text arrives as thinking until the first thinking_done; it is shown
         # as its own "planning" step, like a tool call.
         plan = {"open": self.plans() and self.planning, "id": None, "text": []}
+        step = {"open": set(), "answered": False}  # the ids of the calls made at once whose results are still to come
+
+        def step_ended(event) -> bool:
+            """Whether the last result of a step has come. A step may be several calls: a message that goes in with the
+            first result cuts the others off, and the agent makes them again."""
+            identifier = str(event.payload.get("call_id") or "") if isinstance(event.payload, dict) else ""
+            if event.type == "tool_call":
+                if step["answered"]:
+                    step.update(open=set(), answered=False)
+                step["open"].update({identifier} - {""})
+            elif event.type == "tool_result":
+                step["answered"] = True
+                step["open"].discard(identifier)
+            return event.type == "tool_result" and not step["open"]
 
         def close_plan():
             plan["open"] = False
@@ -1912,10 +1931,11 @@ class Worker:
             with prompt_handler(self.question):
                 async for event in tap_stream(self.model.stream(text), self.model):
                     # Held messages go in when nothing is cut off by them: while planning (the
-                    # engine adds them to the plan's end) or right after a tool returned, before
-                    # the model starts its next step. A step ending in an answer leaves them for
-                    # the next turn.
-                    if self.held and (plan["open"] or event.type == "tool_result"):
+                    # engine adds them to the plan's end) or right after the step's tools returned,
+                    # before the model starts its next step. A step ending in an answer leaves them
+                    # for the next turn.
+                    ended = step_ended(event)
+                    if self.held and (plan["open"] or ended):
                         for message in self.take_held():
                             self.control.push_inject(message)
                     if event.type == "tool_result" and partial and not partial[-1].endswith("\n"):

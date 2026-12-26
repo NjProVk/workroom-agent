@@ -1033,6 +1033,30 @@ def test_a_message_sent_while_the_agent_reasons_waits_for_its_step(tmp_path, api
         client.close()
 
 
+def test_a_message_waits_for_every_call_of_its_step(tmp_path, api):
+    """Several calls made at once: it came with the first result, and what the others returned was lost and asked for again."""
+    def main(messages):
+        if not any(message.get("role") == "tool" for message in messages):
+            return [("run_command", {"cmd_command": f'{"& " if sys.platform == "win32" else ""}"{sys.executable}" slow.py'}), ("read_file", {"path": "notes.txt"}), ("read_file", {"path": "more.txt"})]
+        return None
+    api.main_script = main
+    client = Client(tmp_path, api, mode="agent", permission="bypassPermissions")
+    (client.project / "slow.py").write_text("import time\ntime.sleep(3)\nprint('BUILT')\n", encoding="utf-8")
+    (client.project / "notes.txt").write_text("FIRST-NOTE\n", encoding="utf-8")
+    (client.project / "more.txt").write_text("SECOND-NOTE\n", encoding="utf-8")
+    try:
+        client.send(type="send", text="Build and read", planning=False, steering_wait=True)
+        client.until("tool_call", timeout=60)
+        time.sleep(1)
+        client.send(type="inject", text=STEER, wait=True, id="m1")
+        client.until("turn_finished", timeout=60)
+        results = [str(message["content"]) for message in api.requests[-1]["messages"] if message.get("role") == "tool"]
+        assert len(results) == 4 and "8080" in results[-1] and not any("Interrupted by a message" in result for result in results)
+        assert all(any(word in result for result in results[:3]) for word in ("BUILT", "FIRST-NOTE", "SECOND-NOTE"))
+    finally:
+        client.close()
+
+
 def test_a_message_the_turn_did_not_take_goes_back_to_the_app(tmp_path, api):
     api.reasoning_script = lambda messages: ("answer", "All done.")
     client = Client(tmp_path, api, mode="agent", permission="bypassPermissions")

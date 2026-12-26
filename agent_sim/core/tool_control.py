@@ -21,6 +21,8 @@ class ToolCallControl:
     reason: str = ""
     # A command in the foreground can go on in the background at the user's word: movable while it is waited for.
     movable: bool = False
+    # It only waits for something that goes on without it (task_wait): a message for the agent may end the wait.
+    waits: bool = False
     move_requested: threading.Event = field(default_factory=threading.Event)
     _lock: threading.Lock = field(default_factory=threading.Lock)
     _cleanups: dict[object, Callable[[], None]] = field(default_factory=dict)
