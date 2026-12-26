@@ -459,7 +459,7 @@ replaces the app's folder.
   ([docs/WATCHERS.en.md](docs/WATCHERS.en.md)).
 - Learning: a course for any goal. The models you choose draw up a plan, explain and write the tasks;
   the app finds out what you know already, checks every task before you see it, keeps the pace and brings
-  back what is being forgotten.
+  back what is being forgotten. Each topic is gone into as briefly or as thoroughly as you like.
 - Help of a stronger model: when the app's own record says the chat's model is stuck, a card offers to ask
   another one, with what it would cost and the exact text that would leave.
 - Your other computers, servers and phones (Settings → Devices): the agent runs commands and moves files

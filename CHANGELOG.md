@@ -6,6 +6,14 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Learning: as briefly or as thoroughly as you like.** “Depth” is chosen with the goal and can be changed in a course under
+  way. Brief gives the gist, one example and up to 4 tasks on a topic; thorough says why it is so, sets a second case beside
+  the example and gives up to 12 tasks, two of them in your own words. The weeks of the plan follow. In a lesson the same
+  switch changes one topic alone, and an explanation that was written already is there again at once. How tasks are checked
+  and what counts as known stays the same.
+
 ## [0.10.1] - 2026-12-26
 
 Learning can find out first what you know already and leave it out of the plan, and “Connection settings” there opens the
