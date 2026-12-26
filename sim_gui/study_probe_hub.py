@@ -113,7 +113,7 @@ class ProbeDesk:
     def prepare(self, work):
         """Tasks for what the next answers can lead to, until there are enough for now. In a cloud every step is a request of
         its own, sent as soon as it is needed: nobody waits for the slowest of several. One's own model gets a few steps at a
-        time."""
+        time, while there is something before the learner."""
         hub, failed, busy = self.hub, {}, {}  # busy: a request -> its steps
         course = hub.course(work["course"])
         progress, many, steps = hub.progress(course), hub.wide(course, "compose"), {step["id"]: step for step in course["steps"]}
@@ -135,7 +135,8 @@ class ProbeDesk:
                         hub.job["over"] = True  # what is asked for from now on is a work of its own
                         return
                     hub.job.update(own=not many)
-                for batch in [[one] for one in wanted if one not in making] if many else [list(wanted)[:OWN]] if wanted else []:
+                few = OWN if check and check["now"] else 1  # what somebody waits for is not held up by the rest
+                for batch in [[one] for one in wanted if one not in making] if many else [list(wanted)[:few]] if wanted else []:
                     request = pool.submit(self.compose, course, progress, [steps[one] for one in batch], many)
                     busy[request] = batch
                     request.add_done_callback(lambda _request: self.news.set())

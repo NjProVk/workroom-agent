@@ -123,8 +123,9 @@ def test_whoever_knows_it_all_gets_a_harder_plan(many):
 def test_no_more_is_prepared_than_the_answers_can_call_for(many):
     identifier = begun(many)
     first = [row for row in many.models.asked if row["role"] == "probe"]
-    # One's own model takes the steps one by one: a few in a request, a task on each.
-    assert all(row["user"].count("After it the learner can:") <= 4 and "Write 1 task on" in row["user"] for row in first)
+    # One's own model gets the step that is waited for by itself, and then a few in a request, a task on each.
+    assert steps_of(first[0]) == [number(opened(many, identifier)["probe"]["task"])] and max(len(steps_of(row)) for row in first[1:]) > 1
+    assert all(len(steps_of(row)) <= 4 and "Write 1 task on" in row["user"] for row in first)
     asked = answered(many, identifier, known=0)
     made = [int(step) for row in many.models.asked if row["role"] == "probe" for step in re.findall(r"^(\d+)\. .+ After it", row["user"], re.M)]
     assert len(made) <= len(asked) + 14
