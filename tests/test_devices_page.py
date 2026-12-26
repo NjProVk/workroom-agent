@@ -399,6 +399,32 @@ def test_the_connection_is_the_hubs_and_kept_at_once(tab):
     expect(root).to_contain_text("Сейчас этим списком пользуются ещё: claude-code.")
 
 
+def test_what_is_typed_about_the_connection_outlives_news_of_the_hub(tab):
+    """The page is drawn anew when the addresses are read or a device comes: on a slow computer that was in the middle of a
+    word, which was gone, and leaving the field kept nothing."""
+    root = tab.show(machines=[machine("web1")])
+    root.locator("#devices-tab-connection").click()
+    root.locator("#devices-port").click()
+    root.locator("#devices-port").fill("48000")
+    tab.hub.others = ["claude-code"]
+    tab.heard()
+    expect(root).to_contain_text("Сейчас этим списком пользуются ещё: claude-code.")
+    expect(root.locator("#devices-port")).to_have_value("48000")
+    expect(root.locator("#devices-port")).to_be_focused()
+    tab.keyboard.press("Tab")
+    until(tab, lambda: {"set": {"port": "48000"}} in asked(tab, "config"))
+    name = root.locator("#devices-computer")
+    name.fill("den")
+    tab.hub.others = []
+    tab.heard()
+    expect(root).not_to_contain_text("claude-code")
+    tab.keyboard.type("-pc")
+    expect(name).to_have_value("den-pc")
+    tab.keyboard.press("Tab")
+    until(tab, lambda: {"set": {"name": "den-pc"}} in asked(tab, "config"))
+    assert len(asked(tab, "config")) == 2  # each is kept once
+
+
 def test_a_device_that_asks_while_another_page_is_open_is_told(tab):
     tab.show()
     tab.keyboard.press("Escape")

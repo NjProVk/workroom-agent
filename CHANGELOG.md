@@ -33,6 +33,8 @@ you send while the agent works no longer costs it the results of what it was doi
 - A message you write while the agent works came in after the first of several calls it had made at once and cut the others
   off: what they returned was lost, and the agent made them again. It now comes in after the last one.
 - Enter pressed while the message before is still on its way did nothing. The next message now goes right after it.
+- Settings → Devices → Connection: the port or the computer's name that was being typed was lost, or kept half written, when a
+  device came or went just then. It stays, and is kept once you leave the field.
 
 ## [0.10.1] - 2026-12-26
 

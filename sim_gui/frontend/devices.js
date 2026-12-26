@@ -19,7 +19,7 @@ window.DevicesPage = (function devicesPage() {
     const { state, rpc, t, escape, icon, toast, ask, dotted, listed, filled: words, qr } = host;
     const fresh = () => ({ target: "", name: "", labels: [], code: "" });
     const view = { data: null, loading: false, error: "", tab: "list", adding: false, way: "", form: fresh(), edit: null, asked: {}, typed: {}, system: "windows", phone: "android",
-      log: null, only: "", report: null, examining: false, tried: {}, addresses: null, timer: 0, html: "" };
+      log: null, only: "", report: null, examining: false, tried: {}, addresses: null, timer: 0, html: "", config: {}, drawing: false };
     const root = () => document.getElementById("devices-root");
     const shown = () => state.settingsDraft && state.settingsTab === "devices" && !!root();
     const rich = (text) => escape(text).replace(/`([^`]+)`/g, "<code>$1</code>");
@@ -39,7 +39,7 @@ window.DevicesPage = (function devicesPage() {
     function reset() {
       clearInterval(view.timer);
       Object.assign(view, { data: null, error: "", tab: "list", adding: false, way: "", form: fresh(), edit: null, asked: {}, typed: {}, log: null, only: "", report: null,
-        examining: false, tried: {}, addresses: null, html: "", held: false });
+        examining: false, tried: {}, addresses: null, html: "", held: false, config: {} });
     }
     async function call(action, args = {}) {
       const answer = await rpc("devices", { action, ...args });
@@ -67,7 +67,9 @@ window.DevicesPage = (function devicesPage() {
       const active = node.contains(document.activeElement) ? document.activeElement : null, held = focus || active?.id || "";
       const at = active && !focus && active.selectionStart != null ? [active.selectionStart, active.selectionEnd] : null;
       const main = document.getElementById("settings-main"), top = main?.scrollTop || 0;
+      view.drawing = true;
       node.innerHTML = view.html = html;
+      view.drawing = false;
       node.querySelectorAll("select").forEach(InlineSelect.attach);
       if (main) main.scrollTop = top;
       const next = held && document.getElementById(held);
@@ -360,9 +362,9 @@ window.DevicesPage = (function devicesPage() {
       if (!view.addresses) setTimeout(readAddresses, 0);
       const places = [...new Set(["", ...(view.addresses || []), hub.listen])];
       return (hub.port_error ? `<p class="devices-port bad" role="alert">${icon("alert")}<span>${escape(hub.port_error)}</span></p>` : "") + `<div class="devices-two">` +
-        field("port", t("devicesPort"), `<input id="devices-port" type="number" min="1024" max="65535" data-config="port" value="${escape(String(hub.port))}">`, t("devicesPortHelp")) +
+        field("port", t("devicesPort"), `<input id="devices-port" type="number" min="1024" max="65535" data-config="port" value="${escape(String(view.config.port ?? hub.port))}">`, t("devicesPortHelp")) +
         field("listen", t("devicesListen"), `<select id="devices-listen" data-config="listen">${places.map((place) => `<option value="${escape(place)}"${place === hub.listen ? " selected" : ""}>${escape(place || t("devicesListenAll"))}</option>`).join("")}</select>`, t("devicesListenHelp")) + `</div>` +
-        field("computer", t("devicesComputerName"), input("computer", 'data-config="name" maxlength="40"', hub.name), t("devicesComputerNameHelp")) +
+        field("computer", t("devicesComputerName"), input("computer", 'data-config="name" maxlength="40"', view.config.name ?? hub.name), t("devicesComputerNameHelp")) +
         `<label class="devices-mode"><span><strong>${escape(t("devicesBluetooth"))}</strong><small>${escape(t(radio.available ? "devicesBluetoothHelp" : "devicesBluetoothMissing"))}</small></span>` +
         `<input class="switch" type="checkbox" id="devices-bluetooth" data-config="bluetooth"${radio.on ? " checked" : ""}${radio.available ? "" : " disabled"}></label>` +
         (radio.on && radio.error ? `<p class="devices-port bad" role="alert">${icon("alert")}<span>${escape(radio.error)}</span></p>` : "") +
@@ -552,9 +554,14 @@ window.DevicesPage = (function devicesPage() {
         if (data.asked) view.asked[data.asked][data.key] = target.value;
         if (data.edit) view.edit[data.edit] = target.value;
         if (data.labelFor) view.typed[data.labelFor] = target.value;
+        if (["port", "name"].includes(data.config)) view.config[data.config] = target.value;
         if (data.labelFor && /[,\s]$/.test(target.value)) addLabel(target);
       });
       node.addEventListener("change", changed);
+      // Drawn anew under the user's hands, a field no longer says that it was changed: leaving it keeps what was typed.
+      node.addEventListener("focusout", ({ target }) => {
+        if (target.dataset.config in view.config) changed({ target });
+      });
       node.addEventListener("keydown", (event) => {
         const { target, key } = event, data = target.dataset;
         if (key === "Enter" && data.labelFor && target.value.trim()) { event.preventDefault(); addLabel(target); }
@@ -564,6 +571,7 @@ window.DevicesPage = (function devicesPage() {
       });
     }
     async function changed({ target }) {
+      if (view.drawing) return; // a browser may say so of a field that is only being drawn anew
       const data = target.dataset;
       try {
         if ("devicesOn" in data) {
@@ -583,6 +591,7 @@ window.DevicesPage = (function devicesPage() {
           draw(target.id);
         } else if (data.config) {
           const value = target.type === "checkbox" ? (target.checked ? "on" : "off") : target.value.trim();
+          delete view.config[data.config];
           const answer = await call("config", { values: { [data.config]: value } });
           view.html = answer.trouble ? "" : view.html;  // the field goes back to what holds
           draw();
