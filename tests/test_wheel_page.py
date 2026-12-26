@@ -60,3 +60,22 @@ def test_a_block_with_room_keeps_the_wheel_and_the_chat_stays(chat):
 def test_over_plain_text_the_wheel_moves_the_chat_once(chat):
     before, after = turn(chat, ".markdown p", 700)
     assert 600 < after["chat"] - before["chat"] < 800
+
+
+def test_a_number_that_is_written_in_does_not_turn_under_the_wheel(page):  # noqa: F811
+    """The page was scrolled on with the pointer still over the field, and the number went down by one with every turn."""
+    page.set_viewport_size({"width": 1200, "height": 600})
+    page.locator('[data-action="settings"]').first.click()
+    page.locator('[data-action="settings-tab"][data-tab="agent"]').click()
+    field = page.locator('#settings-main input[type="number"]').first
+    field.click()
+    page.keyboard.type("50000")
+    before = page.evaluate("document.getElementById('settings-main').scrollTop")
+    box = field.bounding_box()
+    page.mouse.move(box["x"] + 12, box["y"] + 8)
+    page.mouse.wheel(0, 120)
+    page.wait_for_function("(before) => document.getElementById('settings-main').scrollTop > before", arg=before)
+    assert field.input_value() == "50000" and field.evaluate("(node) => node === document.activeElement && !node.readOnly")
+    page.keyboard.type("1")
+    page.keyboard.press("ArrowUp")  # the arrows still turn it
+    assert field.input_value() == "500002"

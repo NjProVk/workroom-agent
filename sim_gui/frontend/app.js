@@ -4991,6 +4991,13 @@
     if (pressed) window.addEventListener("pointerup", () => setTimeout(work), { once: true });
     else setTimeout(work);
   }
+  /* The wheel over a number that is written in scrolls the page: the browser would turn the number instead, unseen. One
+     that cannot be written in is left alone by it. */
+  window.addEventListener("wheel", ({ target }) => {
+    if (target !== document.activeElement || !target.matches("input[type=number]") || target.readOnly) return;
+    target.readOnly = true;
+    setTimeout(() => { target.readOnly = false; });
+  }, { capture: true, passive: true });
   function renderSettingsSoon() {
     afterPress(() => {
       if (!state.settingsDraft || !$("#settings-main")) return;

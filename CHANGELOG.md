@@ -12,6 +12,7 @@ All notable changes to Workroom Agent are listed here. The format follows
   that moment: a server starts, a scheduled task ends, a check answers. The cursor used to jump to the start or out of the
   field, and a number marked to be written over came out as two numbers in one. In the forms of proxies and channels, in the
   prices of the cost calculator and in the library's address, words were lost.
+- The wheel over a number you had just typed changed the number and left the page where it was. It scrolls the page now.
 - First start: an address typed while the app was still looking for servers went on in the field of the key.
 - Learning: when the teacher or a check of your answer takes a while and you write elsewhere by then, the cursor stays there.
 
