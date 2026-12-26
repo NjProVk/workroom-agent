@@ -79,3 +79,26 @@ def test_the_page_shows_the_brand_mark_until_the_user_has_a_logo(page):  # noqa:
     page.emulate_media(reduced_motion="reduce")
     page.evaluate("Icons.hydrate()")
     expect(page.locator('.welcome-logo img.brand-logo')).to_have_attribute('src', 'brand/mark.svg')
+
+
+def test_the_moving_mark_goes_smoothly_and_comes_to_rest_in_the_still_one(page):  # noqa: F811
+    """After its last round the page puts mark.svg in its place: it was cut off half way, with a light in the middle."""
+    import io
+    from PySide6.QtGui import QImage
+
+    def drawn(name, *moments):
+        page.set_content(f"<body style='margin:0;background:#0f1520'>{(BRAND / name).read_text(encoding='utf-8')}</body>")
+        page.evaluate("() => document.querySelector('svg').pauseAnimations()")
+        for moment in moments:
+            page.evaluate("(at) => document.querySelector('svg').setCurrentTime(at)", moment)
+            image = QImage.fromData(io.BytesIO(page.screenshot(clip={"x": 0, "y": 0, "width": 128, "height": 128})).getvalue())
+            yield bytes(image.convertToFormat(QImage.Format.Format_Grayscale8).constBits())
+
+    def change(one, other):
+        return sum(abs(a - b) for a, b in zip(one, other)) / len(one)
+    (still,), (rest,) = drawn("mark.svg", 0), drawn("mark-animated.svg", 9.05)
+    assert change(rest, still) < 0.05
+    for name, begin in (("logo-animated.svg", 1.8), ("mark-animated.svg", 7.2)):
+        shots = list(drawn(name, *(begin + at / 30 for at in range(55))))
+        steps = [change(one, other) for one, other in zip(shots, shots[1:])]
+        assert max(steps) < 1.3, (name, max(steps))

@@ -483,7 +483,7 @@ def test_a_chat_that_starts_draws_its_own_row_of_the_list_only(page):  # noqa: F
 def test_nothing_moves_on_the_first_screen_once_it_was_seen(page):  # noqa: F811
     logo = "document.querySelector('[data-logo=animated] img').getAttribute('src')"
     assert page.evaluate(logo) == "brand/mark-animated.svg"
-    page.wait_for_timeout(9500)
+    page.wait_for_timeout(10100)
     assert page.evaluate(logo) == "brand/mark.svg"
 
 

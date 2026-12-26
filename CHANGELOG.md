@@ -27,6 +27,7 @@ you send while the agent works no longer costs it the results of what it was doi
 
 - A message you write while the agent only waits, for a command it runs in the background or in a pause, is read at once: the
   wait ends, and the command goes on.
+- The moving logo is smoother: its lights fade in and out instead of jumping, and on the first screen it comes to rest gently.
 
 ### Fixed
 
