@@ -111,13 +111,14 @@ def compare(typed, answer, also=(), traps=(), exact=False) -> str:
     return "wrong"
 
 
-def blind(answer, also, best, more) -> tuple[bool, list[str]]:
+def blind(answer, also, best, more, exact=False) -> tuple[bool, list[str]]:
     """(does the one who solved it without the key say the same, first of all or among what they would take as well, which
-    other answers they hold right)."""
-    right, others = known(answer, also), []
-    same = lambda word: bool(forms(word) & right) or same_number(word, [answer, *(also or [])])  # noqa: E731
+    other answers they hold right). exact: it is a piece of a program, compared as the learner's own answer will be."""
+    form, others = as_code if exact else plain, []
+    right = {as_code(one) for one in [answer, *(also or [])]} if exact else known(answer, also)
+    same = lambda word: bool(({as_code(word)} if exact else forms(word)) & right) or same_number(word, [answer, *(also or [])])  # noqa: E731
     for word in [best, *(more or [])]:
-        if word and not same(word) and plain(word) not in map(plain, others):
+        if word and not same(word) and form(word) not in map(form, others):
             others.append(str(word).strip())
     return any(same(word) for word in [best, *(more or [])]), others
 

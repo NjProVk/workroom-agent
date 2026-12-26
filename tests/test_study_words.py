@@ -43,6 +43,12 @@ def test_other_right_answers_count():
 def test_who_solved_it_blind():
     assert words.blind("since", [], "Since", ["since"]) == (True, [])
     assert words.blind("for", [], "for", ["for", "about", "About"]) == (True, ["about"])
+    # In a program a space more is no other answer, and neither are other quotes: four of them had thrown good tasks out.
+    assert words.blind("{name}", [], "{name}", ["{name }", "{ name}", "{ name }", "{name!r}"], exact=True) == (True, ["{name!r}"])
+    assert words.blind("COUNT(*) > 2", [], "COUNT(*)>2", ["COUNT(*) >2", "COUNT(1) > 2", "COUNT(1)>2"], exact=True) == (True, ["COUNT(1) > 2"])
+    assert words.blind("'w'", [], '"w"', [], exact=True) == (True, []) and words.blind("6", [], "6 строк", [], exact=True) == (True, [])
+    # And the case does count: a key that says Print is wrong.
+    assert words.blind("Print", [], "print", [], exact=True) == (False, ["print"])
     assert words.blind("went", [], "has gone", []) == (False, ["has gone"])
     assert words.blind("I'm fine, thanks", [], "I'm fine, thank you!", ["I'm good, thanks", "I'm fine, thanks"]) == (True, ["I'm fine, thank you!", "I'm good, thanks"])
     assert words.blind("have never eaten", [], "have never eaten", ["'ve never eaten"]) == (True, [])

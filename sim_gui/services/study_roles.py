@@ -464,14 +464,14 @@ def read_blind(text, task) -> dict:
         found = lines(got.get("all"), 8, code=True)
         return {"say": "ok"} if {place(one, task["options"]) for one in found} == {task["options"].index(one) for one in task["answer"]} else out("another", "; ".join(found))
     if kind == "type":
-        same, others = study_words.blind(task["answer"], task.get("also"), got.get("best"), lines(got.get("all"), 8, 80))
+        same, others = study_words.blind(task["answer"], task.get("also"), got.get("best"), lines(got.get("all"), 8, 80), task.get("exact", False))
         if not same:
             return out("another", got.get("best"))
         return {"say": "ask", "others": others} if others else {"say": "ok"}
     if kind == "gaps":
         rows, asked = [[one for word in lines(row if isinstance(row, list) else [row], 7, 120) for one in lines(re.split(r"\s*[;|]\s*", word), 4, 80)] for row in got.get("gaps") or []], []
         for at, (key, row) in enumerate(zip(task["gaps"], [*rows, *[[]] * len(task["gaps"])]), 1):
-            same, others = study_words.blind(key[0], key[1:], row[0] if row else "", row[1:])
+            same, others = study_words.blind(key[0], key[1:], row[0] if row else "", row[1:], task.get("exact", False))
             if not same:
                 return out("another", f"{at}: {row[0] if row else ''}")
             asked += [f"{at}: {one}" for one in others]
