@@ -165,7 +165,8 @@ def test_the_first_lesson_is_as_deep_as_was_asked(deep, depth, steps, tasks, wor
     assert course["course"]["depth"] == depth and [stage["depth"] for stage in new] == [depth] * steps
     assert all(stage["idea"]["idea"].startswith(word) and bool(stage["idea"].get("second")) == (depth == "thorough") for stage in new)
     assert [len(of(told, stage["step"])) for stage in new] == [tasks] * steps
-    assert ("explain" in {task["kind"] for stage in new for task in of(told, stage["step"])}) == (depth == "thorough")
+    kinds = [task["kind"] for stage in new for task in of(told, stage["step"])]
+    assert kinds.count("explain") == (study.OWN_WORDS if depth == "thorough" else 0) and kinds[0] != "explain"  # never the first of them
     assert max(course["weeks"].values()) == {"brief": 2, "usual": 4, "thorough": 6}[depth]
 
 
@@ -187,11 +188,12 @@ def test_the_step_before_the_learner_can_be_made_brief_or_thorough_and_back(deep
     assert told["stages"][0]["idea"]["second"] and len(of(told, step)) >= 8
     deep.settle()
     told = lesson(deep, identifier)
-    assert len(of(told, step)) == 12 and len({task["id"] for task in of(told, step)}) == 12 and asked(deep, "tasks") > made
+    assert len(of(told, step)) == 12 and len({task["id"] for task in of(told, step)}) == 12 and asked(deep, "tasks") > made and [task["kind"] for task in of(told, step)].count("explain") == study.OWN_WORDS
     # Back again costs nothing.
     everything = len(deep.models.asked)
     told = deep.ask("depth", id=identifier, step=step, depth="usual")["open"]["lesson"]
     assert told["stages"][0]["idea"]["idea"].startswith("Обычно") and len(of(told, step)) == 8 and len(deep.models.asked) == everything
+    assert "explain" not in {task["kind"] for task in of(told, step)}  # those are what only the other depth asked for
     # It was said of this step alone.
     course = deep.hub.course(identifier)
     assert course["depth"] == "usual" and deep.hub.progress(course).kept("depths") == {step: "usual"}

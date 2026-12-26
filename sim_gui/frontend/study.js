@@ -9,6 +9,7 @@ window.StudyPage = (function studyPage() {
   const KINDS = { remember: "layers", understand: "spark", computer: "code", hands: "target", speak: "mic" };
   const STATES = { new: "", begun: "clock", shaky: "alert", likely: "check", holds: "check", firm: "star" };
   const IDEAS = { exam: "target", guitar: "volume", code: "code", anatomy: "layers", speak: "mic", draw: "palette" };
+  const DEPTHS = ["brief", "usual", "thorough"]; // services/study.py
   const LEVELS = ["new", "some", "good", "probe"], MINUTES = [10, 15, 25, 35, 45, 60], DAYS = [1, 2, 3, 4, 5, 6, 7], SHORT = 10;
   const ANSWERS = "#study-answer, #study-task .st-option, #study-task .st-gap, #study-task .st-tile, #study-task .st-pairs button";
   const TOLD = ["explain", "write"]; // what a model holds against its points
@@ -16,7 +17,7 @@ window.StudyPage = (function studyPage() {
 
   return { create(host) {
     const { state, rpc, t, escape, icon, toast, ask, filled, plural, duration, money, lost, openBooks, inFront, tellAgent } = host;
-    const view = { data: null, course: null, id: "", lesson: false, at: null, goal: { text: "", level: "new", minutes: 25, days: 4, until: "" }, book: null, typed: {}, holes: {}, heard: {}, since: {},
+    const view = { data: null, course: null, id: "", lesson: false, at: null, goal: { text: "", level: "new", minutes: 25, days: 4, depth: "usual", until: "" }, book: null, typed: {}, holes: {}, heard: {}, since: {},
       asking: "", words: { talk: "", wish: "", wishes: "", lesson: "", note: "", noted: "" }, sent: "", open: {}, step: "", topic: "", noted: "", result: null, drawn: {}, screen: "" };
     let root = null, ticking = 0;
     const $ = (selector) => root?.querySelector(selector);
@@ -46,9 +47,10 @@ window.StudyPage = (function studyPage() {
     }, []).map((part) => part.rows.join("\n"));
     const piece = (text) => (programming() && /\w\(|["'[\]{}=<>]/.test(text) ? `<code dir="ltr">${escape(text)}</code>` : `<span dir="auto">${Way.said(text)}</span>`);
     const bdi = (text) => `<bdi>${escape(text)}</bdi>`;
-    const select = (path, rows, chosen, label) => `<select data-study="${path}" id="study-${path.replace(/\W/g, "-")}" aria-label="${escape(label)}">${rows.map(([value, name, note]) => `<option value="${escape(value)}"${String(value) === String(chosen) ? " selected" : ""}${note ? ` data-note="${escape(note)}"` : ""}>${escape(name)}</option>`).join("")}</select>`;
+    const select = (path, rows, chosen, label) => `<select data-study="${path}" id="study-${path.replace(/\W/g, "-")}" aria-label="${escape(label)}">${rows.map(([value, name, note, face]) => `<option value="${escape(value)}"${String(value) === String(chosen) ? " selected" : ""}${note ? ` data-note="${escape(note)}"` : ""}${face ? ` data-face="${escape(face)}"` : ""}>${escape(name)}</option>`).join("")}</select>`;
     const minutes = (chosen) => [...new Set([...MINUTES, Number(chosen)])].sort((a, b) => a - b).map((one) => [one, plural("studyMinutes", one)]);
     const days = () => DAYS.map((one) => [one, plural("studyDays", one)]);
+    const depths = () => DEPTHS.map((one) => [one, t("studyDepth_" + one), t("studyDepthHelp_" + one), t("studyDepthIs_" + one)]);
 
     /* The app ------------------------------------------------------------------------------------------------------ */
     function take(answer) {
@@ -203,7 +205,7 @@ window.StudyPage = (function studyPage() {
     function drawStart() {
       const goal = view.goal, docs = view.book?.docs || [];
       part("study-choices", select("goal.level", LEVELS.map((one) => [one, t("studyLevel_" + one), one === "probe" ? t("studyLevelProbeHelp") : ""]), goal.level, t("studyLevel")) + select("goal.minutes", minutes(goal.minutes), goal.minutes, t("studyLesson")) +
-        select("goal.days", days(), goal.days, t("studyDaysWeek")) + `<label class="st-date"><span>${escape(t("studyUntil"))}</span><input type="date" id="study-until" data-study="goal.until" value="${escape(goal.until)}"></label>` +
+        select("goal.days", days(), goal.days, t("studyDaysWeek")) + select("goal.depth", depths(), goal.depth, t("studyDepth")) + `<label class="st-date"><span>${escape(t("studyUntil"))}</span><input type="date" id="study-until" data-study="goal.until" value="${escape(goal.until)}"></label>` +
         (state.settings.project_library ? button("study-book", "book", docs.length ? docs.length === 1 ? docs[0].name : plural("studyFiles", docs.length) : t("studyOwnBook"), `title="${escape(t("studyBooksHelp"))}"`) : ""));
       const rows = view.data.courses;
       part("study-courses", `<header class="st-courses-head"><h2>${escape(t(rows.length ? "studyCourses" : "studyNoCourses"))}</h2>${plain("study-file-open", t("studyFromFile"))}</header>` +
@@ -241,7 +243,8 @@ window.StudyPage = (function studyPage() {
     const top = (facts) => head(Way.said(view.course.course.title), Way.said(view.course.course.goal), facts);
     function drawPlan() {
       const { course, who, offers, pace } = view.course, all = who.program + who.model + who.self;
-      top(`<dl class="st-facts">${[[t("studySteps"), number(course.steps.length)], [t("studyLesson"), plural("studyMinutes", course.minutes)], [t("studyDaysWeek"), plural("studyDays", course.days)]]
+      const deep = (course.depth || "usual") === "usual" ? [] : [[t("studyDepth"), t("studyDepth_" + course.depth)]];
+      top(`<dl class="st-facts">${[[t("studySteps"), number(course.steps.length)], [t("studyLesson"), plural("studyMinutes", course.minutes)], [t("studyDaysWeek"), plural("studyDays", course.days)], ...deep]
         .map(([name, value]) => `<div><dt>${escape(name)}</dt><dd>${escape(value)}</dd></div>`).join("")}</dl>`);
       part("study-trouble", troubled());
       road(true);
@@ -340,7 +343,7 @@ window.StudyPage = (function studyPage() {
       books();
       part("study-thrown", thrown.length ? `<details${view.open.thrown ? " open" : ""} data-study-open="thrown"><summary><h2>${escape(t("studyThrown"))}</h2><small>${escape(number(thrown.length))}</small></summary><p class="st-muted">${escape(t("studyThrownHelp"))}</p>` +
         `<ul class="st-out">${thrown.map((row) => `<li>${icon("close")}<p><span dir="auto">${Way.said(row.text)}</span><small>${escape(filled("studyOut_" + row.why, { detail: row.detail || "" }))}</small></p></li>`).join("")}</ul></details>` : "");
-      part("study-own", `<h2>${escape(t("studyCourse"))}</h2><div class="st-choices">${select("course.minutes", minutes(course.minutes), course.minutes, t("studyLesson"))}${select("course.days", days(), course.days, t("studyDaysWeek"))}` +
+      part("study-own", `<h2>${escape(t("studyCourse"))}</h2><div class="st-choices">${select("course.minutes", minutes(course.minutes), course.minutes, t("studyLesson"))}${select("course.days", days(), course.days, t("studyDaysWeek"))}${select("course.depth", depths(), course.depth || "usual", t("studyDepth"))}` +
         `<label class="st-date"><span>${escape(t("studyUntil"))}</span><input type="date" data-study="course.until" id="study-course-until" value="${escape(course.until || "")}"></label></div>` +
         `<label class="st-check"><input type="checkbox" data-study="course.ahead" id="study-ahead"${course.ahead ? " checked" : ""}><span>${escape(t("studyAheadTitle"))}<small>${escape(t("studyAheadHelp"))}</small></span></label>` +
         `<p class="st-muted">${spent()}</p><div class="st-row">${button("study-file-save", "export", t("studyToFile"), `title="${escape(t("studyToFileHelp"))}"`)}${button("study-remove", "trash", t("promptDelete"))}</div>`);
@@ -391,7 +394,7 @@ window.StudyPage = (function studyPage() {
     /* The day's lesson, or the team that is making it. */
     function today() {
       const one = lesson(), at = job(), course = view.course.course, bad = trouble();
-      if (at) return making(at);
+      if (at && !(at.kind === "depth" && one)) return making(at); // more tasks come into a lesson that can go on meanwhile
       if (waits()) return `<section class="st-card st-today"><div><h2>${escape(t("studyWaitsTurn"))}</h2></div>${button("study-stop", "", t("cancel"))}</section>`;
       if (bad && !one) return troubled();
       if (!one) return `<section class="st-card st-today"><div><h2>${escape(t("studyNoLesson"))}</h2><p>${escape(t("studyMakingHelp"))}</p></div><div class="st-row">${button("study-another", "list", t("studyTopicPick"), `aria-expanded="${!!view.open.another}"`)}${button("study-start", "", t("studyPrepare"), "", " primary")}</div>${another()}</section>`;
@@ -461,12 +464,23 @@ window.StudyPage = (function studyPage() {
       notes(view.course.notes);
     }
     const nextButton = () => button("study-next", "", t(isLast() ? "studyFinish" : "setupNext"), 'id="study-next"', " primary");
+    /* One worked case: the example, or the one beside it that comes out differently. */
+    const worked = (label, one) => (one?.text ? `<div class="st-example"><h2>${escape(t(label))}</h2>${words(one.text)}<ol>${one.steps.map((step) => `<li dir="auto"><span>${Way.said(step)}</span></li>`).join("")}</ol></div>` : "");
+    /* How deep this step is gone into, for this step alone; and how many tasks that makes. */
+    function deep(stage) {
+      const [asked, step, wanted] = view.asking.split(":"), busy = asked === "depth" && step === stage.step, now = busy ? wanted : stage.depth || "usual";
+      const mine = stages().flatMap((row) => (row.kind === "practice" ? row.tasks : [])).filter((task) => task.step === stage.step), own = mine.filter((task) => TOLD.includes(task.kind)).length;
+      const said = [filled("studyDepthTasks", { tasks: plural("studyTasks", mine.length) }), own && filled("studyDepthOwn", { n: number(own) }), job()?.kind === "depth" && t("studyDepthMore")].filter(Boolean);
+      return { busy, choice: `<div class="st-depth"><span id="study-depth-name">${escape(t("studyDepthTopic"))}</span><div class="st-three" role="group" aria-labelledby="study-depth-name">${DEPTHS.map((one) =>
+        `<button type="button" id="study-depth-${one}" data-action="study-depth" data-depth="${one}" data-step="${escape(stage.step)}" aria-pressed="${one === now}" title="${escape(t("studyDepthHelp_" + one))}"${view.asking ? " disabled" : ""}>${escape(t("studyDepth_" + one))}</button>`).join("")}</div></div>`,
+        line: `<p class="st-takes" role="status">${busy ? `<span class="spinner"></span> ${escape(t("studyDepthWrites"))}` : Way.dots(...said.map(escape))}</p>` };
+    }
     /* The new thing: first a guess, then the thing itself. */
     function newThing(stage) {
-      const idea = stage.idea || {}, seen = !idea.before || view.open["seen:" + stage.step];
-      part("study-task", `<p class="st-eyebrow">${escape(t("studyStage_new"))}</p><h1 dir="auto">${Way.said(stage.title)}</h1>` +
+      const idea = stage.idea || {}, seen = !idea.before || view.open["seen:" + stage.step], { busy, choice, line } = deep(stage);
+      part("study-task", `<header class="st-new-head"><p class="st-eyebrow">${escape(t("studyStage_new"))}</p>${choice}</header><h1 dir="auto">${Way.said(stage.title)}</h1>${line}` +
         (idea.before ? `<div class="st-before"><h2>${escape(t("studyGuess"))}</h2><p dir="auto">${Way.said(idea.before)}</p>${seen ? "" : button("study-seen", "", t("studyShowIdea"), `data-step="${escape(stage.step)}" id="study-seen"`, " primary")}</div>` : "") +
-        (seen ? `<div class="st-idea">${words(idea.idea)}</div>` + (idea.example?.text ? `<div class="st-example"><h2>${escape(t("studyExample"))}</h2>${words(idea.example.text)}<ol>${idea.example.steps.map((one) => `<li dir="auto"><span>${Way.said(one)}</span></li>`).join("")}</ol></div>` : "") +
+        (seen ? `<div class="st-idea"${busy ? " aria-busy=\"true\"" : ""}>${words(idea.idea)}</div>` + worked("studyExample", idea.example) + worked("studyCompare", idea.second) +
           (idea.trap ? `<div class="st-trap">${icon("alert")}<div><h2>${escape(t("studyTrap"))}</h2><p dir="auto">${Way.said(idea.trap)}</p></div></div>` : "") +
           (idea.source ? `<blockquote class="st-source"><p dir="auto">${Way.said(idea.source.quote)}</p><cite>${escape(filled("studyFromBook", { place: from(idea.source) }))}</cite></blockquote>` : "") + `<div class="st-row">${nextButton()}</div>` : ""));
     }
@@ -746,6 +760,11 @@ window.StudyPage = (function studyPage() {
         case "study-pause": view.lesson = false; draw(); break;
         case "study-stage": await go(Number(data.stage)); break;
         case "study-seen": view.open["seen:" + data.step] = true; draw(); break;
+        case "study-depth":
+          if ($("#study-depth-" + data.depth)?.getAttribute("aria-pressed") === "true") break;
+          await call("depth", { step: data.step, depth: data.depth }, `depth:${data.step}:${data.depth}`);
+          $("#study-depth-" + data.depth)?.focus({ preventScroll: true });
+          break;
         case "study-next": await next(); break;
         case "study-option": view.typed[task.id] = data.value; draw(); break;
         case "study-order": putIn(task, data.value); draw(); ($(".st-pool button") || $("#study-sure"))?.focus({ preventScroll: true }); break;

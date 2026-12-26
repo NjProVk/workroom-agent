@@ -5395,6 +5395,16 @@
   "studyDays": {
     "other": "天/周"
   },
+  "studyDepth": "深度",
+  "studyDepth_brief": "简略",
+  "studyDepth_usual": "正常",
+  "studyDepth_thorough": "详细",
+  "studyDepthIs_brief": "深度：简略",
+  "studyDepthIs_usual": "深度：正常",
+  "studyDepthIs_thorough": "深度：详细",
+  "studyDepthHelp_brief": "讲要点和一个例子，每个主题最多 4 道题。适合温习或快速过一遍。",
+  "studyDepthHelp_usual": "讲思路、例子和常见错误，每个主题最多 8 道题。",
+  "studyDepthHelp_thorough": "讲清为什么，附上对比，最多 12 道题，其中一部分用自己的话回答。准备时间更长，消耗的 token 更多。",
   "studyTasks": {
     "other": "道题"
   },
@@ -5690,7 +5700,13 @@
   "studyGuess": "先猜猜看",
   "studyShowIdea": "查看讲解",
   "studyExample": "例子",
+  "studyCompare": "对比",
   "studyTrap": "容易出错的地方",
+  "studyDepthTopic": "这个主题",
+  "studyDepthTasks": "这个主题共 {tasks}",
+  "studyDepthOwn": "用自己的话回答：{n}",
+  "studyDepthMore": "还有题目在准备",
+  "studyDepthWrites": "老师正在写讲解…",
   "studyFromBook": "出自你的教材：{place}",
   "studyRemind": "再看一遍讲解",
   "studyKind_choose": "选出正确的一项",

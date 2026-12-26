@@ -35,6 +35,7 @@ BESIDE = {"choose": "pick", "type": "gaps", "order": "build", "explain": "write"
 DEPTHS = ("brief", "usual", "thorough")  # how much is made of a step: words, examples, tasks; never how strictly a task is checked
 IDEA = {"brief": 1.5, "usual": 2.5, "thorough": 5.0}  # minutes of the new thing itself
 ROOM = {"brief": 0.5, "usual": 1.0, "thorough": 1.5}  # the time a step takes, beside one of the usual depth
+OWN_WORDS = 2  # of the tasks for a thorough step, those that are answered in one's own words
 LEVELS = ("new", "some", "good", "probe")  # "probe": a check finds out (study_probe.py)
 ICONS = ("spark", "target", "code", "layers", "mic", "palette", "speaker", "book", "globe", "edit", "activity", "star")
 WEEKS = 4
@@ -924,8 +925,7 @@ class Progress:
                 break
             recall.append(identifier)
             room -= cost(tasks[identifier])
-        asked = {one["id"]: ways(one, course, depths[one["id"]]) for one in course["steps"]}
-        usual = {one: speed * sum(MINUTES[way] for way in kinds) / len(kinds) for one, kinds in asked.items()}
+        usual = {one["id"]: speed * sum(MINUTES[way] for way in ways(one, course)) / len(ways(one, course)) for one in course["steps"]}
         likely = [one["id"] for one in course["steps"] if states[one["id"]]["state"] == "likely" and one["id"] != step]
         proofs = [one for one in sorted(likely, key=lambda one: not self.unseen(one)) if not quick or self.unseen(one)][:PROOFS]
         left, plans = minutes - sum(cost(tasks[identifier]) for identifier in recall) - sum(usual[one] for one in proofs), []
@@ -991,7 +991,7 @@ class Progress:
         def another(step):
             return next((task["id"] for task in self.unseen(step) if task["id"] not in taken), None)
         for part in plan["parts"]:
-            new = [task["id"] for task in self.unseen(part["step"])][:part["practice"]]
+            new = [task["id"] for task in self.fit(course, part["step"])][:part["practice"]]
             if len(new) >= min(2, part["practice"]):
                 parts.append((part, new))
                 taken.update(new)
@@ -1017,6 +1017,11 @@ class Progress:
         if not stages:
             return None
         return {"id": fresh("l"), "minutes": plan["minutes"], "takes": self.takes(course, stages), "made": now, "began": 0.0, "spent": 0.0, "at": {"stage": 0, "task": 0}, "done": {}, "instead": instead, "stages": [*stages, {"kind": "result"}]}
+
+    def fit(self, course, step) -> list[dict]:
+        """The tasks on a step nobody has seen; those that only another depth asks for come last."""
+        kinds = ways(next(one for one in course["steps"] if one["id"] == step), course, self.depths(course)[step])
+        return sorted(self.unseen(step), key=lambda task: task["kind"] not in kinds)
 
     def takes(self, course, stages) -> int:
         """The minutes of a lesson, at this learner's pace."""

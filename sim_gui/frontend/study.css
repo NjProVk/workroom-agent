@@ -272,6 +272,10 @@
 .st-task h1 { margin-block-start: -8px; }
 .st-task-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
 .st-text { display: grid; gap: 10px; font-family: StudyFigures, var(--font-serif); font-size: calc(22px * var(--text-scale, 1)); line-height: 1.5; overflow-wrap: anywhere; }
+.st-new-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 18px; }
+.st-depth { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; color: var(--muted); font-size: calc(12.5px * var(--text-scale, 1)); }
+.st-takes { color: var(--muted); font-size: calc(12.5px * var(--text-scale, 1)); }
+.st-idea[aria-busy] { color: var(--muted); }
 .st-idea { display: grid; gap: 12px; font-size: calc(16px * var(--text-scale, 1)); line-height: calc(1.65 * var(--line-scale, 1)); }
 .st-before { display: grid; justify-items: start; gap: 10px; padding: 16px 20px; border-radius: 11px; background: var(--hover); }
 .st-before p { font-size: calc(17px * var(--text-scale, 1)); }
@@ -433,6 +437,10 @@ div.st-sample { white-space: normal; }
 .st-three label:hover span { color: var(--ink); }
 .st-three input:checked + span { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .st-three input:focus-visible + span { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.st-three button { padding: 5px 11px; border-radius: 6px; color: var(--muted); font-size: calc(12.5px * var(--text-scale, 1)); white-space: nowrap; }
+.st-three button:hover:not(:disabled) { color: var(--ink); }
+.st-three button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.st-three button:disabled { opacity: 1; cursor: default; }
 .st-was { display: inline-flex; align-items: baseline; gap: 9px; }
 .st-was del { color: var(--muted); font-weight: 400; }
 .st-was svg { align-self: center; width: 14px; height: 14px; color: var(--muted); }

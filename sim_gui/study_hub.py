@@ -410,11 +410,12 @@ class StudyHub(QObject):
             stage = next((one for one in (lesson or {"stages": ()})["stages"] if one["kind"] == "practice" and one["step"] == step), None)
             if stage is None:
                 return 0
-            most = study.tasks_for(progress.depths(course)[step])
+            most, liked = study.tasks_for(progress.depths(course)[step]), [task["id"] for task in progress.fit(course, step)]
             theirs = [one for one in stage["tasks"] if (progress.task(one) or {}).get("step") == step]
-            spare = [one for one in reversed(theirs) if one not in lesson["done"]][:max(0, len(theirs) - most)]
+            # Out go those that only another depth asks for, and then the last ones.
+            spare = sorted((one for one in theirs if one not in lesson["done"]), key=lambda one: liked.index(one) if one in liked else -1, reverse=True)[:max(0, len(theirs) - most)]
             taken = {one for row in lesson["stages"] for one in row.get("tasks", ())}
-            more = [task["id"] for task in progress.unseen(step) if task["id"] not in taken][:max(0, most - len(theirs))]
+            more = [one for one in liked if one not in taken][:max(0, most - len(theirs))]
             stage["tasks"] = [one for one in stage["tasks"] if one not in spare] + more
             progress.save_lesson({**{key: value for key, value in lesson.items() if key != "state"}, "takes": progress.takes(course, lesson["stages"])}, lesson["state"])
             return max(0, most - len(theirs) - len(more))
@@ -549,7 +550,8 @@ class StudyHub(QObject):
         the learner wrote down, and on nothing else. Where the server answers several at once, each few kinds of tasks are
         asked for by themselves: the same words, in half the time."""
         kept, many, depth = 0, self.wide(course, "compose"), progress.depths(course).get(step["id"], "usual")
-        kinds = study.ways(step, course, depth)
+        kinds, there = study.ways(step, course), progress.unseen(step["id"])
+        spoken = 0 if note or "explain" in kinds or "explain" not in study.ways(step, course, depth) else max(0, study.OWN_WORDS - sum(task["kind"] == "explain" for task in there))
         more = {"depth": depth, "wrong": [] if note else [*(row for row in progress.mistakes(course, time.time()) if row["step"] == step["id"]), *progress.missed_in_check(step["id"])], "harder": bool(progress.kept("harder")), "note": note, "wish": wish,
                 "idea": None if note else progress.kept("idea:" + step["id"]), "passages": self.passages(course, f"{step['title']} {step['about']}", 3)}
 
@@ -577,8 +579,10 @@ class StudyHub(QObject):
                 return
             self.going()
             self.at("compose", step=step["title"])
-            asked, began, parts = progress.texts(step["id"]), time.time(), max(1, min(len(kinds), -(-count // 4))) if many else 1
-            read = self.side_by_side(course, lambda part: some(min(count // parts + (part < count % parts), 8 if many else 4), kinds[part::parts], began + part / 1000), range(parts))
+            asked, began, plain = progress.texts(step["id"]), time.time(), max(1, count - spoken)
+            parts = max(1, min(len(kinds), -(-plain // 4))) if many else 1
+            wants = [(min(plain // parts + (part < plain % parts), 8 if many else 4), kinds[part::parts]) for part in range(parts)] + ([(spoken, ["explain"])] if spoken else [])
+            read, spoken = self.side_by_side(course, lambda at: some(*wants[at], began + at / 1000), range(len(wants))), 0
             count = max(2, need - kept + (SPARE if many else 0)) if any(read) else max(2, count // 2)  # too much for it at once
             self.tell(course["id"])
 

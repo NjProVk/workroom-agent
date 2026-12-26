@@ -5395,6 +5395,16 @@
   "studyDays": {
     "other": "일/주"
   },
+  "studyDepth": "깊이",
+  "studyDepth_brief": "간단히",
+  "studyDepth_usual": "보통",
+  "studyDepth_thorough": "자세히",
+  "studyDepthIs_brief": "깊이: 간단히",
+  "studyDepthIs_usual": "깊이: 보통",
+  "studyDepthIs_thorough": "깊이: 자세히",
+  "studyDepthHelp_brief": "핵심과 예시 하나, 주제마다 문제 최대 4개. 기억을 되살리거나 빨리 훑을 때 좋습니다.",
+  "studyDepthHelp_usual": "개념과 예시, 흔한 실수, 주제마다 문제 최대 8개.",
+  "studyDepthHelp_thorough": "왜 그런지와 비교까지 다루며 문제는 최대 12개, 일부는 자기 말로 답합니다. 준비가 더 오래 걸리고 토큰도 더 듭니다.",
   "studyTasks": {
     "other": "문제"
   },
@@ -5690,7 +5700,13 @@
   "studyGuess": "먼저 짐작해 보세요",
   "studyShowIdea": "설명 열기",
   "studyExample": "예시",
+  "studyCompare": "비교",
   "studyTrap": "흔히 틀리는 부분",
+  "studyDepthTopic": "이 주제",
+  "studyDepthTasks": "이 주제에 {tasks}",
+  "studyDepthOwn": "자기 말로 답하기: {n}",
+  "studyDepthMore": "더 준비하는 중",
+  "studyDepthWrites": "선생님이 설명을 쓰고 있습니다…",
   "studyFromBook": "내 교재에서: {place}",
   "studyRemind": "설명 다시 보기",
   "studyKind_choose": "맞는 답을 고르세요",

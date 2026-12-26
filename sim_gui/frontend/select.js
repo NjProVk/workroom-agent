@@ -15,10 +15,11 @@ window.InlineSelect = (() => {
   function refresh(select) {
     const trigger = views.get(select);
     if (!trigger) return;
-    const chosen = select.selectedOptions[0]?.textContent || "—";
+    const option = select.selectedOptions[0], face = option?.dataset.face; // what the button says where the choice alone would not be understood
+    const chosen = face || option?.textContent || "—";
     trigger.firstChild.textContent = chosen;
     // Its name with what is chosen, as it stands on the button: a voice command says what it sees.
-    trigger.setAttribute("aria-label", [trigger.dataset.name, chosen.trim()].filter(Boolean).join(": "));
+    trigger.setAttribute("aria-label", [!face && trigger.dataset.name, chosen.trim()].filter(Boolean).join(": "));
     trigger.disabled = select.disabled || !select.options.length;
   }
   function show(select, trigger) {

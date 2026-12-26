@@ -2899,6 +2899,12 @@ summary::-webkit-details-marker {
   border-top: 1px solid var(--line);
   border-radius: 0 0 7px 7px;
 }
+/* Where every choice says it, there is nothing to stand apart from. */
+.inline-select-menu .inline-select-noted:first-child, .inline-select-menu .inline-select-noted + .inline-select-noted {
+  margin-top: 0;
+  border-top: 0;
+  border-radius: 7px;
+}
 .inline-select-noted small {
   display: block;
   margin-top: 2px;

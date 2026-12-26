@@ -5395,6 +5395,16 @@
   "studyDays": {
     "other": "ngày mỗi tuần"
   },
+  "studyDepth": "Độ sâu",
+  "studyDepth_brief": "Ngắn gọn",
+  "studyDepth_usual": "Bình thường",
+  "studyDepth_thorough": "Kỹ lưỡng",
+  "studyDepthIs_brief": "Độ sâu: ngắn gọn",
+  "studyDepthIs_usual": "Độ sâu: bình thường",
+  "studyDepthIs_thorough": "Độ sâu: kỹ lưỡng",
+  "studyDepthHelp_brief": "Ý chính và một ví dụ, tối đa 4 bài tập mỗi chủ đề. Để ôn lại hoặc đi nhanh.",
+  "studyDepthHelp_usual": "Ý tưởng, ví dụ và lỗi thường gặp, tối đa 8 bài tập mỗi chủ đề.",
+  "studyDepthHelp_thorough": "Vì sao như vậy, một phép so sánh và tối đa 12 bài tập, một phần trả lời bằng lời của bạn. Chuẩn bị lâu hơn và tốn nhiều token hơn.",
   "studyTasks": {
     "other": "bài tập"
   },
@@ -5690,7 +5700,13 @@
   "studyGuess": "Hãy thử đoán trước",
   "studyShowIdea": "Xem giải thích",
   "studyExample": "Ví dụ",
+  "studyCompare": "So sánh",
   "studyTrap": "Chỗ mọi người hay sai",
+  "studyDepthTopic": "Chủ đề này",
+  "studyDepthTasks": "{tasks} về chủ đề này",
+  "studyDepthOwn": "bằng lời của bạn: {n}",
+  "studyDepthMore": "đang chuẩn bị thêm",
+  "studyDepthWrites": "Giáo viên đang viết lời giải thích…",
   "studyFromBook": "Từ giáo trình của bạn: {place}",
   "studyRemind": "Xem lại phần giải thích",
   "studyKind_choose": "Chọn đáp án đúng",
