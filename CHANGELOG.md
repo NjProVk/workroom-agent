@@ -6,15 +6,20 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-26
+
+A release of fixes: what you type stays as you typed it, whatever the app has to say at that moment, and the wheel no longer
+changes a number you have just written.
+
 ### Fixed
 
-- What you type in Settings, in the first-run window and in the app's other windows stays as you typed it when news comes in at
-  that moment: a server starts, a scheduled task ends, a check answers. The cursor used to jump to the start or out of the
-  field, and a number marked to be written over came out as two numbers in one. In the forms of proxies and channels, in the
-  prices of the cost calculator and in the library's address, words were lost.
+- What you type in Settings and in the app's windows stays as you typed it when something new comes in at that moment: a
+  server starts, a scheduled task ends, a check answers. The cursor used to jump to the start or out of the field, and a
+  number marked to be written over came out as two numbers in one. In the forms of proxies and channels, in the prices of the
+  cost calculator and in the library's address, words were lost.
+- First start: the end of an address typed while the app was still looking for servers landed in the field of the key.
 - The wheel over a number you had just typed changed the number and left the page where it was. It scrolls the page now.
-- First start: an address typed while the app was still looking for servers went on in the field of the key.
-- Learning: when the teacher or a check of your answer takes a while and you write elsewhere by then, the cursor stays there.
+- Learning: when the teacher or the check of an answer takes a while and you write elsewhere by then, the cursor stays there.
 
 ## [0.11.0] - 2026-12-26
 
@@ -1571,7 +1576,8 @@ keeps closed files and secrets away from models. The main things:
 - First version in this repository: the desktop workspace for agents on your own GPU, with
   approvals, the turn timeline, changes and undo per turn, themes, extensions and the browser tab.
 
-[Unreleased]: https://github.com/NjProVk/workroom-agent/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/NjProVk/workroom-agent/compare/v0.11.1...HEAD
+[0.11.1]: https://github.com/NjProVk/workroom-agent/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/NjProVk/workroom-agent/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/NjProVk/workroom-agent/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/NjProVk/workroom-agent/compare/v0.9.1...v0.10.0
