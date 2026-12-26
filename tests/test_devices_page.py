@@ -425,6 +425,25 @@ def test_what_is_typed_about_the_connection_outlives_news_of_the_hub(tab):
     assert len(asked(tab, "config")) == 2  # each is kept once
 
 
+def test_a_number_marked_to_be_written_over_stays_marked(tab):
+    """The addresses came between the marking and the typing: the new port was written before the old one, 4800047900."""
+    root = tab.show(machines=[machine("web1")])
+    root.locator("#devices-tab-connection").click()
+    port = root.locator("#devices-port")
+    port.click()
+    tab.keyboard.press("Control+a")
+    tab.hub.others = ["claude-code"]
+    tab.heard()
+    expect(root).to_contain_text("claude-code")
+    tab.keyboard.type("48000")
+    expect(port).to_have_value("48000")
+    # What does not hold goes back, also in the field that is still typed into.
+    tab.hub.trouble = tab.hub.refused("The port is taken")
+    tab.keyboard.press("Enter")
+    expect(tab.locator("#toasts")).to_contain_text("The port is taken")
+    expect(port).to_have_value("47900")
+
+
 def test_a_device_that_asks_while_another_page_is_open_is_told(tab):
     tab.show()
     tab.keyboard.press("Escape")
