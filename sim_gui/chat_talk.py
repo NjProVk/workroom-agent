@@ -41,7 +41,7 @@ def for_now(lift) -> str:
     of the driver that is being updated; a turn that waits for the end costs one request after another; and what is written
     into the project's notes stays there when all is over."""
     return (f"If your user asks for just that, tell them of this request first, and do it only when they say to go ahead (“{lift}” above the message box ends it for good). "
-            "Do not wait for its end with pauses or questions: do the rest, say what you put off, and end your turn. The app tells you when it is over, and you go on then. "
+            "Never sit and wait for its end: do the rest, say what you put off, end your turn; the app wakes you when it is over. "
             "It is for now only: write it into no file and no note.")
 
 
@@ -425,7 +425,8 @@ class ChatTalk:
             else:
                 rows.append(f"The chat “{name_of(other)}” still waits for this one (“{hold['what']}”). "
                             + (f"When nothing stands in its way any more, tell it: message_chat(chat=\"{other['id'][:8]}\", done=true)." if self.writes(session) else "The user ends that with “All done” above the message box."))
-        return "[From the app, not typed by the user:\n" + "\n".join(f"- {row}" for row in rows) + "]" if rows else "", words
+        # So many English words before a short message, and a model answers in English.
+        return "[From the app, not typed by the user:\n" + "\n".join(f"- {row}" for row in rows) + "\n- Answer in the language your user writes in.]" if rows else "", words
 
     def user_wrote(self, session):
         self.kept.user_wrote(session["id"])

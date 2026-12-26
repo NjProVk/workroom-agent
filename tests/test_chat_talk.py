@@ -223,7 +223,7 @@ def test_a_request_to_wait_is_for_now_and_the_user_hears_of_it_first(desk):
         desk.ends(chat, "Another chat asks to wait. Build all the same?")
     assert len(said) == 4
     for text in said:
-        assert (text is not said[0] or "stop only at your user's word" in text) and "tell them of this request first" in text and "“Do not wait” above the message box" in text and "no file and no note" in text and "The app tells you when it is over" in text
+        assert (text is not said[0] or "stop only at your user's word" in text) and "tell them of this request first" in text and "“Do not wait” above the message box" in text and "no file and no note" in text and "the app wakes you when it is over" in text and (text is said[0] or "the language your user writes in" in text)
 
 
 def test_when_the_other_chat_says_nothing_its_last_words_are_the_answer(desk):
