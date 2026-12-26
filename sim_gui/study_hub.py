@@ -238,8 +238,9 @@ class StudyHub(QObject):
     def put(self, **work):
         """Something to prepare: once in the line, whoever asks for it."""
         with self.lock:
-            other = lambda one: one["kind"] != work["kind"] and "probe" in {one["kind"], work["kind"]}  # noqa: E731 - a check and a lesson are two works
-            same = [one for one in self.line if one["course"] == work["course"]]
+            # A check and a lesson are two works, and a check waits for no lesson; more tasks for the lesson that is going on are a work beside both.
+            other = lambda one: one["kind"] != work["kind"] and bool({"probe", "depth"} & {one["kind"], work["kind"]})  # noqa: E731
+            same = [one for one in self.line if one["course"] == work["course"] and not (other(one) and "depth" in {one["kind"], work["kind"]})]
             if same and other(same[0]):
                 self.line[self.line.index(same[0])] = work
             elif same:
@@ -398,7 +399,7 @@ class StudyHub(QObject):
                 progress.keep("depths", {**(progress.kept("depths") or {}), step: depth})
                 progress.keep_idea(step, idea)
             if self.resize(course, progress, step):
-                self.put(kind="depth", course=course["id"], step=step)
+                self.put(kind="depth", course=course["id"])
             return self.news(course["id"])
         return work, finish
 
@@ -421,16 +422,23 @@ class StudyHub(QObject):
             return max(0, most - len(theirs) - len(more))
 
     def deepen(self, work):
-        """More tasks for a step of the lesson that is going on."""
-        course = self.course(work["course"])
-        progress, step = self.progress(course), next((one for one in course["steps"] if one["id"] == work.get("step")), None)
-        lack = self.resize(course, progress, step["id"]) if step else 0
-        if lack:
+        """More tasks for the lesson that is going on: for each of its steps whose depth was chosen in it, until none lacks any."""
+        tried = set()
+        while True:
+            self.going()
+            course = self.course(work["course"])
+            progress, steps = self.progress(course), {step["id"]: step for step in course["steps"]}
             with self.lock:
-                if self.job:
-                    self.job.update(need=lack, own=not self.wide(course, "compose"))
-            self.compose(course, progress, step, lack, False)
-            self.resize(course, progress, step["id"])
+                chosen, lesson = progress.kept("depths") or {}, progress.open_lesson()
+                fresh = [stage["step"] for stage in (lesson or {"stages": ()})["stages"] if stage["kind"] == "new" and stage["step"] in chosen and stage["step"] in steps]
+                step, lack = next(((one, lack) for one in fresh if (one, chosen[one]) not in tried and (lack := self.resize(course, progress, one))), ("", 0))
+                if not lack:
+                    self.job["over"] = True  # what is asked for from now on is a work of its own
+                    return
+                self.job.update(need=lack, done=0, step=steps[step]["title"], own=not self.wide(course, "compose"))
+            tried.add((step, chosen[step]))
+            self.compose(course, progress, steps[step], lack, False)
+            self.resize(course, progress, step)
 
     def side_by_side(self, course, what, rows) -> list:
         """The same for each of them: at once where the servers take it, one after another on one's own model."""

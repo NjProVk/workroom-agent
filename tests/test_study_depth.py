@@ -292,6 +292,44 @@ def test_a_plan_that_is_drawn_anew_keeps_the_depth_unless_another_is_named(deep)
     assert deep.refused("depth", id=identifier, step="s99", depth="brief") and deep.refused("depth", id=identifier, step="s1", depth="none")
 
 
+def held(deep):
+    """The composer waits until it is let go."""
+    hold, real = threading.Event(), deep.models.tasks
+
+    def slow(system, user):
+        hold.wait(20)
+        return real(system, user)
+    deep.models.tasks = slow
+    return hold
+
+
+def test_two_steps_made_thorough_one_after_the_other_both_get_their_tasks(deep):
+    identifier = begun(deep, "brief")
+    deep.ask("start", id=identifier)
+    first, second, third = [stage["step"] for stage in lesson(deep, identifier)["stages"] if stage["kind"] == "new"]
+    hold = held(deep)
+    deep.ask("depth", id=identifier, step=first, depth="thorough")
+    deep.ask("depth", id=identifier, step=second, depth="thorough")  # while the tasks of the first are being made
+    hold.set()
+    deep.settle()
+    told = lesson(deep, identifier)
+    assert [len(of(told, step)) for step in (first, second, third)] == [12, 12, 4]
+
+
+def test_a_lesson_that_ends_meanwhile_does_not_hold_up_the_next_one(deep):
+    deep.bridge.settings.save({"study_ahead": True})
+    identifier = begun(deep)
+    deep.ask("start", id=identifier)
+    told = lesson(deep, identifier)
+    hold = held(deep)
+    deep.ask("depth", id=identifier, step=told["stages"][0]["step"], depth="thorough")
+    deep.ask("solution", id=identifier, task=told["stages"][1]["tasks"][0]["id"])
+    deep.ask("finish", id=identifier)
+    hold.set()
+    deep.settle()
+    assert lesson(deep, identifier)["state"] == "ready" and lesson(deep, identifier)["id"] != told["id"]
+
+
 def test_while_the_tasks_are_being_made_the_learner_goes_on(deep):
     """They come into the lesson when they are there; what was answered meanwhile stays answered."""
     identifier = begun(deep)

@@ -470,7 +470,7 @@ window.StudyPage = (function studyPage() {
     function deep(stage) {
       const [asked, step, wanted] = view.asking.split(":"), busy = asked === "depth" && step === stage.step, now = busy ? wanted : stage.depth || "usual";
       const mine = stages().flatMap((row) => (row.kind === "practice" ? row.tasks : [])).filter((task) => task.step === stage.step), own = mine.filter((task) => TOLD.includes(task.kind)).length;
-      const said = [filled("studyDepthTasks", { tasks: plural("studyTasks", mine.length) }), own && filled("studyDepthOwn", { n: number(own) }), job()?.kind === "depth" && t("studyDepthMore")].filter(Boolean);
+      const said = [filled("studyDepthTasks", { tasks: plural("studyTasks", mine.length) }), own && filled("studyDepthOwn", { n: number(own) }), job()?.kind === "depth" && [stage.title, ""].includes(job().step) && t("studyDepthMore")].filter(Boolean);
       return { busy, choice: `<div class="st-depth"><span id="study-depth-name">${escape(t("studyDepthTopic"))}</span><div class="st-three" role="group" aria-labelledby="study-depth-name">${DEPTHS.map((one) =>
         `<button type="button" id="study-depth-${one}" data-action="study-depth" data-depth="${one}" data-step="${escape(stage.step)}" aria-pressed="${one === now}" title="${escape(t("studyDepthHelp_" + one))}"${view.asking ? " disabled" : ""}>${escape(t("studyDepth_" + one))}</button>`).join("")}</div></div>`,
         line: `<p class="st-takes" role="status">${busy ? `<span class="spinner"></span> ${escape(t("studyDepthWrites"))}` : Way.dots(...said.map(escape))}</p>` };
