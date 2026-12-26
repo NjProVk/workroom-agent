@@ -737,6 +737,8 @@ class Worker:
             try:
                 command = json.loads(line)
                 kind = command.get("type")
+                if command.get("from_chat"):
+                    self.heard_from = str(command["from_chat"])  # another chat's agent wrote this (rule_of_two.py)
                 if kind == "answer":
                     with self.lock:
                         pending = self.pending.get(command.get("id"))

@@ -5932,6 +5932,7 @@
   "talkLift": "Nie czekaj",
   "talkRowWaits": "czeka na „{name}”",
   "talkWaiting": "Czekamy na odpowiedź…",
+  "talkQuiet": "Tamten czat nic teraz nie robi: jego agent przeczyta to przed następnym zadaniem.",
   "talkPending": "Agent przeczyta, gdy skończy krok",
   "talkSend": "Wyślij",
   "toolsRenew": "Daj temu czatowi nowe narzędzia",

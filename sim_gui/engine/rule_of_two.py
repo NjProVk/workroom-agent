@@ -64,6 +64,10 @@ class RuleOfTwo:
 
     def pre_tool_use(self, payload):
         name, args = str(payload.get("name") or ""), dict(payload.get("args") or {})
+        # A message of another chat's agent, which no call of this one brought (worker.py).
+        heard = getattr(self.worker, "heard_from", "")
+        if heard and not self.outside:
+            self.outside = f"message_chat {heard}"
         if not self.private and PRIVATE.search(json.dumps(args, ensure_ascii=False, default=str).replace("\\\\", "\\")):
             self.private = described(name, args)
         if not (self.outside and self.private and self.sends(name, args)):
@@ -93,7 +97,7 @@ class RuleOfTwo:
                              f"{t('trifecta.private')}: {self.private}", f"{t('trifecta.now')}: {now}"])
         answer = self.worker.question("trifecta", message)
         if answer is True or str(answer or "").lower() in {"y", "a"}:
-            self.outside = self.private = ""
+            self.outside = self.private = self.worker.heard_from = ""
             return {"behavior": "allow", "reason": "The user let this call go."}
         return {"behavior": "deny", "reason": (
             f"The user stopped this call: in this chat you read outside content ({self.outside}) and private data "

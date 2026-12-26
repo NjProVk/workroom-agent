@@ -242,7 +242,7 @@ def test_last_words_that_come_late_come_as_a_message_too(desk, monkeypatch):
 
 
 def test_a_request_to_wait_stands_in_both_chats_until_all_is_done(desk):
-    game = desk.chat("Game")
+    game = desk.chat("Game", background_running=1)
     desk.calls(desk.site, action="send", chat=game["id"], text=ASK, hold="No new builds: the driver is being updated", reply=False)
     (mine,), (theirs,) = desk.site["holds"], game["holds"]
     assert mine == theirs and (mine["by"], mine["to"], mine["what"]) == (desk.site["id"], game["id"], "No new builds: the driver is being updated")
@@ -263,8 +263,53 @@ def test_a_request_to_wait_stands_in_both_chats_until_all_is_done(desk):
     assert len(desk.sent(desk.site)) == 1  # the message of its own user, and nothing for the press
 
 
-def test_the_agent_itself_may_say_that_all_is_done(desk):
+def test_a_chat_that_does_nothing_is_not_woken_to_say_that_it_waits(desk):
+    """Its model would read the whole chat for an "all right": the app says it, and the agent learns of it when it has work."""
     game = desk.chat("Game")
+    told = desk.calls(desk.site, action="send", chat=game["id"], text=ASK, hold="no builds", reply=True)
+    assert told == {"quiet": True, "title": "Game"} and not game["messages"] and not desk.sent(game) and game["holds"] == desk.site["holds"] != []
+    assert desk.site["messages"][-1]["blocks"][-1]["talk"]["quiet"]
+    # Over before it had anything to do: there is nothing to tell it either.
+    desk.press(desk.site, "done", hold=game["holds"][0]["id"])
+    assert not game["holds"] and not desk.sent(game) and not game["messages"]
+    # With its next message it reads what it was asked, in the words of the one that asked; from then on it is told of the end.
+    desk.calls(desk.site, "r2", action="send", chat=game["id"], text=ASK, hold="no builds", reply=True)
+    desk.bridge.send_message({"id": game["id"], "text": "Build the level"})
+    assert "no builds" in desk.sent(game)[-1]["text"] and ASK in desk.sent(game)[-1]["text"] and desk.sent(game)[-1]["text"].endswith("Build the level")
+    desk.ends(game, "I put it off.")
+    desk.press(desk.site, "done", hold=game["holds"][0]["id"])
+    assert "is over" in desk.sent(game)[-1]["text"] and game["messages"][-1]["chat"]["done"]
+    # A subagent at work is work.
+    desk.ends(game, "Building.")
+    game["subagents"] = {"s": {"id": "s", "name": "Helper", "status": "running", "messages": []}}
+    desk.calls(desk.site, "r3", action="send", chat=game["id"], text=ASK, hold="no builds", reply=False)
+    assert game["messages"][-1]["chat"]["hold"] == "no builds"
+
+
+def test_a_chat_without_tools_answers_in_its_own_words(desk):
+    game = desk.chat("Game")
+    game["options"]["mode"] = "chat"
+    desk.calls(desk.site, action="send", chat=game["id"], text="Which port?", reply=True)
+    assert "message_chat" not in desk.sent(game)[0]["text"]
+    letters = desk.chat("Letters")
+    desk.bridge.settings.save({"disabled_tools": ["message_chat"]})
+    desk.calls(desk.site, "r2", action="send", chat=letters["id"], text="Which port?", reply=True)
+    assert "message_chat" not in desk.sent(letters)[0]["text"]
+
+
+def test_the_engine_is_told_that_the_words_are_another_chats(desk):
+    """For the rule of two they are content from outside, like a page that was read."""
+    game, busy = desk.chat("Game"), desk.chat("Busy", status="running")
+    desk.calls(desk.site, action="send", chat=game["id"], text="Hello", reply=False)
+    desk.calls(desk.site, "r2", action="send", chat=busy["id"], text="Hello", reply=False)
+    assert desk.sent(game)[0]["from_chat"] == desk.sent(busy)[0]["from_chat"] == "Site"
+    desk.ends(game, "Hello.")
+    desk.bridge.send_message({"id": game["id"], "text": "Go on"})
+    assert not desk.sent(game)[-1].get("from_chat")
+
+
+def test_the_agent_itself_may_say_that_all_is_done(desk):
+    game = desk.chat("Game", background_running=1)
     desk.calls(desk.site, action="send", chat=game["id"], text=ASK, hold="no builds", reply=False)
     desk.ends(game, "I will wait.")
     assert desk.calls(desk.site, "r2", action="send", chat=game["id"], text="", done=True, reply=True) == {"sent": True, "title": "Game", "lifted": "no builds"}  # nobody waits for an answer to that
@@ -273,7 +318,7 @@ def test_the_agent_itself_may_say_that_all_is_done(desk):
 
 
 def test_the_user_of_the_waiting_chat_has_the_last_word(desk):
-    game = desk.chat("Game")
+    game = desk.chat("Game", background_running=1)
     desk.calls(desk.site, action="send", chat=game["id"], text=ASK, hold="no builds", reply=False)
     desk.ends(game, "I will wait.")
     hold, = game["holds"]
@@ -290,7 +335,7 @@ def test_the_user_of_the_waiting_chat_has_the_last_word(desk):
 
 
 def test_a_deleted_chat_keeps_nobody_waiting(desk):
-    game = desk.chat("Game")
+    game = desk.chat("Game", background_running=1)
     desk.calls(desk.site, action="send", chat=game["id"], text=ASK, hold="no builds", reply=False)
     other = desk.chat("Other")
     desk.calls(desk.site, "r2", action="send", chat=other["id"], text="Hello", reply=True)

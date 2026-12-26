@@ -5809,6 +5809,7 @@
   "talkLift": "기다리지 않기",
   "talkRowWaits": "“{name}” 기다리는 중",
   "talkWaiting": "답변을 기다리는 중…",
+  "talkQuiet": "그 채팅은 지금 아무 작업도 하지 않습니다. 에이전트가 다음 작업 전에 이것을 읽습니다.",
   "talkPending": "에이전트가 현재 단계를 마치면 읽습니다",
   "talkSend": "보내기",
   "toolsRenew": "이 채팅에 새 도구 주기",

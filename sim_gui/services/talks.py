@@ -36,7 +36,7 @@ class Talks:
         told = told if isinstance(told, dict) else {}
         self.rows = {key: {"always": row.get("always") is True, "agreed": row.get("agreed") is True, "count": whole(row.get("count")), "last": number(row.get("last"))}
                      for key, row in (told.get("talks") or {}).items() if isinstance(row, dict)}
-        self.asked = [{key: row[key] for key in ("id", "by", "to", "what", "since")} for row in told.get("holds") or []
+        self.asked = [{**{key: row[key] for key in ("id", "by", "to", "what", "since")}, "text": str(row.get("text") or ""), "told": row.get("told") is True} for row in told.get("holds") or []
                       if isinstance(row, dict) and all(isinstance(row.get(key), str) and row[key] for key in ("id", "by", "to", "what")) and number(row.get("since"))]
 
     def keep(self):
@@ -100,14 +100,22 @@ class Talks:
                 self.keep()
 
     # Who waits for whose word ----------------------------------------------------------------------------------------------
-    def hold(self, by, to, what, now=None) -> dict:
-        """"to" is asked to wait. One chat asks another for one thing at a time: a new request takes the place of the old."""
+    def hold(self, by, to, what, now=None, text="", told=True) -> dict:
+        """"to" is asked to wait. One chat asks another for one thing at a time: a new request takes the place of the old.
+        told: whether its agent has read it; if not, text is what it is to read when it has something to do."""
         with self.lock:
             old = next((row for row in self.asked if (row["by"], row["to"]) == (by, to)), None)
-            row = {"id": old["id"] if old else uuid.uuid4().hex[:12], "by": by, "to": to, "what": what, "since": old["since"] if old else time.time() if now is None else now}
+            row = {"id": old["id"] if old else uuid.uuid4().hex[:12], "by": by, "to": to, "what": what, "since": old["since"] if old else time.time() if now is None else now,
+                   "text": text, "told": told}
             self.asked = [row if one is old else one for one in self.asked] if old else [*self.asked, row]
             self.keep()
             return row
+
+    def read(self, identifier):
+        """Its agent has read it now."""
+        with self.lock:
+            self.asked = [{**row, "told": True, "text": ""} if row["id"] == identifier else row for row in self.asked]
+            self.keep()
 
     def release(self, identifier) -> dict | None:
         with self.lock:

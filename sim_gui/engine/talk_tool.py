@@ -30,6 +30,9 @@ def heard(reply) -> str:
     title = reply.get("title") or "the other chat"
     if reply.get("stopped"):
         return "Your turn was stopped; the message was delivered."
+    if reply.get("quiet"):
+        return (f"“{title}” does nothing now, so its model was not woken for this: the app keeps your request, and its agent reads it before it begins anything. "
+                "The user sees it in both chats. Nothing there stands in your way.")
     if reply.get("gone"):
         return "The user deleted that chat."
     if reply.get("lifted") and reply.get("sent"):

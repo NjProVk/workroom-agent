@@ -5809,6 +5809,7 @@
   "talkLift": "Không chờ",
   "talkRowWaits": "đang chờ “{name}”",
   "talkWaiting": "Đang chờ câu trả lời…",
+  "talkQuiet": "Cuộc trò chuyện đó hiện không làm gì: tác nhân của nó sẽ đọc điều này trước nhiệm vụ tiếp theo.",
   "talkPending": "Tác nhân sẽ đọc khi xong bước hiện tại",
   "talkSend": "Gửi",
   "toolsRenew": "Đưa công cụ mới cho cuộc trò chuyện này",

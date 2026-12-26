@@ -15651,6 +15651,15 @@ button.facts-head:hover {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
+.talk-said {
+  min-width: 0;
+}
+.talk-text.cut {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 8;
+}
 .talk-waits .talk-text,
 .talk-pending {
   color: var(--muted);
@@ -15668,7 +15677,8 @@ button.facts-head:hover {
   .talk-who {
     max-width: none;
   }
-  .talk-text {
+  .talk-said,
+  .talk-waits .talk-text {
     grid-column: 1 / -1;
     margin-bottom: 9px;
   }

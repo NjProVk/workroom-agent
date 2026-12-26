@@ -5781,6 +5781,7 @@
   "talkLift": "Do not wait",
   "talkRowWaits": "waits for “{name}”",
   "talkWaiting": "Waiting for the answer…",
+  "talkQuiet": "That chat is doing nothing now: its agent reads this before its next task.",
   "talkPending": "The agent reads it when its step ends",
   "talkSend": "Send",
   "toolsRenew": "Give this chat the newer tools",

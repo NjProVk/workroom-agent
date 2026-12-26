@@ -75,6 +75,7 @@ def talks(chat):
 
 
 def test_one_chat_asks_another_to_wait_and_they_come_to_terms(app):
+    app.game["background_running"] = 1  # something runs there: it is asked at once, and not when it has work again
     seen, theirs, cards = play(app, [write(chat=""), write(ASK, hold="no new builds: the driver is being updated"), write("I will wait.")],
                                [back("One build runs, two minutes more. Wait, or stop it?"), back("Built. I start no new ones.")])
     assert "“Game” (id" in seen[0] and "idle" in seen[0]
@@ -92,6 +93,14 @@ def test_one_chat_asks_another_to_wait_and_they_come_to_terms(app):
     # Then it is over, by the agent's own word; the other chat goes on by itself.
     seen, _theirs, cards = play(app, [write(done=True)], text="The driver is in")
     assert "may go on" in seen[0] and not cards and not app.site["holds"] and app.game["messages"][-2]["chat"]["done"] and app.game["messages"][-1]["role"] == "assistant"
+
+
+def test_an_idle_chat_is_asked_to_wait_without_its_model(app):
+    seen, _theirs, cards = play(app, [write(ASK, hold="no new builds")])
+    assert "does nothing now" in seen[0] and len(cards) == 1 and not app.game["messages"] and app.game["holds"]
+    asked = len(app.api.requests)
+    seen, _theirs, _cards = play(app, [write(done=True)], text="Done")
+    assert "may go on" in seen[0] and not app.game["holds"] and not app.game["messages"] and len(app.api.requests) - asked == 2
 
 
 def test_a_no_sends_nothing_and_full_access_asks_nothing(app):

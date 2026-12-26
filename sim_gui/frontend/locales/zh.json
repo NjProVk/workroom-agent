@@ -5809,6 +5809,7 @@
   "talkLift": "不等了",
   "talkRowWaits": "在等“{name}”",
   "talkWaiting": "正在等待回答…",
+  "talkQuiet": "那个聊天现在没有在做任何事：它的智能体会在下一个任务之前读到这条消息。",
   "talkPending": "智能体完成当前步骤后会读到",
   "talkSend": "发送",
   "toolsRenew": "给这个聊天换上新工具",

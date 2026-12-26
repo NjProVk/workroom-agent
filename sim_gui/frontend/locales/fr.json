@@ -5882,6 +5882,7 @@
   "talkLift": "Ne pas attendre",
   "talkRowWaits": "attend « {name} »",
   "talkWaiting": "En attente de la réponse…",
+  "talkQuiet": "Cette discussion ne fait rien en ce moment : son agent lira ceci avant sa prochaine tâche.",
   "talkPending": "L’agent le lira à la fin de son étape",
   "talkSend": "Envoyer",
   "toolsRenew": "Donner les nouveaux outils à cette discussion",

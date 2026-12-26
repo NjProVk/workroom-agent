@@ -46,6 +46,7 @@ def shown(desk, page):  # noqa: F811
 def asked(shown, **more):
     """Site asked Game to wait, and the two came to terms."""
     site, game = shown.site, shown.game
+    game["background_running"] = 1  # something runs there: it is told at once
     shown.calls(site, "r1", action="send", chat=game["id"], text=ASK, hold=HOLD, reply=True)
     game["status"] = "running"
     game["messages"].append({"id": "g", "role": "assistant", "blocks": []})
@@ -115,6 +116,24 @@ def test_do_not_wait_is_the_users_word_in_the_chat_that_waits(shown, page):  # n
     expect(page.locator("#messages .talk-card").last).to_have_text("No need to wait for the chat “Site” any more" + "Open chat")
 
 
+def test_a_chat_that_does_nothing_is_said_to_read_it_later_and_a_long_message_is_cut(shown, page):  # noqa: F811
+    text = "\n".join(f"{at}. A thing I found" for at in range(1, 31))
+    shown.calls(shown.site, "r1", action="send", chat=shown.game["id"], text=text, hold=HOLD, reply=True)
+    shown.show(shown.site)
+    card = page.locator("#messages .talk-card")
+    expect(card).to_contain_text("That chat is doing nothing now")
+    expect(card.locator(".talk-waits")).to_have_count(0)
+    height = lambda: card.locator(".talk-text").bounding_box()["height"]  # noqa: E731
+    cut = height()
+    card.get_by_role("button", name="Show more").click()
+    assert height() > 2 * cut
+    expect(card.locator('[data-action="talk-more"]')).to_have_count(0)
+    # In the other chat nothing was said yet, and the strip tells of it.
+    shown.show(shown.game)
+    expect(page.locator("#talk-bars .talk-bar")).to_contain_text("Waiting for the word of the chat “Site”")
+    expect(page.locator("#messages .talk-card")).to_have_count(0)
+
+
 def test_an_answer_that_is_waited_for_says_so_and_a_message_in_the_middle_of_work_too(shown, page):  # noqa: F811
     shown.game["status"] = "running"
     shown.bridge.processes[shown.game["id"]] = FakeProcess()
@@ -163,6 +182,25 @@ def test_a_chat_of_an_earlier_version_is_given_the_tools_when_it_is_asked_to_wri
     page.locator("#prompt").press("Enter")
     page.wait_for_function("window.__fixture.calls.some((one) => one.method === 'send')")
     expect(dialog).to_have_count(0)
+
+
+def test_an_older_chat_that_is_to_stay_as_it_is_is_asked_about_once(shown, page):  # noqa: F811
+    """A name with another ending counts too: the user speaks of the chat, and does not quote its title."""
+    setting(page, language="ru")
+    shown.game["title"] = "Игра: погоня по крышам"
+    shown.site.update(status="idle", began=1)
+    dialog = page.locator(".settings-confirm")
+    for text, times in (("Напиши чату с игрой, чтобы подождал", 1), ("Напиши чату с игрой ещё раз", 0)):
+        shown.show(shown.game)
+        shown.show(shown.site)
+        page.evaluate("window.__fixture.calls.length = 0")
+        page.locator("#prompt").fill(text)
+        page.locator("#prompt").press("Enter")
+        if times:
+            dialog.get_by_role("button", name="Отправить так").click()
+        page.wait_for_function("window.__fixture.calls.some((one) => one.method === 'send')")
+        expect(dialog).to_have_count(0)
+    assert shown.site["began"] == 1
 
 
 def test_the_menu_of_an_older_chat_has_the_offer_and_other_messages_go_as_ever(shown, page):  # noqa: F811

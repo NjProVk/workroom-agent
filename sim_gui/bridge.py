@@ -3005,7 +3005,8 @@ class Bridge(QObject):
             if not args.get("automatic"):
                 self.talk.user_wrote(session)
             message_id = uuid.uuid4().hex
-            process.write({"type": "inject", "text": prompt, "wait": wait, "id": message_id, "locks_sent": locks_sent, "locks_given": locks_given})
+            process.write({"type": "inject", "text": prompt, "wait": wait, "id": message_id, "locks_sent": locks_sent, "locks_given": locks_given,
+                           **({"from_chat": args["from_chat"]["title"]} if args.get("from_chat") else {})})
             if wait and (sent_with["images"] or sent_with["files"]):
                 self.steering_files[message_id] = sent_with
             session["messages"].append({"id": message_id, "role": "steering", "text": text, "attachments": attachments,
@@ -3043,7 +3044,8 @@ class Bridge(QObject):
         program_note = "" if typed else self.program_hub.note(session)
         if program_note:
             prompt = program_note + "\n\n" + prompt
-        talk_note = "" if typed else self.talk.note(session, about=(args.get("from_chat") or {}).get("id") or "")
+        talk_note, heard_from = ("", "") if typed else self.talk.note(session, about=(args.get("from_chat") or {}).get("id") or "")
+        heard_from = (args.get("from_chat") or {}).get("title") or heard_from
         if talk_note:
             prompt = talk_note + "\n\n" + prompt
         session["options"] = {k: v for k, v in current.items() if k != "mcp_overrides"}
@@ -3095,6 +3097,8 @@ class Bridge(QObject):
                       # For the turn's timeline: the words the chat shows (the engine reads more), and since when the user waits.
                       "title": shown[:1000], "asked": session["stats"]["turn_started"],
                       "undo": held["id"] if held else "",
+                      # Whose agent's words are in it: another chat's (chat_talk.py), for the rule of two.
+                      **({"from_chat": heard_from} if heard_from else {}),
                       "thinking_stop": {"mode": values.get("thinking_stop_mode", "auto"), "note": values.get("thinking_stop_note", ""),
                                         "close": values.get("thinking_stop_close", "")},
                       "planning": bool(current.get("planning_enabled", True)),
