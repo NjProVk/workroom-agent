@@ -573,17 +573,20 @@ class StudyHub(QObject):
                 if self.job:
                     self.job.update(done=self.job["done"] + min(kept, need) - before, made=self.job["made"] + len(rows), thrown=self.job["thrown"] + len(rows) - len(good))
             return True
-        count, enough = need + (SPARE if many else 0), need if many or ahead or need < 4 else need - 1  # another round of one's own model is minutes
-        for _round in range(ROUNDS if many else 2 * ROUNDS):
+        spare = 0 if not many else SPARE if need > 4 else 1
+        count, enough = need + spare, need if many or ahead or need < 4 else need - 1  # another round of one's own model is minutes
+        for turn in range(ROUNDS if many else 2 * ROUNDS):
             if kept >= enough:
                 return
             self.going()
             self.at("compose", step=step["title"])
             asked, began, plain = progress.texts(step["id"]), time.time(), max(1, count - spoken)
             parts = max(1, min(len(kinds), -(-plain // 4))) if many else 1
-            wants = [(min(plain // parts + (part < plain % parts), 8 if many else 4), kinds[part::parts]) for part in range(parts)] + ([(spoken, ["explain"])] if spoken else [])
+            wants = [(min(plain // parts + (part < plain % parts), 8 if many else 4), kinds[part::parts]) for part in range(parts)]
+            # Of three tasks "of each kind" with four kinds a model makes twelve: no more kinds than tasks, others in the next round.
+            wants = [(n, [*ways[turn % len(ways):], *ways[:turn % len(ways)]][:n]) for n, ways in wants] + ([(spoken, ["explain"])] if spoken else [])
             read, spoken = self.side_by_side(course, lambda at: some(*wants[at], began + at / 1000), range(len(wants))), 0
-            count = max(2, need - kept + (SPARE if many else 0)) if any(read) else max(2, count // 2)  # too much for it at once
+            count = max(2, need - kept + spare) if any(read) else max(2, count // 2)  # too much for it at once
             self.tell(course["id"])
 
     def formed(self, course, progress, step, row, asked, model, kinds=()) -> dict | None:

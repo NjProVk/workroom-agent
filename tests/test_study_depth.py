@@ -170,6 +170,27 @@ def test_the_first_lesson_is_as_deep_as_was_asked(deep, depth, steps, tasks, wor
     assert max(course["weeks"].values()) == {"brief": 2, "usual": 4, "thorough": 6}[depth]
 
 
+@pytest.mark.parametrize("depth", ["brief", "usual", "thorough"])
+def test_no_more_kinds_of_tasks_are_asked_for_than_tasks(deep, depth):
+    """"3 tasks, of each kind about as many" with four kinds after it: a model wrote twelve, and all of them were paid for."""
+    class Rich(Deep):
+        def map(self, system, user):
+            told = json.loads(super().map(system, user))
+            for row in told["steps"]:
+                row["by"] = ["choose", "type", "order"]
+            return json.dumps({**told, "subject": "en"}, ensure_ascii=False)
+
+        def tasks(self, system, _user):
+            return '{"tasks": []}'
+    deep.models.__class__ = Rich
+    begun(deep, depth)
+    rows = [(int(re.search(r"Make (\d+) task", row["user"])[1]), row["system"].count('- {"kind":"')) for row in deep.models.asked if row["role"] == "tasks"]
+    assert len(rows) > 3 and all(1 <= kinds <= count for count, kinds in rows), rows
+    # A few to spare, and fewer of them where only a few are wanted.
+    if depth == "brief":
+        assert all(sum(count for count, _kinds in rows[at:at + 2]) <= 5 for at in (0, 2, 4))
+
+
 def test_the_step_before_the_learner_can_be_made_brief_or_thorough_and_back(deep):
     identifier = begun(deep)
     deep.ask("start", id=identifier)
