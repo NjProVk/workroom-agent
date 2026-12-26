@@ -6,21 +6,23 @@ no more; the learner begins as soon as the first is there. Nothing changes in th
 
 The check lies in the course's own file (progress.sqlite3, kept "probe") until then, so it goes on after the app was closed:
     {"id", "state": "going" | "done", "made", "ended", "kept", "trusted", "said": step -> "yes" | "hard" | "no",
-     "answers": [{"task", "step", "at", "typed", "verdict", "sure", "almost", "seconds", "say", "pardoned", "bad"}],
-     "now": {"task", "step", "almost"} | None, "lacked": [steps no task came out for], "swap": [steps the learner turned over]}
+     "answers": [{"task", "step", "at", "typed", "verdict", "sure", "almost", "light", "seconds", "say", "pardoned", "bad"}],
+     "now": {"task", "step", "almost", "light"} | None, "lacked": [steps no task came out for], "swap": [steps the learner turned over]}
 """
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+import threading
 import time
 
 from .services import study, study_probe as probe, study_roles as roles
 from .services.study import Unfit
 from .services.wrong import Wrong
 
-TOGETHER, OWN = 2, 4  # steps in one request, where a server answers several side by side; of one's own model, one after another
+AT_ONCE, OWN = 4, 4  # requests side by side, each for one step, in a cloud; steps in the one request that one's own model takes at a time
 AHEAD, OWN_AHEAD = 1, 2  # answers that tasks are made for in advance: in a cloud they are paid for, one's own model works while the learner thinks
-ROUNDS = 2  # how often tasks for a step are asked for before it is left as it is
+ROUNDS, OWN_ROUNDS = 3, 2  # how often a task for a step is asked for before the step is left as it is
 HARDER = 1 / 3  # when no more than this part of the plan is new, a harder plan is offered
 SWAPPED = {"yes": "new", "likely": "new", "part": "likely", "gone": "held"}  # what a step becomes when the learner turns it over
 
@@ -28,6 +30,7 @@ SWAPPED = {"yes": "new", "likely": "new", "part": "likely", "gone": "held"}  # w
 class ProbeDesk:
     def __init__(self, hub):
         self.hub, self.looking = hub, set()  # the tasks whose answers the Teacher is looking at just now
+        self.news = threading.Event()  # an answer, or a request that came back: what is wanted may be something else now
 
     # The check there is ------------------------------------------------------------------------------------------
     @staticmethod
@@ -50,12 +53,13 @@ class ProbeDesk:
 
     @staticmethod
     def at_hand(course, progress) -> dict[str, list[dict]]:
-        """Tasks nobody has seen that the program judges: those made for the check, and those left from lessons."""
+        """Tasks nobody has seen that the program judges: those made for the check, and those left from lessons. What can be
+        guessed comes last."""
         out = {}
         for task in progress.unseen():
             if study.WAYS[task["kind"]] == "program" and task["kind"] != "match" and not task.get("note"):
                 out.setdefault(task["step"], []).append(task)
-        return out
+        return {step: sorted(rows, key=lambda task: bool(task.get("light"))) for step, rows in out.items()}
 
     def open(self, args) -> tuple:
         """(course, its progress, the check that is going on)."""
@@ -90,80 +94,96 @@ class ProbeDesk:
                 if what == "ask":
                     task = have[step].pop(0)
                     progress.seen(task["id"])
-                    check["now"] = {"task": task["id"], "step": step, "almost": 0}
+                    check["now"] = {"task": task["id"], "step": step, "almost": 0, "light": bool(task.get("light"))}
                 elif what == "done":
                     check.update(state="done", ended=time.time())
                     self.hub.call_off(course["id"], {"probe"})  # what is still being written would be for nothing
                 progress.keep("probe", check)
-            wanted = more and check["state"] == "going" and self.wanted(look, told, check, have, self.hub.wide(course, "compose"))
+            wanted = more and check["state"] == "going" and self.wanted(look, told, check, {one: len(rows) for one, rows in have.items()}, self.hub.wide(course, "compose"))
         if wanted:
             self.hub.put(kind="probe", course=course["id"])
+        self.news.set()
 
     @staticmethod
     def wanted(look, told, check, have, many) -> dict[str, int]:
-        return look.wanted(told, check["said"], {one: len(rows) for one, rows in have.items()}, check["lacked"], (check["now"] or {}).get("step"), AHEAD if many else OWN_AHEAD)
+        now = check["now"] or {}
+        return look.wanted(told, check["said"], have, check["lacked"], now.get("step"), AHEAD if many else OWN_AHEAD, now.get("light", False))
 
     # The tasks ------------------------------------------------------------------------------------------------------
     def prepare(self, work):
-        """Tasks for what the next answers can lead to, round after round, until there are enough for now."""
-        hub, failed = self.hub, {}
+        """Tasks for what the next answers can lead to, until there are enough for now. In a cloud every step is a request of
+        its own, sent as soon as it is needed: nobody waits for the slowest of several. One's own model gets a few steps at a
+        time."""
+        hub, failed, busy = self.hub, {}, {}  # busy: a request -> its steps
         course = hub.course(work["course"])
         progress, many, steps = hub.progress(course), hub.wide(course, "compose"), {step["id"]: step for step in course["steps"]}
-        while True:
-            hub.going()
-            with hub.lock:
-                check = progress.kept("probe")
-                wanted = self.wanted(self.look(course, check), self.told(check), check, self.at_hand(course, progress), many) if check and check["state"] == "going" else {}
-                if not wanted:
-                    hub.job["over"] = True  # what is asked for from now on is a work of its own
-                    return
-                hub.job.update(own=not many)
-            batch = list(wanted) if many else list(wanted)[:OWN]
-            made = self.compose(course, progress, [steps[one] for one in batch], many)
-            failed.update({one: failed.get(one, 0) + 1 for one in batch if one not in made})
-            none = [one for one, times in failed.items() if times >= ROUNDS]
-            with hub.lock:
-                check = progress.kept("probe")
-                if check and none and not check["now"] and not check["answers"] and not self.at_hand(course, progress):
-                    from .study_hub import Trouble  # that one uses this module
-                    raise Trouble("tasks")
-                if check:
-                    check["lacked"] += [one for one in none if one not in check["lacked"]]
-                    progress.keep("probe", check)
-            self.go(course, more=False)
-            hub.tell(course["id"], at_once=True)
+        with ThreadPoolExecutor(AT_ONCE if many else 1) as pool:
+            while True:
+                hub.going()
+                self.news.clear()
+                for request in [one for one in busy if one.done()]:
+                    batch, made = busy.pop(request), request.result()
+                    failed.update({one: failed.get(one, 0) + 1 for one in batch if one not in made})
+                    self.passed(course, progress, [one for one, times in failed.items() if times >= (ROUNDS if many else OWN_ROUNDS)], bool(busy))
+                with hub.lock:
+                    check, making = progress.kept("probe"), [one for batch in busy.values() for one in batch]
+                    wanted = {}
+                    if check and check["state"] == "going" and (many or not busy):
+                        have = self.at_hand(course, progress)
+                        wanted = self.wanted(self.look(course, check), self.told(check), check, {one: len(have.get(one, ())) + making.count(one) for one in {*have, *making}}, many)
+                    if not wanted and not busy:
+                        hub.job["over"] = True  # what is asked for from now on is a work of its own
+                        return
+                    hub.job.update(own=not many)
+                for batch in [[one] for one in wanted if one not in making] if many else [list(wanted)[:OWN]] if wanted else []:
+                    request = pool.submit(self.compose, course, progress, [steps[one] for one in batch], many)
+                    busy[request] = batch
+                    request.add_done_callback(lambda _request: self.news.set())
+                while busy and not self.news.wait(.25):
+                    hub.going()
+
+    def passed(self, course, progress, none, more):
+        """After a request: the steps that no task comes out for are passed over; where nothing comes out at all, that is a
+        trouble with the model. more: others are still on their way."""
+        with self.hub.lock:
+            check = progress.kept("probe")
+            if check and len(none) > more and not check["now"] and not check["answers"] and not self.at_hand(course, progress):
+                from .study_hub import Trouble  # that one uses this module
+                raise Trouble("tasks")
+            if check:
+                check["lacked"] += [one for one in none if one not in check["lacked"]]
+                progress.keep("probe", check)
+        self.go(course, more=False)
+        self.hub.tell(course["id"], at_once=True)
 
     def compose(self, course, progress, steps, many) -> set[str]:
-        """The steps that a task came out for. steps: those asked about first go first, and are checked first."""
+        """One request, for a task on each of the steps: those that one came out for. The first of them is asked about first."""
         hub, kinds = self.hub, {step["id"]: probe.kinds(step, course) for step in steps}
-
-        def some(rows) -> set[str]:
-            hub.at("compose", step=rows[0]["title"])
-            asked = [text for step in rows for text in progress.texts(step["id"])]
-            got = hub.ask(course, "compose", roles.ask_probe(course, rows, 2 if many else 1, kinds, asked), ahead=False)
-            try:
-                written = roles.read_probe(got["text"], course, rows)
-            except Unfit:
-                return set()
-            fit = [task for step, row in written if (task := hub.formed(course, progress, step, row, asked, got["model"], kinds[step["id"]]))]
-            fit.sort(key=lambda task: [step["id"] for step in rows].index(task["step"]))
-            kept = []
-            for part in [fit] if many else [[task] for task in fit]:  # one's own model checks for minutes: the first is given at once
-                hub.at("check", step=rows[0]["title"])
-                good = hub.solved(course, progress, part, False) if part else []
-                progress.add(good)
-                kept += good
-                with hub.lock:
-                    if hub.job:
-                        hub.job["done"] += len({task["step"] for task in good})
-                self.go(course, more=False)
-                hub.tell(course["id"], at_once=True)
+        hub.at("compose", step=steps[0]["title"])
+        asked = [text for step in steps for text in progress.texts(step["id"])]
+        got = hub.ask(course, "compose", roles.ask_probe(course, steps, 1, kinds, asked), ahead=False)
+        try:
+            written = roles.read_probe(got["text"], course, steps)
+        except Unfit:
+            return set()
+        fit = [task for step, row in written if (task := hub.formed(course, progress, step, row, asked, got["model"], kinds[step["id"]]))]
+        fit.sort(key=lambda task: [step["id"] for step in steps].index(task["step"]))
+        kept = []
+        for part in [fit] if many else [[task] for task in fit]:  # one's own model checks for minutes: the first is given at once
+            hub.at("check", step=steps[0]["title"])
+            good = hub.solved(course, progress, part, False, guessed=True) if part else []
+            progress.add(good)
+            kept += good
             with hub.lock:
-                progress.counted(got["model"], len(written), len(kept))
                 if hub.job:
-                    hub.job.update(made=hub.job["made"] + len(written), thrown=hub.job["thrown"] + len(written) - len(kept))
-            return {task["step"] for task in kept}
-        return set().union(*hub.side_by_side(course, some, [steps[at:at + TOGETHER] for at in range(0, len(steps), TOGETHER)] if many else [steps]))
+                    hub.job["done"] += len({task["step"] for task in good})
+            self.go(course, more=False)
+            hub.tell(course["id"], at_once=True)
+        with hub.lock:
+            progress.counted(got["model"], len(written), len(kept))
+            if hub.job:
+                hub.job.update(made=hub.job["made"] + len(written), thrown=hub.job["thrown"] + len(written) - len(kept))
+        return {task["step"] for task in kept}
 
     # What the learner does ----------------------------------------------------------------------------------------------
     def begin(self, args) -> dict:
@@ -219,7 +239,7 @@ class ProbeDesk:
                 check["now"]["almost"] += verdict == "almost"
             return {"id": course["id"], "heard": {"task": task["id"], "verdict": verdict}}
         answer = {"task": task["id"], "step": task["step"], "at": time.time(), "typed": "" if verdict == "opened" else typed, "verdict": "right" if verdict == "almost" else verdict,
-                  "sure": args.get("sure", True) is not False, "almost": now["almost"], "seconds": min(900, float(args.get("seconds") or 0))}
+                  "sure": args.get("sure", True) is not False, "almost": now["almost"], "light": now.get("light", False), "seconds": min(900, float(args.get("seconds") or 0))}
         with self.held(progress) as check:
             check["answers"].append(answer)
             check["now"] = None
@@ -350,5 +370,5 @@ class ProbeDesk:
         answers = [(one, task) for one in check["answers"] if not one.get("bad") and (task := progress.task(one["task"]))]
         return {"steps": [{"id": one, "title": titles[one], "swapped": row["group"] != row["was"], **row} for one, row in groups.items()], "weeks": weeks, "were": len([one for one in titles if one not in check["kept"]]), "left": len(left), "weeks_was": len({step["week"] for step in steps}),
                 "weeks_now": len({weeks[one] for one in left}), "tasks": len(answers), "words": len(check["said"]), "minutes": max(1, round(sum(one["seconds"] for one in check["answers"]) / 60)) if check["answers"] else 0,
-                "lacked": [title for one, title in titles.items() if one in check["lacked"] and not self.told(check).get(one)], "harder": course["state"] == "plan" and bool(gone) and len([one for one in left if groups[one]["group"] == "new"]) <= HARDER * len(steps),
+                "lacked": [title for one, title in titles.items() if one in check["lacked"] and groups[one]["group"] == "new" and not self.told(check).get(one)], "harder": course["state"] == "plan" and bool(gone) and len([one for one in left if groups[one]["group"] == "new"]) <= HARDER * len(steps),
                 "answers": [{**self.hub.task_view(task, {"open": True, "verdict": one["verdict"], "typed": one["typed"], "say": one.get("say", ""), "pardoned": bool(one.get("pardoned"))}, titles), "sure": one["sure"], "looked": one["task"] in self.looking} for one, task in answers]}

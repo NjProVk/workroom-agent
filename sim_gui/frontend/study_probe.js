@@ -101,7 +101,7 @@ window.StudyProbe = (function studyProbe() {
       part("study-actions", button("study-probe", "refresh", t("studyProbeAgain")) + `<span class="st-grow"></span>${button("study-probe-drop", "", t(fresh ? "studyKeepPlan" : "studyKeepCourse"))}${harder}` +
         (left || !fresh || !harder ? button("study-probe-use", "", t(fresh ? "studyBegin" : "studyGoOn"), "", " primary") : ""));
     }
-    const reason = (step) => step.swapped ? t(OUT.includes(step.group) ? "studyTurnedOut" : "studyTurnedIn") : step.why === "count" && step.all ? filled("studyTried", { right: step.right, all: step.all }) : { unsure: t("studyWhy_unsure"), word: t("studyWhy_word"), hard: t("studyWhy_hard") }[step.why] || t("studyWhy_unasked");
+    const reason = (step) => step.swapped ? t(OUT.includes(step.group) ? "studyTurnedOut" : "studyTurnedIn") : step.why === "count" && step.all ? filled("studyTried", { right: step.right, all: step.all }) : { unsure: t("studyWhy_unsure"), light: t("studyWhy_light"), word: t("studyWhy_word"), hard: t("studyWhy_hard") }[step.why] || t("studyWhy_unasked");
     /* One group of steps: those the learner may turn over stand each in a line of its own. */
     function found(name, steps) {
       const rows = name === "held" ? steps.filter((step) => step.all) : steps;

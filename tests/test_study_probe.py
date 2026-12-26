@@ -79,7 +79,22 @@ def test_the_border_is_found_wherever_it_is(known):
 
 def test_a_beginner_is_let_go_soon():
     _look, _told, asked = walk(chain(16), {})
-    assert len(asked) <= 4
+    assert len(asked) <= 5
+
+
+@pytest.mark.parametrize("course", [chain(12), two_lines(), plan(*[([1] if at > 1 else [], "understand", ["type"]) for at in range(1, 17)])], ids=["a line", "two lines", "a bush"])
+def test_the_first_question_is_none_of_the_simplest_and_none_of_the_hardest(course):
+    """Whoever asks to be checked knows something: a question about the very first thing would be wasted on them."""
+    first, count = int(probe.Look(course).next({}, {})[1:]), len(course["steps"])
+    assert count * .2 < first < count * .8
+
+
+def test_what_stands_on_the_same_things_is_judged_together():
+    """A discount and a mark-up both stand on the part of a number: who does the one can mostly do the other."""
+    course = plan(([], "understand", ["type"]), ([1], "understand", ["type"]), ([2], "understand", ["type"]), ([2], "understand", ["type"]), ([], "understand", ["type"]), ([5], "understand", ["type"]))
+    look = probe.Look(course)
+    before, after = look.chances({}, {}), look.chances({"s3": ["good", "good"]}, {})
+    assert after["s4"] - before["s4"] > 2 * (after["s6"] - before["s6"]) > 0
 
 
 def test_one_line_of_a_plan_says_nothing_of_the_other():
@@ -121,7 +136,7 @@ def test_whoever_answers_does_not_wait_when_something_as_good_is_at_hand():
     assert look.now({}, {}, {beside: 1}) == ("ask", beside)
     assert look.now({}, {}, {"s1": 1}) == ("wait", first)  # that they greet each other says next to nothing
     assert look.now({}, {}, {}, coming=False) == ("done", "")
-    assert look.now({}, {}, {"s1": 1}, coming=False) == ("ask", "s1")
+    assert look.now({}, {}, {"s3": 1}, coming=False) == ("ask", "s3")
 
 
 def test_what_is_prepared_covers_whatever_is_answered():
@@ -146,6 +161,44 @@ def test_what_is_prepared_covers_whatever_is_answered():
 
 
 # What the answers amount to ----------------------------------------------------------------------------------------------------
+def test_what_can_be_guessed_proves_little():
+    """Half the tasks a model writes on some subjects are done by anybody who thinks a little."""
+    assert [probe.worth({"verdict": "right", **more}) for more in ({}, {"light": True}, {"light": True, "sure": False}, {"light": True, "almost": 1})] == ["good", "light", "half", "half"]
+    assert probe.worth({"verdict": "wrong", "light": True}) == "wrong"
+    assert [probe.standing(rows) for rows in (["light"], ["light", "light"], ["light", "good"], ["good", "good", "light"], ["wrong", "light"], ["half", "light"])] == ["light", "light", "once", "yes", "part", "part"]
+    course = chain(12)
+    look = probe.Look(course)
+    before, light, good = (look.chances(told, {}) for told in ({}, {"s7": ["light"]}, {"s7": ["good"]}))
+    assert all(before[one] < light[one] < good[one] for one in ("s2", "s5", "s8"))
+    groups = look.groups({"s7": ["light"]}, {})
+    assert groups["s7"] == {"group": "part", "why": "light", "right": 1, "all": 1}  # it was done, so it is gone through in half the time
+    assert sum(row["group"] == "likely" for row in groups.values()) < sum(row["group"] == "likely" for row in look.groups({"s7": ["good"]}, {}).values())
+
+
+def test_what_is_prepared_reckons_with_a_task_that_can_be_guessed():
+    """After it the check asks elsewhere than after one that proves something: that task has to be there as well."""
+    for course in (chain(12), two_lines(), chain(16)):
+        look = probe.Look(course)
+        first = look.next({}, {})
+        wanted = look.wanted({}, {}, {}, asked=first, light=True)
+        assert {look.next({first: [word]}, {}) for word in ("light", "opened", "wrong")} - {None} == set(wanted)
+
+
+def test_a_step_done_by_common_sense_stays_open_but_not_for_ever():
+    look = probe.Look(chain(3))
+    assert "s2" in look.gains({"s2": ["light"]}, {}) and "s2" not in look.gains({"s2": ["light", "light"]}, {})
+
+
+def test_whoever_gets_by_on_common_sense_keeps_most_of_the_plan():
+    """Nothing learned, but whatever can be guessed is guessed: every second task."""
+    def outcome(right):
+        course = chain(16)
+        look, told, _asked = walk(course, lambda number: [right if number % 2 else "opened"] * 3)
+        return sum(row["group"] in {"yes", "likely"} for row in look.groups(told, {}).values())
+    assert outcome("light") < outcome("good")
+    assert outcome("light") <= 2
+
+
 def test_a_guess_and_a_doubt_leave_the_step_in_the_plan():
     assert probe.worth({"verdict": "right", "sure": True}) == "good"
     assert probe.worth({"verdict": "right", "sure": False}) == "half"

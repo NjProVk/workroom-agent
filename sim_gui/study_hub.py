@@ -536,18 +536,19 @@ class StudyHub(QObject):
             self.throw(progress, step["id"], row.get("text") or row.get("sentence"), unfit.key, unfit.detail, model)
             return None
 
-    def solved(self, course, progress, tasks, ahead) -> list[dict]:
+    def solved(self, course, progress, tasks, ahead, guessed=False) -> list[dict]:
         """Those a model with a clean page solves to the same answer. An answer it holds right as well joins the key when a
-        fair teacher would take it."""
+        fair teacher would take it. guessed: a task that needs nothing learned is marked "light"."""
         def look(task):
             for _attempt in range(2):
                 if self.stop.is_set() or self.closing.is_set():
                     return task, None, ""
-                got = self.ask(course, "check", roles.ask_blind(task, course), ahead=ahead)
+                got = self.ask(course, "check", roles.ask_blind(task, course, guessed), ahead=ahead)
                 try:
                     told = roles.read_blind(got["text"], task)
                 except Unfit:
                     continue
+                task = {**task, "light": True} if guessed and roles.light(got["text"]) else task
                 if told["say"] == "ask":
                     try:
                         fair = roles.read_fair(self.ask(course, "check", roles.ask_fair(task, told["others"], course), ahead=ahead)["text"], told["others"])

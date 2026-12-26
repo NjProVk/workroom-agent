@@ -253,6 +253,14 @@ def test_a_task_that_trains_nothing_is_thrown_out():
     assert step["can"] in asked[1]["content"] and '"trains":true' in asked[0]["content"] and '"best"' in asked[0]["content"]
     assert roles.read_blind('{"best": "since", "all": ["since"], "problem": null, "trains": false}', one) == {"say": "out", "why": "idle", "detail": ""}
     assert roles.read_blind('{"best": "since", "all": ["since"], "problem": null, "trains": true}', one) == {"say": "ok"}
+    # A task that does not say its kind is told by what it is made of; a kind of its own invention is put right the same way.
+    rows = [{"options": ["a", "b"], "answer": "a"}, {"options": ["a", "b"], "answer": ["a"]}, {"answers": [["a"]]}, {"items": ["a"], "extra": []}, {"items": ["a"]}, {"answer": "1", "check": {}}, {"answer": "a"}, {"text": "?"}, {"kind": "quiz", "options": [], "answer": "a"}, {"kind": "type", "items": []}]
+    assert [row.get("kind") for row in roles.read_tasks(json.dumps({"tasks": rows}))] == ["choose", "pick", "gaps", "build", "order", "number", "type", None, "choose", "type"]
+    # Whether it can be guessed is asked only in a check of what is known already.
+    assert '"guess"' not in asked[0]["content"]
+    guessed = roles.ask_blind(one, made, guessed=True)
+    assert guessed[0]["content"].rstrip().endswith('"trains":true,"guess":false}') and guessed[1] == asked[1]
+    assert [roles.light(text) for text in ('{"best": "since", "guess": true}', '```json\n{"best": "since", "guess": "true"}\n```', '{"best": "since", "guess": false}', '{"best": "since"}', "no idea", "[1, 2]")] == [True, True, False, False, False, False]
     composed = roles.ask_tasks(made, step, 3)[0]["content"]
     assert "makes the learner do the thing itself" in composed and step["can"] in composed
 

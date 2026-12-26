@@ -5850,6 +5850,7 @@
   "studyFound_new": "جديدة",
   "studyFoundHelp_new": "ستُدرَس كاملة",
   "studyWhy_unsure": "صحيح، لكن مع «أظن ذلك»",
+  "studyWhy_light": "صحيح، لكن يمكن تخمينه",
   "studyWhy_unasked": "لم تُختبر",
   "studyWhy_word": "بحسب قولك",
   "studyWhy_hard": "بصعوبة",

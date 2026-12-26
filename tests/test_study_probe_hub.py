@@ -2,6 +2,7 @@
 what an answer does, what the outcome changes. The models are played, and they make mistakes (test_study_hub.Models)."""
 import json
 import re
+import threading
 import time
 
 import pytest
@@ -126,18 +127,76 @@ def test_no_more_is_prepared_than_the_answers_can_call_for(many):
     assert all(row["user"].count("After it the learner can:") <= 4 and "Write 1 task on" in row["user"] for row in first)
     asked = answered(many, identifier, known=0)
     made = [int(step) for row in many.models.asked if row["role"] == "probe" for step in re.findall(r"^(\d+)\. .+ After it", row["user"], re.M)]
-    assert len(made) <= len(asked) + 12
+    assert len(made) <= len(asked) + 14
     # After "I don't know" in the middle nothing is written on what is harder still.
     begun_with = {int(step) for row in first for step in re.findall(r"^(\d+)\. .+ After it", row["user"], re.M)}
     assert all(step < asked[0] for step in set(made) - begun_with)
 
 
-def test_a_cloud_writes_for_several_steps_at_once(many, monkeypatch):
+def steps_of(row) -> list[int]:
+    """The steps a request for tasks is about."""
+    return [int(step) for step in re.findall(r"^(\d+)\. .+ After it", row["user"], re.M)]
+
+
+@pytest.fixture
+def cloud(many, monkeypatch):
+    """The same with a server that answers several side by side."""
     monkeypatch.setattr(external_models, "provider_of", lambda *_args, **_more: "openrouter")
-    identifier = begun(many)
-    rows = [row for row in many.models.asked if row["role"] == "probe"]
-    assert len(rows) >= 2 and all("Write 2 tasks on" in row["user"] and row["user"].count("After it the learner can:") <= 2 for row in rows)
-    assert opened(many, identifier)["probe"]["state"] == "task"
+    return many
+
+
+def test_in_a_cloud_each_step_is_asked_for_by_itself_and_only_when_it_is_needed(cloud):
+    identifier = begun(cloud)
+    rows = [row for row in cloud.models.asked if row["role"] == "probe"]
+    assert len(rows) >= 2 and all("Write 1 task on" in row["user"] and len(steps_of(row)) == 1 for row in rows)
+    assert steps_of(rows[0]) == [number(opened(cloud, identifier)["probe"]["task"])]
+    asked = answered(cloud, identifier, known=7)
+    made = [steps_of(row)[0] for row in cloud.models.asked if row["role"] == "probe"]
+    assert opened(cloud, identifier)["probe"]["state"] == "done" and len(made) <= len(asked) + 8
+
+
+def test_nobody_waits_for_the_slowest_of_the_requests(cloud):
+    """One of them hangs: the tasks for the other steps come all the same, and those that the next answer calls for as well."""
+    hangs, free = [], threading.Event()
+
+    class Slow(Many):
+        def probe(self, system, user):
+            step = int(re.search(r"^(\d+)\. .+ After it", user, re.M)[1])
+            if hangs and step == hangs[0]:
+                free.wait(60)
+            return super().probe(system, user)
+    cloud.models.__class__ = Slow
+    look = study_probe.Look(cloud.hub.course(begun(cloud)))
+    first = look.next({}, {})
+    hangs.append(number({"step": look.next({first: ["good"]}, {})}))  # what comes after a right answer
+    identifier = cloud.ask("begin", goal="Считать в уме", level="probe", minutes=25, days=4)["draft"]
+    now = lambda: (opened(cloud, identifier) or {}).get("probe") or {}  # noqa: E731
+    try:
+        spin_until(cloud.app, lambda: now().get("state") == "task")
+        task = now()["task"]
+        cloud.ask("probe_try", id=identifier, task=task["id"], dunno=True)  # and this is a wrong one
+        spin_until(cloud.app, lambda: now().get("state") == "task" and now()["task"]["id"] != task["id"])
+        assert number(now()["task"]) < number(task) and not free.is_set()
+        cloud.ask("probe_try", id=identifier, task=now()["task"]["id"], dunno=True)
+        spin_until(cloud.app, lambda: now().get("answered") == 2 and now().get("state") in {"task", "done"}, timeout=8)
+        assert not free.is_set()
+    finally:
+        free.set()
+        cloud.settle()
+
+
+@pytest.mark.parametrize("good", [0, 1])
+def test_in_a_cloud_too_steps_without_tasks_are_passed_over_and_a_model_that_writes_none_is_told(cloud, good):
+    class Lame(Many):
+        def probe(self, system, user):
+            return super().probe(system, user) if good and int(re.search(r"^(\d+)\. .+ After it", user, re.M)[1]) not in {6, 7} else '{"tasks": []}'
+    cloud.models.__class__ = Lame
+    identifier = begun(cloud)
+    if good:
+        answered(cloud, identifier, known=5)
+        assert opened(cloud, identifier)["probe"]["state"] == "done" and set(cloud.hub.progress(cloud.hub.course(identifier)).kept("probe")["lacked"]) <= {"s6", "s7"}
+    else:
+        assert cloud.ask("open", id=identifier)["troubles"][identifier]["key"] == "tasks" and sum(row["role"] == "probe" for row in cloud.models.asked) <= 12
 
 
 # What the learner says of themselves ------------------------------------------------------------------------------------------
@@ -236,6 +295,36 @@ def test_i_think_so_leaves_the_step_in_the_plan(many):
     asked = answered(many, identifier, known=6, sure=False)
     found = groups(opened(many, identifier)["probe"])
     assert "yes" not in found and set(found["part"]) == {step for step in asked if step <= 6}
+
+
+def test_what_can_be_guessed_is_marked_and_counts_for_little(many):
+    class Easy(Many):
+        def blind(self, system, user):
+            return json.dumps({**json.loads(super().blind(system, user)), "guess": '"guess"' in system})
+    many.models.__class__ = Easy
+    identifier = begun(many)
+    answered(many, identifier, known=12)
+    probe = opened(many, identifier)["probe"]
+    assert probe["state"] == "done" and all(row["why"] in {"light", "unasked"} and row["group"] != "yes" for row in probe["result"]["steps"])
+    assert len(groups(probe).get("likely", [])) < 12
+    check = many.hub.progress(many.hub.course(identifier)).kept("probe")
+    assert check["answers"] and all(row["light"] and study_probe.worth(row) == "light" for row in check["answers"])
+    # The tasks of a lesson are not asked about that way.
+    many.models.asked.clear()
+    many.ask("probe_use", id=identifier)
+    many.settle()
+    blind = [row["system"] for row in many.models.asked if row["role"] == "blind"]
+    assert blind and not any('"guess"' in system for system in blind)
+
+
+def test_of_two_tasks_the_one_that_cannot_be_guessed_comes_first(many):
+    identifier = begun(many)
+    course = many.hub.course(identifier)
+    progress = many.hub.progress(course)
+    step = next(one["id"] for one in course["steps"] if one["id"] not in many.hub.probe.at_hand(course, progress))
+    task = lambda n, **more: {**study.clean_task({"kind": "number", "text": f"Сколько будет {n} + 7?", "answer": str(n + 7), "check": {"kind": "number", "expr": f"{n}+7", "answer": str(n + 7)}}, step, course), **more}  # noqa: E731
+    progress.add([task(501, light=True), task(502)])
+    assert [bool(one.get("light")) for one in many.hub.probe.at_hand(course, progress)[step]] == [False, True]
 
 
 def test_a_wrong_task_proves_nothing(many):
@@ -360,6 +449,13 @@ def test_a_step_without_a_task_stays_in_the_plan_and_that_is_said(many):
     result = opened(many, identifier)["probe"]["result"]
     assert not {9, 10} & set(asked) and set(result["lacked"]) & {"Тема 9", "Тема 10"}
     assert all(row["group"] == "new" for row in result["steps"][8:])
+    # Whoever does what stands on such a step has shown it as well: it is out, and is not named among those that stay.
+    other = begun(many)
+    answered(many, other, known=12)
+    result = opened(many, other)["probe"]["result"]
+    assert many.hub.progress(many.hub.course(other)).kept("probe")["lacked"] and result["lacked"] == [] and all(row["group"] in {"yes", "likely"} for row in result["steps"])
+    many.ask("probe_turn", id=other, step="s9")  # put back by hand, it is there in full
+    assert [step in opened(many, other)["probe"]["result"]["lacked"] for step in ("Тема 9", "Тема 11")] == ["s9" in many.hub.progress(many.hub.course(other)).kept("probe")["lacked"], False]
 
 
 # In the middle of a course -----------------------------------------------------------------------------------------------------------

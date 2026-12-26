@@ -5645,6 +5645,7 @@
   "studyFound_new": "새로운 내용",
   "studyFoundHelp_new": "전부 배웁니다",
   "studyWhy_unsure": "맞았지만 “그런 것 같습니다”",
+  "studyWhy_light": "맞았지만 추측으로도 맞힐 수 있습니다",
   "studyWhy_unasked": "확인하지 않음",
   "studyWhy_word": "본인 답변 기준",
   "studyWhy_hard": "힘들게 됨",

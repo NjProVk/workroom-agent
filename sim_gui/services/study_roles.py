@@ -333,9 +333,10 @@ def ask_probe(course, steps, count, kinds, asked=()) -> list[dict]:
     system = f"""You write the tasks of a check. An adult learner may know a part of a plan already: your tasks find out which of its steps can be left out. A program checks what is answered, so what is right follows from the text.
 
 Rules:
-- Each task is on one step of the list and has its number in "step". It makes the learner do what this step is for, not talk about it, at the level at which the step ends: whoever can do it answers within a minute, and whoever has not learned it does not find the answer, not by common sense, not by striking out what cannot be, not by reading the text once more.
+- Each task is on one step of the list and has its number in "step". It makes the learner do what this step is for, not talk about it, at the level at which the step ends: whoever can do it answers within a minute.
+- Every task hangs on something that has to have been learned: a rule, a word, a form, a way of doing it, a fact. Name it in "hangs" first; nothing in the text, the options or the pieces may give it away. Then do the task as a clever adult who never learned the subject: with common sense, by striking out what cannot be, by reading the text once more. If that is enough, write another one. Where a step is close to common sense, ask for what common sense gets wrong in it: the exact rule, the case on the border, the usual mistake that looks right.
 - It needs nothing that only a lesson would have told them (its own words, its examples), and nothing from a later step.
-- Of the kinds named for a step take the one that shows best that it can be done: one where the answer is written, counted or put together before one where it is only picked. Where it is picked, there are four options or more, and each wrong one is what somebody who half knows it would take.
+- Of the kinds named for a step take the one that shows best that it can be done: one where the answer is written, counted or put together before one where it is only picked. A wrong option, and a piece that does not belong, is what somebody who half knows it would take; there are four options or more.
 {SOUND}
 - The tasks on one step differ: each takes another side of it. None repeats one that was asked already.
 {THE_WAY}
@@ -343,7 +344,7 @@ Rules:
 
 Kinds:
 {chr(10).join("- " + FORMS[way] for way in used)}
-Each task also has "step":1, "steps":[""], "hints":["",""].
+Each task also has "step":1, "hangs":"what has to have been learned to do it", "steps":[""], "hints":["",""].
 
 {ONLY_JSON}
 {{"tasks":[]}}"""
@@ -365,10 +366,21 @@ def read_probe(text, course, steps) -> list[tuple[dict, dict]]:
     return out
 
 
+SHAPES = {"options": "choose", "pairs": "match", "answers": "gaps", "items": "order", "sample": "write", "points": "explain", "check": "number", "answer": "type"}
+
+
+def with_kind(row) -> dict:
+    """A model may leave out what kind of task it wrote; what the task is made of says it."""
+    kind = None if row.get("kind") in FORMS else next((kind for key, kind in SHAPES.items() if key in row), None)
+    if kind is None:
+        return row
+    return {**row, "kind": "pick" if kind == "choose" and isinstance(row.get("answer"), list) else "build" if kind == "order" and "extra" in row else kind}
+
+
 def read_tasks(text) -> list[dict]:
     got = loose(text)
     rows = got.get("tasks") if isinstance(got, dict) else got
-    rows = [one for one in rows if isinstance(one, dict)] if isinstance(rows, list) else []
+    rows = [with_kind(one) for one in rows if isinstance(one, dict)] if isinstance(rows, list) else []
     if not rows:
         raise Unfit("unread", str(text or "")[:160])
     return rows
@@ -396,12 +408,16 @@ def aim_of(task, course) -> str:
     return next((". In it: ".join(filter(None, (step["can"] or step["title"], step["about"]))) for step in (course or {}).get("steps") or [] if step["id"] == task["step"]), "")
 
 
-def ask_blind(task, course) -> list[dict]:
-    """Only what the learner would see, and a clean page; and whether whoever does it practises what it is there for."""
-    what, form = BLIND[task["kind"]]
+def ask_blind(task, course, guessed=False) -> list[dict]:
+    """Only what the learner would see, and a clean page; and whether whoever does it practises what it is there for.
+    guessed: whether it could be done without having learned anything is asked as well: a check of what is known goes by that."""
+    (what, form), missing = BLIND[task["kind"]], ""
     if aim := aim_of(task, course):
         what += '\nThe aim below is what the lesson teaches. "trains" is false only when the task can be done without knowing any of it: by reading its own text again, by counting in it. A task on a part of the aim trains it, and so does an easy one. How the task fits the aim is never a "problem".'
         form = form[:-1] + ',"trains":true}'
+    if guessed:
+        what += '\n"guess" is true when a clever adult who has never learned this would still get it right: by reading carefully, by common sense, by leaving out what cannot be.'
+        form, missing = form[:-1] + ',"guess":false}', " speaks of something it does not show (a line, a scene, a recording),"
     seen = shown(task)
     user = f"Task: {seen['text']}"
     if task["kind"] in {"choose", "pick"}:
@@ -415,10 +431,16 @@ def ask_blind(task, course) -> list[dict]:
     if task["kind"] in {"explain", "write"}:
         user += "\nStatements:\n" + "\n".join(f"{at}. {one}" for at, one in enumerate(task["points"], 1)) + (f"\nThe sample:\n{task['sample']}" if task["kind"] == "write" else "")
     system = f"""You check a task before a learner sees it: you do it yourself, from the text alone. {what}
-"problem" is null, or a few words when the task cannot be used: its text is wrong, contradicts itself, lacks what is needed to answer, has no answer at all, or shows the answer so that it only has to be copied. That the answer could be said in two or three ways is none.
+"problem" is null, or a few words when the task cannot be used: its text is wrong, contradicts itself, lacks what is needed to answer,{missing} has no answer at all, or shows the answer so that it only has to be copied. That the answer could be said in two or three ways is none.
 {ONLY_JSON}
 {form.replace("VALUE", VALUE.get((task.get("check") or {}).get("kind"), '"a number"'))}"""
     return talked(system, user + (f"\nThe aim: {aim}" if aim else "") + (f"\nThe learner studies {language(course['subject'])}." if (course or {}).get("subject") else ""))
+
+
+def light(text) -> bool:
+    """Whether the one who solved a task holds that it can be guessed."""
+    got = loose(text)
+    return isinstance(got, dict) and str(got.get("guess")).casefold() == "true"
 
 
 def read_blind(text, task) -> dict:

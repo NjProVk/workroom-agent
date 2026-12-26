@@ -5645,6 +5645,7 @@
   "studyFound_new": "新内容",
   "studyFoundHelp_new": "会完整学一遍",
   "studyWhy_unsure": "答对了，但选了“应该是”",
+  "studyWhy_light": "答对了，但这道题可以猜出来",
   "studyWhy_unasked": "没有测",
   "studyWhy_word": "按你自己说的",
   "studyWhy_hard": "比较吃力",
