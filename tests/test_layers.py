@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from sim_gui.engine.layer_events import packed
+from sim_gui.engine.layer_events import LayerEvents
 from test_qt_bridge import FakeProcess, bridge_with_chat, spin_until
 
 BASE = "function total(items) {\n  return items.length;\n}\n"
@@ -44,11 +44,17 @@ def desk(tmp_path):
             chat["messages"].append({"id": f"a{len(chat['messages'])}", "role": "assistant", "blocks": [], "complete": False})
             return next(row["id"] for row in reversed(chat["messages"]) if row["role"] == "user")
 
-        def write(self, chat, name, text, agent="", **more):
+        def write(self, chat, name, text, agent="", command="", moved=""):
+            """By a tool of the agent's, or by the command it ran: told in the engine's own words."""
             path = root / name
             before, after = path.read_bytes() if path.is_file() else None, None if text is None else text.encode()
             path.unlink() if after is None else path.write_bytes(after)
-            bridge.receive(chat["id"], {"type": "layer_write", "payload": {"path": str(path), "before": packed(before), "after": packed(after), "agent": agent, **more}})
+            rows = [(path, before, after)]
+            if moved:
+                rows.append((root / moved, (root / moved).read_bytes(), None))
+                (root / moved).unlink()
+            events = LayerEvents(lambda kind, payload: bridge.receive(chat["id"], {"type": kind, "payload": {**payload, "agent": agent}}), root, tmp_path / "data" / "runtime" / chat["id"])
+            events.command(command, rows) if command else events.wrote(*rows[0])
 
         def end(self, chat):
             bridge.receive(chat["id"], {"type": "turn_finished", "payload": None})
@@ -173,7 +179,7 @@ def test_rewording_an_old_request_keeps_all_that_followed(desk):
     chat["status"] = "running"
     chat["messages"].append({"id": "new", "role": "assistant", "blocks": [], "complete": False})
     desk.write(chat, "cart.js", BASE + "const SHIP = 90;\nconst CODE = 1;\n")
-    desk.write(chat, "left.json", "[]\n", command=True)  # what its check left behind is no part of the request
+    desk.write(chat, "left.json", "[]\n", command="node check.js")  # what its check left behind is no part of the request
     desk.end(chat)
     card = chat["layers"][ship]
     assert (card["title"], card["words"]) == ("Delivery costs 90", mine["id"])
@@ -189,6 +195,39 @@ def test_rewording_an_old_request_keeps_all_that_followed(desk):
 
 def desk_last(chat, text):
     return next(row["id"] for row in reversed(chat["messages"]) if row.get("text") == text)
+
+
+def test_what_the_agents_check_leaves_behind_is_no_part_of_a_rework(desk):
+    chat = desk.chat("List")
+    add = desk.turn(chat, "Add tasks", {"todo.py": "SAVED = 'a.json'\n", "names.py": "ONE = 1\nTWO = 2\n"})
+
+    def reworded(text, work):
+        desk.ask("layer_agent", chat, request=add, kind="reword", text=text)
+        chat["status"] = "running"
+        chat["messages"].append({"id": text, "role": "assistant", "blocks": [], "complete": False})
+        work()
+        desk.end(chat)
+        return chat["layers"][add]
+
+    def checks():
+        desk.write(chat, "todo.py", "SAVED = 'b.json'\n")
+        desk.write(chat, "b.json", "[1]\n", command="python todo.py add")
+        desk.write(chat, "b.json", "[1, 2]\n", command="python todo.py add")  # and the next one goes on in it
+        desk.write(chat, "c.json", "[1]\n", command="python todo.py add")
+        desk.write(chat, "c.json", None)  # put away with a tool
+    assert reworded("Save elsewhere", checks)["files"] == 2 and desk.read("b.json") == "[1, 2]\n"
+    desk.ask("layer_switch", chat, request=add, on=False)
+    assert (desk.read("todo.py"), desk.read("b.json"), desk.read("c.json")) == (None, "[1, 2]\n", None)
+    desk.ask("layer_switch", chat, request=add, on=True)
+    # What a command made and the agent then writes in is its work, and so is a file a command gave another name.
+
+    def works():
+        desk.write(chat, "copy.py", "ONE = 1\n", command="cp names.py copy.py")
+        desk.write(chat, "copy.py", "ONE = 11\n")
+        desk.write(chat, "numbers.py", "ONE = 1\nTWO = 2\n", command="mv names.py numbers.py", moved="names.py")
+    assert reworded("Call it numbers", works)["files"] == 4  # todo.py, copy.py and both names of the moved one
+    desk.ask("layer_switch", chat, request=add, on=False)
+    assert [desk.read(name) for name in ("todo.py", "copy.py", "names.py", "numbers.py")] == [None] * 4
 
 
 def test_taking_one_out_leaves_the_rest_and_says_whose_lines_were_touched(desk):
@@ -234,7 +273,7 @@ def test_what_git_does_is_seen_and_a_database_is_nobodys(desk):
     assert chat["layers"][code]["state"] == "off"
     desk.begin(chat, "Run it")
     (desk.root / "app.db").write_bytes(b"\0one")
-    desk.write(chat, "app.db", "\0two", command=True)
+    desk.write(chat, "app.db", "\0two", command="python app.py")
     desk.end(chat)
     assert set(chat["layers"]) == {code}
 

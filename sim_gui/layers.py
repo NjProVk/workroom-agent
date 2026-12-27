@@ -62,6 +62,7 @@ class LayerDesk(QObject):
         self.bridge = bridge
         self.line, self.thread = queue.SimpleQueue(), None
         self.agents = {}  # (chat, subagent) -> the request it was started for: it may work on into the next one
+        self.left = {}  # a rework -> the files its own checks left behind (known in the book's thread)
         self.counts = {}  # chat -> how often its changed files were counted anew: only the last count is shown
         self.over.connect(lambda done: done())
 
@@ -134,20 +135,25 @@ class LayerDesk(QObject):
         if info is not None:
             self.put(lambda book: self.take(book, info, payload))
 
-    @staticmethod
-    def take(book, info, payload):
+    def take(self, book, info, payload):
         if payload.get("look"):
             return book.look(payload["look"])
         if payload.get("skipped"):
             return book.skipped(info, payload["skipped"], int(payload.get("count") or 0))
         path, before, after = payload["path"], unpacked(payload.get("before")), unpacked(payload.get("after"))
-        if payload.get("command"):
-            if before is None and info["kind"] in REWORK:
-                return None  # left behind by the agent's own check, no part of the request
-            if before is not None and after is not None and b"\0" in before[:8192] + after[:8192]:
-                return book.look([path])  # a database the program writes in as it runs
-        if payload.get("old"):
-            return book.renamed(info, payload["old"], path, after)
+        command, old = payload.get("command"), payload.get("old")
+        if info["kind"] in REWORK:
+            left = self.left.setdefault(info["id"], set())
+            if command and before is None and not old or path in left and (command or after is None):
+                (left.discard if after is None else left.add)(path)
+                return None  # what the agent's own check left behind, or put away again, is no part of the request
+            if path in left:
+                left.discard(path)
+                before = None  # the agent writes in it itself: its work, and all of it
+        if command and before is not None and after is not None and b"\0" in before[:8192] + after[:8192]:
+            return book.look([path])  # a database the program writes in as it runs
+        if old:
+            return book.renamed(info, old, path, after)
         return book.wrote(info, path, before, after)
 
     def turn_ended(self, session):

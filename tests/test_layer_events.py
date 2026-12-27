@@ -128,6 +128,10 @@ def test_a_commands_changes_are_told_when_it_ends(told):
                                                    ("new.py", None, b"def total():\n    return 1\n")], key=str)
     moved = next(row for _kind, row in told.heard if row.get("path", "").endswith("new.py"))
     assert Path(moved["old"]).name == "old.py"
+    assert all(row["command"] for _kind, row in told.heard)  # a tool's own work is told apart from it
+    told.heard.clear()
+    told.tools.write_file.func("made.py", "3\n")
+    assert [row.get("command") for _kind, row in told.heard] == [None]
 
 
 @needs_git

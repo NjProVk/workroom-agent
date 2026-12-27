@@ -37,14 +37,14 @@ class LayerEvents:
         data = self.runtime.parent.parent
         return path.is_relative_to(self.runtime) or (path.is_relative_to(data) and not path.is_relative_to(self.project)) or ".agent_sim" in path.parts
 
-    def wrote(self, path, before, after, old=None):
+    def wrote(self, path, before, after, **more):
         path = Path(path)
         if before == after or self.ours(path):
             return
         if max(len(before or b""), len(after or b"")) > LARGEST:
             self.tell(skipped=[str(path)])
         else:
-            self.tell(path=str(path), before=packed(before), after=packed(after), **({"old": str(old)} if old else {}))
+            self.tell(path=str(path), before=packed(before), after=packed(after), **more)
 
     def command(self, line, rows):
         """rows: (path, its content before the command, after it) of each file it changed."""
@@ -64,6 +64,6 @@ class LayerEvents:
             moved = {data: paths[0] for data, paths in gone.items() if len(paths) == 1 and made.count(data) == 1}
             for path, before, after in rows:
                 if before is None and after in moved:
-                    self.wrote(path, None, after, old=moved[after])
+                    self.wrote(path, None, after, old=str(moved[after]), command=True)
                 elif not (after is None and moved.get(before) == path):
-                    self.wrote(path, before, after)
+                    self.wrote(path, before, after, command=True)
