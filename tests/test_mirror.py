@@ -17,6 +17,7 @@ KEPT = [
     (r"\.frame-handle\..*", ".*", "the edges of a window by the compass: the pointer drags that very edge"),
     (r'\.markdown t[dh]\[align="(left|right)"\].*', "text-align", "the side the author of the table asked for"),
     (r"\.changes-page-file \.file-dir|\.term-cwd", "direction", "a path cut at its start: its end is what tells two apart"),
+    (r'\[dir="rtl"\] \.diff( \.|-)place', "direction", "words of the interface among lines of code, which are read from left to right"),
     (r"\.scheme-port\.(in|out)", "left|right", "a scheme's canvas is not turned: where its blocks lie is the person's own"),
     (r"\.screen-aim > b", "left", "a mark on a picture of a screen, which is never turned"),
     (r"\.st :is\(p, input, strong\)\.code, \.st-option code, \.st-tile code", "text-align", "a program is read from left to right in any language"),
