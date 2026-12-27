@@ -386,7 +386,7 @@ def test_the_card_says_what_is_being_done_this_moment(desk):
     assert tool("http_request", urls=["https://api.example.org/price"]) == ("write", "", "Читаю api.example.org…")
     assert now("content", "Смотрю дальше.") == ("write", "Смотрю дальше.", "")
     assert tool("browser_click", selector="a") == ("write", "", "Читаю api.example.org…")
-    assert now("content", "Вместе 5 400 ₽") == ("write", "Вместе 5 400 ₽", "")
+    assert now("content", "Вместе 5 400 ₴") == ("write", "Вместе 5 400 ₴", "")
 
 
 def test_what_is_being_done_is_told_without_an_address_when_there_is_none(desk):

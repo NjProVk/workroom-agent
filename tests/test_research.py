@@ -156,12 +156,12 @@ def test_a_profile_decides_the_services_and_the_prompt():
     values = {"research_profile": "p-mine", "research_profiles": [
         {"id": "news", "goal": "", "depth": "normal", "services": ["duckduckgo"]},
         {"id": "p-mine", "name": "Mine", "goal": "Find prices.", "format": "custom", "template": "## Prices\n## Verdict",
-         "sites": ["shop.example"], "local_first": True, "language": "question", "save_report": True, "notes": "Rubles only."}]}
+         "sites": ["shop.example"], "local_first": True, "language": "question", "save_report": True, "notes": "Hryvnias only."}]}
     assert next(row for row in research.profiles(values) if row["id"] == "news")["goal"].startswith("What is happening now")
     profile = research.active_profile(values)
     prompt = research.research_prompt(profile, [], planning=False)
     for words in ("Find prices.", "## Verdict", "shop.example", "project's own files", "Search and answer in the language of the question",
-                  "research/<YYYY-MM-DD>", "Rubles only.", "No search service is switched on"):
+                  "research/<YYYY-MM-DD>", "Hryvnias only.", "No search service is switched on"):
         assert words in prompt
     assert "When you plan" not in prompt
     assert research.active_profile({"research_profile": "gone"})["id"] == "general"

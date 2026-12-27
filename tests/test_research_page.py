@@ -72,7 +72,7 @@ def test_a_profile_of_ones_own_is_added_and_removed(page):  # noqa: F811
     # It starts as a copy of the profile that was open.
     expect(card.locator('[data-rp-service="github"]')).to_be_checked()
     card.locator('[data-rp="name"]').fill('Цены')
-    card.locator('[data-rp="goal"]').fill('Найти цены в рублях.')
+    card.locator('[data-rp="goal"]').fill('Найти цены в гривнах.')
     # A form of one's own for the answer shows a field for it.
     expect(card.locator('[data-rp="template"]')).to_have_count(0)
     card.locator('[data-rp="format"]').select_option('custom')
@@ -82,7 +82,7 @@ def test_a_profile_of_ones_own_is_added_and_removed(page):  # noqa: F811
     card.locator('[data-rp="local_first"]').check()
     saved = save(page)
     own, = saved["research_profiles"]
-    assert saved["research_profile"] == own["id"] and own["name"] == "Цены" and own["goal"] == "Найти цены в рублях."
+    assert saved["research_profile"] == own["id"] and own["name"] == "Цены" and own["goal"] == "Найти цены в гривнах."
     assert own["format"] == "custom" and own["template"] == "## Цены\n## Вывод" and own["local_first"] is True
     setting(page, research_profile=own["id"], research_profiles=[own])
     open_research(page)

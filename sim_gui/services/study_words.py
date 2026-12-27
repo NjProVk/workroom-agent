@@ -82,7 +82,7 @@ NUMBER = re.compile(r"(?<![\w.,])[-−+]?\d+(?:[.,]\d+)?(?!\w|[.,]\d)")
 
 
 def same_number(text, answers) -> bool:
-    """Whether a few words around a number say one of the answers that is a number: "it prints 8", "8 roubles"."""
+    """Whether a few words around a number say one of the answers that is a number: "it prints 8", "8 hryvnias"."""
     said = [one.replace(",", ".").replace("−", "-").lstrip("+") for one in NUMBER.findall(str(text or ""))]
     return len(said) == 1 and said[0] in {str(one).strip().replace(",", ".").replace("−", "-") for one in answers if NUMBER.fullmatch(str(one).strip())}
 

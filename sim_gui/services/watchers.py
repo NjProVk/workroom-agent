@@ -43,7 +43,7 @@ NUMBER = re.compile(r"[-−+]?(?:\d{1,3}(?:[\s\u00a0\u2009\u202f'’]\d{3})+(?!\
 
 
 def number(text) -> float | None:
-    """The first number in a text, as people write one: 92 000 ₽, $1,234.56, 1.234,56 €."""
+    """The first number in a text, as people write one: 92 000 ₴, $1,234.56, 1.234,56 €."""
     found = NUMBER.search(str(text or ""))
     if not found:
         return None

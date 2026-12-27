@@ -73,7 +73,7 @@ def test_only_the_answer_is_cut_out_of_a_text(answers, text, left):
 
 
 @pytest.mark.parametrize("typed, answer, verdict", [
-    ("напечатает 8", "8", "right"), ("8 рублей", "8", "right"), ("Ответ: 0,5", "0.5", "right"), ("-3 градуса", "-3", "right"), ("1.5", "1,5", "right"),
+    ("напечатает 8", "8", "right"), ("8 гривен", "8", "right"), ("Ответ: 0,5", "0.5", "right"), ("-3 градуса", "-3", "right"), ("1.5", "1,5", "right"),
     ("8.0", "8", "wrong"), ("3 и 8", "8", "wrong"), ("-8", "8", "wrong"), ("18", "8", "wrong"), ("в 8", "в 9", "wrong"),
 ])
 def test_a_number_may_have_words_around_it(typed, answer, verdict):
