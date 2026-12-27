@@ -154,7 +154,7 @@ class LayerDesk(QObject):
             return book.look([path])  # a database the program writes in as it runs
         if old:
             return book.renamed(info, old, path, after)
-        return book.wrote(info, path, before, after)
+        return book.wrote(info, path, before, after, command=bool(command))
 
     def turn_ended(self, session):
         if not self.on() or self.thread is None:

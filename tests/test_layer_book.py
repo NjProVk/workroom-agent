@@ -321,6 +321,30 @@ def test_the_agents_notes_tie_nobody(work):
     assert work.book.standing("find")  # in a text for people it may be the point
 
 
+def test_what_a_program_writes_as_it_runs_ties_nobody(work):
+    """An agent's check leaves the program's data in the project, the check of the next request writes over it."""
+    def ran(request, name, text):
+        path = work.root / name
+        before = path.read_bytes() if path.is_file() else None
+        path.write_bytes(text.encode())
+        work.book.wrote({"id": request, "chat": "cart", "root": str(work.root), "title": request}, path, before, text.encode(), command=True)
+    work.ask("add", "cart.py", "def add(row):\n    row['cat'] = 1\n")
+    ran("add", "cart.json", '[\n  {"sum": 1}\n]\n')
+    ran("cat", "cart.json", '[\n  {"sum": 1, "cat": 2}\n]\n')
+    ran("ship", "cart.json", '[\n  {"sum": 1, "cat": 2, "ship": 3}\n]\n')
+    assert not work.book.standing("cat")
+    # Nor does it give anybody a name: whoever reads the key stands on the one who writes it.
+    work.ask("show", "show.py", "def show(row):\n    return row['cat']\n")
+    assert [(row["id"], row["names"]) for row in work.book.standing("add")] == [("show", ["cat"])]
+    work.reopen()
+    assert not work.book.standing("cat")
+    # A list of libraries is another matter, though a command writes that as well.
+    ran("start", "package.json", '{"dependencies": {\n}}\n')
+    ran("lib", "package.json", '{"dependencies": {\n  "lodash": "4"\n}}\n')
+    work.ask("use", "use.js", 'import _ from "lodash";\n')
+    assert [(row["id"], row["names"]) for row in work.book.standing("lib")] == [("use", ["lodash"])]
+
+
 def test_the_page_hears_of_the_requests_whose_files_changed(work):
     work.put(cart_js=CART)
     work.ask("code", "cart.js", CODE)

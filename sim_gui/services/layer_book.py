@@ -32,6 +32,9 @@ MOST = 300  # requests of a project: beyond that the oldest are let go
 HELD = 200_000  # remembered lines of all files in memory, some 30 MB: beyond that they are read from the disk again
 HEAVY = 8_000_000  # bytes of a file's lines, seen and unseen: one that is made anew all the time is not followed any more
 NOTES = {name.casefold() for name in NOTES}  # nearly every request adds a word there: that ties nobody to anybody
+# What a program writes as it runs ties nobody either: an agent tries out what it made, and the next one writes over that.
+RESULTS = (".json", ".jsonl", ".csv", ".tsv", ".txt", ".log", ".xml")
+LISTS = {"package.json", "composer.json", "tsconfig.json", "jsconfig.json", "requirements.txt"}  # written by commands, and a program's own
 
 
 def spans(numbers):
@@ -217,12 +220,13 @@ class LayerBook:
             return name
         return ""
 
-    def wrote(self, info, path, before, after):
+    def wrote(self, info, path, before, after, command=False):
         """This layer's turn changed the file from before to after. Chats write side by side and the app may hear of the
-        second write first: such a one finds its place among the last ones."""
+        second write first: such a one finds its place among the last ones. command: a program did it, not a tool."""
         if before == after:
             return
         key, new = self.key(path), []
+        ran = command and before is None and key.endswith(RESULTS) and Path(path).name.casefold() not in LISTS
         weave = self.weave(key)
         if weave is None:
             weave = self.weaves[key] = Weave(before)
@@ -240,6 +244,8 @@ class LayerBook:
                 new.append(hand)
         weave.write(info["id"], after)
         self._enter(info, key)
+        if ran:
+            self.layers[info["id"]]["ran"] = sorted({*self.layers[info["id"]].get("ran", ()), key})
         self.last[key] = info["id"]
         tail["writes"].append((info["id"], before, after))
         tail["at"] = time.monotonic()
@@ -430,6 +436,10 @@ class LayerBook:
         return told
 
     # who stands on whom ------------------------------------------------------------------------------
+    def _loose(self):
+        """The files whose lines tie nobody."""
+        return {key for row in self.layers.values() for key in row.get("ran", ())} | {key for key, (path, _root) in self.where.items() if path.name.casefold() in NOTES}
+
     def _page(self, key, on=None):
         """What the lines of a file make and need (layer_names.py), as it is or with other layers in it. None: no file then."""
         shown = self.weave(key).shown(on)
@@ -445,6 +455,9 @@ class LayerBook:
             if on is not None and page.fault is not None and (whole := self._page(key)) and whole.fault is None:
                 fault, page = page.fault, whole.only(rows or [shown[0][0]])  # it falls apart and cannot be read by itself
                 page.fault = fault
+            if any(key in row.get("ran", ()) for row in self.layers.values()):
+                fault, page = page.fault, page.only([])  # its keys are the program's: they make no name
+                page.fault, page.lines = fault, rows
             found = rows, text, page
         self.pages[key] = [found, *(one for one in self.pages.get(key, ()) if one is not found)][:4]  # as it is, and as it was thought of lately
         return found[2]
@@ -463,12 +476,12 @@ class LayerBook:
         """off: {file: layers} that are to go. Who would be left without ground: {later layer: why}, and those that stand on
         them. why: {"lines", "names", "files", "through": the request it stands on when it is not one of these itself}."""
         going = {name for layers in off.values() for name in layers}
-        pages, found, todo, gone, new = self._pages(going) if going else {}, {}, off if going else {}, {}, {}
+        pages, found, todo, gone, new, loose = self._pages(going) if going else {}, {}, off if going else {}, {}, {}, self._loose()
         while todo:
             whys = {}
             for key, layers in todo.items():
                 weave, path = self.weave(key), self.where[key][0].name
-                for name in layers if path.casefold() not in NOTES else ():
+                for name in layers if key not in loose else ():
                     for top, lines in weave.above(name).items():
                         why = whys.setdefault(top, _why())
                         why["lines"] += lines
@@ -512,13 +525,13 @@ class LayerBook:
 
     def _below(self, on):
         """on: {file: layers} that are to come. What they stand on that is off: {earlier layer: why}, as _above."""
-        coming, found, todo = {name for layers in on.values() for name in layers}, {}, on
+        coming, found, todo, loose = {name for layers in on.values() for name in layers}, {}, on, self._loose()
         new = {key: self.weave(key).on | layers for key, layers in on.items()}
         while todo:
             whys, names = {}, {name for layers in todo.values() for name in layers}
             for key, layers in todo.items():
                 weave, path = self.weave(key), self.where[key][0].name
-                for row in weave.rows if path.casefold() not in NOTES else ():
+                for row in weave.rows if key not in loose else ():
                     if row.by & layers and row.lives(new[key]):
                         for name in {name for rest in row.rests for name in rest.by} - new[key]:
                             why = whys.setdefault(name, _why())
