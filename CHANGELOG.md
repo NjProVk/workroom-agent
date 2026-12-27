@@ -6,6 +6,17 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A request can be switched off by itself. Under an answer that changed files stands a card with an eye: it takes the lines
+  of that request out of your files and brings them back, while everything you asked for since stays. No model and no Git are
+  needed, Ctrl+Z takes the press back, and what you changed yourself in an editor stays.
+- When later requests are built on it, the app says which and why, and you choose: the agent takes out only this one in one
+  turn, all of them are switched off together, or everything stays. The answer can be kept for good.
+- An old request can be reworded: the agent changes only what that request made, and nothing after it is lost. The message goes
+  to the end of the chat, so the cache of the model server stays. Arrows on the card lead between the earlier words and the new.
+- If the agent touches lines of other requests on the way, the card shows them, and you can give them back without a model.
+
 ### Fixed
 
 - `.env` and other small files that Git ignores are copied before a console command too. A `git clean -fdx` by the agent, or
