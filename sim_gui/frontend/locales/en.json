@@ -2743,6 +2743,7 @@
   "trayItemsHelp": "They appear in the icon's menu between the standard items and Quit.",
   "trayItemsEmpty": "No items of your own yet. Add, for example, a new chat with a ready prompt, a folder or a link.",
   "trayNoTasksYet": "No scheduled tasks yet. Create one first.",
+  "worktreeHalfDone": "Your own git {what} in this project is not finished. Finish it or take it back, then merge the chat's branch. Nothing was touched.",
   "trayAdd": "Add an item",
   "trayNewItem": "New item",
   "trayRemove": "Remove the item",

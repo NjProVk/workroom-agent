@@ -2826,6 +2826,7 @@
   "trayItemsHelp": "Ils apparaissent dans le menu de l’icône entre les éléments standard et Quitter.",
   "trayItemsEmpty": "Aucun élément personnalisé pour le moment. Ajoutez par exemple une nouvelle discussion avec une invite prête, un dossier ou un lien.",
   "trayNoTasksYet": "Aucune tâche planifiée pour le moment. Créez-en une d’abord.",
+  "worktreeHalfDone": "Votre propre opération git ({what}) dans ce projet n’est pas terminée. Terminez-la ou annulez-la, puis fusionnez la branche du chat. Rien n’a été touché.",
   "trayAdd": "Ajouter un élément",
   "trayNewItem": "Nouvel élément",
   "trayRemove": "Supprimer l’élément",

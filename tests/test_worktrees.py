@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from sim_gui.services import worktrees
+from sim_gui.services.wrong import Wrong
 from test_qt_bridge import spin_until
 
 
@@ -81,6 +82,61 @@ def test_a_conflict_leaves_the_project_as_it_was(repo, tmp_path):
     merged = worktrees.merge(info, "Clash")
     assert not merged["ok"] and "taken back" in merged["error"]
     assert git(repo, "status", "--porcelain") == "" and (repo / "app.py").read_text(encoding="utf-8") == "print('main')\n"
+    worktrees.remove(info)
+
+
+def conflict(repo, tmp_path):
+    """The person's own merge in the project, its conflict resolved by hand and not committed; and a chat with a branch of its own."""
+    info = worktrees.create(tmp_path / "data", str(repo), "chat-f00d", "workroom/chat-f00d")
+    Path(info["root"], "app.py").write_text("print('chat')\n", encoding="utf-8")
+    git(repo, "switch", "-qc", "colleague")
+    (repo / "app.py").write_text("print('colleague')\n", encoding="utf-8")
+    (repo / "new.py").write_text("print('their new file')\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "theirs")
+    git(repo, "switch", "-q", "main")
+    (repo / "app.py").write_text("print('main')\n", encoding="utf-8")
+    git(repo, "commit", "-qam", "ours")
+    subprocess.run(["git", "merge", "-q", "colleague"], cwd=repo, capture_output=True)
+    return info
+
+
+@pytest.mark.parametrize("resolved", [True, False])
+def test_a_merge_of_the_persons_own_is_not_touched(repo, tmp_path, resolved):
+    info = conflict(repo, tmp_path)
+    if resolved:
+        (repo / "app.py").write_text("print('both, by hand')\n", encoding="utf-8")
+        git(repo, "add", "app.py")
+    before = git(repo, "status", "--porcelain"), (repo / "app.py").read_bytes()
+    with pytest.raises(Wrong, match="merge in the project is not finished") as refused:
+        worktrees.merge(info, "Price fix")
+    assert refused.value.told["key"] == "worktreeHalfDone" and refused.value.told["values"] == {"what": "merge"}
+    assert (git(repo, "status", "--porcelain"), (repo / "app.py").read_bytes()) == before and (repo / "new.py").is_file()
+    assert git(repo, "rev-parse", "--verify", "MERGE_HEAD")
+    # Theirs finished, the chat's goes in: the refusal holds nothing up for longer.
+    (repo / "app.py").write_text("print('chat')\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "merged by hand")
+    assert worktrees.merge(info, "Price fix")["ok"]
+    worktrees.remove(info)
+
+
+def test_a_rebase_of_the_persons_own_is_not_touched(repo, tmp_path):
+    info = conflict(repo, tmp_path)
+    git(repo, "merge", "--abort")
+    subprocess.run(["git", "rebase", "colleague"], cwd=repo, capture_output=True)
+    with pytest.raises(Wrong, match="rebase in the project is not finished"):
+        worktrees.merge(info, "Price fix")
+    worktrees.remove(info)
+
+
+def test_a_change_of_the_persons_own_that_stands_in_the_way_stays(repo, tmp_path):
+    info = worktrees.create(tmp_path / "data", str(repo), "chat-beef", "workroom/chat-beef")
+    Path(info["root"], "app.py").write_text("print('chat')\n", encoding="utf-8")
+    (repo / "app.py").write_text("print('not committed yet')\n", encoding="utf-8")
+    refused = worktrees.merge(info, "Price fix")
+    assert not refused["ok"] and "app.py" in refused["error"]
+    assert (repo / "app.py").read_text(encoding="utf-8") == "print('not committed yet')\n"
     worktrees.remove(info)
 
 

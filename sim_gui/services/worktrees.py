@@ -13,11 +13,12 @@ from __future__ import annotations
 import hashlib
 import os
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
+from . import folders
 from .workspace import SAFE_GIT
+from .wrong import Wrong
 
 MODES = ("off", "chat", "shared")
 PREFIX = "workroom/"
@@ -76,7 +77,7 @@ def create(data_dir, project: str, name: str, branch: str) -> dict:
     root = home(data_dir, repo, name)
     if str(root.resolve()).casefold() not in known(repo):
         if root.exists():  # a folder left behind by a worktree git no longer knows
-            shutil.rmtree(root, ignore_errors=True)
+            folders.remove(root)
         root.parent.mkdir(parents=True, exist_ok=True)
         git(repo, "worktree", "prune", timeout=60)
         exists, _ = git(repo, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}", timeout=30)
@@ -102,16 +103,37 @@ def commit_all(info: dict, message: str) -> tuple[bool, str]:
     return ok, output
 
 
+def half_done(repo) -> str:
+    """What the person has begun in the project with git and not finished, or "" (resolved conflicts of theirs live nowhere else)."""
+    ok, folder = git(repo, "rev-parse", "--absolute-git-dir", timeout=30)
+    if not ok:
+        raise ValueError("git cannot read the project: " + folder[-300:])
+    for name, what in (("MERGE_HEAD", "merge"), ("rebase-merge", "rebase"), ("rebase-apply", "rebase"), ("CHERRY_PICK_HEAD", "cherry-pick"),
+                       ("REVERT_HEAD", "revert")):
+        if (Path(folder.splitlines()[-1]) / name).exists():
+            return what
+    return "merge" if git(repo, "ls-files", "--unmerged", timeout=30)[1] else ""
+
+
 def merge(info: dict, message: str) -> dict:
     """The branch, with what is not committed yet, merged into the branch the project has checked
-    out. A conflict leaves the project as it was (the merge is taken back) and says so."""
+    out. A conflict leaves the project as it was (the merge is taken back) and says so. A merge of the person's own that
+    is not finished is not touched: taking ours back would take theirs."""
+    begun = half_done(info["repo"])
+    if begun:
+        raise Wrong(f"Your own git {begun} in the project is not finished: finish it or take it back, then merge the chat's branch. "
+                    "Nothing was touched", "worktreeHalfDone", what=begun)
     ok, output = commit_all(info, message)
     if not ok:
         return {"ok": False, "error": "The work could not be committed: " + output[-600:]}
     _, target = git(info["repo"], "rev-parse", "--abbrev-ref", "HEAD", timeout=30)
     ok, output = git(info["repo"], "merge", "--no-ff", "--no-edit", "-m", f"Merge {info['branch']}: {message}", info["branch"])
     if not ok:
-        git(info["repo"], "merge", "--abort", timeout=60)
+        if half_done(info["repo"]):  # git stops on a conflict with the merge begun, and refuses other things before it begins
+            back, said = git(info["repo"], "merge", "--abort", timeout=60)
+            if not back:
+                return {"ok": False, "error": "The merge stopped and git could not take it back; see `git status` in the project: " + said[-600:],
+                        "target": target.strip()}
         return {"ok": False, "error": "The merge stopped and was taken back, the project is as it was: " + output[-600:],
                 "target": target.strip()}
     return {"ok": True, "target": target.strip(), "output": output[-600:]}
@@ -121,7 +143,7 @@ def remove(info: dict, delete_branch: bool = True) -> dict:
     """The worktree's folder gone, and its branch with it (what was not merged is lost)."""
     ok, output = git(info["repo"], "worktree", "remove", "--force", info["root"], timeout=300)
     if not ok and Path(info["root"]).exists():
-        shutil.rmtree(info["root"], ignore_errors=True)
+        folders.remove(info["root"])
         git(info["repo"], "worktree", "prune", timeout=60)
     if delete_branch:
         git(info["repo"], "branch", "-D", info["branch"], timeout=60)

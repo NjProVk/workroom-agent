@@ -2793,6 +2793,7 @@
   "trayItemsHelp": "显示在图标菜单中标准项和退出之间。",
   "trayItemsEmpty": "还没有自定义项。可以添加带有现成提示词的新聊天、文件夹或链接等。",
   "trayNoTasksYet": "还没有计划任务。请先创建一个。",
+  "worktreeHalfDone": "你在此项目中自己开始的 git 操作（{what}）尚未完成。请先完成或取消，再合并聊天的分支。没有改动任何内容。",
   "trayAdd": "添加菜单项",
   "trayNewItem": "新菜单项",
   "trayRemove": "移除菜单项",

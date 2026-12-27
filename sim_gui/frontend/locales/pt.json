@@ -2826,6 +2826,7 @@
   "trayItemsHelp": "Aparecem no menu do ícone entre os itens padrão e Sair.",
   "trayItemsEmpty": "Ainda não há itens próprios. Adicione, por exemplo, um novo chat com um prompt pronto, uma pasta ou um link.",
   "trayNoTasksYet": "Ainda não há tarefas agendadas. Crie uma primeiro.",
+  "worktreeHalfDone": "Sua própria operação do git ({what}) neste projeto não foi concluída. Conclua ou cancele e depois mescle a branch do chat. Nada foi alterado.",
   "trayAdd": "Adicionar item",
   "trayNewItem": "Novo item",
   "trayRemove": "Remover item",

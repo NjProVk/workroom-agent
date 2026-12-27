@@ -2826,6 +2826,7 @@
   "trayItemsHelp": "Aparecen en el menú del icono entre las opciones estándar y Salir.",
   "trayItemsEmpty": "Todavía no hay elementos propios. Añade, por ejemplo, un nuevo chat con un prompt listo, una carpeta o un enlace.",
   "trayNoTasksYet": "Todavía no hay tareas programadas. Primero crea una.",
+  "worktreeHalfDone": "Tu propia operación de git ({what}) en este proyecto no ha terminado. Termínala o cancélala y luego fusiona la rama del chat. No se ha tocado nada.",
   "trayAdd": "Añadir elemento",
   "trayNewItem": "Nuevo elemento",
   "trayRemove": "Quitar elemento",

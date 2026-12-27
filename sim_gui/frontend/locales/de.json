@@ -2812,6 +2812,7 @@
   "trayItemsHelp": "Erscheinen im Symbolmenü zwischen Standardeinträgen und Beenden.",
   "trayItemsEmpty": "Noch keine eigenen Einträge. Fügen Sie zum Beispiel einen neuen Chat mit fertigem Prompt, einen Ordner oder einen Link hinzu.",
   "trayNoTasksYet": "Noch keine geplanten Aufgaben. Legen Sie zuerst eine an.",
+  "worktreeHalfDone": "Ihr eigener git-Vorgang ({what}) im Projekt ist noch nicht abgeschlossen. Schließen Sie ihn ab oder brechen Sie ihn ab, und mergen Sie dann den Chat-Branch. Es wurde nichts verändert.",
   "trayAdd": "Eintrag hinzufügen",
   "trayNewItem": "Neuer Eintrag",
   "trayRemove": "Eintrag entfernen",

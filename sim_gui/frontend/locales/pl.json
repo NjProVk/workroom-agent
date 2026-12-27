@@ -2850,6 +2850,7 @@
   "trayItemsHelp": "Pojawią się między standardowymi pozycjami i wyjściem.",
   "trayItemsEmpty": "Nie ma jeszcze własnych pozycji. Dodaj na przykład nowy czat z gotowym promptem, folder lub link.",
   "trayNoTasksYet": "Nie ma jeszcze zaplanowanych zadań. Najpierw utwórz zadanie.",
+  "worktreeHalfDone": "Twoja własna operacja git ({what}) w tym projekcie nie jest zakończona. Zakończ ją lub cofnij, a potem scal gałąź czatu. Niczego nie zmieniono.",
   "trayAdd": "Dodaj pozycję",
   "trayNewItem": "Nowa pozycja",
   "trayRemove": "Usuń pozycję",

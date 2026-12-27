@@ -2793,6 +2793,7 @@
   "trayItemsHelp": "Hiện giữa các mục chuẩn và Thoát trong menu biểu tượng.",
   "trayItemsEmpty": "Chưa có mục riêng. Hãy thêm, chẳng hạn, một cuộc trò chuyện mới với lời nhắc có sẵn, một thư mục hoặc một liên kết.",
   "trayNoTasksYet": "Chưa có nhiệm vụ theo lịch. Hãy tạo một nhiệm vụ trước.",
+  "worktreeHalfDone": "Thao tác git của chính bạn ({what}) trong dự án này chưa xong. Hãy hoàn tất hoặc hủy nó, rồi hợp nhất nhánh của cuộc trò chuyện. Chưa có gì bị thay đổi.",
   "trayAdd": "Thêm mục",
   "trayNewItem": "Mục mới",
   "trayRemove": "Xóa mục",
