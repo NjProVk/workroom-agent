@@ -14,8 +14,9 @@ import stat
 import threading
 
 from .settings import atomic_json
-from .workspace import SKIP, git
+from .workspace import SKIP as FOLDERS, git
 
+SKIP = FOLDERS | {".agent_sim"}  # what the agent deleted lies there, in the project itself
 MAX_BYTES = 2 * 1024 * 1024
 MAX_TOTAL = 48 * 1024 * 1024
 MAX_FILES = 6000

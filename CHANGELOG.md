@@ -31,6 +31,11 @@ All notable changes to Workroom Agent are listed here. The format follows
   before console commands.
 - In a large project the first console command of a chat no longer waits long for the copies: 24 seconds became 6 in a project
   of ten thousand files.
+- "Revert this turn" brings back the files the agent deleted with its own tool. They stayed in the trash, and a turn in which
+  the agent made a file for a check and put it away could not be reverted at all. Such a file is no longer counted among the
+  turn's changes either.
+- "Files changed" no longer counts the files the agent deleted: they lie in its trash inside the project, and a file made for
+  a check and put away was counted from there.
 
 ## [0.11.1] - 2026-12-26
 

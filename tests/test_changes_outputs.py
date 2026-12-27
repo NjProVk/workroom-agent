@@ -59,6 +59,21 @@ def test_non_git_delete_binary_and_unchanged_file_counts(tmp_path):
     with pytest.raises(ValueError):tracker.diff("../outside")
 
 
+@pytest.mark.parametrize("git", [False, True])
+def test_what_the_agent_threw_away_is_no_changed_file(tmp_path, git):
+    """Its trash lies in the project itself: a file made for a check and deleted was counted from there."""
+    project = tmp_path / "project"
+    project.mkdir()
+    if git:
+        subprocess.run(["git", "-C", str(project), "init", "-q"], check=True, capture_output=True, stdin=subprocess.DEVNULL)
+    tracker = ChangeTracker(project, tmp_path / "runtime")
+    (project / "cart.js").write_bytes(b"1\n")
+    trash = project / ".agent_sim" / "trash" / "20261227-183100"
+    trash.mkdir(parents=True)
+    (trash / "try.js").write_bytes(b"go();\n")
+    assert [file["path"] for file in tracker.summary()["files"]] == ["cart.js"]
+
+
 def test_full_tool_output_round_trips_unicode_without_silent_truncation(tmp_path):
     repository=Outputs(tmp_path)
     original="АБ😀\n"*20000

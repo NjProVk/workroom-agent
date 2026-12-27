@@ -211,7 +211,7 @@ class Worker:
         self.recent_calls = {}
         self.latest_calls = {}  # by tool name, for calls a server sent without an id
         # The engine's newest file checkpoint when the turn began: what this turn changed comes after.
-        self.history_mark = None
+        self.history_mark, self.history_missed = None, 0
         self.known_path = self.known_kept = None  # what the agent last saw of the project's files
         # The turn limit and the loop guard (Settings -> Agent), asked before every tool call.
         from sim_gui.engine.turn_guard import TurnGuard
@@ -344,6 +344,14 @@ class Worker:
         except Exception:
             return None
 
+    @staticmethod
+    def missed_copies():
+        try:
+            from agent_sim.core.file_history import get_file_history
+            return get_file_history().missed
+        except Exception:
+            return 0
+
     def publish_turn_files(self):
         """The files this turn changed with the file tools (subagents included), with the copies
         the engine kept of them: the app can show them and put them back."""
@@ -358,7 +366,7 @@ class Worker:
         # The engine keeps a bounded number of copies: when the turn's first one is gone (the mark
         # was dropped), the earliest writes of this turn have no copy left and the turn cannot be
         # put back whole.
-        complete = mark is None or mark in snapshots
+        complete = (mark is None or mark in snapshots) and self.missed_copies() == self.history_missed
         if mark is not None:
             snapshots = snapshots[snapshots.index(mark) + 1:] if mark in snapshots else snapshots
         # A console command's changes go where they happened among the file tools' writes: after the
@@ -373,6 +381,12 @@ class Worker:
         for item in snapshots:
             files.append({"path": str(item.path), "backup": str(item.backup) if item.backup else "", "after_hash": item.after_hash})
             files.extend({key: row[key] for key in shown if key in row} for row in commands if row["anchor"] is item)
+        # A file the turn made for a check of its own and put away again is no change.
+        first, last = {}, {}
+        for row in files:
+            first.setdefault(row["path"], row)
+            last[row["path"]] = row
+        files = [row for row in files if first[row["path"]].get("backup") or last[row["path"]].get("after_hash")]
         followed = bool(self.command_copies is not None and self.command_copies.usable and not self.command_copies.missed)
         if files or followed:
             # followed: every command's changes were looked for, so what is not among the files was not changed.
@@ -1904,7 +1918,7 @@ class Worker:
             self.command_copies.missed = False
         if self.program_gate is not None:
             await asyncio.to_thread(self.program_gate.begin_turn)
-        self.history_mark = self.last_checkpoint()
+        self.history_mark, self.history_missed = self.last_checkpoint(), self.missed_copies()
         self.refresh_instructions()
         self.desktop_tools.begin_turn(text)
         if self.desktop_tools.research is not None:

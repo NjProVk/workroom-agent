@@ -582,7 +582,7 @@ def test_a_turn_whose_first_copies_are_gone_is_not_reverted_halfway(tmp_path):
     (tmp_path / "a.txt").write_text("x", encoding="utf-8")
     message = {"role": "assistant", "turn_files_partial": True,
                "turn_files": [{"path": str(tmp_path / "a.txt"), "backup": "", "after_hash": turns.digest(b"x")}]}
-    with pytest.raises(ValueError, match="more files than the app keeps copies of"):
+    with pytest.raises(ValueError, match="no copy of some files"):
         turns.plan([message], 0, tmp_path)
     assert (tmp_path / "a.txt").exists() and not message.get("reverted")
 

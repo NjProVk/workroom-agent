@@ -31,7 +31,7 @@ def _digest(data: bytes | None) -> str | None:
 class FileSnapshot:
     path: Path
     backup: Path | None
-    after_hash: str
+    after_hash: str | None  # None: the file was deleted
 
 
 class FileHistory:
@@ -41,6 +41,7 @@ class FileHistory:
         self.directory = Path(directory)
         self.max_snapshots = max(1, int(max_snapshots))
         self.snapshots: list[FileSnapshot] = []
+        self.missed = 0  # deletions no copy was kept of: too much at once, or for good by the user's word
         self._lock = threading.RLock()
 
     def write(self, path: Path, data: bytes, *, expected: bytes | None = None) -> bool:
@@ -69,14 +70,35 @@ class FileHistory:
                 if backup is not None:
                     backup.unlink(missing_ok=True)
                 raise
-            self.snapshots.append(FileSnapshot(path, backup, _digest(data)))
-            while len(self.snapshots) > self.max_snapshots:
-                expired = self.snapshots.pop(0)
-                if expired.backup is not None:
-                    expired.backup.unlink(missing_ok=True)
+            self._keep(FileSnapshot(path, backup, _digest(data)))
             self._save_index()
             changed(path, before, data)
             return True
+
+    def _keep(self, snapshot: FileSnapshot) -> None:
+        self.snapshots.append(snapshot)
+        while len(self.snapshots) > self.max_snapshots:
+            expired = self.snapshots.pop(0)
+            if expired.backup is not None:
+                expired.backup.unlink(missing_ok=True)
+
+    def removed(self, contents: dict[Path, tuple[bytes, int]], *, for_good: bool = False) -> None:
+        """What the file tools deleted, {file: (its content, its mode)}: undoing the turn brings it back. Of a file that was
+        to go for good a copy is kept only when the agent itself had written all of it here."""
+        with self._lock:
+            self.directory.mkdir(parents=True, exist_ok=True)
+            for path, (data, mode) in contents.items():
+                path = Path(path).resolve()
+                last = next((item for item in reversed(self.snapshots) if item.path == path), None)
+                first = next((item for item in self.snapshots if item.path == path), None)
+                if for_good and not (last and last.after_hash == _digest(data) and first.backup is None):
+                    self.missed += 1
+                    continue
+                backup = self.directory / (uuid.uuid4().hex + ".bak")
+                backup.write_bytes(data)
+                backup.chmod(mode)
+                self._keep(FileSnapshot(path, backup, None))
+            self._save_index()
 
     def _save_index(self) -> None:
         payload = [{"path": str(item.path), "backup": str(item.backup) if item.backup else None,
@@ -107,7 +129,10 @@ class FileHistory:
                     item.path.unlink(missing_ok=True)
                 else:
                     item.path.parent.mkdir(parents=True, exist_ok=True)
+                    absent = not item.path.exists()
                     item.path.write_bytes(item.backup.read_bytes())
+                    if absent:
+                        shutil.copymode(item.backup, item.path)
                     item.backup.unlink(missing_ok=True)
                 self.snapshots.pop()
                 restored.append(str(item.path))
@@ -155,6 +180,23 @@ def write_bytes_with_checkpoint(path: Path, data: bytes, *, expected: bytes | No
     return True
 
 
+def removed(contents: dict[Path, tuple[bytes, int]] | None, *, for_good: bool = False) -> None:
+    """Files were deleted by a file tool. None: too many of them to keep, so the turn cannot be undone as a whole."""
+    from agent_sim.core.config import get_settings
+
+    if getattr(get_settings(), "file_checkpointing_enabled", True):
+        try:
+            if contents is None:
+                get_file_history().missed += 1
+            elif contents:
+                get_file_history().removed(contents, for_good=for_good)
+        except OSError as exc:  # they are deleted: a full disk must not turn that into an error
+            get_file_history().missed += 1
+            print(f"File history: {exc}")
+    for path, (data, _mode) in (contents or {}).items():
+        changed(path, data, None)
+
+
 def rewind(count: int = 1) -> str:
-    """Undo the last count changes made by write_file/edit_file in this session."""
+    """Undo the last count changes made by the file tools in this session."""
     return get_file_history().rewind(count)

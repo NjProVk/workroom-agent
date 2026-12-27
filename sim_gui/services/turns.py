@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path
+import shutil
 
 
 def digest(data: bytes | None) -> str | None:
@@ -37,7 +38,8 @@ def plan(messages, index, runtime: Path):
         raise ValueError("This turn changed no files with the file tools")
     if any(answer.get("turn_files_partial") for answer in answers):
         # Putting back only the later writes would leave the earliest changes and call it done.
-        raise ValueError("This turn changed more files than the app keeps copies of, so it cannot be put back "
+        raise ValueError("The app has no copy of some files this turn changed (there were too many, or they were "
+                         "deleted for good), so it cannot be put back "
                          "as a whole; use git or your editor's history for it")
     writes, simulated, changed = [], {}, ""
     for write in reversed([write for answer in answers for write in files_of(answer)]):
@@ -87,7 +89,10 @@ def revert(messages, index, runtime: Path) -> list[str]:
             path = Path(write["path"])
             if write.get("backup"):
                 path.parent.mkdir(parents=True, exist_ok=True)
+                absent = not path.exists()
                 path.write_bytes(Path(write["backup"]).read_bytes())
+                if absent:  # deleted by the turn: a private file comes back private
+                    shutil.copymode(write["backup"], path)
             else:
                 path.unlink(missing_ok=True)  # the turn created it
             if str(path) not in restored:
