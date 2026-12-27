@@ -274,6 +274,19 @@ def test_a_card_that_has_just_come_is_there_to_be_read(page, kind, button, key):
     assert [row[0] for row in answers(page)] == ["one", "two"]
 
 
+def test_a_double_click_sends_a_message_and_does_not_take_it_back(page):  # noqa: F811
+    open_chat(page)
+    page.evaluate("window.__fixture.settings.send_delay_ms = 3000; window.__fixture.send('settings', window.__fixture.settings)")
+    page.locator("#prompt").fill("Проверь вход")
+    page.locator("#send-button").dblclick()
+    page.wait_for_function("window.__fixture.calls.some((row) => row.method === 'send')")
+    page.wait_for_timeout(300)
+    assert page.evaluate("window.__fixture.calls.filter((row) => ['send', 'interrupt'].includes(row.method)).map((row) => row.method)") == ["send"]
+    expect(page.locator("#prompt")).to_have_value("")
+    page.locator("#send-button").click()  # a press of its own does
+    expect(page.locator("#prompt")).to_have_value("Проверь вход")
+
+
 def test_a_pointer_at_rest_costs_nothing_while_an_answer_is_written(page):  # noqa: F811
     """The guard asks where things stand only when somebody presses."""
     open_chat(page)

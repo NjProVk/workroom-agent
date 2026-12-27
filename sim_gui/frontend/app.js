@@ -6667,6 +6667,7 @@
           renderSidebar();
           break;
         case "send":
+          if (event.detail > 1) break; // a double click has sent it: its end takes nothing back
           await send();
           break;
         case "withdraw":
