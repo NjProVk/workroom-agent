@@ -511,6 +511,31 @@ def test_a_device_is_switched_off_and_stays_in_the_list(tab):
     assert asked(tab, "machine/switch") == [{"on": ["m-laptop"], "off": True}, {"on": ["m-laptop"], "off": False}]
 
 
+@pytest.mark.parametrize("width", [1820, 1000])
+def test_a_device_that_does_not_answer_is_switched_off_and_its_neighbour_stays_on(tab, width):
+    """What is said under its name goes when it is switched off; the switch stays under the hand, not the next one's."""
+    tab.set_viewport_size({"width": width, "height": 700})
+    root = tab.show(machines=[machine("web1"), machine("db1", problem="ssh was not let in", reason="not_let_in", words="maria@db1: Permission denied (publickey)."),
+                              machine("laptop", "device", screen="look", screen_use={"right": "look", "by": "Workroom Agent", "since": time.time()})])
+    rows, places = root.locator(".device-row"), lambda: [one.bounding_box() for one in rows.nth(1).locator('input.switch, [data-action="devices-edit"], [data-action="devices-remove"]').all()]
+    expect(rows.nth(1).locator(".device-trouble")).to_be_visible()
+    rows.nth(1).scroll_into_view_if_needed()
+    before = places()
+    x, y = before[0]["x"] + before[0]["width"] / 2, before[0]["y"] + before[0]["height"] / 2
+    tab.mouse.click(x, y)
+    expect(rows.nth(1).locator(".device-trouble")).to_have_count(0)
+    assert places() == before
+    tab.mouse.click(x, y)  # on again, and once more off
+    expect(rows.nth(1).locator(".device-trouble")).to_be_visible()
+    tab.mouse.click(x, y)
+    expect(rows.nth(1)).to_have_class(re.compile(r"\boff\b"))
+    assert asked(tab, "machine/switch") == [{"on": ["m-db1"], "off": off} for off in (True, False, True)]
+    # The buttons stand on the line of the name, whatever is said under it.
+    for row in rows.all():
+        name, switch = row.locator("strong").first.bounding_box(), row.locator("input.switch").bounding_box()
+        assert name["y"] - 6 <= switch["y"] and switch["y"] + switch["height"] <= name["y"] + 44
+
+
 def test_a_screen_is_opened_to_the_agent_by_its_owner_alone(tab):
     """Closed as it comes. To look is chosen, to control is asked about once more, and what the agent does there is seen here."""
     root = tab.show(machines=[machine("laptop", "device"), machine("web1", screen_reason="none", screen_text="It has no desktop.")])
