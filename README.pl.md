@@ -229,6 +229,8 @@ English, العربية, বাংলা, Deutsch, Español, Français, हि�
 
 Mały model pisze po polsku, angielsku albo niemiecku i nagle wtrąca chińskie słowo, wyraz cyrylicą albo szeroki przecinek. Włącz **Ustawienia → Generowanie → Usuwaj z odpowiedzi przypadkowe obce litery** i wybierz „Usuwaj”: odpowiedź zostaje ucięta tuż przed takim słowem, a model pisze dalej od tego miejsca, więc słowo nie trafia ani do czatu, ani do jego historii. Pisma, których używasz, zostają, podobnie jak cytaty, tłumaczenia i kod. Polecenie lub nazwa pliku z literą, która tylko przypomina właściwą (`соnfig.py` z cyrylickim „о”), jest raz wstrzymywane.
 
+![W angielskiej odpowiedzi stoi chińskie słowo; po jednym przełączniku w ustawieniach ta sama odpowiedź przychodzi bez niego](docs/media/letters.webp)
+
 <a name="download"></a>
 ## Pobierz
 

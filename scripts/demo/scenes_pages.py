@@ -484,4 +484,69 @@ class Memory(Indoors):
         stage.stop()
 
 
-PAGES = {"connections": Connections, "watchers": Watchers, "memory": Memory}
+# ---------------------------------------------------------------- a word in another script
+
+class Letters(Scene):
+    """A small model drops a Chinese word into an English answer. One switch, the same question, and the word reaches the
+    chat no more: the app cuts the answer before it, and the model goes on from there."""
+    settings = {"permission_mode": "bypassPermissions", "planning_enabled": False}
+    paced = True
+    title = "What a cache is"
+    prompt = "What is a cache? Two sentences, please."
+    before = "A cache keeps a copy of data close to where it is "
+    after = ", so the next read does not have to wait. When the data changes, the copy is thrown away and read anew."
+
+    def answer(self, messages, request):
+        if messages[-1].get("role") == "assistant":  # the app's second request: the answer goes on where it was cut
+            return {"text": "used" + self.after, "wait": 0.15}
+        return {"text": self.before + "使用" + self.after}
+
+    def run(self, stage):
+        page = stage.page
+        page.locator("#prompt").click()
+        page.keyboard.type(self.prompt)
+        page.keyboard.press("Enter")
+        stage.wait("#messages >> text=and read anew")
+        page.mouse.move(*VIEW_PARK)
+        stage.pause(900)
+        stage.record()
+        stage.caption("A small model slips: a Chinese word in an English answer")
+        stage.pause(900)
+        answer = "#messages article.assistant >> nth=-1"
+        stage.focus(answer, zoom=1.7)
+        stage.pause(2800)
+        stage.focus(None)
+        stage.caption("Settings → Generation: take such words out")
+        stage.link("settings")
+        stage.click('[data-action="settings-tab"][data-tab="generation"]')
+        stage.pause(400)
+        # Wide enough for its words, and its switch in the middle.
+        left, top, width, height = stage.around('[data-feature="script_guard"]')
+        stage.focus((left - 8, top - 60, width + 16, height + 120), zoom=2)
+        stage.pause(900)
+        stage.click('[data-feature-switch="script_guard"]')
+        # What is done with them ends the view: the list of scripts below it is another matter.
+        page.locator("#setting-script_guard").evaluate("(node) => node.closest('.setting-field').scrollIntoView({ block: 'end' })")
+        page.mouse.move(*VIEW_PARK, steps=10)
+        stage.pause(300)
+        left, top, width, _ = stage.around('[data-feature="script_guard"] .feature-head')
+        *_, bottom = stage.around('[data-feature="script_guard"] .setting-field >> nth=0')
+        stage.focus((left - 8, top - 10, width + 16, 190 + bottom / 2), zoom=2)
+        stage.pause(2400)
+        stage.focus(None)
+        stage.click('[data-action="save-settings"]')
+        page.locator(".modal").wait_for(state="detached")
+        page.evaluate("document.querySelectorAll('#toasts > *').forEach((row) => row.remove())")
+        stage.pause(500)
+        stage.caption("The same question again: the answer is cut before the word and goes on")
+        page.locator(answer).hover()
+        stage.click('[data-action="message-regenerate"] >> nth=-1')
+        page.mouse.move(*VIEW_PARK, steps=10)
+        stage.pause(400)
+        stage.wait("#messages >> text=Words in another script taken out", within=5)
+        stage.focus(answer, zoom=1.7)
+        stage.pause(3600)
+        stage.stop()
+
+
+PAGES = {"connections": Connections, "watchers": Watchers, "memory": Memory, "letters": Letters}

@@ -331,6 +331,8 @@ neither the chat nor its history. The scripts you write in stay, and so do quote
 A command or a file name with a letter that only looks like the right one (`соnfig.py` with a Cyrillic “о”)
 is held back once.
 
+![An English answer has a Chinese word in it; after one switch in the settings the same answer comes without it](docs/media/letters.webp)
+
 ## Download
 
 Ready-to-run builds are on the **[Releases page](https://github.com/NjProVk/workroom-agent/releases/latest)**:
