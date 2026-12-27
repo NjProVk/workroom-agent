@@ -234,6 +234,29 @@ def test_a_double_click_takes_one_row_of_a_list(page, name):  # noqa: F811
     assert bins.count() == count - 1
 
 
+def test_a_link_pressed_twice_presses_nothing_on_the_page_it_opens(page):  # noqa: F811
+    """Links are pressed twice by habit. Here the other page has its main switch where the link was: it is saved at once, and
+    the app begins to listen."""
+    setting(page, hooks_enabled=True)
+    page.locator('[data-action="settings"]').first.click()
+    page.locator('#settings-nav-tabs [data-tab="hooks"]').click()
+    link = page.locator('#settings-main [data-action="settings-tab"][data-tab="webhooks"]')
+    link.scroll_into_view_if_needed()
+    x, y = middle(link)
+    page.mouse.click(x, y)
+    switch = page.locator('.channel-flag input.switch').first
+    expect(switch).to_be_attached()
+    for pause in (100, 500):
+        page.wait_for_timeout(pause)
+        page.mouse.click(x, y)
+        page.wait_for_timeout(100)
+        assert not switch.is_checked()
+    assert page.evaluate("([x, y]) => !!document.elementFromPoint(x, y).closest('.channel-flag')", [x, y])  # it is there indeed
+    page.wait_for_timeout(SEEN)
+    page.mouse.click(x, y)
+    expect(switch).to_be_checked()
+
+
 def open_chat(page):  # noqa: F811
     page.locator('[data-action="session"][data-id="fixture-session"]').first.click()
     expect(page.locator("#messages")).to_be_visible()
