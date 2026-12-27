@@ -234,6 +234,26 @@ def test_a_double_click_takes_one_row_of_a_list(page, name):  # noqa: F811
     assert bins.count() == count - 1
 
 
+@pytest.mark.parametrize("size", [(1440, 940), (1000, 620)])
+@pytest.mark.parametrize("language", ["ru", "de", "ar"])
+def test_a_switch_does_not_move_from_its_own_press(page, language, size):  # noqa: F811
+    """"Changed · put back" comes into the line of its name, where its place is kept: neither it nor those under it move."""
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    setting(page, language=language)
+    page.locator('[data-action="settings"]').first.click()
+    places = lambda: page.locator("#settings-main input.switch").evaluate_all("(all) => all.map((one) => [one.id, one.getBoundingClientRect().x, one.getBoundingClientRect().y])")  # noqa: E731
+    for tab in ("general", "appearance"):
+        page.locator(f'#settings-nav-tabs [data-tab="{tab}"]').click()
+        row = page.locator("#settings-main .setting-toggle:has(.setting-changed)").first
+        row.scroll_into_view_if_needed()
+        mark, before, (x, y) = row.locator(".setting-changed"), places(), middle(row.locator("input.switch"))
+        shown = mark.is_visible()
+        for changed in (not shown, shown, not shown):
+            page.mouse.click(x, y)
+            expect(mark).to_be_visible() if changed else expect(mark).to_be_hidden()
+            assert places() == before
+
+
 def test_the_buttons_of_a_prompt_stay_where_they_are(page):  # noqa: F811
     """Taken off the start page, a prompt of the app gets a button of its own to be put back as it was: the pin stays under the hand."""
     page.locator('[data-action="settings"]').first.click()

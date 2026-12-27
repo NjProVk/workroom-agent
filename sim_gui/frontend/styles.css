@@ -3132,6 +3132,7 @@ body.settings-resizing {
 .settings-main {
   flex: 1;
   overflow: auto;
+  scrollbar-gutter: stable; /* a page that has just grown longer does not move aside */
   padding: 25px 30px;
 }
 /* However wide the window is, a switch stays near its words and a line near enough to read. */
@@ -8603,8 +8604,19 @@ mark,
 .setting-field .setting-changed {
   margin-block: -3px;
 }
+/* In the line of the name, and its place is kept when there is nothing to mark: a switch does not move from its own press. */
+.setting-toggle strong:has(+ .setting-changed) {
+  display: inline;
+}
 .setting-toggle .setting-changed {
-  margin: 0 0 4px;
+  margin-block: -3px;
+}
+.setting-toggle .setting-changed[hidden] {
+  display: inline-flex;
+  visibility: hidden;
+}
+.setting-toggle .setting-changed + small {
+  margin-top: 4px;
 }
 .setting-changed em {
   font-style: normal;
