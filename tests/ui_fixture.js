@@ -149,6 +149,7 @@
     hunk_review_full_access: true,
     command_snapshots: true,
     command_snapshot_max_files: 20000,
+    layers: true, layers_held: "ask", layers_touched: "ask",
     notebook_titles_in_prompt: false,
     memory_line: true,
     planning_shared_prefix: true,
