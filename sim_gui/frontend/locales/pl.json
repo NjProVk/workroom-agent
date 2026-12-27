@@ -60,6 +60,11 @@
     "many": "czatów w archiwum",
     "other": "czatu w archiwum"
   },
+  "launchUseStopped": "Serwer jest zatrzymany. Uruchomić go i z nim pracować?",
+  "launchUseFailed": "Serwer się nie uruchomił. Uruchomić go jeszcze raz i z nim pracować?",
+  "launchUseExited": "Serwer zakończył działanie. Uruchomić go ponownie i z nim pracować?",
+  "launchUsedSoon": "Czaty będą korzystać z tego serwera, gdy tylko się uruchomi",
+  "launchUsedFailed": "Serwer „{name}” się nie uruchomił, a czaty są na niego ustawione. Zobacz jego wyjście albo wybierz inne połączenie.",
   "error": "Błąd",
   "working": "W toku",
   "args": "Argumenty",

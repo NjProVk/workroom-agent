@@ -58,6 +58,11 @@
     "one": "chat en el archivo",
     "other": "chats en el archivo"
   },
+  "launchUseStopped": "El servidor está detenido. ¿Iniciarlo y trabajar con él?",
+  "launchUseFailed": "El servidor no se inició. ¿Iniciarlo otra vez y trabajar con él?",
+  "launchUseExited": "El servidor terminó por sí solo. ¿Iniciarlo otra vez y trabajar con él?",
+  "launchUsedSoon": "Los chats usarán este servidor en cuanto se inicie",
+  "launchUsedFailed": "El servidor «{name}» no se inició y los chats están configurados para usarlo. Mira su salida o elige otra conexión.",
   "error": "Error",
   "working": "En ejecución",
   "args": "Argumentos",

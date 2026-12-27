@@ -57,6 +57,11 @@
   "chatsArchived": {
     "other": "cuộc trò chuyện đã lưu trữ"
   },
+  "launchUseStopped": "Máy chủ đã dừng. Khởi động và làm việc với nó?",
+  "launchUseFailed": "Máy chủ khởi động thất bại. Khởi động lại và làm việc với nó?",
+  "launchUseExited": "Máy chủ đã tự kết thúc. Khởi động lại và làm việc với nó?",
+  "launchUsedSoon": "Các cuộc trò chuyện sẽ dùng máy chủ này ngay khi nó khởi động xong",
+  "launchUsedFailed": "Máy chủ “{name}” không khởi động được, mà các cuộc trò chuyện đang được đặt dùng nó. Hãy xem đầu ra của nó hoặc chọn kết nối khác.",
   "error": "Lỗi",
   "working": "Đang chạy",
   "args": "Đối số",

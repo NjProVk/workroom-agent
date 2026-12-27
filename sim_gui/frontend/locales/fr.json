@@ -58,6 +58,11 @@
     "one": "chat dans les archives",
     "other": "chats dans les archives"
   },
+  "launchUseStopped": "Le serveur est arrêté. Le démarrer et travailler avec lui ?",
+  "launchUseFailed": "Le serveur n’a pas pu démarrer. Le relancer et travailler avec lui ?",
+  "launchUseExited": "Le serveur s’est arrêté de lui-même. Le relancer et travailler avec lui ?",
+  "launchUsedSoon": "Les discussions utiliseront ce serveur dès qu’il aura démarré",
+  "launchUsedFailed": "Le serveur « {name} » n’a pas démarré, et les discussions sont réglées sur lui. Consultez sa sortie ou choisissez une autre connexion.",
   "error": "Erreur",
   "working": "En cours",
   "args": "Arguments",

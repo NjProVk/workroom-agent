@@ -648,6 +648,9 @@
         case "server_log":
           result = { text: "llama server listening at http://127.0.0.1:8080" };
           break;
+        case "server_there":
+          result = !!window.__fixture.serverThere; // one that somebody else started at its address
+          break;
         case "server_use": {
           const row = (window.__fixture.servers || []).find((one) => one.id === args.id);
           Object.assign(settings, { ollama_host: row.url, api_provider: row.engine === "llamacpp" ? "llamacpp" : "auto" });

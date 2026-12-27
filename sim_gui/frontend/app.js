@@ -1532,7 +1532,8 @@
   // One's own model: the engine and the model downloaded, started and checked (own_model.js).
   const ownModel = OwnModel.create({ state, rpc, t, escape, icon, toast, ask: (question) => ask(question), renderSettings: () => renderSettings(),
     changed: () => setup.ownChanged() });
-  const modelServers = ModelServers.create({ state, rpc, t, escape, icon, toast, ask, renderSettings, own: ownModel });
+  const modelServers = ModelServers.create({ state, rpc, t, escape, icon, toast, ask, applySettings, renderSettings, own: ownModel,
+    openSettings: (tab) => (state.settingsDraft ? showSettingsTab(tab) : instead(() => settingsModal(tab))) });
   const schedulePage = Schedules.create({ state, rpc, t, escape, icon, renderSettings, toast });
   const personalPages = Personal.create({ state, rpc, t, escape, icon, renderSettings, toast, pages: () => SETTINGS_GROUPS.flatMap(([, tabs]) => shownTabs(tabs).map(([tab]) => tab)) });
   /* Settings from the app (a profile applied, a file taken in): the page follows, and an open Settings window

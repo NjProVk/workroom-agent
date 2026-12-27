@@ -57,6 +57,11 @@
   "chatsArchived": {
     "other": "个聊天已归档"
   },
+  "launchUseStopped": "服务器已停止。要启动并使用它吗？",
+  "launchUseFailed": "服务器启动失败。要重新启动并使用它吗？",
+  "launchUseExited": "服务器已自行结束。要重新启动并使用它吗？",
+  "launchUsedSoon": "服务器启动后，聊天将使用它",
+  "launchUsedFailed": "服务器“{name}”未能启动，而聊天已设为使用它。请查看它的输出，或选择其他连接。",
   "error": "错误",
   "working": "运行中",
   "args": "参数",
@@ -1221,8 +1226,8 @@
   "launchStop": "停止",
   "launchLog": "输出",
   "launchLogEmpty": "还没有输出。",
-  "launchUse": "用于对话",
-  "launchUsed": "对话现在使用这台服务器",
+  "launchUse": "用于聊天",
+  "launchUsed": "聊天现在使用这台服务器",
   "launchState_stopped": "已停止",
   "launchState_starting": "启动中",
   "launchState_ready": "就绪",

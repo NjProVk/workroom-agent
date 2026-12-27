@@ -58,6 +58,11 @@
     "one": "chat no arquivo",
     "other": "chats no arquivo"
   },
+  "launchUseStopped": "O servidor está parado. Iniciar e trabalhar com ele?",
+  "launchUseFailed": "O servidor falhou ao iniciar. Iniciar de novo e trabalhar com ele?",
+  "launchUseExited": "O servidor foi encerrado. Iniciar de novo e trabalhar com ele?",
+  "launchUsedSoon": "As conversas usarão este servidor assim que ele iniciar",
+  "launchUsedFailed": "O servidor “{name}” não iniciou, e as conversas estão configuradas para usá-lo. Veja a saída dele ou escolha outra conexão.",
   "error": "Erro",
   "working": "Em execução",
   "args": "Argumentos",

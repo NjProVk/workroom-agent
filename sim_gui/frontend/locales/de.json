@@ -58,6 +58,11 @@
     "one": "Chat im Archiv",
     "other": "Chats im Archiv"
   },
+  "launchUseStopped": "Der Server ist gestoppt. Starten und damit arbeiten?",
+  "launchUseFailed": "Der Start des Servers ist fehlgeschlagen. Noch einmal starten und damit arbeiten?",
+  "launchUseExited": "Der Server hat sich beendet. Noch einmal starten und damit arbeiten?",
+  "launchUsedSoon": "Chats verwenden diesen Server, sobald er gestartet ist",
+  "launchUsedFailed": "Der Server „{name}“ ist nicht gestartet, und die Chats sind auf ihn eingestellt. Sehen Sie sich seine Ausgabe an oder wählen Sie eine andere Verbindung.",
   "error": "Fehler",
   "working": "Läuft",
   "args": "Argumente",
