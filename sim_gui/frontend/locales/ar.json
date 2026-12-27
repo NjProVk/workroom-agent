@@ -6077,6 +6077,7 @@
   "layerOfChat": "المحادثة «{chat}»",
   "layerUses": "يستخدم {names}",
   "layerOver": "فوق أسطره: {lines}",
+  "layerThrough": "يعتمد على {request}",
   "layerTakeOut": "إخراج هذا وحده",
   "layerTakeOutHelp": "دورة واحدة للوكيل. وتبقى الطلبات الأخرى وتواصل العمل.",
   "layerTogether": "إيقافها معًا",

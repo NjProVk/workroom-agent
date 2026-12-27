@@ -122,6 +122,17 @@ def test_when_others_stand_on_it_the_user_says_how(shown, page):  # noqa: F811
     assert "> 2000" in shown.read("cart.js")
 
 
+def test_one_that_stands_on_it_only_through_another_says_through_which(shown, page):  # noqa: F811
+    shown.said("Show the price.", {"price.js": "show(SHIP);\n"})
+    shown.said("Colour the price", {"colour.js": "import './price.js';\n"})
+    shown.show()
+    page.locator("#messages .layer-eye").first.click()
+    rows = page.locator(".layer-modal .layer-list li")
+    expect(rows.filter(has_text="“Show the price”").first).to_contain_text("uses SHIP")
+    colour = rows.filter(has=page.locator("strong", has_text="“Colour the price”"))
+    expect(colour.locator("small")).to_have_text("stands on “Show the price”")
+
+
 def test_the_agent_takes_out_one_of_them(shown, page):  # noqa: F811
     shown.shop["status"] = "running"
     shown.show()

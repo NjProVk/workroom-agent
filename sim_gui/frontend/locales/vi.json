@@ -5857,6 +5857,7 @@
   "layerOfChat": "cuộc trò chuyện “{chat}”",
   "layerUses": "dùng {names}",
   "layerOver": "{lines} viết trên các dòng của nó",
+  "layerThrough": "dựa trên {request}",
   "layerTakeOut": "Chỉ gỡ yêu cầu này",
   "layerTakeOutHelp": "Một lượt của tác nhân. Các yêu cầu khác ở lại và vẫn chạy.",
   "layerTogether": "Tắt cùng nhau",

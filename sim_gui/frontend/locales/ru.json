@@ -5989,6 +5989,7 @@
   "layerOfChat": "чат «{chat}»",
   "layerUses": "зовёт {names}",
   "layerOver": "поверх её строк: {lines}",
+  "layerThrough": "держится на: {request}",
   "layerTakeOut": "Вынуть только её",
   "layerTakeOutHelp": "Один ход агента. Остальные останутся и будут работать.",
   "layerTogether": "Погасить вместе",

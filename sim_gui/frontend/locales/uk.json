@@ -5989,6 +5989,7 @@
   "layerOfChat": "чат «{chat}»",
   "layerUses": "використовує {names}",
   "layerOver": "поверх його рядків: {lines}",
+  "layerThrough": "тримається на: {request}",
   "layerTakeOut": "Вилучити лише його",
   "layerTakeOutHelp": "Один хід агента. Інші лишаться й працюватимуть.",
   "layerTogether": "Вимкнути разом",

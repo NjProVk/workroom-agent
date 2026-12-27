@@ -476,7 +476,6 @@ class LayerBook:
                         why["below"].add(name)
                 gone[key] = gone.get(key, set()) | layers
                 new[key] = self._page(key, weave.on - gone[key])
-                self._falls(key, pages.get(key), new[key], going | set(found), whys, layers)
             for row, words in layer_names.missing(pages, new, self._born).items():
                 makers = {name for lines in words.values() for line in lines if line is not None for name in line.by} & (going | set(found))
                 for top in row.by:
@@ -490,21 +489,26 @@ class LayerBook:
                     why["through"] = "" if not why["below"] or why["below"] & going else self.request_of(max(why["below"], key=lambda name: self.layers[name]["order"]))
                     for key, layers in self._sets([top], True).items():
                         todo[key] = todo.get(key, set()) | layers
+            if not todo:
+                todo = self._falls(pages, new, gone, found)
         return found
 
-    def _falls(self, key, was, page, off, whys, layers):
-        """The lines may stand on nothing and the file fall apart all the same: whoever wrote next to that place is asked."""
-        if page is None or page.fault is None or was is None or was.fault is not None:
-            return
-        rows = page.lines
-        for at in sorted(range(len(rows)), key=lambda at: abs(at - page.fault)):
-            if rows[at] is not None and (tops := rows[at].by - off):
-                for top in tops:
-                    why = whys.setdefault(top, _why())
-                    why["lines"] += 1
-                    why["files"].add(self.where[key][0].name)
-                    why["below"] |= layers
-                return
+    def _falls(self, pages, new, gone, found):
+        """With nobody left who stands on them, a file may fall apart all the same: whoever wrote next to that place goes too."""
+        for key, page in new.items():
+            if page is None or page.fault is None or key not in pages or pages[key].fault is not None:
+                continue
+            for at in sorted(range(len(page.lines)), key=lambda at: abs(at - page.fault)):
+                row = page.lines[at]
+                tops = {name for name in row.by - gone[key] if name not in found and self.layers.get(name, {}).get("order", 0) > min(self.layers[one]["order"] for one in gone[key])} if row is not None else ()
+                if tops:
+                    todo = {}
+                    for top in tops:
+                        found[top] = {**_why(), "lines": 1, "files": {self.where[key][0].name}}
+                        for one, layers in self._sets([top], True).items():
+                            todo[one] = todo.get(one, set()) | layers
+                    return todo
+        return {}
 
     def _below(self, on):
         """on: {file: layers} that are to come. What they stand on that is off: {earlier layer: why}, as _above."""
@@ -545,7 +549,10 @@ class LayerBook:
 
     def _told(self, found, own=()):
         """Layers with their reasons as requests, for people to read."""
-        rows, through = {}, lambda why: self._called(why["through"]) if why.get("through") else ""
+        def through(why):
+            one = self.layers.get(why.get("through"))
+            return {"title": self.layers[self.words(one["id"])]["title"], "kind": one["kind"]} if one else None
+        rows = {}
         for name, why in sorted(found.items(), key=lambda pair: self.layers[pair[0]]["order"]):
             request = self.request_of(name)
             if request in own:
@@ -600,6 +607,8 @@ class LayerBook:
         row, there = self.layers[request], self._on(chain)
         outs = {name for name in chain if self.layers[name]["kind"] == "takeout"}
         words = [name for name in chain if name not in outs]
+        if on and not there and self.done and self.done[-1]["id"] == request and self.done[-1]["at"] == self.saves:
+            return self._carry(request, *self._back(self.done[-1]), self.done[-1]["was"])  # off and on again at once: as it was
         if on:
             back = {} if set(words) & there and outs & there else {**(row.get("kept") or dict.fromkeys(words)), **(row.get("went") or {})}  # what went with it comes back with it
             return self._change(request, self._sets(outs & there, True), self._saved(back), together, {"went": None})
@@ -661,10 +670,8 @@ class LayerBook:
         if not self.done or self.done[-1]["id"] not in self.layers:
             return None
         last = self.done[-1]
-        turned = {key: sides for key, sides in last["turned"].items() if key in self.where}
-        self.look([self.where[key][0] for key in turned])
-        off = {key: names for key, (_gone, came) in turned.items() if (names := set(came) & self.weave(key).on)}
-        on = {key: names for key, (gone, _came) in turned.items() if (names := set(gone) & self.weave(key).layers() - self.weave(key).on)}
+        self.look([self.where[key][0] for key in last["turned"] if key in self.where])
+        off, on = self._back(last)
         gone, still = set().union(*off.values()), last["at"] == self.saves  # still: nobody wrote since, it is what was there a moment ago
         if found := {} if still else {name: why for name, why in self._above(off).items() if name not in gone}:
             raise Held(self._told(found))  # built on it since
@@ -673,6 +680,12 @@ class LayerBook:
         if still and self.done and self.done[-1]["at"] == last["since"]:
             self.done[-1]["at"] = self.saves  # and so it is after the press before that one
         return done
+
+    def _back(self, last):
+        """(off, on): the layers a press brought and those it took away, as far as they are still so."""
+        turned = [(key, set(gone), set(came), self.weave(key)) for key, (gone, came) in last["turned"].items() if key in self.where]
+        return ({key: names for key, _gone, came, weave in turned if (names := came & weave.on)},
+                {key: names for key, gone, _came, weave in turned if (names := gone & weave.layers() - weave.on)})
 
     def _planned(self, off, on):
         """{file: (as it is, as it will be, its layers then)}"""

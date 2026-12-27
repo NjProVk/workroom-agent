@@ -518,6 +518,63 @@ def test_a_press_is_not_taken_back_from_under_what_was_built_since(work):
     assert [row["id"] for row in held.value.rows] == ["show"] and work.read("cart.js") == CODE
 
 
+def test_who_stands_on_it_only_through_another_is_told_so(work):
+    work.put(cart_js=CART)
+    work.ask("code", "cart.js", CODE)
+    work.ask("show", "show.js", "import { withCode } from './cart.js';\nexport const shown = () => withCode([1]);\n")
+    work.ask("page", "page.js", "import { shown } from './show.js';\nshown();\n")
+    work.ask("both", "both.js", "import { withCode } from './cart.js';\nimport { shown } from './show.js';\nshown(withCode([2]));\n")
+    rows = {row["id"]: (row["names"], (row["through"] or {}).get("title")) for row in work.book.standing("code")}
+    assert rows == {"show": (["withCode"], None), "both": (["withCode"], None), "page": (["show.js", "shown"], "show")}
+    work.book.switch("code", False, together=True)
+    assert [work.read(name) for name in ("cart.js", "show.js", "page.js", "both.js")] == [CART, None, None, None]
+    # Coming back: the page needs what it stands on, and that needs the first one.
+    with pytest.raises(Held) as held:
+        work.book.switch("page", True)
+    assert held.value.below and {row["id"]: (row["names"], (row["through"] or {}).get("title")) for row in held.value.rows} == {"show": (["show.js", "shown"], None), "code": (["withCode"], "show")}
+
+
+def test_off_and_on_again_at_once_brings_nobody_else(work):
+    """One that others need had been switched off by the user before: pressing twice is no reason for it to come back."""
+    work.put(cart_js=CART)
+    work.ask("code", "cart.js", CODE)
+    work.ask("show", "show.js", "withCode([1]);\n")
+    work.book.switch("code", False, together=True)
+    work.ask("show2", "show.js", "withCode([1]);\n", of="show", kind="reword")
+    work.ask("note", "show.js", "withCode([1]);\n// a note\n")
+    before = {name: work.read(name) for name in ("cart.js", "show.js")}
+    assert before["cart.js"] == CART and work.book.about("code")["state"] == "off"
+    work.book.switch("show", False, together=True)
+    work.book.switch("show", True, together=True)
+    assert {name: work.read(name) for name in ("cart.js", "show.js")} == before and work.book.about("code")["state"] == "off"
+
+
+def test_a_file_that_falls_apart_half_way_drags_nobody_else_along(work):
+    """Of three that go together the second is taken out before the third: what is between is not judged. A live model's day."""
+    work.put(page_html="<p>shop</p>\n")
+    work.ask("cart", "cart.js", "function sum() {\n  return 1;\n}\n\nshow(sum());\n")
+    work.ask("cart", "page.html", "<p>shop</p>\n<script src=\"cart.js\"></script>\n")
+    work.ask("dark", "dark.css", ":root { --edge: #263247; }\n")
+    code = "function sum() {\n  return 1;\n}\n\nfunction all() {\n  return sum() - cut;\n}\n\nshow(all());\n"
+    work.ask("code", "code.css", ".code { color: var(--edge); }\n")
+    work.ask("code", "cart.js", code)
+    work.ask("ship", "cart.js", code.replace("  return sum() - cut;\n}\n", "  return left() + 200;\n}\n\nfunction left() {\n  return sum() - cut;\n}\n"))
+    assert {row["id"]: (row["through"] or {}).get("title") for row in work.book.standing("dark")} == {"code": None, "ship": "code"}
+
+
+def test_a_file_that_would_fall_apart_is_asked_about(work, monkeypatch):
+    """The lines stand on nothing by all that is known, and yet the file would not be a program any more."""
+    work.put(a_py="def one():\n    return 1\n")
+    two = "def one():\n    return 1\n\n\ndef two(rows):\n    for row in rows:\n        print(1)\n"
+    work.ask("two", "a.py", two)
+    work.ask("three", "a.py", two + "        print(2)\n")
+    monkeypatch.setattr(type(work.book.weave(work.book.key(work.root / "a.py"))), "above", lambda self, layer, on=None: {})
+    with pytest.raises(Held) as held:
+        work.book.switch("two", False)
+    assert [(row["id"], row["files"]) for row in held.value.rows] == [("three", ["a.py"])]
+    assert work.book.switch("two", False, together=True) and work.read("a.py") == "def one():\n    return 1\n"
+
+
 def test_a_press_can_be_taken_back_at_once_whatever_the_files_are_like(work, monkeypatch):
     """Nobody wrote since: it is what was there a moment ago, and nothing is asked. Two presses go back one by one."""
     work.put(cart_js=CART)

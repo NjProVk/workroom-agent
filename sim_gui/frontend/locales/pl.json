@@ -5989,6 +5989,7 @@
   "layerOfChat": "czat „{chat}”",
   "layerUses": "używa {names}",
   "layerOver": "na jej wierszach: {lines}",
+  "layerThrough": "opiera się na: {request}",
   "layerTakeOut": "Wyjmij tylko tę",
   "layerTakeOutHelp": "Jedna tura agenta. Pozostałe zostaną i będą działać.",
   "layerTogether": "Wyłącz razem",

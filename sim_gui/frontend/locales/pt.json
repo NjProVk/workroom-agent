@@ -5933,6 +5933,7 @@
   "layerOfChat": "chat “{chat}”",
   "layerUses": "usa {names}",
   "layerOver": "{lines} sobre as dele",
+  "layerThrough": "apoia-se em {request}",
   "layerTakeOut": "Retirar só este",
   "layerTakeOutHelp": "Um turno do agente. Os outros ficam e continuam funcionando.",
   "layerTogether": "Desligar juntos",

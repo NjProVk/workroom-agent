@@ -5857,6 +5857,7 @@
   "layerOfChat": "채팅 “{chat}”",
   "layerUses": "{names} 사용",
   "layerOver": "이 요청의 줄 위에 작성: {lines}",
+  "layerThrough": "{request}에 기댐",
   "layerTakeOut": "이것만 빼내기",
   "layerTakeOutHelp": "에이전트의 턴 한 번. 나머지는 남아서 계속 작동합니다.",
   "layerTogether": "함께 끄기",

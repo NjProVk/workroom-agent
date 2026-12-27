@@ -5901,6 +5901,7 @@
   "layerOfChat": "Chat „{chat}“",
   "layerUses": "nutzt {names}",
   "layerOver": "{lines} auf seinen Zeilen aufgebaut",
+  "layerThrough": "baut auf {request} auf",
   "layerTakeOut": "Nur diesen herausnehmen",
   "layerTakeOutHelp": "Ein Durchlauf des Agenten. Die anderen bleiben und funktionieren weiter.",
   "layerTogether": "Zusammen ausschalten",

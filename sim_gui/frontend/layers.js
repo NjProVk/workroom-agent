@@ -83,6 +83,8 @@ window.Layers = { create(host) {
   function why(row) {
     let chat = row.chat && row.chat !== state.current?.id ? state.sessions.find((one) => one.id === row.chat)?.title : "";
     if (chat && row.title.startsWith(chat.replace(/[.…\s]+$/, ""))) chat = ""; // a chat is called by its first words: they stand above
+    // One that stands on another of these has nothing to do with the lines of the request itself.
+    if (row.through) return Way.dots(...[chat && escape(t("layerOfChat").replace("{chat}", chat)), escape(t("layerThrough").replace("{request}", () => named(row.through)))].filter(Boolean));
     return Way.dots(...[chat && escape(t("layerOfChat").replace("{chat}", chat)),
       row.names.length && escape(t("layerUses")).replace("{names}", () => row.names.slice(0, 4).map((name) => `<code dir="ltr">${escape(name)}</code>`).join(", ")),
       row.lines && escape(t("layerOver").replace("{lines}", plural("layerLines", row.lines))), row.files.length && `<bdi dir="ltr">${escape(row.files.join(", "))}</bdi>`].filter(Boolean));

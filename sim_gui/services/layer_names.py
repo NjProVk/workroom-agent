@@ -76,10 +76,10 @@ class Page:
     """makes: {name: the lines that make it}; needs: {names of which any one will do: the lines that need it}; inner: who
     gives a word a meaning within one function; fault: the line at which the file falls apart, None when it is whole. A
     line is whatever stands for it with the one who asks (a row of weave.py)."""
-    __slots__ = ("lines", "makes", "needs", "inner", "fault")
+    __slots__ = ("lines", "head", "makes", "needs", "inner", "fault")
 
-    def __init__(self, lines):
-        self.lines, self.makes, self.needs, self.inner, self.fault = lines, {}, {}, {}, None
+    def __init__(self, lines, head=None):
+        self.lines, self.head, self.makes, self.needs, self.inner, self.fault = lines, head, {}, {}, {}, None
 
     def make(self, at, *names):
         for name in names:
@@ -90,9 +90,9 @@ class Page:
 
     def only(self, lines):
         """The same of some of the lines, where the rest cannot be read by itself."""
-        page, there = Page(lines), set(lines)
+        page, there = Page(lines, self.head), {*lines, self.head}
         for mine, theirs in ((page.makes, self.makes), (page.needs, self.needs), (page.inner, self.inner)):
-            mine.update((name, left) for name, where in theirs.items() if (left := where & there or where & {None}))
+            mine.update((name, left) for name, where in theirs.items() if (left := where & there))
         return page
 
     def without(self, have):
@@ -110,7 +110,7 @@ def called(path):
 def read(path, text, lines, head=None) -> Page:
     """A file's page. lines: what stands for each line of it; head: for the file itself."""
     path = str(path).replace("\\", "/")
-    page, name, stem = Page(lines or [head]), path.rsplit("/", 1)[-1], called(path)
+    page, name, stem = Page(lines or [head], head), path.rsplit("/", 1)[-1], called(path)
     ending = name.rpartition(".")[2].lower() if "." in name else ""
     kind = "py" if ending in ("py", "pyi", "pyw") else "js" if ending in SCRIPTS or ending in PAGES else ending
     home = path.split("/")[-3 if stem != name.partition(".")[0] else -2:][0] if "/" in path else ""

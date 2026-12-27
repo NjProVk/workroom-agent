@@ -5857,6 +5857,7 @@
   "layerOfChat": "聊天“{chat}”",
   "layerUses": "使用 {names}",
   "layerOver": "写在它的代码行之上：{lines}",
+  "layerThrough": "依赖 {request}",
   "layerTakeOut": "只移除这一项",
   "layerTakeOutHelp": "智能体运行一轮。其他要求保留并继续可用。",
   "layerTogether": "一起关闭",

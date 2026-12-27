@@ -5901,6 +5901,7 @@
   "layerOfChat": "چیٹ ”{chat}“",
   "layerUses": "{names} استعمال کرتی ہے",
   "layerOver": "اس کی سطروں کے اوپر: {lines}",
+  "layerThrough": "{request} پر قائم ہے",
   "layerTakeOut": "صرف اسے نکالیں",
   "layerTakeOutHelp": "ایجنٹ کی ایک باری۔ باقی رہیں گی اور کام کرتی رہیں گی۔",
   "layerTogether": "ایک ساتھ بند کریں",

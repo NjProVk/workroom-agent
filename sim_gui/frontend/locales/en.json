@@ -5832,6 +5832,7 @@
   "layerOfChat": "chat “{chat}”",
   "layerUses": "uses {names}",
   "layerOver": "{lines} written on top of its own",
+  "layerThrough": "stands on {request}",
   "layerTakeOut": "Take out only this one",
   "layerTakeOutHelp": "One turn of the agent. The others stay and go on working.",
   "layerTogether": "Switch off together",
