@@ -2233,6 +2233,8 @@
   "settingChanged": "बदला",
   "settingReset": "रीसेट",
   "settingDefaultIs": "डिफ़ॉल्ट: {value}",
+  "lockOpenAsk": "{name} को AI के लिए खोलें?",
+  "lockOpenAskText": "यह ताला जो बंद करता है, उसे मॉडल पढ़ सकेंगे, क्लाउड मॉडल भी।",
   "settingOn": "चालू",
   "settingOff": "बंद",
   "settingEmpty": "खाली",

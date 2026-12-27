@@ -2297,6 +2297,8 @@
   "settingChanged": "معدّل",
   "settingReset": "إعادة ضبط",
   "settingDefaultIs": "الافتراضي: {value}",
+  "lockOpenAsk": "فتح {name} للذكاء الاصطناعي؟",
+  "lockOpenAskText": "ستتمكن النماذج من قراءة ما يغلقه هذا القفل، بما فيها النماذج السحابية.",
   "settingOn": "مفعّل",
   "settingOff": "معطّل",
   "settingEmpty": "فارغ",

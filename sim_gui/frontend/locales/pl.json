@@ -2265,6 +2265,8 @@
   "settingChanged": "zmieniono",
   "settingReset": "przywróć",
   "settingDefaultIs": "Domyślnie: {value}",
+  "lockOpenAsk": "Otworzyć {name} dla AI?",
+  "lockOpenAskText": "Modele będą mogły czytać to, co zamyka ta blokada, także te w chmurze.",
   "settingOn": "wł.",
   "settingOff": "wył.",
   "settingEmpty": "puste",

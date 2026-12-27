@@ -2217,6 +2217,8 @@
   "settingChanged": "đã đổi",
   "settingReset": "đặt lại",
   "settingDefaultIs": "Mặc định: {value}",
+  "lockOpenAsk": "Mở {name} cho AI?",
+  "lockOpenAskText": "Các mô hình sẽ đọc được những gì khóa này đóng, kể cả mô hình đám mây.",
   "settingOn": "bật",
   "settingOff": "tắt",
   "settingEmpty": "trống",

@@ -2265,6 +2265,8 @@
   "settingChanged": "змінено",
   "settingReset": "скинути",
   "settingDefaultIs": "Типове значення: {value}",
+  "lockOpenAsk": "Відкрити {name} для ШІ?",
+  "lockOpenAskText": "Те, що закриває цей замок, зможуть читати моделі, хмарні теж.",
   "settingOn": "увімкнено",
   "settingOff": "вимкнено",
   "settingEmpty": "порожньо",

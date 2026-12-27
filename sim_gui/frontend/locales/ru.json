@@ -2265,6 +2265,8 @@
   "settingChanged": "изменено",
   "settingReset": "вернуть",
   "settingDefaultIs": "По умолчанию: {value}",
+  "lockOpenAsk": "Открыть {name} для ИИ?",
+  "lockOpenAskText": "То, что закрывает этот замок, смогут читать модели, облачные тоже.",
   "settingOn": "включено",
   "settingOff": "выключено",
   "settingEmpty": "пусто",

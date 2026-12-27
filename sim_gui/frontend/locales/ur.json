@@ -2233,6 +2233,8 @@
   "settingChanged": "تبدیل شدہ",
   "settingReset": "ری سیٹ",
   "settingDefaultIs": "ڈیفالٹ: {value}",
+  "lockOpenAsk": "{name} کو AI کے لیے کھولیں؟",
+  "lockOpenAskText": "جو کچھ یہ تالا بند کرتا ہے، ماڈل اسے پڑھ سکیں گے، کلاؤڈ ماڈل بھی۔",
   "settingOn": "فعال",
   "settingOff": "غیر فعال",
   "settingEmpty": "خالی",

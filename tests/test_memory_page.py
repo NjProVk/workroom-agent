@@ -155,6 +155,12 @@ def test_what_is_outdated_goes_to_the_past_and_back(desk):
     desk.open()
     desk.card("Старый сервер сборки").locator('[data-action="memory-old"]').click()
     expect(desk.card("Старый сервер сборки")).to_have_count(0)
+    # At once, from the message itself: the next card has come to where this one was.
+    page.locator("#toasts .toast").get_by_role("button", name="Вернуть").click()
+    expect(desk.card("Старый сервер сборки")).to_have_count(1)
+    assert desk.shared.get("Старый сервер сборки")
+    desk.card("Старый сервер сборки").locator('[data-action="memory-old"]').click()
+    expect(desk.card("Старый сервер сборки")).to_have_count(0)
     desk.tab("past")
     expect(page.locator(".memory-hint")).to_contain_text("Через 30 дн.")
     card = desk.card("Старый сервер сборки")

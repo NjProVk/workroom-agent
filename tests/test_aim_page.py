@@ -197,6 +197,43 @@ def test_a_card_answered_from_the_keyboard_keeps_its_place_and_the_focus_goes_on
     assert board.evaluate("document.activeElement.dataset.question") == "q-Бета"
 
 
+TASK = {"prompt": "Собери сводку", "repeat": "daily", "time": "03:00", "date": "", "days": [], "day": 1, "every": 60, "target": "new", "session_id": "", "folder": "", "enabled": True}
+HOOK = {"event": "pre_tool_use", "command": "python check.py", "timeout": 30, "enabled": True}
+THREE = ("Раз", "Два", "Три")
+LISTS = {  # the page of Settings, the button, what is in the list
+    "rules": ("permissions", "rule-remove", {"permission_deny": ["write_file(.env)", "read_file(secrets/**)", "run_command(git push*)"]}),
+    "rules above other rules": ("permissions", "rule-remove", {"permission_ask": ["run_command(git push*)"], "permission_deny": ["write_file(.env)", "read_file(secrets/**)"]}),
+    "prompts": ("prompts", "prompt-delete", {"custom_prompts": [{"id": f"own-{n}", "kind": "system", "name": n, "description": "", "text": n, "icon": "quote", "home": False} for n in THREE]}),
+    "commands": ("commands", "command-delete", {"custom_commands": [{"name": f"do-{at}", "description": n, "text": n, "action": "send"} for at, n in enumerate(THREE)]}),
+    "schedules": ("schedules", "schedule-remove", {"schedules": [{"id": n, "name": n, **TASK} for n in THREE]}),
+    "tray": ("tray", "tray-remove", {"tray_enabled": True, "tray_items": [{"id": n, "label": n, "action": "url", "value": "https://example.com"} for n in THREE]}),
+    "hooks": ("hooks", "hook-remove", {"hooks_enabled": True, "hooks": [{"id": n, "match": "write_file", **HOOK} for n in THREE]}),
+    "tools of a hook": ("hooks", "hook-drop", {"hooks_enabled": True, "hooks": [{"id": "one", "match": "write_file|edit_file|run_command", **HOOK}]}),
+    "models": ("external", "ext-remove", {"external_agents_enabled": True, "external_agents": [{"id": n, "name": n, "host": "http://127.0.0.1:9/v1", "model": "m", "description": "", "access": "read"} for n in THREE]}),
+    "search services": ("research", "research-service-remove", {"research_services": [{"id": n, "name": n, "url": "http://127.0.0.1:9/?q={query}", "enabled": True} for n in THREE]}),
+    "own keys": ("shortcuts", "own-key-remove", {"own_shortcuts": [{"id": n, "keys": f"Alt+{at}", "action": "url", "value": "https://example.com"} for at, n in enumerate(THREE, 1)]}),
+}
+
+
+@pytest.mark.parametrize("name", LISTS)
+def test_a_double_click_takes_one_row_of_a_list(page, name):  # noqa: F811
+    """The next row comes to where the last one was, with its own bin: it stays."""
+    tab, action, values = LISTS[name]
+    setting(page, **values)
+    page.locator('[data-action="settings"]').first.click()
+    page.locator(f'#settings-nav-tabs [data-tab="{tab}"]').click()
+    bins = page.locator(f'.settings-modal [data-action="{action}"]')
+    expect(bins.nth(1)).to_be_attached()
+    count = bins.count()
+    bins.first.scroll_into_view_if_needed()
+    x, y = middle(bins.first)
+    page.mouse.dblclick(x, y)
+    page.wait_for_timeout(600)
+    page.mouse.click(x, y)
+    page.wait_for_timeout(100)
+    assert bins.count() == count - 1
+
+
 def open_chat(page):  # noqa: F811
     page.locator('[data-action="session"][data-id="fixture-session"]').first.click()
     expect(page.locator("#messages")).to_be_visible()

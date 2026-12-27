@@ -2233,6 +2233,8 @@
   "settingChanged": "বদলানো হয়েছে",
   "settingReset": "রিসেট",
   "settingDefaultIs": "ডিফল্ট: {value}",
+  "lockOpenAsk": "{name} AI-এর জন্য খুলবেন?",
+  "lockOpenAskText": "এই তালা যা বন্ধ রাখে, মডেল তা পড়তে পারবে, ক্লাউড মডেলও।",
   "settingOn": "চালু",
   "settingOff": "বন্ধ",
   "settingEmpty": "খালি",

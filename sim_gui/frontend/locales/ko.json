@@ -2217,6 +2217,8 @@
   "settingChanged": "변경됨",
   "settingReset": "초기화",
   "settingDefaultIs": "기본값: {value}",
+  "lockOpenAsk": "{name}을(를) AI에게 열까요?",
+  "lockOpenAskText": "이 잠금이 닫아 둔 내용을 모델이 읽을 수 있게 됩니다. 클라우드 모델도 마찬가지입니다.",
   "settingOn": "켜짐",
   "settingOff": "꺼짐",
   "settingEmpty": "비어 있음",

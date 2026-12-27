@@ -2164,6 +2164,8 @@
   "settingChanged": "changed",
   "settingReset": "reset",
   "settingDefaultIs": "Default: {value}",
+  "lockOpenAsk": "Open {name} to AI?",
+  "lockOpenAskText": "Models will be able to read what this lock closes, cloud models too.",
   "settingOn": "on",
   "settingOff": "off",
   "settingEmpty": "empty",

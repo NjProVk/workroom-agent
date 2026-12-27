@@ -2244,6 +2244,8 @@
   "settingChanged": "modifié",
   "settingReset": "réinitialiser",
   "settingDefaultIs": "Valeur par défaut : {value}",
+  "lockOpenAsk": "Ouvrir {name} à l’IA ?",
+  "lockOpenAskText": "Les modèles pourront lire ce que ce verrou ferme, y compris ceux du cloud.",
   "settingOn": "activé",
   "settingOff": "désactivé",
   "settingEmpty": "vide",

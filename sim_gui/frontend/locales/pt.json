@@ -2244,6 +2244,8 @@
   "settingChanged": "alterado",
   "settingReset": "redefinir",
   "settingDefaultIs": "Padrão: {value}",
+  "lockOpenAsk": "Abrir {name} para a IA?",
+  "lockOpenAskText": "Os modelos poderão ler o que este cadeado fecha, inclusive os da nuvem.",
   "settingOn": "ativado",
   "settingOff": "desativado",
   "settingEmpty": "vazio",

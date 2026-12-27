@@ -2233,6 +2233,8 @@
   "settingChanged": "geändert",
   "settingReset": "zurücksetzen",
   "settingDefaultIs": "Standard: {value}",
+  "lockOpenAsk": "{name} für KI freigeben?",
+  "lockOpenAskText": "Modelle können dann lesen, was diese Sperre schützt, auch Cloud-Modelle.",
   "settingOn": "an",
   "settingOff": "aus",
   "settingEmpty": "leer",

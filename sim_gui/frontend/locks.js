@@ -358,9 +358,12 @@ window.LocksPage = (function locksPage() {
             document.getElementById("lock-new")?.focus();
           }
           return true;
-        case "lock-remove":
-          await change("locks_remove", { lock: data.id });
+        case "lock-remove": {
+          const { rule } = view.data.rules.find((entry) => entry.id === data.id) || {};
+          if (rule && await ask({ title: t("lockOpenAsk").replace("{name}", () => rule), text: t("lockOpenAskText"), yes: t("lockAcceptOpen") }) &&
+              await change("locks_remove", { lock: data.id })) toast(t("lockUndone").replace("{name}", () => rule));
           return true;
+        }
         case "lock-accept":
           await change("locks_accept", { file: data.file, keep: !!data.keep });
           return true;

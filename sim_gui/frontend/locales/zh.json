@@ -2217,6 +2217,8 @@
   "settingChanged": "已更改",
   "settingReset": "重置",
   "settingDefaultIs": "默认值：{value}",
+  "lockOpenAsk": "对 AI 开放 {name}？",
+  "lockOpenAskText": "模型将能读取此锁关闭的内容，云端模型也不例外。",
   "settingOn": "开启",
   "settingOff": "关闭",
   "settingEmpty": "空",
