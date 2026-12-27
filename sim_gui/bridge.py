@@ -4493,13 +4493,16 @@ class Bridge(QObject):
             session["messages"] = messages
             session["updated"] = now()
             self.mark(session, True)
+            self.layers.said({args["message_id"]: "" if args.get("delete") else text})
             return session
         with self.set_aside(session, "edit", resend):
             self.rewind_memory(session, messages, cut)
             self.keep_figures(session, gone)
             session["messages"] = messages
-            return self.send_message({"id": session["id"], "text": resend, "attachments": again["attachments"], "model": args.get("model"),
-                                      "permission_mode": args.get("permission_mode")}, again["again"])
+            sent = self.send_message({"id": session["id"], "text": resend, "attachments": again["attachments"], "model": args.get("model"),
+                                      "permission_mode": args.get("permission_mode"), "layer": gone[0].get("layer")}, again["again"])
+        self.layers.said({row["id"]: "" for row in gone if row["role"] == "user"})
+        return sent
 
     @staticmethod
     def keep_figures(session, gone):

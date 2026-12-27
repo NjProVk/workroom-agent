@@ -44,7 +44,7 @@ window.Layers = { create(host) {
   function card(message, chat) {
     const session = on() ? sessionOf(chat) : null, id = session?.layers && ends(session).get(message.id), row = id && session.layers[id];
     if (!row) return "";
-    const [mark, words] = STATES[row.state], about = `data-id="${escape(id)}" data-chat="${escape(chat)}"`, title = row.title || t("layerUntitled");
+    const [mark, words] = STATES[row.state], about = `data-id="${escape(id)}" data-chat="${escape(chat)}"`, title = row.title || wordsOf(chat, id).slice(0, 300) || t("layerUntitled");
     const button = (action, ic, label) => `<button type="button" class="icon-button small" data-action="${action}" ${about} title="${escape(label)}" aria-label="${escape(label)}">${icon(ic)}</button>`;
     const signs = row.state === "out" ? "" : Way.ltr(`<b class="added">+${row.plus}</b>${row.minus ? ` <b class="removed">−${row.minus}</b>` : ""}`);
     const step = (to, label, ic) => `<button type="button" class="variant-step" data-action="layer-variant" ${about} data-number="${to}" title="${escape(t(label))}" aria-label="${escape(t(label))}"${there(row) && to > 0 && to <= row.variants ? "" : " disabled"}>${icon(ic)}</button>`;
@@ -120,7 +120,8 @@ window.Layers = { create(host) {
   async function undo() {
     const chat = last?.chat;
     last = null;
-    if (chat && answered(await rpc("layer_undo", { id: chat }), { chat })) toast(t("layerUndone"), false, "layer");
+    const result = chat && await rpc("layer_undo", { id: chat });
+    if (result && result.done !== null && answered(result, { chat })) toast(t("layerUndone"), false, "layer");
   }
   document.addEventListener("keydown", (event) => {
     if (!last || Date.now() - last.at > UNDO || state.current?.id !== last.chat || event.code !== "KeyZ" || !(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return;

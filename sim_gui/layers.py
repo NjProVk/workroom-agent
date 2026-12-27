@@ -50,6 +50,10 @@ def words(brief, kind) -> str:
             f"Change the lines of this request, and add lines of its own where you need them, as few as you can; no reformatting. {END}")
 
 
+def titled(text) -> str:
+    return " ".join(str(text or "").split())[:LONGEST]
+
+
 class LayerDesk(QObject):
     over = Signal(object)
 
@@ -116,7 +120,7 @@ class LayerDesk(QObject):
         if row is None:
             return None
         layer = row.get("layer") or {}
-        return {"id": row["id"], "chat": session["id"], "root": str(Path(session["project"]).resolve()), "title": " ".join(str(row.get("text") or "").split())[:LONGEST],
+        return {"id": row["id"], "chat": session["id"], "root": str(Path(session["project"]).resolve()) if session.get("project") else "", "title": titled(row.get("text")),
                 "of": layer.get("of") or "", "kind": layer.get("kind") or ""}
 
     def agent_began(self, session, payload):
@@ -337,10 +341,18 @@ class LayerDesk(QObject):
         locks = desk.chat(desk.home(session) or session["project"])
         return lambda path: locks.of(path, own_chat=session["id"]) is not None
 
-    # Chats that go -----------------------------------------------------------------------------------------------------------
+    # Words and chats that go -------------------------------------------------------------------------------------------------
+    def kept(self) -> bool:
+        return self.thread is not None or (Path(self.bridge.settings.directory) / "layers.sqlite3").exists()
+
+    def said(self, words):
+        """{message: its words now}: what the user deleted from a chat is not kept here either."""
+        if words and self.kept():
+            self.put(lambda book: (book.name({name: titled(text) for name, text in words.items()}), book.news())[1], self.show)
+
     def forget(self, chats):
         """Chats deleted for good: their work stays in the files, nothing of their words stays with the app."""
         chats = list(chats)
         self.agents = {key: value for key, value in self.agents.items() if key[0] not in chats}
-        if chats and (self.thread is not None or (Path(self.bridge.settings.directory) / "layers.sqlite3").exists()):
+        if chats and self.kept():
             self.put(lambda book: ([book.forget(chat) for chat in chats], book.news())[1], self.show)

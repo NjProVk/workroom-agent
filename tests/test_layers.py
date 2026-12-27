@@ -319,3 +319,28 @@ def test_a_message_taken_back_is_as_if_it_was_not_sent(desk):
     desk.ask("layer_switch", chat, request=code, on=False)
     kept = {key: chat.get(key) for key in ("layers", "layer_switches")}
     assert kept["layer_switches"] and {"layers", "layer_switches"} <= set(desk.bridge.ASIDE_KEYS)
+
+
+def test_words_taken_out_of_the_chat_go_from_the_book_too(desk):
+    chat = desk.chat("Cart")
+    first = desk.turn(chat, "Something private", {"cart.js": CODE})
+    second = desk.turn(chat, "Add a note", {"cart.js": CODE + "// note\n"})
+    titles = []
+    desk.ask("message_edit", chat, message_id=second, text="Add a longer note")
+    desk.ask("message_edit", chat, message_id=first, delete=True)
+    desk.layers.put(lambda book: titles.append({name: row["title"] for name, row in book.layers.items()}))
+    desk.settle()
+    assert titles == [{first: "", second: "Add a longer note"}]
+    # The card of an edited message says what stands there now, and an unnamed one can still be told of.
+    desk.ask("layer_switch", chat, request=second, on=False)
+    assert chat["layers"][second]["title"] == "Add a longer note" and first not in chat["layers"]
+
+
+def test_a_rewording_sent_again_is_still_one(desk, monkeypatch):
+    chat = desk.chat("Cart")
+    ship = desk.turn(chat, "Delivery costs 120", {"cart.js": BASE + "const SHIP = 120;\n"})
+    desk.ask("layer_agent", chat, request=ship, kind="reword", text="Delivery costs 90")
+    chat["status"] = "idle"
+    monkeypatch.setattr(desk.bridge, "rewind_memory", lambda *_a, **_k: None)
+    desk.ask("message_edit", chat, message_id=chat["messages"][-1]["id"], text="Delivery costs 80", resend=True)
+    assert chat["messages"][-1]["text"] == "Delivery costs 80" and chat["messages"][-1]["layer"] == {"kind": "reword", "of": ship}

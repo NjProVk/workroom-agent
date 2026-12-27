@@ -744,7 +744,7 @@ class LayerBook:
             for row, instead, alone in self.weave(key).touched(layer, own):
                 if line(row.text):
                     owner = self.request_of(min(row.by, key=lambda name: self.layers.get(name, {}).get("order", 0)))
-                    rows.append({"path": str(self.where[key][0]), "owner": owner, "title": (self.layers.get(owner) or {}).get("title", ""), "kind": (self.layers.get(owner) or {}).get("kind", ""),
+                    rows.append({"path": str(self.where[key][0]), "owner": owner, "title": self.layers[self.words(owner)]["title"] if owner in self.layers else "", "kind": (self.layers.get(owner) or {}).get("kind", ""),
                                  "was": line(row.text), "now": "\n".join(line(one.text) for one in instead), "alone": alone})
         return rows
 
@@ -809,6 +809,15 @@ class LayerBook:
     def _called(self, request):
         row = self.layers.get(request) or {}
         return "the user's own edits" if row.get("kind") == HAND else (self.layers[self.words(request)]["title"] if row else "") or "another request"
+
+    def name(self, titles):
+        """The words of these requests are others now, or are gone from their chat."""
+        known = [name for name, title in titles.items() if name in self.layers and self.layers[name]["title"] != title]
+        for name in known:
+            self.layers[name]["title"] = titles[name]
+            self.fresh.update(self.layers[name]["files"][:1])
+        if known:
+            self._save(layers=known)
 
     # letting go --------------------------------------------------------------------------------------
     def forget(self, chat):
