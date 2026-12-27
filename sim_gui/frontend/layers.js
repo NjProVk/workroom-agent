@@ -79,7 +79,8 @@ window.Layers = { create(host) {
     if ($("#layer-always")?.checked) takeSettings(await rpc("save_settings", { [key]: way }));
   }
   function why(row) {
-    const chat = row.chat && row.chat !== state.current?.id ? state.sessions.find((one) => one.id === row.chat)?.title : "";
+    let chat = row.chat && row.chat !== state.current?.id ? state.sessions.find((one) => one.id === row.chat)?.title : "";
+    if (chat && row.title.startsWith(chat.replace(/[.…\s]+$/, ""))) chat = ""; // a chat is called by its first words: they stand above
     return Way.dots(...[chat && escape(t("layerOfChat").replace("{chat}", chat)),
       row.names.length && escape(t("layerUses")).replace("{names}", () => row.names.slice(0, 4).map((name) => `<code dir="ltr">${escape(name)}</code>`).join(", ")),
       row.lines && escape(t("layerOver").replace("{lines}", plural("layerLines", row.lines))), row.files.length && `<bdi dir="ltr">${escape(row.files.join(", "))}</bdi>`].filter(Boolean));
