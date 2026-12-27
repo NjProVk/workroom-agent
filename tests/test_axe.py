@@ -137,7 +137,8 @@ HELPERS = """() => { const s = window.__fixture.session;
   window.__fixture.sessions.push(other);
   window.__fixture.send('session_summary', other);
   window.__fixture.emit(); }"""
-CARD = """() => { const s = window.__fixture.session; s.status = 'waiting'; s.question = { id: 'q1', kind: 'tool_confirm', message: 'run_command', call: { name: 'run_command', args: { cmd_command: 'pytest -q' } } }; window.__fixture.emit(); }"""
+CARD = """() => { const s = window.__fixture.session; s.status = 'waiting'; s.question = { id: 'q1', kind: 'tool_confirm', message: 'run_command', call: { name: 'run_command', args: { cmd_command: 'pytest -q' } },
+  view: { title: 'Edit a file', rows: [['File', 'cart.js']], notes: [], options: {}, args: 0, diff: ['@@ -3,3 +3,3 @@', ' const items = [];', '-let sum = 0;', '+let sum = 1;', '… (+12)'] } }; window.__fixture.emit(); }"""
 
 
 @pytest.fixture(scope="module")
