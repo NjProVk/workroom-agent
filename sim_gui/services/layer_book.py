@@ -857,6 +857,7 @@ class LayerBook:
 
     def tidy(self, most=MOST, heavy=HEAVY):
         """The oldest requests become part of what the project simply is. One that is off keeps its lines here alone: it stays."""
+        self.pages.clear()  # they are for the presses between two turns, and take three times what the lines do
         for key, weave in list(self.weaves.items()):
             size = sum(len(row.text) for row in weave.rows if row.text is not FILE)
             if size > heavy and size > 12 * len(weave.text() or b""):
@@ -876,7 +877,6 @@ class LayerBook:
             self._fold(layers)
         if sum(len(weave.rows) for weave in self.weaves.values()) > HELD:
             self.weaves.clear()
-            self.pages.clear()
 
     def _fold(self, layers):
         keys = self._files(layers)
