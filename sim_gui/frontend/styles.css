@@ -12564,16 +12564,28 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   width: auto;
 }
 .setup-model {
-  margin-top: 18px;
   max-width: 420px;
+}
+/* What the server answered, and its models: under the button that asked it. */
+.setup-answer {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+  scroll-margin-block: 14px 26px;
+}
+.setup-columns + .setup-answer {
+  margin-top: 16px;
+}
+.setup-answer .setup-model {
+  width: 100%;
 }
 .setup-status {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  margin: 14px 0 0;
+  margin: 0;
   padding: 6px 12px;
-  border-radius: 999px;
+  border-radius: 14px;
   font-size: calc(13px * var(--text-scale, 1));
   color: var(--muted);
   background: color-mix(in srgb, var(--line) 45%, transparent);
