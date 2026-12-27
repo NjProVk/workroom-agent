@@ -257,3 +257,37 @@ def test_a_name_one_request_brings_and_another_uses_is_noticed(what, one, brings
 def test_the_words_of_the_language_itself_are_nobodys_names(path, one, other):
     # The live check asked in vain about `const`, `return`, `import` and words of comments.
     assert not layer_names.brought(path, [one.encode()]) & layer_names.used(path, [other.encode()])
+
+
+# Git on Windows writes files with other line ends than they had (core.autocrlf) ----------------------------------------------
+def test_a_state_is_known_again_with_other_line_ends():
+    weave = Weave(b"a\nb\n")
+    weave.write("one", b"a\nb\nc\n")
+    weave.write("two", b"a\nb2\nc\n")
+    weave.seen_as(b"a\r\nb\r\n", "hand")  # git stash
+    assert weave.on == set() and weave.text() == b"a\r\nb\r\n" and weave.layers() == {"one", "two"}
+    weave.seen_as(b"a\r\nb2\r\nc\r\n", "hand")  # git stash pop
+    assert weave.on == {"one", "two"} and weave.text() == b"a\r\nb2\r\nc\r\n" and weave.layers() == {"one", "two"}
+    assert weave.text({"one"}) == b"a\r\nb\r\nc\r\n" and weave.text(set()) == b"a\r\nb\r\n"
+
+
+def test_only_the_line_ends_changed_and_that_is_nobodys_work():
+    weave = Weave(b"a\nb\n")
+    weave.write("one", b"a\nb\nc\n")
+    weave.seen_as(b"a\r\nb\r\nc\r\n", "hand")
+    assert weave.on == weave.layers() == {"one"} and weave.text() == b"a\r\nb\r\nc\r\n"
+    weave.write("two", b"a\r\nb\r\nc\r\nd\r\n")
+    assert weave.text({"two"}) == b"a\r\nb\r\nd\r\n"
+
+
+def test_line_ends_of_both_kinds_are_kept_byte_for_byte():
+    weave = Weave(b"a\nb\r\nc")
+    weave.write("one", b"a\nb\r\nc\nd\n")
+    weave.seen_as(b"a\r\nb\nc\nd\n", "hand")
+    assert weave.text() == b"a\r\nb\nc\nd\n"
+    weave.seen_as(b"a\nb\r\nc", "hand2")
+    assert weave.text() == b"a\nb\r\nc"
+    picture = Weave(b"\0\n\n")
+    picture.write("one", b"\0\r\n\n")  # no line ends at all: bytes
+    picture.seen_as(b"\0\n\r\n", "hand")
+    assert picture.text() == b"\0\n\r\n" and "hand" in picture.on

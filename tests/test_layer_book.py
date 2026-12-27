@@ -524,3 +524,27 @@ def test_a_name_stays_with_its_request_when_the_line_is_written_anew(work):
     assert [row["id"] for row in work.book.standing("ship")] == ["show", "dear"]
     work.book.switch("ship", False, together=True)
     assert work.read("cart.js") == CART and work.read("show.js") is None
+
+
+def test_a_file_that_is_being_read_this_moment_is_written_a_moment_later(work, monkeypatch):
+    work.put(cart_js=CART)
+    work.ask("code", "cart.js", CODE)
+    replace, refused = os.replace, []
+
+    def busy(source, target):
+        if len(refused) < 2:
+            refused.append(target)
+            raise PermissionError(13, "in use", str(target))
+        replace(source, target)
+    monkeypatch.setattr(os, "replace", busy)
+    work.book.switch("code", False)
+    assert work.read("cart.js") == CART and len(refused) == 2 and sorted(path.name for path in work.root.iterdir()) == ["cart.js"]
+
+
+def test_one_who_used_it_and_is_gone_from_the_folder_holds_nobody(work):
+    work.put(cart_js=CART)
+    work.ask("code", "cart.js", CODE)
+    work.ask("show", "show.js", "withCode([1]);\n", chat="other")
+    (work.root / "show.js").unlink()  # by hand, and the app was not told
+    work.book.switch("code", False)
+    assert work.read("cart.js") == CART and work.book.about("show")["state"] == "off"

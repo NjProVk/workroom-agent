@@ -169,6 +169,11 @@ def digest(data):
     return hashlib.sha256(data).hexdigest() if data is not None else ""
 
 
+def _same_ends(data):
+    """The file with line ends of one kind: git on Windows writes others than there were (core.autocrlf)."""
+    return data if data is None or b"\0" in data[:8192] else data.replace(b"\r\n", b"\n")
+
+
 class Weave:
     def __init__(self, base):
         self.rows = [Row(text) for text in cut(base)]
@@ -198,7 +203,9 @@ class Weave:
         seen = [text for _row, text in self.shown(on)]
         if FILE not in seen[:1]:
             return None
-        return b"".join(text if text.endswith(b"\n") or at == len(seen) - 2 else text + b"\n" for at, text in enumerate(seen[1:]))
+        lines = seen[1:]
+        end = b"\r\n" if lines and lines[0].endswith(b"\r\n") else b"\n"  # for a last line that has others after it now
+        return b"".join(text if text.endswith(b"\n") or at == len(lines) - 1 else text + end for at, text in enumerate(lines))
 
     def layers(self):
         return {who for row in self.rows for who in (*row.need, *row.dead)}
@@ -242,11 +249,25 @@ class Weave:
         (another branch and back, an editor's undo); anything else is a layer of its own, named `hand`."""
         if self.text() == data:
             return
-        known = self.states.get(digest(data))
-        if known is not None and self.text(set(known)) == data:
+        known = self.on if _same_ends(self.text()) == _same_ends(data) else self.states.get(digest(_same_ends(data)))
+        if known is not None and (self.text(set(known)) == data or self._other_ends(set(known), data)):
             self.on = set(known)
+            self.note()
         else:
             self.write(hand, data)
+
+    def _other_ends(self, on, data):
+        """The same file but for its line ends: all lines take them on, the unseen ones too."""
+        end = b"\r\n" if data and data.count(b"\r\n") == data.count(b"\n") else b"\n"
+        was = [row.text for row in self.rows]
+        for row in self.rows:
+            if row.text is not FILE and row.text.endswith(b"\n"):
+                row.text = row.text.rstrip(b"\r\n") + end
+        if self.text(on) == data:
+            return True
+        for row, text in zip(self.rows, was):
+            row.text = text
+        return False
 
     def _leave(self, layer):
         for row in self.rows:
@@ -288,7 +309,7 @@ class Weave:
         self.on &= self.layers()
 
     def note(self):
-        mark = digest(self.text())
+        mark = digest(_same_ends(self.text()))
         self.states.pop(mark, None)
         self.states[mark] = sorted(self.on)
         while len(self.states) > STATES:

@@ -213,5 +213,5 @@ window.Layers = { create(host) {
   }
   /* The button beside "Send again" in the window where a message is edited. */
   const editButton = (message) => ((id) => (id ? `<button class="btn primary" data-action="layer-reword-send" data-id="${escape(id)}" title="${escape(t("layerRewordHelp"))}">${escape(t("layerReword"))}</button>` : ""))(requestOf(message));
-  return { on, card, label, handle, editButton, version: () => (on() ? state.current?.layers : null) };
+  return { on, card, label, handle, editButton, shown: () => (on() ? [state.current?.layers, state.split?.session?.layers] : []) };
 } };

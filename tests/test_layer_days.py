@@ -116,7 +116,7 @@ class Day:
             elif act == "hand":
                 self.put(name, edited(self.chance, (self.read(name) or b"").decode(), f"me{number}").encode())
             elif act == "git":
-                self.put(name, self.chance.choice([FILES[name].encode(), None]))
+                self.put(name, self.chance.choice([FILES[name].encode(), FILES[name].replace("\n", "\r\n").encode(), None]))
                 self.book.look([self.root / name])
             elif act in ("eye", "undo", "words"):
                 self.press(act)

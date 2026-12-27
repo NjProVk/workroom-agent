@@ -1444,12 +1444,10 @@
   // The cards are drawn anew when what they show changed: a number for each state of them.
   const layerStates = new WeakMap();
   let layerCount = 0;
-  function layersVersion() {
-    const shown = layers.version();
-    if (!shown) return "";
+  const layersVersion = () => layers.shown().filter(Boolean).map((shown) => {
     if (!layerStates.has(shown)) layerStates.set(shown, ++layerCount);
     return layerStates.get(shown);
-  }
+  }).join("/");
   const sidebar = Sidebar.create({ state, t, escape, icon, plural, basename, setMarkup, waits: (session) => talk.waits(session) });
   const prompts = PromptLibrary.create({ state, rpc, t, escape, icon, toast, popover, closePopover, setPrompt, saveDraft,
     renderComposer, renderSettings, settingsModal, setMarkup, chatMode, chooseMode, field });

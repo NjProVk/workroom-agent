@@ -157,6 +157,8 @@ class LayerBook:
         for line in ("PRAGMA journal_mode=WAL", "PRAGMA secure_delete=ON", "PRAGMA synchronous=NORMAL", "CREATE TABLE IF NOT EXISTS layers (id TEXT PRIMARY KEY, data TEXT)",
                      "CREATE TABLE IF NOT EXISTS files (key TEXT PRIMARY KEY, path TEXT, root TEXT, data BLOB)"):
             self.base.execute(line)
+        if os.name != "nt":
+            os.chmod(self.directory / "layers.sqlite3", 0o600)  # lines of files that may be nobody else's to read
         self.layers = {row[0]: json.loads(row[1]) for row in self.base.execute("SELECT id, data FROM layers")}
         self.where = {row[0]: (Path(row[1]), row[2]) for row in self.base.execute("SELECT key, path, root FROM files")}
 
@@ -225,7 +227,14 @@ class LayerBook:
             beside.write_bytes(data)
             if path.exists():
                 shutil.copymode(path, beside)
-            os.replace(beside, path)
+            for patience in (.03, .08, .2, .4, None):  # a server that watches the folder reads the file just now, on Windows
+                try:
+                    os.replace(beside, path)
+                    break
+                except PermissionError:
+                    if patience is None:
+                        raise
+                    time.sleep(patience)
         except BaseException:
             beside.unlink(missing_ok=True)
             raise
@@ -585,7 +594,7 @@ class LayerBook:
         chain = self.chain(request)
         if not chain:
             raise KeyError(request)
-        self.look([self.where[key][0] for key in self._files(chain)])
+        self._look_around(chain)
         row, there = self.layers[request], self._on(chain)
         outs = {name for name in chain if self.layers[name]["kind"] == "takeout"}
         words = [name for name in chain if name not in outs]
@@ -597,10 +606,16 @@ class LayerBook:
         off = self._sets(there, True)
         return self._change(request, off, {}, together, {"kept": self._spelled(off), "went": None})
 
+    def _look_around(self, chain):
+        """Before a press: the request's files as they are, and the others of the project, where somebody may use it."""
+        own = self._files(chain)
+        self.look([self.where[key][0] for key in own])
+        self.look([self.where[key][0] for key in self._near(chain) if key not in own], quick=True)
+
     def variant(self, request, number, together=False):
         """The request as it was worded the first, the second time."""
         chain = [name for name in self.chain(request) if self.layers[name]["kind"] != "takeout"]
-        self.look([self.where[key][0] for key in self._files(chain)])
+        self._look_around(chain)
         return self._change(request, self._sets(chain[number:], True), self._sets(chain[:number], False), together, {})
 
     def _change(self, request, off, on, together, keep):
