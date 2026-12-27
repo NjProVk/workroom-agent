@@ -112,6 +112,28 @@ def test_the_agents_task_list_shows_above_the_field(page):  # noqa: F811
     expect(panel).to_be_hidden()
 
 
+def test_a_task_begun_turns_only_while_the_agent_works(page):  # noqa: F811
+    """A model often leaves the last task open: after its turn, a stop or a restart nobody is at it."""
+    open_chat(page)
+    change(page, """(s) => { s.status = 'running'; s.messages.push({ id: 'todo-c', role: 'assistant', complete: false, blocks: [
+      { type: 'tool', name: 'todo_write', state: 'done', args: { todos: [
+        { content: 'Прочитать корзину', activeForm: 'Читаю корзину', status: 'completed' },
+        { content: 'Исправить сумму', activeForm: 'Исправляю сумму', status: 'in_progress' }] } }] }); }""")
+    panel = page.locator('#todo-panel')
+    task = panel.locator('.todo-item.in_progress')
+    expect(task).to_have_text('Исправляю сумму')
+    expect(task.locator('.todo-spin')).to_be_visible()
+    change(page, "(s) => { s.status = 'idle'; s.messages.at(-1).complete = true; }")
+    expect(task.locator('.todo-spin')).to_have_count(0)
+    expect(task.locator('.todo-begun')).to_have_attribute('title', 'Начато, не закончено')
+    assert task.locator('.todo-begun').evaluate('node => node.getAnimations().length') == 0
+    # Said as the task itself, not as something being done this moment: in the list and in its one line.
+    expect(task).to_have_text('Исправить сумму')
+    expect(panel.locator('.todo-now')).to_have_text('Исправить сумму')
+    change(page, "(s) => { s.status = 'running'; }")
+    expect(task.locator('.todo-spin')).to_be_visible()
+
+
 def test_the_cards_over_the_field_never_push_it_out_of_the_window(page):  # noqa: F811
     # A question with the task list over it, then a long hunk review, in a small window: the message
     # field and the card's buttons stay in sight, and the chat keeps some room above them.

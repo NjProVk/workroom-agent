@@ -52,6 +52,7 @@
   "folderNewChat": "다른 폴더에서 새 채팅",
   "folderFilesStay": "이전 폴더의 파일은 옮겨지지 않았습니다: {names}",
   "connectionMoved": "Workroom Agent가 다른 창에서 열려 있습니다. 이 창은 더 이상 업데이트되지 않으며 닫아도 됩니다.",
+  "todoBegun": "시작됨, 완료되지 않음",
   "error": "오류",
   "working": "실행 중",
   "args": "인수",

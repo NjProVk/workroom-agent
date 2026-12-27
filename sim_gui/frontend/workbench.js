@@ -68,14 +68,17 @@ window.Workbench = (function workbench() {
         return;
       }
       const current = todos.find((row) => row.status === "in_progress");
-      const mark = (status) => status === "completed" ? icon("check") : status === "in_progress" ? '<span class="todo-spin"></span>' : '<span class="todo-open"></span>';
+      // A model often leaves its last task open: once its turn is over nobody is at it, and the mark is at rest.
+      const mark = (status) => status === "completed" ? icon("check") : status !== "in_progress" ? '<span class="todo-open"></span>'
+        : running ? '<span class="todo-spin"></span>' : `<span class="todo-begun" role="img" title="${escape(t("todoBegun"))}" aria-label="${escape(t("todoBegun"))}"></span>`;
+      const words = (row) => (row.status === "in_progress" && running && row.activeForm) || row.content || "";
       const shut = asking() ? openFor !== asking() : folded;
       Transcript.markup(panel,
         `<button class="todo-head" data-action="todo-fold" aria-expanded="${!shut}"><span class="todo-ring" style="--done:${Math.round((100 * done) / todos.length)}%"></span>` +
         `<strong>${escape(t("todoTitle"))} ${done}/${todos.length}</strong>` +
-        `<span class="todo-now">${current ? escape(current.activeForm || current.content || "") : ""}</span>${icon(shut ? "chevron-right" : "chevron-down")}</button>` +
+        `<span class="todo-now">${current ? escape(words(current)) : ""}</span>${icon(shut ? "chevron-right" : "chevron-down")}</button>` +
         (shut ? "" : `<ol class="todo-list">${todos.map((row) =>
-          `<li class="todo-item ${escape(row.status || "pending")}">${mark(row.status)}<span>${escape(row.status === "in_progress" ? row.activeForm || row.content || "" : row.content || "")}</span></li>`).join("")}</ol>`));
+          `<li class="todo-item ${escape(row.status || "pending")}">${mark(row.status)}<span>${escape(words(row))}</span></li>`).join("")}</ol>`));
     }
 
     /* -- The chat's outline -------------------------------------------------------------------- */

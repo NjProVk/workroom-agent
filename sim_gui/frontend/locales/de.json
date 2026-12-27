@@ -52,6 +52,7 @@
   "folderNewChat": "Neuer Chat in einem anderen Ordner",
   "folderFilesStay": "Dateien aus dem vorherigen Ordner wurden nicht übernommen: {names}",
   "connectionMoved": "Workroom Agent ist in einem anderen Fenster geöffnet. Dieses wird nicht mehr aktualisiert und kann geschlossen werden.",
+  "todoBegun": "Begonnen, nicht beendet",
   "error": "Fehler",
   "working": "Läuft",
   "args": "Argumente",

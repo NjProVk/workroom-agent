@@ -9984,6 +9984,7 @@ svg.custom-icon {
 }
 .todo-item > svg,
 .todo-item > .todo-spin,
+.todo-item > .todo-begun,
 .todo-item > .todo-open {
   position: absolute;
   inset-inline-start: -20px;
@@ -10006,6 +10007,12 @@ svg.custom-icon {
 .todo-open {
   border: 1.5px solid var(--subtle);
   border-radius: 50%;
+}
+/* Begun, and nobody is at it now: half of the circle, still. */
+.todo-begun {
+  border: 1.5px solid var(--accent);
+  border-radius: 50%;
+  background: linear-gradient(calc(90deg * var(--way)), var(--accent) 50%, transparent 50%);
 }
 .todo-spin {
   border: 2px solid color-mix(in srgb, var(--accent) 30%, transparent);

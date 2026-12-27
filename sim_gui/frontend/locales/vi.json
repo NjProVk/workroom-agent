@@ -52,6 +52,7 @@
   "folderNewChat": "Trò chuyện mới trong thư mục khác",
   "folderFilesStay": "Các tệp của thư mục trước không được chuyển sang: {names}",
   "connectionMoved": "Workroom Agent đang mở trong một cửa sổ khác. Cửa sổ này không còn được cập nhật và có thể đóng lại.",
+  "todoBegun": "Đã bắt đầu, chưa xong",
   "error": "Lỗi",
   "working": "Đang chạy",
   "args": "Đối số",

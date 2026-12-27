@@ -52,6 +52,7 @@
   "folderNewChat": "محادثة جديدة في مجلد آخر",
   "folderFilesStay": "لم تُنقل ملفات المجلد السابق: {names}",
   "connectionMoved": "Workroom Agent مفتوح في نافذة أخرى. لم تعد هذه النافذة تُحدَّث، ويمكن إغلاقها.",
+  "todoBegun": "بدأت ولم تكتمل",
   "error": "خطأ",
   "working": "قيد التشغيل",
   "args": "الوسيطات",
