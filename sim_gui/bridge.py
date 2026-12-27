@@ -443,6 +443,7 @@ class Bridge(QObject):
         self.processes = {}
         self.fresh_sessions = set()  # chats created by a message that has not reached the engine yet
         self.pending_background = {}  # chat id -> background results waiting for the chat to be free
+        self.agents_awaited = set()  # chats that have answered while their subagents still work (turn_done)
         self.pending_steering = {}  # chat id -> the user's mid-turn messages its last turn did not take ({id, text})
         self.takes = {}  # message id -> (rpc id, chat id): a message being taken back from the engine
         self.subagent_takes = {}  # the same for a message to a subagent: (rpc id, chat id, subagent id)
@@ -600,6 +601,7 @@ class Bridge(QObject):
         self.ui_dirty.discard(sid)
         self.last_diagnostics.pop(sid, None)
         self.pending_background.pop(sid, None)
+        self.agents_awaited.discard(sid)
         self.aside.pop(sid, None)
         self.sent.pop(sid, None)
         self.undoing.pop(sid, None)
@@ -5479,8 +5481,8 @@ class Bridge(QObject):
         if event["type"] == "turn_finished" and not retrying and not self.pending_steering.get(identifier) \
                 and not self.pending_background.get(identifier) and not self.goal_continues(session):
             # The project's check runs first (Settings -> Agent): the turn is over when it
-            # passes, or when the fixes it allows are spent.
-            if not self.checks.begin(session) and not self.facts_back(session) and not self.help.turn_ends(session):
+            # passes, or when the fixes it allows are spent. Not on work its subagents are in the middle of.
+            if self.agents_go_on(session) or not self.checks.begin(session) and not self.facts_back(session) and not self.help.turn_ends(session):
                 self.turn_done(identifier)
         if event["type"] in {"question", "question_resolved", "worker_exit"}:
             self.schemes.asked(identifier, event["type"] == "question")  # a run's time is without what it waited
@@ -5498,6 +5500,10 @@ class Bridge(QObject):
             self.webhooks.finished(identifier, failed=True)
         if event["type"] == "worker_exit" and (session.get("scheme_block") or session.get("scheme_helper")):
             self.schemes.finished(identifier, failed=True)
+        if event["type"] == "worker_exit" and identifier in self.agents_awaited:
+            self.run_done(identifier, failed=True)
+        if event["type"] == "subagent_status" and identifier in self.agents_awaited:
+            QTimer.singleShot(1500, self, lambda sid=identifier: self.agents_gone(sid))
         if event["type"] == "subagent_status":
             self.layers.agent_began(session, event["payload"])
         if event["type"] in {"subagent_status", "subagent_event"}:
@@ -5582,17 +5588,41 @@ class Bridge(QObject):
             return
         self.see_points_again(session)
         self.attention(session, "finished")
-        if identifier in self.webhooks.runs:
-            last = session["messages"][-1] if session["messages"] else {}
-            self.webhooks.finished(identifier, bool(last.get("interrupted") or last.get("cancelled")))
-        if session.get("scheme_block") or session.get("scheme_helper"):
-            self.schemes.finished(identifier)
         # A new answer in a chat the user is not looking at: a dot in the list until it is opened.
         if identifier not in {self.visible, self.split} and not self.screen.shows(session) and self.settings.values.get("mark_unread", True):
             session["unread"] = True
+        if self.agents_go_on(session):
+            self.agents_awaited.add(identifier)
+        else:
+            last = session["messages"][-1] if session["messages"] else {}
+            self.run_done(identifier, bool(last.get("interrupted") or last.get("cancelled")))
+        self.mark(session)
+
+    @staticmethod
+    def agents_go_on(session) -> bool:
+        """The agent has answered and its subagents still work: a report of theirs starts its next turn."""
+        last = session["messages"][-1] if session["messages"] else {}
+        return bool(agents_at_work(session)) and not last.get("interrupted") and not last.get("cancelled")
+
+    def run_done(self, identifier, failed=False):
+        """What a chat was started for is done: whoever started it is told, and may close its engine or go on with what it
+        found. While subagents of it are at work it is not: they live in that engine, and a report of theirs starts a turn."""
+        session = self.sessions[identifier]
+        self.agents_awaited.discard(identifier)
+        if identifier in self.webhooks.runs:
+            self.webhooks.finished(identifier, failed)
+        if session.get("scheme_block") or session.get("scheme_helper"):
+            self.schemes.finished(identifier)
         self.queue.chat_finished(identifier)
         self.watchers.steps.chat_finished(identifier)
-        self.mark(session)
+
+    def agents_gone(self, identifier):
+        """A subagent that was stopped starts no turn: nobody is left waiting for its report."""
+        session = self.sessions.get(identifier)
+        if identifier in self.agents_awaited and session and session["status"] == "idle" and not agents_at_work(session) \
+                and not self.pending_background.get(identifier) and not self.pending_steering.get(identifier):
+            if not self.checks.begin(session):
+                self.run_done(identifier)
 
     def shown_places(self, session, args) -> str:
         """The answer to "show it on the page": the user's words with the places they marked."""
