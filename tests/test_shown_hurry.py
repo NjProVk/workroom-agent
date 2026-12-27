@@ -161,6 +161,37 @@ def test_a_field_of_the_action_is_typed_to_its_end_and_kept(desk):
     expect(folder).to_have_value("D:/Счета")
 
 
+def test_what_the_app_refuses_stays_and_the_window_waits_for_the_answer(desk):
+    """A field is kept as it is left, also by the press that closes the window: what the app takes is no question, what it
+    refuses is still only typed."""
+    row = action(desk)
+    page, box, asked = desk.page, window(desk, row), desk.page.locator(".settings-confirm")
+    command = box.locator("#shown-command")
+    cross = box.locator('[data-action="close-modal"]')
+    command.fill("счёт")
+    cross.click()
+    expect(box).to_have_count(0)
+    assert until(desk, lambda: desk.hub.find(row["id"])["command"] == "счёт")
+    box = window(desk, row)
+    command.fill("счёт за месяц")
+    box.locator("#shown-folder").click()
+    expect(page.locator("#toasts")).to_contain_text("Такое имя занято или не подходит")
+    expect(command).to_have_value("счёт за месяц")  # to be put right, not typed anew
+    for leave in (cross.click, lambda: page.mouse.click(4, 400)):
+        leave()
+        asked.locator('[data-confirm="no"]').click()
+        expect(command).to_have_value("счёт за месяц")
+    cross.click()
+    asked.locator('[data-confirm="yes"]').click()
+    expect(box).to_have_count(0)
+    # Its steps looked at and nothing changed: nothing to ask about.
+    window(desk, row).locator('[data-action="shown-edit"]').click()
+    expect(box.locator("#shown-name")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(box).to_have_count(0)
+    expect(asked).to_have_count(0)
+
+
 def test_what_is_said_at_the_start_waits_while_another_action_is_looked_at(desk):
     steps = [dict(step) for step in action(desk)["steps"]]
     row = desk.hub.rows[0]

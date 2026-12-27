@@ -108,6 +108,7 @@ window.ProjectLibrary = (function projectLibrary() {
         `<div class="library-query"><input id="library-query" placeholder="${escape(t("libraryTryHolder"))}" autocomplete="off" spellcheck="false">` +
         `<button class="btn" data-action="library-search" id="library-find">${escape(t("libraryFind"))}</button></div><div class="library-results" id="library-results"></div></section></div></section></div>`;
       if (window.WindowFrame) WindowFrame.attach($(".library-modal"));
+      $(".library-modal").unsaved = () => !!$("#library-url")?.value.trim();
       try {
         view.data = await rpc("library", { action: "state", id: folder ? "" : state.current?.id || "", folder });
       } catch (error) {

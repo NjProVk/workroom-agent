@@ -6,7 +6,7 @@ window.ShownPage = { create(host) {
   "use strict";
   const { state, rpc, t, escape, icon, toast, ask, plural, filled } = host;
   const $ = (selector) => document.querySelector(selector);
-  const view = { data: null, id: "", draft: null, busy: false, given: {} }; // draft: an action not kept yet, or being changed; given: what is said at the start, by the action
+  const view = { data: null, id: "", draft: null, began: "", busy: false, given: {}, keeping: null }; // draft: an action not kept yet, or being changed; given: what is said at the start, by the action
   const isOpen = () => !!$(".shown-modal");
   const enabled = () => state.settings.show_once !== false;
   const call = (action, args = {}) => rpc("shown", { action, ...args }).catch((error) => {
@@ -55,7 +55,8 @@ window.ShownPage = { create(host) {
       `<button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></div></header>` +
       `<div class="shown-body"><nav class="shown-list" aria-label="${escape(t("shownTitle"))}"></nav><div class="shown-main"></div></div></section></div>`;
     if (window.WindowFrame) WindowFrame.attach($(".shown-modal"));
-    $(".shown-modal").unsaved = () => !!view.draft || !!$(".shown-main [data-typed]:not([data-shown-given])");
+    $(".shown-modal").unsaved = () => draftChanged() || [...document.querySelectorAll(".shown-main [data-typed]:not([data-shown-given])")].some((node) => node.value !== node.defaultValue);
+    $(".shown-modal").kept = () => view.keeping;
     if (id) view.id = id;
     if (view.data) update(view.data);
     update(await call("list"));
@@ -70,6 +71,7 @@ window.ShownPage = { create(host) {
   /* What was put aside when it was recorded is no step any more: the rest are counted as they stand. */
   const place = (row, n) => Math.max(1, row.steps.filter((step) => !step.off).findIndex((step) => step.n === n) + 1);
   function draw(again) {
+    if (!isOpen()) return; // closed while the app was answering
     $("#shown-another").hidden = !view.data.actions.length || !!view.draft;
     gather();
     const rows = view.data?.actions || [], main = $(".shown-main"), list = $(".shown-list");
@@ -196,6 +198,12 @@ window.ShownPage = { create(host) {
     if ($("#shown-said")) view.draft.said = $("#shown-said").value;
     if ($("#shown-name")) view.draft.name = $("#shown-name").value;
   }
+  const sum = (row) => JSON.stringify([row.said || "", row.name, row.steps.map((step) => [step.off || "", !!step.careful, step.value])]);
+  /* An action just recorded is kept nowhere yet; one being changed has something to lose only once it was changed. */
+  function draftChanged() {
+    gather();
+    return !!view.draft && (view.draft.fresh || sum(view.draft) !== view.began);
+  }
   async function reword() {
     gather();
     const { fresh, missed, id } = view.draft, { action: told } = await call("words", { row: view.draft });
@@ -241,7 +249,7 @@ window.ShownPage = { create(host) {
       if (target.dataset.shownGiven) given()[target.dataset.shownGiven] = target.value;
       else if (target.id === "shown-alone") return change({ alone: target.checked });
       else if (target.id === "shown-folder") return change({ folder: target.value.trim() });
-      else if (target.id === "shown-command") return change({ command: target.value }).then(() => { if (target.value.trim() && !chosen().command) toast(t("shownCommandBad"), true); });
+      else if (target.id === "shown-command") return change({ command: target.value }).then(() => { if (target.value.trim() && !chosen().command) throw new Error(t("shownCommandBad")); });
       else if (target.id === "shown-repeat") return target.value ? plan({ repeat: target.value, date: new Date(Date.now() + 864e5).toLocaleDateString("sv") }) : change({ schedule: null });
       else if (target.id === "shown-time") return plan({ time: target.value });
       else if (target.id === "shown-every") return plan({ every: Number(target.value) });
@@ -256,7 +264,7 @@ window.ShownPage = { create(host) {
       else if (target.id === "shown-date") return plan({ date: target.value });
       else if (target.dataset.shownWeekday) return plan({ days: [...document.querySelectorAll("[data-shown-weekday]:checked")].map((box) => Number(box.dataset.shownWeekday)) });
     };
-    Promise.resolve().then(work).catch((error) => {
+    view.keeping = Promise.resolve().then(work).catch((error) => {
       toast(error.message, true);
       const node = target.id && isTyped(target) && document.getElementById(target.id), value = target.value;
       if (node && !node.dataset.typed) keepTyped(node, value);
@@ -277,7 +285,7 @@ window.ShownPage = { create(host) {
     switch (name) {
       case "shown-open": await open(); break;
       case "shown-pick":
-        if (view.draft && !(await ask({ title: t("shownThrowAsk"), yes: t("shownThrow") }))) break;
+        if (draftChanged() && !(await ask({ title: t("shownThrowAsk"), yes: t("shownThrow") }))) break;
         Object.assign(view, { draft: null, id: data.id });
         draw();
         break;
@@ -314,7 +322,7 @@ window.ShownPage = { create(host) {
         break;
       }
       case "shown-drop": view.draft = null; update(view.data); break;
-      case "shown-edit": view.draft = structuredClone(row); draw(); break;
+      case "shown-edit": view.draft = structuredClone(row); view.began = sum(row); draw(); break;
       case "shown-run": update(await call("run", { id, chat, data: Object.fromEntries(row.given.map((one) => [one.name, given()[one.name] ?? one.text])) })); break;
       case "shown-stop": update(await call("stop", { id: data.id || id })); break; // from the question's card in a chat: by its own name
       case "shown-repair": update(await call("repair", { id, n: Number(data.n), yes: !!data.yes })); break;

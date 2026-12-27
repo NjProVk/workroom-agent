@@ -147,13 +147,12 @@ window.Workbench = (function workbench() {
     addEventListener("resize", renderOutline);
 
     /* -- Settings profiles --------------------------------------------------------------------- */
-    let typedName = ""; // a new profile's, while its page is not the one shown
     /* A profile holds what the fields show: what was changed and not saved is saved first, and said. */
     async function keepProfile(name, id) {
       const changed = unsavedSettings();
       if (changed && !await saveSettings()) return;
       await applySettings(() => rpc("profile_save", { name, ...(id ? { id } : {}) }));
-      typedName = "";
+      if (!id) host.used("profile-new-name");
       renderSettings();
       toast(t(changed ? "profileSavedChanged" : "profileSaved").replace("{name}", () => name));
     }
@@ -172,7 +171,7 @@ window.Workbench = (function workbench() {
       return `<p class="settings-description">${escape(t("profilesDescription"))}</p>` +
         toggle("profiles_switcher", "profilesSwitcher", "profilesSwitcherHelp") +
         `<div class="setting-field"><label for="profile-new-name">${escape(t("profileNew"))}</label><div class="field-with-button">` +
-        `<input id="profile-new-name" value="${escape(typedName)}" maxlength="60" placeholder="${escape(t("profileNamePlaceholder"))}"><button class="btn" data-action="profile-save">${icon("plus")}${escape(t("profileSave"))}</button></div>` +
+        `<input id="profile-new-name" data-loose maxlength="60" placeholder="${escape(t("profileNamePlaceholder"))}"><button class="btn" data-action="profile-save">${icon("plus")}${escape(t("profileSave"))}</button></div>` +
         `<small class="field-error" id="profile-name-error" role="alert" hidden></small><small>${escape(t("profileSaveHelp"))}</small></div>` +
         `<div class="profile-list">${rows || `<div class="settings-empty">${escape(t("profilesEmpty"))}</div>`}</div>` +
         `<h4 class="settings-subheading">${icon("export")}${escape(t("settingsMoveTitle"))}</h4><p class="settings-description">${escape(t("settingsMoveHelp"))}</p>` +
@@ -262,7 +261,6 @@ window.Workbench = (function workbench() {
             $("#profile-new-name")?.focus();
             return true;
           }
-          typedName = name;
           await keepProfile(name);
           return true;
         }

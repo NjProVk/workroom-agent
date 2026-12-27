@@ -30,6 +30,8 @@ window.SetupWizard = (function setupWizard() {
       if (view.language !== state.settings.language) await use({ language: view.language });
       document.getElementById("modal-root").innerHTML =
         `<div class="modal-overlay setup-overlay" data-backdrop="keep"><section class="modal setup-modal" role="dialog" aria-modal="true" aria-labelledby="setup-title"></section></div>`;
+      // A key or an address typed here is written nowhere before the last step.
+      document.querySelector(".setup-modal").unsaved = () => !!view.key.trim() || (!!view.cloud && view.url.trim() !== (preset()?.url || ""));
       draw();
       try {
         const answer = await rpc("setup_presets", {});
@@ -287,7 +289,7 @@ window.SetupWizard = (function setupWizard() {
           draw();
           break;
         case "setup-finish": await finish(false); break;
-        case "setup-skip": await finish(true); break;
+        case "setup-skip": await host.leave(); break;
         case "update-install": await install(); break;
         case "update-notes": await rpc("open_url", { url: data.url }).catch((error) => toast(error.message, true)); break;
         case "update-skip":
@@ -357,6 +359,6 @@ window.SetupWizard = (function setupWizard() {
         if (out) out.textContent = t("updateFailed").replace("{error}", error.message);
       }
     }
-    return { open, shouldOpen, handle, input, showUpdate, ownChanged };
+    return { open, shouldOpen, skip: () => finish(true), handle, input, showUpdate, ownChanged };
   } };
 })();

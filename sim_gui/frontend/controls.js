@@ -39,7 +39,7 @@ window.DesktopControls = (function desktopControls() {
     const attr = (name, value) => `data-${name}="${escape(value)}"`;
     const value = id => $("#" + id).value;
     const sessionArgs = () => ({ id: state.current?.id });
-    let workspaceDraft;
+    let workspaceDraft, workspaceWas = "";
     let cliSessions = [];
     let probeRequested = false;
 
@@ -47,6 +47,9 @@ window.DesktopControls = (function desktopControls() {
       closeModal();
       $("#modal-root").innerHTML = `<div class="modal-overlay"><section class="modal compact-modal ${className}" role="dialog" aria-modal="true" aria-labelledby="window-title"><header class="modal-header"><h2 id="window-title">${escape(t(title))}</h2><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></header><div class="compact-modal-body">${body}</div>${footer ? `<footer class="settings-footer">${footer}</footer>` : ""}</section></div>`;
       ($("#modal-root input:not([type=checkbox]), #modal-root textarea") || $("#modal-root button"))?.focus();
+      // Esc, the cross or a click beside it asks before what is typed is thrown away; what stood there is nothing typed.
+      const fields = [...document.querySelectorAll("#modal-root input:not([type=checkbox], .search-input), #modal-root textarea")].map(node => [node, node.value]);
+      $("#modal-root .modal").unsaved = () => fields.some(([node, was]) => node.value !== was);
     }
     // A question before something goes for good, over the window it was asked from (the trash), which
     // stays open under it; Cancel or Esc changes nothing.
@@ -98,6 +101,7 @@ window.DesktopControls = (function desktopControls() {
         `<button class="btn" data-action="workspace-add-folder">${icon("folder-plus")}${escape(t("workspaceAdd"))}</button>` +
         `<p class="settings-description">${escape(t("workspaceHelp"))}</p>`,
         `<span></span><div>${button("close-modal", "cancel")}${button("workspace-save", "save", "", "primary")}</div>`);
+      $("#modal-root .modal").unsaved = () => JSON.stringify([value("workspace-name"), workspaceDraft.folders]) !== workspaceWas; // drawn anew with every folder
     }
 
     /* Import -------------------------------------------------------------------- */
@@ -439,6 +443,7 @@ window.DesktopControls = (function desktopControls() {
           closePopover();
           const space = state.settings.workspaces?.find(item => item.id === data.id);
           workspaceDraft = space ? { ...space, folders: [...space.folders] } : { name: "", folders: [] };
+          workspaceWas = JSON.stringify([workspaceDraft.name, workspaceDraft.folders]);
           workspaceEditor();
           return true;
         }
@@ -601,8 +606,6 @@ window.DesktopControls = (function desktopControls() {
           dialog("messageEdit", `<p class="settings-description">${escape(t(assistant ? "messageEditAssistant" : reword ? "messageEditRequest" : "messageEditUser"))}</p>` +
             `<textarea id="message-edit-text" class="tall prose" aria-label="${escape(t("messageEdit"))}">${escape(text)}</textarea>`,
             `<span></span><div>${button("close-modal", "cancel")}${button("message-save", "save", attr("id", data.id), assistant ? "primary" : "")}${assistant ? "" : button("message-resend", "messageResend", attr("id", data.id), reword ? "" : "primary") + reword}</div>`, "wide-modal");
-          // Esc or a click beside it asks before the changed text is thrown away.
-          $("#modal-root .modal").unsaved = () => ($("#message-edit-text")?.value ?? text) !== text;
           return true;
         }
         case "message-delete":
@@ -647,8 +650,6 @@ window.DesktopControls = (function desktopControls() {
             `<div class="setting-toggle"><span><strong>${escape(t("instructionsUse"))}</strong><small>${escape(t("instructionsHint"))}</small></span><input class="switch" type="checkbox" id="instructions-enabled" ${state.settings.project_instructions ? "checked" : ""} aria-label="${escape(t("instructionsUse"))}"></div>` +
             field("instructions-text", "projectInstructions", file.content, true, `class="tall" spellcheck="false" placeholder="${escape(t("instructionsExample"))}"`),
             `<span></span><div>${button("instructions-draft", "instructionsDraft")}${button("instructions-save", "save", "", "primary")}</div>`, "wide-modal");
-          const original = file.content || "";
-          $("#modal-root .modal").unsaved = () => ($("#instructions-text")?.value ?? original) !== original;
           return true;
         }
         case "instructions-draft":

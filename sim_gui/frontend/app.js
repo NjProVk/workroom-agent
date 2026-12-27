@@ -1476,9 +1476,9 @@
   const settingsRedraw = () => { captureSettings(); renderSettings(true); };
   const tasksPage = TasksPage.create({ state, rpc, t, escape, icon, toast, plural, duration, ask, lost: (row) => connections.lost(row), closeModal: () => closeModal(),
     openChat: (id) => selectSession(id) });
-  const answerChecks = AnswerChecks.create({ state, rpc, t, escape, icon, toast, renderSettings: settingsRedraw,
+  const answerChecks = AnswerChecks.create({ state, rpc, t, escape, icon, toast, ask, renderSettings: settingsRedraw,
     closePopover: () => closePopover() });
-  const projectLibrary = ProjectLibrary.create({ state, rpc, t, escape, icon, toast, ask, openSettings: (tab) => settingsModal(tab) });
+  const projectLibrary = ProjectLibrary.create({ state, rpc, t, escape, icon, toast, ask, openSettings: (tab) => instead(() => settingsModal(tab)) });
   // What the app keeps an eye on by itself, around the clock (Settings -> Schedule).
   const watchersPage = WatchersPage.create({ state, rpc, t, escape, icon, toast, ask, filled, plural, lost: (row) => connections.lost(row), closeModal: () => closeModal(),
     openChat: (id) => selectSession(id), openSettings: (tab) => settingsModal(tab), tellAgent: (text) => tellAgent(text) });
@@ -1543,7 +1543,7 @@
     setTimeout(() => article.classList.remove("search-flash"), 2400);
   }
   const workbench = Workbench.create({ messageNode: (id) => transcript.node($("#messages"), id), state, rpc, t, escape, icon, toast, popover, closePopover, renderSettings,
-    applySettings, unsavedSettings: () => settingsChanged(), saveSettings: () => saveSettings(false, true), revealMessage, ask, openSettings: (tab) => settingsModal(tab) });
+    applySettings, unsavedSettings: () => settingsChanged(), saveSettings: () => saveSettings(false, true), used: (id) => loose.delete(id), revealMessage, ask, openSettings: (tab) => settingsModal(tab) });
   const split = SplitView.create({ state, rpc, t, escape, icon, toast, transcript, selectSession: (id) => selectSession(id),
     isBusy: () => false, closePopover: () => closePopover(), subagentWrite: () => subagentWrite, chatModel, engineRpc, keepDraft: (id, text) => keepDraft(id, text),
     agentReady, agentTranscript, subagentInfo: (agent) => [subagentStats(agent), subagentActions(agent)], paneSide: () => access.side("split_side") });
@@ -1609,7 +1609,7 @@
     if (translations[language] && Object.keys(translations[language]).length < 2) translations[language] = await rpc("words", { language });
   }
   const languageList = () => Object.keys(translations).sort().map((lang) => [lang, translations[lang].languageName || lang]);
-  const setup = SetupWizard.create({ state, rpc, t, escape, icon, toast, own: ownModel, languages: languageList, closeModal: () => closeModal(),
+  const setup = SetupWizard.create({ state, rpc, t, escape, icon, toast, own: ownModel, languages: languageList, closeModal: () => closeModal(), leave: () => requestCloseModal(),
     applyTheme: () => applyTheme(), translateStatic: () => translateStatic(), learnLanguage, rerender: () => { renderConversation(); renderPinned(true); } });
   function openTerminalTab() {
     if (state.settings.terminal_enabled === false) return;
@@ -3921,6 +3921,9 @@
     if (SECRET_FIELDS.some((key) => (typeof draft[key] === "string" ? draft[key].trim() : draft[key]))) return true;
     return Object.keys(draft).some((key) => !SECRET_FIELDS.includes(key) && !sameSetting(draft[key], state.settingsBase[key]));
   }
+  /* Fields of Settings that are no setting and have a button of their own (a theme pasted, a new profile's name, a skill's
+     address), by their data-loose: what is typed there stays while the page is drawn anew, until it is used. */
+  const loose = new Map();
   const sameSetting = (a, b) => (a && typeof a === "object") || (b && typeof b === "object")
     ? JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
     : String(a ?? "") === String(b ?? "");
@@ -3963,7 +3966,7 @@
   function ask({ title, text = "", yes, danger = true, other = "", body = null, first = false }) {
     presses.clear(); // the question has the word now, and may go with its window unanswered
     return new Promise((resolve) => {
-      const layer = [...document.querySelectorAll("#modal-root .modal")].pop();
+      const layer = [...document.querySelectorAll("#modal-root .modal, body > .modal-overlay .modal")].pop();
       const host = layer || Object.assign(document.createElement("div"), { className: "modal-overlay" });
       if (!layer) $("#modal-root").append(host);
       const box = document.createElement("div");
@@ -3991,29 +3994,28 @@
   }
 
   let nextWindow = null; // opened once the window that is asked about has closed
-  /* A key that opens another window. The schemes window is a place of work and stays open; what was typed in any other is asked
-     about first, as its cross does. */
-  function freely(open) {
-    if ($(".schemes-modal, .settings-confirm")) return;
-    if ($("#modal-root").children.length && !$(".setup-modal")) requestCloseModal(open);
-    else open();
-  }
+  /* A window in place of the open one: what was typed there is asked about first, as its cross does. */
+  const instead = (open) => ($("#modal-root").children.length && !$(".setup-modal") ? requestCloseModal(open) : open());
+  /* The same by a key. The schemes window is a place of work and stays open. */
+  const freely = (open) => { if (!$(".schemes-modal, .settings-confirm")) instead(open); };
   /* then: another window, wanted over this one by its key. */
   async function requestCloseModal(then = null) {
     if (saving) return; // what is being kept cannot be called back: the window closes by itself in a moment
+    if (schemesPage.holdsClose(then)) return;  // a scheme with changes not saved: asked first
     nextWindow = then;
-    if (schemesPage.holdsClose()) return;  // a scheme with changes not saved: asked first
-    // Esc in the first start's steps is Skip: the language, look and size chosen so far are kept.
-    if ($(".setup-modal")) {
-      await setup.handle("setup-skip", {});
-      return;
-    }
-    // A window with text typed and not saved (a message being edited, the project's instructions).
+    // A window with text typed and not saved (a message being edited, a new task, the project's instructions).
     const open = [...document.querySelectorAll("#modal-root .modal")].pop();
-    if (open?.unsaved?.()) {
+    if (open?.kept) await open.kept(); // a field just left is on its way to the app, which may refuse what is in it
+    if (open?.isConnected && open.unsaved?.()) {
       if (open.querySelector(".settings-confirm")) return;
-      if (await ask({ title: t("settingsUnsavedTitle"), text: t("textUnsavedText"), yes: t("settingsDiscard") })) closeModal();
-      else nextWindow = null;
+      if (!await ask({ title: t("settingsUnsavedTitle"), text: t("textUnsavedText"), yes: t("settingsDiscard") })) {
+        nextWindow = null;
+        return;
+      }
+    }
+    // Out of the first start's steps before their end: the language, look and size chosen so far are kept.
+    if ($(".setup-modal")) {
+      await setup.skip();
       return;
     }
     if (!settingsChanged() && !($(".settings-modal") && programsPage.unsaved())) {
@@ -4078,14 +4080,14 @@
         await startChat();
         break;
       case "settings":
-        await settingsModal(command.tab || "general");
+        await instead(() => settingsModal(command.tab || "general"));
         break;
       case "prompt":
         await startChat();
         setPrompt(String(command.text || ""));
         break;
       case "chat":
-        if (String(command.id).startsWith("watch:")) await watchersPage.open(command.id.slice(6));
+        if (String(command.id).startsWith("watch:")) await instead(() => watchersPage.open(command.id.slice(6)));
         else if (state.sessions.some((row) => row.id === command.id)) await selectSession(command.id);
         break;
     }
@@ -4695,7 +4697,7 @@
 
   /* Another window in place of this one: what was changed and not saved is asked about first. */
   async function leaveSettings() {
-    if (settingsChanged() && !await ask({ title: t("settingsUnsavedTitle"), text: t("settingsUnsavedText"), yes: t("settingsDiscard") })) return false;
+    if ((settingsChanged() || $(".settings-modal")?.unsaved()) && !await ask({ title: t("settingsUnsavedTitle"), text: t("settingsUnsavedText"), yes: t("settingsDiscard") })) return false;
     closeModal();
     return true;
   }
@@ -4804,6 +4806,7 @@
     state.settingsTouched = false;
     settingsIndex = null;
     foldedOpen.clear();
+    loose.clear();
     proxiesPage.reset();
     webhooksPage.reset();
     channelsPage.reset();
@@ -4812,6 +4815,7 @@
     $("#modal-root").innerHTML =
       `<div class="modal-overlay"><section class="modal settings-modal${layout.maximized ? " maximized" : ""}" ${size} role="dialog" aria-modal="true" aria-labelledby="settings-heading"><div class="modal-header"><h2 id="settings-heading">${escape(t("settings"))}</h2><div class="modal-header-actions"><button class="icon-button" data-action="settings-maximize" id="settings-maximize">${icon(layout.maximized ? "unmaximize" : "maximize")}</button><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></div></div><div class="settings-layout"${layout.nav ? ` style="--settings-nav:${Number(layout.nav)}px"` : ""}><nav class="settings-nav" id="settings-nav"><label class="settings-search">${icon("search")}<input id="settings-search" type="search" placeholder="${escape(t("settingsSearch"))}" aria-label="${escape(t("settingsSearch"))}" autocomplete="off" spellcheck="false"></label><div id="settings-nav-tabs" role="tablist" aria-orientation="vertical" aria-label="${escape(t("settings"))}" data-keys="manual"></div></nav><div class="settings-splitter" id="settings-splitter" role="separator" aria-orientation="vertical" tabindex="0" aria-label="${escape(t("settingsResizeNav"))}" title="${escape(t("settingsResizeNav"))}"></div><div class="settings-main" id="settings-main" role="tabpanel"></div></div><footer class="settings-footer"><span>${escape(t("nextTurn"))}</span><div><button class="btn" data-action="settings-discard">${escape(t("cancel"))}</button><button class="btn primary" data-action="save-settings" id="save-settings">${escape(t("save"))}</button></div></footer></section></div>`;
     WindowFrame.attach($(".settings-modal"));
+    $(".settings-modal").unsaved = () => [...loose.values()].some((text) => text.trim());
     settingsWindow();
     renderSettings();
     showOpenTab();
@@ -4880,7 +4884,7 @@
     return `<section class="theme-section"><h3>${escape(t("customThemes"))}</h3><p class="settings-description">${escape(t("customThemesHelp"))}</p>` +
       `<div class="theme-preview-head"><strong>${escape(t("themePreview"))}</strong><span class="theme-preview-actions"><span class="theme-keys-toggle"><input type="checkbox" data-action="theme-keys"${state.themeKeys ? " checked" : ""} aria-label="${escape(t("themeShowKeys"))}">${escape(t("themeShowKeys"))}</span><button class="btn" data-action="theme-preview-copy" title="${escape(t("themePreviewCopyHelp"))}">${icon("image")}${escape(t("themePreviewCopy"))}</button></span></div>${sample}<p class="theme-preview-info" id="theme-preview-info">${state.themePart ? themePartText(state.themePart) : escape(t("themeClickPart"))}</p>` +
       `<div class="theme-actions"><button class="btn" data-action="theme-docs-copy">${icon("book")}${escape(t("themeDocsCopy"))}</button><button class="btn" data-action="theme-docs-save">${icon("export")}${escape(t("themeDocsSave"))}</button><button class="btn" data-action="theme-template">${icon("code")}${escape(t("themeTemplate"))}</button></div>` +
-      `<textarea class="theme-paste" id="theme-paste" spellcheck="false" placeholder="${escape(t("themePastePlaceholder"))}"></textarea>` +
+      `<textarea class="theme-paste" id="theme-paste" data-loose spellcheck="false" placeholder="${escape(t("themePastePlaceholder"))}"></textarea>` +
       `<div class="theme-actions"><button class="btn primary" data-action="theme-import">${icon("plus")}${escape(t("themeImport"))}</button><button class="btn" data-action="theme-open">${icon("import")}${escape(t("themeOpen"))}</button></div>` +
       (rows ? `<div class="theme-list">${rows}</div>` : "") + `</section>`;
   }
@@ -4938,6 +4942,7 @@
         // does not know are left out with a hint; a bad value refuses the theme.
         const { theme: checked, warnings } = await rpc("theme_check", { theme: parsed });
         draft.custom_themes = [...(draft.custom_themes || []), checked];
+        loose.delete("theme-paste");
         themeChosen(draft, "custom:" + checked.id);
         previewTheme();
         const notes = (warnings || []).map((line) => {
@@ -5093,6 +5098,7 @@
     Redraw.into($("#settings-main"), `<div class="settings-page">${settingsPage(state.settingsTab)}</div>`, news);
     $("#settings-main").setAttribute("aria-labelledby", "settings-tab-" + state.settingsTab);
     $$("#settings-main select").forEach(InlineSelect.attach);
+    for (const field of $$("#settings-main [data-loose]")) if (loose.get(field.id)) field.value = loose.get(field.id);
     access.mark(state.settingsDraft);
     if (state.settingsTab === "skills") renderSkills("");
     if (state.settingsTab === "generation") {
@@ -5700,7 +5706,7 @@
           `<h4 class="skill-heading">${escape(t("skillsInstallFrom"))}</h4>` +
           `<div class="skill-install"><button class="btn" data-action="skill-install" data-kind="folder">${icon("folder")}${escape(t("skillFromFolder"))}</button>` +
           `<button class="btn" data-action="skill-install" data-kind="zip">${icon("import")}${escape(t("skillFromZip"))}</button></div>` +
-          `<div class="skill-github"><input id="skill-url" placeholder="https://github.com/owner/repo/tree/main/skills/name" autocomplete="off" spellcheck="false">` +
+          `<div class="skill-github"><input id="skill-url" data-loose placeholder="https://github.com/owner/repo/tree/main/skills/name" autocomplete="off" spellcheck="false">` +
           `<button class="btn" data-action="skill-install" data-kind="github">${icon("globe")}${escape(t("skillFromGithub"))}</button></div>` +
           `<div id="skill-report" class="skill-report" hidden></div>` +
           `<details class="settings-disclosure settings-fold" id="skill-place"${$("#skill-place")?.open || draft.skills_install_target === "custom" ? " open" : ""}><summary>${icon("folder")}${escape(t("skillsMore"))}</summary>` +
@@ -5789,6 +5795,7 @@
           `<button class="btn" data-action="skill-replace" data-kind="${escape(kind)}" data-path="${escape(report.path || "")}">${escape(t("skillReplace"))}</button>`);
         return;
       }
+      if (kind === "github") loose.delete("skill-url");
       state.catalog.skills = report.skills;
       renderSkills();
       skillReport(`${escape(t("skillInstalled"))}: <b>${escape(report.installed.join(", "))}</b> ${Way.arrow()} <code>${escape(report.folder || "")}</code>` +
@@ -5869,7 +5876,7 @@
       if (webhooksPage.holds()) showSettingsTab("webhooks"); // its token is shown this once
       else if (devicesPage.holds()) showSettingsTab("devices"); // the one being added is tried
       else if (controls.holds()) showSettingsTab("mcp"); // rules to look at after a server's new name
-      else if (close) closeModal();
+      else if (close && !dialog.unsaved()) closeModal(); // what is typed beside the settings is still there
       return true;
     } catch (error) {
       toast(showWrong(error) ? t("settingsNotSaved") : error.message, true);
@@ -7153,6 +7160,7 @@
     externals.typed(target);
     locksPage.typed(target);
     hooksPage.typed(target);
+    if ("loose" in (target.dataset || {})) loose.set(target.id, target.value);
     if (target.dataset?.setup) {
       setup.input(target);
       return;
@@ -7319,10 +7327,7 @@
   const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), ' +
     'textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
   const reachable = (node) => !node.closest("[hidden], .hidden") && node.getClientRects().length > 0 && node.checkVisibility();
-  function windowLayer() {
-    const root = $("#modal-root");
-    return root.children.length ? [...root.querySelectorAll(".settings-confirm, .modal-overlay")].pop() || null : null;
-  }
+  const windowLayer = () => $$("#modal-root :is(.settings-confirm, .modal-overlay), body > .modal-overlay, body > .modal-overlay .settings-confirm").pop() || null;
   function keepTabInWindow(event) {
     const layer = windowLayer();
     if (!layer || document.activeElement?.closest("#popover, .inline-select-menu")) return false;
