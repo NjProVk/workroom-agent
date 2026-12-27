@@ -375,12 +375,12 @@ class Worker:
             # A stopped command's changes are copied now, after this turn's last write.
             self.command_copies.finish(snapshots[-1] if snapshots else None)
         commands = self.command_copies.take() if self.command_copies is not None else []
-        shown = ("path", "backup", "after_hash", "command", "by", "ignored")
+        shown = ("path", "backup", "after_hash", "command", "by", "ignored", "folder")
         files = [{key: row[key] for key in shown if key in row} for row in commands
                  if not any(row["anchor"] is item for item in snapshots)]
         for item in snapshots:
             files.append({"path": str(item.path), "backup": str(item.backup) if item.backup else "", "after_hash": item.after_hash,
-                          **({"moved": str(item.moved)} if item.moved else {})})
+                          **({"moved": str(item.moved)} if item.moved else {}), **({"folder": str(item.folder)} if item.folder else {})})
             files.extend({key: row[key] for key in shown if key in row} for row in commands if row["anchor"] is item)
         # A file the turn made for a check of its own and put away again is no change.
         first, last = {}, {}
@@ -388,10 +388,14 @@ class Worker:
             first.setdefault(row["path"], row)
             last[row["path"]] = row
         files = [row for row in files if first[row["path"]].get("backup") or last[row["path"]].get("after_hash") or row.get("moved")]
-        followed = bool(self.command_copies is not None and self.command_copies.usable and not self.command_copies.missed)
-        if files or followed:
+        beyond = self.command_copies.beyond if self.command_copies is not None else {}
+        followed = bool(self.command_copies is not None and self.command_copies.usable and not self.command_copies.missed
+                        and not set(beyond.values()) - {"made", "history", "lost"})
+        if files or followed or beyond:
             # followed: every command's changes were looked for, so what is not among the files was not changed.
-            emit("turn_files", {"files": files, "complete": complete, "followed": followed})
+            # beyond: where the commands of the turn worked and their changes are not among the files, and why.
+            emit("turn_files", {"files": files, "complete": complete, "followed": followed,
+                                "beyond": [{"path": str(path), "why": why} for path, why in beyond.items()]})
 
     def ask_choice(self, message, options, timeout, source):
         """A question with answers to pick; None when nobody answered within timeout seconds."""
@@ -1371,7 +1375,7 @@ class Worker:
         # Files a console command changes are copied first, so reverting the turn puts them back.
         if options.get("command_snapshots", True):
             from sim_gui.engine.command_snapshots import CommandSnapshots
-            self.command_copies = CommandSnapshots(self.project, runtime, options.get("command_snapshot_max_files", 20000))
+            self.command_copies = CommandSnapshots(self.project, runtime, options.get("command_snapshot_max_files", 20000), self.extra_folders)
             register_hook("pre_tool_use", self.command_copies.pre_tool_use)
             register_hook("post_tool_use", lambda payload: self.command_copies.post_tool_use(payload, self.last_checkpoint))
         # Settings -> Agent: whose lines are whose is known by every change of a file as it happens.
@@ -1919,8 +1923,7 @@ class Worker:
             self.timeline.cloud = self.in_a_cloud()
             self.timeline.begin(text if title is None else title, asked)
         if self.command_copies is not None:
-            self.command_copies.before.clear()  # a command refused last turn left its record behind
-            self.command_copies.missed = False
+            self.command_copies.begin_turn()
         if self.program_gate is not None:
             await asyncio.to_thread(self.program_gate.begin_turn)
         self.history_mark, self.history_missed = self.last_checkpoint(), self.missed_copies()

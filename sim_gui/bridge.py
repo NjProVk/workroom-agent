@@ -4565,7 +4565,7 @@ class Bridge(QObject):
 
     # Answers written again, and their variants --------------------------------------------------
     VARIANT_KEYS = ("blocks", "at", "ended", "elapsed", "usage", "turn_files", "turn_files_partial", "interrupted", "cancelled", "complete",
-                    "reverted", "ended_as", "model", "model_id", "facts", "memory", "commands_followed", "points_after")
+                    "reverted", "ended_as", "model", "model_id", "facts", "memory", "commands_followed", "turn_beyond", "points_after")
 
     @classmethod
     def variant_of(cls, answer):
@@ -5330,10 +5330,15 @@ class Bridge(QObject):
                 files.append({"path": str(row.get("path") or ""), "backup": backup,
                               "after_hash": str(row["after_hash"]) if row.get("after_hash") else None,
                               **({"command": True, "by": str(row.get("by") or "")[:2000]} if row.get("command") else {}),
-                              **({"ignored": True} if row.get("ignored") else {}), **({"moved": moved} if moved else {})})
+                              **({"ignored": True} if row.get("ignored") else {}), **({"moved": moved} if moved else {}),
+                              **({"folder": str(row["folder"])} if row.get("folder") else {})})
             answer = next((row for row in reversed(session["messages"]) if row["role"] == "assistant"), None)
             if answer is not None and (event.get("payload") or {}).get("followed"):
                 answer["commands_followed"] = True
+            beyond = [{"path": str(row.get("path") or "")[:1000], "why": str(row.get("why") or "")[:20]}
+                      for row in (event.get("payload") or {}).get("beyond") or [] if isinstance(row, dict)]
+            if answer is not None and beyond:
+                answer["turn_beyond"] = beyond[:50]
             if answer is not None and files:
                 answer["turn_files"] = files[-500:]
                 # Copies missing for the turn's start, or more files than are kept: not revertible whole.

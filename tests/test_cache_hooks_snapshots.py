@@ -256,8 +256,11 @@ def test_what_a_command_changes_is_copied_and_put_back(tmp_path):
     assert [Path(row["path"]).name for row in copies.take()] == ["mine.txt"]
     # A background command is not followed; a folder over the limit gets no copies.
     copies.pre_tool_use({"name": "run_command", "args": {"cmd_command": "serve", "background": True}})
-    assert not any(copies.before.values())
-    assert CommandSnapshots(project, tmp_path / "other", max_files=1).ready() is False
+    assert not copies.before
+    large = CommandSnapshots(project, tmp_path / "other", max_files=1)
+    large.pre_tool_use(call)
+    large.post_tool_use(call)
+    assert large.usable is False and large.take() == [] and large.beyond == {project: "large"}
 
 
 def followed(copies, work, line="a command"):
@@ -282,8 +285,8 @@ def test_what_git_ignores_and_nobody_can_make_again_is_copied_too(tmp_path):
     for folder in ("secrets", "node_modules/x", "sub/node_modules", "vendored/.git", "many"):
         (project / folder).mkdir(parents=True)
     kept = {".env": b"KEY=the-only-copy\r\n", "secrets/key.pem": b"pem", "sub/local.json": b"{}",
-            "local.\u0438\u043c\u044f [1].txt": b"name"}
-    left = {"server.log": b"line", "node_modules/x/i.js": b"x", "sub/node_modules/j.js": b"y", "vendored/f.txt": b"n",
+            "local.\u0438\u043c\u044f [1].txt": b"name", "vendored/f.txt": b"a git of its own, so a record of its own"}
+    left = {"server.log": b"line", "node_modules/x/i.js": b"x", "sub/node_modules/j.js": b"y",
             "local.big": b"0" * 1_100_000, **{f"many/{number}.csv": b"1" for number in range(150)}}
     (project / ".gitignore").write_text(".env\n*.log\nsecrets/\nvendored/\nmany/\nnode_modules/\nlocal.*\n", encoding="utf-8")
     (project / "app.py").write_text("print()", encoding="utf-8")
@@ -296,7 +299,7 @@ def test_what_git_ignores_and_nobody_can_make_again_is_copied_too(tmp_path):
             (project / name).unlink()
     writes = followed(copies, clean)
     assert {Path(row["path"]).relative_to(project).as_posix() for row in writes} == set(kept)
-    assert all(row["ignored"] for row in writes)
+    assert all(row.get("ignored") for row in writes if "vendored" not in row["path"])
     turns.revert([answer_with(writes)], 0, runtime)
     assert {name: (project / name).read_bytes() for name in kept} == kept
     # Written over, and at once a later command too: the files are followed from then on.
@@ -316,7 +319,7 @@ def test_what_git_ignores_and_nobody_can_make_again_is_copied_too(tmp_path):
     for content in (None, b"1" * 1_100_000, None):
         if content:
             (project / "local.big").write_bytes(content)
-        copies.looked = -1000  # half a minute later
+        copies.main.looked = -1000  # half a minute later
         assert followed(copies, lambda: None) == []
 
 
@@ -382,7 +385,7 @@ def test_the_first_copy_of_a_project_is_one_pack(tmp_path):
     copies = CommandSnapshots(project, runtime)
     writes = followed(copies, lambda: (project / "7.txt").write_text("changed", encoding="utf-8"))
     assert Path(writes[0]["backup"]).read_text(encoding="utf-8") == "file 7"
-    assert sum(path.is_file() for path in (copies.folder / "objects").rglob("*")) < 12
+    assert sum(path.is_file() for path in (copies.main.folder / "objects").rglob("*")) < 12
 
 
 @pytest.mark.skipif(shutil.which("git") is None, reason="git is needed")
@@ -568,7 +571,7 @@ def test_a_stopped_command_is_copied_when_the_turn_ends(tmp_path):
     call = {"name": "terminal_run", "args": {"command": "rewrite"}}
     copies.pre_tool_use(call)
     (project / "a.txt").write_text("half rewritten", encoding="utf-8")
-    (copies.folder / "index.lock").write_text("", encoding="utf-8")  # a git that was killed
+    (copies.main.folder / "index.lock").write_text("", encoding="utf-8")  # a git that was killed
     copies.finish("last write")
     writes = copies.take()
     assert [Path(row["path"]).name for row in writes] == ["a.txt"]

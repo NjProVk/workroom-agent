@@ -33,6 +33,7 @@ class FileSnapshot:
     backup: Path | None
     after_hash: str | None  # None: the file was deleted
     moved: Path | None = None  # deleted, and too much to copy: here it lies as it was
+    folder: Path | None = None  # made for this file
 
 
 class FileHistory:
@@ -58,6 +59,7 @@ class FileHistory:
             if before is not None:
                 backup = self.directory / (uuid.uuid4().hex + ".bak")
                 backup.write_bytes(before)
+            folder = next((one for one in reversed(path.parents) if not one.exists()), None)
             path.parent.mkdir(parents=True, exist_ok=True)
             # Written whole or not at all: a crash or a full disk mid-write leaves the old file.
             temporary = path.with_name(path.name + f".tmp-{uuid.uuid4().hex[:6]}")
@@ -71,7 +73,7 @@ class FileHistory:
                 if backup is not None:
                     backup.unlink(missing_ok=True)
                 raise
-            self._keep(FileSnapshot(path, backup, _digest(data)))
+            self._keep(FileSnapshot(path, backup, _digest(data), folder=folder))
             self._save_index()
             changed(path, before, data)
             return True
@@ -126,7 +128,7 @@ class FileHistory:
             taking = TakingBack()
             for item in selected:
                 resolve_file_path(str(item.path), operation="write")
-                held = taking.add(item.path, item.after_hash, item.backup, item.moved)
+                held = taking.add(item.path, item.after_hash, item.backup, item.moved, item.folder)
                 if held:
                     return "Error: " + {"changed": f"{item.path} changed outside file tools; rewind refused to overwrite it.",
                                         "gone": f"what was deleted as {item.path} is no longer kept.",

@@ -4021,21 +4021,24 @@
     const message = messages.find((row) => row.id === messageId);
     if (!message) return;
     // Of an earlier turn the page knows only how many there were (sim_gui/page_view.py).
-    const written = Array.isArray(message.turn_files) ? message.turn_files : await rpc("turn_files", { id: state.current.id, message_id: messageId });
+    const written = Array.isArray(message.turn_files) ? message.turn_files : message.turn_files ? await rpc("turn_files", { id: state.current.id, message_id: messageId }) : [];
     const files = [...new Map(written.map((row) => [row.path, row])).values()];
     const later = messages.slice(messages.indexOf(message) + 1)
       .filter((row) => row.role === "assistant" && row.turn_files?.length && !row.reverted).length;
     const id = escape(message.id);
+    // What a revert of this turn leaves as it is, said before the press (sim_gui/engine/command_snapshots.py).
+    const beyond = message.turn_beyond || [], unseen = beyond.some((row) => row.path === state.current.project && ["large", "git", "failed"].includes(row.why));
     $("#modal-root").innerHTML =
       `<div class="modal-overlay"><section class="modal compact-modal wide-modal turn-files-modal" role="dialog" aria-modal="true">` +
       `<header class="modal-header"><h2>${escape(t("turnFilesTitle"))}</h2><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></header>` +
       `<div class="compact-modal-body">${message.reverted ? `<p class="notice-block">${escape(t("turnAlreadyReverted"))}</p>` : ""}` +
-      `<p class="settings-description">${escape(t(state.settings.command_snapshots === false ? "turnFilesHelp" : "turnFilesHelpCommands"))}</p><div class="turn-file-list">` +
+      beyond.map((row) => `<p class="notice-block">${escape(t("turnBeyond_" + row.why).replace("{path}", () => row.path))}</p>`).join("") +
+      `<p class="settings-description">${escape(t(state.settings.command_snapshots === false || unseen ? "turnFilesHelp" : "turnFilesHelpCommands"))}</p><div class="turn-file-list">` +
       files.map((row) => `<button class="change-file" data-action="turn-diff" data-message="${id}" data-path="${escape(row.path)}"><span class="change-file-name">${icon(!row.after_hash ? "trash" : row.backup ? "edit" : "plus")}<span>${escape(row.path)}</span></span></button>`).join("") +
       `</div><pre class="turn-diff" id="turn-diff" hidden></pre></div>` +
       `<footer class="settings-footer"><span>${later && !message.reverted ? escape(t("turnRevertLater").replace("{count}", later)) : ""}</span><div>` +
       `<button class="btn" data-action="close-modal">${escape(t("close"))}</button>` +
-      (message.reverted ? "" : `<button class="btn danger" data-action="turn-revert" data-message="${id}">${escape(t("turnRevert"))}</button>`) +
+      (message.reverted || !files.length ? "" : `<button class="btn danger" data-action="turn-revert" data-message="${id}">${escape(t("turnRevert"))}</button>`) +
       `</div></footer></section></div>`;
   }
 

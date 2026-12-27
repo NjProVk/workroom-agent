@@ -804,7 +804,7 @@ window.Transcript = (() => {
       if (context.forkable && message.role !== "steering" && (user || message.complete))
         actions.push(["message-fork", "git-branch", "forkChat"]);
       // What this turn changed with the file tools, and putting it back.
-      if (!user && message.complete && message.turn_files?.length && !message.reverted)
+      if (!user && message.complete && !message.reverted && (message.turn_files?.length || message.turn_beyond?.some((row) => ["lost", "history"].includes(row.why))))
         actions.push(["turn-files", "diff", "turnFiles"]);
       // A bookmark to find the message again (the list is in "Bookmarks").
       if (context.bookmarks && (user || message.complete))

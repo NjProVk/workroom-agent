@@ -54,12 +54,14 @@ def test_a_turns_files_are_shown_and_put_back(page):  # noqa: F811
       s.messages[1].turn_files = [{ path: 'F:/work/atlas/src/search.py', backup: 'b', after_hash: 'h' },
                                   { path: 'F:/work/atlas/src/new.py', backup: '', after_hash: 'h2' },
                                   { path: 'F:/work/atlas/big', backup: '', after_hash: null, moved: 'F:/work/atlas/.agent_sim/trash/1/big' }];
+      s.messages[1].turn_beyond = [{ path: 'F:/work/atlas/cloned', why: 'made' }];
       s.messages = [...s.messages]; window.__fixture.emit(); }""")
     answer = page.locator('.message.assistant').first
     answer.hover()
     answer.locator('[data-action="turn-files"]').click()
     dialog = page.locator('.turn-files-modal')
     expect(dialog).to_contain_text('командами в консоли')  # they go back too (command_snapshots)
+    expect(dialog.locator('.notice-block')).to_have_text('Команда создала папку со своим git: F:/work/atlas/cloned. При откате она останется.')
     expect(dialog.locator('.change-file')).to_have_count(3)
     dialog.locator('.change-file').first.click()
     expect(dialog.locator('#turn-diff .diff-add')).to_have_text('+new line')

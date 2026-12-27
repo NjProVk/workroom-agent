@@ -44,7 +44,7 @@ def plan(messages, index, runtime: Path):
         path, copy = Path(write["path"]), Path(write["backup"]) if write.get("backup") else None
         if copy is not None and (not copy.resolve().is_relative_to(runtime) or not copy.is_file()):
             raise Wrong(f"The engine no longer keeps the copy of {path.name}; it cannot be put back", "turnRevertNoCopy", path=str(path))
-        held = taking.add(path, write.get("after_hash"), copy, Path(write["moved"]) if write.get("moved") else None)
+        held = taking.add(path, write.get("after_hash"), copy, write.get("moved"), write.get("folder"))
         if held == "gone":
             raise Wrong(f"What was deleted as {path} is no longer kept", "turnRevertGone", path=str(path))
         if held == "way":

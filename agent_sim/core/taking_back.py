@@ -17,8 +17,18 @@ import uuid
 from agent_sim.core import agent_trash, folders
 
 
+LINK = b"\0link\0"  # before the text of a symbolic link, where the content of a file is kept
+
+
 def digest(data: bytes | None) -> str | None:
     return hashlib.sha256(data).hexdigest() if data is not None else None
+
+
+def content(path: Path) -> bytes | None:
+    """What is at path; None: no file. Of a link where it leads, never what is there: a link put back must not be written through."""
+    if path.is_symlink():
+        return LINK + os.fsencode(os.readlink(path))
+    return path.read_bytes() if path.is_file() else None
 
 
 @dataclass(frozen=True)
@@ -29,6 +39,7 @@ class Step:
     was: Path | None  # what the file is before this step: a copy, or the file itself where it lies now (fresh); None: nothing
     fresh: bool
     after: str | None
+    folder: Path | None = None  # made for this file: it goes as well once it is empty
 
 
 class Changed(ValueError):
@@ -55,7 +66,7 @@ class TakingBack:
         """Where the disk has now what will be at path by then."""
         return next((moved / path.relative_to(folder) for folder, moved in reversed(self.back) if path.is_relative_to(folder)), path)
 
-    def add(self, path, after, copy=None, moved=None) -> str:
+    def add(self, path, after, copy=None, moved=None, folder=None) -> str:
         """The next older change of path. after: the digest of what it left there. What stands against it, or "":
         "changed" since, "gone": what was moved aside is no longer there, "way": something else is in its place."""
         path = Path(path)
@@ -73,11 +84,10 @@ class TakingBack:
             return ""
         fresh = path not in self.now
         source = self.lies(path) if fresh else self.now[path]
-        if source is not None and not source.is_file():
-            source = None
-        if digest(source.read_bytes() if source is not None else None) != after:
+        now = content(source) if source is not None else None
+        if digest(now) != after:
             return "changed"
-        self.steps.append(Step(path, copy and Path(copy), None, source, fresh, after))
+        self.steps.append(Step(path, copy and Path(copy), None, source if now is not None else None, fresh, after, folder and Path(folder)))
         self.now[path] = copy and Path(copy)
         return ""
 
@@ -87,11 +97,12 @@ class TakingBack:
         for step in self.steps:
             if step.fresh and step.was is not None:
                 keep.mkdir(parents=True, exist_ok=True)
-                kept[step.was] = keep / (uuid.uuid4().hex + ".bak")
-                shutil.copyfile(step.was, kept[step.was])
-                shutil.copymode(step.was, kept[step.was])
-                if digest(kept[step.was].read_bytes()) != step.after:  # by another chat, since it was looked through
+                kept[step.was], now = keep / (uuid.uuid4().hex + ".bak"), content(step.was)
+                if digest(now) != step.after:  # by another chat, since it was looked through
                     raise Changed(step.path)
+                kept[step.was].write_bytes(now)
+                if not step.was.is_symlink():
+                    shutil.copymode(step.was, kept[step.was])
         begun = []
         try:
             for step in self.steps:
@@ -114,11 +125,17 @@ class TakingBack:
                 except OSError:
                     whole = False
             raise Unfinished(exc, whole) from exc
+        for made in sorted({step.folder for step in self.steps if step.folder is not None}, reverse=True):
+            for folder, _folders, _files in os.walk(made, topdown=False):
+                try:
+                    os.rmdir(folder)
+                except OSError:  # something of somebody else's is in it
+                    pass
         return bool(kept)
 
     @staticmethod
     def _same(path: Path, copy: Path | None) -> bool:
-        return not os.path.lexists(path) if copy is None else path.is_file() and path.read_bytes() == copy.read_bytes()
+        return content(path) == (copy.read_bytes() if copy is not None else None)
 
     @staticmethod
     def _put(path: Path, copy: Path | None) -> None:
@@ -126,8 +143,14 @@ class TakingBack:
             path.unlink(missing_ok=True)
             return
         path.parent.mkdir(parents=True, exist_ok=True)
+        data = copy.read_bytes()
+        if data.startswith(LINK) or path.is_symlink():
+            path.unlink(missing_ok=True)
+        if data.startswith(LINK):
+            os.symlink(os.fsdecode(data[len(LINK):]), path)
+            return
         absent = not path.exists()
-        path.write_bytes(copy.read_bytes())
+        path.write_bytes(data)
         if absent:  # it was deleted: a private file comes back private
             shutil.copymode(copy, path)
 
