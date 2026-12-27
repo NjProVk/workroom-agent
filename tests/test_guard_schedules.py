@@ -261,6 +261,44 @@ def test_what_was_noted_under_a_clock_that_ran_ahead_does_not_count():
     assert schedules.due(night, again, start, ran) is schedules.due(night, datetime(2026, 10, 25, 2, 30, 5), start, ran) is None
 
 
+def test_a_task_switched_on_counts_from_that_minute():
+    # Switched on at 21:14, a daily task of 19:14 began at once, while the page said "next: tomorrow, 19:14".
+    morning, evening = datetime(2026, 12, 1, 8, 0), datetime(2026, 12, 1, 21, 14)
+    off = schedules.clean([{"id": "daily", "name": "Build", "prompt": "p", "repeat": "daily", "time": "19:14", "enabled": False}], datetime(2026, 11, 1), was=[])
+    on = schedules.clean([{**off[0], "enabled": True}], evening, was=off)
+    assert schedules.due(on[0], evening + timedelta(seconds=9), morning, None) is None
+    assert schedules.due(on[0], datetime(2026, 12, 2, 19, 14, 9), morning, None) == datetime(2026, 12, 2, 19, 14)
+    # Given an hour that has passed today; a new name or prompt alone moves nothing.
+    late = datetime(2026, 12, 2, 12, 0)
+    moved = schedules.clean([{**on[0], "time": "11:00"}], late, was=on)
+    assert schedules.due(moved[0], late, morning, None) is None and schedules.due(moved[0], datetime(2026, 12, 3, 11, 0, 5), morning, None)
+    named = schedules.clean([{**moved[0], "name": "Another", "prompt": "q"}], datetime(2026, 12, 3, 11, 0, 3), was=moved)
+    assert named[0]["since"] == moved[0]["since"] and schedules.due(named[0], datetime(2026, 12, 3, 11, 0, 5), morning, None)
+    # One from a file of settings was saved long ago somewhere else.
+    brought = schedules.clean([{**on[0], "id": "brought", "created": "2026-01-01T00:00:00"}], evening, was=on)
+    assert schedules.due(brought[0], evening, morning, None) is None
+
+
+@pytest.mark.skipif(not DEFAULT_ENGINE.exists(), reason="The engine (agent_sim/) is missing")
+def test_nothing_is_missed_while_the_schedule_is_off(tmp_path):
+    app, bridge, session = bridge_with_chat(tmp_path)
+    started = []
+    bridge.start_schedule = lambda row, **_more: started.append(row["id"])
+    try:
+        bridge.settings.save({"schedules": [{"id": "daily", "name": "Build", "prompt": "p", "repeat": "daily", "time": "09:00", "created": "2026-11-01T00:00:00"}]})
+        bridge.settings.values["schedules"][0]["since"] = ""
+        bridge.schedule_since, bridge.schedule_seen = datetime(2026, 11, 23, 8, 0), None
+        bridge.settings.save({"schedules_enabled": False})
+        bridge.run_schedules(datetime(2026, 11, 23, 10, 0))
+        bridge.settings.save({"schedules_enabled": True})
+        bridge.run_schedules(datetime(2026, 11, 23, 10, 0, 20))
+        assert started == []
+        bridge.run_schedules(datetime(2026, 11, 24, 9, 0, 10))
+        assert started == ["daily"]
+    finally:
+        bridge.close()
+
+
 @pytest.mark.skipif(not DEFAULT_ENGINE.exists(), reason="The engine (agent_sim/) is missing")
 def test_guard_and_schedule_settings_are_checked(tmp_path):
     settings = Settings(tmp_path / "data")

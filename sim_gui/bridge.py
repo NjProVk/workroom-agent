@@ -4195,9 +4195,10 @@ class Bridge(QObject):
         return {"enabled": bool(self.settings.values.get("schedules_enabled", True)), "tasks": rows}
 
     def run_schedules(self, current=None):
-        if not self.settings.values.get("schedules_enabled", True):
-            return
         current = current or datetime.now()
+        if not self.settings.values.get("schedules_enabled", True):
+            self.schedule_since = self.schedule_seen = current  # nothing is missed meanwhile
+            return
         self.schedule_since, self.schedule_seen = schedules.counted_from(self.schedule_since, self.schedule_seen, current), current
         for row in self.settings.values.get("schedules") or []:
             state = self.schedule_state.get(row["id"]) or {}

@@ -64,6 +64,8 @@ def test_a_run_that_ended_is_no_longer_under_way(desk):  # noqa: F811
 
 def planned(desk, when, **more):  # noqa: F811
     row = keep(desk, schedule={"repeat": "once", "date": f"{when:%Y-%m-%d}", "time": f"{when:%H:%M}", "enabled": True, "created": (when - timedelta(days=2)).isoformat()}, **more)
+    desk.find(row["id"])["schedule"]["since"] = ""  # saved two days before
+    desk.keep()
     desk.since = when - timedelta(days=1)
     return row
 

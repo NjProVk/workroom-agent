@@ -32,9 +32,15 @@ def moment(value) -> datetime | None:
         return None
 
 
-def clean(rows, now: datetime | None = None) -> list[dict]:
-    """The tasks as they are saved; raises ValueError saying what is wrong."""
+# When a task starts. One that is switched on, or given another hour, counts from that minute on, like a new one ("since"): an hour
+# that has passed today is not one it missed, and its page has promised the next one.
+PLAN = ("repeat", "time", "date", "days", "day", "every", "enabled")
+
+
+def clean(rows, now: datetime | None = None, was=None) -> list[dict]:
+    """The tasks as they are saved; raises ValueError saying what is wrong. was: the tasks there were until now."""
     now = now or datetime.now()
+    earlier = {row.get("id"): row for row in was or [] if isinstance(row, dict)}
     if not isinstance(rows, list) or len(rows) > LIMIT:
         raise Wrong(f"At most {LIMIT} scheduled tasks", "wrongTooMany", tab="schedules", most=LIMIT)
     result, seen = [], set()
@@ -92,6 +98,11 @@ def clean(rows, now: datetime | None = None) -> list[dict]:
         if moment(item["created"]) is None:
             # When it was saved: a time before that is never a run that was missed.
             item["created"] = now.replace(microsecond=0).isoformat()
+        old = earlier.get(identifier)
+        if old is not None and all(old.get(key) == item.get(key) for key in PLAN):
+            item["since"] = str(old.get("since") or "")
+        elif was is not None:
+            item["since"] = now.replace(microsecond=0).isoformat()
         result.append(item)
     return result
 
@@ -159,9 +170,9 @@ def counted_from(since: datetime, seen: datetime | None, now: datetime) -> datet
 
 def due(row, now: datetime, since: datetime, last_run: datetime | None) -> datetime | None:
     """The moment to start it for now, or None. Only times after the app started, after the task
-    was saved and after its last run count."""
+    was saved, switched on or given another hour, and after its last run count."""
     if not row.get("enabled") or since > now + AHEAD:
         return None
     when = last_due(row, now)
-    floor = max(noted for noted in (since, moment(row.get("created")), last_run) if noted and noted <= now + AHEAD)
+    floor = max(noted for noted in (since, moment(row.get("created")), moment(row.get("since")), last_run) if noted and noted <= now + AHEAD)
     return when if when is not None and when > floor else None

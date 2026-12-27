@@ -2,7 +2,7 @@
 and what it remembers. The browser is stood in for; the real one is in tests/test_shown_browser.py."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
 import time
 
@@ -10,7 +10,7 @@ import pytest
 
 from fake_server import Api
 from sim_gui import shown_hub
-from sim_gui.services import notifications, shown
+from sim_gui.services import notifications, schedules, shown
 from sim_gui.services.channels import Channel
 from test_qt_bridge import FakeProcess, bridge_with_chat
 from test_shown import SALT, place, visit
@@ -387,6 +387,28 @@ def test_a_schedule_a_command_and_a_watcher_start_it(desk, monkeypatch):
     assert desk.command("/invoice") is None and len(started) == 2
     row = desk.save({**desk.find(row["id"]), "command": "goal"})  # the app's own
     assert row["command"] == ""
+
+
+def test_an_action_switched_on_waits_for_its_next_hour(desk, monkeypatch):
+    row = keep(desk, schedule={"repeat": "daily", "time": "10:00", "enabled": True})
+    started = []
+    monkeypatch.setattr(desk, "run", lambda identifier, *_data, **_more: started.append(identifier))
+    today = datetime.now().replace(hour=9, minute=0, second=0, microsecond=0) + timedelta(days=1)
+    desk.find(row["id"])["schedule"]["since"], desk.since = "", today
+    # Everything planned was off at ten o'clock, and on again at eleven.
+    desk.bridge.settings.save({"schedules_enabled": False})
+    desk.tick(today.replace(hour=11))
+    desk.bridge.settings.save({"schedules_enabled": True})
+    desk.tick(today.replace(hour=11, second=20))
+    assert started == []
+    # The action itself given an hour that has passed.
+    plan = desk.find(row["id"])["schedule"]
+    monkeypatch.setattr(schedules, "datetime", type("Clock", (datetime,), {"now": classmethod(lambda _cls: today.replace(hour=12))}))
+    desk.save({**desk.find(row["id"]), "schedule": {**plan, "time": "11:30"}})
+    desk.tick(today.replace(hour=12, second=10))
+    assert started == []
+    desk.tick(today.replace(hour=11, minute=30, second=5) + timedelta(days=1))
+    assert started == [row["id"]]
 
 
 def test_without_an_open_browser_it_opens_its_own_and_closes_it(desk, monkeypatch):

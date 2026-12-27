@@ -123,7 +123,8 @@ class ShownHub(QObject):
             row["command"] = ""
         if row["schedule"]:
             made = {"created": "", **row["schedule"], "id": "shown-" + row["id"], "name": row["name"], "prompt": "-", "target": "new"}
-            row["schedule"] = {key: value for key, value in schedules.clean([made])[0].items() if key in {"repeat", "enabled", "time", "date", "days", "day", "every", "created"}}
+            was = [{**old["schedule"], "id": made["id"]}] if old and old["schedule"] else []
+            row["schedule"] = {key: value for key, value in schedules.clean([made], was=was)[0].items() if key in {*schedules.PLAN, "created", "since"}}
         if old:
             # What the page does not decide: where it ran, what came of it, whether a stranger's one was looked at.
             row.update(runs=old["runs"], chat=old["chat"], last=old["last"], strange=old["strange"], foreign=old["foreign"], moved=old["moved"])
@@ -425,6 +426,7 @@ class ShownHub(QObject):
         if self.rows:
             self.journal.tick(now, off)
         if off:
+            self.since = now  # nothing is missed meanwhile
             return
         for row in self.rows:
             plan = row["schedule"]

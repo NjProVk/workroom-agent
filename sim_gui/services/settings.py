@@ -912,7 +912,7 @@ class Settings:
                 raise Wrong(f"{key}: expected {low}–{high}", "wrongNumber", field=key, low=low, high=high)
         if candidate["loop_guard_ask"] <= candidate["loop_guard_warn"]:
             raise Wrong("Loop guard: the question must come after the hint (a larger number)", "wrongLoopGuard", field="loop_guard_ask")
-        candidate["schedules"] = schedules.clean(candidate["schedules"])
+        candidate["schedules"] = schedules.clean(candidate["schedules"], was=self.values["schedules"])
         candidate["tray_items"] = clean_tray_items(candidate["tray_items"])
         candidate["own_shortcuts"] = own_keys.clean(candidate["own_shortcuts"], DEFAULTS)
         candidate["pinned_tabs"] = clean_pinned_tabs(candidate["pinned_tabs"])
