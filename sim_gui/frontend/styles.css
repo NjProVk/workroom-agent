@@ -502,7 +502,7 @@ code {
 }
 .session-row {
   content-visibility: auto;
-  contain-intrinsic-size: auto calc(46px * var(--text-scale, 1));
+  contain-intrinsic-size: auto calc(34px * var(--text-scale, 1)); /* its two lines, without the padding */
 }
 .sessions {
   flex: 1;
@@ -4676,6 +4676,7 @@ small.row-place {
 }
 .workspace-chats .session-row {
   padding: 6px 8px;
+  contain-intrinsic-size: auto calc(16px * var(--text-scale, 1)); /* one line */
 }
 .workspace-empty {
   width: 100%;
