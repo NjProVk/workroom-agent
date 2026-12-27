@@ -188,8 +188,9 @@ class Store:
             self.connection.execute("DELETE FROM trash WHERE id=?", (session_id,))
         return session
 
-    def purge(self, session_id: str = "", older_than_days: float | None = None) -> list[str]:
-        """Delete chats from the trash for good: one, everything, or those deleted long enough ago."""
+    def purge(self, session_id: str = "", older_than_days: float | None = None) -> dict[str, dict]:
+        """Delete chats from the trash for good: one, everything, or those deleted long enough ago. Returns
+        {id: where it worked, {"project", "worktree"}}: something of it may be left there."""
         self.settle()
         rows = self.connection.execute("SELECT id, deleted FROM trash").fetchall()
         if session_id:
@@ -205,9 +206,14 @@ class Store:
                     chosen.append(identifier)
         else:
             chosen = [identifier for identifier, _ in rows]
+        gone = {}
+        for identifier in chosen:
+            row = self.connection.execute("SELECT json_extract(data, '$.project'), json_extract(data, '$.worktree') FROM trash "
+                                          "WHERE id=? AND json_valid(data)", (identifier,)).fetchone() or ("", None)
+            gone[identifier] = {"project": row[0] or "", "worktree": json.loads(row[1]) if row[1] else None}
         with self.connection:
             self.connection.executemany("DELETE FROM trash WHERE id=?", [(identifier,) for identifier in chosen])
-        return chosen
+        return gone
 
     def backup(self, folder: Path, keep: int) -> Path | None:
         """Today's copy of the database (one a day), keeping the newest `keep` copies.

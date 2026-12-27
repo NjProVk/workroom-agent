@@ -7,7 +7,7 @@ import stat
 
 import pytest
 
-from sim_gui.services import folders
+from agent_sim.core import folders
 
 held = pytest.mark.skipif(os.name != "nt", reason="only Windows holds back a file that is open")
 

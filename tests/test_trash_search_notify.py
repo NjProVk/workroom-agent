@@ -45,9 +45,9 @@ def test_the_trash_forgets_only_what_is_old_enough(tmp_path):
     old = (datetime.now(timezone.utc) - timedelta(days=31)).isoformat()
     store.connection.execute("UPDATE trash SET deleted=? WHERE id='old'", (old,))
     store.connection.commit()
-    assert store.purge(older_than_days=30) == ["old"]
+    assert list(store.purge(older_than_days=30)) == ["old"]
     assert [row["id"] for row in store.trashed()] == ["new"]
-    assert store.purge("new") == ["new"] and store.trashed() == []
+    assert list(store.purge("new")) == ["new"] and store.trashed() == []
     store.close()
 
 

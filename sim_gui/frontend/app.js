@@ -4031,7 +4031,7 @@
       `<header class="modal-header"><h2>${escape(t("turnFilesTitle"))}</h2><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></header>` +
       `<div class="compact-modal-body">${message.reverted ? `<p class="notice-block">${escape(t("turnAlreadyReverted"))}</p>` : ""}` +
       `<p class="settings-description">${escape(t(state.settings.command_snapshots === false ? "turnFilesHelp" : "turnFilesHelpCommands"))}</p><div class="turn-file-list">` +
-      files.map((row) => `<button class="change-file" data-action="turn-diff" data-message="${id}" data-path="${escape(row.path)}"><span class="change-file-name">${icon(row.backup ? "edit" : "plus")}<span>${escape(row.path)}</span></span></button>`).join("") +
+      files.map((row) => `<button class="change-file" data-action="turn-diff" data-message="${id}" data-path="${escape(row.path)}"><span class="change-file-name">${icon(!row.after_hash ? "trash" : row.backup ? "edit" : "plus")}<span>${escape(row.path)}</span></span></button>`).join("") +
       `</div><pre class="turn-diff" id="turn-diff" hidden></pre></div>` +
       `<footer class="settings-footer"><span>${later && !message.reverted ? escape(t("turnRevertLater").replace("{count}", later)) : ""}</span><div>` +
       `<button class="btn" data-action="close-modal">${escape(t("close"))}</button>` +
@@ -6451,7 +6451,8 @@
           const target = $("#turn-diff");
           const diff = await rpc("turn_diff", { id: state.current.id, message_id: button.dataset.message, path: button.dataset.path });
           target.hidden = false;
-          target.innerHTML = changeLines.markup((diff.binary ? t("binaryFile") : diff.content || t("turnDiffSame")).split("\n"));
+          target.innerHTML = changeLines.markup((diff.binary ? t("binaryFile") : diff.content ||
+            (diff.moved ? t(diff.kept ? "turnMovedWhole" : "turnMovedGone").replace("{place}", () => diff.moved) : t("turnDiffSame"))).split("\n"));
           break;
         }
         case "turn-revert":

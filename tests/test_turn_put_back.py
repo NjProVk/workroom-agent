@@ -8,7 +8,9 @@ import sys
 
 import pytest
 
+from agent_sim.core import folders
 from sim_gui.services import turns
+from sim_gui.services.wrong import Wrong
 from test_cache_hooks_snapshots import ENGINE
 from test_locks_worker import moves
 from test_worker_integration import Client, api  # noqa: F401 (fixture: a scripted model server)
@@ -24,7 +26,7 @@ def work(tmp_path, api):  # noqa: F811
     for name, text in {"kept.txt": "kept\n", "old.txt": "old\n", "patched.txt": "patched\n", "lib/a.js": "a\n", "lib/b.js": "b\n", ".env": "KEY=1\n"}.items():
         (project / name).write_bytes(text.encode())
     (project / ".env").chmod(0o600)
-    there = lambda: {path.relative_to(project).as_posix(): path.read_bytes() for path in project.rglob("*") if path.is_file() and ".agent_sim" not in path.parts}  # noqa: E731
+    there = lambda: {path.relative_to(project).as_posix(): path.read_bytes() for path in project.rglob("*") if path.is_file()}  # noqa: E731
 
     def turn(*steps):
         api.main_script = moves(*steps)
@@ -68,8 +70,43 @@ def test_what_was_to_go_for_good_is_not_copied(work):
 
 
 @ENGINE
-def test_a_folder_too_large_to_copy_is_said_as_well(work):
+def test_a_folder_too_large_to_copy_is_put_back_as_well(work):
     for at in range(301):
         (work.project / "lib" / f"{at}.txt").write_bytes(b"1\n")
-    told = work.turn(("edit_file", {"path": "kept.txt", "old_string": "kept", "new_string": "changed"}), ("delete_file", {"path": "lib"}))
-    assert not told["complete"] and not (work.project / "lib").exists()
+    before = work.there()
+    told = work.turn(("edit_file", {"path": "lib/a.js", "old_string": "a", "new_string": "changed"}), ("delete_file", {"path": "lib"}), ("write_file", {"path": "lib/a.js", "content": "new\n"}))
+    assert told["complete"] and [path.name for path in (work.project / "lib").iterdir()] == ["a.js"]
+    lies = Path(next(row["moved"] for row in told["files"] if row.get("moved")))
+    assert turns.diff(told["files"][1]) == {"path": str(work.project / "lib"), "content": "", "moved": str(lies), "kept": True}
+    # Something the user made there meanwhile stands in the way: it is named, and nothing is touched.
+    (work.project / "lib" / "mine.txt").write_bytes(b"mine\n")
+    with pytest.raises(Wrong) as refused:
+        put_back(work, told)
+    assert refused.value.told["key"] == "turnRevertWay" and refused.value.told["values"] == {"path": str(work.project / "lib")}
+    assert {path.name for path in (work.project / "lib").iterdir()} == {"a.js", "mine.txt"} and (lies / "0.txt").is_file()
+    (work.project / "lib" / "mine.txt").unlink()
+    put_back(work, told)
+    assert work.there() == before and turns.diff(told["files"][1]) == {"path": str(work.project / "lib"), "content": ""}
+
+
+@ENGINE
+def test_a_revert_that_cannot_be_finished_leaves_the_deleted_folder_where_it_was(work, monkeypatch):
+    for at in range(301):
+        (work.project / "lib" / f"{at}.txt").write_bytes(b"1\n")
+    told = work.turn(("edit_file", {"path": "lib/a.js", "old_string": "a", "new_string": "changed"}), ("delete_file", {"path": "lib"}))
+    lies, real = Path(told["files"][-1]["moved"]), Path.write_bytes
+
+    def full(path, data):
+        if path == work.project / "lib" / "a.js" and data == b"a\n":
+            raise OSError(28, "No space left on device")
+        return real(path, data)
+    monkeypatch.setattr(Path, "write_bytes", full)
+    with pytest.raises(ValueError, match="nothing was changed"):
+        put_back(work, told)
+    assert not (work.project / "lib").exists() and (lies / "a.js").read_bytes() == b"changed\n" and (lies / "300.txt").is_file()
+    monkeypatch.undo()
+    # A month later it is gone, and that is what is said.
+    folders.remove(lies)
+    with pytest.raises(Wrong) as refused:
+        put_back(work, told)
+    assert refused.value.told["key"] == "turnRevertGone" and turns.diff(told["files"][-1])["kept"] is False

@@ -379,14 +379,15 @@ class Worker:
         files = [{key: row[key] for key in shown if key in row} for row in commands
                  if not any(row["anchor"] is item for item in snapshots)]
         for item in snapshots:
-            files.append({"path": str(item.path), "backup": str(item.backup) if item.backup else "", "after_hash": item.after_hash})
+            files.append({"path": str(item.path), "backup": str(item.backup) if item.backup else "", "after_hash": item.after_hash,
+                          **({"moved": str(item.moved)} if item.moved else {})})
             files.extend({key: row[key] for key in shown if key in row} for row in commands if row["anchor"] is item)
         # A file the turn made for a check of its own and put away again is no change.
         first, last = {}, {}
         for row in files:
             first.setdefault(row["path"], row)
             last[row["path"]] = row
-        files = [row for row in files if first[row["path"]].get("backup") or last[row["path"]].get("after_hash")]
+        files = [row for row in files if first[row["path"]].get("backup") or last[row["path"]].get("after_hash") or row.get("moved")]
         followed = bool(self.command_copies is not None and self.command_copies.usable and not self.command_copies.missed)
         if files or followed:
             # followed: every command's changes were looked for, so what is not among the files was not changed.

@@ -16,7 +16,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from . import folders
+from agent_sim.core import folders
 from .workspace import SAFE_GIT
 from .wrong import Wrong
 

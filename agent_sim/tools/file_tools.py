@@ -17,12 +17,10 @@ import contextvars
 import functools
 import os
 import re
-import shutil
 import stat
 import subprocess
 import threading
 import time
-import uuid
 from collections import Counter
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -33,7 +31,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from langchain_core.tools import tool
 
-from agent_sim.core import get_files_base_path
+from agent_sim.core import agent_trash, folders, get_files_base_path
 from agent_sim.core.confirmation import require_confirmation
 from agent_sim.core.write_allow import skip_write_confirmation
 from agent_sim.core.permissions import file_access_call, path_is_blocked
@@ -536,31 +534,22 @@ def _delete_confirmed(path: str, permanent: bool = False, preview: str = "") -> 
     p = _resolve(path, operation="write")
     if not p.exists():
         return f"Error: path not found: {path}"
-    gone = _contents(p)
-    if p.is_dir():
-        if permanent:
-            shutil.rmtree(p)
-            removed(gone, for_good=True)
-            return f"Permanently deleted directory: {path}"
-        destination = _trash_path(p)
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(p), str(destination))
-        removed(gone)
-        return f"Moved directory to trash: {path}\nTrash location: {destination}"
+    folder = p.is_dir()
     if permanent:
-        p.unlink()
+        gone = _contents(p)
+        if not folders.remove(p):
+            raise OSError(f"{path}: a program holds a part of it open, and that part is still there")
         removed(gone, for_good=True)
-        return f"Permanently deleted file: {path}"
-    destination = _trash_path(p)
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    shutil.move(str(p), str(destination))
-    removed(gone)
-    return f"Moved to trash: {path}\nTrash location: {destination}\n(restore it from there if needed)"
+        return f"Permanently deleted {'directory' if folder else 'file'}: {path}"
+    destination, whole = _put_aside(p)
+    return (f"Moved {'directory ' if folder else ''}to trash: {path}\nTrash location: {destination}\n(" +
+            ("restore it from there if needed)" if not whole else
+             f"too much to copy: it stays on this disk for {agent_trash.DAYS} days and can be moved back from there)"))
 
 
 def _contents(p: Path) -> Optional[Dict[Path, Tuple[bytes, int]]]:
     """What is about to be deleted, {file: (its content, its mode)}, so that undoing the turn brings it back. None of a
-    folder of very many files: that is node_modules and the like."""
+    folder of very many files (node_modules and the like) or of a very large one: that is moved whole."""
     found: Dict[Path, Tuple[bytes, int]] = {}
     total = 0
     try:
@@ -576,14 +565,34 @@ def _contents(p: Path) -> Optional[Dict[Path, Tuple[bytes, int]]]:
     return found
 
 
-def _trash_path(p: Path) -> Path:
-    base = get_files_base_path().resolve()
-    stamp = time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
+def _put_aside(p: Path) -> Tuple[Path, bool]:
+    """Delete p so that it can be had back: (where it lies now, whether it was moved whole, for want of room for a copy)."""
+    from agent_sim.core.file_history import put_aside, removed
+    from agent_sim.core.permissions import get_permission_context
+    from agent_sim.core.tool_results import get_session_dir
+
+    base, session, gone = get_files_base_path().resolve(), get_session_dir().resolve(), _contents(p)
+    others = [Path(one).expanduser().resolve() for one in get_permission_context().additional_working_directories]
+    root = next((one for one in (base, *others) if p != one and p.is_relative_to(one)), base)
+    if gone is not None:
+        try:
+            destination = agent_trash.place(session, p, root, session)
+            folders.carry(p, destination)
+            removed(gone)
+            return destination, False
+        except OSError:  # a path too long for Windows, a full disk: then it stays on its own
+            if not p.exists():
+                raise
+    destination = agent_trash.place(root, p, root, session)
     try:
-        rel = p.relative_to(base)
-    except ValueError:
-        rel = Path(p.name)
-    return base / ".agent_sim" / "trash" / stamp / rel
+        folders.carry(p, destination, copy=False)
+    except PermissionError as exc:
+        raise OSError(f"{_rel(p)} was not deleted: a program holds it, or something in it, open") from exc
+    if gone is None:
+        put_aside(p, destination)
+    else:
+        removed(gone)
+    return destination, gone is None
 
 
 # ======================================================================================
@@ -877,7 +886,6 @@ def _patch_preview(patch: str, fuzzy: bool) -> str:
 
 
 def _apply_patch(patch: str, fuzzy: bool = True) -> str:
-    from agent_sim.core.file_history import removed
 
     plans, deletions = _plan_patch(patch, fuzzy)
     reports: List[str] = []
@@ -891,10 +899,7 @@ def _apply_patch(patch: str, fuzzy: bool = True) -> str:
     for target in deletions:
         p = _resolve(target, operation="write")
         if p.is_file():
-            destination, gone = _trash_path(p), _contents(p)
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(p), str(destination))
-            removed(gone)
+            _put_aside(p)
             reports.append(f"deleted (moved to trash): {target}")
     combined = "\n".join(plan.diff() for plan, _ in plans if plan.old != plan.new)
     return "Patch applied:\n" + "\n".join(f"  - {line}" for line in reports) + "\n\n" + _diff_block(combined)

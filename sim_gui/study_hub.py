@@ -26,7 +26,8 @@ import time
 from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtWidgets import QFileDialog
 
-from .services import connections, external_models, folders, library, strong_model, study, study_probe, study_roles as roles
+from agent_sim.core import folders
+from .services import connections, external_models, library, strong_model, study, study_probe, study_roles as roles
 from .services.research import quote_found
 from .services.settings import atomic_json
 from .services.study import Unfit

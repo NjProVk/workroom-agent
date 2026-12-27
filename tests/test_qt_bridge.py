@@ -249,6 +249,7 @@ def test_a_deleted_chat_goes_to_the_trash_with_its_engine_folder_and_comes_back(
         # Deleted for good: nothing is left in the trash.
         bridge.request(json.dumps({"id": "d2", "method": "session_action", "args": {"id": sid, "action": "delete"}}))
         bridge.request(json.dumps({"id": "p", "method": "trash_purge", "args": {"id": sid}}))
+        bridge.pool.waitForDone(20000)  # thousands of files: removed aside
         assert responses[-1]["result"]["chats"] == [] and not (bridge.trash_directory / sid).exists()
     finally:
         bridge.close()

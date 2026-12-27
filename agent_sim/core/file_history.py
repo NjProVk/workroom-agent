@@ -32,6 +32,7 @@ class FileSnapshot:
     path: Path
     backup: Path | None
     after_hash: str | None  # None: the file was deleted
+    moved: Path | None = None  # deleted, and too much to copy: here it lies as it was
 
 
 class FileHistory:
@@ -41,7 +42,7 @@ class FileHistory:
         self.directory = Path(directory)
         self.max_snapshots = max(1, int(max_snapshots))
         self.snapshots: list[FileSnapshot] = []
-        self.missed = 0  # deletions no copy was kept of: too much at once, or for good by the user's word
+        self.missed = 0  # deletions no copy was kept of: for good by the user's word, or the disk was full
         self._lock = threading.RLock()
 
     def write(self, path: Path, data: bytes, *, expected: bytes | None = None) -> bool:
@@ -100,9 +101,16 @@ class FileHistory:
                 self._keep(FileSnapshot(path, backup, None))
             self._save_index()
 
+    def put_aside(self, path: Path, moved: Path) -> None:
+        """A file tool deleted a folder of very many files, or a very large file: undoing the turn puts it back from where it lies."""
+        with self._lock:
+            self.directory.mkdir(parents=True, exist_ok=True)
+            self._keep(FileSnapshot(Path(path), None, None, Path(moved)))
+            self._save_index()
+
     def _save_index(self) -> None:
         payload = [{"path": str(item.path), "backup": str(item.backup) if item.backup else None,
-                    "after_hash": item.after_hash} for item in self.snapshots]
+                    "after_hash": item.after_hash, **({"moved": str(item.moved)} if item.moved else {})} for item in self.snapshots]
         (self.directory / "index.json").write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
 
     def rewind(self, count: int = 1) -> str:
@@ -112,27 +120,32 @@ class FileHistory:
             if count > len(self.snapshots):
                 return f"Error: only {len(self.snapshots)} file checkpoint(s) available."
             selected = list(reversed(self.snapshots[-count:]))
-            # Validate the complete operation before restoring any file. Simulate multiple
-            # edits to the same file so legitimate intermediate versions also pass.
-            simulated: dict[Path, bytes | None] = {}
+            from agent_sim.core import folders
             from agent_sim.core.permissions import resolve_file_path
+            from agent_sim.core.taking_back import Changed, TakingBack, Unfinished
+            taking = TakingBack()
             for item in selected:
                 resolve_file_path(str(item.path), operation="write")
-                current = simulated.get(item.path) if item.path in simulated else (
-                    item.path.read_bytes() if item.path.exists() else None)
-                if _digest(current) != item.after_hash:
-                    return f"Error: {item.path} changed outside file tools; rewind refused to overwrite it."
-                simulated[item.path] = item.backup.read_bytes() if item.backup is not None else None
+                held = taking.add(item.path, item.after_hash, item.backup, item.moved)
+                if held:
+                    return "Error: " + {"changed": f"{item.path} changed outside file tools; rewind refused to overwrite it.",
+                                        "gone": f"what was deleted as {item.path} is no longer kept.",
+                                        "way": f"{item.path} is there again; putting back the deleted one would overwrite it."}[held]
+            keep = self.directory / ("rewind-" + uuid.uuid4().hex[:6])
+            try:
+                taking.run(keep)
+            except Unfinished as exc:
+                if not exc.whole:
+                    return f"Error: {exc}; the files as they were before /rewind are in {keep}"
+                folders.remove(keep)
+                return f"Error: {exc}; nothing was changed"
+            except Changed as exc:
+                folders.remove(keep)
+                return f"Error: {exc}"
+            folders.remove(keep)
             restored = []
             for item in selected:
-                if item.backup is None:
-                    item.path.unlink(missing_ok=True)
-                else:
-                    item.path.parent.mkdir(parents=True, exist_ok=True)
-                    absent = not item.path.exists()
-                    item.path.write_bytes(item.backup.read_bytes())
-                    if absent:
-                        shutil.copymode(item.backup, item.path)
+                if item.backup is not None:
                     item.backup.unlink(missing_ok=True)
                 self.snapshots.pop()
                 restored.append(str(item.path))
@@ -181,7 +194,7 @@ def write_bytes_with_checkpoint(path: Path, data: bytes, *, expected: bytes | No
 
 
 def removed(contents: dict[Path, tuple[bytes, int]] | None, *, for_good: bool = False) -> None:
-    """Files were deleted by a file tool. None: too many of them to keep, so the turn cannot be undone as a whole."""
+    """Files were deleted by a file tool. None: too many of them to keep and gone for good, so the turn cannot be undone as a whole."""
     from agent_sim.core.config import get_settings
 
     if getattr(get_settings(), "file_checkpointing_enabled", True):
@@ -195,6 +208,18 @@ def removed(contents: dict[Path, tuple[bytes, int]] | None, *, for_good: bool = 
             print(f"File history: {exc}")
     for path, (data, _mode) in (contents or {}).items():
         changed(path, data, None)
+
+
+def put_aside(path: Path, moved: Path) -> None:
+    """A file tool has moved path to moved, whole, instead of deleting it: there is too much of it to copy."""
+    from agent_sim.core.config import get_settings
+
+    if getattr(get_settings(), "file_checkpointing_enabled", True):
+        try:
+            get_file_history().put_aside(path, moved)
+        except OSError as exc:
+            get_file_history().missed += 1
+            print(f"File history: {exc}")
 
 
 def rewind(count: int = 1) -> str:

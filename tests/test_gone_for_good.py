@@ -1,6 +1,7 @@
 """A chat that is deleted for good leaves nothing on the disk, and one that comes back from the trash comes back whole."""
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 import json
 import os
 
@@ -38,6 +39,20 @@ def test_a_chat_deleted_for_good_leaves_nothing_behind(chat):
     assert not (data / "trash" / sid).exists()
 
 
+def test_what_the_agent_deleted_goes_with_its_chat_and_after_a_month(chat, tmp_path):
+    bridge, sid, _data = chat
+    trash = tmp_path / ".agent_sim" / "trash"
+    old, young = (f"{datetime.now() - timedelta(days=days):%Y%m%d-%H%M%S}" for days in (31, 3))
+    for name in (f"{old}-aaaaaa", f"{young}-{sid[:8]}-bbbbbb", f"{young}-another0-cccccc"):
+        filled(trash / name)
+    bridge.maintain_storage()
+    bridge.pool.waitForDone(20000)
+    assert {folder.name for folder in trash.glob("*/")} == {f"{young}-{sid[:8]}-bbbbbb", f"{young}-another0-cccccc"}
+    ask(bridge, "session_action", id=sid, action="delete")
+    ask(bridge, "trash_purge", id=sid)
+    assert {folder.name for folder in trash.glob("*/")} == {f"{young}-another0-cccccc"}
+
+
 def test_what_an_earlier_time_left_is_cleared_and_the_trash_itself_is_not(chat):
     bridge, sid, data = chat
     ask(bridge, "session_action", id=sid, action="delete")
@@ -65,7 +80,7 @@ def test_a_chat_deleted_while_a_file_of_it_was_open_comes_back_whole_and_goes_wh
 
 
 def test_a_folder_that_does_not_come_back_leaves_the_chat_in_the_trash(chat, monkeypatch):
-    from sim_gui.services import folders
+    from agent_sim.core import folders
     bridge, sid, data = chat
     ask(bridge, "session_action", id=sid, action="delete")
     monkeypatch.setattr(folders, "carry", lambda *_paths: (_ for _ in ()).throw(OSError(28, "No space left on device")))

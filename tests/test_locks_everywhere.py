@@ -82,6 +82,23 @@ def test_a_closed_file_is_closed_to_every_chat(world, name, place, path, who):
         assert said(guard, "read_file", path="config/keys.json") == "goes" and permissions.closed_reason("config/keys.json") == ""
 
 
+@pytest.mark.parametrize("rule", ["config/keys.json", "keys.json", "config/"])
+def test_deleting_the_folder_is_no_way_to_a_closed_file_in_it(world, rule):
+    """The agent's trash is a folder it reads: a closed file went there with its folder, and was open."""
+    world.closed.set_rules([{"rule": rule, "who": "nobody"}])
+    guard = world.chat(world.shop)
+    assert said(guard, "delete_file", path="config") == "deny" and said(guard, "delete_file", path=str(world.shop / "src")) == "goes"
+    # Closed only after it had been deleted: closed in the trash as well, the chat's own and the project's.
+    for home in (world.data / "runtime" / guard.chat / "core", world.shop):
+        lies = home / ".agent_sim" / "trash" / "20261228-101500-abcdef01-0a1b2c" / "config"
+        lies.mkdir(parents=True)
+        for name in ("keys.json", "open.json"):
+            (lies / name).write_text(PHRASE, encoding="utf-8")
+        assert said(guard, "read_file", path=str(lies / "keys.json")) == "deny" and "closed by the user" in permissions.closed_reason(str(lies / "keys.json"))
+        assert (said(guard, "read_file", path=str(lies / "open.json")) == "goes") == (rule != "config/")
+        guard.start_turn()
+
+
 def test_a_list_changed_meanwhile_holds_at_once(world):
     guard = world.chat(world.site)
     whole = str(world.shop / "config" / "keys.json")

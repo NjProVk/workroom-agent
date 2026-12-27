@@ -31,10 +31,11 @@ from .secret_desk import without_secrets
 from .webhooks import WebhookServer
 from .scheme_team import EVENTS as TEAM_EVENTS
 from .schemes import SchemeRunner
+from agent_sim.core import agent_trash, folders
 from .services.programs import PROGRAM_TOOLS
 from .services.settings import DEFAULTS, Settings, atomic_json
 from .services.store import BEGAN, Store, agents_at_work, now, apply_event, backup_sessions, mend_continuation
-from .services import answer_extras, chat_titles, folders, proxies, workspace, worktrees
+from .services import answer_extras, chat_titles, proxies, workspace, worktrees
 from .services import export as chat_export, extensions, notifications, search as chat_search
 from .services.outputs import Outputs
 from .services.changes import ChangeTracker
@@ -550,6 +551,7 @@ class Bridge(QObject):
 
     def maintain_storage(self):
         self.gone_for_good(self.store.purge(older_than_days=int(self.settings.values.get("trash_days", 30))))
+        self.run_task(lambda projects={str(chat.get("project") or "") for chat in self.sessions.values()}: self.clear_projects(projects))
         self.memory.settle()
         keep = int(self.settings.values.get("backup_keep", 7))
         store, folder = self.store, self.backup_directory
@@ -564,6 +566,16 @@ class Bridge(QObject):
         if folder.is_dir() and folder.resolve().is_relative_to(root.resolve()):
             folders.remove(folder)
 
+    @staticmethod
+    def clear_projects(projects, of=""):
+        """What the agents deleted there and nobody wanted back within a month, or what one of a deleted chat did."""
+        for project in projects:
+            if project and not workspace.remote_path(project):
+                try:
+                    agent_trash.clear(project, of=of)
+                except OSError:
+                    pass
+
     def gone_for_good(self, chats):
         """Chats deleted for good: nothing of them stays on the disk, above all not the copies of the project's files (.env).
         With them goes what an earlier time left in the trash: a program held it open then."""
@@ -571,9 +583,13 @@ class Bridge(QObject):
         kept, runtime = self.store.in_trash(), self.settings.directory / "runtime"
         left = [folder for folder in self.trash_directory.glob("*/") if folder.name not in kept]
         places = [*left, *(folder for folder in (runtime / sid for sid in chats) if folder.is_dir())]
-        if places:  # thousands of files: aside, the window goes on meanwhile
-            self.run_task(lambda: [str(folder) for folder in places if not folders.remove(folder)],
-                          lambda held, _error: held and print("Trash: held open, goes next time: " + ", ".join(held)))
+
+        def clear():
+            for sid, chat in chats.items():
+                self.clear_projects([chat["project"]], agent_trash.owner(sid))
+            return [str(folder) for folder in places if not folders.remove(folder)]
+        if places or chats:  # thousands of files: aside, the window goes on meanwhile
+            self.run_task(clear, lambda held, _error: held and print("Trash: held open, goes next time: " + ", ".join(held)))
 
     def forget_session(self, sid):
         """Drop a chat from memory and from every cache the page is fed from."""
@@ -5306,15 +5322,15 @@ class Bridge(QObject):
             runtime = (self.settings.directory / "runtime" / identifier).resolve()
             files = []
             for row in (event.get("payload") or {}).get("files") or []:
-                backup = str(row.get("backup") or "")
-                if backup and not Path(backup).resolve().is_relative_to(runtime):
+                backup, moved = str(row.get("backup") or ""), str(row.get("moved") or "")
+                if (backup and not Path(backup).resolve().is_relative_to(runtime)) or (moved and not agent_trash.is_in(moved)):
                     continue
                 # No hash after: the turn deleted the file (a console command may), so putting it back
                 # starts from no file at all.
                 files.append({"path": str(row.get("path") or ""), "backup": backup,
                               "after_hash": str(row["after_hash"]) if row.get("after_hash") else None,
                               **({"command": True, "by": str(row.get("by") or "")[:2000]} if row.get("command") else {}),
-                              **({"ignored": True} if row.get("ignored") else {})})
+                              **({"ignored": True} if row.get("ignored") else {}), **({"moved": moved} if moved else {})})
             answer = next((row for row in reversed(session["messages"]) if row["role"] == "assistant"), None)
             if answer is not None and (event.get("payload") or {}).get("followed"):
                 answer["commands_followed"] = True

@@ -28,6 +28,7 @@ import time
 import unicodedata
 from urllib.parse import unquote
 
+from agent_sim.core import agent_trash
 from .settings import atomic_json
 
 OWN_FILE = ".aiignore"
@@ -430,10 +431,12 @@ class LockList:
 
     def of_real(self, target: Path, own_chat="") -> Lock | None:
         own = self.built_in(target)
-        if own is not None:
-            # A copy kept for "undo" may be of a closed file (engine/lock_adds.py): no chat needs one, its own neither.
-            return None if own_chat and target.suffix != ".bak" and target.is_relative_to(Path(os.path.realpath(self.data)) / "runtime" / own_chat) else own
-        return self.by_list(target)
+        if own is None:
+            return self.by_list(target)
+        # A copy kept for "undo" may be of a closed file (engine/lock_adds.py): no chat needs one, its own neither.
+        if own_chat and target.suffix != ".bak" and target.is_relative_to(Path(os.path.realpath(self.data)) / "runtime" / own_chat):
+            return self.by_list(target) if agent_trash.was(target) is not None else None
+        return own
 
     def told(self, relative: str, target: Path) -> str:
         """The name a lock goes by: the path in the project."""
@@ -469,6 +472,9 @@ class LockList:
                         found.append(Lock(name, line, chosen.get("who", "ask"), chosen.get("programs", True), chosen.get("hide", False),
                                           file, target))
                         break
+        was = agent_trash.was(target)
+        if was is not None and not found:  # an agent deleted it: closed as at its own place
+            return next(filter(None, (self.by_list(root / was) for root in self.roots)), None)
         return strictest(found)
 
     def known_files(self):

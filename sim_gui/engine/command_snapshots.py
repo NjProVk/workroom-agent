@@ -32,7 +32,7 @@ SKIP_DIRECTORIES = {".git", "node_modules", ".venv", "venv", "__pycache__", ".my
 REMADE = re.compile(r"(?i)(?:thumbs\.db|desktop\.ini|nohup\.out|\.(?:eslint|stylelint)cache|\.coverage(?:\..*)?|coverage\.xml|"
                     r".*\.(?:log(?:\.\d+)?|py[cod]|o|obj|class|pdb|ilk|tsbuildinfo|pid|sw[op]|te?mp|cache))")
 REMADE_FOLDERS = SKIP_DIRECTORIES | {"coverage", "htmlcov", "logs", "test-results", "playwright-report", "obj", "Pods", "DerivedData",
-                                     ".cache", ".ruff_cache", ".gradle", ".terraform", ".turbo", ".nuxt", ".svelte-kit", ".vs"}
+                                     ".agent_sim", ".cache", ".ruff_cache", ".gradle", ".terraform", ".turbo", ".nuxt", ".svelte-kit", ".vs"}
 # The rest of it is copied while it is small; a folder ignored as a whole is taken whole or not at all.
 ASIDE_SIZE, ASIDE_FILES, ASIDE_TOTAL, FOLDER_FILES = 1_000_000, 500, 20_000_000, 100
 LOOK_AGAIN = 30  # seconds before the project is looked through for new ones

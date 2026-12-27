@@ -318,6 +318,8 @@ class LockGuard:
             for path in paths:
                 target = real(path, self.project)
                 lock = self.locks.of(target, own_chat=self.chat)
+                if name == "delete_file" and target.is_dir():  # what is in it goes too, and would lie open in the trash
+                    found += [(one, "names", path) for one in self.locks.under(target, 0.0)]
                 if lock is None or target.is_dir() and lock.source != "app" and not (lock.hide or name == "ssh_upload_file"):
                     continue
                 found.append((lock, "names", path))

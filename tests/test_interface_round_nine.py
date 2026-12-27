@@ -52,16 +52,23 @@ def test_a_turns_files_are_shown_and_put_back(page):  # noqa: F811
     open_chat(page)
     page.evaluate("""() => { const s = window.__fixture.session;
       s.messages[1].turn_files = [{ path: 'F:/work/atlas/src/search.py', backup: 'b', after_hash: 'h' },
-                                  { path: 'F:/work/atlas/src/new.py', backup: '', after_hash: 'h2' }];
+                                  { path: 'F:/work/atlas/src/new.py', backup: '', after_hash: 'h2' },
+                                  { path: 'F:/work/atlas/big', backup: '', after_hash: null, moved: 'F:/work/atlas/.agent_sim/trash/1/big' }];
       s.messages = [...s.messages]; window.__fixture.emit(); }""")
     answer = page.locator('.message.assistant').first
     answer.hover()
     answer.locator('[data-action="turn-files"]').click()
     dialog = page.locator('.turn-files-modal')
     expect(dialog).to_contain_text('командами в консоли')  # they go back too (command_snapshots)
-    expect(dialog.locator('.change-file')).to_have_count(2)
+    expect(dialog.locator('.change-file')).to_have_count(3)
     dialog.locator('.change-file').first.click()
     expect(dialog.locator('#turn-diff .diff-add')).to_have_text('+new line')
+    # A folder too large to copy: where it lies meanwhile, and that it comes back with the turn.
+    page.evaluate("""() => { window.__fixtureReply = (method) => method === 'turn_diff' ? { result: { content: '', moved: 'F:/work/atlas/.agent_sim/trash/1/big', kept: true } } : null; }""")
+    dialog.locator('.change-file').nth(2).click()
+    expect(dialog.locator('#turn-diff')).to_contain_text('Пока лежит здесь: F:/work/atlas/.agent_sim/trash/1/big. Откат хода вернёт')
+    assert dialog.locator('.change-file').evaluate_all("(rows) => rows.map((row) => row.querySelector('svg').innerHTML).length === 3 && new Set(rows.map((row) => row.querySelector('svg').innerHTML)).size === 3")
+    page.evaluate("() => { window.__fixtureReply = null; }")
     revert = dialog.locator('[data-action="turn-revert"]')
     revert.click()
     expect(revert).to_have_text('Точно откатить? Нажми ещё раз')
@@ -69,7 +76,7 @@ def test_a_turns_files_are_shown_and_put_back(page):  # noqa: F811
     expect(page.locator('.turn-files-modal')).to_have_count(0)
     call = page.evaluate("window.__fixture.calls.filter((c) => c.method === 'turn_revert').at(-1).args")
     assert call == {"id": "fixture-session", "message_id": "fixture-assistant"}
-    expect(page.locator('.toast').last).to_contain_text('Откат выполнен, файлов: 2')
+    expect(page.locator('.toast').last).to_contain_text('Откат выполнен, файлов: 3')
     # Reverted: no more button for it.
     answer.hover()
     expect(answer.locator('[data-action="turn-files"]')).to_have_count(0)

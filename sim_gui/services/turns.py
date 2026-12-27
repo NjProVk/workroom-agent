@@ -6,17 +6,15 @@ Reverting a turn puts back every write from that turn on, newest first: later tu
 it. Before anything is touched the whole plan is checked, as the engine's own /rewind does: a
 file changed since by anything else (a command, an editor, the user) stops the revert, so no
 one's work is overwritten. What console commands changed is among the writes while the app
-follows them (sim_gui/engine/command_snapshots.py).
+follows them (sim_gui/engine/command_snapshots.py). What was too much to copy when the agent deleted
+it lies somewhere as it was ("moved") and goes back from there.
 """
 from __future__ import annotations
 
-import hashlib
 from pathlib import Path
-import shutil
 
-
-def digest(data: bytes | None) -> str | None:
-    return hashlib.sha256(data).hexdigest() if data is not None else None
+from agent_sim.core.taking_back import Changed, TakingBack, Unfinished, digest  # noqa: F401 (digest: for who compares with after_hash)
+from .wrong import Wrong
 
 
 def files_of(message) -> list[dict]:
@@ -30,34 +28,34 @@ def work_of(message) -> list[dict]:
 
 
 def plan(messages, index, runtime: Path):
-    """The writes to undo for reverting the answer at index and every later one, newest first,
-    with the answers they belong to. Raises ValueError when it cannot be done safely."""
+    """How the answer at index and every later one are taken back, with these answers. Raises ValueError when it cannot be
+    done safely."""
     runtime = Path(runtime).resolve()
     answers = [row for row in messages[index:] if row.get("role") == "assistant" and files_of(row) and not row.get("reverted")]
     if not answers or not files_of(messages[index]) or messages[index].get("reverted"):
-        raise ValueError("This turn changed no files with the file tools")
+        raise Wrong("This turn changed no files with the file tools", "turnRevertNothing")
     if any(answer.get("turn_files_partial") for answer in answers):
         # Putting back only the later writes would leave the earliest changes and call it done.
-        raise ValueError("The app has no copy of some files this turn changed (there were too many, or they were "
-                         "deleted for good), so it cannot be put back "
-                         "as a whole; use git or your editor's history for it")
-    writes, simulated, changed = [], {}, ""
+        raise Wrong("The app has no copy of some files this turn changed (there were too many, or they were "
+                    "deleted for good), so it cannot be put back "
+                    "as a whole; use git or your editor's history for it", "turnRevertPartial")
+    taking, changed = TakingBack(), None
     for write in reversed([write for answer in answers for write in files_of(answer)]):
-        path = Path(write["path"])
-        backup = Path(write["backup"]) if write.get("backup") else None
-        if backup is not None and (not backup.resolve().is_relative_to(runtime) or not backup.is_file()):
-            raise ValueError(f"The engine no longer keeps the copy of {path.name}; it cannot be put back")
-        current = simulated[path] if path in simulated else (path.read_bytes() if path.is_file() else None)
-        if digest(current) != write.get("after_hash"):
-            changed = f"{path} was changed after the agent wrote it; reverting would overwrite that"
-            if write.get("ignored"):
-                continue  # a local database, a cache: it changes by itself, stays as it is and holds nothing up
-            raise ValueError(changed)
-        simulated[path] = backup.read_bytes() if backup is not None else None
-        writes.append(write)
-    if not writes:
-        raise ValueError(changed)
-    return answers, writes
+        path, copy = Path(write["path"]), Path(write["backup"]) if write.get("backup") else None
+        if copy is not None and (not copy.resolve().is_relative_to(runtime) or not copy.is_file()):
+            raise Wrong(f"The engine no longer keeps the copy of {path.name}; it cannot be put back", "turnRevertNoCopy", path=str(path))
+        held = taking.add(path, write.get("after_hash"), copy, Path(write["moved"]) if write.get("moved") else None)
+        if held == "gone":
+            raise Wrong(f"What was deleted as {path} is no longer kept", "turnRevertGone", path=str(path))
+        if held == "way":
+            raise Wrong(f"{path} is there again; putting back the deleted one would overwrite it", "turnRevertWay", path=str(path))
+        if held:
+            changed = Wrong(str(Changed(path)), "turnRevertChanged", path=str(path))
+            if not write.get("ignored"):  # a local database, a cache: it changes by itself, stays as it is and holds nothing up
+                raise changed
+    if not taking.steps:
+        raise changed
+    return answers, taking
 
 
 def revert(messages, index, runtime: Path) -> list[str]:
@@ -68,58 +66,32 @@ def revert(messages, index, runtime: Path) -> list[str]:
     to how they were. The copies stay, so a revert can itself be undone: a command's changes were
     found by comparing the folder before and after it, and may hold someone else's work."""
     import uuid
-    answers, writes = plan(messages, index, runtime)
+    answers, taking = plan(messages, index, runtime)
     keep = Path(runtime) / "reverted" / uuid.uuid4().hex[:12]
-    saved = {}
-    for write in writes:
-        path = Path(write["path"])
-        if path in saved:
-            continue
-        data = path.read_bytes() if path.is_file() else None
-        if digest(data) != write.get("after_hash"):  # by another chat, since the plan was checked
-            raise ValueError(f"{path} was changed after the agent wrote it; reverting would overwrite that")
-        saved[path] = None
-        if data is not None:
-            keep.mkdir(parents=True, exist_ok=True)
-            saved[path] = keep / (uuid.uuid4().hex + ".bak")
-            saved[path].write_bytes(data)
-    restored = []
     try:
-        for write in writes:
-            path = Path(write["path"])
-            if write.get("backup"):
-                path.parent.mkdir(parents=True, exist_ok=True)
-                absent = not path.exists()
-                path.write_bytes(Path(write["backup"]).read_bytes())
-                if absent:  # deleted by the turn: a private file comes back private
-                    shutil.copymode(write["backup"], path)
-            else:
-                path.unlink(missing_ok=True)  # the turn created it
-            if str(path) not in restored:
-                restored.append(str(path))
-    except OSError as exc:
-        for path, copy in saved.items():
-            try:
-                if copy is not None:
-                    path.parent.mkdir(parents=True, exist_ok=True)
-                    path.write_bytes(copy.read_bytes())
-                else:
-                    path.unlink(missing_ok=True)
-            except OSError:
-                pass
-        raise ValueError(f"{getattr(exc, 'filename', None) or 'A file'} could not be put back ({exc.strerror or exc}); "
-                         "nothing was changed") from exc
+        kept = taking.run(keep)
+    except Changed as exc:
+        raise Wrong(str(exc), "turnRevertChanged", path=str(exc.path)) from exc
+    except Unfinished as exc:
+        path = exc.filename or "A file"
+        if exc.whole:
+            raise Wrong(f"{path} could not be put back ({exc.strerror}); nothing was changed", "turnRevertFailed", path=str(path), why=exc.strerror) from exc
+        raise Wrong(f"{path} could not be put back ({exc.strerror}), nor could all the others return to how they were: "
+                    f"their copies are in {keep}", "turnRevertHalf", path=str(path), why=exc.strerror, place=str(keep)) from exc
     for answer in answers:
         answer["reverted"] = True
-        if saved:
+        if kept:
             answer["revert_copies"] = str(keep)
-    return restored
+    return list(dict.fromkeys(str(step.path) for step in taking.steps))
 
 
 def diff(write) -> dict:
     """What a turn did to one file: the copy before it against the file now."""
     import difflib
     path = Path(write["path"])
+    if write.get("moved"):
+        kept = Path(write["moved"]).exists()
+        return {"path": str(path), "content": "", **({"moved": write["moved"], "kept": kept} if kept or not path.exists() else {})}
     before = Path(write["backup"]).read_bytes() if write.get("backup") and Path(write["backup"]).is_file() else b""
     after = path.read_bytes() if path.is_file() else b""
     if b"\0" in before[:8192] or b"\0" in after[:8192]:
