@@ -2578,6 +2578,7 @@
     typeOn(extra);
     $("#messages").replaceChildren();
     renderSidebar();
+    $(".session-row.active")?.scrollIntoView({ block: "nearest" }); // opened by a key or from the search, it may stand far down the list
     renderConversation();
     scrollToEnd();
     state.folder = "";
@@ -4113,7 +4114,7 @@
   }
   /* What the app does at a word, each line by a name that is the same in every language (a key of the user's own knows it by that).
      every: those too that have nothing to do just now, marked off. still: it changes the window as it is and opens no other.
-     says: what has changed, when a key did it and nothing else tells. */
+     says: what has changed, when a key did it and nothing else tells. aside: it has a key of its own and no place in the palette. */
   function appCommands(every = false) {
     const chat = state.current, busy = isRunning(), planned = chatMode().planning_enabled !== false, key = (name) => controls.shortcutOf(name);
     const line = (id, icon, label, run, more = {}) => ({ id, icon, label, hint: "", run, group: "", ...more });
@@ -4129,6 +4130,10 @@
       line("bookmarks-chat", "bookmark", t("bookmarksChat"), () => notesPage.open({ kind: "bookmarks", scope: "chat" }), { off: !chat }),
       line("sidebar", "panel-" + access.side("sidebar_side"), t("shortcutSidebar"), () => document.body.classList.toggle("sidebar-hidden"), { hint: key("sidebar"), still: true }),
       line("details", "panel-" + access.side("details"), t("shortcutDetails"), () => toggleDetails(), { hint: key("details"), still: true }),
+      line("terminal", "terminal", t("shortcutTerminal"), () => toggleTerminal(), { hint: key("terminal") }),
+      line("palette", "command", t("palette"), () => commandPalette(), { aside: true }),
+      ...[["message-previous", "arrow-up"], ["message-next", "arrow-down"], ["tab-previous", "arrow-left"], ["tab-next", "arrow-right"]].map(([name, icon]) =>
+        line(name, icon, t(DesktopControls.KEYS[name][1]), () => chatAids.move(name), { off: !chat, still: true, aside: true })),
       line("statistics", "activity", t("paletteStatistics"), () => openPanel("activity"), { off: !chat }),
       line("changes", "diff", t("paletteChanges"), () => openPanel("changes"), { off: !chat }),
       line("planning", "plan", t(planned ? "palettePlanOff" : "palettePlanOn"), () => clickAction("toggle-planning"), { name: t("plan"), help: t("ownKeySwitch"), still: true, says: filled(planned ? "ownKeyOff" : "ownKeyOn", { name: t("plan") }) }),
@@ -4150,7 +4155,7 @@
       line("study", "cap", t("study"), () => openStudyTab(), { off: !state.settings.study }),
       line("instructions", "files", t("projectInstructions"), () => clickAction("instructions")),
       line("import", "import", t("importSession"), () => clickAction("import")),
-    ].filter((row) => every || !row.off);
+    ].filter((row) => every || !(row.off || row.aside));
   }
   /* Every setting, as Settings' own search finds it. */
   function settingsRows() {

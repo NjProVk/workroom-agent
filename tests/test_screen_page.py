@@ -24,10 +24,10 @@ def keys(page, **fixture):  # noqa: F811
 def test_the_key_stands_first_among_the_keys_and_is_changed_there(page):  # noqa: F811
     preload(page, settings={"screen_key": "Ctrl+Alt+S", "external_agents": [EYES]})
     field = keys(page, heldKeys=["Ctrl+Shift+F9"])
-    assert page.locator("#settings-main input").first.get_attribute("id") == "setting-screen_key"
+    assert page.locator("#settings-main .own-keys ~ * input, #settings-main .own-keys ~ input").first.get_attribute("id") == "setting-screen_key"  # after the user's own
     # How a key is chosen is said before the first field, not after it.
-    assert page.evaluate("document.querySelector('#settings-main .settings-description').compareDocumentPosition(document.querySelector('#setting-screen_key')) & Node.DOCUMENT_POSITION_FOLLOWING")
-    expect(page.locator("#settings-main .settings-description").first).to_contain_text("нажми новое сочетание")
+    assert page.evaluate("document.querySelector('.own-keys ~ .settings-description').compareDocumentPosition(document.querySelector('#setting-screen_key')) & Node.DOCUMENT_POSITION_FOLLOWING")
+    expect(page.locator(".own-keys ~ .settings-description").first).to_contain_text("нажми новое сочетание")
     expect(field).to_have_value("Ctrl+Alt+S")
     trouble = page.locator("#screen-key-wrong")
     expect(trouble).to_be_empty()

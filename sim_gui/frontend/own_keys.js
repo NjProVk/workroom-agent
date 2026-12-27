@@ -192,7 +192,7 @@ window.OwnKeys = (() => {
     const SAID = ["keys", "action", "value", "send"];
     function begin(row = null, values = null) {
       const now = { id: "", keys: "", action: "", value: "", send: false, ...(row || {}) };
-      if (row && look(row).gone) Object.assign(now, { action: SPECIAL[row.action] ? row.action : "", value: "" }); // another is asked for
+      if (row && look(row).gone) Object.assign(now, { action: things[row.action]?.().length ? row.action : "", value: "" }); // another is asked for
       form = { ...now, at: row, was: now, query: "", active: 0, takes: "", sign: null, lacks: "", values };
     }
     function read() {
@@ -231,15 +231,21 @@ window.OwnKeys = (() => {
     async function done() {
       if (!apply()) return;
       const { values, done: row } = form;
-      form = null;
-      if (!values) {
-        renderSettings();
-        document.querySelector(`[data-own-key="${row.id}"]`)?.scrollIntoView({ block: "nearest" });
-        return $('[data-action="own-key-add"]')?.focus({ preventScroll: true });
+      if (values) {
+        try {
+          host.take(await rpc("save_settings", { own_shortcuts: values.own_shortcuts, shortcuts: values.shortcuts }));
+        } catch (error) {
+          if (form) form.values = asKept(); // the form stays as it is, to be put right and kept again
+          throw error;
+        }
+        form = null;
+        closeModal();
+        return toast(`${host.keyName(row.keys)}: ${row.label}`);
       }
-      host.take(await rpc("save_settings", { own_shortcuts: values.own_shortcuts, shortcuts: values.shortcuts }));
-      closeModal();
-      toast(`${host.keyName(row.keys)}: ${row.label}`);
+      form = null;
+      renderSettings();
+      document.querySelector(`[data-own-key="${row.id}"]`)?.scrollIntoView({ block: "nearest" });
+      $('[data-action="own-key-add"]')?.focus({ preventScroll: true });
     }
     /* Whether closing would lose what is in the form. */
     function unsaved() {
@@ -273,10 +279,10 @@ window.OwnKeys = (() => {
         `</section><h4 class="settings-subheading">${escape(t("ownKeysReady"))}</h4>`;
     }
     /* "Give it a key" beside a line of the palette: the form by itself, with what the key is for already chosen. */
+    const asKept = () => ({ own_shortcuts: [...list()], shortcuts: { ...state.settings.shortcuts }, one_hand_keys: state.settings.one_hand_keys, screen_key: state.settings.screen_key });
     function assign(id) {
       closeModal();
-      const { shortcuts, one_hand_keys, screen_key } = state.settings;
-      begin(null, { own_shortcuts: [...list()], shortcuts: { ...shortcuts }, one_hand_keys, screen_key });
+      begin(null, asKept());
       pick(id);
       $("#modal-root").innerHTML = `<div class="modal-overlay"><section class="modal compact-modal own-key-modal" role="dialog" aria-modal="true" aria-labelledby="own-key-title"><header class="modal-header"><h2 id="own-key-title">${escape(t("ownKeyAssign"))}</h2>` +
         `<button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></header><div class="compact-modal-body">${card()}</div></section></div>`;
@@ -384,7 +390,7 @@ window.OwnKeys = (() => {
     function keydown(event) {
       if (form && finder(event)) return true;
       if (event.defaultPrevented || event.target.closest?.("[data-shortcut], [data-screen-key]") || event.getModifierState?.("AltGraph")) return false;
-      const keys = host.pressed(event), row = keys && list().find((one) => one.keys === keys);
+      const keys = host.pressed(event), row = keys && !KEPT.test(keys) && list().find((one) => one.keys === keys);
       if (!row) return false;
       event.preventDefault();
       if (!event.repeat) run(row).catch(wrongly);

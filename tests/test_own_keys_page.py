@@ -233,7 +233,7 @@ def test_every_command_of_the_palette_works_by_a_key_and_says_what_no_window_sho
     page.keyboard.press("Escape")
     said = {"permission:plan": "Разрешения: Только смотреть", "permission:bypassPermissions": "Разрешения: Полный доступ", "planning": "Планирование: ", "connection:c2": "Дом"}
     names = ["new", "search", "settings", "help", "notes", "bookmarks", "bookmarks-chat", "sidebar", "details", "statistics", "changes", "planning", "permission:plan", "permission:bypassPermissions",
-             "model", "connection:c2", "rename", "trash", "memory", "schemes", "tasks", "actions", "library", "watchers", "study", "instructions", "stop"]
+             "model", "connection:c2", "terminal", "palette", "message-next", "tab-next", "rename", "trash", "memory", "schemes", "tasks", "actions", "library", "watchers", "study", "instructions", "stop"]
     for name in names:
         setting(page, own_shortcuts=[key("F9", "command", name)])
         page.keyboard.press("F9")
@@ -283,6 +283,21 @@ def test_the_palette_shows_the_keys_and_gives_one(page):  # noqa: F811
     assert last["action"] == "setting" and last["value"].endswith("/single_model_stream")
 
 
+def test_a_key_that_could_not_be_kept_stays_in_its_window(page):  # noqa: F811
+    page.keyboard.press("Control+Shift+P")
+    page.locator("#palette-search").fill("импорт")
+    page.locator("#palette-assign").click()
+    page.keyboard.press("Alt+I")
+    page.evaluate("() => { window.__fixtureReply = (method) => method === 'save_settings' ? { error: 'Диск полон' } : null; }")
+    button(page, "done").click()
+    expect(page.locator(".toast").last).to_contain_text("Диск полон")
+    expect(page.locator(".own-key-modal .own-key-press kbd")).to_have_text(["Alt", "I"])
+    page.evaluate("() => { window.__fixtureReply = null; }")
+    button(page, "done").click()  # and goes at the second try, once
+    expect(page.locator(".own-key-modal")).to_have_count(0)
+    assert [one["keys"] for one in calls(page, "save_settings")[-1]["own_shortcuts"]] == ["Alt+I"]
+
+
 def test_the_palette_has_one_chosen_line_under_the_mouse_and_the_arrows(page):  # noqa: F811
     page.keyboard.press("Control+Shift+P")
     rows = page.locator(".palette-row")
@@ -321,6 +336,19 @@ def test_there_and_back_and_on_to_the_chat_that_waits(page):  # noqa: F811
         page.evaluate("(id) => window.__fixture.send('session_summary', { id, status: 'idle', asks: false, unread: false })", name)
     page.keyboard.press("Alt+W")
     expect(page.locator(".toast").last).to_contain_text("никто тебя не ждёт")
+
+
+def test_the_list_shows_the_chat_a_key_has_opened(page):  # noqa: F811
+    chats(page, "first", *[f"chat-{number}" for number in range(40)], {"id": "far", "asks": True})
+    setting(page, own_shortcuts=[key("Alt+Q", "command", "previous-chat"), key("Alt+W", "command", "waiting-chat")])
+    row = lambda name: page.locator(f'.session-row[data-id="{name}"]')  # noqa: E731
+    expect(row("far")).not_to_be_in_viewport()
+    page.keyboard.press("Alt+W")
+    now(page, "far")
+    expect(row("far")).to_be_in_viewport()
+    page.keyboard.press("Alt+Q")
+    now(page, "first")
+    expect(row("first")).to_be_in_viewport()
 
 
 def test_a_form_left_open_goes_with_save_or_says_what_it_lacks(page):  # noqa: F811

@@ -228,8 +228,9 @@ window.ChatAids = (function chatAids() {
       return true;
     }
     /* A key the shortcuts list names (move between messages and tabs): true when it was used. */
-    function key(command) {
-      if (!on("chat_shortcuts") || !state.current) return false;
+    const key = (command) => on("chat_shortcuts") && move(command);
+    function move(command) {
+      if (!state.current) return false;
       if (command === "message-next") return messageAt(1);
       if (command === "message-previous") return messageAt(-1);
       if (command === "tab-next") return tabAt(1);
@@ -292,6 +293,6 @@ window.ChatAids = (function chatAids() {
       }
     }
 
-    return { quote, selected: selectedQuote, hideQuote, relative, changed, key, ordered, bindDrag, pathOf, linkPaths, known, pathsVersion: () => version };
+    return { quote, selected: selectedQuote, hideQuote, relative, changed, key, move, ordered, bindDrag, pathOf, linkPaths, known, pathsVersion: () => version };
   } };
 })();

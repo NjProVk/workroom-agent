@@ -6410,7 +6410,7 @@ td.pp-pick {
   gap: 2px 10px;
   min-height: 42px;
   padding: 4px 12px;
-  border: 1px solid var(--control-line, var(--line));
+  border: 1px solid var(--field-line);
   border-radius: 8px;
   background: var(--bg);
 }
@@ -6474,21 +6474,18 @@ td.pp-pick {
 .own-key-near .btn {
   color: var(--ink);
 }
-.own-key-finder {
-  border: 1px solid var(--control-line, var(--line));
-  border-radius: 8px;
-  background: var(--bg);
-  overflow: clip;
-}
-.own-key-finder:focus-within {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft);
-}
 .own-key-find {
   display: flex;
   align-items: center;
   gap: 9px;
   padding-inline-start: 12px;
+  border: 1px solid var(--field-line);
+  border-radius: 8px 8px 0 0;
+  background: var(--bg);
+}
+.own-key-find:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
 }
 .own-key-find svg {
   flex: none;
@@ -6506,7 +6503,10 @@ td.pp-pick {
 .own-key-options {
   max-height: 268px;
   overflow-y: auto;
-  border-top: 1px solid var(--line);
+  border: 1px solid var(--line);
+  border-top: 0;
+  border-radius: 0 0 8px 8px;
+  background: var(--bg);
 }
 .own-key-group {
   padding: 9px 12px 5px;
