@@ -1827,6 +1827,9 @@ code {
   background: var(--ink);
   color: var(--bg);
 }
+.send-button.stop:not(.hidden) + .send-button {
+  margin-inline-start: 0;
+}
 .composer-footer {
   display: flex;
   align-items: center;

@@ -137,6 +137,8 @@ window.DesktopControls = (function desktopControls() {
     const keyName = (text) => keyText(String(text || "").replace(/[A-Z]\w+$/, (key) => SIGNS[key] || key.replace(/^Numpad/, "Num ")));
     const shortcutOf = (action) => keyName(state.settings.shortcuts?.[action] ?? keys[action]?.[0] ?? "");
     const shortcutsOf = (action) => [shortcutOf(action), keyName(second(action))].filter(Boolean).join(" / ");
+    // The app's key of an action (both: with the second one), or the user's own when the app's was given away.
+    const keyOf = (action, both = false) => (both ? shortcutsOf : shortcutOf)(action) || keyName(host.ownKeyFor(action));
     // Which of the app's own actions has a press (action: none when it is a second key of theirs, for one hand, and goes by itself);
     // firm: it cannot be left without its key.
     const keyOwner = (press, values = state.settingsDraft || state.settings) => {
@@ -223,14 +225,13 @@ window.DesktopControls = (function desktopControls() {
     }
     function updateShortcutLabels() {
       const labels = { new: '[data-action="new"] kbd', search: '[data-action="search"] kbd', settings: '[data-action="settings"] kbd' };
-      const named = (key) => shortcutOf(key) || keyName(host.ownKeyFor(key)); // the app's key was given away, and the user may have given another
       for (const [key, selector] of Object.entries(labels)) {
         const target = $(selector);
-        if (target) target.hidden = !(target.textContent = named(key));
+        if (target) target.hidden = !(target.textContent = keyOf(key));
       }
       for (const [key, selector] of [["sidebar", "[data-action=toggle-sidebar]"], ["details", "[data-action=toggle-details]"], ["send", "#send-button"]]) {
         const target = $(selector);
-        if (target) target.title = named(key);
+        if (target) target.title = keyOf(key);
       }
     }
 
@@ -794,7 +795,7 @@ window.DesktopControls = (function desktopControls() {
     const typedIn = form => ({ server: mcpForm.unsaved, rule: userRules.touched, mcpRule: userRules.touchedMcp })[form]();
     // Whether a Save has just told of rules to look at: the window waits for it once.
     const holds = () => { const held = !!look?.held; if (held) look.held = false; return held; };
-    return { handle, mcpSettings, builtins, shortcutSettings, shortcut, pressed, keyOwner, usualKey, mac, shortcutOf, shortcutsOf, shortcutList, keyName, keyTaken, updateShortcutLabels, transportChanged, button,
+    return { handle, mcpSettings, builtins, shortcutSettings, shortcut, pressed, keyOwner, usualKey, mac, shortcutOf, shortcutsOf, keyOf, shortcutList, keyName, keyTaken, updateShortcutLabels, transportChanged, button,
       permissionRules: userRules.permissions, capture, paste, resetForms, flushRule: userRules.flush, flushMcpRule: userRules.flushMcp, flushServer, holds, unsaved, typedIn, refreshToolPages, toolEvent, settingsOpened, input, changed, enter };
   }};
 })();

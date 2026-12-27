@@ -865,17 +865,21 @@
     const running = isRunning();
     const hasPrompt = !!$("#prompt").value.trim() || holdsThings();
     const waiting = state.pendingSend || state.undo;
+    // Stopping has a button of its own, there for as long as the agent works, whatever is typed: the one beside it only sends.
+    const stop = $("#stop-button");
+    if (!running && stop === document.activeElement) $("#prompt").focus();
+    stop.classList.toggle("hidden", !running);
+    stop.title = Way.dots(t("backgroundStop"), controls.keyOf("stop", true));
+    stop.setAttribute("aria-label", stop.title);
     const button = $("#send-button");
-    button.classList.toggle("stop", running && !hasPrompt && !waiting);
     button.classList.toggle("pending", !!waiting);
     // The ring empties while the message can be cancelled; the button takes it back.
     setMarkup(button, waiting
       ? `${icon("close")}<svg class="send-countdown" viewBox="0 0 30 30" aria-hidden="true"><rect x="1.5" y="1.5" width="27" height="27" rx="8" pathLength="100" style="animation-duration:${waiting.delay}ms"></rect></svg>`
-      : icon(running && !hasPrompt ? "stop" : "arrow-up"));
-    button.disabled = !waiting && (sending || (!running && !hasPrompt));
-    const label = waiting ? t("cancelSend") : running && !hasPrompt ? t("interrupted") : t("answer");
-    button.setAttribute("aria-label", label);
-    button.title = waiting ? t("cancelSend") : running && !hasPrompt ? t("interrupted") : controls.shortcutsOf("send");
+      : icon("arrow-up"));
+    button.disabled = !waiting && (sending || !hasPrompt);
+    button.setAttribute("aria-label", t(waiting ? "cancelSend" : "answer"));
+    button.title = waiting ? t("cancelSend") : controls.shortcutsOf("send");
     $("#composer").classList.toggle("sending-soon", !!state.pendingSend);
     $("#composer-hint").textContent = waiting
       ? t(state.pendingSend ? "sendPending" : "sentPending").replace("{seconds}", (waiting.delay / 1000).toLocaleString(state.settings.language || "en"))
@@ -2925,6 +2929,11 @@
     if (back && here) giveBack(back);
     toast(t(!back ? "answerKept" : undo ? "sendCancelled" : "sendWithdrawn"));
   }
+  /* ■, its key and its line in the palette. A message still waiting to leave for the agent stays in the field. */
+  async function stopNow() {
+    cancelPendingSend();
+    if (state.undo || isRunning()) await stopRun();
+  }
 
   /* A message that did not go returns to the field, before what was typed there since. */
   function giveBack(written, key = draftKey()) {
@@ -2976,10 +2985,6 @@
     if (state.current?.question?.on_page && state.points.length) return answerWithPlaces(state.current.question);
     if (cancelPendingSend()) return;
     const typed = $("#prompt").value.trim();
-    if (!typed && !holdsThings() && isRunning()) {
-      await stopRun();
-      return;
-    }
     const text = typed || (state.points.length ? t.plain("pointPrompt") : state.images.length ? t("imagePrompt") : state.files.length ? t("filePrompt") : "");
     if (!text) return;
     // /skills opens the list of installed skills; /name (a skill) goes to the app like a message.
@@ -4144,7 +4149,7 @@
       line("export", "export", t("exportSession"), () => clickAction("export", { id: chat.id }), { off: !chat }),
       line("archive", "archive", t(chat?.archived ? "unarchive" : "archive"), () => clickAction("archive", { id: chat.id }), { off: !chat, name: t("archive") }),
       line("compact", "refresh", t("paletteCompact"), () => extensionActions.compact(), { off: !chat || busy }),
-      line("stop", "stop", t("shortcutStop"), () => stopRun(), { hint: key("stop"), off: !busy, still: true }),
+      line("stop", "stop", t("shortcutStop"), () => stopNow(), { hint: key("stop"), off: !busy, still: true }),
       line("trash", "trash", t("trash"), () => clickAction("trash")),
       line("memory", "book", t("memoryPage"), () => clickAction("notebook")),
       line("schemes", "layers", t("schemes"), () => clickAction("schemes-open")),
@@ -6652,6 +6657,9 @@
         case "send":
           await send();
           break;
+        case "stop-run":
+          await stopNow();
+          break;
         case "withdraw":
           await stopRun();
           break;
@@ -7401,10 +7409,7 @@
       palette: free(() => commandPalette()),
       help: free(() => shortcutSheet()),
       terminal: () => { if (!$("#modal-root").children.length) toggleTerminal(); },
-      stop: () => {
-        if (cancelPendingSend()) return;
-        if (state.undo || isRunning()) stopRun().catch(error => toast(error.message, true));
-      },
+      stop: () => stopNow().catch((error) => toast(error.message, true)),
     };
     if (command === "send" && event.target.matches?.("[data-subagent-prompt]")) {
       // The field under a subagent's transcript sends with the same key as the main one.
