@@ -67,8 +67,10 @@ window.Layers = { create(host) {
   }
 
   // Windows ------------------------------------------------------------------------------------------------------
+  const hush = () => { for (const row of [...$("#toasts").children]) if (row._key === "layer") row.remove(); };
   function open(title, body, footer, className = "") {
     closeModal();
+    hush(); // what the last press did would lie over the window; Ctrl+Z is there all the same
     $("#modal-root").innerHTML = `<div class="modal-overlay"><section class="modal compact-modal layer-modal ${className}" role="dialog" aria-modal="true" aria-labelledby="window-title">` +
       `<header class="modal-header"><h2 id="window-title">${escape(title)}</h2><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></header>` +
       `<div class="compact-modal-body">${body}</div><footer class="settings-footer">${footer}</footer></section></div>`;
@@ -134,7 +136,7 @@ window.Layers = { create(host) {
   /* A turn of the agent about an old request: its new words, or that it is to go. The press before it is past. */
   async function agent(chat, id, more) {
     last = null;
-    for (const row of [...$("#toasts").children]) if (row._key === "layer") row.remove();
+    hush();
     if (more.kind === "reword" && more.text.trim() === wordsOf(chat, id).trim()) return toast(t("layerSame"), true);
     const result = await rpc("layer_agent", { id: chat, request: id, model: state.model, permission_mode: state.permission, ...more });
     if (!answered(result, { chat, id, want: true, again: more })) return;
