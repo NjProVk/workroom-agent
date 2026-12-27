@@ -225,6 +225,10 @@ English, العربية, বাংলা, Deutsch, Español, Français, हि�
 
 ![Giao diện lần lượt hiển thị bằng cả mười lăm ngôn ngữ](docs/media/languages.webp)
 
+### Không còn chữ Hán lạc vào câu trả lời
+
+Mô hình nhỏ đang viết tiếng Việt, tiếng Anh hay tiếng Đức đôi khi bỗng chèn một từ tiếng Trung, một từ chữ Kirin hoặc một dấu phẩy rộng. Bật **Cài đặt → Tạo → Bỏ các chữ nước ngoài lạc vào câu trả lời** và chọn “Loại bỏ”: câu trả lời được cắt ngay trước từ đó và mô hình viết tiếp từ chỗ ấy, nên từ đó không vào cuộc trò chuyện, cũng không vào lịch sử của nó. Những chữ viết bạn dùng vẫn được giữ, trích dẫn, bản dịch và mã cũng vậy. Câu lệnh hoặc tên tệp có một chữ cái chỉ trông giống chữ đúng (`соnfig.py` với chữ “о” Kirin) sẽ bị giữ lại một lần.
+
 <a name="download"></a>
 ## Tải xuống
 

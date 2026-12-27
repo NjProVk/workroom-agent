@@ -322,6 +322,15 @@ English, العربية, বাংলা, Deutsch, Español, Français, हि�
 
 ![The interface in all fifteen languages, one after another](docs/media/languages.webp)
 
+### No stray Chinese characters in your answers
+
+A small model writing in English, German or Ukrainian now and then drops in a Chinese word, a Cyrillic one
+or a wide comma. Switch on **Settings → Generation → Remove stray foreign letters from answers** and choose
+“Take out”: the answer is cut right before such a word and the model goes on from there, so the word reaches
+neither the chat nor its history. The scripts you write in stay, and so do quotes, translations and code.
+A command or a file name with a letter that only looks like the right one (`соnfig.py` with a Cyrillic “о”)
+is held back once.
+
 ## Download
 
 Ready-to-run builds are on the **[Releases page](https://github.com/NjProVk/workroom-agent/releases/latest)**:

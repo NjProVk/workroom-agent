@@ -225,6 +225,10 @@ English, العربية, বাংলা, Deutsch, Español, Français, हि�
 
 ![Die Oberfläche nacheinander in allen fünfzehn Sprachen](docs/media/languages.webp)
 
+### Keine verirrten chinesischen Zeichen in Antworten
+
+Ein kleines Modell schreibt auf Deutsch, Englisch oder Ukrainisch und streut plötzlich ein chinesisches Wort, ein kyrillisches oder ein breites Komma ein. Schalten Sie **Einstellungen → Generierung → Verirrte fremde Schriftzeichen aus Antworten entfernen** ein und wählen Sie „Entfernen“: Die Antwort wird direkt vor so einem Wort abgeschnitten, und das Modell schreibt von dort weiter. So landet das Wort weder im Chat noch in dessen Verlauf. Die Schriften, in denen Sie schreiben, bleiben, ebenso Zitate, Übersetzungen und Code. Ein Befehl oder Dateiname mit einem Buchstaben, der dem richtigen nur ähnlich sieht (`соnfig.py` mit kyrillischem „о“), wird einmal zurückgehalten.
+
 <a name="download"></a>
 ## Herunterladen
 

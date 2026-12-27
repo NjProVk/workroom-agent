@@ -225,6 +225,10 @@ English, العربية, বাংলা, Deutsch, Español, Français, हि�
 
 ![A interface em todos os quinze idiomas, um após o outro](docs/media/languages.webp)
 
+### Sem caracteres chineses perdidos nas respostas
+
+Um modelo pequeno escreve em português, inglês ou alemão e de repente insere uma palavra chinesa, uma em cirílico ou uma vírgula larga. Ative **Configurações → Geração → Remover letras estrangeiras perdidas das respostas** e escolha “Remover”: a resposta é cortada logo antes dessa palavra e o modelo continua dali, então a palavra não chega nem ao chat nem ao histórico dele. As escritas que você usa ficam, assim como citações, traduções e código. Um comando ou nome de arquivo com uma letra que só se parece com a certa (`соnfig.py` com um “о” cirílico) é retido uma vez.
+
 <a name="download"></a>
 ## Baixar
 

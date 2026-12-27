@@ -225,6 +225,10 @@ English, العربية, বাংলা, Deutsch, Español, Français, हि�
 
 ![L’interface dans les quinze langues, l’une après l’autre](docs/media/languages.webp)
 
+### Pas de caractères chinois égarés dans vos réponses
+
+Un petit modèle écrit en français, en anglais ou en allemand et glisse soudain un mot chinois, un mot en cyrillique ou une virgule large. Activez **Paramètres → Génération → Retirer des réponses les caractères étrangers égarés** et choisissez « Retirer » : la réponse est coupée juste avant ce mot et le modèle reprend à cet endroit, si bien que le mot n’arrive ni dans la discussion ni dans son historique. Les écritures que vous employez restent, tout comme les citations, les traductions et le code. Une commande ou un nom de fichier dont une lettre ressemble seulement à la bonne (`соnfig.py` avec un « о » cyrillique) est retenu une fois.
+
 <a name="download"></a>
 ## Télécharger
 

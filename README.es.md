@@ -225,6 +225,10 @@ English, العربية, বাংলা, Deutsch, Español, Français, हि�
 
 ![La interfaz en los quince idiomas, uno tras otro](docs/media/languages.webp)
 
+### Sin caracteres chinos sueltos en tus respuestas
+
+Un modelo pequeño escribe en español, inglés o alemán y de pronto mete una palabra china, una en cirílico o una coma ancha. Activa **Configuración → Generación → Quitar de las respuestas letras ajenas sueltas** y elige «Quitar»: la respuesta se corta justo antes de esa palabra y el modelo sigue desde ahí, así que la palabra no llega ni al chat ni a su historial. Las escrituras que usas se quedan, igual que las citas, las traducciones y el código. Un comando o un nombre de archivo con una letra que solo se parece a la correcta (`соnfig.py` con una «о» cirílica) se retiene una vez.
+
 <a name="download"></a>
 ## Descargar
 
