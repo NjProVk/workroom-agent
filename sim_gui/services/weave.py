@@ -26,6 +26,7 @@ WORD = re.compile(rb"[^\W\d_]+|\d+|[^\s\w]", re.ASCII)
 PIECE = 2_000_000  # a larger file is one piece, as a picture is: it can go and come back, but not line by line
 WORK = 20_000_000  # comparisons after which the matcher may skip lines that repeat thousands of times
 STATES = 60
+HEAP = 16  # lines nobody can see any more, before they are swept out
 
 
 class _File:
@@ -177,9 +178,12 @@ class Weave:
 
     # what is seen -----------------------------------------------------------------------------------
     def shown(self, on=None):
-        """[(row, its text)] of the lines seen with these layers."""
+        """[(row, its text)] of the lines seen with these layers. Where the file is deleted there are none; one that was
+        deleted and made again has its later life above the first."""
         on, out, following = self.on if on is None else on, [], b""
-        for row in reversed([row for row in self.rows if row.seen(on)]):
+        seen = [row for row in self.rows if row.seen(on)]
+        lives = [at for at, row in enumerate(seen) if row.text is FILE][:2]
+        for row in reversed(seen[lives[0]:lives[1] if len(lives) > 1 else None] if lives else []):
             text = row.text
             if text is not FILE:
                 if row.comma and following and not following.startswith(CLOSERS):
@@ -215,12 +219,17 @@ class Weave:
         """The file as it is became `after`, and it was this layer's doing. Returns the way it was placed."""
         self.note()
         on = self.on | {layer}
-        before, base, fresh = self.text(), self.text(frozenset()), layer not in self.layers()
+        before, base, fresh = self.text(), self.text(frozenset()), layer not in self.on | self.layers()
+        if layer in self.on and self.text(self.on - {layer}) == after:
+            self._leave(layer)  # it took back all it had done here
+            self.note()
+            return "back"
         kept = list(self.rows), [(row, set(row.dead), list(row.styled), row.text, row.comma) for row in self.rows], set(self.clash)
         for way in ("comma", "fine", "whole"):
             self._place(layer, after, on, way)
             if self.text(on) == after and self.text(frozenset()) == base and (not fresh or self.text(self.on) == before):
                 self.on = on
+                self.sweep()
                 self.note()
                 return way
             self.rows, self.clash = list(kept[0]), set(kept[2])
@@ -239,6 +248,45 @@ class Weave:
         else:
             self.write(hand, data)
 
+    def _leave(self, layer):
+        for row in self.rows:
+            row.dead.discard(layer)
+            if layer in row.need:
+                row.dead.add(layer)
+        self.on.discard(layer)
+        self.sweep(0)
+
+    def sweep(self, heap=None):
+        """A line whose own writer took it back is never seen again. What it stood on and covered goes over to the lines in
+        its place; one that others' lines are made from stays, for they stand on its writer."""
+        gone = {id(row) for row in self.rows if row.dead & row.need}
+        if len(gone) <= (HEAP if heap is None else heap):
+            return
+        kept = [row for row in self.rows if id(row) not in gone]
+        for row in kept:  # grows as it goes
+            for rest in row.rests:
+                if id(rest) in gone and not rest.by <= row.by:
+                    gone.discard(id(rest))
+                    kept.append(rest)
+
+        def past(row, side):
+            out, todo, met = [], list(getattr(row, side))[::-1], set()
+            while todo:
+                one = todo.pop()
+                if id(one) in met:
+                    continue
+                met.add(id(one))
+                if id(one) in gone:
+                    todo.extend(reversed(getattr(one, side)))
+                else:
+                    out.append(one)
+            return out
+        sides = [(row, past(row, "over"), past(row, "rests"), past(row, "styled")) for row in kept]
+        for row, over, rests, styled in sides:
+            row.over, row.rests, row.styled = tuple(over), tuple(rests), styled
+        self.rows = [row for row in self.rows if id(row) not in gone]
+        self.on &= self.layers()
+
     def note(self):
         mark = digest(self.text())
         self.states.pop(mark, None)
@@ -251,6 +299,9 @@ class Weave:
         place = {id(row): index for index, row in enumerate(self.rows)}
         at, old, new = [place[id(row)] for row, _text in shown], [text for _row, text in shown], cut(after)
         mine = frozenset({layer})
+        if new and not old:  # a file that was deleted is made again: nothing of the first comes up in it
+            for row in self.rows:
+                row.dead.add(layer)
         first = int(bool(old and new))  # the file itself stays the file it was
         steps = [("edit", first, len(old), first, len(new))] if way == "whole" else list(changes(old, new))
         rows = [self.rows[index] for index in at]

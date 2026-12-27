@@ -8,6 +8,7 @@ every other.
 """
 from __future__ import annotations
 
+from functools import lru_cache
 import re
 
 DEFINES = re.compile(r"""
@@ -101,6 +102,21 @@ def brought(path, rows, fresh=None):
 def used(path, rows):
     texts = _said(path, rows)
     return {word for text in texts for word in WORDS.findall(text)} | {word for text in texts for word in re.findall(r"[\w]+(?:-[\w]+)+", text)}
+
+
+@lru_cache(maxsize=100_000)
+def _of(prose, text):
+    texts = [] if prose else [text]
+    return ({name for one in _said("", texts) for name in _explicit(one)}, {word for one in _said("", texts) for word in WORDS.findall(one)},
+            {name for one in _said("", texts) for name in _imported(one)}, used("", texts))
+
+
+def of_line(path, text, fresh=None):
+    """(what one line brings for certain, what perhaps, what it uses). Files are gone through again and again: kept."""
+    certain, every, fetched, uses = _of(path.lower().endswith(PROSE), text)
+    if fresh is not None:
+        certain, every, fetched = {name for name in certain if name in fresh or "-" in name}, every & fresh, fetched & fresh
+    return _names(certain, 1) | fetched, {name for name in _names(every, 3) if name.isascii()}, uses
 
 
 def called(path):

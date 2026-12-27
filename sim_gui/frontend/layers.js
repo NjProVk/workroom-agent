@@ -45,16 +45,15 @@ window.Layers = { create(host) {
     const session = on() ? sessionOf(chat) : null, id = session?.layers && ends(session).get(message.id), row = id && session.layers[id];
     if (!row) return "";
     const [mark, words] = STATES[row.state], about = `data-id="${escape(id)}" data-chat="${escape(chat)}"`, title = row.title || t("layerUntitled");
-    const button = (action, ic, label, more = "") => `<button type="button" class="icon-button small" data-action="${action}" ${about} ${more} title="${escape(label)}" aria-label="${escape(label)}">${icon(ic)}</button>`;
-    const signs = Way.ltr(`<b class="added">+${row.plus}</b>${row.minus ? ` <b class="removed">−${row.minus}</b>` : ""}`);
+    const button = (action, ic, label) => `<button type="button" class="icon-button small" data-action="${action}" ${about} title="${escape(label)}" aria-label="${escape(label)}">${icon(ic)}</button>`;
+    const signs = row.state === "out" ? "" : Way.ltr(`<b class="added">+${row.plus}</b>${row.minus ? ` <b class="removed">−${row.minus}</b>` : ""}`);
+    const step = (to, label, ic) => `<button type="button" class="variant-step" data-action="layer-variant" ${about} data-number="${to}" title="${escape(t(label))}" aria-label="${escape(t(label))}"${there(row) && to > 0 && to <= row.variants ? "" : " disabled"}>${icon(ic)}</button>`;
     const touched = Object.entries(row.touched || {}).filter(([, count]) => count);
     return `<div class="layer-card ${row.state}" role="group" aria-label="${escape(title)}">` +
       `<button type="button" class="layer-eye" data-action="layer-switch" ${about} data-on="${there(row) ? "" : "1"}" aria-pressed="${there(row)}" title="${escape(t(there(row) ? "layerSwitchOff" : "layerSwitchOn"))}">${icon(mark)}<span>${escape(t(words))}</span></button>` +
       `<button type="button" class="layer-about" data-action="layer-files" ${about} data-message="${escape(message.id)}" title="${escape(title)}"><strong dir="auto">${escape(title)}</strong>` +
       `<small>${Way.dots(escape(plural("layerFiles", row.files)), signs, row.skips ? `<span title="${escape((row.skipped || []).join(", "))}">${escape(t("layerSkipped").replace("{count}", row.skips))}</span>` : "")}</small></button>` +
-      (row.variants > 1 ? `<span class="layer-variants">${button("layer-variant", "chevron-left", t("layerEarlier"), `data-number="${row.variant - 1}"${row.variant < 2 || !there(row) ? " disabled" : ""}`)}` +
-        `<span>${escape(t("layerVariant").replace("{at}", row.variant).replace("{count}", row.variants))}</span>` +
-        `${button("layer-variant", "chevron-right", t("layerLater"), `data-number="${row.variant + 1}"${row.variant >= row.variants || !there(row) ? " disabled" : ""}`)}</span>` : "") +
+      (row.variants > 1 ? `<span class="variant-switch" title="${escape(t("layerWords"))}">${step(row.variant - 1, "layerEarlier", "arrow-left")}<span>${Way.ltr(`${row.variant}/${row.variants}`)}</span>${step(row.variant + 1, "layerLater", "arrow-right")}</span>` : "") +
       button("layer-reword", "edit", t("layerReword")) +
       touched.map(([part, count]) => `<div class="layer-touched">${icon("alert")}<span>${escape(t("layerTouched").replace("{lines}", plural("layerLines", count)))}</span>` +
         `<button type="button" class="link-button" data-action="layer-touched" ${about} data-part="${escape(part)}">${escape(t("layerTouchedLook"))}</button></div>`).join("") + `</div>`;
@@ -130,8 +129,11 @@ window.Layers = { create(host) {
     undo().catch((error) => toast(error.message, true));
   });
 
-  /* A turn of the agent about an old request: its new words, or that it is to go. */
+  /* A turn of the agent about an old request: its new words, or that it is to go. The press before it is past. */
   async function agent(chat, id, more) {
+    last = null;
+    for (const row of [...$("#toasts").children]) if (row._key === "layer") row.remove();
+    if (more.kind === "reword" && more.text.trim() === wordsOf(chat, id).trim()) return toast(t("layerSame"), true);
     const result = await rpc("layer_agent", { id: chat, request: id, model: state.model, permission_mode: state.permission, ...more });
     if (!answered(result, { chat, id, want: true, again: more })) return;
     closeModal();
@@ -139,9 +141,14 @@ window.Layers = { create(host) {
     toEnd();
   }
   const takeOut = (chat, id) => agent(chat, id, { kind: "takeout" });
+  /* The words a request has now: its own, or those of a later rewording. */
+  function wordsOf(chat, id) {
+    const row = rowOf(chat, id);
+    return sessionOf(chat)?.messages.find((one) => one.id === row?.words)?.text || row?.title || "";
+  }
 
   async function reword(chat, id) {
-    const row = rowOf(chat, id), message = sessionOf(chat)?.messages.find((one) => one.id === row.words), text = message?.text || row.title;
+    const text = wordsOf(chat, id);
     if (sessionOf(chat)?.status !== "idle") return toast(t("layerAgentBusy"), true);
     open(t("layerRewordTitle"), `<p class="settings-description">${escape(t("layerRewordHelp"))}</p>` +
       `<textarea id="layer-words" class="tall prose" dir="auto" aria-label="${escape(t("layerRewordTitle"))}">${escape(text)}</textarea><p class="layer-note" id="layer-standing" hidden></p>`,

@@ -5815,7 +5815,7 @@
   "layerUntitled": "request without words",
   "layerHand": "Edits made outside the app's agents",
   "layerSkipped": "not followed: {count}",
-  "layerVariant": "{at} of {count}",
+  "layerWords": "The words of this request: the earlier ones and the present",
   "layerEarlier": "The words before",
   "layerLater": "The next words",
   "layerReword": "Reword",
@@ -5873,5 +5873,6 @@
   "layersTouchedHelp": "After rewording a request or taking one out.",
   "layersTouched_ask": "Ask",
   "layersTouched_keep": "Keep them so",
-  "layersTouched_give_back": "Give the lines back"
+  "layersTouched_give_back": "Give the lines back",
+  "layerSame": "These are the words it has now"
 }

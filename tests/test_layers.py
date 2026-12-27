@@ -281,3 +281,41 @@ def test_switched_off_in_the_settings_nothing_is_followed(desk):
     desk.bridge.receive(chat["id"], {"type": "turn_finished", "payload": None})
     desk.bridge.request(json.dumps({"id": "x", "method": "show_session", "args": {"id": chat["id"]}}))
     assert not chat.get("layers") and desk.layers.thread is None and not (Path(desk.bridge.settings.directory) / "layers.sqlite3").exists()
+
+
+def test_putting_a_turn_back_shows_on_its_card(desk, monkeypatch):
+    chat = desk.chat("Cart")
+    code = desk.turn(chat, "Add a code", {"cart.js": CODE})
+    answer = next(row for row in reversed(chat["messages"]) if row["role"] == "assistant")
+    copy = Path(desk.bridge.settings.directory) / "runtime" / chat["id"] / "before.bak"
+    copy.parent.mkdir(parents=True, exist_ok=True)
+    copy.write_bytes(BASE.encode())
+    from sim_gui.services.turns import digest
+    answer.update(complete=True, turn_files=[{"path": str(desk.root / "cart.js"), "backup": str(copy), "after_hash": digest(CODE.encode())}])
+    monkeypatch.setattr(desk.bridge, "replace_process", lambda *_a, **_k: None)
+    desk.ask("turn_revert", chat, message_id=answer["id"])
+    desk.settle()
+    assert desk.read("cart.js") == BASE and chat["layers"][code]["state"] == "off" and answer["reverted"]
+    desk.ask("layer_switch", chat, request=code, on=True)
+    assert desk.read("cart.js") == CODE and not answer.get("reverted")  # it is there again: the answer does not say otherwise
+
+
+def test_a_copy_of_a_chat_has_the_same_cards(desk):
+    chat = desk.chat("Cart")
+    code = desk.turn(chat, "Add a code", {"cart.js": CODE})
+    desk.turn(chat, "Add a note", {"cart.js": CODE + "// note\n"})
+    for row in chat["messages"]:
+        if row["role"] == "assistant":
+            row["complete"] = True
+    copy = desk.bridge.sessions[desk.bridge.fork_session({"id": chat["id"], "message_id": chat["messages"][1]["id"]})["session"]["id"]]
+    assert set(copy["layers"]) == {code}
+    desk.ask("layer_switch", copy, request=code, on=False)
+    assert copy["layers"][code]["state"] == chat["layers"][code]["state"] == "off"
+
+
+def test_a_message_taken_back_is_as_if_it_was_not_sent(desk):
+    chat = desk.chat("Cart")
+    code = desk.turn(chat, "Add a code", {"cart.js": CODE})
+    desk.ask("layer_switch", chat, request=code, on=False)
+    kept = {key: chat.get(key) for key in ("layers", "layer_switches")}
+    assert kept["layer_switches"] and {"layers", "layer_switches"} <= set(desk.bridge.ASIDE_KEYS)

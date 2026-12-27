@@ -966,7 +966,7 @@ class Bridge(QObject):
         return result
 
     # A chat cut for another answer -----------------------------------------------------------------
-    ASIDE_KEYS = ("messages", "title", "title_by", "title_asks", "updated", "stats", "options", "goal", "check", "check_fixes", "pending_note", "regenerating",
+    ASIDE_KEYS = ("messages", "layers", "layer_switches", "title", "title_by", "title_asks", "updated", "stats", "options", "goal", "check", "check_fixes", "pending_note", "regenerating",
                   "cut_answers", "facts_sent", "help", "program_told")
 
     @contextmanager
@@ -2278,6 +2278,7 @@ class Bridge(QObject):
                     # "Files changed" card and the Changes panel count the files as they are now.
                     apply_event(session, {"type": "file_changes", "payload": changes})
                     self.mark(session, True)
+                    self.layers.opened(session)
                     return result
                 self.background(identifier, lambda: ChangeTracker(session["project"], runtime).summary(True), counted)
             elif method == "turn_diff":
@@ -4282,6 +4283,8 @@ class Bridge(QObject):
             if source.get(key):
                 child[key] = dict(source[key])
         child.update({key: source[key] for key in ("program", "program_tools", "program_part") if key in source})
+        if source.get("layers"):
+            child["layers"] = {row["id"]: source["layers"][row["id"]] for row in kept if row["id"] in source["layers"]}
         # The copy goes on from the same requests: with the same tools the model server has them in its cache.
         child.update({key: source[key] for key in ("began", "own_model_tools", "watch_tools", "memory_terms", "shown_tool", "talk_tool") if key in source})
         child["stats"] = {key: source["stats"][key] for key in ("ctx_limit", "ctx_source", "model", "provider", "reasoning")

@@ -5971,7 +5971,7 @@
   "layerUntitled": "просьба без слов",
   "layerHand": "Правки мимо агентов",
   "layerSkipped": "не отслеживаются: {count}",
-  "layerVariant": "{at} из {count}",
+  "layerWords": "Слова этой просьбы: прежние и нынешние",
   "layerEarlier": "Прежние слова",
   "layerLater": "Следующие слова",
   "layerReword": "Поправить",
@@ -6030,5 +6030,6 @@
   "layersTouchedHelp": "После «Поправить» и «Вынуть».",
   "layersTouched_ask": "Спросить",
   "layersTouched_keep": "Оставлять так",
-  "layersTouched_give_back": "Возвращать строки"
+  "layersTouched_give_back": "Возвращать строки",
+  "layerSame": "Это те же слова, что и сейчас"
 }

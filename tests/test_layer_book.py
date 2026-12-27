@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from sim_gui.services.layer_book import Busy, Held, LayerBook, Quarrel
+from sim_gui.services.layer_book import Busy, Damaged, Held, LayerBook, Quarrel
 
 
 class Work:
@@ -380,3 +380,129 @@ def test_what_is_not_followed_is_said(work):
     assert work.book.about("film")["skipped"] == ["film.mp4"]
     done = work.book.switch("film", False)
     assert done["skipped"] == ["film.mp4"]
+
+
+def test_a_look_that_comes_before_the_news_of_a_write_takes_nobodys_work(work):
+    # Another chat's agent has written, and the app looks at the folder a moment before it hears of that.
+    work.put(cart_js=CART)
+    work.ask("code", "cart.js", CODE)
+    path, info = work.root / "cart.js", {"id": "note", "chat": "other", "root": str(work.root), "title": "note"}
+    one, two = CODE + "// one\n", CODE + "// one\n// two\n"
+    path.write_bytes(two.encode())
+    work.book.look([path])
+    work.book.wrote(info, path, CODE.encode(), one.encode())
+    work.book.wrote(info, path, one.encode(), two.encode())
+    assert not [row for row in work.book.layers.values() if row["kind"] == "hand"] and work.book.about("note")["plus"] == 2
+    # The user's own line stays theirs when the look saw both at once.
+    three, four = "// mine\n" + two, "// mine\n" + two + "// three\n"
+    path.write_bytes(four.encode())
+    work.book.look([path])
+    work.book.wrote(info, path, three.encode(), four.encode())
+    assert work.book.about("note")["plus"] == 3 and sum(row["kind"] == "hand" for row in work.book.layers.values()) == 1
+    work.book.switch("note", False)
+    assert work.read("cart.js") == "// mine\n" + CODE
+
+
+def test_a_file_that_is_made_anew_all_the_time_is_let_go(work):
+    # A bundle a build writes on every save: its old states would fill the disk, and the request keeps its eye without it.
+    work.put(cart_js=CART)
+    work.ask("code", "cart.js", CODE)
+    work.ask("code", "bundle.js", "x" * 1000 + "\n")
+    for step in range(30):
+        work.ask(f"r{step}", "bundle.js", f"{step}" * 900 + "\n")
+    work.book.tidy(heavy=10_000)
+    assert work.book.about("code")["skipped"] == ["bundle.js"] and work.book.about("code")["files"] == 1 and work.book.about("r3") is None
+    size = work.read("bundle.js")
+    work.book.switch("code", False)
+    assert work.read("cart.js") == CART and work.read("bundle.js") == size
+    work.reopen()
+    assert [path.name for path, _root in work.book.where.values()] == ["cart.js"]
+
+
+def test_an_editor_that_saves_all_day_leaves_no_heap(work):
+    work.put(cart_js=CART)
+    work.ask("code", "cart.js", CODE)
+    for step in range(200):
+        (work.root / "cart.js").write_bytes((CODE + f"// mine {step}\n").encode())
+        work.book.look([work.root / "cart.js"])
+    weave = work.book.weave(work.book.key(work.root / "cart.js"))
+    assert len(weave.rows) < 30
+    work.book.switch("code", False)
+    assert work.read("cart.js") == CART + "// mine 199\n"
+
+
+def test_nothing_of_a_file_is_kept_when_no_request_is_left_in_it(work):
+    work.put(secret_txt="a word of the user's\n")
+    work.ask("one", "secret.txt", "a word of the user's\nmore\n", chat="gone")
+    (work.root / "secret.txt").write_bytes(b"a word of the user's\nmore\nand more\n")
+    work.book.look([work.root / "secret.txt"])
+    work.book.forget("gone")
+    assert not work.book.where and not work.book.layers
+    work.book.close()
+    assert b"word of the user" not in b"".join(path.read_bytes() for path in work.data.glob("layers.sqlite3*"))
+    work.book = LayerBook(work.data)
+
+
+def test_a_damaged_book_begins_anew(work):
+    work.put(cart_js=CART)
+    work.ask("code", "cart.js", CODE)
+    work.book.base.execute("UPDATE files SET data = ?", (b"rubbish",))
+    work.book.base.commit()
+    work.reopen()
+    with pytest.raises(Damaged):
+        work.book.about("code")
+    assert work.book.about("code") is None and work.book.weave(work.book.key(work.root / "cart.js")) is None
+    work.ask("more", "cart.js", CODE + "// more\n")
+    assert work.book.about("more")["state"] == "on"
+    work.book.close()
+    (work.data / "layers.sqlite3").write_bytes(b"no database at all " * 100)
+    work.book = LayerBook(work.data)
+    assert not work.book.layers and list(work.data.glob("layers.sqlite3.damaged-*"))
+
+
+def test_a_file_made_again_is_another_one(work):
+    work.put(cart_js=CART)
+    work.ask("note", "cart.js", CART + "// note\n")
+    work.ask("gone", "cart.js", None)
+    work.ask("anew", "cart.js", "let x = 1;\n")
+    assert not work.book.standing("gone")
+    work.book.switch("gone", False)  # nothing of the first file comes up in the second
+    assert work.read("cart.js") == "let x = 1;\n"
+    work.book.switch("anew", False)
+    assert work.read("cart.js") == CART + "// note\n"
+
+
+def test_what_git_put_back_in_one_file_stays_so(work):
+    work.put(cart_js=CART, page_html="<b>Pay</b>\n")
+    work.ask("code", "cart.js", CODE)
+    work.ask("code", "page.html", "<i></i>\n<b>Pay</b>\n")
+    (work.root / "page.html").write_bytes(b"<b>Pay</b>\n")  # git checkout -- page.html
+    work.book.look([work.root / "page.html"])
+    work.book.switch("code", False)
+    assert work.read("cart.js") == CART
+    work.book.switch("code", True)
+    assert work.read("cart.js") == CODE and work.read("page.html") == "<b>Pay</b>\n"
+    work.book.switch("code", False)
+    work.book.undo()
+    assert work.read("cart.js") == CODE and work.read("page.html") == "<b>Pay</b>\n"
+
+
+def test_a_request_that_took_back_its_own_work_has_no_card(work):
+    work.put(cart_js=CART)
+    work.ask("try", "cart.js", CODE)
+    work.ask("try", "cart.js", CART)
+    assert work.book.about("try") is None
+    work.ask("try", "x.txt", "1\n")
+    work.ask("try", "x.txt", None)
+    assert work.book.about("try") is None and not work.book.news().get("cart", {}).get("try")
+
+
+def test_a_press_is_not_taken_back_from_under_what_was_built_since(work):
+    work.put(cart_js=CART)
+    work.ask("code", "cart.js", CODE)
+    work.book.switch("code", False)
+    work.book.switch("code", True)
+    work.ask("show", "show.js", "withCode([1]);\n")
+    with pytest.raises(Held) as held:
+        work.book.undo()
+    assert [row["id"] for row in held.value.rows] == ["show"] and work.read("cart.js") == CODE

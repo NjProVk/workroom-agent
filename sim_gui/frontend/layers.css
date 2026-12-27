@@ -12,7 +12,6 @@
 .layer-about strong { overflow: hidden; font-size: calc(13px * var(--text-scale, 1)); font-weight: 600; line-height: calc(1.45 * var(--line-scale, 1)); text-overflow: ellipsis; white-space: nowrap; }
 .layer-about:hover strong { text-decoration: underline; text-underline-offset: 3px; }
 .layer-about small { color: var(--muted); font-size: calc(11.5px * var(--text-scale, 1)); line-height: calc(1.5 * var(--line-scale, 1)); }
-.layer-variants { display: inline-flex; align-items: center; gap: 2px; color: var(--muted); font-size: calc(11.5px * var(--text-scale, 1)); white-space: nowrap; }
 .layer-touched { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 7px 4px 1px; border-block-start: 1px solid var(--line); font-size: calc(12px * var(--text-scale, 1)); line-height: calc(1.5 * var(--line-scale, 1)); }
 .layer-touched svg { flex: none; width: 15px; height: 15px; color: var(--warning, #96660a); }
 .layer-touched .link-button { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }

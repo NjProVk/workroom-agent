@@ -17,7 +17,7 @@ import threading
 from PySide6.QtCore import QObject, Signal
 
 from .engine.layer_events import unpacked
-from .services.layer_book import Busy, Held, LayerBook, Quarrel
+from .services.layer_book import Busy, Damaged, Held, LayerBook, Quarrel
 from .services.wrong import said
 
 REWORK = ("reword", "takeout")
@@ -81,12 +81,17 @@ class LayerDesk(QObject):
 
     def do(self, book, work, then):
         value = error = None
-        try:
-            value = work(book)
-        except Exception as exc:
-            error = exc
-            if then is None:
-                print(f"Layers: {type(exc).__name__}: {exc}")
+        while True:
+            try:
+                value = work(book)
+            except Damaged as exc:
+                print(f"Layers: what was kept of {exc} was damaged and is let go")
+                continue
+            except Exception as exc:
+                error = exc
+                if then is None:
+                    print(f"Layers: {type(exc).__name__}: {exc}")
+            break
         if then is not None:
             self.over.emit(lambda: then(value, error))
 
@@ -147,6 +152,8 @@ class LayerDesk(QObject):
             way = self.values.get("layers_touched", "ask")
             if info and info["kind"] in REWORK and way in ("keep", "give_back") and book.touched(info["id"]):
                 book.settle(info["id"]) if way == "keep" else book.give_back(info["id"])
+            if info:
+                book.look_at(info["chat"])  # a program beside the engine (an MCP server's, a build) may have written too
             book.tidy()
             return book.news()
         self.put(work, self.show)
@@ -159,23 +166,36 @@ class LayerDesk(QObject):
 
     # What the page sees ------------------------------------------------------------------------------------------------------
     def show(self, news, error=None, pressed=False):
-        for chat, rows in (news or {}).items():
-            session = self.bridge.sessions.get(chat)
-            if session is None:
-                continue
+        for session, rows in [(session, rows) for chat, rows in (news or {}).items() for session in self.with_cards(chat, rows)]:
             old, there = session.get("layers") or {}, {row["id"] for row in session["messages"]}
             new = {name: row for name, row in {**old, **rows}.items() if row is not None and name in there}
             if new == old:
                 continue
-            if pressed:
-                self.switched(session, old, new)
+            back = self.switched(session, old, new) if pressed else set()
             session["layers"] = new
-            self.bridge.mark(session, True, full=False)
+            self.bridge.mark(session, True, full=self.not_reverted(session, back))
+
+    def with_cards(self, chat, rows) -> list:
+        """The chat, and the copies made of it ("New chat from here"): they show the same requests."""
+        own = self.bridge.sessions.get(chat)
+        return [*([own] if own else []), *(session for session in self.bridge.sessions.values() if session.get("forked_from") and session is not own and any(row["id"] in rows for row in session["messages"]))]
+
+    def not_reverted(self, session, back) -> bool:
+        """Requests whose turn had been put back and that are there again: their answers do not say otherwise."""
+        found, request = False, ""
+        for row in session["messages"] if back else ():
+            if row.get("role") == "user" and (not row.get("automatic") or row.get("chat")):
+                request = row["id"]
+            elif row.get("reverted") and request in back:
+                del row["reverted"]
+                found = True
+        return found
 
     @staticmethod
     def switched(session, old, new):
         """For the agent's next message: what is off now and was not when it was last told, and the other way round."""
         there = lambda row: row["state"] in ("on", "covered")  # noqa: E731
+        back = set()
         for name, row in new.items():
             if name in old and there(row) != there(old[name]):
                 switches = session.setdefault("layer_switches", {})
@@ -183,6 +203,8 @@ class LayerDesk(QObject):
                     del switches[name]
                 else:
                     switches[name] = there(old[name])
+                back |= {name} if there(row) else set()
+        return back
 
     def note(self, session) -> str:
         switches, layers = session.pop("layer_switches", None) or {}, session.get("layers") or {}
