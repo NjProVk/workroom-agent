@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from .secrets import forget_key, protect, storage, unprotect
-from . import connections, external_models, icons, own_keys, providers, research, schedules, themes
+from . import connections, external_models, icons, kept_file, own_keys, providers, research, schedules, themes
 from .skills import list_skills, test_dir
 from .mcp import approval_rules, bundled_servers, configured_servers, is_own
 from .wrong import Wrong
@@ -457,7 +457,14 @@ def atomic_json(path: Path, value: dict, keep_previous: bool = False) -> None:
             shutil.copyfile(path, path.with_suffix(path.suffix + ".bak"))
         except (OSError, ValueError):
             pass
-    temporary.replace(path)
+    for again in range(20):
+        try:
+            temporary.replace(path)
+            return
+        except PermissionError:  # Windows: another program looks at the file this very moment
+            if os.name != "nt" or again == 19:
+                raise
+            time.sleep(0.05)
 
 
 def clean_tray_items(rows):
@@ -651,7 +658,7 @@ class Settings:
         saved, whole = {}, True
         if self.path.exists():
             try:
-                saved = json.loads(self.path.read_text(encoding="utf-8"))
+                saved = json.loads(kept_file.text(self.path, 5))
                 if not isinstance(saved, dict):
                     raise ValueError("settings.json must contain an object")
             except (ValueError, OSError) as exc:

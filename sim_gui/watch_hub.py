@@ -19,7 +19,7 @@ from urllib.parse import urlsplit
 from PySide6.QtCore import QObject, QTimer, Signal, Slot
 
 from .engine.outside_frame import framed_text
-from .services import watch_sources, watchers
+from .services import kept_file, watch_sources, watchers
 from .services.channels import schema
 from .services.settings import atomic_json
 from .services.watch_sources import Context, Reading, Trouble
@@ -52,6 +52,7 @@ class WatchHub:
     def __init__(self, bridge):
         self.bridge, self.folder = bridge, bridge.settings.directory / "watchers"
         self.damaged = None               # watchers.json could not be read: where it is now, how many came from its copy
+        self.held = False                 # another program does not let it be read
         self.rows, self.states, self.saved = self.load(), {}, {}
         self.steps = Steps(self)
         self.busy: set[str] = set()       # looked at right now
@@ -69,9 +70,17 @@ class WatchHub:
     def enabled(self) -> bool:
         return bool(self.values.get("watchers"))
 
-    def load(self) -> list[dict]:
+    def load(self, wait=kept_file.WAIT) -> list[dict]:
         path = self.bridge.settings.directory / "watchers.json"
-        rows = self.rows_in(path) if path.exists() else []
+        try:
+            rows = self.rows_in(path, wait) if path.exists() else []
+        except kept_file.Held as exc:  # read once the other program lets go (tick); nothing is written over it until then
+            if not self.held:
+                print(f"Watchers: {exc}")
+                self.bridge.tell_of_file("watchers", "held")
+            self.held = True
+            return []
+        self.held = False
         if rows is None:
             rows, aside = self.rows_in(path.with_name("watchers.json.bak")) or [], path.with_name(f"watchers.damaged-{datetime.now():%Y-%m-%d-%H%M%S}.json")
             try:
@@ -89,17 +98,21 @@ class WatchHub:
         return rows
 
     @staticmethod
-    def rows_in(path) -> list[dict] | None:
-        """The watchers of a file; None when it cannot be read."""
-        for _again in range(5):
-            try:
-                rows = json.loads(path.read_text(encoding="utf-8"))
-                return [row for row in rows if isinstance(row, dict) and row.get("id")] if isinstance(rows, list) else None
-            except PermissionError:
-                time.sleep(0.1)  # another program looks at it this very moment
-            except (OSError, ValueError):
-                return None
-        return None
+    def rows_in(path, wait=kept_file.WAIT) -> list[dict] | None:
+        """The watchers of a file; None when it is damaged. kept_file.Held: another program does not let go of it."""
+        try:
+            rows = json.loads(kept_file.text(path, wait))
+            return [row for row in rows if isinstance(row, dict) and row.get("id")] if isinstance(rows, list) else None
+        except (FileNotFoundError, ValueError):
+            return None
+
+    def let_go(self) -> bool:
+        """Whether the watchers there were are known: the file of them, held at the start, may be free by now."""
+        if self.held:
+            rows = self.load(0)
+            if not self.held:
+                self.rows[:0] = [row for row in rows if self.find(row["id"]) is None]
+        return not self.held
 
     @staticmethod
     def write(path, value):
@@ -118,7 +131,8 @@ class WatchHub:
             return empty
 
     def keep(self):
-        atomic_json(self.bridge.settings.directory / "watchers.json", self.rows, keep_previous=True)
+        if self.let_go():
+            atomic_json(self.bridge.settings.directory / "watchers.json", self.rows, keep_previous=True)
 
     def find(self, identifier) -> dict | None:
         return next((row for row in self.rows if row["id"] == identifier), None)
@@ -147,6 +161,9 @@ class WatchHub:
                 self.note(now, "off")
                 self.ticked = None
             return
+        if self.held and self.let_go():
+            self.keep()
+            self.bridge.notify("watchers", self.view())
         if self.ticked is None:
             last = self.read_json(self.folder / "alive.json", {})
             if last.get("at") and now - last["at"] > GAP:

@@ -27,7 +27,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtWidgets import QFileDialog
 
 from agent_sim.core import folders
-from .services import connections, external_models, library, strong_model, study, study_probe, study_roles as roles
+from .services import connections, external_models, kept_file, library, strong_model, study, study_probe, study_roles as roles
 from .services.research import quote_found
 from .services.settings import atomic_json
 from .services.study import Unfit
@@ -68,6 +68,7 @@ class StudyHub(QObject):
         self.folder = Path(bridge.settings.directory) / "study"
         self.lock = threading.RLock()
         self.courses, self.progresses = {}, {}
+        self.held = set()  # files of courses that another program did not let be read
         self.probe = ProbeDesk(self)
         self.line = deque()        # what is to be prepared: {"kind": "map" | "lesson" | "notes" | "probe", "course", …}
         self.job = None            # what is being prepared, for the page
@@ -86,17 +87,21 @@ class StudyHub(QObject):
         return bool(self.values.get("study"))
 
     def load(self):
-        """All there are, read once. A damaged file is left where it lies and does not take the others along."""
+        """All there are, read once. A damaged file is left where it lies and does not take the others along; one that another
+        program holds is looked at again the next time."""
         with self.lock:
-            if self.courses or not self.folder.is_dir():
+            if self.courses and not self.held or not self.folder.is_dir():
                 return self.courses
+            again, self.held = self.held, set()
             for left in [path for path in self.folder.glob("c*") if path.is_dir() and time.time() - path.stat().st_mtime > study.DAY and not any(path.iterdir())]:
                 left.rmdir()
-            for path in sorted(self.folder.glob("c*/course.json")):
+            for path in sorted(again or self.folder.glob("c*/course.json")):
                 try:
-                    course = json.loads(path.read_text(encoding="utf-8"))
+                    course = json.loads(kept_file.text(path, 0 if again else 1))
                     if PLAIN_COURSE.fullmatch(course["id"]) and course["id"] == path.parent.name and course["steps"]:
                         self.courses[course["id"]] = course
+                except kept_file.Held:
+                    self.held.add(path)
                 except (OSError, ValueError, KeyError, TypeError):
                     continue
             return self.courses

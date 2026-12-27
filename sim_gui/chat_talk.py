@@ -72,6 +72,8 @@ class ChatTalk:
     def __init__(self, bridge):
         self.bridge = bridge
         self.kept = Talks(bridge.settings.directory / "talks.json")
+        if self.kept.came in {"held", "restored", "lost"}:
+            bridge.tell_of_file("talkMode", self.kept.came)
         self.waits = {}  # request of an agent's engine -> {"from", "to", "message", "alone", "block"}: it waits for the other chat
         self.owed = []  # the same after it has stopped waiting: what the other says at the end of its turn is still an answer
 

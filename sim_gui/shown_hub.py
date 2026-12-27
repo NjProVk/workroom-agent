@@ -22,7 +22,7 @@ from urllib.parse import urlsplit
 from PySide6.QtCore import QDateTime, QLocale, QObject, QTimer, Signal
 
 from .engine.outside_frame import framed_text
-from .services import external_models, goals, schedules, shown, shown_journal
+from .services import external_models, goals, kept_file, schedules, shown, shown_journal
 from .services.browser import relay_request
 from .services.settings import atomic_json
 from .services.skills import RESERVED
@@ -59,6 +59,8 @@ class ShownHub(QObject):
         self.path = bridge.settings.directory / "shown.json"
         # Said once there is a page to hear it.
         self.rows = self.load(lambda key: QTimer.singleShot(5000, self, lambda: bridge.notify("toast", self.words.text(key))))
+        if self.held:
+            bridge.tell_of_file("shownTitle", "held")
         self.salt, self.since, self.seen, self.runs = "", datetime.now(), None, {}
         self.journal = shown_journal.Journal(bridge.settings.directory / "shown_runs.json")
         self.unsaid = self.journal.look_back(self.rows, self.since)  # told once the app is up (tick)
@@ -72,12 +74,18 @@ class ShownHub(QObject):
         self.timer.timeout.connect(self.put_again)
 
     # What is kept -------------------------------------------------------------------------------------
-    def load(self, say) -> list[dict]:
-        """The actions as they were kept. A damaged file gives way to the copy before it and is put aside; say(key) tells."""
+    def load(self, say, wait=kept_file.WAIT) -> list[dict]:
+        """The actions as they were kept. A damaged file gives way to the copy before it and is put aside; say(key) tells. One
+        another program holds is read once it lets go (tick), and nothing is written over it until then."""
         def read(path):
-            return json.loads(path.read_text(encoding="utf-8"))["actions"]
+            return json.loads(kept_file.text(path, wait))["actions"]
+        self.held = False
         try:
             rows = read(self.path) if self.path.exists() else []
+        except kept_file.Held as exc:
+            print(f"Actions: {exc}")
+            self.held = True
+            return []
         except (OSError, ValueError, KeyError, TypeError):
             try:
                 rows, told = read(self.path.with_suffix(".json.bak")), "shownRestored"
@@ -96,8 +104,16 @@ class ShownHub(QObject):
                 pass  # one that is broken does not take the others with it
         return kept
 
+    def let_go(self) -> bool:
+        if self.held:
+            rows = self.load(lambda _key: None, 0)
+            if not self.held:
+                self.rows[:0] = [row for row in rows if not any(one["id"] == row["id"] for one in self.rows)]
+        return not self.held
+
     def write(self):
-        atomic_json(self.path, {"actions": self.rows}, keep_previous=True)
+        if self.let_go():
+            atomic_json(self.path, {"actions": self.rows}, keep_previous=True)
 
     def keep(self):
         self.write()
@@ -419,6 +435,8 @@ class ShownHub(QObject):
     # By itself ----------------------------------------------------------------------------------------------
     def tick(self, now=None):
         now = now or datetime.now()
+        if self.held and self.let_go():
+            self.keep()
         for row, run in self.unsaid:
             self.nobody_saw(row, run)
         self.since, self.seen = schedules.counted_from(self.since, self.seen, now), now

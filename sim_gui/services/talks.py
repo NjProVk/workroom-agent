@@ -3,12 +3,13 @@ question, who waits for whose word, and how many messages they wrote since a use
 settings: a request to wait is there after a restart of the computer too, which may be the very thing it is about."""
 from __future__ import annotations
 
-import json
-import os
 from pathlib import Path
 import threading
 import time
 import uuid
+
+from . import kept_file
+from .settings import atomic_json
 
 OPEN = 3600  # seconds after its last message in which a talk goes on without a new question
 KEPT = 500  # talks that are remembered
@@ -29,11 +30,24 @@ def number(value) -> float:
 class Talks:
     def __init__(self, path):
         self.path, self.lock = Path(path), threading.RLock()
+        self.rows, self.asked, self.held = {}, [], False  # held: another program does not let the file be read
+        self.came = self.load()
+
+    def load(self, wait=kept_file.WAIT) -> str:
+        """How it went: kept_file.read, or "held"."""
         try:
-            told = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            told = {}
-        told = told if isinstance(told, dict) else {}
+            told, how = kept_file.read(self.path, lambda told: {"talks": dict(told["talks"]), "holds": list(told["holds"])}, wait)
+        except kept_file.Held as exc:
+            self.held = True
+            print(f"Chats' talks: {exc}")
+            return "held"
+        self.held, rows, asked = False, self.rows, self.asked
+        self.take(told or {})
+        self.rows.update(rows)
+        self.asked += [row for row in asked if row["id"] not in {one["id"] for one in self.asked}]
+        return how
+
+    def take(self, told):
         self.rows = {key: {"always": row.get("always") is True, "agreed": row.get("agreed") is True, "count": whole(row.get("count")), "last": number(row.get("last"))}
                      for key, row in (told.get("talks") or {}).items() if isinstance(row, dict)}
         self.asked = [{**{key: row[key] for key in ("id", "by", "to", "what", "since")}, "text": str(row.get("text") or ""), "told": row.get("told") is True} for row in told.get("holds") or []
@@ -43,10 +57,10 @@ class Talks:
         if len(self.rows) > KEPT:
             rows = sorted(self.rows.items(), key=lambda row: (row[1]["always"], row[1]["last"]))
             self.rows = dict(rows[-KEPT:])
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        fresh = self.path.with_name(self.path.name + ".new")
-        fresh.write_text(json.dumps({"talks": self.rows, "holds": self.asked}, ensure_ascii=False), encoding="utf-8")
-        os.replace(fresh, self.path)
+        if self.held:
+            self.load(0)
+        if not self.held:
+            atomic_json(self.path, {"talks": self.rows, "holds": self.asked}, keep_previous=True)
 
     def row(self, one, other) -> dict:
         return self.rows.get(pair(one, other)) or {"always": False, "agreed": False, "count": 0, "last": 0.0}

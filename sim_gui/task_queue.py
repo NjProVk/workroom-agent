@@ -21,7 +21,7 @@ import re
 import time
 import uuid
 
-from .services import schedules
+from .services import kept_file, schedules
 from .services.settings import atomic_json
 from .services.turns import work_of
 
@@ -188,18 +188,28 @@ class TaskQueue:
         self.tasks: list[dict] = []
         self.run = {"state": "idle", "id": "", "at": "", "started": None, "finished": None}
         self.options = {"continue_on_error": True, "defer_questions": True}
+        self.held = False  # another program does not let the file be read: nothing is written over it
         self.load()
 
     # What is kept ----------------------------------------------------------------------------
-    def load(self):
-        import json
+    def load(self, wait=kept_file.WAIT):
         try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            data, how = kept_file.read(self.path, lambda data: {**data, "tasks": list(data["tasks"])}, wait)
+        except kept_file.Held as exc:
+            if not self.held:
+                print(f"Task queue: {exc}")
+                self.bridge.tell_of_file("queueTitle", "held")
+            self.held = True
             return
-        if not isinstance(data, dict):
-            return
-        for row in data.get("tasks") or []:
+        added, self.tasks, self.held = self.tasks, [], False
+        if how in {"restored", "lost"}:
+            self.bridge.tell_of_file("queueTitle", how)
+        if data is not None:
+            self.take(data)
+        self.tasks += added
+
+    def take(self, data):
+        for row in data["tasks"]:
             if isinstance(row, dict) and row.get("id") and row.get("text"):
                 task = self.clean(row, row)
                 task.update({key: row.get(key) for key in ("status", "chat", "started", "finished", "note", "files", "run", "created")})
@@ -218,7 +228,10 @@ class TaskQueue:
             self.run["finished"] = self.run["finished"] or time.time()
 
     def save(self):
-        atomic_json(self.path, {"tasks": self.tasks, "run": self.run, "options": self.options})
+        if self.held:
+            self.load(0)
+        if not self.held:
+            atomic_json(self.path, {"tasks": self.tasks, "run": self.run, "options": self.options}, keep_previous=True)
 
     def enabled(self) -> bool:
         return bool(self.bridge.settings.values.get("task_queue"))
@@ -340,6 +353,10 @@ class TaskQueue:
     # The run ---------------------------------------------------------------------------------
     def tick(self, now: datetime | None = None):
         """Called every few seconds: a start set for a time happens when the time comes."""
+        if self.held:
+            self.load(0)
+            if not self.held:
+                self.changed()
         if self.run["state"] == "running" and not self.enabled():
             # Switched off in Settings while it ran: no further task starts.
             self.run.update(state="idle", finished=time.time())

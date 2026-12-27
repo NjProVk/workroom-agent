@@ -532,6 +532,10 @@ class Bridge(QObject):
         self.fallback_timer = QTimer(self)
         self.fallback_timer.timeout.connect(self.check_main_server)
 
+    def tell_of_file(self, what, how):
+        """A file of the app's own was damaged, or another program holds it: said once there is a page to hear it."""
+        QTimer.singleShot(5000, self, lambda: self.notify("toast", self.settings.text("keptFile_" + how).replace("{what}", self.settings.text(what))))
+
     def slow_tick(self):
         """Every few seconds: a queue set to start at a time, a library page due to be fetched again, the watchers, an action's hour."""
         self.queue.tick()
