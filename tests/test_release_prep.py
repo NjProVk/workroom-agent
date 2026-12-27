@@ -57,6 +57,7 @@ def test_every_shipped_language_is_complete():
 playwright = pytest.importorskip("playwright.sync_api")
 from playwright.sync_api import expect  # noqa: E402
 
+from sim_gui.i18n import strings  # noqa: E402
 from test_frontend import page  # noqa: F401,E402 (fixture)
 from test_interface_additions import setting  # noqa: E402
 

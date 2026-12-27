@@ -429,7 +429,8 @@ def test_an_approval_card_is_the_engines_own_in_the_interface_language(tmp_path)
         bridge.channels.ask(session, question)
         lines = sent[0].text.splitlines()
         assert "Change a file (diff)" in lines and "Tool: edit_file" in lines
-        assert {"@@ -1 +1 @@", "-broken", "+fixed"} <= set(lines) and "Change the file: x.py" not in lines
+        assert {"[Line 1]", "-broken", "+fixed"} <= set(lines) and "Change the file: x.py" not in lines
+        assert "@@" not in sent[0].text
     finally:
         bridge.close()
 
