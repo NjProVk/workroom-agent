@@ -1,0 +1,293 @@
+"""Every file the agents' requests changed: a request goes from the folder and comes back, whoever else writes there."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import pytest
+
+from sim_gui.services.layer_book import Busy, Held, LayerBook, Quarrel
+
+
+class Work:
+    """A project folder with chats that write in it, as the app hears of it."""
+    def __init__(self, folder):
+        self.root = folder / "shop"
+        self.root.mkdir()
+        self.data = folder / "data"
+        self.book = LayerBook(self.data)
+
+    def put(self, **files):
+        for name, text in files.items():
+            (self.root / name.replace("_", ".")).write_bytes(text.encode())
+
+    def read(self, name):
+        path = self.root / name
+        return path.read_bytes().decode() if path.is_file() else None
+
+    def ask(self, request, name, text, chat="cart", of="", kind=""):
+        """A request of a chat writes a file with a tool."""
+        path = self.root / name
+        before, after = path.read_bytes() if path.is_file() else None, None if text is None else text.encode()
+        if after is None:
+            path.unlink()
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(after)
+        self.book.wrote({"id": request, "chat": chat, "root": str(self.root), "title": request, "of": of, "kind": kind}, path, before, after)
+
+    def reopen(self):
+        self.book.close()
+        self.book = LayerBook(self.data)
+
+
+@pytest.fixture
+def work(tmp_path):
+    work = Work(tmp_path)
+    yield work
+    work.book.close()
+
+
+CART = "import { rub } from './money.js';\n\nexport function total(items) {\n  return items.length;\n}\n"
+CODE = CART + "\nexport function withCode(items) {\n  return total(items) * 0.9;\n}\n"
+NOTE = CODE + "\n// 14 days\nexport const NOTE = 'No fee';\n"
+
+
+def test_a_request_goes_from_several_files_at_once_and_comes_back(work):
+    work.put(cart_js=CART, page_html="<b>Pay</b>\n")
+    work.ask("code", "cart.js", CODE)
+    work.ask("code", "page.html", "<input id='code'>\n<b>Pay</b>\n")
+    work.ask("code", "codes.js", "export const CODES = {};\n")
+    work.ask("note", "cart.js", NOTE)
+    assert work.book.about("code")["state"] == "on" and work.book.about("code")["files"] == 3
+    done = work.book.switch("code", False)
+    assert work.read("cart.js") == NOTE.replace(CODE, CART) and work.read("page.html") == "<b>Pay</b>\n" and work.read("codes.js") is None
+    assert work.book.about("code")["state"] == "off" and work.book.about("note")["state"] == "on" and len(done["files"]) == 3
+    work.book.switch("code", True)
+    assert work.read("cart.js") == NOTE and work.read("codes.js") == "export const CODES = {};\n" and work.book.about("code")["state"] == "on"
+
+
+def test_who_stands_on_it_is_asked_about_before_anything_is_touched(work):
+    work.put(cart_js=CART)
+    work.ask("code", "cart.js", CODE)
+    work.ask("show", "show.js", "import { withCode } from './cart.js';\nconsole.log(withCode([1]));\n", chat="other")
+    work.ask("more", "show.js", "import { withCode } from './cart.js';\nconsole.log('x', withCode([1]));\n", chat="other")
+    with pytest.raises(Held) as held:
+        work.book.switch("code", False)
+    assert [row["id"] for row in held.value.rows] == ["show", "more"] and held.value.rows[0]["names"] == ["withCode"] and work.read("cart.js") == CODE
+    work.book.switch("code", False, together=True)
+    assert work.read("cart.js") == CART and work.read("show.js") is None and work.book.about("show")["state"] == work.book.about("more")["state"] == "off"
+    # Back again in one press, all that went with it.
+    work.book.undo()
+    assert work.read("cart.js") == CODE and work.read("show.js").startswith("import") and work.book.about("more")["state"] == "on"
+
+
+def test_one_that_stands_on_what_is_off_brings_it_along(work):
+    work.put(cart_js=CART)
+    work.ask("code", "cart.js", CODE)
+    work.ask("show", "show.js", "withCode([1]);\n")
+    work.book.switch("code", False, together=True)
+    with pytest.raises(Held) as held:
+        work.book.switch("show", True)
+    assert [row["id"] for row in held.value.rows] == ["code"] and work.read("show.js") is None
+    work.book.switch("show", True, together=True)
+    assert work.read("cart.js") == CODE and work.read("show.js") == "withCode([1]);\n"
+
+
+def test_the_users_own_edits_stay_and_are_told_of_when_they_stand_on_it(work):
+    work.put(cart_js=CART)
+    work.ask("code", "cart.js", CODE)
+    (work.root / "cart.js").write_bytes(("// mine\n" + CODE).encode())  # in an editor
+    work.book.switch("code", False)
+    assert work.read("cart.js") == "// mine\n" + CART
+    work.book.switch("code", True)
+    (work.root / "cart.js").write_bytes(("// mine\n" + CODE.replace("0.9", "0.85")).encode())
+    with pytest.raises(Held) as held:
+        work.book.switch("code", False)
+    assert held.value.rows[0]["kind"] == "hand"
+
+
+def test_git_took_the_change_away_and_brought_it_back(work):
+    work.put(cart_js=CART)
+    work.ask("code", "cart.js", CODE)
+    (work.root / "cart.js").write_bytes(CART.encode())  # git stash
+    work.book.look([work.root / "cart.js"])
+    assert work.book.about("code")["state"] == "off"
+    (work.root / "cart.js").write_bytes(CODE.encode())  # git stash pop
+    work.book.look([work.root / "cart.js"])
+    assert work.book.about("code")["state"] == "on"
+    work.book.switch("code", False)
+    assert work.read("cart.js") == CART
+
+
+def test_somebody_writes_while_the_button_is_pressed(work, monkeypatch):
+    work.put(cart_js=CART, page_html="<b>Pay</b>\n")
+    work.ask("code", "cart.js", CODE)
+    work.ask("code", "page.html", "<i></i>\n<b>Pay</b>\n")
+    planned = work.book._planned
+
+    def late(*args):
+        plan = planned(*args)
+        (work.root / "page.html").write_bytes(b"<i></i>\n<b>Pay</b>\n<u>new</u>\n")
+        return plan
+    monkeypatch.setattr(work.book, "_planned", late)
+    with pytest.raises(Busy):
+        work.book.switch("code", False)
+    assert work.read("cart.js") == CODE and "new" in work.read("page.html")
+    monkeypatch.undo()
+    work.book.switch("code", False)  # pressed again: the new line is known now, and stays
+    assert work.read("cart.js") == CART and work.read("page.html") == "<b>Pay</b>\n<u>new</u>\n"
+
+
+def test_a_file_that_cannot_be_written_leaves_all_as_it_was(work, monkeypatch):
+    work.put(a_txt="1\n", b_txt="1\n")
+    work.ask("both", "a.txt", "1\n2\n")
+    work.ask("both", "b.txt", "1\n2\n")
+    put = work.book._write
+
+    def refuse(path, data):
+        if Path(path).name == "b.txt" and data == b"1\n":
+            raise PermissionError(13, "denied", str(path))
+        put(path, data)
+    monkeypatch.setattr(work.book, "_write", refuse)
+    with pytest.raises(OSError):
+        work.book.switch("both", False)
+    assert work.read("a.txt") == work.read("b.txt") == "1\n2\n" and work.book.about("both")["state"] == "on"
+
+
+def test_a_file_that_cannot_be_read_is_not_a_file_that_is_gone(work, monkeypatch):
+    work.put(a_txt="1\n")
+    work.ask("one", "a.txt", "1\n2\n")
+
+    def refuse(_path):
+        raise PermissionError(13, "denied", "a.txt")
+    monkeypatch.setattr(work.book, "_disk", refuse)
+    with pytest.raises(OSError):
+        work.book.switch("one", False)
+    monkeypatch.undo()
+    assert work.book.about("one")["state"] == "on" and work.read("a.txt") == "1\n2\n"
+
+
+def test_a_request_and_its_rewordings_are_one(work):
+    work.put(cart_js=CART)
+    work.ask("ship", "cart.js", CART + "const SHIP = 120;\n")
+    work.ask("code", "cart.js", CART + "const SHIP = 120;\nconst CODE = 1;\n")
+    work.ask("ship2", "cart.js", CART + "const SHIP = 90;\nconst CODE = 1;\n", of="ship", kind="reword")
+    about = work.book.about("ship")
+    assert (about["variant"], about["variants"], about["state"]) == (2, 2, "on") and not work.book.standing("ship")
+    work.book.variant("ship", 1)
+    assert work.read("cart.js") == CART + "const SHIP = 120;\nconst CODE = 1;\n" and work.book.about("ship")["variant"] == 1
+    work.book.switch("ship", False)
+    assert work.read("cart.js") == CART + "const CODE = 1;\n"
+    work.book.switch("ship", True)  # as it was before it was switched off
+    assert "SHIP = 120" in work.read("cart.js")
+    work.book.variant("ship", 2)
+    assert "SHIP = 90" in work.read("cart.js")
+
+
+def test_a_request_the_agent_took_out_can_be_put_back(work):
+    work.put(cart_js=CART)
+    work.ask("code", "cart.js", CODE)
+    work.ask("more", "cart.js", CODE.replace("* 0.9", "* 0.9 - 1"))
+    assert [row["id"] for row in work.book.standing("code")] == ["more"]
+    work.ask("out", "cart.js", CART + "\nexport function less(items) {\n  return total(items) - 1;\n}\n", of="code", kind="takeout")
+    assert work.book.about("code")["state"] == "out" and work.book.about("more")["state"] in ("on", "covered")
+    work.book.switch("code", True)
+    assert work.read("cart.js") == CODE.replace("* 0.9", "* 0.9 - 1") and work.book.about("code")["state"] == "on"
+    work.book.switch("code", False)  # and out again, for nothing: it was worked out already
+    assert "less(items)" in work.read("cart.js") and work.book.about("code")["state"] == "out"
+
+
+def test_others_lines_the_agent_changed_are_told_and_can_be_given_back(work):
+    work.put(help_txt="usage:\n  add\n")
+    work.ask("find", "help.txt", "usage:\n  add\n  find\n")
+    work.ask("order", "help.txt", "usage:\n  add\n  find\nThe order is that of add, find and list.\n")
+    work.ask("out", "help.txt", "usage:\n  add\nThe order is that of add and list.\n", of="find", kind="takeout")
+    rows = work.book.touched("out")
+    assert [(row["owner"], row["was"], row["now"], row["alone"]) for row in rows] == [("order", "The order is that of add, find and list.", "The order is that of add and list.", True)]
+    work.book.give_back("out")
+    assert work.read("help.txt") == "usage:\n  add\nThe order is that of add, find and list.\n" and not work.book.touched("out")
+
+
+def test_all_is_there_after_a_restart(work):
+    work.put(cart_js=CART)
+    work.ask("code", "cart.js", CODE)
+    work.ask("note", "cart.js", NOTE)
+    work.book.switch("code", False)
+    work.reopen()
+    assert work.book.about("code")["state"] == "off" and work.book.about("code")["title"] == "code"
+    work.book.switch("code", True)
+    assert work.read("cart.js") == NOTE
+    work.reopen()
+    work.book.undo()  # the last press of an earlier run is not taken back
+    assert work.read("cart.js") == NOTE
+
+
+def test_a_chat_that_is_gone_leaves_its_work_and_no_words(work):
+    work.put(cart_js=CART)
+    work.ask("secret words", "cart.js", CODE, chat="gone")
+    work.ask("note", "cart.js", NOTE)
+    work.book.forget("gone")
+    assert work.read("cart.js") == NOTE and work.book.about("secret words") is None
+    work.book.switch("note", False)
+    assert work.read("cart.js") == CODE
+    work.book.close()
+    assert b"secret words" not in b"".join(path.read_bytes() for path in work.data.glob("layers.sqlite3*"))
+    work.book = LayerBook(work.data)
+
+
+def test_two_that_do_not_go_together_are_not_shown_together(work):
+    work.put(style_css="a { color: grey; }\n")
+    work.ask("dark", "style.css", "a { color: #111; }\n")
+    work.book.switch("dark", False)
+    work.ask("blue", "style.css", "a { color: #00f; }\n")
+    with pytest.raises(Quarrel) as quarrel:
+        work.book.switch("dark", True)
+    assert [row["id"] for row in quarrel.value.rows] == ["blue"] and "#00f" in work.read("style.css")
+
+
+def test_writes_heard_out_of_turn_find_their_place(work):
+    # Two chats write one file a moment apart, and the app hears of the second first.
+    path = work.root / "cart.js"
+    work.put(cart_js=CART)
+    one, two = CART + "// one\n", CART + "// one\n// two\n"
+    path.write_bytes(two.encode())
+    info = lambda name: {"id": name, "chat": name, "root": str(work.root), "title": name}
+    work.book.wrote(info("two"), path, one.encode(), two.encode())
+    work.book.wrote(info("one"), path, CART.encode(), one.encode())
+    work.book.switch("one", False)
+    assert work.read("cart.js") == CART + "// two\n" and work.book.about("two")["state"] == "on"
+    # Heard twice (a command in another chat saw the same change): the first one keeps it.
+    work.book.switch("one", True)
+    work.book.wrote(info("three"), path, one.encode(), two.encode())
+    assert work.book.about("three") is None
+
+
+def test_a_renamed_file_keeps_whose_lines_it_has(work):
+    work.put(old_py="a = 1\nb = 2\nc = 3\n")
+    work.ask("edit", "old.py", "a = 1\nb = 22\nc = 3\n")
+    text = (work.root / "old.py").read_bytes()
+    (work.root / "old.py").rename(work.root / "new.py")
+    info = {"id": "name", "chat": "cart", "root": str(work.root), "title": "name"}
+    work.book.renamed(info, work.root / "old.py", work.root / "new.py", text)
+    work.book.switch("edit", False)
+    assert work.read("new.py") == "a = 1\nb = 2\nc = 3\n" and work.read("old.py") is None
+    work.book.switch("name", False)
+    assert work.read("old.py") == "a = 1\nb = 2\nc = 3\n" and work.read("new.py") is None
+
+
+def test_an_empty_folder_a_request_made_goes_with_it_and_a_file_can_take_its_place(work):
+    work.ask("folder", "x/one.txt", "1\n")
+    work.book.switch("folder", False)
+    assert not (work.root / "x").exists() and work.root.exists()
+    work.book.switch("folder", True)
+    assert work.read("x/one.txt") == "1\n"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="modes of files are POSIX")
+def test_a_private_file_stays_private_and_a_program_can_be_run(work):
+    work.put(run_sh="#!/bin/sh\n")
+    (work.root / "run.sh").chmod(0o700)
+    work.ask("more", "run.sh", "#!/bin/sh\necho 1\n")
+    work.book.switch("more", False)
+    assert (work.root / "run.sh").stat().st_mode & 0o777 == 0o700
