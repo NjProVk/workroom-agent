@@ -452,24 +452,25 @@ class LayerBook:
         there, outs = self._on(chain), [name for name in chain if self.layers[name]["kind"] == "takeout"]
         words = [name for name in chain if name not in outs]
         state = "out" if set(outs) & there else "on" if there else "off"
-        seen, own, plus, minus, works, did = there or set(row.get("kept") or words), set(chain), 0, 0, False, False
+        seen, own, plus, minus, works, done = there or set(row.get("kept") or words), set(chain), 0, 0, False, set()
         for key in self._files(chain):
             weave = self.weave(key)
             on = weave.on | seen & weave.layers()
             for one in weave.rows:
-                did = did or bool(one.lives(weave.on | own) if one.by & own else one.dead & own)
+                if one.lives(weave.on | own) if one.by & own else one.dead & own:
+                    done.add(key)  # not one it made for a check of its own and put away
                 if one.text is FILE:
                     works |= bool(one.by & seen and one.seen(on))
                 elif one.by & seen and one.seen(on):
                     plus, works = plus + 1, True
                 elif not one.by & seen and one.need <= on and one.dead & on and one.dead & on <= seen:
                     minus, works = minus + 1, True
-        if not did:
+        if not done:
             return None  # it took back all it had done: there is nothing to switch
         if state == "on" and not works:
             state = "covered"  # later requests rewrote all of it
         now = self.words(request, seen)
-        return {"id": request, "chat": row["chat"], "title": self.layers[now]["title"], "words": now, "kind": row["kind"], "state": state, "files": len(self._files(chain)), "plus": plus, "minus": minus,
+        return {"id": request, "chat": row["chat"], "title": self.layers[now]["title"], "words": now, "kind": row["kind"], "state": state, "files": len(done), "plus": plus, "minus": minus,
                 "variants": len(words), "variant": max((at for at, name in enumerate(words, 1) if name in seen), default=len(words)),
                 "parts": {name: self.layers[name]["kind"] for name in chain}, "touched": {name: count for name in chain if name in there and self.layers[name]["kind"] and (count := len(self.touched(name)))},
                 **({"skipped": row["skipped"], "skips": row["skips"]} if row.get("skipped") else {})}

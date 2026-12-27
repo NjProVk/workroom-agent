@@ -497,6 +497,16 @@ def test_a_request_that_took_back_its_own_work_has_no_card(work):
     assert work.book.about("try") is None and not work.book.news().get("cart", {}).get("try")
 
 
+def test_a_file_made_for_a_check_and_put_away_is_not_counted(work):
+    work.put(cart_js=CART, old_js="1\n")
+    work.ask("code", "cart.js", CODE)
+    work.ask("code", "try.js", "withCode([]);\n")
+    work.ask("code", "try.js", None)
+    assert work.book.about("code")["files"] == 1
+    work.ask("code", "old.js", None)
+    assert work.book.about("code")["files"] == 2 and work.book.about("code")["minus"] == 1
+
+
 def test_a_press_is_not_taken_back_from_under_what_was_built_since(work):
     work.put(cart_js=CART)
     work.ask("code", "cart.js", CODE)
