@@ -148,8 +148,9 @@ def test_new_words_for_an_old_request(shown, page):  # noqa: F811
     expect(words).to_be_focused()
     expect(send).to_be_disabled()
     expect(page.locator("#layer-standing")).to_contain_text("Built on it: “Free from 2 000 ₴”")
+    words.press("Control+Enter")  # nothing is new yet
     words.fill("Delivery costs 90 ₴")
-    send.click()
+    words.press("Control+Enter")
     expect(page.locator(".layer-modal")).to_have_count(0)
     chat = shown.shop
     chat["status"] = "running"

@@ -38,13 +38,26 @@ class _File:
 FILE = _File()
 
 
+NOBODY = frozenset()
+
+
+def _few(names, known={}):  # noqa: B006
+    """One set for all lines that have the same names: a project has hundreds of thousands of lines, and few layers."""
+    names = frozenset(names)
+    if not names:
+        return NOBODY
+    if len(known) > 20_000:
+        known.clear()
+    return known.setdefault(names, names)
+
+
 class Row:
     __slots__ = ("text", "need", "dead", "over", "styled", "fresh", "comma", "rests", "by")
 
-    def __init__(self, text, need=frozenset(), dead=(), over=(), fresh=()):
-        self.text, self.need, self.dead, self.over = text, frozenset(need), set(dead), tuple(over)
-        self.styled = []  # the same line, tidied by others
-        self.fresh = frozenset(fresh)  # the words that were not at this place before it
+    def __init__(self, text, need=NOBODY, dead=NOBODY, over=(), fresh=NOBODY):
+        self.text, self.need, self.dead, self.over = text, _few(need), _few(dead), tuple(over)
+        self.styled = ()  # the same line, tidied by others
+        self.fresh = frozenset(fresh) or NOBODY  # the words that were not at this place before it
         self.comma = False  # the comma at its end is nobody's: it is there while a neighbour follows
         self.rests = ()  # others' lines this one is made from or stands within
         self.by = self.need  # whose words these are: a formatter's line needs the formatter, its words are not his
@@ -231,7 +244,7 @@ class Weave:
             self._leave(layer)  # it took back all it had done here
             self.note()
             return "back"
-        kept = list(self.rows), [(row, set(row.dead), list(row.styled), row.text, row.comma) for row in self.rows], set(self.clash)
+        kept = list(self.rows), [(row, row.dead, row.styled, row.text, row.comma) for row in self.rows], set(self.clash)
         for way in ("comma", "fine", "whole"):
             self._place(layer, after, on, way)
             if self.text(on) == after and self.text(frozenset()) == base and (not fresh or self.text(self.on) == before):
@@ -241,7 +254,7 @@ class Weave:
                 return way
             self.rows, self.clash = list(kept[0]), set(kept[2])
             for row, dead, styled, text, comma in kept[1]:
-                row.dead, row.styled, row.text, row.comma = set(dead), list(styled), text, comma
+                row.dead, row.styled, row.text, row.comma = dead, styled, text, comma
         raise AssertionError("the lines do not add up to the file")
 
     def seen_as(self, data, hand):
@@ -271,9 +284,7 @@ class Weave:
 
     def _leave(self, layer):
         for row in self.rows:
-            row.dead.discard(layer)
-            if layer in row.need:
-                row.dead.add(layer)
+            row.dead = _few(row.dead - {layer} | (row.need & {layer}))
         self.on.discard(layer)
         self.sweep(0)
 
@@ -304,7 +315,7 @@ class Weave:
             return out
         sides = [(row, past(row, "over"), past(row, "rests"), past(row, "styled")) for row in kept]
         for row, over, rests, styled in sides:
-            row.over, row.rests, row.styled = tuple(over), tuple(rests), styled
+            row.over, row.rests, row.styled = tuple(over), tuple(rests), tuple(styled)
         self.rows = [row for row in self.rows if id(row) not in gone]
         self.on &= self.layers()
 
@@ -322,7 +333,7 @@ class Weave:
         mine = frozenset({layer})
         if new and not old:  # a file that was deleted is made again: nothing of the first comes up in it
             for row in self.rows:
-                row.dead.add(layer)
+                row.dead = _few(row.dead | mine)
         first = int(bool(old and new))  # the file itself stays the file it was
         steps = [("edit", first, len(old), first, len(new))] if way == "whole" else list(changes(old, new))
         rows = [self.rows[index] for index in at]
@@ -339,7 +350,7 @@ class Weave:
                         continue
                 self.rows[spot:spot] = self._restyled(mine, gone, came)
                 for row in gone:
-                    row.dead.add(layer)
+                    row.dead = _few(row.dead | mine)
                 continue
             if came:
                 rests = self._made_from(gone, came)
@@ -369,7 +380,7 @@ class Weave:
                 if row.comma and text != want and _bare(text) == _bare(want):
                     spot = self.rows.index(row)
                     self.rows[spot:spot] = self._restyled(mine, [row], [want])
-                    row.dead.add(layer)
+                    row.dead = _few(row.dead | mine)
 
     @staticmethod
     def _made_from(gone, came):
@@ -438,10 +449,10 @@ class Weave:
             under = [row for start, end, row in spans if start < spot + size and end > spot] or [row for start, end, row in spans if start <= spot <= end][:1]
             one = Row(text, frozenset().union(*(row.need for row in under)) | mine, set().union(*(row.dead for row in under)), under,
                       frozenset().union(*(row.fresh for row in under)))
-            one.by = frozenset().union(*(row.by for row in under))
+            one.by = _few(frozenset().union(*(row.by for row in under)))
             one.rests = tuple({id(rest): rest for row in under for rest in row.rests}.values())
             for row in under:
-                row.styled.append(one)
+                row.styled += (one,)
             out.append(one)
             spot += size
         return out
@@ -454,7 +465,7 @@ class Weave:
             one = todo.pop()
             if id(one) not in met:  # not "covered already": a formatter covered the tidied one, and another's may lie below
                 met.add(id(one))
-                one.dead.add(layer)
+                one.dead = _few(one.dead | {layer})
                 todo.extend([*one.over, *one.styled])
 
     def _meet(self, layer, others, on):
@@ -484,9 +495,9 @@ class Weave:
         """The lines touched() tells of return to how they were, as far as each stands apart from the layer's own work."""
         for row, instead, alone in self.touched(layer, own):
             if alone:
-                row.dead.discard(layer)
+                row.dead = _few(row.dead - {layer})
                 for one in instead:
-                    one.dead.add(layer)
+                    one.dead = _few(one.dead | {layer})
         self.note()
 
     # keeping it -------------------------------------------------------------------------------------
@@ -499,7 +510,7 @@ class Weave:
             weave.rows.append(one)
         for row, one in zip(self.rows, weave.rows):
             one.over, one.rests = (tuple(twins[id(far)] for far in side if id(far) in twins) for side in (row.over, row.rests))
-            one.styled = [twins[id(far)] for far in row.styled if id(far) in twins]
+            one.styled = tuple(twins[id(far)] for far in row.styled if id(far) in twins)
         weave.on, weave.clash = self.on | {layer}, set(self.clash)
         weave.note()
         return weave
@@ -510,27 +521,33 @@ class Weave:
         self.rows = [row for row in self.rows if row.need & layers <= there and not row.dead & there]
         kept = {id(row) for row in self.rows}
         for row in self.rows:
-            row.need, row.by, row.dead = row.need - layers, row.by - layers, row.dead - layers
+            row.need, row.by, row.dead = _few(row.need - layers), _few(row.by - layers), _few(row.dead - layers)
             row.over, row.rests = (tuple(one for one in side if id(one) in kept) for side in (row.over, row.rests))
-            row.styled = [one for one in row.styled if id(one) in kept]
+            row.styled = tuple(one for one in row.styled if id(one) in kept)
         self.on -= layers
         self.clash = {pair for pair in self.clash if not pair & layers}
         self.states = OrderedDict((mark, sorted(set(on) - layers)) for mark, on in self.states.items() if set(on) & layers == there)
 
     def dump(self):
+        """For the disk: names once, and by their numbers after that."""
         place = {id(row): index for index, row in enumerate(self.rows)}
-        far = lambda side: [place[id(row)] for row in side if id(row) in place]
-        return {"rows": [[None if row.text is FILE else row.text.decode("latin-1"), sorted(row.need), sorted(row.dead), far(row.over), far(row.styled),
-                          sorted(row.fresh) if row.need else [], row.comma, far(row.rests), sorted(row.by)] for row in self.rows],
-                "on": sorted(self.on), "clash": [sorted(pair) for pair in self.clash], "states": list(self.states.items())}
+        far = lambda side: [place[id(row)] for row in side if id(row) in place]  # noqa: E731
+        names = sorted({name for row in self.rows for side in (row.need, row.dead, row.by) for name in side} | self.on | {name for pair in self.clash for name in pair}
+                       | {name for on in self.states.values() for name in on})
+        number = {name: index for index, name in enumerate(names)}
+        some = lambda side: sorted(number[name] for name in side)  # noqa: E731
+        return {"names": names, "on": some(self.on), "clash": [some(pair) for pair in self.clash], "states": [[mark, some(on)] for mark, on in self.states.items()],
+                "rows": [[None if row.text is FILE else row.text.decode("latin-1"), some(row.need), some(row.dead), far(row.over), far(row.styled),
+                          sorted(row.fresh) if row.need else [], row.comma, far(row.rests), some(row.by)] for row in self.rows]}
 
     @classmethod
     def load(cls, data):
-        weave = cls(None)
-        weave.rows = [Row(FILE if text is None else text.encode("latin-1"), need, dead, (), fresh) for text, need, dead, _o, _s, fresh, _c, _r, _b in data["rows"]]
+        names, weave = data["names"], cls(None)
+        some = lambda numbers: _few(names[index] for index in numbers)  # noqa: E731
+        weave.rows = [Row(FILE if text is None else text.encode("latin-1"), some(need), some(dead), (), fresh) for text, need, dead, _o, _s, fresh, _c, _r, _b in data["rows"]]
         for row, (_t, _n, _d, over, styled, _f, comma, rests, by) in zip(weave.rows, data["rows"]):
-            row.over, row.rests = (tuple(weave.rows[index] for index in side) for side in (over, rests))
-            row.styled, row.comma, row.by = [weave.rows[index] for index in styled], comma, frozenset(by)
-        weave.on, weave.clash = set(data["on"]), {frozenset(pair) for pair in data["clash"]}
-        weave.states = OrderedDict((mark, on) for mark, on in data["states"])
+            row.over, row.rests, row.styled = (tuple(weave.rows[index] for index in side) for side in (over, rests, styled))
+            row.comma, row.by = comma, some(by)
+        weave.on, weave.clash = set(some(data["on"])), {some(pair) for pair in data["clash"]}
+        weave.states = OrderedDict((mark, [names[index] for index in on]) for mark, on in data["states"])
         return weave

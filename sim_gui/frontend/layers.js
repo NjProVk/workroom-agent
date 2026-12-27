@@ -159,6 +159,11 @@ window.Layers = { create(host) {
     const words = $("#layer-words"), send = $('[data-action="layer-reword-send"]');
     words.setSelectionRange(text.length, text.length);
     words.addEventListener("input", () => { send.disabled = !words.value.trim() || words.value.trim() === text.trim(); });
+    words.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || send.disabled) return;
+      event.preventDefault();
+      send.click();
+    });
     $("#modal-root .modal").unsaved = () => (words.isConnected ? words.value !== text : false);
     standing(chat, id);
   }

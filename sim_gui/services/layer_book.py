@@ -29,6 +29,7 @@ HAND = "hand"
 TAIL, SECONDS = 8, 30  # writes of a file that may still turn out to have come in another order
 TOLD = 100
 MOST = 300  # requests of a project: beyond that the oldest are let go
+HELD = 200_000  # remembered lines of all files in memory, some 30 MB: beyond that they are read from the disk again
 HEAVY = 8_000_000  # bytes of a file's lines, seen and unseen: one that is made anew all the time is not followed any more
 NOTES = {name.casefold() for name in NOTES}  # nearly every request adds a word there: that ties nobody to anybody
 
@@ -843,6 +844,8 @@ class LayerBook:
                 layers.update(chain)
         if layers:
             self._fold(layers)
+        if sum(len(weave.rows) for weave in self.weaves.values()) > HELD:
+            self.weaves.clear()
 
     def _fold(self, layers):
         keys = self._files(layers)
