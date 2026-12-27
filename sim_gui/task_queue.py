@@ -22,6 +22,7 @@ import uuid
 
 from .services import schedules
 from .services.settings import atomic_json
+from .services.turns import work_of
 
 LIMIT = 200
 TEXT = 20000
@@ -43,7 +44,7 @@ def changed_files(session) -> int:
     """How many files the chat's turns changed with the file tools."""
     paths = set()
     for message in session.get("messages") or []:
-        for row in message.get("turn_files") or []:
+        for row in work_of(message):
             paths.add(row.get("path"))
     return len(paths)
 

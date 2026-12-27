@@ -1346,3 +1346,44 @@ def test_loading_numpy_does_not_wait_for_the_apps_next_command():
     finally:
         if process.poll() is None:
             process.kill()
+
+
+def test_what_changed_since_yesterday_is_not_written_over_and_lost_keys_come_back(tmp_path, api):
+    """The whole way through the engine. A file read in one turn, changed by the user since, is not written over
+    from memory, not even after the chat was opened again; and `.env`, which git ignores, is back after a command took it."""
+    from sim_gui.services import turns
+    old, theirs = "PORT = 8123\nHOST = 'a'\n", "PORT = 8123\nHOST = 'a'\nTIMEOUT = 30\n"
+    take = "del .env" if os.name == "nt" else "rm .env"
+
+    def main(messages):
+        asked = max(index for index, message in enumerate(messages) if message.get("role") == "user")
+        done = sum(message.get("role") == "tool" for message in messages[asked:])
+        steps = ([("read_file", {"path": "config.py"})] if "Look at" in str(messages[asked]["content"]) else
+                 [("write_file", {"path": "config.py", "content": old.replace("8123", "9000")}), ("run_command", {"cmd_command": take})])
+        return steps[done] if done < len(steps) else None
+    api.main_script = main
+    options = {"mode": "agent", "permission": "bypassPermissions"}
+    client = Client(tmp_path, api, **options)
+    try:
+        (client.project / "config.py").write_text(old, encoding="utf-8")
+        (client.project / ".gitignore").write_text(".env\n", encoding="utf-8")
+        (client.project / ".env").write_text("KEY=the-only-copy\n", encoding="utf-8")
+        client.send(type="send", text="Look at the settings")
+        client.until("turn_finished", timeout=60)
+    finally:
+        client.close()
+    (client.project / "config.py").write_text(theirs, encoding="utf-8")
+    client = Client(tmp_path, api, runtime=client.runtime, **options)
+    try:
+        client.send(type="send", text="Set the port to 9000 and clean up")
+        client.until("turn_finished", timeout=60)
+        written = next(event["payload"]["content"] for event in client.seen
+                       if event["type"] == "tool_result" and event["payload"].get("name") == "write_file")
+        assert "nothing was written" in written and (client.project / "config.py").read_text(encoding="utf-8") == theirs
+        assert not (client.project / ".env").exists()
+        files = next(event["payload"] for event in client.seen if event["type"] == "turn_files")
+        assert files["followed"] and [Path(row["path"]).name for row in files["files"]] == [".env"] and files["files"][0]["ignored"]
+        turns.revert([{"role": "assistant", "turn_files": files["files"]}], 0, client.runtime)
+        assert (client.project / ".env").read_text(encoding="utf-8") == "KEY=the-only-copy\n"
+    finally:
+        client.close()

@@ -2921,7 +2921,7 @@
   "hunkReviewFullAccess": "전체 액세스에서도 표시",
   "hunkReviewFullAccessHelp": "켜면 전체 액세스에서도 검토합니다. 끄면 즉시 기록합니다.",
   "commandSnapshots": "콘솔 명령 전 파일 복사",
-  "commandSnapshotsHelp": "run_command 전에 채팅 엔진 폴더의 숨은 Git 저장소에 파일을 저장합니다. 프로젝트의 .git은 수정하지 않습니다. 이 턴 되돌리기로 명령 변경도 복원합니다. Git이 필요하며 백그라운드 명령은 추적하지 않습니다.",
+  "commandSnapshotsHelp": "run_command 전에 채팅 엔진 폴더의 숨은 Git 저장소에 파일을 저장합니다. 프로젝트의 .git은 수정하지 않습니다. 이 턴 되돌리기로 명령 변경도 복원합니다. Git이 필요하며 백그라운드 명령은 추적하지 않습니다. .env처럼 Git이 무시하는 작은 파일도 저장합니다.",
   "commandSnapshotMaxFiles": "프로젝트 최대 파일 수",
   "commandSnapshotMaxFilesHelp": "파일 수가 한도를 넘으면 명령 속도를 위해 복사하지 않습니다. node_modules, .venv, build 등은 세지 않습니다.",
   "notebookTitlesInPrompt": "시스템 프롬프트에 메모 제목",

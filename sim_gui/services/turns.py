@@ -5,7 +5,8 @@ in the chat's own folder; each answer of the app records which of those writes i
 Reverting a turn puts back every write from that turn on, newest first: later turns built on
 it. Before anything is touched the whole plan is checked, as the engine's own /rewind does: a
 file changed since by anything else (a command, an editor, the user) stops the revert, so no
-one's work is overwritten. Changes made by shell commands were never copied and stay as they are.
+one's work is overwritten. What console commands changed is among the writes while the app
+follows them (sim_gui/engine/command_snapshots.py).
 """
 from __future__ import annotations
 
@@ -21,6 +22,12 @@ def files_of(message) -> list[dict]:
     return [row for row in message.get("turn_files") or [] if isinstance(row, dict) and row.get("path")]
 
 
+def work_of(message) -> list[dict]:
+    """Of these, the turn's work: what git ignores (a local database, a cache) can be put back, but is no
+    change to check, to sum up or to count."""
+    return [row for row in files_of(message) if not row.get("ignored")]
+
+
 def plan(messages, index, runtime: Path):
     """The writes to undo for reverting the answer at index and every later one, newest first,
     with the answers they belong to. Raises ValueError when it cannot be done safely."""
@@ -32,18 +39,23 @@ def plan(messages, index, runtime: Path):
         # Putting back only the later writes would leave the earliest changes and call it done.
         raise ValueError("This turn changed more files than the app keeps copies of, so it cannot be put back "
                          "as a whole; use git or your editor's history for it")
-    writes = [write for answer in answers for write in files_of(answer)]
-    simulated = {}
-    for write in reversed(writes):
+    writes, simulated, changed = [], {}, ""
+    for write in reversed([write for answer in answers for write in files_of(answer)]):
         path = Path(write["path"])
         backup = Path(write["backup"]) if write.get("backup") else None
         if backup is not None and (not backup.resolve().is_relative_to(runtime) or not backup.is_file()):
             raise ValueError(f"The engine no longer keeps the copy of {path.name}; it cannot be put back")
         current = simulated[path] if path in simulated else (path.read_bytes() if path.is_file() else None)
         if digest(current) != write.get("after_hash"):
-            raise ValueError(f"{path} was changed after the agent wrote it; reverting would overwrite that")
+            changed = f"{path} was changed after the agent wrote it; reverting would overwrite that"
+            if write.get("ignored"):
+                continue  # a local database, a cache: it changes by itself, stays as it is and holds nothing up
+            raise ValueError(changed)
         simulated[path] = backup.read_bytes() if backup is not None else None
-    return answers, list(reversed(writes))
+        writes.append(write)
+    if not writes:
+        raise ValueError(changed)
+    return answers, writes
 
 
 def revert(messages, index, runtime: Path) -> list[str]:

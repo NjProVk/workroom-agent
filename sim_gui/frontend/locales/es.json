@@ -2950,7 +2950,7 @@
   "hunkReviewFullAccess": "Mostrar también con acceso completo",
   "hunkReviewFullAccessHelp": "Activado: se muestra la revisión incluso con acceso completo. Desactivado: con acceso completo se escribe al instante.",
   "commandSnapshots": "Copiar archivos antes de los comandos de consola",
-  "commandSnapshotsHelp": "Antes de run_command, la aplicación guarda los archivos en un repositorio git oculto del chat, en la carpeta del motor. El .git del proyecto queda intacto. Así, Revertir este turno deshace también los cambios de los comandos. Requiere git. Los comandos en segundo plano quedan fuera.",
+  "commandSnapshotsHelp": "Antes de run_command, la aplicación guarda los archivos en un repositorio git oculto del chat, en la carpeta del motor. El .git del proyecto queda intacto. Así, Revertir este turno deshace también los cambios de los comandos. Requiere git. Los comandos en segundo plano quedan fuera. También guarda los archivos pequeños que git ignora, como .env.",
   "commandSnapshotMaxFiles": "Máximo de archivos en el proyecto",
   "commandSnapshotMaxFilesHelp": "Por encima del límite no se hacen copias para que los comandos sigan siendo rápidos. node_modules, .venv, build y carpetas similares quedan fuera del recuento.",
   "notebookTitlesInPrompt": "Títulos de las notas en el prompt de sistema",

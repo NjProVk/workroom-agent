@@ -2950,7 +2950,7 @@
   "hunkReviewFullAccess": "Afficher aussi en accès complet",
   "hunkReviewFullAccessHelp": "Activé : la revue s’affiche même en accès complet. Désactivé : les modifications sont écrites immédiatement en accès complet.",
   "commandSnapshots": "Copier les fichiers avant les commandes console",
-  "commandSnapshotsHelp": "Avant run_command, l’application enregistre les fichiers du projet dans un dépôt git caché propre au chat, dans le dossier du moteur. Le .git du projet reste intact. Annuler ce tour rétablit aussi les changements des commandes. Nécessite git. Les commandes en arrière-plan ne sont pas suivies.",
+  "commandSnapshotsHelp": "Avant run_command, l’application enregistre les fichiers du projet dans un dépôt git caché propre au chat, dans le dossier du moteur. Le .git du projet reste intact. Annuler ce tour rétablit aussi les changements des commandes. Nécessite git. Les commandes en arrière-plan ne sont pas suivies. Les petits fichiers ignorés par git, comme .env, sont enregistrés aussi.",
   "commandSnapshotMaxFiles": "Nombre maximal de fichiers du projet",
   "commandSnapshotMaxFilesHelp": "Au-delà, aucune copie n’est créée pour préserver la rapidité des commandes. node_modules, .venv, build et dossiers similaires ne sont pas comptés.",
   "notebookTitlesInPrompt": "Titres des notes dans l’invite système",

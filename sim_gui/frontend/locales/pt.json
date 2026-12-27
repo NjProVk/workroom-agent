@@ -2950,7 +2950,7 @@
   "hunkReviewFullAccess": "Mostrar também com acesso total",
   "hunkReviewFullAccessHelp": "Ativado: a revisão aparece mesmo com acesso total. Desativado: com acesso total as alterações são gravadas imediatamente.",
   "commandSnapshots": "Copiar arquivos antes de comandos do console",
-  "commandSnapshotsHelp": "Antes de run_command, o aplicativo registra arquivos do projeto em um repositório git oculto do chat, na pasta do motor. O .git do projeto não é alterado. Assim, Reverter este turno desfaz mudanças dos comandos também. Requer git. Comandos em segundo plano não são monitorados.",
+  "commandSnapshotsHelp": "Antes de run_command, o aplicativo registra arquivos do projeto em um repositório git oculto do chat, na pasta do motor. O .git do projeto não é alterado. Assim, Reverter este turno desfaz mudanças dos comandos também. Requer git. Comandos em segundo plano não são monitorados. Arquivos pequenos que o git ignora, como .env, também são registrados.",
   "commandSnapshotMaxFiles": "Máximo de arquivos no projeto",
   "commandSnapshotMaxFilesHelp": "Acima do limite, o aplicativo não copia para manter os comandos rápidos. node_modules, .venv, build e pastas semelhantes não contam.",
   "notebookTitlesInPrompt": "Títulos das notas no prompt de sistema",

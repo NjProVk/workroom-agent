@@ -2921,7 +2921,7 @@
   "hunkReviewFullAccess": "Hiện cả khi toàn quyền",
   "hunkReviewFullAccessHelp": "Bật thì vẫn duyệt ở chế độ toàn quyền. Tắt thì ghi ngay khi toàn quyền.",
   "commandSnapshots": "Sao chép tệp trước lệnh dòng lệnh",
-  "commandSnapshotsHelp": "Trước run_command, lưu tệp vào kho Git ẩn của cuộc trò chuyện trong thư mục bộ máy, không chạm .git dự án. Hoàn tác lượt khôi phục cả thay đổi do lệnh. Cần Git và không theo dõi lệnh nền.",
+  "commandSnapshotsHelp": "Trước run_command, lưu tệp vào kho Git ẩn của cuộc trò chuyện trong thư mục bộ máy, không chạm .git dự án. Hoàn tác lượt khôi phục cả thay đổi do lệnh. Cần Git và không theo dõi lệnh nền. Các tệp nhỏ mà Git bỏ qua, như .env, cũng được lưu.",
   "commandSnapshotMaxFiles": "Số tệp dự án tối đa",
   "commandSnapshotMaxFilesHelp": "Không sao chép nếu quá số tệp để lệnh vẫn nhanh. Không đếm node_modules, .venv, build và thư mục tương tự.",
   "notebookTitlesInPrompt": "Tiêu đề ghi chú trong lời nhắc hệ thống",

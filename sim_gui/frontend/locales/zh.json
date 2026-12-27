@@ -2921,7 +2921,7 @@
   "hunkReviewFullAccess": "完全访问时也显示",
   "hunkReviewFullAccessHelp": "开启后完全访问时也需审查。关闭则立即写入。",
   "commandSnapshots": "在控制台命令前复制文件",
-  "commandSnapshotsHelp": "运行 run_command 前在聊天引擎文件夹的隐藏 Git 仓库保存项目文件，不改项目 .git。“撤销此轮”也恢复命令的更改。需要安装 Git，不跟踪后台命令。",
+  "commandSnapshotsHelp": "运行 run_command 前在聊天引擎文件夹的隐藏 Git 仓库保存项目文件，不改项目 .git。“撤销此轮”也恢复命令的更改。需要安装 Git，不跟踪后台命令。Git 忽略的小文件（如 .env）也会保存。",
   "commandSnapshotMaxFiles": "项目的最大文件数",
   "commandSnapshotMaxFilesHelp": "文件数超过限制时不复制，以保持命令速度。不计 node_modules、.venv、build 等目录。",
   "notebookTitlesInPrompt": "在系统提示词中包含笔记标题",

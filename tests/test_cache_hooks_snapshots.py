@@ -259,6 +259,195 @@ def test_what_a_command_changes_is_copied_and_put_back(tmp_path):
     assert CommandSnapshots(project, tmp_path / "other", max_files=1).ready() is False
 
 
+def followed(copies, work, line="a command"):
+    """The files the app puts down to a command that does this work."""
+    call = {"name": "run_command", "args": {"cmd_command": line}}
+    copies.pre_tool_use(call)
+    work()
+    copies.post_tool_use(call)
+    return copies.take()
+
+
+def answer_with(writes):
+    return {"role": "assistant", "turn_files": [{key: value for key, value in row.items() if key != "anchor"} for row in writes]}
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="git is needed")
+def test_what_git_ignores_and_nobody_can_make_again_is_copied_too(tmp_path):
+    # `git clean -fdx`, or the example copied over .env, took the only copy of the user's keys: the project's
+    # .gitignore kept such files out of the copies, and the turn had "changed no files".
+    from sim_gui.engine.command_snapshots import CommandSnapshots
+    project, runtime = tmp_path / "project", tmp_path / "chats" / "one"
+    for folder in ("secrets", "node_modules/x", "sub/node_modules", "vendored/.git", "many"):
+        (project / folder).mkdir(parents=True)
+    kept = {".env": b"KEY=the-only-copy\r\n", "secrets/key.pem": b"pem", "sub/local.json": b"{}",
+            "local.\u0438\u043c\u044f [1].txt": b"name"}
+    left = {"server.log": b"line", "node_modules/x/i.js": b"x", "sub/node_modules/j.js": b"y", "vendored/f.txt": b"n",
+            "local.big": b"0" * 1_100_000, **{f"many/{number}.csv": b"1" for number in range(150)}}
+    (project / ".gitignore").write_text(".env\n*.log\nsecrets/\nvendored/\nmany/\nnode_modules/\nlocal.*\n", encoding="utf-8")
+    (project / "app.py").write_text("print()", encoding="utf-8")
+    for name, data in {**kept, **left}.items():
+        (project / name).write_bytes(data)
+    copies = CommandSnapshots(project, runtime)
+
+    def clean():
+        for name in (*kept, *left):
+            (project / name).unlink()
+    writes = followed(copies, clean)
+    assert {Path(row["path"]).relative_to(project).as_posix() for row in writes} == set(kept)
+    assert all(row["ignored"] for row in writes)
+    turns.revert([answer_with(writes)], 0, runtime)
+    assert {name: (project / name).read_bytes() for name in kept} == kept
+    # Written over, and at once a later command too: the files are followed from then on.
+    writes = followed(copies, lambda: (project / ".env").write_bytes(b"KEY=put-yours-here"))
+    assert [Path(row["path"]).name for row in writes] == [".env"]
+    turns.revert([answer_with(writes)], 0, runtime)
+    assert (project / ".env").read_bytes() == kept[".env"]
+    # The project's own files are told apart from them.
+    writes = followed(copies, lambda: (project / "app.py").write_text("changed", encoding="utf-8"))
+    assert len(writes) == 1 and not writes[0].get("ignored")
+    # An engine started anew knows them again. One that has grown large is let go, and that is no change made
+    # by the command.
+    copies = CommandSnapshots(project, runtime)
+    writes = followed(copies, lambda: (project / ".env").unlink())
+    assert len(writes) == 1 and writes[0]["ignored"]
+    (project / "local.big").write_bytes(b"small")
+    for content in (None, b"1" * 1_100_000, None):
+        if content:
+            (project / "local.big").write_bytes(content)
+        copies.looked = -1000  # half a minute later
+        assert followed(copies, lambda: None) == []
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="git is needed")
+def test_the_first_copy_of_a_project_is_one_pack(tmp_path):
+    # A file for every file of the project: the first command of each chat waited 24 s in a project of 10,000.
+    from sim_gui.engine.command_snapshots import CommandSnapshots
+    project, runtime = tmp_path / "project", tmp_path / "chats" / "one"
+    project.mkdir()
+    for number in range(60):
+        (project / f"{number}.txt").write_text(f"file {number}", encoding="utf-8")
+    copies = CommandSnapshots(project, runtime)
+    writes = followed(copies, lambda: (project / "7.txt").write_text("changed", encoding="utf-8"))
+    assert Path(writes[0]["backup"]).read_text(encoding="utf-8") == "file 7"
+    assert sum(path.is_file() for path in (copies.folder / "objects").rglob("*")) < 12
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="git is needed")
+def test_an_ignored_file_changed_since_stays_and_does_not_hold_up_the_rest(tmp_path):
+    # A local database or a cache changes all the time: "revert this turn" must not be refused because of it.
+    from sim_gui.engine.command_snapshots import CommandSnapshots
+    project, runtime = tmp_path / "project", tmp_path / "chats" / "one"
+    project.mkdir()
+    (project / ".gitignore").write_text("db.sqlite3\n", encoding="utf-8")
+    (project / "app.py").write_text("one", encoding="utf-8")
+    (project / "db.sqlite3").write_bytes(b"rows")
+    copies = CommandSnapshots(project, runtime)
+
+    def migrate():
+        (project / "app.py").write_text("two", encoding="utf-8")
+        (project / "db.sqlite3").write_bytes(b"rows and more")
+    writes = followed(copies, migrate)
+    assert sorted(Path(row["path"]).name for row in writes) == ["app.py", "db.sqlite3"]
+    (project / "db.sqlite3").write_bytes(b"what the user did since")
+    message = answer_with(writes)
+    assert [Path(path).name for path in turns.revert([message], 0, runtime)] == ["app.py"]
+    assert (project / "app.py").read_text(encoding="utf-8") == "one"
+    assert (project / "db.sqlite3").read_bytes() == b"what the user did since"
+    # Nothing else in the turn: said plainly, not "done" with nothing put back.
+    writes = followed(copies, lambda: (project / "db.sqlite3").write_bytes(b"again"))
+    (project / "db.sqlite3").write_bytes(b"the user once more")
+    with pytest.raises(ValueError, match="changed after"):
+        turns.revert([answer_with(writes)], 0, runtime)
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="git is needed")
+def test_what_file_tools_wrote_during_a_command_is_not_the_commands(tmp_path):
+    # Tests ran in one chat while another wrote a file: it was put down to the tests, and reverting that turn
+    # took the other chat's work out of the folder. The same with a subagent of the chat's own.
+    from agent_sim.core.file_history import FileHistory
+    from sim_gui.engine.command_snapshots import CommandSnapshots
+    project, chats = tmp_path / "project", tmp_path / "chats"
+    project.mkdir()
+    (project / "shared.py").write_text("before", encoding="utf-8")
+    other, own = (FileHistory(chats / name / "core" / "file-history") for name in ("two", "one"))
+    other.write(project / "long-ago.py", b"written before the command")
+    copies = CommandSnapshots(project, chats / "one")
+
+    def tests_beside_others():
+        other.write(project / "neighbour.py", b"the other chat's work")
+        other.write(project / "shared.py", b"the other chat's version")
+        own.write(project / "subagent.py", b"this chat's subagent")
+        (project / "report.txt").write_text("the command's own", encoding="utf-8")
+        (project / "long-ago.py").write_text("changed by the command", encoding="utf-8")
+    writes = followed(copies, tests_beside_others)
+    assert sorted(Path(row["path"]).name for row in writes) == ["long-ago.py", "report.txt"]
+    turns.revert([answer_with(writes)], 0, chats / "one")
+    assert (project / "neighbour.py").read_bytes() == b"the other chat's work" and not (project / "report.txt").exists()
+    # A history that is being written this moment, or is no history, is no reason to lose the copies.
+    (chats / "three" / "core" / "file-history").mkdir(parents=True)
+    (chats / "three" / "core" / "file-history" / "index.json").write_text("[{", encoding="utf-8")
+    assert len(followed(copies, lambda: (project / "report.txt").write_text("again", encoding="utf-8"))) == 1
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="git is needed")
+def test_a_file_that_stops_being_ignored_was_not_made_by_the_command(tmp_path):
+    # `git checkout` of a branch with another .gitignore: the logs and data that lay there all along looked
+    # like files the command had made, and "revert this turn" would have deleted them.
+    from sim_gui.engine.command_snapshots import CommandSnapshots
+    project, runtime = tmp_path / "project", tmp_path / "chats" / "one"
+    (project / "data" / "raw").mkdir(parents=True)
+    (project / ".gitignore").write_text("*.log\ndata/\nbig.bin\n", encoding="utf-8")
+    (project / "server.log").write_text("line", encoding="utf-8")
+    (project / "big.bin").write_bytes(b"0" * 1_100_000)
+    for number in range(120):
+        (project / "data" / "raw" / f"{number}.csv").write_text("1", encoding="utf-8")
+    copies = CommandSnapshots(project, runtime)
+
+    def checkout():
+        (project / ".gitignore").write_text("", encoding="utf-8")
+        (project / "made.txt").write_text("made", encoding="utf-8")
+    writes = followed(copies, checkout)
+    assert sorted(Path(row["path"]).name for row in writes) == [".gitignore", "made.txt"]
+    turns.revert([answer_with(writes)], 0, runtime)
+    assert (project / "server.log").is_file() and (project / "data" / "raw" / "7.csv").is_file()
+
+
+def test_what_the_agent_last_saw_of_the_files_outlives_the_engine(tmp_path):
+    # A chat opened again the next day wrote a whole file by what it had read the day before.
+    from agent_sim.tools import file_tools
+    from sim_gui.engine.worker import Worker
+    worker = Worker()
+    worker.known_path = tmp_path / "core" / "known-files.json"
+    file_tools.forget_files()
+    try:
+        worker.recall_files()  # a new chat: nothing is kept yet
+        file_tools.restore_known_files({"/p/app.py": "1234"})
+        worker.keep_known_files()
+        written = worker.known_path.stat().st_mtime_ns
+        worker.keep_known_files()  # nothing new: nothing written
+        assert worker.known_path.stat().st_mtime_ns == written
+        file_tools.forget_files()
+        worker.recall_files()
+        assert file_tools.known_files() == {"/p/app.py": "1234"}
+        worker.known_path.write_text("[broken", encoding="utf-8")
+        worker.recall_files()
+    finally:
+        file_tools.forget_files()
+
+
+def test_ignored_files_are_put_back_but_are_not_the_turns_work():
+    # A cache rewritten by a command is no change to check, to sum up or to count.
+    from sim_gui.services.turn_facts import facts
+    from sim_gui.task_queue import changed_files
+    cache = {"path": "/p/db.sqlite3", "backup": "/c/1.bak", "after_hash": "1", "command": True, "by": "migrate", "ignored": True}
+    code = {"path": "/p/app.py", "backup": "/c/2.bak", "after_hash": "2", "command": True, "by": "migrate"}
+    message = {"role": "assistant", "blocks": [], "turn_files": [cache], "commands_followed": True}
+    assert facts(message)["edits"] == [] and changed_files({"messages": [message]}) == 0
+    message["turn_files"] = [cache, code]
+    assert [row["path"] for row in facts(message)["edits"]] == ["/p/app.py"] and changed_files({"messages": [message]}) == 1
+
+
 def test_the_hunk_review_sees_patches_and_dry_run_as_the_tool_reads_it(tmp_path, monkeypatch):
     # dry_run="false" skipped the review although the tool wrote the file; apply_patch was never
     # reviewed at all.

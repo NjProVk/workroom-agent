@@ -2972,7 +2972,7 @@
   "hunkReviewFullAccess": "Pokazuj także przy pełnym dostępie",
   "hunkReviewFullAccessHelp": "Włączone: przegląd także przy pełnym dostępie. Wyłączone: zmiany zapisywane od razu.",
   "commandSnapshots": "Kopiuj pliki przed poleceniami konsoli",
-  "commandSnapshotsHelp": "Przed run_command pliki trafiają do ukrytego repozytorium Git czatu w folderze silnika. .git projektu nie jest ruszany. Cofnij turę przywraca też zmiany poleceń. Wymaga Git i pomija polecenia w tle.",
+  "commandSnapshotsHelp": "Przed run_command pliki trafiają do ukrytego repozytorium Git czatu w folderze silnika. .git projektu nie jest ruszany. Cofnij turę przywraca też zmiany poleceń. Wymaga Git i pomija polecenia w tle. Zapisuje też małe pliki ignorowane przez Git, np. .env.",
   "commandSnapshotMaxFiles": "Maksymalna liczba plików w projekcie",
   "commandSnapshotMaxFilesHelp": "Większe foldery nie są kopiowane, aby polecenia działały szybko. Nie liczą się node_modules, .venv, build itp.",
   "notebookTitlesInPrompt": "Tytuły notatek w prompcie systemowym",

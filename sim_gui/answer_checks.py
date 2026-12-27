@@ -26,6 +26,8 @@ import threading
 import time
 import uuid
 
+from .services.turns import work_of
+
 LIMIT = 100
 COMMANDS = 12
 WHEN = ("changed", "always", "manual")
@@ -225,9 +227,9 @@ class AnswerChecks:
             return False
         fixing = int(session.get("check_fixes") or 0) > 0  # the agent was just sent back by a failed check
         if not manual and not fixing:
-            if check["when"] == "manual" or (check["when"] == "changed" and not answer.get("turn_files")):
+            if check["when"] == "manual" or (check["when"] == "changed" and not work_of(answer)):
                 return False
-            if (session.get("options") or {}).get("permission_mode") == "acceptEdits" and answer.get("turn_files"):
+            if (session.get("options") or {}).get("permission_mode") == "acceptEdits" and work_of(answer):
                 # Running the tests runs what the agent just wrote, unapproved: that would lift the
                 # approval every command needs in this mode.
                 # A note in the answer itself: a message after it would become the last answer.
@@ -244,7 +246,7 @@ class AnswerChecks:
         session["check"] = {"status": "running", "answer": answer["id"], "commands": check["commands"], "started": time.time(),
                             "fix": int(session.get("check_fixes") or 0), "fixes": check["attempts"]}
         self.bridge.mark(session, True)
-        files = sorted({str(row.get("path") or "") for message in session["messages"] for row in message.get("turn_files") or []})[:500]
+        files = sorted({str(row["path"]) for message in session["messages"] for row in work_of(message)})[:500]
         payload = {"project": folder, "chat": session.get("title") or "", "files": files, "attempt": int(session.get("check_fixes") or 0) + 1}
         copy = dict(check)
         self.bridge.run_task(lambda: run(copy, folder, payload, stop),

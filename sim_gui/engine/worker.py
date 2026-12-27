@@ -212,6 +212,7 @@ class Worker:
         self.latest_calls = {}  # by tool name, for calls a server sent without an id
         # The engine's newest file checkpoint when the turn began: what this turn changed comes after.
         self.history_mark = None
+        self.known_path = self.known_kept = None  # what the agent last saw of the project's files
         # The turn limit and the loop guard (Settings -> Agent), asked before every tool call.
         from sim_gui.engine.turn_guard import TurnGuard
         self.guard = TurnGuard(self)
@@ -366,7 +367,7 @@ class Worker:
             # A stopped command's changes are copied now, after this turn's last write.
             self.command_copies.finish(snapshots[-1] if snapshots else None)
         commands = self.command_copies.take() if self.command_copies is not None else []
-        shown = ("path", "backup", "after_hash", "command", "by")
+        shown = ("path", "backup", "after_hash", "command", "by", "ignored")
         files = [{key: row[key] for key in shown if key in row} for row in commands
                  if not any(row["anchor"] is item for item in snapshots)]
         for item in snapshots:
@@ -1256,6 +1257,8 @@ class Worker:
         if snapshot.exists():
             from agent_sim.core.session_io import apply_dump_to_mode, load_dump_file
             apply_dump_to_mode(self.model, load_dump_file(snapshot))
+        self.known_path = runtime / "core" / "known-files.json"
+        self.recall_files()
         self.use_project_instructions = options.get("project_instructions", False)
         self.context_applied = False
         self.base_system = next((message for message in self.model.memory.get_all()
@@ -1718,6 +1721,23 @@ class Worker:
         from agent_sim.core.session_io import build_dump_payload
         from sim_gui.services.settings import atomic_json
         atomic_json(self.snapshot_path, build_dump_payload(self.model, mode_name=self.mode_name))
+        self.keep_known_files()
+
+    def keep_known_files(self):
+        """A chat opened again tomorrow must know that a file has changed since it was read (file_tools.write_file)."""
+        from agent_sim.tools.file_tools import known_files
+        from sim_gui.services.settings import atomic_json
+        known = known_files()
+        if known != self.known_kept:
+            atomic_json(self.known_path, known)
+            self.known_kept = known
+
+    def recall_files(self):
+        from agent_sim.tools.file_tools import restore_known_files
+        try:
+            restore_known_files(json.loads(self.known_path.read_text(encoding="utf-8")))
+        except (OSError, ValueError, AttributeError):
+            pass  # a new chat, or a file cut short: the agent starts knowing nothing
 
     def context_parts(self):
         """Per-turn additions to the system prompt as (kind, text): "memory:…" for the project's

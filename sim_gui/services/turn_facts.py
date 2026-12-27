@@ -21,6 +21,7 @@ from sim_gui import i18n
 from .check_commands import (FAILED, PASSED, RUNNING, TESTS, UNKNOWN, changes_files, checks_in, harmless, heard, known, outcome,
                              shown, unwrapped)
 from .outputs import COMMANDS
+from .turns import work_of
 
 EDITS = {"write_file", "edit_file", "multi_edit", "delete_file"}
 # Tools of MCP servers that change files, told by their names.
@@ -168,7 +169,7 @@ class _Record:
 
     def add_files(self, calls):
         """The files the app saw change: by commands, and by tools whose calls are not among these."""
-        for row in self.message.get("turn_files") or []:
+        for row in work_of(self.message):
             path, by = str(row.get("path") or ""), " ".join(str(row.get("by") or "").split())
             edit = {"agent": "", "block": None, "started": None, "ended": None, "path": path, "text": path}
             if row.get("command"):

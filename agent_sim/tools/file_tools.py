@@ -22,6 +22,7 @@ import subprocess
 import threading
 import time
 import uuid
+from collections import Counter
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -272,23 +273,28 @@ def _read_text_file(p: Path) -> _TextFile:
 
 
 def _persist(p: Path, text: str, encoding: str, newline: str,
-             expected: Optional[bytes] = None) -> bool:
+             expected: Optional[bytes] = None, whole: bool = False) -> bool:
     """Every write goes through the file history (a copy before it, for "revert this turn" and
     /rewind). UTF-8 with LF is written as such; anything else (BOM, UTF-16, cp1251, CRLF) keeps its
     format, byte for byte, and its history all the same.
+
+    whole: the agent wrote all of the file, not some of its lines.
     """
-    from agent_sim.core.file_history import write_bytes_with_checkpoint, write_with_checkpoint
+    from agent_sim.core.file_history import write_bytes_with_checkpoint
     seen = _SEEN.get()
     if seen is not None and str(p) in seen and _seen_digest(p.read_bytes() if p.is_file() else None) != seen[str(p)]:
         raise RuntimeError("the file changed on disk while the approval was open (the user or another chat edited it); "
                            "nothing was written: read it again and redo the change")
     simple = encoding.lower() in ("utf-8", "ascii") and newline == "\n"
     if simple or not bool(_cfg("file_preserve_encoding")):
-        written = bool(write_with_checkpoint(p, text, expected=expected)) if expected is not None \
-            else bool(write_with_checkpoint(p, text))
+        data = text.encode("utf-8")
     else:
         data = text.replace("\n", newline).encode(encoding, errors="replace")
-        written = bool(write_bytes_with_checkpoint(p, data, expected=expected))
+    written = bool(write_bytes_with_checkpoint(p, data, expected=expected))
+    if whole or expected is None:
+        _saw(p, data)
+    else:
+        _edited(p, expected, data)
     if seen is not None:
         seen[str(p)] = _seen_digest(p.read_bytes() if p.is_file() else None)  # a second write of the same call goes on from here
     return written
@@ -348,6 +354,99 @@ def scoped_read_cache(scope: str):
 def clear_read_cache() -> None:
     with _READ_CACHE_LOCK:
         _READ_CACHE.clear()
+
+
+# ======================================================================================
+# WHAT AN AGENT LAST SAW OF A FILE
+# ======================================================================================
+# write_file replaces a whole file by what the model remembers of it: a change somebody else made since (the
+# user's editor, another chat, a subagent) would be gone without a word. Such a write is refused once, with the
+# change shown; what the agent writes next it writes knowing it.
+_KNOWN: Dict[Tuple[str, str], Tuple[str, Optional[bytes]]] = {}  # (subagent, path) -> (digest, the content when short)
+_READING: Dict[Tuple[str, str], Tuple[str, int]] = {}  # a file read anew in pieces -> (digest, read up to this line)
+_KNOWN_FILES, _KNOWN_BYTES = 200, 100_000
+
+
+def _known_key(p: Path) -> Tuple[str, str]:
+    from agent_sim.core.subagents import _job_session
+    return _job_session.get(), os.path.normcase(str(p))
+
+
+def _saw(p: Path, raw: bytes) -> None:
+    key = _known_key(p)
+    with _READ_CACHE_LOCK:
+        _KNOWN.pop(key, None)
+        _READING.pop(key, None)
+        _KNOWN[key] = (_seen_digest(raw), raw if len(raw) <= _KNOWN_BYTES else None)
+        while len(_KNOWN) > _KNOWN_FILES:
+            _KNOWN.pop(next(iter(_KNOWN)))
+
+
+def _saw_piece(p: Path, raw: bytes, first: int, following: int, more: bool) -> None:
+    """A reading of some lines. The file as it is now is known once all its pieces were read, from the first one."""
+    key, digest = _known_key(p), _seen_digest(raw)
+    with _READ_CACHE_LOCK:
+        known, (of, upto) = _KNOWN.get(key), _READING.get(key, ("", 1))
+        if known is not None and known[0] == digest:
+            return
+        reached = max(following, upto if of == digest else 1) if first <= (upto if of == digest else 1) else None
+        if known is None or (reached is not None and not more):
+            _saw(p, raw)
+        elif reached is not None:
+            _READING[key] = (digest, reached)
+
+
+def _edited(p: Path, before: bytes, after: bytes) -> None:
+    """Some lines were put into the file as it is: the rest of it is as known, or as unknown, as it was."""
+    known = _KNOWN.get(_known_key(p))
+    if known is not None and known[0] == _seen_digest(before):
+        _saw(p, after)
+
+
+def _undone_by(plan: "_Plan") -> Optional[str]:
+    """What somebody else changed since the agent last saw the file and this write would undo, as a diff (empty
+    when the file as it was is not at hand); None when nothing is lost."""
+    known = _KNOWN.get(_known_key(plan.p))
+    if plan.expected is None or known is None or known[0] == _seen_digest(plan.expected):
+        return None
+    _saw(plan.p, plan.expected)
+    if known[1] is None:
+        return ""
+    old = known[1].decode(_detect_encoding(known[1]), errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+    was, now, new = (Counter(text.splitlines()) for text in (old, plan.old, plan.new))
+    if not (now - was) - new and not (was - now) & (new - now):
+        return None  # the agent learned of it another way, and keeps it
+    return _unified_diff(old, plan.old, _rel(plan.p))
+
+
+def _refusal_of(path: str, change: str) -> str:
+    said = (f"Error: nothing was written: {path} has changed since you last saw all of it (by the user, another "
+            "chat, a subagent or a program), and this content would undo that.\n")
+    if change:
+        return (said + f"What changed since:\n{_diff_block(change)}\nPut your own change in with edit_file, or call "
+                "write_file with a content that keeps these lines. Leave them out only if they are to go.")
+    return said + "Read it again with read_file, then put your change in with edit_file or write it with what is new kept."
+
+
+def known_files() -> Dict[str, str]:
+    """What the main agent knows of the project's files, for a chat that is opened again later."""
+    with _READ_CACHE_LOCK:
+        return {path: digest for (agent, path), (digest, _content) in _KNOWN.items() if not agent}
+
+
+def restore_known_files(rows: Dict[str, str]) -> None:
+    with _READ_CACHE_LOCK:
+        _KNOWN.update({("", str(path)): (str(digest), None) for path, digest in list(rows.items())[-_KNOWN_FILES:]})
+
+
+def forget_files(paths=None) -> None:
+    """The agent at work changed these itself another way (a command of its own): no news to it. None: all files."""
+    with _READ_CACHE_LOCK:
+        if paths is None:
+            _KNOWN.clear()
+            _READING.clear()
+        for path in paths or ():
+            _KNOWN.pop(_known_key(path), None)
 
 
 def _number_lines(text: str, start_line: int = 1) -> str:
@@ -491,7 +590,7 @@ def _apply_write(path: str, content: str) -> str:
         stream_file_write_preview(path, diff or plan.new, title="Changes (diff)")
     except Exception as error:
         _ignored("tools/file_tools.py:458", error)
-    changed = _persist(plan.p, plan.new, plan.encoding, plan.newline, plan.expected)
+    changed = _persist(plan.p, plan.new, plan.encoding, plan.newline, plan.expected, whole=True)
     if not changed:
         return f"File unchanged: {path}"
     action = "Created" if plan.is_new else "Updated"
@@ -1016,7 +1115,6 @@ def read_file(path: str, start_line: int = 1, max_lines: int = 2000, max_chars: 
         if _looks_binary(raw):
             return f"Error: {path} looks like a binary file ({_format_size(stat.st_size)}); not readable as text."
         encoding = _detect_encoding(raw)
-        del raw
 
         if start_line < 0:
             start_line = max(1, _count_lines(p, encoding) + start_line + 1)
@@ -1050,8 +1148,10 @@ def read_file(path: str, start_line: int = 1, max_lines: int = 2000, max_chars: 
             header = (f"[Full file read: {total_lines} lines, {_format_size(stat.st_size)}, "
                       f"~{tokens} tokens{encoding_note}]\n")
             if count_tokens(header + numbered) <= _read_tokens():
+                _saw(p, raw)
                 return remembered(header + numbered)
             chunk = _read_budgeted_chunk(p, start_line, max_lines, max_chars, start_column, encoding)
+            _saw_piece(p, raw, start_line, chunk["next_start_line"], True)
             continuation = f"start_line={chunk['next_start_line']}, start_column={chunk['next_start_column']}"
             return remembered(
                 f"[PARTIAL READ] File has ~{tokens} tokens (full-read limit {_read_tokens()}). "
@@ -1060,6 +1160,7 @@ def read_file(path: str, start_line: int = 1, max_lines: int = 2000, max_chars: 
                 + f"\n\n...[To continue, call read_file with {continuation}]...")
 
         chunk = _read_budgeted_chunk(p, start_line, max_lines, max_chars, start_column, encoding)
+        _saw_piece(p, raw, start_line, chunk["next_start_line"], chunk["has_more"])
         if chunk["has_more"]:
             continuation = f"start_line={chunk['next_start_line']}, start_column={chunk['next_start_column']}"
             return remembered(
@@ -1177,6 +1278,9 @@ def write_file(path: str, content: str, dry_run: bool = False) -> str:
                     f"[{_diff_stats(diff)}]\n\n{_diff_block(diff)}")
         if not plan.is_new and plan.old == plan.new:
             return f"File unchanged: {path}"
+        change = _undone_by(plan)
+        if change is not None:
+            return _refusal_of(path, change)
         preview = _clip(diff or f"(new file, {len(plan.new)} chars)")
         return _write_confirmed(path=path, content=content, preview=preview)
     except PermissionError as exc:

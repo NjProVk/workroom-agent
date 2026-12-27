@@ -6,6 +6,19 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `.env` and other small files that Git ignores are copied before a console command too. A `git clean -fdx` by the agent, or
+  the example copied over `.env`, took the only copy of your keys, and "Revert this turn" said that nothing had changed.
+- The agent no longer writes a whole file over what you, another chat, or a subagent changed in it since it was read. It is
+  shown the change first, and writes again with it in mind.
+- A file that another chat or a subagent wrote while a console command ran is no longer put down to the command: reverting
+  that turn took the other's work out of the folder.
+- After a command that changes `.gitignore`, such as `git checkout` of another branch, "Revert this turn" leaves the logs and
+  data that lay in the folder all along.
+- In a large project the first console command of a chat no longer waits long for the copies: 24 seconds became 6 in a project
+  of ten thousand files.
+
 ## [0.11.1] - 2026-12-26
 
 A release of fixes: what you type stays as you typed it, whatever the app has to say at that moment, and the wheel no longer

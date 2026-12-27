@@ -2938,7 +2938,7 @@
   "hunkReviewFullAccess": "Auch bei Vollzugriff anzeigen",
   "hunkReviewFullAccessHelp": "An: Prüfung auch bei Vollzugriff. Aus: Mit Vollzugriff wird sofort geschrieben.",
   "commandSnapshots": "Dateien vor Konsolenbefehlen sichern",
-  "commandSnapshotsHelp": "Vor run_command werden Projektdateien im versteckten Git-Repository des Chats im Engine-Ordner gesichert. Die .git des Projekts bleibt unberührt. So macht Rückgängig auch Befehlsänderungen rückgängig. Erfordert Git, ohne Verfolgung von Hintergrundbefehlen.",
+  "commandSnapshotsHelp": "Vor run_command werden Projektdateien im versteckten Git-Repository des Chats im Engine-Ordner gesichert. Die .git des Projekts bleibt unberührt. So macht Rückgängig auch Befehlsänderungen rückgängig. Erfordert Git, ohne Verfolgung von Hintergrundbefehlen. Kleine Dateien, die Git ignoriert, etwa .env, werden ebenfalls gesichert.",
   "commandSnapshotMaxFiles": "Maximale Dateizahl des Projekts",
   "commandSnapshotMaxFilesHelp": "Enthält ein Ordner mehr Dateien, wird für schnellere Befehle nicht gesichert. node_modules, .venv und build zählen nicht.",
   "notebookTitlesInPrompt": "Notiztitel im Systemprompt",

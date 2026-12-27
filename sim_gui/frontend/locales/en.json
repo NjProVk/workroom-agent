@@ -2869,7 +2869,7 @@
   "hunkReviewFullAccess": "Show it with full access too",
   "hunkReviewFullAccessHelp": "On: the review comes even in full access mode. Off: with full access changes are written at once.",
   "commandSnapshots": "Copy files before console commands",
-  "commandSnapshotsHelp": "Before run_command the app records the project's files in the chat's own hidden git repository (in its engine folder; the project's .git is never touched), so \"Revert this turn\" puts back what commands changed too. Needs git installed. Background commands are not followed.",
+  "commandSnapshotsHelp": "Before run_command the app records the project's files in the chat's own hidden git repository (in its engine folder; the project's .git is never touched), so \"Revert this turn\" puts back what commands changed too. Needs git installed. Background commands are not followed. Small files that git ignores, such as .env, are recorded too.",
   "commandSnapshotMaxFiles": "At most this many files in the project",
   "commandSnapshotMaxFilesHelp": "A folder with more files gets no copies, so commands stay quick (node_modules, .venv, build and the like are not counted).",
   "notebookTitlesInPrompt": "Note titles in the system prompt",

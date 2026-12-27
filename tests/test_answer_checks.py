@@ -46,6 +46,21 @@ def finished(events):
     return [row for row in events if row["type"] == "attention" and row["payload"]["kind"] == "finished"]
 
 
+def test_a_cache_a_command_rewrote_is_no_change_to_check(tmp_path):
+    # What git ignores is copied before a command too; that alone did not make the turn one that changed files.
+    app, bridge, session, process, events = check_chat(tmp_path, [PASS])
+    try:
+        session["status"] = "running"
+        bridge.receive(session["id"], {"type": "content", "payload": "Looked at the database."})
+        bridge.receive(session["id"], {"type": "turn_files", "payload": {"followed": True, "files": [
+            {"path": "db.sqlite3", "backup": "", "after_hash": "x", "command": True, "by": "migrate", "ignored": True}]}})
+        bridge.receive(session["id"], {"type": "turn_finished"})
+        answer = session["messages"][-1]
+        assert answer["turn_files"][0]["ignored"] is True and session["id"] not in bridge.checks.running and len(finished(events)) == 1
+    finally:
+        bridge.close()
+
+
 def test_a_turn_that_changed_files_is_checked_before_it_counts_as_finished(tmp_path):
     app, bridge, session, process, events = check_chat(tmp_path, [PASS, f'{PYTHON} -c "print(\'214 passed\')"'])
     try:

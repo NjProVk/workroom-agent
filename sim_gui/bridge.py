@@ -5251,7 +5251,8 @@ class Bridge(QObject):
                 # starts from no file at all.
                 files.append({"path": str(row.get("path") or ""), "backup": backup,
                               "after_hash": str(row["after_hash"]) if row.get("after_hash") else None,
-                              **({"command": True, "by": str(row.get("by") or "")[:2000]} if row.get("command") else {})})
+                              **({"command": True, "by": str(row.get("by") or "")[:2000]} if row.get("command") else {}),
+                              **({"ignored": True} if row.get("ignored") else {})})
             answer = next((row for row in reversed(session["messages"]) if row["role"] == "assistant"), None)
             if answer is not None and (event.get("payload") or {}).get("followed"):
                 answer["commands_followed"] = True
