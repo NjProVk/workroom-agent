@@ -23,6 +23,8 @@ import sqlite3
 import time
 import uuid
 
+from agent_sim.core import text_files
+
 FILE_LIMIT = 200 * 2 ** 20  # one document
 DOCS_LIMIT = 500
 CHUNK = 1200  # characters of one passage
@@ -159,21 +161,7 @@ def read_docx(path: Path, progress=None):
 
 
 def decode_text(raw: bytes) -> str:
-    for name in ("utf-8-sig", "utf-16"):
-        try:
-            if name == "utf-16" and not raw.startswith((b"\xff\xfe", b"\xfe\xff")):
-                continue
-            return raw.decode(name)
-        except UnicodeDecodeError:
-            continue
-    try:
-        from charset_normalizer import from_bytes
-        best = from_bytes(raw[:200_000]).best()
-        if best is not None:
-            return raw.decode(best.encoding, "replace")
-    except Exception:
-        pass
-    return raw.decode("cp1251" if any(byte > 0xBF for byte in raw[:4000]) else "latin-1", "replace")
+    return text_files.decode(raw)
 
 
 def read_text(text: str, progress=None):

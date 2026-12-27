@@ -644,8 +644,11 @@ window.DesktopControls = (function desktopControls() {
           dialog("projectInstructions", `<p class="settings-description">${escape(t("instructionsAbout"))}</p>` +
             `<div class="instructions-file">${icon("files")}<strong>${escape(file.path)}</strong><small>${escape(t(file.exists ? "instructionsFound" : "instructionsMissing"))}</small></div>` +
             `<div class="setting-toggle"><span><strong>${escape(t("instructionsUse"))}</strong><small>${escape(t("instructionsHint"))}</small></span><input class="switch" type="checkbox" id="instructions-enabled" ${state.settings.project_instructions ? "checked" : ""} aria-label="${escape(t("instructionsUse"))}"></div>` +
-            field("instructions-text", "projectInstructions", file.content, true, `class="tall" spellcheck="false" placeholder="${escape(t("instructionsExample"))}"`),
-            `<span></span><div>${button("instructions-draft", "instructionsDraft")}${button("instructions-save", "save", "", "primary")}</div>`, "wide-modal");
+            // All of the file or none: saved from here, what the window did not show was gone.
+            (file.large ? `<p class="notice-block">${escape(t("instructionsLarge").replace("{size}", fileSize(file.large)).replace("{limit}", formatNumber(file.limit)))}</p>`
+              : field("instructions-text", "projectInstructions", file.content, true, `class="tall" spellcheck="false" placeholder="${escape(t("instructionsExample"))}"`) +
+                (file.content.length > file.limit ? `<p class="settings-description">${escape(t("instructionsLong").replace("{count}", formatNumber(file.content.length)).replace("{limit}", formatNumber(file.limit)))}</p>` : "")),
+            `<span></span><div>${file.large ? button("close-modal", "close") : button("instructions-draft", "instructionsDraft") + button("instructions-save", "save", attr("state", file.state || ""), "primary")}</div>`, "wide-modal");
           const original = file.content || "";
           $("#modal-root .modal").unsaved = () => ($("#instructions-text")?.value ?? original) !== original;
           return true;
@@ -655,7 +658,7 @@ window.DesktopControls = (function desktopControls() {
           setPrompt(t.plain("instructionsPrompt"));
           return true;
         case "instructions-save":
-          await rpc("instructions", { ...sessionArgs(), text: value("instructions-text") });
+          await rpc("instructions", { ...sessionArgs(), text: value("instructions-text"), state: data.state });
           closeModal();
           toast(t(state.settings.project_instructions ? "saved" : "instructionsSavedOff"));
           return true;

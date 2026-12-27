@@ -14,6 +14,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from agent_sim.core.taking_back import Changed, TakingBack, Unfinished, digest  # noqa: F401 (digest: for who compares with after_hash)
+from agent_sim.core.text_files import decode
 from .wrong import Wrong
 
 
@@ -96,7 +97,7 @@ def diff(write) -> dict:
     after = path.read_bytes() if path.is_file() else b""
     if b"\0" in before[:8192] or b"\0" in after[:8192]:
         return {"path": str(path), "content": "", "binary": True}
-    old, new = before.decode("utf-8", errors="replace"), after.decode("utf-8", errors="replace")
+    old, new = decode(before), decode(after)
     content = "".join(difflib.unified_diff(old.splitlines(keepends=True), new.splitlines(keepends=True),
                                           fromfile="a/" + path.name if write.get("backup") else "/dev/null",
                                           tofile="b/" + path.name if path.is_file() else "/dev/null", n=4))

@@ -102,12 +102,12 @@ def test_a_file_in_its_own_encoding_is_in_the_history_and_put_back_byte_for_byte
     target = project / "legacy.txt"
     target.write_bytes(raw)
     found = file_tools._read_text_file(target)
-    file_tools._persist(target, found.text + "end\n", found.encoding, found.newline)
+    file_tools._persist(target, file_tools._planned(target, found, found.text + "end\n").data)
     changed = target.read_bytes()
     assert changed != raw and len(history.snapshots) == 1
     assert history.snapshots[0].backup.read_bytes() == raw
     # The format stays: the same encoding and line endings as before.
-    assert file_tools._read_text_file(target).encoding == found.encoding and file_tools._read_text_file(target).newline == found.newline
+    assert file_tools._read_text_file(target).encoding == found.encoding and changed.startswith(raw) and (b"\r\n" in changed[len(raw):]) == (b"\r\n" in raw)
     history.rewind(1) if hasattr(history, "rewind") else target.write_bytes(history.snapshots[0].backup.read_bytes())
     assert target.read_bytes() == raw
 

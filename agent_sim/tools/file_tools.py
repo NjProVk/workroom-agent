@@ -31,7 +31,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from langchain_core.tools import tool
 
-from agent_sim.core import agent_trash, folders, get_files_base_path
+from agent_sim.core import agent_trash, folders, get_files_base_path, text_files
 from agent_sim.core.confirmation import require_confirmation
 from agent_sim.core.write_allow import skip_write_confirmation
 from agent_sim.core.permissions import file_access_call, path_is_blocked
@@ -196,37 +196,8 @@ def _clip(text: str, max_lines: Optional[int] = None, max_chars: Optional[int] =
 class _TextFile:
     text: str                 # always with '\n'
     encoding: str
-    newline: str
     raw: bytes
     is_new: bool = False
-
-
-def _detect_encoding(raw: bytes) -> str:
-    if raw.startswith(b"\xef\xbb\xbf"):
-        return "utf-8-sig"
-    if raw.startswith(b"\xff\xfe\x00\x00") or raw.startswith(b"\x00\x00\xfe\xff"):
-        return "utf-32"
-    if raw.startswith(b"\xff\xfe") or raw.startswith(b"\xfe\xff"):
-        return "utf-16"
-    try:
-        raw.decode("utf-8")
-        return "utf-8"
-    except UnicodeDecodeError:
-        pass
-    try:
-        from charset_normalizer import from_bytes
-        best = from_bytes(raw).best()
-        if best is not None and best.encoding:
-            return best.encoding
-    except Exception as error:
-        _ignored("tools/file_tools.py:199", error)
-    for candidate in ("cp1251", "cp1252"):
-        try:
-            raw.decode(candidate)
-            return candidate
-        except UnicodeDecodeError:
-            continue
-    return "utf-8"
 
 
 def _looks_binary(raw: bytes) -> bool:
@@ -266,22 +237,18 @@ def _read_text_file(p: Path) -> _TextFile:
     if seen is not None and str(p) not in seen:
         seen[str(p)] = _seen_digest(p.read_bytes()) if p.is_file() else None
     if not p.exists():
-        return _TextFile(text="", encoding="utf-8", newline="\n", raw=b"", is_new=True)
+        return _TextFile(text="", encoding="utf-8", raw=b"", is_new=True)
     raw = p.read_bytes()
     if _looks_binary(raw):
         raise ValueError(f"{p.name} looks like a binary file; refusing to read/edit it as text.")
-    encoding = _detect_encoding(raw)
-    text = raw.decode(encoding, errors="replace")
-    newline = "\r\n" if "\r\n" in text else ("\r" if "\r" in text and "\n" not in text else "\n")
-    text = text.replace("\r\n", "\n").replace("\r", "\n")
-    return _TextFile(text=text, encoding=encoding, newline=newline, raw=raw)
+    encoding = text_files.encoding_of(raw)
+    text = text_files.decode(raw, encoding).replace("\r\n", "\n").replace("\r", "\n")
+    return _TextFile(text=text, encoding=encoding, raw=raw)
 
 
-def _persist(p: Path, text: str, encoding: str, newline: str,
-             expected: Optional[bytes] = None, whole: bool = False) -> bool:
+def _persist(p: Path, data: bytes, expected: Optional[bytes] = None, whole: bool = False) -> bool:
     """Every write goes through the file history (a copy before it, for "revert this turn" and
-    /rewind). UTF-8 with LF is written as such; anything else (BOM, UTF-16, cp1251, CRLF) keeps its
-    format, byte for byte, and its history all the same.
+    /rewind).
 
     whole: the agent wrote all of the file, not some of its lines.
     """
@@ -290,11 +257,6 @@ def _persist(p: Path, text: str, encoding: str, newline: str,
     if seen is not None and str(p) in seen and _seen_digest(p.read_bytes() if p.is_file() else None) != seen[str(p)]:
         raise RuntimeError("the file changed on disk while the approval was open (the user or another chat edited it); "
                            "nothing was written: read it again and redo the change")
-    simple = encoding.lower() in ("utf-8", "ascii") and newline == "\n"
-    if simple or not bool(_cfg("file_preserve_encoding")):
-        data = text.encode("utf-8")
-    else:
-        data = text.replace("\n", newline).encode(encoding, errors="replace")
     written = bool(write_bytes_with_checkpoint(p, data, expected=expected))
     if whole or expected is None:
         _saw(p, data)
@@ -417,7 +379,7 @@ def _undone_by(plan: "_Plan") -> Optional[str]:
     _saw(plan.p, plan.expected)
     if known[1] is None:
         return ""
-    old = known[1].decode(_detect_encoding(known[1]), errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+    old = known[1].decode(text_files.encoding_of(known[1]), errors="replace").replace("\r\n", "\n").replace("\r", "\n")
     was, now, new = (Counter(text.splitlines()) for text in (old, plan.old, plan.new))
     if not (now - was) - new and not (was - now) & (new - now):
         return None  # the agent learned of it another way, and keeps it
@@ -604,7 +566,7 @@ class _Plan:
     old: str
     new: str
     encoding: str
-    newline: str
+    data: bytes  # the file's new content: its encoding, its line ends, and the lines that stay as they were
     expected: Optional[bytes]
     is_new: bool = False
 
@@ -612,13 +574,23 @@ class _Plan:
         return _unified_diff(self.old, self.new, _rel(self.p), context)
 
 
+def _planned(p: Path, current: _TextFile, new: str) -> _Plan:
+    """Raises before anybody is asked when the new text does not fit into the file's encoding: it went in as question marks."""
+    if current.is_new or not bool(_cfg("file_preserve_encoding")):
+        data = new.encode("utf-8")
+    else:
+        try:
+            data = text_files.written(current.raw, new, current.encoding)
+        except text_files.NoSuchCharacter as exc:
+            raise ValueError(f"nothing was written to {_rel(p)}: {exc}. Say it with characters that encoding has; or, if what "
+                             "reads the file can do with UTF-8, convert the file first and repeat the change.") from exc
+    return _Plan(p=p, old=current.text, new=new, encoding=current.encoding, data=data,
+                 expected=None if current.is_new else current.raw, is_new=current.is_new)
+
+
 def _plan_write(path: str, content: str) -> _Plan:
     p = _resolve(path, operation="write")
-    current = _read_text_file(p)
-    new_text = content.replace("\r\n", "\n").replace("\r", "\n")
-    return _Plan(p=p, old=current.text, new=new_text, encoding=current.encoding,
-                 newline=current.newline, expected=None if current.is_new else current.raw,
-                 is_new=current.is_new)
+    return _planned(p, _read_text_file(p), content.replace("\r\n", "\n").replace("\r", "\n"))
 
 
 def _apply_write(path: str, content: str) -> str:
@@ -631,7 +603,7 @@ def _apply_write(path: str, content: str) -> str:
         stream_file_write_preview(path, diff or plan.new, title="Changes (diff)")
     except Exception as error:
         _ignored("tools/file_tools.py:458", error)
-    changed = _persist(plan.p, plan.new, plan.encoding, plan.newline, plan.expected, whole=True)
+    changed = _persist(plan.p, plan.data, plan.expected, whole=True)
     if not changed:
         return f"File unchanged: {path}"
     action = "Created" if plan.is_new else "Updated"
@@ -697,9 +669,7 @@ def _plan_edits(path: str, edits: List[Dict[str, Any]]) -> Tuple[Optional[_Plan]
         else:
             text = text[:index] + new + text[index + len(old):]
             total += 1
-    plan = _Plan(p=p, old=current.text, new=text, encoding=current.encoding,
-                 newline=current.newline, expected=current.raw)
-    return plan, None, total
+    return _planned(p, current, text), None, total
 
 
 def _apply_edits(path: str, edits: List[Dict[str, Any]]) -> str:
@@ -709,7 +679,7 @@ def _apply_edits(path: str, edits: List[Dict[str, Any]]) -> str:
     if plan.old == plan.new:
         return f"File unchanged: {path}"
     diff = plan.diff()
-    changed = _persist(plan.p, plan.new, plan.encoding, plan.newline, plan.expected)
+    changed = _persist(plan.p, plan.data, plan.expected)
     if not changed:
         return f"File unchanged: {path}"
     return (f"Updated {path}: {total} replacement(s) [{_diff_stats(diff)}]\n"
@@ -870,10 +840,7 @@ def _plan_patch(patch: str, fuzzy: bool) -> Tuple[List[Tuple[_Plan, bool]], List
         p = _resolve(target, operation="write")
         current = _read_text_file(p)
         new_text = _apply_hunks(current.text, file_patch.hunks, fuzzy)
-        plans.append((_Plan(p=p, old=current.text, new=new_text, encoding=current.encoding,
-                            newline=current.newline,
-                            expected=None if current.is_new else current.raw,
-                            is_new=current.is_new), False))
+        plans.append((_planned(p, current, new_text), False))
     return plans, deletions
 
 
@@ -886,7 +853,6 @@ def _patch_preview(patch: str, fuzzy: bool) -> str:
 
 
 def _apply_patch(patch: str, fuzzy: bool = True) -> str:
-
     plans, deletions = _plan_patch(patch, fuzzy)
     reports: List[str] = []
     for plan, _ in plans:
@@ -894,7 +860,7 @@ def _apply_patch(patch: str, fuzzy: bool = True) -> str:
             reports.append(f"unchanged: {_rel(plan.p)}")
             continue
         diff = plan.diff()
-        _persist(plan.p, plan.new, plan.encoding, plan.newline, plan.expected)
+        _persist(plan.p, plan.data, plan.expected)
         reports.append(f"{'created' if plan.is_new else 'patched'}: {_rel(plan.p)} [{_diff_stats(diff)}]")
     for target in deletions:
         p = _resolve(target, operation="write")
@@ -1154,7 +1120,7 @@ def read_file(path: str, start_line: int = 1, max_lines: int = 2000, max_chars: 
         raw = p.read_bytes()
         if _looks_binary(raw):
             return f"Error: {path} looks like a binary file ({_format_size(stat.st_size)}); not readable as text."
-        encoding = _detect_encoding(raw)
+        encoding = text_files.encoding_of(raw)
 
         if start_line < 0:
             start_line = max(1, _count_lines(p, encoding) + start_line + 1)
@@ -1260,7 +1226,7 @@ def get_file_stats(path: str) -> str:
                 if _looks_binary(raw):
                     report.append("Content stats:         skipped (binary content)")
                 else:
-                    encoding = _detect_encoding(raw)
+                    encoding = text_files.encoding_of(raw)
                     text = raw.decode(encoding, errors="replace")
                     newline = "CRLF" if "\r\n" in text else "LF"
                     lines = text.splitlines()

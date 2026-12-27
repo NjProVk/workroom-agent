@@ -31,7 +31,7 @@ from .secret_desk import without_secrets
 from .webhooks import WebhookServer
 from .scheme_team import EVENTS as TEAM_EVENTS
 from .schemes import SchemeRunner
-from agent_sim.core import agent_trash, folders
+from agent_sim.core import agent_trash, folders, text_files
 from .services.programs import PROGRAM_TOOLS
 from .services.settings import DEFAULTS, Settings, atomic_json
 from .services.store import BEGAN, Store, agents_at_work, now, apply_event, backup_sessions, mend_continuation
@@ -104,12 +104,10 @@ def decode_files(rows, limit=8, largest=20 * 2 ** 20):
 
 def file_text(data):
     """The text of a file, or None for a binary one."""
-    try:
-        if data[:2] in {b"\xff\xfe", b"\xfe\xff"}:
-            return data.decode("utf-16")
-        return None if b"\x00" in data[:8192] else data.decode("utf-8-sig")
-    except UnicodeDecodeError:
+    encoding = text_files.encoding_of(data)
+    if encoding == "latin-1" or (b"\x00" in data[:8192] and not encoding.startswith("utf-16")):
         return None
+    return text_files.decode(data, encoding)
 # Changed without restarting a chat's engine: approvals are pushed, planning rides on each message.
 LIVE_OPTIONS = {"mcp_approvals", "planning_enabled", "sampling", "sampling_extra",
                 # The engine's texts follow the interface's language with each message.
@@ -1954,7 +1952,7 @@ class Bridge(QObject):
                 if not project or not Path(project).is_dir():
                     raise ValueError("Choose a project folder first")
                 if "text" in args:
-                    write_instructions(project, str(args["text"]))
+                    write_instructions(project, str(args["text"]), args.get("state"))
                 self.reply(identifier, read_instructions(project))
             elif method == "research_test":
                 # Settings -> Research -> Test: one query to a service, as the agent would send it.

@@ -1,11 +1,16 @@
 """Project instruction files, the convention coding agents read before they start work."""
 from pathlib import Path
 
+from agent_sim.core.taking_back import digest
+from agent_sim.core.text_files import NoSuchCharacter, decode, encoding_of, written
+from .wrong import Wrong
+
 # First match wins. AGENTS.md is the shared convention; the others are common aliases.
 NAMES = ("AGENTS.md", "Agent.md", "CLAUDE.md")
 DEFAULT_NAME = NAMES[0]
-LIMIT = 64000
-CONTEXT_LIMIT = 32000
+LIMIT = 1_000_000  # bytes the window opens and saves
+CONTEXT_LIMIT = 32000  # characters that go into a chat
+CUT = "\n[The file goes on: this is its beginning. Read the rest of it with read_file before you rely on it.]"
 
 
 def instructions_file(project):
@@ -19,23 +24,37 @@ def instructions_file(project):
 
 
 def read_instructions(project) -> dict:
+    """state: what the file was, for write_instructions to know whether anybody has changed it since. A file too large for the
+    window is not opened in part: saved from there, the rest of it was gone."""
     path = instructions_file(project)
     if path is None:
-        return {"path": DEFAULT_NAME, "content": "", "exists": False}
-    with path.open("r", encoding="utf-8", errors="replace") as source:
-        return {"path": path.name, "content": source.read(LIMIT), "exists": True}
+        return {"path": DEFAULT_NAME, "content": "", "exists": False, "state": "", "limit": CONTEXT_LIMIT}
+    if path.stat().st_size > LIMIT:
+        return {"path": path.name, "content": "", "exists": True, "large": path.stat().st_size, "limit": CONTEXT_LIMIT}
+    raw = path.read_bytes()
+    return {"path": path.name, "content": decode(raw).replace("\r\n", "\n").replace("\r", "\n"), "exists": True, "state": digest(raw), "limit": CONTEXT_LIMIT}
 
 
-def write_instructions(project, text: str) -> None:
-    if len(text.encode("utf-8")) > LIMIT:
-        raise ValueError("Project instructions exceed 64 KB")
+def write_instructions(project, text: str, state: str | None = None) -> None:
+    """state: of the file the text was made from. The agent keeps this file too, and may have written there meanwhile."""
     root = Path(project).resolve()
     path = instructions_file(root) or root / DEFAULT_NAME
     # A link named AGENTS.md (one the agent may have made) would carry the write to any file the
     # user can change: only a file of the project's own is written.
     if path.is_symlink() or not path.resolve().is_relative_to(root):
         raise ValueError(f"{path.name} links to a file outside the project; edit that file itself")
-    path.write_text(text, encoding="utf-8")
+    raw = path.read_bytes() if path.is_file() else b""
+    if state is not None and state != (digest(raw) if path.is_file() else ""):
+        raise Wrong(f"{path.name} was changed since it was opened here", "instructionsChanged", name=path.name)
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    try:
+        data = written(raw, text, encoding_of(raw)) if raw else text.encode("utf-8")
+    except NoSuchCharacter as exc:
+        raise Wrong(str(exc), "instructionsNoCharacter", name=path.name, encoding=exc.encoding, characters=" ".join(exc.characters[:12])) from exc
+    if len(data) > LIMIT:
+        raise Wrong("Project instructions exceed 1 MB", "instructionsTooLong")
+    if data != raw or not path.is_file():
+        path.write_bytes(data)
 
 
 def notes_hint(project, included=False) -> str:
@@ -69,8 +88,10 @@ def instructions_text(project):
     path = instructions_file(project)
     if path is None:
         return DEFAULT_NAME, ""
-    with path.open("r", encoding="utf-8", errors="replace") as source:
-        return path.name, source.read(CONTEXT_LIMIT)
+    with path.open("rb") as source:
+        raw = source.read(4 * CONTEXT_LIMIT)
+    text = decode(raw).replace("\r\n", "\n").replace("\r", "\n")
+    return path.name, text if len(text) <= CONTEXT_LIMIT else text[:CONTEXT_LIMIT] + CUT
 
 
 def instructions_context(project) -> str:

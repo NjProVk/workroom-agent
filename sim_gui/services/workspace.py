@@ -11,6 +11,8 @@ import sys
 import urllib.request
 import urllib.error
 
+from agent_sim.core.text_files import decode
+
 SKIP = {".git", "node_modules", ".venv", "venv", "__pycache__", ".pytest_cache", "dist", "build", ".idea"}
 MAX_FILE = 512000
 
@@ -96,7 +98,7 @@ def read_file(project: str, relative: str) -> dict:
     raw = path.read_bytes()
     if b"\x00" in raw[:8192]:
         raise ValueError("Binary file: open it in its associated application")
-    return {"path": relative, "content": raw.decode("utf-8-sig", errors="replace"), "size": len(raw)}
+    return {"path": relative, "content": decode(raw), "size": len(raw)}
 
 
 def git(project: str, *args: str, timeout: int = 12) -> subprocess.CompletedProcess:

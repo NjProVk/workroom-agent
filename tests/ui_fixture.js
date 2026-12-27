@@ -392,7 +392,7 @@
           break;
         case "instructions":
           if ("text" in args) window.__fixture.instructions = args.text;
-          result = { path: "AGENTS.md", content: window.__fixture.instructions || "", exists: !!window.__fixture.instructions };
+          result = { path: "AGENTS.md", content: window.__fixture.instructions || "", exists: !!window.__fixture.instructions, state: "s1", limit: 32000 };
           break;
         case "mcp_live":
           result = { probe: true };

@@ -13,6 +13,7 @@ from pathlib import Path
 import stat
 import threading
 
+from agent_sim.core.text_files import decode
 from .settings import atomic_json
 from .workspace import SKIP as FOLDERS, git
 
@@ -179,7 +180,7 @@ class ChangeTracker:
                     binary = b"\0" in raw[:8192] or (old and old["binary"])
                     metrics = {"added": 0, "removed": 0, "chars_added": 0, "chars_removed": 0}
                     if not binary:
-                        metrics = counts(previous.decode("utf-8", errors="replace"), raw.decode("utf-8", errors="replace"))
+                        metrics = counts(decode(previous), decode(raw))
                     files.append({"path": relative, "status": "M" if old and exists else "D" if old else "A", "mark": (mark or "")[:12],
                                   "binary": bool(binary), "old_bytes": len(previous), "new_bytes": len(raw), **metrics})
                     if seen:
@@ -201,7 +202,7 @@ class ChangeTracker:
             raw = path.read_bytes() if path.is_file() else b""
             if b"\0" in previous[:8192] or b"\0" in raw[:8192] or (old and not old.get("blob")):
                 return {"path": relative, "content": "", "binary": True, "old_bytes": len(previous), "new_bytes": len(raw)}
-            before, after = previous.decode("utf-8", errors="replace"), raw.decode("utf-8", errors="replace")
+            before, after = decode(previous), decode(raw)
             content = "".join(difflib.unified_diff(before.splitlines(keepends=True), after.splitlines(keepends=True),
                                                   fromfile="a/" + relative if old else "/dev/null",
                                                   tofile="b/" + relative if path.is_file() else "/dev/null", n=4))
