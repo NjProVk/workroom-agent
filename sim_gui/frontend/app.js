@@ -2596,7 +2596,7 @@
   const follow = Tail.of(scroller, { main: true, skip: () => !$("#welcome").classList.contains("hidden") });
   let outlining = 0;
   const growth = new ResizeObserver(() => {
-    follow.follow();
+    follow.grown();
     // Messages that come near the view get their real heights: the marks beside the scrollbar follow.
     clearTimeout(outlining);
     outlining = setTimeout(workbench.renderOutline, 250);

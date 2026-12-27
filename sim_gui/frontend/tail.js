@@ -4,8 +4,9 @@
    end. The app itself never moves such a list up, so every move up is the reader's, whatever made
    it (the wheel, the scrollbar, a key, a word found, text being selected); only a list that got
    shorter, or a view that got higher, moves up by itself, and is at its end then. Growth from any
-   source (a token, an opened tool, a late image) keeps the end in view, and so does the wheel over
-   something that scrolls by itself.
+   source (a token, a late image) keeps the end in view, and so does the wheel over something that
+   scrolls by itself. Only what the reader opens grows down from the line they pressed, which stays
+   under the hand; the next words that come go on from the end.
    Away from the end, the place read stays where it is when the list gets narrower or wider (a side
    panel, the window): its lines wrap anew and everything above it changes its height. */
 window.Tail = (function tail() {
@@ -60,7 +61,7 @@ window.Tail = (function tail() {
   function create(scroller, skip) {
     // hand: when the reader last moved the list; the page's clock starts at zero, so "never" is not 0.
     let on;
-    const tail = { hand: -Infinity, top: scroller.scrollTop, height: scroller.scrollHeight, follow, toEnd, start,
+    const tail = { hand: -Infinity, top: scroller.scrollTop, height: scroller.scrollHeight, follow, grown, toEnd, start,
       reaching: () => { tail.hand = performance.now(); },
       get on() { return on; },
       // The end is held by this code. Away from it the browser holds the place read: a message above
@@ -114,9 +115,21 @@ window.Tail = (function tail() {
       tail.top = scroller.scrollTop;
       tail.height = scroller.scrollHeight;
     }
+    let mine = false; // the reader opened something, and nothing has come since
+    const known = () => { tail.height = scroller.scrollHeight; };
+    scroller.addEventListener("click", () => {
+      mine = true;
+      setTimeout(known);
+    }, true);
+    /* The list has another height, whatever made it so. */
+    function grown() {
+      if (mine) known();
+      follow();
+    }
     /* After new output: to the end, unless the reader went up or is just doing so. */
     function follow() {
-      if (tail.on && performance.now() - tail.hand > PAUSE && !(held?.tail === tail && held.by === "touch")) toEnd();
+      if (mine && scroller.scrollHeight !== tail.height) mine = false;
+      if (tail.on && !mine && performance.now() - tail.hand > PAUSE && !(held?.tail === tail && held.by === "touch")) toEnd();
       mark(); // drawn anew: a row on top lost its mark
     }
     function start() {
@@ -132,7 +145,10 @@ window.Tail = (function tail() {
       if (tail.top < was - 0.5) {
         if (rest() > (shrunk ? NEAR : 1.5)) tail.on = false;
         else if (shrunk && rest() < 1.5) tail.on = true; // so much shorter that this is its end
-      } else if (tail.top > was + 0.5 && rest() < NEAR) tail.on = true;
+      } else if (tail.top > was + 0.5) {
+        if (rest() < NEAR) tail.on = true;
+        else if (mine) tail.on = false; // reading on in what was opened
+      }
     }, { passive: true });
     scroller.addEventListener("wheel", (event) => {
       if (event.deltaY >= 0) return;

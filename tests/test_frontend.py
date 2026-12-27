@@ -888,13 +888,16 @@ def test_chat_keeps_following_after_tools_are_opened(page):
       window.__fixture.emit();
     }""")
     page.wait_for_function(AT_END)
-    # Opening a group and a tool adds far more than a screen at once.
-    press(page, '.tool-sequence > summary')
-    page.wait_for_function("document.querySelector('.tool-sequence').open")
-    page.wait_for_function(AT_END)
-    press(page, '.tool-block > summary')
-    page.wait_for_function("document.querySelector('.tool-block[open]')")
-    page.wait_for_function(AT_END)
+    # Opening a group and a tool adds far more than a screen at once: down from the line that was pressed, which stays under
+    # the hand. The next words of the agent go on from the end.
+    for line in ('.tool-sequence > summary', '.tool-block > summary'):
+        before = page.locator(line).last.bounding_box()["y"]
+        press(page, line)
+        page.wait_for_function("(line) => [...document.querySelectorAll(line)].at(-1).parentElement.open", arg=line)
+        page.wait_for_timeout(250)
+        assert abs(page.locator(line).last.bounding_box()["y"] - before) < 6 and not page.evaluate(AT_END)
+        page.evaluate("window.__fixture.session.messages.at(-1).blocks.push({type: 'content', text: 'Ещё строка.'}); window.__fixture.emit()")
+        page.wait_for_function(AT_END)
     press(page, '.tool-block > summary')  # closed again: the wheel is to turn the chat, not what the tool brought
     page.wait_for_function("!document.querySelector('.tool-block[open]')")
     page.evaluate(MORE_TEXT)

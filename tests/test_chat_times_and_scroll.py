@@ -77,8 +77,13 @@ def test_a_long_list_of_tools_folds_from_anywhere_in_it(page):  # noqa: F811
     summary = page.locator('.tool-sequence > summary').last
     summary.click()
     page.mouse.move(700, 300)
-    page.mouse.wheel(0, -700)
+    page.mouse.wheel(0, 700)
     page.wait_for_timeout(300)
+    # Reading on in what was opened is not the end of the chat: the agent's next words leave it where it is.
+    read = page.evaluate(TOP)
+    page.evaluate("window.__fixture.session.messages.at(-1).blocks.push({type: 'content', text: 'Ещё строка.'}); window.__fixture.emit()")
+    page.wait_for_timeout(200)
+    assert page.evaluate(TOP) == read
     # In the middle of the list its row is just under the top of the view (8 px), and can be pressed there.
     view, row = page.locator('#conversation-scroll').bounding_box(), summary.bounding_box()
     assert abs(row["y"] - view["y"] - 8) < 3
