@@ -7352,10 +7352,6 @@ body.dropping .composer {
   white-space: pre-wrap;
   font-size: calc(10.5px * var(--text-scale, 1));
 }
-.icon-button.armed {
-  color: var(--danger);
-  border-color: var(--danger);
-}
 .skill-report .btn {
   margin-inline-start: 8px;
 }
@@ -7679,10 +7675,6 @@ body.dropping .composer {
 }
 .browser-panel.watching .browser-image {
   cursor: default;
-}
-.browser-navigation .icon-button.armed {
-  color: var(--danger);
-  border-color: var(--danger);
 }
 
 /* A message waiting to leave: the button takes it back, the ring shows the time left. */
@@ -10070,8 +10062,33 @@ svg.custom-icon {
   color: var(--ink);
   background: var(--hover);
 }
-button.armed {
-  color: var(--danger, #c0392b);
+/* A button that asks to be pressed again (sure in app.js), in words that stand on it, quiet until they can have been read.
+   A small one keeps its place, at the end of its row, and the words lie over what stands before it. */
+button.armed > span {
+  color: var(--danger);
+}
+button.armed[aria-disabled="true"] {
+  cursor: default;
+}
+button.armed[aria-disabled="true"] > span {
+  color: color-mix(in srgb, var(--danger) 45%, var(--card));
+}
+.icon-button.armed {
+  position: relative;
+  z-index: 1;
+}
+.icon-button.armed > span {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  display: flex;
+  align-items: center;
+  padding-inline: 10px;
+  border: 1px solid;
+  border-radius: 7px;
+  background: var(--card);
+  font-size: calc(11.5px * var(--text-scale, 1));
+  white-space: nowrap;
 }
 
 /* The user's hooks (hooks.js): when, for which tools, what to run. */

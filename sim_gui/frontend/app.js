@@ -1710,6 +1710,7 @@
       showSession(session);
     },
     error: (exc) => toast(exc.message || String(exc), true),
+    sure,
     shared: browserDriver,
   };
   /* A tab of the browser, the changes or the console stays where it was opened until the user closes it: in every chat,
@@ -2326,6 +2327,26 @@
   function pressedQuestion(button) {
     const card = button.closest("#question"), question = state.current?.question;
     return card && question && card.dataset.id === question.id ? question : null;
+  }
+  /* A button that asks to be pressed again, in words that stand on it: true for the press that agrees. For a second it takes
+     none: that would be the end of a double click, by someone who has read nothing. */
+  function sure(button, words, help = "") {
+    if (button.ariaDisabled) return false;
+    if (button._asked) {
+      button._asked();
+      return true;
+    }
+    const { innerHTML, title, ariaLabel } = button;
+    Object.assign(button, { innerHTML: `<span>${escape(words)}</span>`, title: help, ariaLabel: null, ariaDisabled: "true" });
+    button.classList.add("armed");
+    setTimeout(() => { button.ariaDisabled = null; }, Aim.WAIT);
+    const over = setTimeout(() => button._asked(), 5000);
+    button._asked = () => {
+      clearTimeout(over);
+      Object.assign(button, { innerHTML, title, ariaLabel, _asked: null });
+      button.classList.remove("armed");
+    };
+    return false;
   }
   /* What is asked is there to be read: for its first second a card that has come takes no answer, from the mouse or a key.
      Who writes into it has read it. */
@@ -6458,15 +6479,8 @@
           break;
         }
         case "turn-revert":
-          // A second press confirms: the files of this turn and every later one are put back.
-          if (button.dataset.armed !== "1") {
-            const before = button.innerHTML;
-            button.dataset.armed = "1";
-            button.textContent = t("turnRevertConfirm");
-            setTimeout(() => { if (button.isConnected) { delete button.dataset.armed; button.innerHTML = before; } }, 5000);
-            break;
-          }
-          {
+          // The files of this turn and every later one are put back.
+          if (sure(button, t("turnRevertConfirm"))) {
             const result = await engineRpc("turn_revert", { id: state.current.id, message_id: button.dataset.message });
             if (!result) break;
             closeModal();
@@ -7073,18 +7087,7 @@
           await rpc("skill_open", { path: button.dataset.path, folder: !!button.dataset.folder, ...skillPlace() });
           break;
         case "skill-remove":
-          // A second click confirms, so the settings window stays open.
-          if (button.dataset.armed !== "1") {
-            button.dataset.armed = "1";
-            button.classList.add("armed");
-            button.title = t("skillRemoveConfirm");
-            setTimeout(() => {
-              delete button.dataset.armed;
-              button.classList.remove("armed");
-              button.title = t("skillRemove");
-            }, 4000);
-            break;
-          }
+          if (!sure(button, t("skillRemoveConfirm"))) break;
           state.catalog.skills = (await rpc("skill_remove", { path: button.dataset.path, ...skillPlace() })).skills;
           renderSkills();
           skillReport(`${escape(t("skillRemoved"))}: <b>${escape(button.dataset.name)}</b>. ${escape(t("skillNextMessage"))}`);

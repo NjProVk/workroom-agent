@@ -292,9 +292,10 @@ def test_embedded_browser_uses_browser_rpc(page):
     page.locator('.browser-url').fill('http://localhost/test')
     page.locator('.browser-url').press('Enter')
     page.wait_for_function("window.__fixture.calls.some(call=>call.method==='browser' && call.args.action==='navigate')")
-    # The first click only arms the button: closing ends the agent's browser.
-    page.locator('[data-browser="close"]').click()
-    expect(page.locator('[data-browser="close"]')).to_have_class('icon-button small armed')
+    # Closing ends the agent's browser: the button asks for another press, in words, and a double click is one press.
+    page.locator('[data-browser="close"]').dblclick()
+    expect(page.locator('[data-browser="close"]')).to_have_text('Закрыть браузер')
+    expect(page.locator('[data-browser="close"]')).to_have_attribute('title', re.compile('Нажми ещё раз'))
     page.wait_for_timeout(300)
     expect(page.locator('.browser-image')).to_be_visible()
     page.locator('[data-browser="close"]').click()
@@ -1169,7 +1170,8 @@ def test_skills_install_view_and_remove_from_settings(page):
     expect(page.locator('#skill-report')).to_contain_text('Установлено: demo-skill')
     page.locator('.modal').screenshot(path=str(ARTIFACTS / "skills-page.png"))
     remove = page.locator('.skill-item').filter(has_text='demo-skill').locator('[data-action="skill-remove"]')
-    remove.click()
+    remove.dblclick()  # it asks for another press, in words, and a double click is one
+    expect(remove).to_have_text('Нажми ещё раз, чтобы удалить')
     expect(page.locator('.skill-item').filter(has_text='demo-skill')).to_have_count(1)
     remove.click()
     expect(page.locator('.skill-item').filter(has_text='demo-skill')).to_have_count(0)

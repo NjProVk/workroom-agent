@@ -63,8 +63,10 @@ def test_a_turns_files_are_shown_and_put_back(page):  # noqa: F811
     dialog.locator('.change-file').first.click()
     expect(dialog.locator('#turn-diff .diff-add')).to_have_text('+new line')
     revert = dialog.locator('[data-action="turn-revert"]')
-    revert.click()
+    revert.dblclick()  # one press: the words that ask are there to be read
     expect(revert).to_have_text('Точно откатить? Нажми ещё раз')
+    page.wait_for_timeout(300)
+    expect(page.locator('.turn-files-modal')).to_be_visible()
     revert.click()
     expect(page.locator('.turn-files-modal')).to_have_count(0)
     call = page.evaluate("window.__fixture.calls.filter((c) => c.method === 'turn_revert').at(-1).args")
