@@ -598,6 +598,10 @@
   "viewChanges": "تبدیلیاں دیکھیں",
   "lines": "سطریں",
   "chars": "حروف",
+  "charsCount": {
+    "one": "حرف",
+    "other": "حروف"
+  },
   "sessionChanges": "یہ سیشن",
   "gitChanges": "Git / HEAD",
   "changesLimited": "تفصیلی گنتی میں کچھ بڑی یا خارج کردہ فائلیں شامل نہیں۔",
@@ -2933,6 +2937,8 @@
   "hunkCount": "حصے: {count}",
   "hunkNumber": "حصہ {number}",
   "hunkCut": "… {count} مزید سطریں (سب فائل میں جائیں گی)",
+  "diffLine": "سطر {line}",
+  "diffLines": "سطریں {from} تا {to}",
   "hunkNotePlaceholder": "ایجنٹ کے لیے نوٹ (اختیاری)",
   "hunkApply": "منتخب لاگو کریں ({total} میں سے {count})",
   "hunkAcceptAll": "سب قبول کریں",

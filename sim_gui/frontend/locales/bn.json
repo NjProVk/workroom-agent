@@ -598,6 +598,10 @@
   "viewChanges": "পরিবর্তন দেখুন",
   "lines": "লাইন",
   "chars": "অক্ষর",
+  "charsCount": {
+    "one": "টি অক্ষর",
+    "other": "টি অক্ষর"
+  },
   "sessionChanges": "এই সেশন",
   "gitChanges": "Git / HEAD",
   "changesLimited": "বিশদ গণনায় কিছু বড় বা বাদ দেওয়া ফাইল নেই।",
@@ -2933,6 +2937,8 @@
   "hunkCount": "অংশ: {count}",
   "hunkNumber": "অংশ {number}",
   "hunkCut": "… আরও {count} লাইন (সব ফাইলে যাবে)",
+  "diffLine": "লাইন {line}",
+  "diffLines": "লাইন {from}–{to}",
   "hunkNotePlaceholder": "এজেন্টের জন্য নোট (ঐচ্ছিক)",
   "hunkApply": "নির্বাচিত প্রয়োগ করুন ({total}-এর মধ্যে {count})",
   "hunkAcceptAll": "সব গ্রহণ করুন",

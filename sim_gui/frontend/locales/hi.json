@@ -598,6 +598,10 @@
   "viewChanges": "बदलाव देखें",
   "lines": "पंक्तियाँ",
   "chars": "अक्षर",
+  "charsCount": {
+    "one": "अक्षर",
+    "other": "अक्षर"
+  },
   "sessionChanges": "यह सत्र",
   "gitChanges": "Git / HEAD",
   "changesLimited": "विस्तृत गिनती में कुछ बड़ी या बाहर रखी गई फ़ाइलें नहीं हैं।",
@@ -2933,6 +2937,8 @@
   "hunkCount": "खंड: {count}",
   "hunkNumber": "खंड {number}",
   "hunkCut": "… {count} और पंक्तियाँ (सभी फ़ाइल में जाएँगी)",
+  "diffLine": "पंक्ति {line}",
+  "diffLines": "पंक्तियाँ {from}–{to}",
   "hunkNotePlaceholder": "एजेंट के लिए नोट (वैकल्पिक)",
   "hunkApply": "चुने हुए लागू करें ({total} में से {count})",
   "hunkAcceptAll": "सब स्वीकार करें",

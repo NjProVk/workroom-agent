@@ -597,6 +597,9 @@
   "viewChanges": "Xem thay đổi",
   "lines": "dòng",
   "chars": "ký tự",
+  "charsCount": {
+    "other": "ký tự"
+  },
   "sessionChanges": "Phiên này",
   "gitChanges": "Git / HEAD",
   "changesLimited": "Số liệu chi tiết bỏ qua một số tệp lớn hoặc bị loại trừ.",
@@ -2915,6 +2918,8 @@
   "hunkCount": "Số đoạn: {count}",
   "hunkNumber": "Đoạn {number}",
   "hunkCut": "… còn {count} dòng (đều ghi vào tệp)",
+  "diffLine": "Dòng {line}",
+  "diffLines": "Dòng {from}–{to}",
   "hunkNotePlaceholder": "Ghi chú cho tác nhân (tùy chọn)",
   "hunkApply": "Áp dụng mục đã chọn ({count}/{total})",
   "hunkAcceptAll": "Chấp nhận tất cả",

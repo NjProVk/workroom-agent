@@ -2625,8 +2625,9 @@ summary::-webkit-details-marker {
   width: 13px;
 }
 .file-preview {
+  --lines-pad: 14px;
   margin: 0;
-  padding: 14px 0;
+  padding: var(--lines-pad) 0;
   font:
     calc(11px * var(--text-scale, 1)) / calc(1.75 * var(--line-scale, 1)) "Cascadia Code",
     Consolas,
@@ -2652,11 +2653,16 @@ summary::-webkit-details-marker {
 .line-text {
   white-space: pre;
 }
+/* A file, and the change of one (change_lines.js), is read sign by sign: "=>" and "!=" are not drawn as one. */
+.code-line,
+.diff-line {
+  font-variant-ligatures: none;
+}
 .diff-line {
   display: block;
   white-space: pre;
   padding: 1px 14px;
-  min-height: 19px;
+  min-height: 1lh;
 }
 .diff-add {
   background: var(--diff-added-bg, #55875516);
@@ -2666,9 +2672,34 @@ summary::-webkit-details-marker {
   background: var(--diff-removed-bg, #bd625b13);
   color: var(--diff-removed-marker);
 }
-.diff-header {
+.diff-note {
+  color: var(--muted);
+}
+/* Where a part of the change stands: a band of its own, apart from the code on both sides of it. */
+.diff-place {
+  margin-block: 8px;
+  padding-block: 4px;
+  border-block: 1px solid var(--line);
   background: var(--code);
   color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: calc(11px * var(--text-scale, 1));
+  white-space: normal;
+}
+.diff-place::first-letter {
+  text-transform: uppercase;
+}
+/* These are words of the interface: they go as the page does, over code that goes from left to right in every language. */
+[dir="rtl"] .diff-place {
+  direction: rtl;
+}
+.diff-note {
+  unicode-bidi: plaintext;
+}
+/* The first one closes the frame above it: --lines-pad is the frame's own. */
+.diff-place:first-child {
+  margin-top: calc(-1 * var(--lines-pad, 0px));
+  border-top: 0;
 }
 .diagnostics {
   font:
@@ -6558,10 +6589,10 @@ td.pp-pick {
 }
 /* An MCP tool its server changed: the lines that were (−) and are now (+), as a diff draws them. */
 .question-diff {
+  --lines-pad: 7px;
   margin: 9px 0 0;
-  padding: 6px 0;
-  max-height: min(40vh, 360px);
-  overflow: auto;
+  padding: var(--lines-pad) 0;
+  overflow: clip; /* to its round corners: it is scrolled with the card, not in it */
   border: 1px solid var(--line);
   border-radius: 8px;
   font-family: var(--font-code);
@@ -6569,21 +6600,9 @@ td.pp-pick {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.question-diff > span {
-  display: block;
-  padding: 0 10px;
-}
-.question-diff > .add {
-  background: var(--diff-added-bg, #55875516);
-  color: var(--diff-added-marker, var(--green));
-}
-.question-diff > .del {
-  background: var(--diff-removed-bg, #bd625b13);
-  color: var(--diff-removed-marker);
-}
-.question-diff > .head {
-  color: var(--muted);
-  font-family: var(--font-ui);
+.question-diff > .diff-line {
+  padding-inline: 12px;
+  white-space: inherit;
 }
 .question-plan > :last-child {
   margin-bottom: 0;
@@ -8933,23 +8952,14 @@ mark,
   margin: 10px 0;
 }
 .turn-diff {
+  --lines-pad: 8px;
   max-height: 340px;
   overflow: auto;
-  padding: 10px 12px;
+  padding: var(--lines-pad) 0;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: var(--code, var(--card));
+  background: var(--card);
   font: calc(11px * var(--text-scale, 1)) / calc(1.5 * var(--line-scale, 1)) var(--font-code);
-  white-space: pre;
-}
-.turn-diff .added {
-  color: var(--green);
-}
-.turn-diff .removed {
-  color: var(--danger);
-}
-.turn-diff .hunk {
-  color: var(--accent);
 }
 
 /* Settings -> Tray: the user's own menu items. */
@@ -9502,8 +9512,12 @@ svg.custom-icon {
   font-size: calc(11px * var(--text-scale, 1));
   cursor: pointer;
 }
-.hunk-head code {
+.hunk-head small {
+  font-size: inherit;
   color: var(--muted);
+}
+.hunk-head small::first-letter {
+  text-transform: uppercase;
 }
 .hunk-head span {
   margin-inline-start: auto;

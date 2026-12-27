@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 from pathlib import Path
+import re
 import time
 import uuid
 
@@ -97,11 +98,25 @@ def plan_text(question, limit=PLAN_SHOWN) -> str:
     return plan if len(plan) <= limit else plan[:limit] + f"\n… (+{len(plan) - limit})"
 
 
-def change_lines(question, most=30, blank=False) -> list[str]:
+PART = re.compile(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+
+
+def place_of(header, text) -> str:
+    """Where a part of a change stands, in words, as sim_gui/frontend/change_lines.js says it: "Lines 3–9", "new file"."""
+    old, was, new, will = (1 if number is None else int(number) for number in PART.match(header).groups())
+    if not old and not was:
+        return text("hunkNewFile")
+    first, count = (new, will) if new else (old, was)
+    return text("diffLines").replace("{from}", str(first)).replace("{to}", str(first + count - 1)) if count > 1 else text("diffLine").replace("{line}", str(first))
+
+
+def change_lines(question, most=30, blank=False, text=None) -> list[str]:
     """An edit's change where there is little room (a phone, a channel): its first lines, and how many more there are.
-    blank: with the empty lines around the change, which a short message goes without."""
+    blank: with the empty lines around the change, which a short message goes without. text: the settings' own, for a
+    message to a person: the headers of the parts in words."""
     lines = [str(line)[:400] for line in (question.get("view") or {}).get("diff") or [] if blank or not str(line).isspace()]
-    return lines if len(lines) <= most else [*lines[:most], f"… (+{len(lines) - most})"]
+    shown = lines if len(lines) <= most else [*lines[:most], f"… (+{len(lines) - most})"]
+    return [f"[{place_of(line, text)}]" if text and PART.match(line) else line for line in shown]
 
 
 def asked(question) -> dict:

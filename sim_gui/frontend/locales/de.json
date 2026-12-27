@@ -598,6 +598,10 @@
   "viewChanges": "Änderungen ansehen",
   "lines": "Zeilen",
   "chars": "Zeichen",
+  "charsCount": {
+    "one": "Zeichen",
+    "other": "Zeichen"
+  },
   "sessionChanges": "Diese Sitzung",
   "gitChanges": "Git / HEAD",
   "changesLimited": "Einige große oder ausgeschlossene Dateien fehlen in der Detailzählung.",
@@ -2933,6 +2937,8 @@
   "hunkCount": "Abschnitte: {count}",
   "hunkNumber": "Abschnitt {number}",
   "hunkCut": "… {count} weitere Zeilen (alle gehen in die Datei)",
+  "diffLine": "Zeile {line}",
+  "diffLines": "Zeilen {from}–{to}",
   "hunkNotePlaceholder": "Hinweis für den Agenten (optional)",
   "hunkApply": "Auswahl anwenden ({count} von {total})",
   "hunkAcceptAll": "Alles akzeptieren",

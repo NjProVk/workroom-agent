@@ -61,7 +61,7 @@ def test_a_turns_files_are_shown_and_put_back(page):  # noqa: F811
     expect(dialog).to_contain_text('командами в консоли')  # they go back too (command_snapshots)
     expect(dialog.locator('.change-file')).to_have_count(2)
     dialog.locator('.change-file').first.click()
-    expect(dialog.locator('#turn-diff .added')).to_have_text('+new line')
+    expect(dialog.locator('#turn-diff .diff-add')).to_have_text('+new line')
     revert = dialog.locator('[data-action="turn-revert"]')
     revert.click()
     expect(revert).to_have_text('Точно откатить? Нажми ещё раз')

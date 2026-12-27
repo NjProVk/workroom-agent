@@ -37,11 +37,12 @@ from .services import points
 PAGES = Path(__file__).resolve().parent / "frontend" / "phone"
 FILES = {"/": ("index.html", "text/html; charset=utf-8"), "/phone.js": ("phone.js", "text/javascript; charset=utf-8"),
          "/way.js": ("../way.js", "text/javascript; charset=utf-8"),  # the window's own: which way a line is read
+         "/change_lines.js": ("../change_lines.js", "text/javascript; charset=utf-8"),  # and how the change of a file is shown
          "/phone.css": ("phone.css", "text/css; charset=utf-8")}
 POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'"
 COOKIE = "workroom_phone"
 # The interface's own words the phone page uses too.
-SHARED_TEXTS = {"back", "changes", "answer", "approve", "denyAction", "untitled", "answerPlaceholder", "turnRevert"}
+SHARED_TEXTS = {"back", "changes", "answer", "approve", "denyAction", "untitled", "answerPlaceholder", "turnRevert", "diffLine", "diffLines", "hunkNewFile", "hunkCut"}
 CODE_LIFE = 300
 CODE_TRIES = 5
 DEVICES = 20
@@ -475,7 +476,7 @@ class PhoneServer(QObject):
             view = question.get("view") or {}
             card = {**task_queue.asked(question), "rows": [[str(key), str(value)[:4100 if key == "$" else 600]] for key, value in (view.get("rows") or [])[:6]],
                     "notes": [str(note)[:400] for note in (view.get("notes") or [])[:3]],
-                    "plan": task_queue.plan_text(question, 6000), "diff": task_queue.change_lines(question, 200, blank=True),
+                    "plan": task_queue.plan_text(question, 6000), "diff": task_queue.change_lines(question, 2000, blank=True),
                     "options": [str(option)[:200] for option in (question.get("options") or [])[:6]],
                     "local_only": at_computer(question)}
         errors = [block.get("text") for block in blocks if block.get("type") == "error"]

@@ -115,7 +115,8 @@ def action_of(message):
     for marker in ("\n\ny — ", "\ny — "):
         if marker in text:
             text = text.split(marker, 1)[0]
-    return text.strip()[:6000]
+    text = text.strip()
+    return text if len(text) <= 6000 else text[:6000] + f"\n... [{len(text) - 6000} more characters are not shown here]"
 
 
 class ParentDesk:

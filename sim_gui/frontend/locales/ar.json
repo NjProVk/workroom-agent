@@ -602,6 +602,14 @@
   "viewChanges": "عرض التغييرات",
   "lines": "أسطر",
   "chars": "أحرف",
+  "charsCount": {
+    "zero": "أحرف",
+    "one": "حرف",
+    "two": "حرف",
+    "few": "أحرف",
+    "many": "حرفًا",
+    "other": "حرف"
+  },
   "sessionChanges": "هذه الجلسة",
   "gitChanges": "Git / HEAD",
   "changesLimited": "بعض الملفات الكبيرة أو المستبعدة لا تدخل في العد التفصيلي.",
@@ -3005,6 +3013,8 @@
   "hunkCount": "المقاطع: {count}",
   "hunkNumber": "المقطع {number}",
   "hunkCut": "… {count} سطر إضافي (تدخل كلها في الملف)",
+  "diffLine": "السطر {line}",
+  "diffLines": "الأسطر من {from} إلى {to}",
   "hunkNotePlaceholder": "ملاحظة للوكيل (اختيارية)",
   "hunkApply": "تطبيق المختار ({count} من {total})",
   "hunkAcceptAll": "قبول الكل",

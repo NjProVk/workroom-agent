@@ -172,17 +172,23 @@ def _rel(p: Path) -> str:
         return p.as_posix()
 
 
-def _clip(text: str, max_lines: int = DIFF_PREVIEW_LINES, max_chars: int = DIFF_PREVIEW_CHARS) -> str:
+def _clip(text: str, max_lines: Optional[int] = None, max_chars: Optional[int] = None) -> str:
+    """The beginning of a change, by whole lines, and how many are left out. Only a line that is too long
+    by itself (a minified file) is cut inside."""
     if not text:
         return "(no changes)"
-    lines = text.splitlines()
-    clipped = lines[:max_lines]
-    result = "\n".join(clipped)
-    if len(result) > max_chars:
-        result = result[:max_chars]
-    if len(result) < len(text):
-        result += f"\n... [preview truncated: {len(lines) - len(clipped)} more line(s)] ..."
-    return result
+    room, lines, kept, cut = max_chars or DIFF_PREVIEW_CHARS, text.splitlines(), [], False
+    for line in lines[:max_lines or DIFF_PREVIEW_LINES]:
+        if len(line) > room:
+            if not any(row.startswith(("+", "-")) and not row.startswith(("+++ ", "--- ")) for row in kept):
+                kept.append(line[:room])
+                cut = True
+            break
+        kept.append(line)
+        room -= len(line) + 1
+    if cut or len(kept) < len(lines):
+        kept.append(f"... [preview truncated: {len(lines) - len(kept)} more line(s)] ...")
+    return "\n".join(kept)
 
 
 # ======================================================================================
@@ -477,7 +483,7 @@ def _skip_write(*args, **kwargs):
 @require_confirmation("tool.writeFile",
                       title="tool.writeFileTitle",
                       deny_result="The user declined writing this file.",
-                      skip_if=_skip_write, tool="write_file")
+                      skip_if=_skip_write, tool="write_file", whole=("preview",))
 def _write_confirmed(path: str, content: str, preview: str = "") -> str:
     return _apply_write(path, content)
 
@@ -485,7 +491,7 @@ def _write_confirmed(path: str, content: str, preview: str = "") -> str:
 @require_confirmation("tool.editFile",
                       title="tool.editFileTitle",
                       deny_result="The user declined this edit.",
-                      skip_if=_skip_write, tool="edit_file")
+                      skip_if=_skip_write, tool="edit_file", whole=("preview",))
 def _edit_confirmed(path: str, old_string: str, new_string: str,
                     replace_all: bool = False, preview: str = "") -> str:
     return _apply_edits(path, [{"old_string": old_string, "new_string": new_string,
@@ -495,7 +501,7 @@ def _edit_confirmed(path: str, old_string: str, new_string: str,
 @require_confirmation("tool.multiEdit",
                       title="tool.multiEditTitle",
                       deny_result="The user declined this edit.",
-                      skip_if=_skip_write, tool="multi_edit")
+                      skip_if=_skip_write, tool="multi_edit", whole=("preview",))
 def _multi_edit_confirmed(path: str, edits: List[Dict[str, Any]], preview: str = "") -> str:
     return _apply_edits(path, edits)
 
@@ -503,7 +509,7 @@ def _multi_edit_confirmed(path: str, edits: List[Dict[str, Any]], preview: str =
 @require_confirmation("tool.applyPatch",
                       title="tool.applyPatchTitle",
                       deny_result="The user declined applying this patch.",
-                      skip_if=_skip_write, tool="apply_patch")
+                      skip_if=_skip_write, tool="apply_patch", whole=("preview",))
 def _patch_confirmed(patch: str, preview: str = "", fuzzy: bool = True) -> str:
     return _apply_patch(patch, fuzzy=fuzzy)
 

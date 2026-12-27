@@ -16,6 +16,9 @@ All notable changes to Workroom Agent are listed here. The format follows
 - An old request can be reworded: the agent changes only what that request made, and nothing after it is lost. The message goes
   to the end of the chat, so the cache of the model server stays. Arrows on the card lead between the earlier words and the new.
 - If the agent touches lines of other requests on the way, the card shows them, and you can give them back without a model.
+- A change of a file is easier to read. Where a part of it stands is said in words, "Lines 3–9" or "New file", in a band apart
+  from the code, and not as `@@ -3,6 +3,7 @@`: in the card that asks, the changes of a chat, the files of a turn, the review by
+  parts and on the phone. `=>` and `!=` are no longer drawn there as one sign.
 - The list of chats says how many subagents of each chat are working now, in words under its title ("shop · 3 subagents"), and
   the chat's circle turns until the last one is done. A chat whose main agent had answered while its subagents went on looked
   asleep. A collapsed workspace says what goes on in it: an agent works, a chat waits for an answer, a new answer has come.
@@ -38,6 +41,8 @@ All notable changes to Workroom Agent are listed here. The format follows
   the agent made a file for a check and put it away could not be reverted at all. Such a file is no longer counted among the
   turn's changes either.
 - Closing the app while only subagents work asks first, as it does for a working chat. It closed at once, and their work was lost.
+- The card that asks about a change of a file shows all of it, in one scroll. It showed the first 320 characters, cut inside a
+  line, and you approved the rest unseen. A main agent that answers for its subagents judged by the same 320 characters.
 - A subagent that asks for your permission after the main agent has answered marks its chat in the list as waiting for you. The
   chat looked free there.
 - When the app goes away in the middle, subagents left at work by a main agent that had answered are marked as interrupted. They

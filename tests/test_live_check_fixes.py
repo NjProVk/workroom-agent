@@ -155,6 +155,10 @@ def test_an_edit_is_shown_as_its_change_with_every_line_in_its_place():
     assert change_lines(question, blank=True) == whole and change_lines(question, 3, blank=True) == [*whole[:3], f"… (+{len(whole) - 3})"]
     assert change_lines(question) == [line for line in whole if line != " "]  # a message has no empty lines of the code around
     assert change_lines({"view": {"rows": []}}) == []
+    # To a person in a messenger the place is said in words.
+    words = {"diffLines": "Lines {from}–{to}", "diffLine": "Line {line}", "hunkNewFile": "new file"}.get
+    assert change_lines(question, text=words)[0] == "[Lines 7–11]" and change_lines({"view": {"diff": ["@@ -0,0 +1 @@", "+a"]}}, text=words) == ["[new file]", "+a"]
+    assert change_lines({"view": {"diff": ["@@ -9 +8 @@", "-a", "+b", "@@ -1,20 +0,0 @@"]}}, text=words) == ["[Line 8]", "-a", "+b", "[Lines 1–20]"]
 
 
 def test_the_engines_own_card_shows_the_call_itself():

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import re
 import socket
 
 import pytest
@@ -144,8 +145,12 @@ def test_a_phone_pairs_reads_a_chat_answers_and_writes(served):
     page.locator(".dock .dock-row button").first.click()
     expect(page.locator("#title")).to_have_text("Изменения · 1")
     expect(page.locator(".file-name strong")).to_have_text("cart.py")
-    expect(page.locator(".diff .minus").first).to_have_text("-def total(p):")
-    expect(page.locator(".diff .plus").first).to_have_text("+def total(p, d=0):")
+    expect(page.locator(".diff .remove").first).to_have_text("-def total(p):")
+    expect(page.locator(".diff .add").first).to_have_text("+def total(p, d=0):")
+    # Where it stands is said in words, as in the window, in a band apart from the code.
+    place = page.locator(".diff .place").first
+    expect(place).to_have_text(re.compile(r"^Строк[аи] \d"))
+    assert "@@" not in page.locator(".diff").first.inner_text() and place.evaluate("(node) => parseFloat(getComputedStyle(node).marginBottom)") >= 6
     expect(page.locator(".dock button.danger")).to_have_count(0)  # this turn changed no file with the file tools
     page.screenshot(path=str(ARTIFACTS / "phone-changes.png"))
     page.locator("#back").click()

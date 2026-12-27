@@ -111,7 +111,7 @@ def test_an_approval_is_the_engines_own_card_in_the_interface_language(page, lan
     expect(facts).to_contain_text('write_file')
     expect(facts).to_contain_text('result.txt')
     # The change by itself; the key legend became the buttons' tips, the call's number is dropped.
-    expect(card.locator('.question-diff > span')).to_have_text(['@@ -0,0 +1 @@', '+GUI works'])
+    expect(card.locator('.question-diff > span')).to_have_text([strings(language)["hunkNewFile"], '+GUI works'])
     expect(card.locator('.question-body > p')).to_have_count(0)
     expect(card.locator('.question-body')).not_to_contain_text('#w1')
     expect(card.locator('details.question-engine')).to_have_count(0)

@@ -1004,12 +1004,13 @@ class Worker:
         # Lines the card draws in a block of its own (an MCP tool's change) leave its facts.
         dropped = set(extra.pop("view_drop", None) or ())
         seen = "\n".join(line for line in str(message or "").splitlines() if line not in dropped) if dropped else message
+        view = question_view(seen, command, CURRENT_MCP_CALL.get(), call=asked_call, reason=self.card_reason(extra.get("reason") or ""),
+                             plan=extra.get("plan"), plan_id=extra.get("plan_id") or "") if kind != "text" else None
+        if view and view.get("diff"):
+            message = str(message)[:6000]  # the change is whole in the card's own lines
         emit("question", {"id": identifier, "kind": kind, "message": message,
                           "default": None if options else default, "options": options or None,
-                          "view": question_view(seen, command, CURRENT_MCP_CALL.get(), call=asked_call,
-                                                reason=self.card_reason(extra.get("reason") or ""),
-                                                plan=extra.get("plan"), plan_id=extra.get("plan_id") or "")
-                          if kind != "text" else None,
+                          "view": view,
                           "subagent_id": subagent["id"] if subagent else None, "subagent_name": subagent["name"] if subagent else None,
                           "mcp": CURRENT_MCP_CALL.get(), "note": note or None, "call": call, **(extra or {})})
         asked, waited = time.time(), None
@@ -1093,6 +1094,9 @@ class Worker:
         # A chat of a version before that asked without them goes on so (services/store.py, BEGAN).
         from agent_sim.tools.ask_user_tool import offer_places
         offer_places(bool(options.get("chat_began", True)))
+        # A card is scrolled: the change of a file can be read to its end there before it is approved.
+        from agent_sim.tools import file_tools
+        file_tools.DIFF_PREVIEW_LINES, file_tools.DIFF_PREVIEW_CHARS = 5000, 200_000
         # Settings -> Proxies: the agent's commands go through the proxy chosen for them.
         from agent_sim.tools import console_tools
         from sim_gui.services.proxies import console_env, console_setup

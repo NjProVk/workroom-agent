@@ -242,7 +242,7 @@ LONG_WORK = 15_000  # ms of work after which the page is told that its request i
 VOLATILE_KEYS = ("question", "pause", "activity", "goal", "retry", "help", "picked")
 # Large values that are replaced whole when they change, never written to: they go to the page then
 # and not with every piece of an answer.
-RARELY_CHANGED = ("changes", "context_breakdown", "options", "layers")
+RARELY_CHANGED = ("changes", "context_breakdown", "options", "layers", "question")
 # Events of a turn, dropped while the engine ends one whose message was cancelled (Bridge.undo).
 OF_A_TURN = SPOKEN | {"question", "telemetry", "stats", "status", "pause", "turn_usage", "turn_timeline", "turn_finished", "turn_files",
                       "steering_left", "context_breakdown", "chat_title"}
@@ -4895,7 +4895,7 @@ class Bridge(QObject):
         if not rows:
             lines.append(str(question.get("message") or "").strip()[:2000])
         from .task_queue import change_lines, plan_text
-        if change := change_lines(question):
+        if change := change_lines(question, text=text):
             lines += ["", *change]
         if plan_text(question):
             lines += ["", plan_text(question)]  # a plan is approved as written, never unseen

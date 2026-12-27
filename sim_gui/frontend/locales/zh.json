@@ -597,6 +597,9 @@
   "viewChanges": "查看更改",
   "lines": "行",
   "chars": "字符",
+  "charsCount": {
+    "other": "个字符"
+  },
   "sessionChanges": "本次会话",
   "gitChanges": "Git / HEAD",
   "changesLimited": "详细统计不含部分过大或已排除的文件。",
@@ -2915,6 +2918,8 @@
   "hunkCount": "{count} 个改动块",
   "hunkNumber": "改动块 {number}",
   "hunkCut": "… 还有 {count} 行（均会写入文件）",
+  "diffLine": "第 {line} 行",
+  "diffLines": "第 {from}–{to} 行",
   "hunkNotePlaceholder": "给智能体的备注（可选）",
   "hunkApply": "应用所选项（{count}/{total}）",
   "hunkAcceptAll": "全部接受",

@@ -600,6 +600,12 @@
   "viewChanges": "Посмотреть изменения",
   "lines": "строки",
   "chars": "символы",
+  "charsCount": {
+    "one": "символ",
+    "few": "символа",
+    "many": "символов",
+    "other": "символа"
+  },
   "sessionChanges": "Эта сессия",
   "gitChanges": "Git / HEAD",
   "changesLimited": "Часть больших или исключённых файлов не включена в подробный подсчёт.",
@@ -2969,6 +2975,8 @@
   "hunkCount": "кусков: {count}",
   "hunkNumber": "Кусок {number}",
   "hunkCut": "… ещё строк: {count} (в файл попадут все)",
+  "diffLine": "Строка {line}",
+  "diffLines": "Строки {from}–{to}",
   "hunkNotePlaceholder": "Комментарий агенту (необязательно)",
   "hunkApply": "Применить выбранное ({count} из {total})",
   "hunkAcceptAll": "Принять всё",

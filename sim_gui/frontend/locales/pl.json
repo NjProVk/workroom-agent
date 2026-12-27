@@ -600,6 +600,12 @@
   "viewChanges": "Pokaż zmiany",
   "lines": "wierszy",
   "chars": "znaków",
+  "charsCount": {
+    "one": "znak",
+    "few": "znaki",
+    "many": "znaków",
+    "other": "znaku"
+  },
   "sessionChanges": "Ta sesja",
   "gitChanges": "Git / HEAD",
   "changesLimited": "Szczegółowe zestawienie pomija część dużych i wykluczonych plików.",
@@ -2969,6 +2975,8 @@
   "hunkCount": "Fragmenty: {count}",
   "hunkNumber": "Fragment {number}",
   "hunkCut": "… jeszcze {count} wierszy (wszystkie trafią do pliku)",
+  "diffLine": "Wiersz {line}",
+  "diffLines": "Wiersze {from}–{to}",
   "hunkNotePlaceholder": "Notatka dla agenta (opcjonalnie)",
   "hunkApply": "Zastosuj wybrane ({count} z {total})",
   "hunkAcceptAll": "Zaakceptuj wszystko",

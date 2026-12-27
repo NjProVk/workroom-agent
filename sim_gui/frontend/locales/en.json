@@ -598,6 +598,10 @@
   "viewChanges": "View changes",
   "lines": "lines",
   "chars": "characters",
+  "charsCount": {
+    "one": "character",
+    "other": "characters"
+  },
   "sessionChanges": "This session",
   "gitChanges": "Git / HEAD",
   "changesLimited": "Some large or excluded files are not included in detailed counts.",
@@ -2864,6 +2868,8 @@
   "hunkCount": "{count} hunks",
   "hunkNumber": "Hunk {number}",
   "hunkCut": "… {count} more lines (all of them go into the file)",
+  "diffLine": "Line {line}",
+  "diffLines": "Lines {from}–{to}",
   "hunkNotePlaceholder": "A note for the agent (optional)",
   "hunkApply": "Apply the chosen ({count} of {total})",
   "hunkAcceptAll": "Accept all",

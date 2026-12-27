@@ -260,6 +260,7 @@ def require_confirmation(
     skip_if: Callable[[dict[str, Any]], bool] | None = None,
     tool: str | None = None,
     shown: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
+    whole: tuple[str, ...] = (),
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """
     Decorator: y/n/a/r before the function runs; 'a' answers are kept in memory only.
@@ -275,6 +276,8 @@ def require_confirmation(
         tool: The tool this confirms, when the decorated function is a helper of it
             (edit_file confirms through _edit_confirmed): permission rules, modes such as
             acceptEdits, and the runtime's grant for the call all name the tool.
+        whole: The arguments the question shows as they are, however long: the change of a file, which its
+            tool has cut by a measure of its own. What is left out here would be approved unseen.
     """
     def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
         tool_name = tool or func.__name__
@@ -332,9 +335,9 @@ def require_confirmation(
                 except Exception:
                     pass
 
-            def _fmt(v: Any) -> str:
+            def _fmt(name: str, v: Any) -> str:
                 s = str(v)
-                if len(s) <= 320:
+                if len(s) <= 320 or name in whole:
                     return s
                 return s[:320] + "\n" + t("confirm.truncated", total=len(s))
 
@@ -346,7 +349,7 @@ def require_confirmation(
                 except Exception:
                     told = ctx
             for k, v in told.items():
-                msg = msg.replace("{" + k + "}", _fmt(v))
+                msg = msg.replace("{" + k + "}", _fmt(k, v))
 
             options = {"session_scope": t("confirm.scopeCall")} if destructive else {}
             decision = confirm_action(msg, title=text_of(title), is_allowed=allowed_here,

@@ -76,7 +76,7 @@ def test_an_edit_waits_with_its_change_in_colours(page):  # noqa: F811
     expect(card.locator('.question-facts dt')).to_have_text(['Инструмент', 'Изменить файл'])
     change = card.locator('.question-diff')
     assert change.evaluate("(node) => [...node.children].map((line) => [line.className, line.textContent])") == [
-        ["head", lines[0]], ["", lines[1]], ["del", lines[2]], ["add", lines[3]], ["", lines[4]]]
+        ["diff-line diff-place", "Строки 1–3"], ["diff-line", lines[1]], ["diff-line diff-remove", lines[2]], ["diff-line diff-add", lines[3]], ["diff-line", lines[4]]]
     expect(card.locator('[data-action="answer"][data-value="y"]')).to_be_in_viewport()
 
 

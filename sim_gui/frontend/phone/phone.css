@@ -463,14 +463,31 @@ code,
   font-size: 12px;
   white-space: pre;
 }
-.diff .plus {
+.diff .add {
   background: color-mix(in srgb, var(--ok) 18%, transparent);
 }
-.diff .minus {
+.diff .remove {
   background: color-mix(in srgb, var(--danger) 18%, transparent);
 }
-.diff .hunk {
+.diff .note,
+.diff .place {
   color: var(--muted);
+}
+.diff .place {
+  margin-block: 6px;
+  padding-block: 4px;
+  border-block: 1px solid var(--line);
+  font-family: inherit;
+}
+.diff .place:first-child {
+  margin-top: 0;
+  border-top: 0;
+}
+.diff .place::first-letter {
+  text-transform: uppercase;
+}
+[dir="rtl"] .diff .place {
+  direction: rtl;
 }
 .toast {
   position: fixed;

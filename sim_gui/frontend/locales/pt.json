@@ -599,6 +599,11 @@
   "viewChanges": "Ver alterações",
   "lines": "linhas",
   "chars": "caracteres",
+  "charsCount": {
+    "one": "caractere",
+    "many": "caracteres",
+    "other": "caracteres"
+  },
   "sessionChanges": "Esta sessão",
   "gitChanges": "Git / HEAD",
   "changesLimited": "A contagem detalhada exclui alguns arquivos grandes ou ignorados.",
@@ -2946,6 +2951,8 @@
   "hunkCount": "Trechos: {count}",
   "hunkNumber": "Trecho {number}",
   "hunkCut": "… mais {count} linhas (todas serão gravadas)",
+  "diffLine": "Linha {line}",
+  "diffLines": "Linhas {from}–{to}",
   "hunkNotePlaceholder": "Nota para o agente (opcional)",
   "hunkApply": "Aplicar seleção ({count} de {total})",
   "hunkAcceptAll": "Aceitar tudo",

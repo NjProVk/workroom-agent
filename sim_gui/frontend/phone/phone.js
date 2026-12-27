@@ -13,13 +13,9 @@
   const state = { texts: {}, viewOnly: false, language: "en", timer: 0, route: "", drawn: "", drafts: {}, answered: new Set() };
   const t = (key, values = {}) => Object.entries(values).reduce((text, [name, value]) => text.replace("{" + name + "}", value), Way.text(state.texts[key] || key));
 
-  /* A file's change, line by line. */
-  function changed(rows) {
-    const lines = el("div", "diff");
-    for (const text of rows)
-      lines.append(el("code", text.startsWith("+") ? "plus" : text.startsWith("-") ? "minus" : /^(@@|—|…)/.test(text) ? "hunk" : "", text || " "));
-    return lines;
-  }
+  /* A file's change, line by line, as in the window. */
+  const changeLines = ChangeLines.create({ t });
+  const changed = (rows) => add(el("div", "diff"), ...changeLines.read(rows).map(([kind, words]) => el("code", kind, words || " ")));
   /* An element with a class, text and children; attributes whose value is null are left out. */
   function el(tag, className = "", text = "", attributes = {}) {
     const node = document.createElement(tag);

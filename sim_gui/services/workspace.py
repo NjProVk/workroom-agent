@@ -148,8 +148,8 @@ def diff_file(project: str, relative: str) -> dict:
     if not content:
         content = git(project, "diff", *SAFE_DIFF, "--no-color", "--", relative).stdout.decode("utf-8", errors="replace")
     if not content and path.is_file():
-        text = read_file(project, relative)["content"]
-        content = f"--- /dev/null\n+++ b/{relative}\n" + "\n".join("+" + line for line in text.splitlines())
+        lines = read_file(project, relative)["content"].splitlines()
+        content = f"--- /dev/null\n+++ b/{relative}\n@@ -0,0 +1,{len(lines)} @@\n" + "\n".join("+" + line for line in lines)
     return {"path": relative, "content": content[:300000]}
 
 

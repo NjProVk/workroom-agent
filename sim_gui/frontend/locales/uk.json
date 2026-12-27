@@ -600,6 +600,12 @@
   "viewChanges": "Переглянути зміни",
   "lines": "рядків",
   "chars": "символів",
+  "charsCount": {
+    "one": "символ",
+    "few": "символи",
+    "many": "символів",
+    "other": "символу"
+  },
   "sessionChanges": "Поточна сесія",
   "gitChanges": "Git / HEAD",
   "changesLimited": "Детальні підрахунки не включають деякі великі або виключені файли.",
@@ -2969,6 +2975,8 @@
   "hunkCount": "Фрагментів: {count}",
   "hunkNumber": "Фрагмент {number}",
   "hunkCut": "… ще рядків: {count} (усі потраплять у файл)",
+  "diffLine": "Рядок {line}",
+  "diffLines": "Рядки {from}–{to}",
   "hunkNotePlaceholder": "Примітка для агента (необов’язково)",
   "hunkApply": "Застосувати вибране ({count} з {total})",
   "hunkAcceptAll": "Прийняти все",

@@ -93,12 +93,14 @@
   t.plain = (key) =>
     translations[state.settings.language]?.[key] ?? translations.en?.[key] ?? translations.ru?.[key] ?? key;
   const pluralRules = new Map();
-  function plural(key, count) {
+  /* The word alone, in the form it has after this number. */
+  function counted(key, count) {
     const language = state.settings.language || "en";
     if (!pluralRules.has(language)) pluralRules.set(language, new Intl.PluralRules(language));
     const forms = t(key);
-    return `${formatNumber(count)} ${forms[pluralRules.get(language).select(count)] ?? forms.other}`;
+    return forms[pluralRules.get(language).select(count)] ?? forms.other;
   }
+  const plural = (key, count) => `${formatNumber(count)} ${counted(key, count)}`;
   const { apart } = Way;
   // The parts of a list with the comma of the interface's language between them, and those of a line of facts.
   const listed = (parts) => parts.filter(Boolean).map(apart).join({ ar: "، ", ur: "، ", zh: "，" }[state.settings.language] || ", ");
@@ -1834,11 +1836,8 @@
   }
   const changesTabButton = (scope, path = "") =>
     `<button class="icon-button small changes-tab-open" data-action="changes-tab-open" data-scope="${scope}"${path ? ` data-path="${escape(path)}"` : ""} title="${escape(t("openInTab"))}" aria-label="${escape(t("openInTab"))}">${icon("maximize")}</button>`;
-  /* A difference as coloured lines: added, removed, and the headers of its parts. */
-  function diffMarkup(content, extra = "") {
-    return `<pre class="file-preview ${extra}">${content.split("\n").map((line) =>
-      `<span class="diff-line ${line.startsWith("+++") || line.startsWith("---") || line.startsWith("@@") ? "diff-header" : line.startsWith("+") ? "diff-add" : line.startsWith("-") ? "diff-remove" : ""}">${escape(line)}</span>`).join("")}</pre>`;
-  }
+  const changeLines = ChangeLines.create({ t, escape, formatNumber });
+  const diffMarkup = (content, extra = "") => `<pre class="file-preview ${extra}">${changeLines.markup(content.split("\n"))}</pre>`;
 
   const pinnedPanels = () => state.settings.pinned_panels || [];
   const isPinned = (tab) => pinnedPanels().some((row) => row.tab === tab);
@@ -2364,8 +2363,7 @@
     // The last rows of an MCP call's card are its arguments: each whole, with its lines kept.
     const argsFrom = view ? view.rows.length - (view.args || 0) : 0;
     // An edit's change, or what an MCP server changed in a tool: each line as it is, those added and taken away in their colours.
-    const changed = (lines) => `<pre class="question-diff">${lines.map((line) =>
-      `<span class="${/^\+/.test(line) ? "add" : /^-/.test(line) ? "del" : /^(—|@@|…)/.test(line) ? "head" : ""}">${escape(line)}</span>`).join("")}</pre>`;
+    const changed = (lines) => `<pre class="question-diff">${changeLines.markup(lines)}</pre>`;
     const body = view
       ? (view.rows.length ? `<dl class="question-facts">${view.rows.map(([key, value], index) =>
           `<div${index >= argsFrom ? ` class="question-arg${question.purpose === "lock_add" ? " whole" : ""}"` : ""}><dt>${escape(Way.text(key))}</dt><dd${key === "$" ? ' class="question-command"' : ""}>${/^watch/.test(question.purpose || "") && key !== "$" ? WatchersPage.whole(value, { t, escape }) : escape(value)}</dd></div>`).join("")}</dl>` : "") +
@@ -2416,15 +2414,13 @@
   function renderHunks(target, question) {
     const data = question.hunks || {};
     const items = data.items || [];
-    const lines = (hunk) => hunk.lines.map((line) =>
-      `<span class="diff-line ${line.startsWith("+") ? "diff-add" : line.startsWith("-") ? "diff-remove" : ""}">${escape(line)}</span>`).join("") +
-      (hunk.cut ? `<span class="diff-line diff-header">${escape(t("hunkCut").replace("{count}", hunk.cut))}</span>` : "");
+    const lines = (hunk) => changeLines.markup([...hunk.lines, ...(hunk.cut ? [`… (+${hunk.cut})`] : [])]);
     target.innerHTML =
       `<div class="question-header">${icon("diff")}${escape(t("hunkTitle"))}${question.subagent_name ? `<span class="question-agent">${icon("agents")}${escape(question.subagent_name)}</span>` : ""}</div>` +
       `<div class="hunk-file"><code title="${escape(data.path || "")}">${escape(data.path || "")}</code>${data.new_file ? `<em>${escape(t("hunkNewFile"))}</em>` : ""}<small>${escape(t("hunkCount").replace("{count}", items.length))}</small></div>` +
       `<div class="hunk-list">${items.map((hunk, index) =>
         `<section class="hunk on" data-hunk="${index}"><label class="hunk-head"><input type="checkbox" data-hunk-check="${index}" checked>` +
-        `<strong>${escape(t("hunkNumber").replace("{number}", index + 1))}</strong><code>${escape(hunk.header)}</code>` +
+        `<strong>${escape(t("hunkNumber").replace("{number}", index + 1))}</strong><small title="${escape(hunk.header)}">${escape(changeLines.place(hunk.header))}</small>` +
         `<span><b class="added">+${hunk.added}</b> <b class="removed">−${hunk.removed}</b></span></label>` +
         `<pre class="file-preview hunk-diff">${lines(hunk)}</pre></section>`).join("")}</div>` +
       `<input class="question-input" id="hunk-note" placeholder="${escape(t("hunkNotePlaceholder"))}">` +
@@ -2792,7 +2788,8 @@
   const MAX_FILES = 8, MAX_FILE_SIZE = 20 * 2 ** 20;
   /* "+42 lines · +820 characters", "−6 lines · −112 characters": what changed in one file. */
   function changedWords(file) {
-    const part = (cls, sign, lines, chars) => `<span class="${cls}">${Way.ltr(sign + (lines || 0))} ${escape(t("lines"))} · ${Way.ltr(sign + (chars || 0))} ${escape(t("chars"))}</span>`;
+    const part = (cls, sign, lines = 0, chars = 0) =>
+      `<span class="${cls}">${Way.ltr(sign + formatNumber(lines))} ${escape(counted("layerLines", lines))} · ${Way.ltr(sign + formatNumber(chars))} ${escape(counted("charsCount", chars))}</span>`;
     return part("added", "+", file.added, file.chars_added) + part("removed", "−", file.removed, file.chars_removed);
   }
   /* As much of a text as fits, up to a whole word. */
@@ -3660,7 +3657,7 @@
     const tab = diff && state.current ? changesTabButton(sessionDiff ? "session" : "git", path) : "";
     const node = freshDetails(), top = node.scrollTop, aside = node.querySelector(".file-preview")?.scrollLeft;
     node.innerHTML =
-      `<div class="file-back-row"><button class="file-back" data-action="refresh-details">${icon("arrow-left")}${escape(t("back"))}</button>${tab}</div>${sessionDiff ? `<div class="diff-statline">${changedWords(file)}</div>` : ""}${file.binary ? panelEmpty("files", t("binaryFile"), Way.along(fileSize(file.old_bytes), fileSize(file.new_bytes))) : `<pre class="file-preview">${lines.map((line, index) => (diff ? `<span class="diff-line ${line.startsWith("+++") || line.startsWith("---") || line.startsWith("@@") ? "diff-header" : line.startsWith("+") ? "diff-add" : line.startsWith("-") ? "diff-remove" : ""}">${escape(line)}</span>` : `<span class="code-line"><span class="line-number">${index + 1}</span><span class="line-text">${escape(line)}</span></span>`)).join("")}</pre>`}`;
+      `<div class="file-back-row"><button class="file-back" data-action="refresh-details">${icon("arrow-left")}${escape(t("back"))}</button>${tab}</div>${sessionDiff ? `<div class="diff-statline">${changedWords(file)}</div>` : ""}${file.binary ? panelEmpty("files", t("binaryFile"), Way.along(fileSize(file.old_bytes), fileSize(file.new_bytes))) : diff ? diffMarkup(file.content) : `<pre class="file-preview">${lines.map((line, index) => `<span class="code-line"><span class="line-number">${index + 1}</span><span class="line-text">${escape(line)}</span></span>`).join("")}</pre>`}`;
     if (!again) return;
     node.scrollTop = top;
     if (aside) node.querySelector(".file-preview")?.scrollTo({ left: aside });
@@ -6379,8 +6376,7 @@
           const target = $("#turn-diff");
           const diff = await rpc("turn_diff", { id: state.current.id, message_id: button.dataset.message, path: button.dataset.path });
           target.hidden = false;
-          target.innerHTML = diff.binary ? escape(t("binaryFile")) : (diff.content || t("turnDiffSame")).split("\n").map((line) =>
-            `<span class="${line.startsWith("+") && !line.startsWith("+++") ? "added" : line.startsWith("-") && !line.startsWith("---") ? "removed" : line.startsWith("@@") ? "hunk" : ""}">${escape(line)}</span>`).join("\n");
+          target.innerHTML = changeLines.markup((diff.binary ? t("binaryFile") : diff.content || t("turnDiffSame")).split("\n"));
           break;
         }
         case "turn-revert":
