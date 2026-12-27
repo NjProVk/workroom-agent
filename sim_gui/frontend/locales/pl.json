@@ -53,6 +53,13 @@
   "folderFilesStay": "Pliki z poprzedniego folderu nie zostały przeniesione: {names}",
   "connectionMoved": "Workroom Agent jest otwarty w innym oknie. To nie jest już aktualizowane i można je zamknąć.",
   "todoBegun": "Rozpoczęte, nieukończone",
+  "chatArchived": "Czat w archiwum",
+  "chatsArchived": {
+    "one": "czat w archiwum",
+    "few": "czaty w archiwum",
+    "many": "czatów w archiwum",
+    "other": "czatu w archiwum"
+  },
   "error": "Błąd",
   "working": "W toku",
   "args": "Argumenty",

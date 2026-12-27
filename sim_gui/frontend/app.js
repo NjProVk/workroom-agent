@@ -206,6 +206,11 @@
     placeToasts();
   }
 
+  /* What a notice said is so no longer. */
+  function unsay(key) {
+    for (const row of [...$("#toasts").children]) if (row._key === key) row.remove();
+  }
+
   /* Notices go beside what the user works in, never over it: in the chat, just above the message
      box with the cards over it, or above a menu open there; with a window open (Settings, Schemes),
      on the dimmed space under it, else just above its footer. With no room, under the header. */
@@ -718,8 +723,20 @@
     renderSidebar();
   }
 
+  /* The list of chats as the app has it now, and what of it the open chat shows of itself. */
+  function sessionsCame(sessions) {
+    state.sessions = sessions;
+    if (state.current) Object.assign(state.current, sessions.find((row) => row.id === state.current.id));
+    renderSidebar();
+    renderConversation();
+  }
+  /* Archived chats leave the list: where they are, and the way back while they are still in mind. */
+  function tellArchived(ids) {
+    if (ids.length) toast(ids.length > 1 ? plural("chatsArchived", ids.length) : t("chatArchived"), false, "archive",
+      [{ words: t("noteBack"), run: async () => sessionsCame((await rpc("session_bulk", { ids, action: "unarchive" })).sessions) }]);
+  }
   async function bulkAction(action, workspace = "") {
-    const ids = [...state.selected];
+    const ids = [...state.selected], leaving = ids.filter((id) => !state.sessions.find((row) => row.id === id)?.archived);
     const result = await rpc("session_bulk", { ids, action, workspace });
     state.sessions = result.sessions;
     if (state.current && result.done.includes(state.current.id)) {
@@ -729,6 +746,10 @@
     state.selected = new Set(result.skipped || []);
     renderSidebar();
     renderProject();
+    if (action === "archive") {
+      renderConversation();
+      return tellArchived(leaving);
+    }
     toast(result.skipped?.length ? t("bulkSkipped").replace("{count}", result.skipped.length)
       : plural("chatsDone", result.done.length));
   }
@@ -2275,6 +2296,10 @@
     $("#terminal-open").hidden = state.settings.terminal_enabled === false;
     locksPage.refresh();
     setMarkup($("#lock-chips"), session ? locksPage.chips(session) : "");
+    const archived = $("#archive-chip");
+    if (!session?.archived && archived === document.activeElement) $("#prompt").focus();
+    archived.hidden = !session?.archived;
+    if (session?.archived) setMarkup(archived, `${icon("archive")}<span>${escape(t("chatArchived"))}</span><b>${escape(t("noteBack"))}</b>`);
     if (session) {
       $("#session-title").textContent = session.title || t("untitled");
       $("#session-title").title = session.title || "";
@@ -6772,12 +6797,10 @@
           closePopover();
           const key = action === "pin" ? "pinned" : "archived";
           const selected = state.sessions.find(row => row.id === button.dataset.id) || state.current;
-          state.sessions = await rpc("session_action", {
-            id: selected.id,
-            action: key,
-            value: !selected[key],
-          });
-          renderSidebar();
+          const value = !selected[key];
+          sessionsCame(await rpc("session_action", { id: selected.id, action: key, value }));
+          if (value && key === "archived") tellArchived([selected.id]);
+          else unsay("archive");
           break;
         }
         case "secret-peek": {

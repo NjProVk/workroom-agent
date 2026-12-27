@@ -53,6 +53,11 @@
   "folderFilesStay": "Les fichiers du dossier précédent n’ont pas été repris : {names}",
   "connectionMoved": "Workroom Agent est ouvert dans une autre fenêtre. Celle-ci n’est plus mise à jour et peut être fermée.",
   "todoBegun": "Commencé, pas terminé",
+  "chatArchived": "Chat dans les archives",
+  "chatsArchived": {
+    "one": "chat dans les archives",
+    "other": "chats dans les archives"
+  },
   "error": "Erreur",
   "working": "En cours",
   "args": "Arguments",

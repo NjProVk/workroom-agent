@@ -15396,9 +15396,22 @@ button.facts-head:hover {
 }
 /* In a narrow window the signs stay, their words are in the tip. */
 @container app (max-width: 880px) {
-  .lock-chip span {
+  .lock-chips .lock-chip span {
     display: none;
   }
+}
+/* The open chat is in the archive: said in its head, with the way back. */
+.archive-chip {
+  flex: none;
+  margin-inline: 8px 6px;
+}
+.archive-chip[hidden] {
+  display: none;
+}
+.archive-chip b {
+  color: var(--accent);
+  font-size: calc(11px * var(--text-scale, 1));
+  font-weight: 600;
 }
 .lock-mark {
   display: inline-flex;

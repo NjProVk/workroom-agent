@@ -53,6 +53,11 @@
   "folderFilesStay": "Os arquivos da pasta anterior não foram levados: {names}",
   "connectionMoved": "O Workroom Agent está aberto em outra janela. Esta não é mais atualizada e pode ser fechada.",
   "todoBegun": "Iniciada, não concluída",
+  "chatArchived": "Chat no arquivo",
+  "chatsArchived": {
+    "one": "chat no arquivo",
+    "other": "chats no arquivo"
+  },
   "error": "Erro",
   "working": "Em execução",
   "args": "Argumentos",

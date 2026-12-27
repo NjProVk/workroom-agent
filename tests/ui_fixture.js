@@ -1000,13 +1000,15 @@
           session.options.permission_mode = args.mode;
           result = true;
           break;
-        case "session_action":
-          if (args.action === "rename") session.title = args.title ?? session.title;
-          else if (args.action === "move") session.workspace_id = args.workspace;
-          else session[args.action] = args.value;
+        case "session_action": {
+          const chat = sessions.find((row) => row.id === args.id) || session;
+          if (args.action === "rename") chat.title = args.title ?? chat.title;
+          else if (args.action === "move") chat.workspace_id = args.workspace;
+          else chat[args.action] = args.value;
           result = sessions;
           setTimeout(emit, 5);
           break;
+        }
         case "diagnostics":
           result = "[worker] Ready. No errors.";
           break;

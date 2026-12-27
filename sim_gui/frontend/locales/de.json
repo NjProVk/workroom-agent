@@ -53,6 +53,11 @@
   "folderFilesStay": "Dateien aus dem vorherigen Ordner wurden nicht übernommen: {names}",
   "connectionMoved": "Workroom Agent ist in einem anderen Fenster geöffnet. Dieses wird nicht mehr aktualisiert und kann geschlossen werden.",
   "todoBegun": "Begonnen, nicht beendet",
+  "chatArchived": "Chat im Archiv",
+  "chatsArchived": {
+    "one": "Chat im Archiv",
+    "other": "Chats im Archiv"
+  },
   "error": "Fehler",
   "working": "Läuft",
   "args": "Argumente",
