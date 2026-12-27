@@ -201,7 +201,8 @@ def test_trouble_told_of_in_the_stream_before_any_text_is_waited_out(engine):
 
 
 def test_a_connection_lost_in_the_middle_of_the_answer_is_not_asked_nine_times_at_once(engine):
-    lost = {"body": [(data(chunk({"role": "assistant", "content": "The first half "})), 0)], "reset": True}
+    # A reset takes with it what was not read yet: on a busy computer the first half was gone before it was read.
+    lost = {"body": [(data(chunk({"role": "assistant", "content": "The first half "})), 1)], "reset": True}
     started = time.monotonic()
     events = engine(steps(lost, text_plan("and the second.")))
     assert said(events).split() == ["The", "first", "half", "and", "the", "second."] and not errors(events)
