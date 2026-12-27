@@ -7152,6 +7152,15 @@ td.pp-pick {
 .mode-toggle > svg {
   margin-top: 1px;
 }
+.mode-toggle small {
+  display: grid;
+}
+.mode-toggle small > span {
+  grid-area: 1 / 1;
+}
+.mode-toggle small > [aria-hidden="true"] {
+  visibility: hidden;
+}
 /* The switch drawn as Settings draws its own. */
 .mode-switch {
   flex: none;

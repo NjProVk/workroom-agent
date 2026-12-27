@@ -3322,18 +3322,19 @@
      the next message); the system prompt opens its own list, with the way back here. */
   function modeMenu(anchor = $("#mode-button")) {
     const mode = modeState();
+    // Both of its texts have their room, whichever is shown: the rows around it stay where they are.
     const toggle = (action, name, label, help, on) =>
       `<button class="menu-item mode-toggle" data-action="${action}" role="menuitemcheckbox" aria-checked="${on}">` +
-      `${icon(name)}<span>${escape(label)}<small>${escape(help)}</small></span><i class="mode-switch${on ? " on" : ""}" aria-hidden="true"></i></button>`;
+      `${icon(name)}<span>${escape(label)}<small>${[on, !on].map((of, other) => `<span${other ? ' aria-hidden="true"' : ""}>${escape(t(help + (of ? "OnHelp" : "OffHelp")))}</span>`).join("")}</small></span>` +
+      `<i class="mode-switch${on ? " on" : ""}" aria-hidden="true"></i></button>`;
     popover(anchor, `<div class="mode-menu"><div class="menu-label">${escape(t("modeMenu"))}</div>` +
       (mode.agent
-        ? toggle("toggle-planning", "plan", t("planningOn"), t(mode.plans ? "planningOnHelp" : "planningOffHelp"), mode.plans) +
-          toggle("toggle-research", "globe", t("researchShort"), t(mode.researching ? "researchOnHelp" : "researchOffHelp"), mode.researching) +
-          // What the research is for: the profile, chosen here or in Settings -> Deep research.
-          (mode.researching
-            ? `<button class="menu-item mode-prompts mode-profile" data-action="research-profile-menu">${icon("layers")}` +
-              `<span>${escape(t("researchProfile"))}<small>${escape(research.title(research.active({ ...state.settings, ...chatMode() })))}</small></span>${icon("chevron-right")}</button>`
-            : "") +
+        ? toggle("toggle-planning", "plan", t("planningOn"), "planning", mode.plans) +
+          toggle("toggle-research", "globe", t("researchShort"), "research", mode.researching) +
+          // What the research is for: the profile, chosen here or in Settings -> Deep research. Its line is there either way, and
+          // the switch above it stays under the hand.
+          `<button class="menu-item mode-prompts mode-profile" data-action="research-profile-menu"${mode.researching ? "" : " disabled"}>${icon("layers")}` +
+          `<span>${escape(t("researchProfile"))}<small>${escape(research.title(research.active({ ...state.settings, ...chatMode() })))}</small></span>${icon("chevron-right")}</button>` +
           `<div class="menu-separator"></div>`
         : "") +
       `<button class="menu-item mode-prompts" data-action="prompt-menu">${icon("quote")}` +

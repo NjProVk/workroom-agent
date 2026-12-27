@@ -234,6 +234,24 @@ def test_a_double_click_takes_one_row_of_a_list(page, name):  # noqa: F811
     assert bins.count() == count - 1
 
 
+def test_the_buttons_of_a_prompt_stay_where_they_are(page):  # noqa: F811
+    """Taken off the start page, a prompt of the app gets a button of its own to be put back as it was: the pin stays under the hand."""
+    page.locator('[data-action="settings"]').first.click()
+    page.locator('#settings-nav-tabs [data-tab="prompts"]').click()
+    card = page.locator('.prompt-card:has([data-action="prompt-home"])').first
+    places = lambda: [card.locator(f'[data-action="prompt-{name}"]').bounding_box() for name in ("home", "edit", "delete")]  # noqa: E731
+    card.scroll_into_view_if_needed()
+    expect(card.locator('[data-action="prompt-reset"]')).to_have_count(0)
+    before, (x, y) = places(), middle(card.locator('[data-action="prompt-home"]'))
+    page.mouse.click(x, y)
+    expect(card.locator('[data-action="prompt-reset"]')).to_have_count(1)
+    assert places() == before
+    pinned = card.locator('[data-action="prompt-home"]').get_attribute("class")
+    page.mouse.click(x, y)
+    expect(card.locator('[data-action="prompt-home"]')).not_to_have_class(pinned)
+    expect(page.locator("#prompt-editor")).to_have_count(0)
+
+
 def test_a_link_pressed_twice_presses_nothing_on_the_page_it_opens(page):  # noqa: F811
     """Links are pressed twice by habit. Here the other page has its main switch where the link was: it is saved at once, and
     the app begins to listen."""
