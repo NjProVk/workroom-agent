@@ -233,3 +233,51 @@ def test_the_window_is_opened_before_the_app_behind_it_is_loaded(tmp_path, monke
     with pytest.raises(ValueError, match="a broken database"):
         web_host.run(Settings(tmp_path), start, FRONTEND, QIcon(), "chrome")
     assert order == ["window", "app", "closed"]  # no window is left without an app behind it
+
+
+def test_closing_the_window_asks_while_only_subagents_work(host):
+    """The main agent has answered and its subagents go on: they would end with the app, so the page asks as for a working chat."""
+    app, server, bridge = host
+    bridge.settings.save({"tray_enabled": False})
+    chat = bridge.store.create(bridge.settings.values["default_project"], {})
+    chat.update(status="idle", messages=[{"id": "m1", "role": "user", "text": "look at the cart", "attachments": [], "images": []}])
+    bridge.sessions[chat["id"]] = chat
+    finished, asked, failures = threading.Event(), [], []
+
+    def working(status):
+        bridge.receive(chat["id"], {"type": "subagent_status", "payload": {"id": "one", "name": "one", "status": status}})
+        bridge.publish_dirty()
+    working("running")
+    turn = QTimer()  # the page's thread asks, Qt's thread does
+    turn.timeout.connect(lambda: over.is_set() and not done.is_set() and (working("completed"), done.set()))
+    over, done = threading.Event(), threading.Event()
+    turn.start(50)
+
+    def drive():
+        try:
+            with playwright.sync_playwright() as pw:
+                browser = launch(pw)
+                for round_ in range(2):
+                    page, seen = browser.new_context(bypass_csp=True).new_page(), []
+                    page.on("dialog", lambda dialog, seen=seen: (seen.append(dialog.type), dialog.accept()))
+                    page.goto(server.url)
+                    page.wait_for_function("window.agentSimReady === true")
+                    page.wait_for_selector(".session-row .row-agents", state="detached" if round_ else "attached")
+                    page.mouse.click(700, 300)  # a page nobody has touched may not ask
+                    page.close(run_before_unload=True)
+                    waiting = browser.new_page()
+                    waiting.wait_for_timeout(500)
+                    waiting.close()
+                    asked.append(seen)
+                    over.set()
+                    done.wait(10)
+                browser.close()
+        except Exception as exc:
+            failures.append(exc)
+        finally:
+            finished.set()
+    threading.Thread(target=drive, daemon=True).start()
+    spin_until(app, finished.is_set, timeout=150)
+    turn.stop()
+    assert not failures, failures
+    assert asked == [["beforeunload"], []]

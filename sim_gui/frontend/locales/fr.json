@@ -625,6 +625,12 @@
   "subagentsPermissionHelp": "Le mode parent et le profil de l’agent fixent les limites. Ce choix peut les restreindre davantage.",
   "subagentsConcurrent": "Sous-agents simultanés",
   "noSubagents": "Aucun sous-agent pour le moment",
+  "rowAgents": {
+    "one": "sous-agent",
+    "many": "sous-agents",
+    "other": "sous-agents"
+  },
+  "rowAgentsHelp": "Sous-agents au travail en ce moment : {count}",
   "noSubagentsHelp": "Donnez à l’agent une grande tâche et demandez-lui d’en répartir les parties entre des sous-agents : leur travail apparaîtra ici.",
   "subagentsOffHelp": "Ce sont des assistants à qui l’agent confie des parties d’une tâche. Ils sont désactivés pour le moment.",
   "subagentsSettings": "Ouvrir les paramètres",

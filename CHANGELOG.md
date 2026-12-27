@@ -16,6 +16,9 @@ All notable changes to Workroom Agent are listed here. The format follows
 - An old request can be reworded: the agent changes only what that request made, and nothing after it is lost. The message goes
   to the end of the chat, so the cache of the model server stays. Arrows on the card lead between the earlier words and the new.
 - If the agent touches lines of other requests on the way, the card shows them, and you can give them back without a model.
+- The list of chats says how many subagents of each chat are working now, in words under its title ("shop · 3 subagents"), and
+  the chat's circle turns until the last one is done. A chat whose main agent had answered while its subagents went on looked
+  asleep. A collapsed workspace says what goes on in it: an agent works, a chat waits for an answer, a new answer has come.
 
 ### Fixed
 
@@ -34,6 +37,11 @@ All notable changes to Workroom Agent are listed here. The format follows
 - "Revert this turn" brings back the files the agent deleted with its own tool. They stayed in the trash, and a turn in which
   the agent made a file for a check and put it away could not be reverted at all. Such a file is no longer counted among the
   turn's changes either.
+- Closing the app while only subagents work asks first, as it does for a working chat. It closed at once, and their work was lost.
+- A subagent that asks for your permission after the main agent has answered marks its chat in the list as waiting for you. The
+  chat looked free there.
+- When the app goes away in the middle, subagents left at work by a main agent that had answered are marked as interrupted. They
+  counted as working for ever, and such a chat could not be deleted.
 - "Files changed" no longer counts the files the agent deleted: they lie in its trash inside the project, and a file made for
   a check and put away was counted from there.
 

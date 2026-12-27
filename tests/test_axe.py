@@ -133,6 +133,7 @@ HELPERS = """() => { const s = window.__fixture.session;
   s.subagents = { a1: agent('a1', 'Scout', 'running'), a2: agent('a2', 'Reviewer', 'completed'), a3: agent('a3', 'Tester', 'error') };
   const other = { id: 'other', title: 'Another chat', project: 'F:/work/atlas', status: 'idle', created: s.created, updated: s.updated, options: {}, stats: {}, subagents: {}, messages: [{ id: 'x', role: 'user', text: 'Hello', attachments: [] }] };
   s.messages.at(-1).blocks.push({ type: 'content', text: 'More in [the documentation](https://example.com/docs) of the project.' });
+  Object.assign(other, { agents_running: 2 }); s.agents_running = 1;
   window.__fixture.sessions.push(other);
   window.__fixture.send('session_summary', other);
   window.__fixture.emit(); }"""

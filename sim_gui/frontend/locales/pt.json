@@ -625,6 +625,12 @@
   "subagentsPermissionHelp": "O modo do agente principal e o perfil do subagente definem os limites. Esta opção pode restringir ainda mais as permissões.",
   "subagentsConcurrent": "Subagentes simultâneos",
   "noSubagents": "Ainda não há subagentes",
+  "rowAgents": {
+    "one": "subagente",
+    "many": "subagentes",
+    "other": "subagentes"
+  },
+  "rowAgentsHelp": "Subagentes trabalhando agora: {count}",
   "noSubagentsHelp": "Dê ao agente uma tarefa grande e peça que distribua as partes entre subagentes: o trabalho deles aparecerá aqui.",
   "subagentsOffHelp": "São ajudantes a quem o agente passa partes de uma tarefa. Agora estão desativados.",
   "subagentsSettings": "Abrir as configurações",

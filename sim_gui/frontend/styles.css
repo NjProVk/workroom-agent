@@ -142,6 +142,7 @@ samp,
 .brand > span,
 .session-row strong,
 .session-row small,
+.row-place > span,
 .session-topline h1,
 .surface-tab span,
 #header-project,
@@ -4599,6 +4600,42 @@ body.scrollbar-drag iframe {
 .workspace-name small {
   font-size: calc(9.5px * var(--text-scale, 1));
   color: var(--muted);
+}
+/* "shop · 3 subagents": the name of the folder gives way, how many work does not. */
+small.row-place {
+  display: flex;
+}
+.row-place > span {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.row-agents {
+  flex: none;
+  color: var(--accent);
+  font-weight: 550;
+}
+.row-place .row-agents {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.row-place .row-agents::before {
+  content: "·";
+  margin-inline: 5px;
+  color: var(--muted);
+}
+.row-agents.short {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: calc(10px * var(--text-scale, 1));
+  font-variant-numeric: tabular-nums;
+}
+.row-agents.short svg {
+  width: 12px;
+  height: 12px;
 }
 .workspace-chats {
   margin-block: 2px 6px;

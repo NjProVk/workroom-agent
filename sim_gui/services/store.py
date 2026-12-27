@@ -336,6 +336,11 @@ FAILED_RESULT = re.compile(r"\s*(?:(?:error|ошибка)(?::| (?:\w+ing|in|at|o
                            r"|the user declined |the action was not carried out)", re.I)
 
 
+def agents_at_work(session: dict) -> int:
+    """How many of a chat's subagents work now. They may go on after the main agent has answered: the chat is idle then."""
+    return sum(agent.get("status") == "running" for agent in (session.get("subagents") or {}).values())
+
+
 def apply_event(session: dict, event: dict) -> None:
     """Project core stream events into a serializable transcript, in stream order."""
     kind, payload = event.get("type"), event.get("payload")

@@ -144,9 +144,10 @@ class Window(QMainWindow):
             event.ignore()
             self.hide()
             return
-        active = 0 if self.quitting else sum(s["status"] in {"running", "starting", "waiting"} for s in self.bridge.sessions.values())
+        counts = self.bridge.activity_counts()
+        active = 0 if self.quitting else counts["running"] + counts["waiting"]
         # Commands the agent left running in the background end with the app as well.
-        background = 0 if self.quitting else sum(int(s.get("background_running") or 0) for s in self.bridge.sessions.values())
+        background = 0 if self.quitting else counts["background"]
         if active or background:
             question = self.settings.text("closeActive").format(count=active) if active else ""
             if background:

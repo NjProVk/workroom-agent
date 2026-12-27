@@ -33,7 +33,7 @@ from .scheme_team import EVENTS as TEAM_EVENTS
 from .schemes import SchemeRunner
 from .services.programs import PROGRAM_TOOLS
 from .services.settings import DEFAULTS, Settings, atomic_json
-from .services.store import BEGAN, Store, now, apply_event, backup_sessions, mend_continuation
+from .services.store import BEGAN, Store, agents_at_work, now, apply_event, backup_sessions, mend_continuation
 from .services import answer_extras, chat_titles, proxies, workspace, worktrees
 from .services import export as chat_export, extensions, notifications, search as chat_search
 from .services.outputs import Outputs
@@ -358,9 +358,11 @@ class Bridge(QObject):
                 session.pop("check", None)
                 session["check_fixes"] = 0
                 self.store.save(session)
-            if session.get("status") != "idle":
+            cut = session.get("status") != "idle"
+            if cut or agents_at_work(session):  # an answered chat's subagents went with their engine too
                 apply_event(session, {"type": "worker_exit"})
-                self.lost_turn(session, started)
+                if cut:
+                    self.lost_turn(session, started)
                 self.store.save(session)
             if session.get("background_running") or any(row.get("status") == "running" for row in session.get("background_tasks") or []):
                 stale_background(session)
@@ -1040,7 +1042,7 @@ class Bridge(QObject):
             raise ValueError(self.settings.text("attachedFileGone").replace("{name}", str(name)))
 
     def require_idle(self, session):
-        if session["status"] != "idle" or any(a.get("status") == "running" for a in session.get("subagents", {}).values()):
+        if session["status"] != "idle" or agents_at_work(session):
             raise ValueError("Stop the current run and its subagents first")
 
     def for_everyone(self):
@@ -1653,7 +1655,9 @@ class Bridge(QObject):
 
     @staticmethod
     def summary(session):
-        return {key: session[key] for key in SUMMARY_KEYS if key in session}
+        """A chat's row in the list. A subagent goes on, and may ask for the user's word, after the main agent has answered: the
+        chat's own status is "idle" then, so both are told apart from it."""
+        return {**{key: session[key] for key in SUMMARY_KEYS if key in session}, "agents_running": agents_at_work(session), "asks": bool(session.get("question"))}
 
     def summaries(self):
         return sorted((self.summary(s) for s in self.sessions.values()), key=lambda s: s["updated"], reverse=True)
@@ -1756,9 +1760,10 @@ class Bridge(QObject):
                 self.published_agents.pop(identifier, None)
                 continue
             self.published_summaries[identifier] = summary
+            counted = {key: summary[key] for key in ("agents_running", "asks")}
             previous = self.published.get(identifier)
             if self.incremental and not full and previous is not None and session["messages"]:
-                delta = {key: value for key, value in session.items() if key not in STREAM_EXCLUDED}
+                delta = {**{key: value for key, value in session.items() if key not in STREAM_EXCLUDED}, **counted}
                 parts = self.published_parts.setdefault(identifier, {})
                 for key in RARELY_CHANGED:
                     if key in session and parts.get(key) is not session[key]:
@@ -1779,7 +1784,7 @@ class Bridge(QObject):
                 self.published[identifier] = state or empty
                 self.notify("session_delta", delta)
             else:
-                self.notify("session", session)
+                self.notify("session", {**session, **counted})
                 self.published[identifier] = self.tail_delta(session, None)[1] or empty
                 self.published_agents[identifier] = {key: self.tail_delta(agent, None)[1]
                                                      for key, agent in (session.get("subagents") or {}).items()}
@@ -3501,7 +3506,7 @@ class Bridge(QObject):
             return  # the next turn starts anyway; the check comes when that one ends
         if self.help.hold(session, lambda: self.goal_after_turn(sid)):
             return  # advice of a stronger model starts the next turn
-        if any(agent.get("status") == "running" for agent in (session.get("subagents") or {}).values()):
+        if agents_at_work(session):
             # A subagent at work: its report starts a turn; the check waits for a turn after it. A command
             # in the background does not hold it: a server never ends, and the judge is told it runs.
             goal["waiting"] = True
@@ -3985,10 +3990,14 @@ class Bridge(QObject):
         return queued
 
     def activity_counts(self):
-        sessions = list(self.sessions.values())
-        return {"running": sum(row["status"] in {"running", "starting"} for row in sessions),
-                "waiting": sum(row["status"] == "waiting" for row in sessions),
-                "background": sum(int(row.get("background_running") or 0) for row in sessions)}
+        counts = {"running": 0, "waiting": 0, "background": 0}
+        for row in list(self.sessions.values()):
+            counts["background"] += int(row.get("background_running") or 0)
+            if row["status"] == "waiting" or row.get("question"):
+                counts["waiting"] += 1
+            elif row["status"] in {"running", "starting"} or agents_at_work(row):
+                counts["running"] += 1
+        return counts
 
     def set_bookmark(self, args):
         """A message the user wants to find again; the list is in "Bookmarks"."""
@@ -5558,7 +5567,7 @@ class Bridge(QObject):
         idle = sorted((s for s in self.sessions.values() if s["status"] == "idle" and s["id"] in self.processes
                        and s["id"] not in kept
                        and not s.get("browser_connected") and not s.get("background_running")
-                       and not any(a.get("status") == "running" for a in s.get("subagents", {}).values())),
+                       and not agents_at_work(s)),
                       key=lambda s: s["updated"], reverse=True)
         for session in idle[2:]:
             self.replace_process(session["id"], patience=4000)  # a message sent meanwhile starts another engine

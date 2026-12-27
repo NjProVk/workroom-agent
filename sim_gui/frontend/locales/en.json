@@ -624,6 +624,11 @@
   "subagentsPermissionHelp": "Bounded by the parent mode and the agent profile; this choice can further restrict permissions.",
   "subagentsConcurrent": "Concurrent subagents",
   "noSubagents": "No subagents yet",
+  "rowAgents": {
+    "one": "subagent",
+    "other": "subagents"
+  },
+  "rowAgentsHelp": "Subagents at work now: {count}",
   "noSubagentsHelp": "Give the agent a large task and ask it to share the parts out to subagents: their work shows up here.",
   "subagentsOffHelp": "These are helpers the agent gives parts of a task to. They are switched off now.",
   "subagentsSettings": "Open settings",

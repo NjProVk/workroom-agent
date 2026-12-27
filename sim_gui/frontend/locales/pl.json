@@ -626,6 +626,13 @@
   "subagentsPermissionHelp": "Ograniczone przez tryb nadrzędny i profil agenta. Tu można dodatkowo zawęzić uprawnienia.",
   "subagentsConcurrent": "Równolegli podagenci",
   "noSubagents": "Brak podagentów",
+  "rowAgents": {
+    "one": "podagent",
+    "few": "podagentów",
+    "many": "podagentów",
+    "other": "podagenta"
+  },
+  "rowAgentsHelp": "Podagenci pracujący teraz: {count}",
   "noSubagentsHelp": "Daj agentowi duże zadanie i poproś, żeby rozdzielił jego części między podagentów: ich praca pojawi się tutaj.",
   "subagentsOffHelp": "To pomocnicy, którym agent przekazuje części zadania. Teraz są wyłączeni.",
   "subagentsSettings": "Otwórz ustawienia",

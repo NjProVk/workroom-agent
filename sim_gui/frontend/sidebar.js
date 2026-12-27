@@ -1,8 +1,12 @@
 /* Workspaces and their chats, one tree. A chat without a workspace sits under "Chats". */
 "use strict";
 window.Sidebar = (() => {
-  function create({ state, t, escape, icon, plural, basename, waits = () => "" }) {
-    const running = (session) => ["running", "starting", "waiting"].includes(session.status);
+  const running = (session) => ["running", "starting", "waiting"].includes(session.status);
+  /* Somebody works in a chat, or asks for the user's word there: its agent, or a subagent that goes on after the answer. */
+  const atWork = (session) => running(session) || session.agents_running > 0;
+  const asks = (session) => session.status === "waiting" || session.asks;
+
+  function create({ state, t, escape, icon, plural, basename, formatNumber, waits = () => "" }) {
 
     function age(value) {
       const minutes = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 60000));
@@ -12,19 +16,27 @@ window.Sidebar = (() => {
       return Math.floor(minutes / 1440) + " " + t("timeDays");
     }
 
+    /* What stands under a name, with what goes on there after it; the name gives way when both do not fit. */
+    const place = (name, more = "", title = "") => more
+      ? `<small class="row-place"><span>${escape(name)}</span><b class="row-agents"${title ? ` title="${escape(title)}"` : ""}>${escape(more)}</b></small>` : `<small>${escape(name)}</small>`;
+
     function row(session, nested) {
-      const status = session.status === "waiting"
+      const agents = session.agents_running || 0, working = agents ? t("rowAgentsHelp").replace("{count}", formatNumber(agents)) : "";
+      const status = asks(session)
         ? `<span class="row-state waiting" title="${escape(t("waiting"))}">${icon("shield")}</span>`
         : state.actionsAsk?.has(session.id) ? `<span class="row-state waiting" title="${escape(t("shownAsking"))}">${icon("question")}</span>`
-        : running(session) ? `<span class="row-running" title="${escape(t("running"))}"></span>` : "";
-      const place = waits(session) || (nested ? "" : `<small>${escape(session.temporary ? t("temporaryFolder") : basename(session.project))}</small>`);
+        : atWork(session) ? `<span class="row-running" title="${escape(running(session) ? t("running") : working)}"></span>` : "";
+      const waiting = waits(session), words = !waiting && !nested;
+      const under = waiting || (nested ? "" : place(session.temporary ? t("temporaryFolder") : basename(session.project), agents ? plural("rowAgents", agents) : "", working));
+      // A row with no room for the words: the sign of the "Subagents" tab and the number.
+      const mark = agents && !words ? `<span class="row-agents short" role="img" title="${escape(working)}" aria-label="${escape(working)}">${icon("agents")}<b>${formatNumber(agents)}</b></span>` : "";
       // Several chats chosen at once (Ctrl or Shift and a click): each row shows a tick box.
       const choosing = state.selected?.size > 0;
       const chosen = choosing && state.selected.has(session.id);
       return `<button class="session-row ${session.id === state.current?.id ? "active" : ""}${chosen ? " selected" : ""}" data-action="session" data-id="${escape(session.id)}" title="${escape(session.description || session.title)}"${session.id === state.current?.id ? ' aria-current="true"' : ""}${choosing ? ` aria-pressed="${chosen}"` : ""}>` +
         (choosing ? `<span class="row-check" aria-hidden="true">${chosen ? icon("check") : ""}</span>` : "") +
-        `<span class="session-row-text"><strong>${session.parent_id ? `<span class="row-child" title="${escape(t("subSession"))}">↳</span>` : ""}${escape(session.title || t("untitled"))}</strong>${place}</span>` +
-        `${session.pinned ? `<span class="pin">${icon("pin")}</span>` : ""}${status}` +
+        `<span class="session-row-text"><strong>${session.parent_id ? `<span class="row-child" title="${escape(t("subSession"))}">↳</span>` : ""}${escape(session.title || t("untitled"))}</strong>${under}</span>` +
+        `${session.pinned ? `<span class="pin">${icon("pin")}</span>` : ""}${mark}${status}` +
         // A message begun here and not sent (Settings -> Appearance): a pencil.
         `${state.settings.show_draft_marks !== false && session.id !== state.current?.id && state.drafts?.[session.id]?.text?.trim()
           ? `<span class="row-draft" title="${escape(t("draftMark"))}" aria-label="${escape(t("draftMark"))}">${icon("edit")}</span>` : ""}` +
@@ -39,11 +51,14 @@ window.Sidebar = (() => {
       const collapsed = (state.settings.collapsed_workspaces || []).includes(space.id);
       const active = state.settings.active_workspace === space.id;
       const folders = space.folders.length > 1 ? plural("folders", space.folders.length) : basename(space.folders[0]);
+      // Folded, its chats are out of sight: what matters most of what goes on in them is said here.
+      const inside = !collapsed ? "" : sessions.some((session) => asks(session) || state.actionsAsk?.has(session.id)) ? t("shownAsking")
+        : sessions.some(atWork) ? t("running") : sessions.some((session) => session.unread) ? t("unreadAnswer") : "";
       const id = `data-id="${escape(space.id)}"`;
       const group = `<section class="workspace-group">` +
         `<div class="workspace-row ${active ? "active" : ""}" data-workspace="${escape(space.id)}">` +
         `<button class="workspace-toggle" data-action="workspace-toggle" ${id} aria-expanded="${!collapsed}" title="${escape(space.folders.join("\n"))}">` +
-        `${icon(collapsed ? "chevron-right" : "chevron-down")}${icon("folder")}<span class="workspace-name"><strong>${escape(space.name)}</strong><small>${escape(folders)}</small></span></button>` +
+        `${icon(collapsed ? "chevron-right" : "chevron-down")}${icon("folder")}<span class="workspace-name"><strong>${escape(space.name)}</strong>${place(folders, inside)}</span></button>` +
         `<button class="icon-button small" data-action="workspace-chat" ${id} title="${escape(t("newChatHere"))}" aria-label="${escape(t("newChatHere"))}">${icon("plus")}</button>` +
         `<button class="icon-button small" data-action="workspace-more" ${id} title="${escape(t("workspaceActions"))}" aria-label="${escape(t("workspaceActions"))}">${icon("more")}</button></div>` +
         (collapsed ? "" : `<div class="workspace-chats"></div>`) + `</section>`;
@@ -99,5 +114,5 @@ window.Sidebar = (() => {
 
     return { render, visibleOrder };
   }
-  return { create };
+  return { create, atWork };
 })();

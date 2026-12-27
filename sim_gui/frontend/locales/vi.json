@@ -623,6 +623,10 @@
   "subagentsPermissionHelp": "Bị giới hạn bởi chế độ cha và hồ sơ tác nhân. Tùy chọn này có thể siết quyền thêm.",
   "subagentsConcurrent": "Số tác nhân phụ đồng thời",
   "noSubagents": "Chưa có tác nhân phụ",
+  "rowAgents": {
+    "other": "tác nhân phụ"
+  },
+  "rowAgentsHelp": "Tác nhân phụ đang làm việc: {count}",
   "noSubagentsHelp": "Hãy giao cho tác nhân một nhiệm vụ lớn và yêu cầu nó chia các phần cho tác nhân phụ: công việc của chúng sẽ hiện ở đây.",
   "subagentsOffHelp": "Đây là các trợ thủ mà tác nhân giao từng phần nhiệm vụ. Hiện chúng đang tắt.",
   "subagentsSettings": "Mở cài đặt",

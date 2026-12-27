@@ -723,7 +723,7 @@
   }
 
   const summaryKeys = ["title", "description", "project", "workspace_id", "pinned", "archived", "status", "updated", "created", "source",
-    "background_running", "unread", "holds"];
+    "background_running", "agents_running", "asks", "unread", "holds"];
   const same = (one, other) => one === other || !!one && !!other && typeof one === "object" && JSON.stringify(one) === JSON.stringify(other);
   function updateSummary(session) {
     const summary = { id: session.id };
@@ -1448,7 +1448,7 @@
     if (!layerStates.has(shown)) layerStates.set(shown, ++layerCount);
     return layerStates.get(shown);
   }).join("/");
-  const sidebar = Sidebar.create({ state, t, escape, icon, plural, basename, setMarkup, waits: (session) => talk.waits(session) });
+  const sidebar = Sidebar.create({ state, t, escape, icon, plural, basename, formatNumber, waits: (session) => talk.waits(session) });
   const prompts = PromptLibrary.create({ state, rpc, t, escape, icon, toast, popover, closePopover, setPrompt, saveDraft,
     renderComposer, renderSettings, settingsModal, setMarkup, chatMode, chooseMode, field });
   // Who serves a model on OpenRouter: for the chat's own model and for the other models alike.
@@ -7739,7 +7739,7 @@
       // Background commands end with the app too.
       // With the app staying in the tray, closing the window stops nothing: no question.
       const stays = state.settings.tray_enabled !== false && state.settings.tray_close_to_tray !== false;
-      if (!stays && state.sessions.some((session) => ["running", "starting", "waiting"].includes(session.status) || session.background_running > 0)) {
+      if (!stays && state.sessions.some((session) => Sidebar.atWork(session) || session.background_running > 0)) {
         event.preventDefault();
         event.returnValue = "";
       }

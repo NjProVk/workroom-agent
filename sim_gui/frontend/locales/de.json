@@ -624,6 +624,11 @@
   "subagentsPermissionHelp": "Begrenzt durch übergeordneten Modus und Agentenprofil. Diese Auswahl kann Berechtigungen weiter einschränken.",
   "subagentsConcurrent": "Gleichzeitige Unteragenten",
   "noSubagents": "Noch keine Unteragenten",
+  "rowAgents": {
+    "one": "Unteragent",
+    "other": "Unteragenten"
+  },
+  "rowAgentsHelp": "Unteragenten bei der Arbeit: {count}",
   "noSubagentsHelp": "Geben Sie dem Agenten eine große Aufgabe und bitten Sie ihn, die Teile auf Unteragenten zu verteilen: Ihre Arbeit erscheint dann hier.",
   "subagentsOffHelp": "Das sind Helfer, an die der Agent Teile einer Aufgabe abgibt. Derzeit sind sie ausgeschaltet.",
   "subagentsSettings": "Einstellungen öffnen",

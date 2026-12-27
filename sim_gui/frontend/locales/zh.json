@@ -623,6 +623,10 @@
   "subagentsPermissionHelp": "受上级模式和智能体配置文件约束。此选项可进一步限制权限。",
   "subagentsConcurrent": "并发子智能体数",
   "noSubagents": "还没有子智能体",
+  "rowAgents": {
+    "other": "个子智能体"
+  },
+  "rowAgentsHelp": "正在工作的子智能体：{count}",
   "noSubagentsHelp": "给智能体一项大任务，让它把各部分分给子智能体：它们的工作会显示在这里。",
   "subagentsOffHelp": "子智能体是帮智能体分担任务的助手，目前已关闭。",
   "subagentsSettings": "打开设置",
