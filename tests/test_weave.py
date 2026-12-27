@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import random
 import re
+import time
 
 import pytest
 
@@ -314,6 +315,13 @@ NAMES = [  # what it is, the file and the lines that give a name, the file and t
     ("An address of a server", "app.py", "@app.get('/api/cart/<id>')\ndef cart(id): return {}", "b.js", "const row = await fetch(`/api/cart/${id}`);", "/api/cart"),
     ("An address of a server in JS", "server.js", "app.post('/api/pay', (req, res) => { res.end(); });", "b.html", '<form action="/api/pay"></form>', "/api/pay"),
 ]
+
+
+@pytest.mark.parametrize("text", ["const " * 30_000, "(" * 15_000 + "a" + ") => a" * 15_000, "`${" * 20_000, "a=>" * 40_000, "{a:" * 30_000], ids=["const", "arguments", "texts", "arrows", "keys"])
+def test_a_tangled_script_holds_nobody_up(text):
+    began = time.perf_counter()
+    layer_names.read("a.js", text + "\n" * 1500, list(range(1501)))
+    assert time.perf_counter() - began < 10  # it took 78 s
 
 
 def lost(one, gives, other, needs):

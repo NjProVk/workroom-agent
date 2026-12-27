@@ -67,7 +67,7 @@ GIVES = re.compile(r"""  # what a line of any other language defines
 CONTROL = frozenset("if for while switch catch return elif else unless until with do case when match foreach using lock synchronized await new throw sizeof typeof print echo not and or in".split())
 QUOTED = re.compile(r'"(?:[^"\\\n]|\\.)*"|\'(?:[^\'\\\n]|\\.)*\'')
 REMARK = re.compile(r"""^\s*(?:\#(?!\s*(?:define|include|if))|//|/\*|\*(?:\s|/|$)|--\s|;;|%%|REM\b).*|(?:\s\#\s|(?<![:"'\w])//\s|\s--\s).*$""")
-ATTRIBUTE = re.compile(r"""([@:\w.-]+)\s*=\s*\\?(?:"([^"]*)|'([^']*)|\{?([^\s"'<>=`]+))""")
+ATTRIBUTE = re.compile(r"""(?<![@:\w.-])([@:\w.-]+)\s*=\s*\\?(?:"([^"]*)|'([^']*)|\{?([^\s"'<>=`]+))""")
 ROUTES = frozenset("get post put patch delete all use route options head handle handlefunc register path re_path url add_url_rule add_route add_api_route mapget mappost mapput mapdelete".split())
 SERVERS = re.compile(r"(?i)^(?:app|api|router|server|routes?|r|mux|web|blueprint|bp|fastify|express|hono|koa)$")
 
@@ -436,6 +436,7 @@ class _Script:
         self._cut(re.sub(r"\A#!.*", "", text))
         self.word += ["", "", ""]  # nothing follows
         self.pair, self.block, self.begins, self.within, self.above, self.known = {}, {}, [0], [], [0], [set()]
+        self.steps = 30 * len(self.what) + 100_000  # how far may be looked ahead in all: a tangle is not worth minutes
         self.taken, self.uses, self.bodies, self.alone = set(), [], set(), False  # alone: a module, whose names are not those of the other files
         open_, now = [], 0
         for at in range(len(self.what)):
@@ -524,7 +525,13 @@ class _Script:
 
     def _past(self, at):
         """The place after this one, brackets as a whole."""
+        self._step(1)
         return self.pair.get(at, at) + 1
+
+    def _step(self, count):
+        self.steps -= count
+        if self.steps < 0:
+            raise ValueError("too tangled to be read")
 
     def _give(self, at, block):
         word = self.word[at]
@@ -567,6 +574,7 @@ class _Script:
     def _arguments(self, at, block):
         one, end = at + 1, self.pair.get(at, at)
         self.bodies.add(block)
+        self._step(end - one)
         for inner in range(one, end):  # one argument's own value may come from another argument
             if self.within[inner] == self.within[at]:
                 self.within[inner] = block
