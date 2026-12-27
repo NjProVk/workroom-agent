@@ -156,6 +156,9 @@ class Store:
             self.connection.execute("DELETE FROM sessions WHERE id=?", (session_id,))
             self.connection.execute("DELETE FROM drafts WHERE id=?", (session_id,))
 
+    def in_trash(self) -> set[str]:
+        return {identifier for identifier, in self.connection.execute("SELECT id FROM trash")}
+
     def trashed(self) -> list[dict]:
         """Chats in the trash, newest deletion first, without their messages."""
         rows = []

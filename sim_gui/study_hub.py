@@ -26,7 +26,7 @@ import time
 from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtWidgets import QFileDialog
 
-from .services import connections, external_models, library, strong_model, study, study_probe, study_roles as roles
+from .services import connections, external_models, folders, library, strong_model, study, study_probe, study_roles as roles
 from .services.research import quote_found
 from .services.settings import atomic_json
 from .services.study import Unfit
@@ -931,7 +931,7 @@ class StudyHub(QObject):
         for path in (self.folder / ".trash").glob("c*-*"):
             made = path.name.rpartition("-")[2]
             if made.isdigit() and time.time() - int(made) > GONE * study.DAY:
-                shutil.rmtree(path, ignore_errors=True)
+                folders.remove(path)
 
     def models_of(self, given) -> dict:
         """role -> the model with the connection it was chosen with."""

@@ -34,7 +34,7 @@ from .schemes import SchemeRunner
 from .services.programs import PROGRAM_TOOLS
 from .services.settings import DEFAULTS, Settings, atomic_json
 from .services.store import BEGAN, Store, agents_at_work, now, apply_event, backup_sessions, mend_continuation
-from .services import answer_extras, chat_titles, proxies, workspace, worktrees
+from .services import answer_extras, chat_titles, folders, proxies, workspace, worktrees
 from .services import export as chat_export, extensions, notifications, search as chat_search
 from .services.outputs import Outputs
 from .services.changes import ChangeTracker
@@ -549,10 +549,7 @@ class Bridge(QObject):
         return self.settings.directory / "backups"
 
     def maintain_storage(self):
-        gone = self.store.purge(older_than_days=int(self.settings.values.get("trash_days", 30)))
-        for identifier in gone:
-            self.remove_folder(self.trash_directory / identifier, self.trash_directory)
-        self.layers.forget(gone)
+        self.gone_for_good(self.store.purge(older_than_days=int(self.settings.values.get("trash_days", 30))))
         self.memory.settle()
         keep = int(self.settings.values.get("backup_keep", 7))
         store, folder = self.store, self.backup_directory
@@ -565,7 +562,18 @@ class Bridge(QObject):
     @staticmethod
     def remove_folder(folder, root):
         if folder.is_dir() and folder.resolve().is_relative_to(root.resolve()):
-            shutil.rmtree(folder, ignore_errors=True)
+            folders.remove(folder)
+
+    def gone_for_good(self, chats):
+        """Chats deleted for good: nothing of them stays on the disk, above all not the copies of the project's files (.env).
+        With them goes what an earlier time left in the trash: a program held it open then."""
+        self.layers.forget(chats)
+        kept, runtime = self.store.in_trash(), self.settings.directory / "runtime"
+        left = [folder for folder in self.trash_directory.glob("*/") if folder.name not in kept]
+        places = [*left, *(folder for folder in (runtime / sid for sid in chats) if folder.is_dir())]
+        if places:  # thousands of files: aside, the window goes on meanwhile
+            self.run_task(lambda: [str(folder) for folder in places if not folders.remove(folder)],
+                          lambda held, _error: held and print("Trash: held open, goes next time: " + ", ".join(held)))
 
     def forget_session(self, sid):
         """Drop a chat from memory and from every cache the page is fed from."""
@@ -604,19 +612,19 @@ class Bridge(QObject):
         if runtime.is_dir() and runtime.resolve().is_relative_to(self.settings.directory / "runtime"):
             target = self.trash_directory / sid
             self.remove_folder(target, self.trash_directory)
-            target.parent.mkdir(parents=True, exist_ok=True)
             try:
-                shutil.move(str(runtime), str(target))
+                folders.carry(runtime, target)
             except OSError as exc:
                 print(f"Trash: the engine folder of {sid} stays in runtime: {exc}")
 
     def restore_session(self, sid):
+        source, runtime = self.trash_directory / sid, self.settings.directory / "runtime" / sid
+        if source.is_dir() and sid in self.store.in_trash():
+            # Before the chat itself: should it fail, the chat is still in the trash with all it has. A part of the folder may
+            # have stayed behind when it was deleted, held open by a program.
+            (folders.join if runtime.exists() else folders.carry)(source, runtime)
         session = self.store.restore(sid)
         stale_background(session)
-        source, runtime = self.trash_directory / sid, self.settings.directory / "runtime" / sid
-        if source.is_dir() and not runtime.exists():
-            runtime.parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(source), str(runtime))
         self.sessions[sid] = session
         self.mark(session, True)
         return session
@@ -2574,10 +2582,7 @@ class Bridge(QObject):
                 session = self.restore_session(str(args["id"]))
                 self.reply(identifier, {"session": self.summary(session), "sessions": self.summaries(), **self.trash_view()})
             elif method == "trash_purge":
-                gone = self.store.purge(str(args.get("id") or ""))
-                for sid in gone:
-                    self.remove_folder(self.trash_directory / sid, self.trash_directory)
-                self.layers.forget(gone)
+                self.gone_for_good(self.store.purge(str(args.get("id") or "")))
                 self.reply(identifier, self.trash_view())
             elif method == "backup_chats":
                 path = self.backup_path(str(args.get("name", "")))
@@ -4458,7 +4463,7 @@ class Bridge(QObject):
         if servers:
             options.update(use_mcp=True, mcp_enabled=servers)
         runtime = self.settings.directory / "runtime" / "probe"
-        shutil.rmtree(runtime, ignore_errors=True)
+        folders.remove(runtime)
         process = AgentProcess({"project": project}, options, runtime, self.settings.api_key(), self)
         self.probe = process
         self.notify("probe", True)
@@ -5662,7 +5667,7 @@ class Bridge(QObject):
                 atomic_json(runtime / "memory.json", value.pop("memory"))
                 return value
             except Exception:
-                shutil.rmtree(runtime, ignore_errors=True)
+                folders.remove(runtime)
                 raise
 
         def finish(value):
