@@ -1032,6 +1032,8 @@ window.Transcript = (() => {
           // The app's record says that the agent's edits were not checked: the agent was told.
           else if (message.facts) view.textNode.prepend(build("small", "automatic-label check-label", escape(t("factsAskLabel"))));
           else if (message.automatic) view.textNode.prepend(build("small", "automatic-label", escape(t("automaticMessage"))));
+          // New words for an older request, or that it is to go (layers.js).
+          else if (message.layer && options.layers) view.textNode.prepend(build("div", "layer-label", options.layers.label(message)));
           // Started by a scheduled task (Settings -> Schedule), not typed just now.
           else if (message.scheduled)
             view.textNode.prepend(build("small", "automatic-label scheduled-label", escape(t("scheduledMessage").replace("{name}", message.scheduled))));
@@ -1142,6 +1144,13 @@ window.Transcript = (() => {
         view.facts ||= build("div", "turn-facts");
         options.facts.draw(view.facts, message, !!context.editable && context.continuation === message.id);
         nodes.push(view.facts);
+      }
+      // The request this answer ends, with the eye that takes its lines out of the project (layers.js).
+      const layer = message.complete && options.layers ? options.layers.card(message, context.id) : "";
+      if (layer) {
+        view.layer ||= build("div", "answer-layer");
+        markup(view.layer, layer);
+        nodes.push(view.layer);
       }
       // The places of a page the user marked, before the turn and after it (points.js).
       if (message.points_after?.length && options.points) {

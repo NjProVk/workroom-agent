@@ -1,0 +1,45 @@
+/* Requests that can be switched off one by one (layers.js): the card under an answer, and its windows. */
+.answer-layer { margin: 12px 0 4px; }
+.layer-card { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.layer-eye { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 5px 12px 5px 10px; border: 1px solid var(--accent); border-radius: 9px; background: var(--accent-soft); color: var(--accent); font: inherit; font-size: calc(12px * var(--text-scale, 1)); font-weight: 600; cursor: pointer; }
+.layer-eye:hover { background: color-mix(in srgb, var(--accent) 18%, var(--card)); }
+.layer-eye svg { flex: none; width: 17px; height: 17px; }
+.layer-card.off .layer-eye, .layer-card.out .layer-eye { border-color: var(--field-line); background: var(--bg); color: var(--muted); }
+.layer-card.off .layer-eye:hover, .layer-card.out .layer-eye:hover { background: var(--hover); color: var(--ink); }
+.layer-eye:disabled, .layer-eye:disabled:hover { opacity: 0.6; cursor: progress; }
+.layer-about { flex: 1 1 160px; min-width: 0; display: grid; gap: 2px; padding: 2px 0 2px 10px; border: 0; border-inline-start: 3px solid var(--accent); border-radius: 0; background: none; color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
+.layer-card.off .layer-about, .layer-card.out .layer-about { border-color: var(--line); color: var(--muted); }
+.layer-about strong { overflow: hidden; font-size: calc(13px * var(--text-scale, 1)); font-weight: 600; line-height: calc(1.45 * var(--line-scale, 1)); text-overflow: ellipsis; white-space: nowrap; }
+.layer-about:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.layer-about small { color: var(--muted); font-size: calc(11.5px * var(--text-scale, 1)); line-height: calc(1.5 * var(--line-scale, 1)); }
+.layer-variants { display: inline-flex; align-items: center; gap: 2px; color: var(--muted); font-size: calc(11.5px * var(--text-scale, 1)); white-space: nowrap; }
+.layer-touched { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 7px 4px 1px; border-block-start: 1px solid var(--line); font-size: calc(12px * var(--text-scale, 1)); line-height: calc(1.5 * var(--line-scale, 1)); }
+.layer-touched svg { flex: none; width: 15px; height: 15px; color: var(--warning, #96660a); }
+.layer-touched .link-button { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+button.layer-mark { display: flex; align-items: flex-start; gap: 6px; padding: 0; border: 0; background: none; font: inherit; font-size: calc(11.5px * var(--text-scale, 1)); text-align: start; cursor: pointer; }
+button.layer-mark:hover span { text-decoration: underline; text-underline-offset: 3px; }
+button.layer-mark svg { flex: none; width: 13px; height: 13px; margin-block-start: 2px; }
+
+/* Windows */
+.layer-modal textarea.tall { height: 132px; min-height: 88px; }
+.layer-list { display: grid; gap: 8px; margin: 12px 0; padding: 0; list-style: none; }
+.layer-list li { display: grid; gap: 3px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); overflow-wrap: anywhere; }
+.layer-list strong { font-size: calc(13px * var(--text-scale, 1)); font-weight: 600; }
+.layer-list small { color: var(--muted); font-size: calc(11.5px * var(--text-scale, 1)); line-height: calc(1.55 * var(--line-scale, 1)); }
+.layer-choices { display: grid; gap: 8px; }
+.layer-choice { display: flex; align-items: flex-start; gap: 11px; padding: 11px 13px; border: 1px solid var(--field-line); border-radius: 10px; background: var(--card); color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
+.layer-choice:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
+.layer-choice:disabled { opacity: 0.65; cursor: default; }
+.layer-choice svg { flex: none; width: 17px; height: 17px; margin-block-start: 2px; color: var(--accent); }
+.layer-choice span { display: grid; gap: 2px; }
+.layer-choice strong { font-size: calc(13px * var(--text-scale, 1)); font-weight: 600; }
+.layer-choice small { color: var(--muted); font-size: calc(11.5px * var(--text-scale, 1)); line-height: calc(1.5 * var(--line-scale, 1)); }
+.layer-always { display: flex; align-items: center; gap: 9px; margin-block-start: 14px; color: var(--muted); font-size: calc(12px * var(--text-scale, 1)); cursor: pointer; }
+.layer-note { display: flex; align-items: flex-start; gap: 8px; margin: 10px 0 0; color: var(--muted); font-size: calc(12px * var(--text-scale, 1)); line-height: calc(1.55 * var(--line-scale, 1)); overflow-wrap: anywhere; }
+.layer-note[hidden] { display: none; }
+.layer-note svg { flex: none; width: 15px; height: 15px; margin-block-start: 2px; }
+.layer-lines { display: grid; gap: 4px; margin-block-start: 5px; font-size: calc(12px * var(--text-scale, 1)); }
+.layer-lines > div { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: baseline; gap: 8px; }
+.layer-lines span { color: var(--muted); }
+.layer-lines code { padding: 3px 7px; border-radius: 6px; background: var(--card); white-space: pre-wrap; overflow-wrap: anywhere; }
+.layer-lines .was code { text-decoration: line-through; text-decoration-color: var(--danger); }

@@ -242,7 +242,7 @@ LONG_WORK = 15_000  # ms of work after which the page is told that its request i
 VOLATILE_KEYS = ("question", "pause", "activity", "goal", "retry", "help", "picked")
 # Large values that are replaced whole when they change, never written to: they go to the page then
 # and not with every piece of an answer.
-RARELY_CHANGED = ("changes", "context_breakdown", "options")
+RARELY_CHANGED = ("changes", "context_breakdown", "options", "layers")
 # Events of a turn, dropped while the engine ends one whose message was cancelled (Bridge.undo).
 OF_A_TURN = SPOKEN | {"question", "telemetry", "stats", "status", "pause", "turn_usage", "turn_timeline", "turn_finished", "turn_files",
                       "steering_left", "context_breakdown", "chat_title"}
@@ -311,7 +311,7 @@ PAGE_ONLY = frozenset({"protected_key", "protected_own_secrets", "own_secrets", 
     "compact_instructions", "compact_archive", "secret_mask", "secret_mask_words", "subagents_messages",
     "task_queue", "task_board", "answer_check", "answer_checks", "turn_facts", "turn_facts_return", "turn_facts_checks",
     "strong_help_chat_limit", "strong_help_day_limit", "strong_help_month_limit", "strong_help_calls", "library_mode", "library_embed_url", "library_embed_model",
-    "chat_talk", "chat_talk_limit", "own_model_tools", "watchers", "study", "study_ahead", "device_trust", "point_edit", "show_once", "memory_line", "screen_key", "screen_key_told", "screen_where", "screen_model", "screen_hosts", "library_before",
+    "chat_talk", "chat_talk_limit", "layers_held", "layers_touched", "own_model_tools", "watchers", "study", "study_ahead", "device_trust", "point_edit", "show_once", "memory_line", "screen_key", "screen_key_told", "screen_where", "screen_model", "screen_hosts", "library_before",
     "phone_page", "phone_port", "phone_view_only",
     "goal_judge", "goal_max_turns", "goal_stall_turns",
     "show_cache_stats", "cache_warn_tokens", "answer_variants", "split_view", "split_width", "sidebar_menu_fold",
@@ -422,6 +422,8 @@ class Bridge(QObject):
         from .chat_talk import ChatTalk
         self.talk = ChatTalk(self)  # chats that write to each other
         self.talk.load()
+        from .layers import LayerDesk
+        self.layers = LayerDesk(self)  # requests that can be switched off one by one
         threading.Thread(target=self.lock_desk.secret_desk.warm, daemon=True).start()
         # One's own model: the engine and the model fetched, started and tried (the setup, Settings -> Model servers).
         from .own_model_hub import OwnModelHub
@@ -545,8 +547,10 @@ class Bridge(QObject):
         return self.settings.directory / "backups"
 
     def maintain_storage(self):
-        for identifier in self.store.purge(older_than_days=int(self.settings.values.get("trash_days", 30))):
+        gone = self.store.purge(older_than_days=int(self.settings.values.get("trash_days", 30)))
+        for identifier in gone:
             self.remove_folder(self.trash_directory / identifier, self.trash_directory)
+        self.layers.forget(gone)
         self.memory.settle()
         keep = int(self.settings.values.get("backup_keep", 7))
         store, folder = self.store, self.backup_directory
@@ -891,6 +895,7 @@ class Bridge(QObject):
             # its folder, even when nothing is left in it: deleting it lost a user's chat.
             self.store.delete(sid)
             self.forget_session(sid)
+            self.layers.forget([sid])
             if kept:
                 self.processes.pop(sid, None)
                 self.process_options.pop(sid, None)
@@ -1863,6 +1868,7 @@ class Bridge(QObject):
             elif method == "show_session":
                 self.visible = args.get("id")
                 self.reply(identifier, True)
+                self.layers.opened(self.sessions.get(self.visible))
             elif method == "send":
                 session = self.send_message(args)
                 if args.get("lean") and session["id"] == args.get("id") and session["id"] in self.published:
@@ -2048,6 +2054,8 @@ class Bridge(QObject):
                 self.reply(identifier, self.help.action(args))
             elif method == "chat_talk":
                 self.reply(identifier, self.talk.action(args))
+            elif method in {"layer_switch", "layer_variant", "layer_undo", "layer_standing", "layer_touched", "layer_settle", "layer_agent"}:
+                self.layers.call(identifier, method, args)
             elif method == "regenerate":
                 self.reply(identifier, self.regenerate(args))
             elif method == "variant":
@@ -2538,8 +2546,10 @@ class Bridge(QObject):
                 session = self.restore_session(str(args["id"]))
                 self.reply(identifier, {"session": self.summary(session), "sessions": self.summaries(), **self.trash_view()})
             elif method == "trash_purge":
-                for sid in self.store.purge(str(args.get("id") or "")):
+                gone = self.store.purge(str(args.get("id") or ""))
+                for sid in gone:
                     self.remove_folder(self.trash_directory / sid, self.trash_directory)
+                self.layers.forget(gone)
                 self.reply(identifier, self.trash_view())
             elif method == "backup_chats":
                 path = self.backup_path(str(args.get("name", "")))
@@ -2565,6 +2575,8 @@ class Bridge(QObject):
                 self.reply(identifier, True)
             elif method == "window_focus":
                 self.window_focused = bool(args.get("focused"))
+                if self.window_focused:
+                    self.layers.opened(self.sessions.get(self.visible))
                 self.reply(identifier, True)
             elif method == "desktop_notify":
                 # Settings -> Notifications: shown by the app (its tray), not by the browser.
@@ -3048,6 +3060,10 @@ class Bridge(QObject):
         heard_from = (args.get("from_chat") or {}).get("title") or heard_from
         if talk_note:
             prompt = talk_note + "\n\n" + prompt
+        # Before the words of the message: which requests are off now, and where the lines are of the one that is reworded.
+        for words in (args.get("layer_words"), "" if typed else self.layers.note(session)):
+            if words:
+                prompt = words + "\n\n" + prompt
         session["options"] = {k: v for k, v in current.items() if k != "mcp_overrides"}
         session["updated"] = now()
         if not session["title"] and not args.get("from_chat"):
@@ -3062,6 +3078,7 @@ class Bridge(QObject):
                                         **({"facts": True} if args.get("facts") else {}),
                                         **({"advice": args["advice"]} if args.get("advice") else {}),
                                         **({"chat": args["from_chat"]} if args.get("from_chat") else {}),
+                                        **({"layer": args["layer"]} if args.get("layer") else {}),
                                         **({"skill": skill["name"]} if skill else {}),
                                         **({"command": own[0]["name"]} if own else {}),
                                         **({"scheduled": str(args["scheduled"])[:120]} if args.get("scheduled") else {})})
@@ -5127,6 +5144,9 @@ class Bridge(QObject):
         if event["type"] in {"chat_talk", "chat_talk_cancel"}:
             self.talk.agent(session, event)
             return
+        if event["type"] == "layer_write":
+            self.layers.heard(session, event.get("payload") or {})
+            return
         if event["type"] == "memory_used":
             self.memory.heard(session, event.get("payload") or [])
             return
@@ -5389,6 +5409,7 @@ class Bridge(QObject):
             self.talk.engine_gone(identifier)
         if event["type"] == "turn_finished" and not retrying or event["type"] == "worker_exit":
             self.talk.turn_ended(session)
+            self.layers.turn_ended(session)
         if event["type"] == "turn_finished" and not retrying and not self.pending_steering.get(identifier) \
                 and not self.pending_background.get(identifier) and not self.goal_continues(session):
             # The project's check runs first (Settings -> Agent): the turn is over when it
@@ -5411,6 +5432,8 @@ class Bridge(QObject):
             self.webhooks.finished(identifier, failed=True)
         if event["type"] == "worker_exit" and (session.get("scheme_block") or session.get("scheme_helper")):
             self.schemes.finished(identifier, failed=True)
+        if event["type"] == "subagent_status":
+            self.layers.agent_began(session, event["payload"])
         if event["type"] in {"subagent_status", "subagent_event"}:
             self.dirty_agents.setdefault(identifier, set()).add(event["payload"]["id"])
         if event["type"] == "tool_catalog" and isinstance(event.get("payload"), dict):
@@ -5724,6 +5747,7 @@ class Bridge(QObject):
             process.shutdown()
         self.devices.close()  # after the engines, whose tools use the same hub
         self.program_hub.close()
+        self.layers.close()
         self.flush()
         self.pool.waitForDone(10000)
         self.store.close()

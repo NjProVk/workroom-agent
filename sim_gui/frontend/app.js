@@ -1210,7 +1210,7 @@
     ask, engineRpc, afterPress: (work) => afterPress(work), stopsWith: (ids) => shownPage.stopsWith(ids),
     state, rpc, t, escape, icon, plural, fileSize, closeModal, renderSettings, captureSettings, newSession, showSession, toast,
     saveDraft, selectSession, renderSidebar, renderProject, basename, dateLabel, setPrompt, popover, closePopover, formatNumber,
-    refreshDetails, updateSummary, transcript: () => transcript, projectArgs: () => projectArgs(),
+    refreshDetails, updateSummary, transcript: () => transcript, projectArgs: () => projectArgs(), reword: (message) => layers.editButton(message),
   });
 
   function contextUsage() {
@@ -1376,7 +1376,7 @@
     timeKey: () => [state.settings.show_message_time !== false, state.settings.show_message_tokens !== false, state.settings.language,
       Icons.version(), state.settings.show_cache_stats !== false, state.settings.cache_warn_tokens,
       state.settings.answer_variants !== false, state.settings.clickable_paths !== false, !!state.settings.anim_tool, !!state.settings.turn_facts, memoryPage.line.on(),
-      chatMedia.key(), state.current?.status, costs.version(), chatAids.pathsVersion()].join(),
+      chatMedia.key(), state.current?.status, costs.version(), chatAids.pathsVersion(), layersVersion()].join(),
     markdownKey: () => (state.settings.clickable_paths !== false ? "paths" + chatAids.pathsVersion() : "") + chatMedia.key(),
     // The pictures and clips of a piece of an answer that was just drawn.
     media: (root, chat) => chatMedia.enhance(root, chat),
@@ -1384,6 +1384,8 @@
     check: (block) => AnswerChecks.block(block, { t, escape, icon, duration }),
     // What a turn really did, under its answer (Settings -> Agent).
     facts: { on: () => !!state.settings.turn_facts, draw: (...args) => turnFacts.draw(...args) },
+    // The request an answer ends, with its eye (layers.js).
+    layers: { card: (...args) => layers.card(...args), label: (message) => layers.label(message) },
     // The marks on a page in a message, and the places before and after the turn (points.js).
     points: { inMessage: (message) => points.inMessage(message), after: (message) => points.after(message) },
     // The notes an answer drew on.
@@ -1430,6 +1432,24 @@
       state.surfaceAgent = id;
       renderConversation();
     } });
+  const layers = Layers.create({ state, rpc, t, escape, icon, plural, toast, setMarkup, revealMessage: (id) => revealMessage(id), closeModal: () => closeModal(), showSession, toEnd: () => scrollToEnd(),
+    sessionOf: (id) => (state.current?.id === id ? state.current : state.split?.session?.id === id ? state.split.session : null), takeSettings: (values) => takeSettings(values),
+    // The files of the request's last answer that changed any.
+    openFiles: (chat, message) => {
+      const rows = state.current?.id === chat ? state.current.messages : [], end = rows.findIndex((row) => row.id === message);
+      const from = rows.findLastIndex((row, at) => at < end && row.role === "user" && (!row.automatic || row.chat));
+      const answer = rows.slice(from + 1, end + 1).findLast((row) => row.role === "assistant" && row.turn_files?.length);
+      if (answer) turnFilesDialog(answer.id).catch((error) => toast(error.message, true));
+    } });
+  // The cards are drawn anew when what they show changed: a number for each state of them.
+  const layerStates = new WeakMap();
+  let layerCount = 0;
+  function layersVersion() {
+    const shown = layers.version();
+    if (!shown) return "";
+    if (!layerStates.has(shown)) layerStates.set(shown, ++layerCount);
+    return layerStates.get(shown);
+  }
   const sidebar = Sidebar.create({ state, t, escape, icon, plural, basename, setMarkup, waits: (session) => talk.waits(session) });
   const prompts = PromptLibrary.create({ state, rpc, t, escape, icon, toast, popover, closePopover, setPrompt, saveDraft,
     renderComposer, renderSettings, settingsModal, setMarkup, chatMode, chooseMode, field });
@@ -5370,6 +5390,11 @@
           toggle("hunk_review_full_access", "hunkReviewFullAccess", "hunkReviewFullAccessHelp") +
           toggle("command_snapshots", "commandSnapshots", "commandSnapshotsHelp") +
           field("command_snapshot_max_files", "commandSnapshotMaxFiles", "commandSnapshotMaxFilesHelp", null, "number") +
+          toggle("layers", "layersUse", "layersUseHelp") +
+          `<div class="field-pair">` +
+          field("layers_held", "layersHeld", "layersHeldHelp", [["ask", t("layersHeld_ask")], ["out", t("layersHeld_out")], ["together", t("layersHeld_together")]]) +
+          field("layers_touched", "layersTouched", "layersTouchedHelp", [["ask", t("layersTouched_ask")], ["keep", t("layersTouched_keep")], ["give_back", t("layersTouched_give_back")]]) +
+          `</div>` +
           // /goal: who checks after each turn, and when the goal waits for the user.
           `<h4 class="settings-subheading">${icon("target")}${escape(t("goalSettingsTitle"))}</h4>` +
           `<p class="settings-description">${escape(t("goalSettingsHelp"))}</p>` +
@@ -6008,7 +6033,7 @@
       if (signals.handle(action, button.dataset) || await prompts.handle(action, button.dataset) || ownCommands.handle(action, button.dataset) ||
           await modelServers.handle(action, button.dataset) || await ownModel.handle(action, button.dataset) ||
           await tasksPage.handle(action, button.dataset) || await answerChecks.handle(action, button.dataset) || await turnFacts.handle(action, button.dataset, button) ||
-          await help.handle(action, button.dataset, button) || await talk.handle(action, button.dataset, button) || points.handle(action, button.dataset) || await shownPage.handle(action, button.dataset) || await notesPage.handle(action, button.dataset) ||
+          await help.handle(action, button.dataset, button) || await talk.handle(action, button.dataset, button) || await layers.handle(action, button.dataset, button) || points.handle(action, button.dataset) || await shownPage.handle(action, button.dataset) || await notesPage.handle(action, button.dataset) ||
           await projectLibrary.handle(action, button.dataset) || await watchersPage.handle(action, button.dataset) || !["study-tab", "study-tab-close"].includes(action) && await studyPage.handle(action, button.dataset) || await memoryPage.handle(action, button.dataset, button) || await phonePage.handle(action, button.dataset) ||
           await screenAsk.handle(action, button.dataset, button) ||
           await externals.handle(action, button.dataset) ||

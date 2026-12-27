@@ -349,6 +349,9 @@ DEFAULTS = {
     "hooks_enabled": False, "hooks": [],
     # Files a console command changes are copied first, so "revert this turn" puts them back too.
     "command_snapshots": True, "command_snapshot_max_files": 20000,
+    # Requests that can be switched off one by one (sim_gui/layers.py). When others stand on one: "ask", "out" (the agent
+    # takes it out alone) or "together". When the agent changed lines of others on the way: "ask", "keep" or "give_back".
+    "layers": True, "layers_held": "ask", "layers_touched": "ask",
     # What keeps the server's prompt cache (Settings -> Agent, "Server cache"): the planner sends the
     # executor's own system prompt and tools; the permission mode and the tools that ask come with the
     # user's message, not in the system prompt; deferred tools are called through one fixed tool.
@@ -930,6 +933,8 @@ class Settings:
         from sim_gui import answer_checks
         candidate["answer_checks"] = answer_checks.clean(candidate["answer_checks"])
         candidate["turn_facts_checks"] = str(candidate["turn_facts_checks"] or "")[:10000]
+        if candidate["layers_held"] not in {"ask", "out", "together"} or candidate["layers_touched"] not in {"ask", "keep", "give_back"}:
+            raise ValueError("Unknown answer to a question about requests")
         if candidate["chat_talk"] not in {"ask", "always", "off"}:
             raise ValueError("Messages between chats: unknown mode")
         try:

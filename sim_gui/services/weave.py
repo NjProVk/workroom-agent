@@ -389,6 +389,12 @@ class Weave:
         self.clash |= {frozenset({layer, one}) for one in others - on - {layer}}
 
     # what a layer did to others' lines --------------------------------------------------------------
+    @staticmethod
+    def met(row, own):
+        """A later request's line made from one of these layers', or standing within it: there the two meet. That they made
+        the file is no such place."""
+        return any(rest.by & own for rest in row.rests if rest.text is not FILE)
+
     def touched(self, layer, own):
         """The lines of others this layer changed or took out: [(row, its new lines, whether it can be given back)].
         own: the layers of the same request. A place where a later request went on from a line of it is both's."""
@@ -396,7 +402,7 @@ class Weave:
         for row in self.rows:
             if row.text is FILE or layer not in row.dead or not row.by or row.by & own or not row.need <= self.on or (row.dead - {layer}) & self.on:
                 continue
-            if any(rest.by & own for rest in row.rests):
+            if self.met(row, own):
                 continue
             instead = [one for one in self.rows if layer in one.need and row in one.over]
             found.append((row, instead, not any(below.by & own or not below.by for one in instead for below in one.over)))

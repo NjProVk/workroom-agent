@@ -269,7 +269,8 @@ class LayerBook:
                 new.append(self._hand(key, lambda name, weave=weave, data=data: weave.seen_as(data, name)))
                 self.tails.pop(key, None)
                 found.append(key)
-            self.stats[key] = stat
+            # A file written this very moment may be written again within the same tick of its clock.
+            self.stats[key] = stat if stat is None or time.time_ns() - stat[0] > 2_000_000_000 else ()
         if found:
             self._save(*found, layers=[name for name in new if name])
         return found
@@ -285,6 +286,12 @@ class LayerBook:
     def chain(self, request):
         """The request with its rewordings and the turns that took it out, in their order."""
         return [name for name, row in sorted(self.layers.items(), key=lambda pair: pair[1]["order"]) if name == request or row["of"] == request]
+
+    def words(self, request, seen=None):
+        """The layer whose words the request has now: its own, or those of a rewording."""
+        chain = [name for name in self.chain(request) if self.layers[name]["kind"] != "takeout"]
+        seen = seen or self._on(chain) or set(self.layers.get(request, {}).get("kept") or chain)
+        return next((name for name in reversed(chain) if name in seen), request)
 
     def _files(self, layers):
         return sorted({key for name in layers for key in self.layers[name]["files"]})
@@ -320,7 +327,8 @@ class LayerBook:
                     minus, works = minus + 1, True
         if state == "on" and not works:
             state = "covered"  # later requests rewrote all of it
-        return {"id": request, "chat": row["chat"], "title": row["title"], "kind": row["kind"], "state": state, "files": len(self._files(chain)), "plus": plus, "minus": minus,
+        now = self.words(request, seen)
+        return {"id": request, "chat": row["chat"], "title": self.layers[now]["title"], "words": now, "kind": row["kind"], "state": state, "files": len(self._files(chain)), "plus": plus, "minus": minus,
                 "variants": len(words), "variant": max((at for at, name in enumerate(words, 1) if name in seen), default=len(words)),
                 "parts": {name: self.layers[name]["kind"] for name in chain}, "touched": {name: count for name in chain if name in there and self.layers[name]["kind"] and (count := len(self.touched(name)))},
                 **({"skipped": row["skipped"], "skips": row["skips"]} if row.get("skipped") else {})}
@@ -425,6 +433,7 @@ class LayerBook:
             if request in own:
                 continue
             info = self.layers.get(request) or self.layers[name]
+            info = {**info, "title": self.layers[self.words(request)]["title"]} if request in self.layers else info
             row = rows.setdefault(HAND if info["kind"] == HAND else request, {"id": request, "title": info["title"], "chat": info["chat"], "kind": info["kind"], "lines": 0, "names": [], "files": []})
             row["lines"] += why.get("lines", 0)
             row["names"] = sorted({*row["names"], *why.get("names", ())})[:8]
@@ -632,7 +641,7 @@ class LayerBook:
             for at, row in enumerate(rows, 1):
                 if row.by and not row.by & own:
                     owner = self.request_of(max(row.by, key=lambda one: order.get(one, 0)))
-                    places.setdefault((any(rest.by & own for rest in row.rests), owner), []).append(at)
+                    places.setdefault((Weave.met(row, own), owner), []).append(at)
             for (joint, owner), numbers in places.items():
                 if joint:
                     met.append((f"{name} {spans(numbers)}", self._called(owner)))
@@ -641,12 +650,12 @@ class LayerBook:
         there = self._on(own)
         used = {name for names in self._names(there, there, self._near(there)).values() for name in names} if there else set()
         near = sorted(others, key=lambda name: abs(order.get(name, 0) - order[request]))[:15]
-        return {"request": self.layers[request]["title"], "mine": mine, "met": met[:15], "others": [(self._called(name), "; ".join(others[name])) for name in sorted(near, key=lambda name: order.get(name, 0))],
+        return {"request": self.layers[self.words(request)]["title"], "mine": mine, "met": met[:15], "others": [(self._called(name), "; ".join(others[name])) for name in sorted(near, key=lambda name: order.get(name, 0))],
                 "names": sorted(name for name in used if name.isidentifier())[:40], "closed": hidden}
 
     def _called(self, request):
         row = self.layers.get(request) or {}
-        return "the user's own edits" if row.get("kind") == HAND else row.get("title") or "another request"
+        return "the user's own edits" if row.get("kind") == HAND else (self.layers[self.words(request)]["title"] if row else "") or "another request"
 
     # letting go --------------------------------------------------------------------------------------
     def forget(self, chat):

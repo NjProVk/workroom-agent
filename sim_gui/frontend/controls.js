@@ -577,9 +577,10 @@ window.DesktopControls = (function desktopControls() {
           const message = state.current.messages.find(row => row.id === data.id);
           const assistant = message.role === "assistant";
           const text = assistant ? message.blocks.filter(block => block.type === "content").map(block => block.text).join("\n\n") : message.text;
-          dialog("messageEdit", `<p class="settings-description">${escape(t(assistant ? "messageEditAssistant" : "messageEditUser"))}</p>` +
+          const reword = host.reword(message); // a request whose lines are known can be reworded where it stands (layers.js)
+          dialog("messageEdit", `<p class="settings-description">${escape(t(assistant ? "messageEditAssistant" : reword ? "messageEditRequest" : "messageEditUser"))}</p>` +
             `<textarea id="message-edit-text" class="tall prose" aria-label="${escape(t("messageEdit"))}">${escape(text)}</textarea>`,
-            `<span></span><div>${button("close-modal", "cancel")}${button("message-save", "save", attr("id", data.id), assistant ? "primary" : "")}${assistant ? "" : button("message-resend", "messageResend", attr("id", data.id), "primary")}</div>`, "wide-modal");
+            `<span></span><div>${button("close-modal", "cancel")}${button("message-save", "save", attr("id", data.id), assistant ? "primary" : "")}${assistant ? "" : button("message-resend", "messageResend", attr("id", data.id), reword ? "" : "primary") + reword}</div>`, "wide-modal");
           // Esc or a click beside it asks before the changed text is thrown away.
           $("#modal-root .modal").unsaved = () => ($("#message-edit-text")?.value ?? text) !== text;
           return true;
