@@ -105,6 +105,68 @@ def test_a_function_beside_another_does_not_stand_on_it():
     assert not standing(weave, "a") and json.loads(without(weave, "a")) == {"a": 1, "x": 7, "z": 9}
 
 
+def test_a_rule_of_a_stylesheet_is_no_call_that_goes_on():
+    """`.hint {` begins with a dot as `.then(` does: it stands on nothing above it."""
+    base = b".muted {\n  color: gray;\n}\n\n.total {\n  margin: 0;\n}\n"
+    code = base.replace(b"\n.total", b"\n.sale {\n  color: green;\n}\n\n/* Code */\n.promo,\n.promo-row {\n  margin: 0;\n}\n\n.total")
+    weave = play(base, ("code", code), ("ship", code.replace(b"/* Code */", b".hint,\n.hint.empty {\n  margin: 0;\n}\n\n/* Code */")))
+    assert not standing(weave, "code") and without(weave, "code") == base.replace(b"\n.total", b"\n.hint,\n.hint.empty {\n  margin: 0;\n}\n\n.total")
+    weave = play(b"go()\n", ("a", b"fetch(url)\ngo()\n"), ("b", b"fetch(url)\n  .then(show)\ngo()\n"))
+    assert standing(weave, "a") == {"b"}
+
+
+@pytest.mark.parametrize("shop, code", [
+    ("function pay() {\n  say('Thanks');\n}\n\n// Clicks\n", "function pay() {\n  const parts = ['Thanks'];\n  say(parts.join());\n}\n\nfunction cut() {\n  return 0.9;\n}\n\n// Clicks\n"),
+    ("on('pay', () => {\n  say('Thanks');\n});\n\n// Clicks\n", "on('pay', () => {\n  const parts = ['Thanks'];\n  say(parts.join());\n});\n\non('cut', () => {\n  return 0.9;\n});\n\n// Clicks\n"),
+    ("function pay() {\n  if (paid) {\n    say('Thanks');\n  }\n}\n\n// Clicks\n",
+     "function pay() {\n  if (paid) {\n    const parts = ['Thanks'];\n    say(parts.join());\n  }\n}\n\nfunction cut() {\n  if (code) {\n    return 0.9;\n  }\n}\n\n// Clicks\n"),
+    ("<section>\n  <p>Thanks</p>\n</section>\n\n<footer>\n", "<section>\n  <p id='parts'>Thanks</p>\n  <p>parts</p>\n</section>\n\n<section>\n  <p>0.9</p>\n</section>\n\n<footer>\n"),
+])
+def test_a_bracket_goes_with_the_block_it_closes(shop, code):
+    """New lines at the end of one block and another block after it, in one go: the last bracket is of the new block."""
+    weave = play(None, ("shop", shop.encode()), ("code", code.encode()))
+    first, second, _end = code.split("\n\n")
+    assert [text.decode() for row, text in weave.shown()[1:] if row.by == {"code"}] == [line for line in first.splitlines(True) if "parts" in line] + ["\n"] + (second + "\n").splitlines(True)
+    # An agent takes it out again by its own hands: it touched nothing of the others.
+    weave.write("out", shop.replace("Thanks", "Thank you").encode())
+    assert not [row.text for row, _new, _alone in weave.touched("out", {"code", "out"}) if b"Thanks" not in row.text]
+
+
+def test_lines_given_back_come_with_their_brackets_and_no_stray_ones():
+    pay, note, cut = "function pay() {\n  go();\n}\n", "function note() {\n  return 'n';\n}\n", "function cut() {\n  return 0.9;\n}\n"
+    given = lambda *texts: "\n".join(texts).encode()  # noqa: E731
+
+    def taken_out(after, *steps):
+        weave = play(None, *steps)
+        weave.write("out", after)
+        told = [(row.text.decode().strip(), b"".join(one.text for one in instead).decode().strip()) for row, instead, _alone in weave.touched("out", {"code", "out"})]
+        weave.give_back("out", {"code", "out"})
+        return told, weave.text()
+    steps = ("shop", given(pay)), ("note", given(pay, note)), ("code", given(pay, note, cut))
+    # A whole function of another went with the one that was to go: its two lines are told of, and all of it comes back.
+    assert taken_out(given(pay), *steps) == ([("function note() {", ""), ("return 'n';", "")], given(pay, note))
+    # Written in one line: the same. And a bracket that became something else is told of by itself.
+    short = given(pay, "const note = () => 'n';\n")
+    told, text = taken_out(short, *steps)
+    assert {was for was, _now in told} == {"function note() {", "return 'n';"} and text == given(pay, note)
+    wait = "wait(() => {\n  go();\n});\n"
+    assert taken_out(given(wait.replace("});", "}, 100);")), ("shop", given(wait)), ("code", given(wait, cut))) == ([("});", "}, 100);")], given(wait))
+    # Whoever's bracket it is said to be, one whose block is there and closed does not come back a second time.
+    weave = play(None, ("shop", given(pay)), ("code", given(pay, cut)))
+    ends = [row for row in weave.rows if row.text == b"}\n"]
+    ends[0].need, ends[0].by, ends[1].need, ends[1].by = ends[1].need, ends[1].by, ends[0].need, ends[0].by
+    weave.write("out", given(pay))
+    assert not weave.touched("out", {"code", "out"})
+    weave.give_back("out", {"code", "out"})
+    assert weave.text() == given(pay)
+
+
+def test_work_that_lies_under_another_is_not_taken_back_with_the_rest():
+    """It took away the one line of its own that is seen; the other is there, under what was built on it."""
+    weave = play(b"sum = 1\n", ("a", b"sum = 1 + tax\n"), ("b", b"sum = 1 + tax + tip\n"), ("a", b"sum = 1 + tax + tip\nend\n"), ("a", b"sum = 1 + tax + tip\n"))
+    assert without(weave, "b") == b"sum = 1 + tax\n" and standing(weave, "a") == {"b"}
+
+
 def test_a_file_one_request_made_holds_what_others_wrote_in_it():
     weave = play(None, ("a", b"one\n"), ("b", b"one\ntwo\n"))
     assert standing(weave, "a") == {"b"} and without(weave, "a") is None and without(weave, "b") == b"one\n"

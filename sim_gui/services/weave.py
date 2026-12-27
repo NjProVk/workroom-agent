@@ -20,8 +20,9 @@ import re
 
 CLOSERS = (b"}", b"]", b")", b"</")
 OPENS = (b"{", b"[", b"(", b";", b",")
-# A branch of something above it, or the next call of a chain: it is nothing without that.
-GOES_ON = re.compile(rb"\s*(?:[})\]]\s*)*(?:else|elif|elsif|elseif|except|catch|finally|rescue|ensure)\b|\s*\??\.\w")
+# A branch of something above it, or the next call of a chain: it is nothing without that. `.pay {` is no call.
+GOES_ON = re.compile(rb"\s*(?:[})\]]\s*)*(?:else|elif|elsif|elseif|except|catch|finally|rescue|ensure)\b|\s*\??\.\w+\s*\(")
+ENDS = re.compile(rb"\s*(?:[})\]][\s)}\];,]*|</[\w:-]+>|end|fi|done|esac)\s*")  # a line that only closes a block
 WORD = re.compile(rb"[^\W\d_]+|\d+|[^\s\w]", re.ASCII)
 PIECE = 2_000_000  # a larger file is one piece, as a picture is: it can go and come back, but not line by line
 WORK = 20_000_000  # comparisons after which the matcher may skip lines that repeat thousands of times
@@ -117,6 +118,46 @@ def _slide(side, start, end):
     return min(range(-up, down + 1), key=rank)
 
 
+def _empty(text):
+    return text is not FILE and (not text.strip() or ENDS.fullmatch(text) is not None)
+
+
+def _head(side, at):
+    """The line whose block the line `at` closes: the nearest one above that stands no deeper."""
+    depth = _indent(side[at])
+    return next((line for line in range(at - 1, 0, -1) if side[line].strip() and _indent(side[line]) <= depth), 0)
+
+
+def _by_blocks(old, new, codes):
+    """A bracket right after a change can be the same text and close another block than before: new lines at the end of one
+    function and a whole one after it. Then its place is with the bracket among the changed lines that closes the old block."""
+    there = {i1 + step: j1 + step for kind, i1, i2, j1, _j2 in codes if kind == "equal" for step in range(i2 - i1)}
+    back, change = {now: was for was, now in there.items()}, None
+    for kind, i1, i2, j1, j2 in codes:
+        if kind != "equal":
+            change = i1, i2, j1, j2
+            continue
+        while change and i1 < i2 and old[i1] is not FILE and ENDS.fullmatch(old[i1]):
+            a1, a2, b1, b2 = change
+            was, now = _head(old, i1), _head(new, j1)
+            if there.get(was) == now:
+                break
+            if (at := next((at for at in range(b1, b2) if new[at] == old[i1] and _head(new, at) == there.get(was)), None)) is not None:
+                yield a1, a2, b1, at
+                there[i1], back[at], change = at, i1, (i1 + 1, i1 + 1, at + 1, j1 + 1)
+            elif (at := next((at for at in range(a1, a2) if old[at] == new[j1] and _head(old, at) == back.get(now)), None)) is not None:
+                yield a1, at, b1, b2
+                there[at], back[j1], change = j1, at, (at + 1, i1 + 1, j1 + 1, j1 + 1)
+            else:
+                break
+            i1, j1 = i1 + 1, j1 + 1
+        if change:
+            yield change
+        change = None
+    if change:
+        yield change
+
+
 def _likened(old, new, a1, a2, b1, b2):
     """A piece written anew, line by line as far as lines are alike: each has its own owner, and one whose word was
     struck out next to a line that went is not one with it."""
@@ -155,15 +196,17 @@ def changes(old, new):
         head += 1
     while tail < min(len(old), len(new)) - head and old[-1 - tail] == new[-1 - tail]:
         tail += 1
-    for kind, i1, i2, j1, j2 in _aligned(old[head:len(old) - tail], new[head:len(new) - tail], lambda text: text):
-        i1, i2, j1, j2 = i1 + head, i2 + head, j1 + head, j2 + head
-        if kind == "insert":
+    codes = [(kind, i1 + head, i2 + head, j1 + head, j2 + head) for kind, i1, i2, j1, j2 in _aligned(old[head:len(old) - tail], new[head:len(new) - tail], lambda text: text)]
+    for i1, i2, j1, j2 in _by_blocks(old, new, [("equal", 0, head, 0, head), *codes, ("equal", len(old) - tail, len(old), len(new) - tail, len(new))]):
+        if (i1, j1) == (i2, j2):
+            continue
+        if i1 == i2:
             move = _slide(new, j1, j2)
             yield "edit", i1 + move, i2 + move, j1 + move, j2 + move
-        elif kind == "delete":
+        elif j1 == j2:
             move = _slide(old, i1, i2)
             yield "edit", i1 + move, i2 + move, j1 + move, j2 + move
-        elif kind == "replace":
+        else:
             # Lines that were only tidied are found first: they stay with whoever wrote them.
             for inner, a1, a2, b1, b2 in _aligned(old[i1:i2], new[j1:j2], lambda text: _plain(text) or text):
                 a1, a2, b1, b2 = a1 + i1, a2 + i1, b1 + j1, b2 + j1
@@ -240,7 +283,7 @@ class Weave:
         self.note()
         on = self.on | {layer}
         before, base, fresh = self.text(), self.text(frozenset()), layer not in self.on | self.layers()
-        if layer in self.on and self.text(self.on - {layer}) == after:
+        if layer in self.on and self.text(self.on - {layer}) == after and not any(layer in row.by and row.lives(self.on) and not row.seen(self.on) for row in self.rows):
             self._leave(layer)  # it took back all it had done here
             self.note()
             return "back"
@@ -480,7 +523,11 @@ class Weave:
 
     def touched(self, layer, own):
         """The lines of others this layer changed or took out: [(row, its new lines, whether it can be given back)].
-        own: the layers of the same request. A place where a later request went on from a line of it is both's."""
+        own: the layers of the same request. A bracket or an empty line that is gone says nothing to anybody."""
+        return [one for one in self._touched(layer, own) if any(not _empty(row.text) for row in (one[0], *one[1]))]
+
+    def _touched(self, layer, own):
+        """All of them. A place where a later request went on from a line of this one is both's."""
         found = []
         for row in self.rows:
             if row.text is FILE or layer not in row.dead or not row.by or row.by & own or not row.need <= self.on or (row.dead - {layer}) & self.on:
@@ -492,12 +539,24 @@ class Weave:
         return found
 
     def give_back(self, layer, own):
-        """The lines touched() tells of return to how they were, as far as each stands apart from the layer's own work."""
-        for row, instead, alone in self.touched(layer, own):
-            if alone:
+        """The lines touched() tells of return to how they were, as far as each stands apart from the layer's own work. A
+        bracket comes with the block it closes: alone it would be one too many."""
+        before = [row for row, _text in self.shown(self.on - {layer})]
+        place, texts, back, bare = {id(row): at for at, row in enumerate(before)}, [row.text for row in before], set(), []
+        for row, instead, alone in self._touched(layer, own):
+            at = place.get(id(row), 0)
+            if not alone:
+                continue
+            if not instead and _empty(row.text) and id(before[_head(texts, at)]) not in back:
+                bare += [(row, at)] if not row.text.strip() else []
+                continue
+            back.add(id(row))
+            row.dead = _few(row.dead - {layer})
+            for one in instead:
+                one.dead = _few(one.dead | {layer})
+        for row, at in bare:
+            if any(id(beside) in back for beside in before[at - 1:at + 2]):
                 row.dead = _few(row.dead - {layer})
-                for one in instead:
-                    one.dead = _few(one.dead | {layer})
         self.note()
 
     # keeping it -------------------------------------------------------------------------------------

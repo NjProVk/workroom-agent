@@ -743,10 +743,9 @@ class LayerBook:
         rows, own, line = [], self._own(layer), lambda text: text.decode("utf-8", "replace").strip()
         for key in self.layers[layer]["files"]:
             for row, instead, alone in self.weave(key).touched(layer, own):
-                if line(row.text):
-                    owner = self.request_of(min(row.by, key=lambda name: self.layers.get(name, {}).get("order", 0)))
-                    rows.append({"path": str(self.where[key][0]), "owner": owner, "title": self.layers[self.words(owner)]["title"] if owner in self.layers else "", "kind": (self.layers.get(owner) or {}).get("kind", ""),
-                                 "was": line(row.text), "now": "\n".join(line(one.text) for one in instead), "alone": alone})
+                owner = self.request_of(min(row.by, key=lambda name: self.layers.get(name, {}).get("order", 0)))
+                rows.append({"path": str(self.where[key][0]), "owner": owner, "title": self.layers[self.words(owner)]["title"] if owner in self.layers else "", "kind": (self.layers.get(owner) or {}).get("kind", ""),
+                             "was": line(row.text), "now": "\n".join(line(one.text) for one in instead), "alone": alone})
         return rows
 
     def settle(self, layer):
