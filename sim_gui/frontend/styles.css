@@ -14043,6 +14043,23 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
 .board-card.ask {
   border-color: color-mix(in srgb, var(--warn) 55%, var(--line));
 }
+/* Answered, or no longer waiting: it only keeps its place. */
+.board-card.gone {
+  border-color: var(--line);
+  cursor: default;
+}
+.board-card.gone > :not(.board-buttons) {
+  opacity: 0.55;
+}
+.board-buttons .board-said {
+  padding-inline: 0;
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+  text-align: start;
+  white-space: normal;
+  pointer-events: none;
+}
 .board-card.unread > strong::after {
   content: "";
   display: inline-block;

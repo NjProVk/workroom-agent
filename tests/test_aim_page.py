@@ -1,0 +1,250 @@
+"""A press lands on what the person aimed at, or on nothing (sim_gui/frontend/aim.js): by itself on a bare page, then on the
+app's page, where what is answered or gone keeps its place while a hand is over it."""
+from __future__ import annotations
+
+from pathlib import Path
+import re
+
+import pytest
+
+playwright = pytest.importorskip("playwright.sync_api")
+from playwright.sync_api import expect  # noqa: E402
+
+from test_frontend import launch, page  # noqa: F401,E402 (page: fixture)
+from test_interface_additions import setting  # noqa: E402
+
+FRONTEND = Path(__file__).resolve().parents[1] / "sim_gui" / "frontend"
+SEEN = 1100  # ms: another thing is seen to have come
+
+BARE = """<style>body { margin: 0 } #list { width: 300px } #list > * { display: block; box-sizing: border-box; width: 300px; height: 40px; margin: 0 }
+.modal-overlay { position: fixed; inset: 0 }</style><div id="list"></div>"""
+
+
+@pytest.fixture(params=[False, True], ids=["mouse", "finger"])
+def bare(request):
+    """A page with nothing but the guard and a list that a press changes. `press(x, y)`: with the mouse or with a finger."""
+    with playwright.sync_playwright() as pw:
+        browser = launch(pw)
+        one = browser.new_context(viewport={"width": 600, "height": 500}, has_touch=request.param).new_page()
+        one.set_content(BARE)
+        one.add_script_tag(path=str(FRONTEND / "aim.js"))
+        one.evaluate("""() => { window.done = []; window.draw = () => {}; const list = document.getElementById('list');
+          document.addEventListener('click', (event) => { const button = event.target.closest('[data-action], .modal-overlay'); if (!button) return;
+            done.push([button.dataset.action || 'beside', button.dataset.id ?? button.dataset.index ?? ''].join(':')); draw(button.dataset, button); });
+          window.show = (rows) => { list.innerHTML = rows.join(''); }; }""")
+        one.finger = request.param
+        one.press = one.touchscreen.tap if request.param else one.mouse.click
+        one.done = lambda: one.evaluate("done")
+        yield one
+        browser.close()
+
+
+@pytest.mark.parametrize("name", ["id", "index", "number"])
+def test_the_next_row_is_not_taken_by_a_second_press(bare, name):
+    """Known by an id, or by its number in the list alone."""
+    bare.evaluate("""(name) => { window.rows = ['a', 'b', 'c', 'd'];
+      const all = () => show(rows.map((row, at) => `<button data-action="remove" data-${name}="${name === 'id' ? row : at}">${row}</button>`));
+      draw = (data) => { rows.splice(name === 'id' ? rows.indexOf(data.id) : Number(data[name]), 1); all(); }; all(); }""", name)
+    bare.press(60, 20)
+    for _again in range(3):
+        bare.press(61, 21)
+        bare.wait_for_timeout(120)
+    assert bare.evaluate("rows") == ["b", "c", "d"]
+    bare.wait_for_timeout(SEEN)
+    bare.press(60, 20)
+    assert bare.evaluate("rows") == ["c", "d"]
+
+
+def test_the_same_button_goes_on_and_on(bare):
+    """Drawn anew by every press, "Next" is still "Next", wherever it leads, and a switch is the same one, on or off. So is a
+    button that stands where it stood, whatever it has come to say (the seconds of a recording)."""
+    bare.evaluate("""() => { let on = false; const all = () => show([`<button data-action="next" data-to="${done.length + 1}">${done.length}</button>`,
+        `<button data-action="switch" data-id="one" data-on="${on ? '' : '1'}">${on}</button>`, '<button data-action="record" data-time="">record</button>']);
+      draw = (data, button) => { if (data.action === 'record') { button.dataset.time = done.length; return; }
+        if (data.action === 'switch') on = !on; all(); }; all(); }""")
+    for times, y in ((10, 20), (3, 60), (3, 100)):
+        for _again in range(times):
+            bare.press(60, y)
+    assert bare.done() == ["next:"] * 10 + ["switch:one"] * 3 + ["record:"] * 3
+
+
+def test_a_neighbour_is_pressed_when_the_hand_goes_there(bare):
+    """By a hair too, as long as the page stands still. A finger that missed by little comes again at once."""
+    bare.evaluate("() => show(['one', 'two'].map((id) => `<button data-action=\"press\" data-id=\"${id}\">${id}</button>`))")
+    bare.press(60, 38)
+    bare.press(60, 42)
+    bare.press(60, 20)
+    assert bare.done() == ["press:one", "press:two", "press:one"]
+
+
+def test_a_hand_that_goes_on_has_seen_where_it_goes(bare):
+    if bare.finger:
+        pytest.skip("a finger is not seen on its way")
+    bare.evaluate("() => { draw = () => show(['<button data-action=\"came\">came</button>']); show(['<button data-action=\"first\">first</button>']); }")
+    bare.press(60, 20)
+    bare.mouse.move(120, 20)
+    bare.mouse.click(120, 20)
+    assert bare.done() == ["first:", "came:"]
+
+
+def test_keys_and_screen_readers_do_not_aim(bare):
+    bare.evaluate("() => { draw = () => show(['<button data-action=\"came\">came</button>']); show(['<button data-action=\"first\">first</button>']); }")
+    bare.press(60, 20)
+    bare.press(60, 20)
+    assert bare.done() == ["first:"]
+    bare.locator("button").focus()
+    bare.keyboard.press("Enter")
+    bare.evaluate("document.querySelector('button').click()")
+    assert bare.done() == ["first:", "came:", "came:"]
+
+
+def test_what_the_persons_own_wheel_brings_was_aimed_at(bare):
+    if bare.finger:
+        pytest.skip("a finger has no wheel")
+    bare.evaluate("""() => { const list = document.getElementById('list'); Object.assign(list.style, { height: '200px', overflow: 'auto' });
+      show([...Array(30).keys()].map((id) => `<button data-action="press" data-id="${id}">${id}</button>`)); }""")
+    bare.mouse.click(60, 20)
+    bare.mouse.wheel(0, 400)
+    bare.wait_for_function("document.getElementById('list').scrollTop > 0")
+    bare.wait_for_timeout(250)
+    bare.mouse.click(60, 20)
+    assert len(bare.done()) == 2 and bare.done()[1] != "press:0"
+
+
+def test_a_field_takes_the_cursor_and_a_window_is_not_closed_by_the_press_that_opened_it(bare):
+    bare.evaluate("""() => { draw = (data) => { if (data.action === 'write') show(['<textarea></textarea>']);
+        if (data.action === 'open') document.body.insertAdjacentHTML('beforeend', '<div class="modal-overlay"></div>'); };
+      show(['<button data-action="write">write</button>', '<button data-action="open">open</button>']); }""")
+    bare.press(60, 60)
+    bare.press(60, 60)
+    assert bare.done() == ["open:"]
+    bare.evaluate("document.querySelector('.modal-overlay').remove()")
+    bare.wait_for_timeout(SEEN)
+    bare.press(60, 20)
+    bare.press(60, 20)
+    assert bare.evaluate("document.activeElement.localName") == "textarea"
+
+
+# The app's page ----------------------------------------------------------------------------------------------------------
+BOARD = """(waiting) => { window.__fixture.board = { queue_on: false, queue: [], working: [], done: [],
+  waiting: waiting.map((name) => ({ id: 'chat-' + name, title: 'Чат ' + name, project: 'shop', branch: '',
+    question: { id: 'q-' + name, kind: 'approval', title: 'Выполнить команду?', detail: 'git push ' + name, partial: false } })) }; }"""
+
+
+def answers(page):  # noqa: F811
+    return [[row["args"]["question_id"], row["args"]["value"]] for row in page.evaluate("window.__fixture.calls") if row["method"] == "answer"]
+
+
+def middle(node):
+    box = node.bounding_box()
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+
+@pytest.fixture
+def board(page):  # noqa: F811
+    """The board with two chats that wait. The one that is answered no longer waits, as in the app."""
+    setting(page, task_board=True)
+    page.evaluate(BOARD, ["Альфа", "Бета"])
+    page.locator("#tasks-link").click()
+    cards = page.locator('[data-column="waiting"] .board-card')
+    expect(cards).to_have_count(2)
+    page.cards = cards
+    return page
+
+
+def test_the_command_of_another_chat_is_not_allowed_by_a_second_press(board):
+    """The card that was answered stays where it is, with what was said, for as long as the pointer is over the column."""
+    allow = board.cards.nth(0).get_by_role("button", name="Разрешить")
+    x, y = middle(allow)
+    before = [card.bounding_box() for card in board.cards.all()]
+    board.mouse.click(x, y)
+    board.evaluate(BOARD, ["Бета"])
+    for pause in (30, 700, 1500, 2300):  # the window asks the app again every two seconds
+        board.wait_for_timeout(pause)
+        board.mouse.click(x, y)
+    assert answers(board) == [["q-Альфа", "y"]]
+    expect(board.locator(".tasks-modal")).to_be_visible()  # and no chat was opened by it
+    expect(board.cards.nth(0)).to_have_class(re.compile(r"\bgone\b"))
+    expect(board.cards.nth(0)).to_contain_text("Разрешено")
+    assert [card.bounding_box() for card in board.cards.all()] == before
+    # What comes meanwhile comes last.
+    board.evaluate(BOARD, ["Гамма", "Бета"])
+    expect(board.cards).to_have_count(3, timeout=4000)
+    expect(board.cards.locator("strong")).to_have_text(["Чат Альфа", "Чат Бета", "Чат Гамма"])
+    expect(board.locator('[data-column="waiting"] header small')).to_have_text("2")
+    # One that was answered elsewhere keeps its place too, and says so.
+    board.evaluate(BOARD, ["Гамма"])
+    expect(board.cards.nth(1)).to_contain_text("Этот вопрос уже закрыт", timeout=4000)
+    # The hand goes away: they go too.
+    board.mouse.move(x, 4)
+    expect(board.cards.locator("strong")).to_have_text(["Чат Гамма"])
+    board.cards.nth(0).get_by_role("button", name="Отклонить").click()
+    assert answers(board)[-1] == ["q-Гамма", "n"]
+
+
+def test_a_card_answered_from_the_keyboard_keeps_its_place_and_the_focus_goes_on(board):
+    board.cards.nth(0).get_by_role("button", name="Разрешить").focus()
+    board.keyboard.press("Enter")
+    board.evaluate(BOARD, ["Бета"])
+    expect(board.cards.nth(0)).to_contain_text("Разрешено")
+    assert board.evaluate("document.activeElement.closest('.tasks-modal') !== null")
+    board.keyboard.press("Enter")
+    assert answers(board) == [["q-Альфа", "y"]]
+    for _step in range(4):
+        if board.evaluate("document.activeElement.dataset.question") == "q-Бета":
+            break
+        board.keyboard.press("Tab")
+    assert board.evaluate("document.activeElement.dataset.question") == "q-Бета"
+
+
+def open_chat(page):  # noqa: F811
+    page.locator('[data-action="session"][data-id="fixture-session"]').first.click()
+    expect(page.locator("#messages")).to_be_visible()
+
+
+ASK = """([id, kind]) => { const f = window.__fixture; f.session.status = 'waiting'; f.session.question = { id, kind, message: 'Можно?',
+  options: kind === 'text' ? ['Первый', 'Второй'] : [], view: kind === 'text' ? null : { title: 'Выполнить команду?', rows: [['$', 'git push ' + id]], notes: [], options: {} } };
+  f.send('session', f.session); }"""
+
+
+@pytest.mark.parametrize("kind, button, key", [("approval", '[data-value="y"]', "Enter"), ("text", ".question-option", "1")])
+def test_a_card_that_has_just_come_is_there_to_be_read(page, kind, button, key):  # noqa: F811
+    """The next question stands where the last one stood: neither a press nor a key answers it in its first second."""
+    open_chat(page)
+    page.evaluate(ASK, ["one", kind])
+    first = page.locator("#question " + button).first
+    expect(first).to_be_disabled()
+    expect(first).to_be_enabled()
+    x, y = middle(first)
+    page.mouse.click(x, y)
+    assert [row[0] for row in answers(page)] == ["one"]
+    page.wait_for_timeout(700)
+    page.evaluate(ASK, ["two", kind])
+    expect(page.locator("#question")).to_have_attribute("data-id", "two")
+    page.mouse.click(x, y)
+    page.locator("#question " + button).first.focus()
+    page.locator("body").press(key)
+    page.wait_for_timeout(300)
+    page.mouse.click(x, y)
+    page.locator("body").press(key)
+    assert [row[0] for row in answers(page)] == ["one"]
+    expect(first).to_be_enabled()
+    if key == "1":
+        page.locator("body").press(key)
+    else:
+        page.mouse.click(x, y)
+    page.wait_for_function("window.__fixture.calls.filter((row) => row.method === 'answer').length === 2")
+    assert [row[0] for row in answers(page)] == ["one", "two"]
+
+
+def test_a_pointer_at_rest_costs_nothing_while_an_answer_is_written(page):  # noqa: F811
+    """The guard asks where things stand only when somebody presses."""
+    open_chat(page)
+    page.locator("#messages").hover()
+    asked = page.evaluate("""async () => { const own = Document.prototype.elementFromPoint; let asked = 0;
+      Document.prototype.elementFromPoint = function (...at) { if (new Error().stack.includes('aim.js')) asked++; return own.apply(this, at); };
+      const f = window.__fixture, last = { id: 'written', role: 'assistant', complete: false, blocks: [{ type: 'content', text: '' }] };
+      f.session.messages.push(last); f.session.status = 'running';
+      for (let line = 0; line < 60; line++) { last.blocks[0].text += `Строка ${line} ответа, который пишется.\\n\\n`; f.send('session', structuredClone(f.session)); await new Promise(requestAnimationFrame); }
+      Document.prototype.elementFromPoint = own; return asked; }""")
+    assert asked == 0

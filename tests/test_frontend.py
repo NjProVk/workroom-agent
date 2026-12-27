@@ -846,11 +846,11 @@ def test_a_double_click_answers_only_the_card_it_was_aimed_at(page):
     # The next card arrives under the pointer: the second click of the double click lands at once.
     page.evaluate(ask, "q2")
     expect(card.locator('.question-header')).to_contain_text('Run q2')
-    card.locator('[data-value="y"]').click()
+    box = card.locator('[data-value="y"]').bounding_box()
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     page.wait_for_timeout(200)
     assert page.evaluate(answers) == ["q1"]
     # A moment later it answers as usual.
-    page.wait_for_timeout(650)
     card.locator('[data-value="y"]').click()
     page.wait_for_function(f"({answers})().length === 2")
     assert page.evaluate(answers) == ["q1", "q2"]
@@ -874,6 +874,12 @@ def press(page, selector):
             break
         page.wait_for_timeout(50)
     page.mouse.click(box["x"] + 40, box["y"] + box["height"] / 2)
+
+
+def away(page):
+    """The hand goes on to the next thing. Playwright brings that under the pointer at rest instead, and there a press that
+    comes at once is not taken (aim.js)."""
+    page.mouse.move(0, 0)
 
 
 def test_chat_keeps_following_after_tools_are_opened(page):
@@ -1207,6 +1213,7 @@ def test_generation_tab_with_presets_and_own_values(page):
     # A parameter without a slider is switched on and typed.
     page.locator('[data-param-toggle="max_tokens"]').check()
     page.locator('[data-param="max_tokens"] [data-sampling]').fill('2048')
+    away(page)
     page.locator('[data-param-toggle="top_k"]').check()
     page.locator('[data-param="top_k"] [data-param-range]').fill('30')
     expect(page.locator('[data-param="top_k"] [data-sampling]')).to_have_value('30')
@@ -1476,6 +1483,7 @@ def test_prompt_library_home_cards_menu_and_settings(page):
     page.locator('#popover [data-action="prompt-manage"]').click()
     expect(page.locator('#settings-main')).to_contain_text('Системные промпты')
     page.locator('[data-action="prompt-new"][data-kind="task"]').click()
+    away(page)
     page.locator('[data-action="prompt-done"]').click()
     expect(page.locator('#prompt-error')).to_contain_text('Нужны название и текст')
     page.locator('#prompt-name').fill('Проверка миграций')

@@ -51,7 +51,7 @@ def test_the_last_answer_is_written_again_and_its_variants_paged(page):  # noqa:
       last.variant_index = 1; }""")
     switch = page.locator('.message.assistant').last.locator('.variant-switch')
     expect(switch).to_contain_text('2/2')
-    switch.locator('[data-action="variant"][data-index="0"]').click()
+    switch.locator('[data-action="variant"][data-to="0"]').click()
     assert last_call(page, "variant")["index"] == 0
     expect(page.locator('.message.assistant').last).to_contain_text('An older answer.')
     expect(page.locator('.message.assistant').last.locator('.variant-switch')).to_contain_text('1/2')

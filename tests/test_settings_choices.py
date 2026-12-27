@@ -7,7 +7,7 @@ import pytest
 pytest.importorskip("playwright.sync_api")
 from playwright.sync_api import expect  # noqa: E402
 
-from test_frontend import page, preload  # noqa: F401,E402 (fixture)
+from test_frontend import away, page, preload  # noqa: F401,E402 (fixture)
 from test_interface_additions import setting  # noqa: E402
 from test_settings_hurry import put  # noqa: E402
 
@@ -152,6 +152,7 @@ def test_each_feature_stands_where_it_is_looked_for(page, tmp_path):  # noqa: F8
         expect(page.locator('.setting-flash')).to_be_visible()
     # A scheme's way is chosen in the scheme: the search leads to the window of schemes.
     search.fill('режим команды')
+    away(page)
     page.locator('.settings-hit[data-key="scheme_team_mode"]').click()
     expect(page.locator('.schemes-modal')).to_be_visible()
 

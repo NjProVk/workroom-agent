@@ -612,7 +612,7 @@
     const total = variants.length + 1, current = Math.min(total - 1, message.variant_index ?? variants.length);
     const live = context.continuation === message.id && context.editable;
     const button = (to, label, ic) =>
-      `<button class="variant-step" data-action="variant" data-id="${escape(message.id)}" data-index="${to}" ${live && to >= 0 && to < total ? "" : "disabled"} title="${escape(t(label))}" aria-label="${escape(t(label))}">${icon(ic)}</button>`;
+      `<button class="variant-step" data-action="variant" data-id="${escape(message.id)}" data-to="${to}" ${live && to >= 0 && to < total ? "" : "disabled"} title="${escape(t(label))}" aria-label="${escape(t(label))}">${icon(ic)}</button>`;
     return `<span class="variant-switch" title="${escape(t(live ? "variantsHelp" : "variantsOld"))}">${button(current - 1, "variantPrevious", "arrow-left")}` +
       `<span>${current + 1}/${total}</span>${button(current + 1, "variantNext", "arrow-right")}</span>`;
   }
@@ -2322,19 +2322,18 @@
     follow.follow();
   }
 
-  /* The question a click on its card answers: the one the card shows. The second click of a double
-     click must not answer the next card, which appeared under the pointer unseen: a click on another
-     card right after an answer is let go. A key (1-9, Enter on a button) is not such a click (its
-     event counts no clicks): it answers the card in view. */
-  let lastAnswer = { at: -1e9, question: "" };
-  function clickedQuestion(button, event) {
-    const card = button.closest("#question");
-    const question = state.current?.question;
-    if (!card || !question || card.dataset.id !== question.id) return null;
-    const pointer = !event || event.detail > 0;
-    if (pointer && question.id !== lastAnswer.question && performance.now() - lastAnswer.at < 600) return null;
-    lastAnswer = { at: performance.now(), question: question.id };
-    return question;
+  /* The question a press on its card answers: the one the card shows. */
+  function pressedQuestion(button) {
+    const card = button.closest("#question"), question = state.current?.question;
+    return card && question && card.dataset.id === question.id ? question : null;
+  }
+  /* What is asked is there to be read: for its first second a card that has come takes no answer, from the mouse or a key.
+     Who writes into it has read it. */
+  function unread(card) {
+    const buttons = [...card.querySelectorAll("button:enabled")];
+    for (const button of buttons) button.disabled = true;
+    card.oninput = () => { for (const button of buttons) button.disabled = false; };
+    setTimeout(card.oninput, Aim.WAIT);
   }
 
   function renderQuestion() {
@@ -2350,6 +2349,10 @@
     }
     if (target.dataset.id === question.id) return;
     target.dataset.id = question.id;
+    drawQuestion(target, question);
+    unread(target);
+  }
+  function drawQuestion(target, question) {
     if (question.kind === "hunks") {
       renderHunks(target, question);
       return;
@@ -6291,7 +6294,7 @@
           renderConversation();
           break;
         case "allow-local-always": {
-          const question = clickedQuestion(button, event);
+          const question = pressedQuestion(button);
           if (!question?.local_address) break;
           await rpc("allow_local_address", { address: question.local_address });
           // For this chat at once ("a"); the list in Settings is for every chat from now on.
@@ -6300,7 +6303,7 @@
           break;
         }
         case "allow-always": {
-          const question = clickedQuestion(button, event);
+          const question = pressedQuestion(button);
           if (!question) break;
           await rpc("mcp_allow", { server: question.mcp.server, tool: question.mcp.tool,
             args: button.dataset.scope === "call" ? question.mcp.args : null });
@@ -6768,7 +6771,7 @@
           break;
         }
         case "answer": {
-          const question = clickedQuestion(button, event);
+          const question = pressedQuestion(button);
           if (!question) break;
           const value =
             button.dataset.value === "text"
@@ -6787,7 +6790,7 @@
           showSession(await engineRpc("regenerate", { id: state.current.id, model: state.model, permission_mode: state.permission }));
           break;
         case "variant":
-          showSession(await engineRpc("variant", { id: state.current.id, message_id: button.dataset.id, index: Number(button.dataset.index) }));
+          showSession(await engineRpc("variant", { id: state.current.id, message_id: button.dataset.id, index: Number(button.dataset.to) }));
           break;
         case "hunks-apply":
           await answerHunks([...document.querySelectorAll("#question [data-hunk-check]")]

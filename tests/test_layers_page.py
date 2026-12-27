@@ -173,8 +173,8 @@ def test_new_words_for_an_old_request(shown, page):  # noqa: F811
     card = page.locator("#messages .layer-card").last
     expect(card.locator("strong")).to_have_text("Delivery costs 90 ₴")
     expect(card.locator(".variant-switch")).to_contain_text("2/2")
-    card.locator('.variant-step[data-number="1"]').click()
-    expect(card.locator('.variant-step[data-number="1"]')).to_be_enabled()
+    card.locator('.variant-step[data-to="1"]').click()
+    expect(card.locator('.variant-step[data-to="1"]')).to_be_enabled()
     assert "SHIP = 120" in shown.read("cart.js")
     shown.show()
     expect(card.locator("strong")).to_have_text("Delivery costs 120 ₴")
