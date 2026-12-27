@@ -46,6 +46,10 @@ def spans(numbers):
     return f"lines {said}" if len(numbers) > 1 else f"line {said}"
 
 
+def _why():
+    return {"lines": 0, "names": set(), "files": set(), "below": set(), "through": ""}
+
+
 class LayerError(ValueError):
     def __init__(self, rows=()):
         self.rows = list(rows)
@@ -69,72 +73,6 @@ class Damaged(Exception):
     """What is kept of a file cannot be read: it is let go, and the work may be done again (sim_gui/layers.py does)."""
 
 
-class Names:
-    """Who brings which names in the files of a project and who uses them, found in one pass through the files."""
-    def __init__(self, book, near, coming=frozenset(), off=frozenset()):
-        """coming: layers that are looked at as if they were on; off: those whose names alone are wanted."""
-        self.book, self.ground = book, set()
-        self.brought = {}  # layer -> [(layers that have to go with it, names for certain, perhaps)]
-        self.made, self.brings, self.says = {}, {}, {}
-        for key in near:
-            weave, path = book.weave(key), str(book.where[key][0])
-            seen = weave.on | coming & weave.layers()
-            for row in weave.rows:
-                there = row.seen(seen)
-                if not there and not (row.by & off and row.lives(seen | off)):
-                    continue
-                if row.text is FILE:
-                    for name in row.by:
-                        self.made.setdefault(name, set()).add(layer_names.called(path))
-                    continue
-                line = row.text.decode("utf-8", "replace")
-                if not row.by:
-                    self.ground |= layer_names.of_line(path, line)[2]
-                    continue
-                for others, fresh in self._fresh(row):
-                    sure, likely, _uses = layer_names.of_line(path, line, fresh)
-                    if sure or likely:
-                        for name in row.by:
-                            self.brought.setdefault(name, []).append((others, sure, likely))
-                if there:
-                    sure, _likely, uses = layer_names.of_line(path, line)
-                    for word in sure:
-                        self.brings.setdefault(word, set()).update(row.by)
-                    for word in uses:
-                        self.says.setdefault(word, set()).update(row.by)
-
-    @staticmethod
-    def _fresh(row):
-        """The words the line brought, and those it took over from lines it was written on: these go only when the writers
-        of those lines go too."""
-        yield frozenset(), row.fresh
-        todo, met = [(one, row.by) for one in row.over], set()
-        while todo:
-            one, by = todo.pop()
-            if one.by and (id(one), by) not in met:
-                met.add((id(one), by))
-                yield (by | one.by) - row.by, one.fresh
-                todo.extend((below, by | one.by) for below in one.over)
-
-    def of(self, layers):
-        """{later layer: the names of these layers it uses}. A name that was there before them is not theirs."""
-        order, found = {name: row["order"] for name, row in self.book.layers.items()}, {}
-
-        def before(who, word, first):
-            return any(order.get(name, 0) <= first for name in who.get(word, ()) if name not in layers)
-        for layer in layers:
-            made = {word for word in self.made.get(layer, ()) if len(word) > 1}
-            for others, sure, likely in [(frozenset(), made, set()), *self.brought.get(layer, ())]:
-                if others <= layers:
-                    first = min(order.get(name, 0) for name in (layer, *others))  # since when the name is there
-                    for word in sure | {word for word in likely if not before(self.says, word, first)}:
-                        if word not in self.ground and not before(self.brings, word, first):
-                            for name in self.says.get(word, ()):
-                                if name not in layers and order.get(name, 0) > first:
-                                    found.setdefault(name, set()).add(word)
-        return {name: sorted(words) for name, words in found.items()}
-
-
 class LayerBook:
     def __init__(self, directory):
         self.directory = Path(directory)
@@ -148,7 +86,7 @@ class LayerBook:
             for rest in ("-wal", "-shm"):
                 damaged.with_name(damaged.name + rest).unlink(missing_ok=True)
             self._open()
-        self.weaves, self.tails, self.done = {}, {}, []
+        self.weaves, self.pages, self.tails, self.done, self.saves = {}, {}, {}, [], 0
         self.told = []
         self.fresh, self.gone = set(), []  # files that changed, and requests let go, since the page was last told
         self.stats, self.last = {}, {}  # a file's time and size when it was as it is known; who wrote in it last
@@ -195,7 +133,7 @@ class LayerBook:
                 del self.layers[name]
             else:
                 self.fresh.update(row["files"][:1])
-        for known in (self.weaves, self.tails, self.stats, self.last):
+        for known in (self.weaves, self.pages, self.tails, self.stats, self.last):
             known.pop(key, None)
         with self.base:
             self.base.execute("DELETE FROM files WHERE key = ?", (key,))
@@ -243,6 +181,7 @@ class LayerBook:
     def _save(self, *keys, layers=()):
         """In one step: a power cut leaves the book as it was or as it is."""
         self.fresh.update(keys)
+        self.saves += bool(keys)
         with self.base:
             for key in keys:
                 path, root = self.where[key]
@@ -491,69 +430,130 @@ class LayerBook:
         return told
 
     # who stands on whom ------------------------------------------------------------------------------
+    def _page(self, key, on=None):
+        """What the lines of a file make and need (layer_names.py), as it is or with other layers in it. None: no file then."""
+        shown = self.weave(key).shown(on)
+        if not shown:
+            return None
+        rows = [row for row, _text in shown[1:]]
+        text = b"".join(line if line.endswith((b"\n", b"\r")) else line + b"\n" for _row, line in shown[1:])
+        if b"\0" in text[:8192] or len(rows) == 1 and text.count(b"\n") > 1:
+            text = b""  # one piece: nothing in it is told apart
+        found = next((one for one in self.pages.get(key, ()) if one[0] == rows and one[1] == text), None)
+        if found is None:
+            page = layer_names.read(self.where[key][0], text.decode("utf-8", "replace"), rows, shown[0][0])
+            if on is not None and page.fault is not None and (whole := self._page(key)) and whole.fault is None:
+                fault, page = page.fault, whole.only(rows or [shown[0][0]])  # it falls apart and cannot be read by itself
+                page.fault = fault
+            found = rows, text, page
+        self.pages[key] = [found, *(one for one in self.pages.get(key, ()) if one is not found)][:4]  # as it is, and as it was thought of lately
+        return found[2]
+
+    def _born(self, row, word=""):
+        """When a line was written: a number that grows, 0 before all requests. word: since when it says that; a line
+        written anew may have it from the one before it."""
+        when = max((self.layers[name]["order"] + 1 for name in row.by if name in self.layers), default=0) if row is not None else 0
+        return min([when, *(self._born(one, word) for one in row.over if one.text is not FILE and word.encode() in one.text)]) if word and row is not None else when
+
+    def _pages(self, layers):
+        """The pages of all files of their projects."""
+        return {key: page for key in self._near(layers) if (page := self._page(key)) is not None}
+
     def _above(self, off):
-        """off: {file: layers} that are to go. Who would be left without ground: {later layer: {"lines", "names", "files"}},
-        and those that stand on them."""
+        """off: {file: layers} that are to go. Who would be left without ground: {later layer: why}, and those that stand on
+        them. why: {"lines", "names", "files", "through": the request it stands on when it is not one of these itself}."""
         going = {name for layers in off.values() for name in layers}
-        found, todo = {}, [off] if going else []
-        index = Names(self, self._near(going)) if going else None
+        pages, found, todo, gone, new = self._pages(going) if going else {}, {}, off if going else {}, {}, {}
         while todo:
-            some, why = todo.pop(), {}
-            for key, layers in some.items():
+            whys = {}
+            for key, layers in todo.items():
                 weave, path = self.weave(key), self.where[key][0].name
                 for name in layers if path.casefold() not in NOTES else ():
                     for top, lines in weave.above(name).items():
-                        row = why.setdefault(top, {"lines": 0, "names": [], "files": set()})
-                        row["lines"] += lines
-                        row["files"].add(path)
-            for top, hit in index.of(going | set(found)).items():
-                why.setdefault(top, {"lines": 0, "names": [], "files": set()})["names"] = hit
-            for top, reason in why.items():
-                if top not in found and top not in going and top in self._on([top]):
-                    found[top] = reason
-                    todo.append(self._sets([top], True))
+                        why = whys.setdefault(top, _why())
+                        why["lines"] += lines
+                        why["files"].add(path)
+                        why["below"].add(name)
+                gone[key] = gone.get(key, set()) | layers
+                new[key] = self._page(key, weave.on - gone[key])
+                self._falls(key, pages.get(key), new[key], going | set(found), whys, layers)
+            for row, words in layer_names.missing(pages, new, self._born).items():
+                makers = {name for lines in words.values() for line in lines if line is not None for name in line.by} & (going | set(found))
+                for top in row.by:
+                    why = whys.setdefault(top, _why())
+                    why["names"] |= set(words)
+                    why["below"] |= makers
+            todo = {}
+            for top, why in whys.items():
+                if top not in found and top not in going and self._on([top]):
+                    found[top] = why
+                    why["through"] = "" if not why["below"] or why["below"] & going else self.request_of(max(why["below"], key=lambda name: self.layers[name]["order"]))
+                    for key, layers in self._sets([top], True).items():
+                        todo[key] = todo.get(key, set()) | layers
         return found
 
+    def _falls(self, key, was, page, off, whys, layers):
+        """The lines may stand on nothing and the file fall apart all the same: whoever wrote next to that place is asked."""
+        if page is None or page.fault is None or was is None or was.fault is not None:
+            return
+        rows = page.lines
+        for at in sorted(range(len(rows)), key=lambda at: abs(at - page.fault)):
+            if rows[at] is not None and (tops := rows[at].by - off):
+                for top in tops:
+                    why = whys.setdefault(top, _why())
+                    why["lines"] += 1
+                    why["files"].add(self.where[key][0].name)
+                    why["below"] |= layers
+                return
+
     def _below(self, on):
-        """on: {file: layers} that are to come. What they stand on that is off: {earlier layer: {"lines", "names", "files"}}."""
-        coming = {name for layers in on.values() for name in layers}
-        found, todo = {}, [on] if coming else []
+        """on: {file: layers} that are to come. What they stand on that is off: {earlier layer: why}, as _above."""
+        coming, found, todo = {name for layers in on.values() for name in layers}, {}, on
+        new = {key: self.weave(key).on | layers for key, layers in on.items()}
         while todo:
-            some, why = todo.pop(), {}
-            names = {name for layers in some.values() for name in layers}
-            for key, layers in some.items():
+            whys, names = {}, {name for layers in todo.values() for name in layers}
+            for key, layers in todo.items():
                 weave, path = self.weave(key), self.where[key][0].name
-                there = weave.on | layers | on.get(key, set())
                 for row in weave.rows if path.casefold() not in NOTES else ():
-                    if row.by & layers and row.lives(there):
-                        for name in {name for rest in row.rests for name in rest.by} - there:
-                            reason = why.setdefault(name, {"lines": 0, "names": [], "files": set()})
-                            reason["lines"] += 1
-                            reason["files"].add(path)
-            near = self._near(names)
-            off = {name for key in near for name in self.weave(key).layers() if name in self.layers and self.layers[name]["kind"] != HAND} - names - coming - set(found) - set(why)
-            off -= self._on(off)
-            index = Names(self, near, coming=names, off=off) if off else None
-            for name in off:
-                used = index.of({name})
-                if hit := sorted({word for top in names if top in used for word in used[top]}):
-                    why[name] = {"lines": 0, "names": hit, "files": set()}
-            for name, reason in why.items():
+                    if row.by & layers and row.lives(new[key]):
+                        for name in {name for rest in row.rests for name in rest.by} - new[key]:
+                            why = whys.setdefault(name, _why())
+                            why["lines"] += 1
+                            why["files"].add(path)
+                            why["below"] |= row.by & names
+            near = self._near(names)  # what is there with all that is off, and is not without it
+            off = {key: {name for name in self.weave(key).layers() - new.get(key, self.weave(key).on) if self.layers.get(name, {}).get("kind") not in (None, HAND, "takeout")} for key in near}
+            if any(off.values()):
+                state = {key: self._page(key, new.get(key)) for key in near}
+                full = {key: self._page(key, new.get(key, self.weave(key).on) | off[key]) if off[key] else state[key] for key in near}
+                for row, words in layer_names.missing({key: page for key, page in full.items() if page}, {key: state[key] for key in near if off[key]}, self._born).items():
+                    if row.by & names:
+                        for word, lines in words.items():
+                            for name in {name for line in lines if line is not None for name in line.by} & set().union(*off.values()):
+                                why = whys.setdefault(name, _why())
+                                why["names"].add(word)
+                                why["below"] |= row.by & names
+            todo = {}
+            for name, why in whys.items():
                 if name not in found and name not in coming and name in self.layers:
-                    found[name] = reason
-                    todo.append(self._sets([name], False))
+                    found[name] = why
+                    why["through"] = "" if why["below"] & coming else self.request_of(max(why["below"], key=lambda one: self.layers[one]["order"]))
+                    for key, layers in self._sets([name], False).items():
+                        todo[key] = todo.get(key, set()) | layers
+                        new[key] = new.get(key, self.weave(key).on) | layers
         return found
 
     def _told(self, found, own=()):
         """Layers with their reasons as requests, for people to read."""
-        rows = {}
+        rows, through = {}, lambda why: self._called(why["through"]) if why.get("through") else ""
         for name, why in sorted(found.items(), key=lambda pair: self.layers[pair[0]]["order"]):
             request = self.request_of(name)
             if request in own:
                 continue
             info = self.layers.get(request) or self.layers[name]
             info = {**info, "title": self.layers[self.words(request)]["title"]} if request in self.layers else info
-            row = rows.setdefault(HAND if info["kind"] == HAND else request, {"id": request, "title": info["title"], "chat": info["chat"], "kind": info["kind"], "lines": 0, "names": [], "files": []})
+            row = rows.setdefault(HAND if info["kind"] == HAND else request, {"id": request, "title": info["title"], "chat": info["chat"], "kind": info["kind"], "lines": 0, "names": [], "files": [], "through": through(why)})
+            row["through"] = row["through"] and through(why)
             row["lines"] += why.get("lines", 0)
             row["names"] = sorted({*row["names"], *why.get("names", ())})[:8]
             row["files"] = sorted({*row["files"], *why.get("files", ())})[:4]
@@ -648,12 +648,12 @@ class LayerBook:
             self.weaves[key].note()
             self.tails.pop(key, None)
             self.last.pop(key, None)
-        was = {name: row.get(name) for name in keep}
+        was, since = {name: row.get(name) for name in keep}, self.saves
         row.update(keep)
         self._save(*plan, layers=[request])
         others = {name for sides in turned.values() for side in sides for name in side} - set(self.chain(request))
         done = {"id": request, "files": [str(self.where[key][0]) for key in plan], "with": self._told({name: {} for name in others if name in self.layers}), "skipped": row.get("skipped") or []}
-        self.done = [*self.done[-49:], {"id": request, "turned": turned, "was": was}]
+        self.done = [*self.done[-49:], {"id": request, "turned": turned, "was": was, "since": since, "at": self.saves}]
         return done
 
     def undo(self):
@@ -665,11 +665,13 @@ class LayerBook:
         self.look([self.where[key][0] for key in turned])
         off = {key: names for key, (_gone, came) in turned.items() if (names := set(came) & self.weave(key).on)}
         on = {key: names for key, (gone, _came) in turned.items() if (names := set(gone) & self.weave(key).layers() - self.weave(key).on)}
-        gone = set().union(*off.values())
-        if found := {name: why for name, why in self._above(off).items() if name not in gone}:
+        gone, still = set().union(*off.values()), last["at"] == self.saves  # still: nobody wrote since, it is what was there a moment ago
+        if found := {} if still else {name: why for name, why in self._above(off).items() if name not in gone}:
             raise Held(self._told(found))  # built on it since
         done = self._carry(last["id"], off, on, last["was"])
         self.done = self.done[:-2]
+        if still and self.done and self.done[-1]["at"] == last["since"]:
+            self.done[-1]["at"] = self.saves  # and so it is after the press before that one
         return done
 
     def _planned(self, off, on):
@@ -801,8 +803,10 @@ class LayerBook:
                     met.append((f"{name} {spans(numbers)}", self._called(owner)))
                 else:
                     others.setdefault(owner, []).append(f"{name} {spans(numbers)}")
-        there = self._on(own)
-        used = {name for names in Names(self, self._near(there)).of(there).values() for name in names} if there else set()
+        there, used = self._sets(self._on(own), True), set()
+        if there:
+            for row, words in layer_names.missing(self._pages(own), {key: self._page(key, self.weave(key).on - layers) for key, layers in there.items()}, self._born).items():
+                used |= set() if row.by <= own else set(words)
         near = sorted(others, key=lambda name: abs(order.get(name, 0) - order[request]))[:15]
         return {"request": self.layers[self.words(request)]["title"], "mine": mine, "met": met[:15], "others": [(self._called(name), "; ".join(others[name])) for name in sorted(near, key=lambda name: order.get(name, 0))],
                 "names": sorted(name for name in used if name.isidentifier())[:40], "closed": hidden}
@@ -846,6 +850,7 @@ class LayerBook:
             self._fold(layers)
         if sum(len(weave.rows) for weave in self.weaves.values()) > HELD:
             self.weaves.clear()
+            self.pages.clear()
 
     def _fold(self, layers):
         keys = self._files(layers)

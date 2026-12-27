@@ -356,7 +356,7 @@ def test_what_the_agent_is_told_of_the_lines(work):
     work.ask("note", "cart.js", work.read("cart.js") + "\n// a note\n")
     brief = work.book.brief("ship", closed=lambda path: path.endswith(".env"))
     assert brief["mine"] == [("cart.js", "lines 6-8, 10")] and brief["closed"] == 1
-    assert brief["met"] == [("cart.js line 9", "free")] and brief["names"] == ["SHIP", "ship"]
+    assert brief["met"] == [("cart.js line 9", "free")] and brief["names"] == ["SHIP", "ship", "sum"]
     assert brief["others"] == [("free", "cart.js line 11"), ("note", "cart.js lines 12-13")]
 
 
@@ -516,6 +516,39 @@ def test_a_press_is_not_taken_back_from_under_what_was_built_since(work):
     with pytest.raises(Held) as held:
         work.book.undo()
     assert [row["id"] for row in held.value.rows] == ["show"] and work.read("cart.js") == CODE
+
+
+def test_a_press_can_be_taken_back_at_once_whatever_the_files_are_like(work, monkeypatch):
+    """Nobody wrote since: it is what was there a moment ago, and nothing is asked. Two presses go back one by one."""
+    work.put(cart_js=CART)
+    work.ask("code", "cart.js", CODE)
+    work.ask("note", "cart.js", NOTE)
+    work.ask("other", "other.js", "1\n")
+    for request, on in (("note", False), ("code", False), ("code", True), ("note", True)):
+        work.book.switch(request, on)
+    monkeypatch.setattr(work.book, "_above", lambda off: {"other": {"lines": 1}} if off else {})
+    work.book.undo()
+    assert work.read("cart.js") == CODE
+    work.book.undo()
+    assert work.read("cart.js") == CART
+    # Once somebody has written, it is looked at again.
+    work.ask("other", "other.js", "2\n")
+    work.book.undo()
+    with pytest.raises(Held):
+        work.book.switch("code", False)
+
+
+@pytest.mark.parametrize("name, now, then", [
+    ("a.py", "def get(x): + 1;\n    return x + spare\n", "def get(x):\n    return x + spare\n"),  # an agent left it broken, and it is whole again
+    ("a.js", "function get(x) {{\n  return x + spare;\n}\n", "function get(x) {\n  return x + spare;\n}\n"),
+])
+def test_a_file_that_was_broken_and_is_whole_without_it_holds_nobody(work, name, now, then):
+    work.put(**{name.replace(".", "_"): then.replace(" + spare", "")})
+    work.ask("spare", name, then)
+    work.ask("slip", name, now)
+    assert not work.book.standing("slip")
+    work.book.switch("slip", False)
+    assert work.read(name) == then
 
 
 def test_a_name_stays_with_its_request_when_the_line_is_written_anew(work):

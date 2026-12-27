@@ -272,53 +272,104 @@ def test_random_evenings_lose_nothing_of_anybody(seed):
         assert weave.text().decode() == full
 
 
-NAMES = [  # what it is, the file and the line that brings a name, the file and the line that uses it
-    ("Python: def", "a.py", "def delivery(w): return w * 120", "a.py", "print(delivery(3))"),
-    ("Python: from x import name", "a.py", "from codes import percent_of", "a.py", "print(percent_of('NEW10'))"),
-    ("Python: from x import one, two", "a.py", "from codes import first_one, percent_of", "a.py", "print(percent_of('NEW10'))"),
-    ("Python: import x as np", "a.py", "import numpy as np", "a.py", "print(np.mean([1, 2]))"),
-    ("Python: low, high = 1, 2", "a.py", "low, high = 1, 2", "a.py", "print(low)"),
-    ("JS: import name from", "a.js", 'import percentOf from "./codes.js";', "a.js", "show(percentOf(code));"),
-    ("JS: import { name } from", "a.js", 'import { percentOf } from "./codes.js";', "a.js", "show(percentOf(code));"),
-    ("JS: const { name } = require", "a.js", 'const { percentOf } = require("./codes.js");', "a.js", "show(percentOf(code));"),
-    ("React: const [open, setOpen]", "a.jsx", "const [open, setOpen] = useState(false);", "a.jsx", "button.onclick = () => setOpen(true);"),
-    ("TypeScript: a method with a type", "a.ts", "  delivery(w: number): number { return w * 120; }", "a.ts", "show(cart.delivery(3));"),
-    ("C#: the brace on a new line", "a.cs", "public decimal DeliveryFor(Order order)\n{ return 120; }", "a.cs", "Show(DeliveryFor(order));"),
-    ("Go: a method", "a.go", "func (s *Store) Delivery(w int) int { return w * 120 }", "a.go", "show(store.Delivery(3))"),
-    ("Kotlin: fun", "a.kt", "fun deliveryFor(w: Int): Int = w * 120", "a.kt", "show(deliveryFor(3))"),
-    ("C++: a method", "a.cpp", "int Cart::delivery(int w) { return w * 120; }", "a.cpp", "show(cart.delivery(3));"),
-    ("PHP: $rate = 5", "a.php", "$rate = 5;", "a.php", "echo $total * $rate;"),
-    ("CSS: --edge", "a.css", ":root { --edge: #263247; }", "b.css", ".box { border: 1px solid var(--edge); }"),
-    ("CSS: a class", "a.css", ".pay { color: red; }", "b.html", '<b class="pay">x</b>'),
-    ("JSON: a translation's key", "ru.json", '  "homeTitle": "Home",', "b.js", 'show(t("homeTitle"));'),
-    ("package.json: a library", "package.json", '  "lodash": "^4.17.0",', "b.js", 'import _ from "lodash";'),
-    ("SQL: CREATE TABLE", "a.sql", "CREATE TABLE orders (id INT);", "b.sql", "SELECT * FROM orders;"),
-    ("Rust: pub fn", "a.rs", "pub fn delivery(w: u32) -> u32 { w * 120 }", "a.rs", "show(delivery(3));"),
-    ("Ruby: def self.", "a.rb", "def self.delivery(w) = w * 120", "a.rb", "puts Cart.delivery(3)"),
-    ("Python: self.name =", "a.py", "        self.rate = 120", "a.py", "        return self.rate * w"),
-    ("Python: import sys", "a.py", "import sys", "a.py", "    sys.exit(1)"),
-    ("JS: import * as", "a.js", 'import * as fs from "node:fs";', "a.js", "fs.readFileSync(name);"),
-    ("HTML: id", "a.html", '<p id="total"></p>', "b.js", 'document.querySelector("#total").remove();'),
+NAMES = [  # what it is, the file and the lines that give a name, the file and the lines that need it, the name
+    ("Python: def", "a.py", "def delivery(w): return w * 120", "a.py", "print(delivery(3))", "delivery"),
+    ("Python: from x import name", "a.py", "from codes import percent_of", "a.py", "print(percent_of('NEW10'))", "percent_of"),
+    ("Python: from x import one, two", "a.py", "from codes import first_one, percent_of", "a.py", "print(percent_of('NEW10'))", "percent_of"),
+    ("Python: import x as np", "a.py", "import numpy as np", "a.py", "print(np.mean([1, 2]))", "np"),
+    ("Python: low, high = 1, 2", "a.py", "low, high = 1, 2", "a.py", "print(low)", "low"),
+    ("Python: a function of another file", "codes.py", "def percent_of(code): return 10", "a.py", "from codes import percent_of\nprint(percent_of('NEW10'))", "percent_of"),
+    ("Python: a function called through its file", "codes.py", "def percent_of(code): return 10", "a.py", "import codes\nprint(codes.percent_of('NEW10'))", "percent_of"),
+    ("Python: an argument", "codes.py", "def total(rows, code=''): return 10", "a.py", "import codes\nprint(codes.total([], code='NEW10'))", "code"),
+    ("Python: self.name =", "a.py", "class Rate:\n    def __init__(self):\n        self.rate = 120", "b.py", "def cost(cart, w):\n    return cart.rate * w", "rate"),
+    ("Python: a key", "a.py", "row = {'kilos': 3}", "b.py", "def cost(row):\n    return row['kilos'] * 120", "kilos"),
+    ("Python: import sys", "a.py", "import sys", "a.py", "sys.exit(1)", "sys"),
+    ("JS: import name from", "a.js", 'import percentOf from "./codes.js";', "a.js", "show(percentOf(code));", "percentOf"),
+    ("JS: import { name } from", "a.js", 'import { percentOf } from "./codes.js";', "a.js", "show(percentOf(code));", "percentOf"),
+    ("JS: a function of another file", "codes.js", "export function percentOf(code) { return 10; }", "a.js", 'import { percentOf } from "./codes.js";\nshow(percentOf(code));', "percentOf"),
+    ("JS: a function of another script of the page", "codes.js", "function percentOf(code) { return 10; }", "a.js", "show(percentOf(code));", "percentOf"),
+    ("JS: const { name } = require", "a.js", 'const { percentOf } = require("./codes.js");', "a.js", "show(percentOf(code));", "percentOf"),
+    ("JS: import * as", "a.js", 'import * as fs from "node:fs";', "a.js", "fs.readFileSync(name);", "fs"),
+    ("React: const [open, setOpen]", "a.jsx", "const [open, setOpen] = useState(false);", "a.jsx", "button.onclick = () => setOpen(true);", "setOpen"),
+    ("TypeScript: a method with a type", "a.ts", "class Cart {\n  delivery(w: number): number { return w * 120; }\n}", "b.ts", "show(cart.delivery(3));", "delivery"),
+    ("C#: the brace on a new line", "a.cs", "public decimal DeliveryFor(Order order)\n{ return 120; }", "a.cs", "Show(DeliveryFor(order));", "DeliveryFor"),
+    ("Go: a method", "a.go", "func (s *Store) Delivery(w int) int { return w * 120 }", "a.go", "show(store.Delivery(3))", "Delivery"),
+    ("Kotlin: fun", "a.kt", "fun deliveryFor(w: Int): Int = w * 120", "a.kt", "show(deliveryFor(3))", "deliveryFor"),
+    ("C++: a method", "a.cpp", "int Cart::delivery(int w) { return w * 120; }", "a.cpp", "show(cart.delivery(3));", "delivery"),
+    ("PHP: $rate = 5", "a.php", "$rate = 5;", "a.php", "echo $total * $rate;", "rate"),
+    ("CSS: --edge", "a.css", ":root { --edge: #263247; }", "b.css", ".box { border: 1px solid var(--edge); }", "edge"),
+    ("CSS: a class", "a.css", ".pay { color: red; }", "b.html", '<b class="big pay">x</b>', "pay"),
+    ("CSS: a class set by a script", "a.css", ".pay.sold { color: red; }", "b.js", 'button.classList.add("sold");', "sold"),
+    ("CSS: @keyframes", "a.css", "@keyframes fade-in { from { opacity: 0; } }", "b.css", ".box { animation: fade-in .2s ease; }", "@fade-in"),
+    ("JSON: a translation's key", "ru.json", '{\n  "homeTitle": "Home"\n}', "b.js", 'show(t("homeTitle"));', "homeTitle"),
+    ("package.json: a library", "package.json", '{"dependencies": {\n  "lodash": "^4.17.0"\n}}', "b.js", 'import _ from "lodash";', "lodash"),
+    ("SQL: CREATE TABLE", "a.sql", "CREATE TABLE orders (id INT);", "b.sql", "SELECT * FROM orders;", "orders"),
+    ("SQL in a program", "a.py", "db.execute('CREATE TABLE IF NOT EXISTS orders (id INT)')", "b.py", "db.execute('SELECT * FROM orders')", "orders"),
+    ("Rust: pub fn", "a.rs", "pub fn delivery(w: u32) -> u32 { w * 120 }", "a.rs", "show(delivery(3));", "delivery"),
+    ("Ruby: def self.", "a.rb", "def self.delivery(w) = w * 120", "a.rb", "puts Cart.delivery(3)", "delivery"),
+    ("HTML: id", "a.html", '<p id="total"></p>', "b.js", 'document.querySelector("#total").remove();', "total"),
+    ("HTML: id made by a script", "a.js", "box.innerHTML = `<p id=\"cart-total\">${sum}</p>`;", "b.js", 'document.getElementById("cart-total").remove();', "cart-total"),
+    ("HTML: a function of a script", "a.js", "function payNow() { go(); }", "b.html", '<button onclick="payNow()">Pay</button>', "payNow"),
+    ("A picture", "img/logo.svg", "<svg></svg>", "b.html", '<img src="img/logo.svg">', "logo.svg"),
+    ("An address of a server", "app.py", "@app.get('/api/cart/<id>')\ndef cart(id): return {}", "b.js", "const row = await fetch(`/api/cart/${id}`);", "/api/cart"),
+    ("An address of a server in JS", "server.js", "app.post('/api/pay', (req, res) => { res.end(); });", "b.html", '<form action="/api/pay"></form>', "/api/pay"),
 ]
 
 
-@pytest.mark.parametrize("what, one, brings, other, uses", NAMES, ids=[row[0] for row in NAMES])
-def test_a_name_one_request_brings_and_another_uses_is_noticed(what, one, brings, other, uses):
-    brought = layer_names.brought(one, [line.encode() for line in brings.split("\n")])
-    assert brought & layer_names.used(other, [uses.encode()]), (brought, layer_names.used(other, [uses.encode()]))
+def lost(one, gives, other, needs):
+    """The names the second one's lines are left without when the first one's lines go from the files."""
+    page = lambda path, *texts: layer_names.read(path, "".join(text + "\n" for _who, text in texts), [(who, at) for who, text in texts for at in range(text.count("\n") + 1)])  # noqa: E731
+    if one == other:
+        now, then = {one: page(one, ("a", gives), ("b", needs))}, {one: page(one, ("b", needs))}
+    else:
+        now, then = {one: page(one, ("a", gives)), other: page(other, ("b", needs))}, {one: None}
+    return {word for (who, _at), words in layer_names.missing(now, then).items() if who == "b" for word in words}
 
 
-@pytest.mark.parametrize("path, one, other", [
-    ("a.py", "    return value * 2", "    return round(value)"), ("a.js", "export const weightOf = (items) => 1;", 'const [ids] = document.querySelectorAll("b");'),
-    ("a.py", "import json", "import secrets"), ("a.css", ".note { color: red; font-size: 14px; }", ".box { color: blue; font-size: 12px; }"),
-    ("a.py", "# только для старых заметок", "# номера только тут"), ("AGENTS.md", "- `find` finds notes", "- the numbers of find and remove"),
-    ("a.html", '<div class="row"><span>1</span></div>', "<div><span>2</span></div>"),
-    ("a.py", '    print(f"Записано заметок: {count}")', '    print("Нет заметок.")'), ("a.css", ".note { padding: 12px 01em; color: #24553f; }", ".box { padding: 12px 01em; color: #24553f; }"),
-    ("a.js", 'one.classList.toggle("on"); one.textContent = "1";', 'two.classList.toggle("off"); two.textContent = "2";'),
+@pytest.mark.parametrize("what, one, gives, other, needs, name", NAMES, ids=[row[0] for row in NAMES])
+def test_a_name_one_request_gives_and_another_needs_is_noticed(what, one, gives, other, needs, name):
+    assert name in lost(one, gives, other, needs)
+    assert not lost(other, needs, one, gives) - {name}  # and not the other way round
+
+
+@pytest.mark.parametrize("what, one, gives, other, needs", [
+    # A live model's program and the history of real projects: each of these was asked about in vain.
+    ("a name within one function", "a.py", "def remove(rows):\n    for spend in rows:\n        print(spend)", "a.py", "def export(rows):\n    for spend in rows:\n        print(spend)"),
+    ("a call at the end of a line", "a.py", "def one(rows):\n    rows.append(1)", "a.py", "def two(rows):\n    rows.append(2)"),
+    ("in (...):", "a.py", "def one(sub):\n    if sub in ('-c', '--cat'):\n        return 1", "a.py", "def two(rows):\n    if 5 in rows:\n        return 2"),
+    ("except ... as exc", "a.py", "try:\n    go = 1\nexcept ValueError as exc:\n    print(exc)", "a.py", "try:\n    stop = 1\nexcept OSError as exc:\n    print(exc)"),
+    ("each file has its own import", "a.py", "import json\nprint(json)", "b.py", "import json\nprint(json)"),
+    ("each script has its own function", "a.js", "import x from './x.js';\nfunction render() {}\nrender();", "b.js", "import x from './x.js';\nfunction render() {}\nrender();"),
+    ("a name within one function of a script", "a.js", "function a(list) { const row = list[0]; return row; }", "a.js", "function b(list) { const row = list[1]; return row; }"),
+    ("a script calls none of Python's methods", "a.py", "class Hub:\n    def adopt(self): pass", "b.js", "terminal.adopt(chat);"),
+    ("a figure is no name", "a.py", "KEYS = {'0': 29, '8': 28}", "b.py", "VERSION = '2.0'"),
+    ("the words of the language", "a.py", "def one(value):\n    return value * 2", "a.py", "def two(value):\n    return round(value)"),
+    ("words of a remark", "a.js", "// delivery of the rows\nlet a = 1;", "a.js", "// the rows of delivery\nlet b = 2;"),
+    ("prose", "README.md", "- `find` finds notes", "README.md", "- the numbers of find and remove"),
+    ("values of a stylesheet", "a.css", ".note { padding: 12px 1em; color: #24553f; }", "a.css", ".box { padding: 12px 1em; color: #24553f; }"),
+    ("the page's own events", "a.js", 'one.addEventListener("click", go);\nfunction go() {}', "b.js", 'two.addEventListener("click", () => {});'),
+    ("another language: a word of its own", "a.go", "func One() int { total := 5; return total }", "a.go", "func Two() int { total := 6; return total }"),
 ])
-def test_the_words_of_the_language_itself_are_nobodys_names(path, one, other):
-    # The live check asked in vain about `const`, `return`, `import` and words of comments.
-    assert not layer_names.brought(path, [one.encode()]) & layer_names.used(path, [other.encode()])
+def test_a_word_two_requests_have_in_common_holds_nobody(what, one, gives, other, needs):
+    assert not lost(one, gives, other, needs) and not lost(other, needs, one, gives)
+
+
+def test_what_older_lines_need_as_well_holds_nobody():
+    """They did without it before, so it is not what the later ones stand on."""
+    page = lambda path, text, who: layer_names.read(path, text, [who])  # noqa: E731
+    now = {"a.js": page("a.js", "const ALSO = { show_once: 1 };\n", 5), "old.js": page("old.js", "read(settings.show_once);\n", 0), "new.js": page("new.js", "write(settings.show_once);\n", 7)}
+    assert layer_names.missing(now, {"a.js": None}, born=lambda line, word="": line) == {}
+    del now["old.js"]
+    assert layer_names.missing(now, {"a.js": None}, born=lambda line, word="": line) == {7: {"show_once": {5}}}
+
+
+@pytest.mark.parametrize("path, whole, broken", [
+    ("a.py", "def one():\n    return 1\n", "def one():\nreturn 1\n"), ("a.json", '{\n  "a": 1,\n  "b": 2\n}\n', '{\n  "a": 1,\n}\n'),
+    ("a.js", "if (a) {\n  go(`${{ b: 1 }.b} }`);\n}\n", "if (a) {\n  go();\n"), ("a.css", ".a {\n  color: red;\n}\n", ".a {\n  color: red;\n}\n}\n"),
+])
+def test_a_file_that_falls_apart_is_told_from_a_whole_one(path, whole, broken):
+    lines = lambda text: list(range(text.count("\n")))  # noqa: E731
+    assert layer_names.read(path, whole, lines(whole)).fault is None and layer_names.read(path, broken, lines(broken)).fault is not None
 
 
 # Git on Windows writes files with other line ends than they had (core.autocrlf) ----------------------------------------------
