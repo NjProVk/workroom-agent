@@ -291,3 +291,92 @@ def test_a_private_file_stays_private_and_a_program_can_be_run(work):
     work.ask("more", "run.sh", "#!/bin/sh\necho 1\n")
     work.book.switch("more", False)
     assert (work.root / "run.sh").stat().st_mode & 0o777 == 0o700
+
+
+def test_what_went_along_comes_back_along(work):
+    work.put(cart_js=CART)
+    work.ask("code", "cart.js", CODE)
+    work.ask("show", "show.js", "withCode([1]);\n")
+    (work.root / "cart.js").write_bytes(CODE.replace("0.9", "0.85").encode())  # the user's own, in an editor
+    work.book.switch("code", False, together=True)
+    assert work.read("cart.js") == CART and work.read("show.js") is None
+    work.reopen()
+    work.book.switch("code", True)
+    assert work.read("cart.js") == CODE.replace("0.9", "0.85") and work.read("show.js") == "withCode([1]);\n"
+    # One that the user switched off by itself stays off.
+    work.book.switch("show", False)
+    work.book.switch("code", False, together=True)
+    work.book.switch("code", True)
+    assert work.read("show.js") is None and work.book.about("show")["state"] == "off"
+
+
+def test_the_agents_notes_tie_nobody(work):
+    work.put(AGENTS_md="# Notes\n\n- run: npm start\n")
+    work.ask("find", "AGENTS.md", "# Notes\n\n- run: npm start\n- commands: add, find\n")
+    work.ask("pin", "AGENTS.md", "# Notes\n\n- run: npm start\n- commands: add, find, pin\n")
+    assert not work.book.standing("find")
+    work.put(README_md="# Notes\n")
+    work.ask("find", "README.md", "# Notes\n\nCommands: add, find\n")
+    work.ask("pin", "README.md", "# Notes\n\nCommands: add, find, pin\n")
+    assert work.book.standing("find")  # in a text for people it may be the point
+
+
+def test_the_page_hears_of_the_requests_whose_files_changed(work):
+    work.put(cart_js=CART)
+    work.ask("code", "cart.js", CODE)
+    work.ask("page", "page.html", "<b></b>\n")
+    assert {name: row["state"] for name, row in work.book.news()["cart"].items()} == {"code": "on", "page": "on"}
+    assert not work.book.news()
+    work.ask("mine", "cart.js", CODE + "// other\n", chat="other")
+    news = work.book.news()
+    assert set(news) == {"cart", "other"} and set(news["cart"]) == {"code"}  # the page's own request has no news
+    work.book.switch("mine", False)
+    assert work.book.news()["other"]["mine"]["state"] == "off"
+
+
+def test_an_editor_at_work_all_day_is_one_hand(work):
+    work.put(cart_js=CART)
+    work.ask("code", "cart.js", CODE)
+    for step in range(5):
+        (work.root / "cart.js").write_bytes((CODE + f"// mine {step}\n").encode())
+        assert work.book.look([work.root / "cart.js"], quick=True)
+        assert not work.book.look([work.root / "cart.js"], quick=True)
+    assert sum(row["kind"] == "hand" for row in work.book.layers.values()) == 1
+    work.ask("note", "cart.js", CODE + "// mine 4\n// note\n")
+    (work.root / "cart.js").write_bytes((CODE + "// mine 5\n// note\n").encode())
+    work.book.look([work.root / "cart.js"])
+    assert sum(row["kind"] == "hand" for row in work.book.layers.values()) == 2
+
+
+def test_what_the_agent_is_told_of_the_lines(work):
+    work.put(cart_js=CART, secret_env="KEY=1\n")
+    work.ask("ship", "cart.js", CART + "\nconst SHIP = 120;\nfunction ship(sum) {\n  return SHIP;\n}\n")
+    work.ask("ship", "secret.env", "KEY=1\nSHIP=2\n")
+    work.ask("free", "cart.js", CART + "\nconst SHIP = 120;\nfunction ship(sum) {\n  return sum > 2000 ? 0 : SHIP;\n}\nconst FREE = ship(3000);\n")
+    work.ask("note", "cart.js", work.read("cart.js") + "\n// a note\n")
+    brief = work.book.brief("ship", closed=lambda path: path.endswith(".env"))
+    assert brief["mine"] == [("cart.js", "lines 6-8, 10")] and brief["closed"] == 1
+    assert brief["met"] == [("cart.js line 9", "free")] and brief["names"] == ["SHIP", "ship"]
+    assert brief["others"] == [("free", "cart.js line 11"), ("note", "cart.js lines 12-13")]
+
+
+def test_old_requests_become_part_of_the_project(work):
+    work.put(log_txt="start\n")
+    for step in range(12):
+        work.ask(f"r{step}", "log.txt", work.read("log.txt") + f"line {step}\n")
+    work.book.switch("r1", False)
+    before = work.read("log.txt")
+    work.book.news()
+    work.book.tidy(most=6)
+    assert work.read("log.txt") == before and work.book.about("r0") is None and work.book.about("r1")["state"] == "off" and work.book.about("r11")["state"] == "on"
+    assert work.book.news()["cart"]["r0"] is None  # its card goes
+    work.book.switch("r1", True)
+    assert work.read("log.txt") == "start\n" + "".join(f"line {step}\n" for step in range(12))
+
+
+def test_what_is_not_followed_is_said(work):
+    work.ask("film", "a.txt", "1\n")
+    work.book.skipped({"id": "film", "chat": "cart", "root": str(work.root), "title": "film"}, [str(work.root / "film.mp4")], 1)
+    assert work.book.about("film")["skipped"] == ["film.mp4"]
+    done = work.book.switch("film", False)
+    assert done["skipped"] == ["film.mp4"]

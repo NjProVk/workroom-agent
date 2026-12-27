@@ -22,11 +22,26 @@ import uuid
 import zlib
 
 from . import layer_names
+from .instructions import NAMES as NOTES
 from .weave import FILE, Weave, digest
 
 HAND = "hand"
 TAIL, SECONDS = 8, 30  # writes of a file that may still turn out to have come in another order
 TOLD = 100
+MOST, ROWS = 300, 5000  # requests of a project, remembered lines of a file: beyond that the oldest are let go
+NOTES = {name.casefold() for name in NOTES}  # nearly every request adds a word there: that ties nobody to anybody
+
+
+def spans(numbers):
+    """[2, 3, 4, 9] -> "lines 2-4, 9"."""
+    out = []
+    for number in numbers:
+        if out and out[-1][1] == number - 1:
+            out[-1][1] = number
+        else:
+            out.append([number, number])
+    said = ", ".join(str(a) if a == b else f"{a}-{b}" for a, b in out[:30]) + (", and more" if len(out) > 30 else "")
+    return f"lines {said}" if len(numbers) > 1 else f"line {said}"
 
 
 class LayerError(ValueError):
@@ -60,6 +75,8 @@ class LayerBook:
         self.where = {row[0]: (Path(row[1]), row[2]) for row in self.base.execute("SELECT key, path, root FROM files")}
         self.weaves, self.tails, self.done = {}, {}, []
         self.told = []
+        self.fresh, self.gone = set(), []  # files that changed, and requests let go, since the page was last told
+        self.stats, self.last = {}, {}  # a file's time and size when it was as it is known; who wrote in it last
 
     def close(self):
         self.base.execute("PRAGMA wal_checkpoint(TRUNCATE)")
@@ -106,6 +123,7 @@ class LayerBook:
 
     def _save(self, *keys, layers=()):
         """In one step: a power cut leaves the book as it was or as it is."""
+        self.fresh.update(keys)
         with self.base:
             for key in keys:
                 path, root = self.where[key]
@@ -130,11 +148,14 @@ class LayerBook:
         return row
 
     def _hand(self, key, act):
-        """What somebody changed past the app: act gets a name for it, which counts only when it was needed."""
-        weave, name = self.weaves[key], f"{HAND}:{uuid.uuid4().hex[:10]}"
+        """What somebody changed past the app: act gets a name for it, which counts only when it was needed. One who writes
+        on and on is one, until somebody else writes there."""
+        weave, last = self.weaves[key], self.last.get(key, "")
+        name = last if last.startswith(HAND) and last in weave.on else f"{HAND}:{uuid.uuid4().hex[:10]}"
         act(name)
         if name in weave.layers():
             self._enter({"id": name, "root": self.where[key][1], "kind": HAND}, key)
+            self.last[key] = name
             return name
         return ""
 
@@ -161,6 +182,7 @@ class LayerBook:
                         self._hand(key, lambda hand, was=was: weave.seen_as(was, hand))
                     weave.write(name, now)
                 self._enter(info, key)
+                self.last[key] = order[-1][0]
                 self._prune(key)
                 tail["writes"] = order
                 return self._save(key, layers=self.layers)
@@ -175,6 +197,7 @@ class LayerBook:
                 new.append(hand)
         weave.write(info["id"], after)
         self._enter(info, key)
+        self.last[key] = info["id"]
         tail["writes"].append((info["id"], before, after))
         tail["at"] = time.monotonic()
         self._save(key, layers=[info["id"], *new])
@@ -194,6 +217,7 @@ class LayerBook:
         for name in [name for name, row in self.layers.items() if key in row["files"] and name not in there]:
             self.layers[name]["files"].remove(key)
             if not self.layers[name]["files"]:
+                self.gone.append((self.layers[name]["chat"], name))
                 del self.layers[name]
 
     def renamed(self, info, old, new, data):
@@ -211,22 +235,48 @@ class LayerBook:
             self._enter(self.layers[name], two)
         self._save(one, two, layers=self.layers)
 
-    def look(self, paths):
-        """What changed in these files past the app is taken in. Returns the files that had."""
+    def skipped(self, info, paths, count=0):
+        """Files of a request that are not followed (a film, a thousand generated ones): its eye does not reach them."""
+        row = self.layers.get(info["id"])
+        names = sorted({*(row or {}).get("skipped", []), *(Path(path).name for path in paths)})[:20]
+        if row is not None:
+            row["skipped"], row["skips"] = names, max(count, len(names), row.get("skips", 0))
+            self.fresh.update(row["files"][:1])
+            self._save(layers=[info["id"]])
+
+    @staticmethod
+    def _stat(path):
+        try:
+            seen = os.stat(path)
+            return seen.st_mtime_ns, seen.st_size
+        except OSError:
+            return None
+
+    def look(self, paths, quick=False):
+        """What changed in these files past the app is taken in. Returns the files that had. quick: one with the time and
+        the size it had is not read again."""
         found, new = [], []
         for path in paths:
             key = self.key(path)
-            weave = self.weave(key)
-            if weave is None:
+            if key not in self.where:
                 continue
-            data = self._disk(self.where[key][0])
+            path = self.where[key][0]
+            stat = self._stat(path)
+            if quick and key in self.stats and self.stats[key] == stat:
+                continue
+            weave, data = self.weave(key), self._disk(path)
             if weave.text() != data:
                 new.append(self._hand(key, lambda name, weave=weave, data=data: weave.seen_as(data, name)))
                 self.tails.pop(key, None)
                 found.append(key)
+            self.stats[key] = stat
         if found:
             self._save(*found, layers=[name for name in new if name])
         return found
+
+    def look_at(self, chat, quick=True):
+        """The same for all files of a chat's requests."""
+        return self.look([self.where[key][0] for key in self._files([name for name, row in self.layers.items() if row["chat"] == chat])], quick)
 
     # requests ----------------------------------------------------------------------------------------
     def request_of(self, layer):
@@ -241,8 +291,9 @@ class LayerBook:
 
     def _near(self, layers):
         """The files of the projects these layers are in."""
-        roots = {self.layers[name]["root"] for name in layers if name in self.layers}
-        return [key for key, (_path, root) in self.where.items() if root in roots or key in self._files(layers)]
+        roots = {os.path.normcase(self.layers[name]["root"]).rstrip("\\/") + os.sep for name in layers if self.layers.get(name, {}).get("root")}
+        own = set(self._files([name for name in layers if name in self.layers]))
+        return [key for key in self.where if key in own or any(key.startswith(root) for root in roots)]
 
     def _on(self, layers):
         return {name for name in layers if any(name in self.weave(key).on for key in self.layers[name]["files"])}
@@ -251,7 +302,7 @@ class LayerBook:
         """What the page shows of a request; None when it changed no file."""
         row = self.layers.get(request)
         chain = self.chain(request)
-        if row is None or not chain:
+        if row is None or not self._files(chain):
             return None
         there, outs = self._on(chain), [name for name in chain if self.layers[name]["kind"] == "takeout"]
         words = [name for name in chain if name not in outs]
@@ -271,10 +322,23 @@ class LayerBook:
             state = "covered"  # later requests rewrote all of it
         return {"id": request, "chat": row["chat"], "title": row["title"], "kind": row["kind"], "state": state, "files": len(self._files(chain)), "plus": plus, "minus": minus,
                 "variants": len(words), "variant": max((at for at, name in enumerate(words, 1) if name in seen), default=len(words)),
-                "parts": {name: self.layers[name]["kind"] for name in chain}, "touched": sum(len(self.touched(name)) for name in chain if name in there and self.layers[name]["kind"])}
+                "parts": {name: self.layers[name]["kind"] for name in chain}, "touched": {name: count for name in chain if name in there and self.layers[name]["kind"] and (count := len(self.touched(name)))},
+                **({"skipped": row["skipped"], "skips": row["skips"]} if row.get("skipped") else {})}
 
-    def of_chat(self, chat):
-        return [self.about(name) for name, row in self.layers.items() if row["chat"] == chat and not row["of"] and row["kind"] != HAND]
+    def news(self):
+        """{chat: {request: what the page shows of it, None for one that is let go}}, of the requests whose files changed since
+        this was last asked."""
+        keys, self.fresh, gone, self.gone = self.fresh, set(), self.gone, []
+        told = {}
+        for chat, name in gone:
+            if chat and name not in self.layers:
+                told.setdefault(chat, {})[name] = None
+        heads = {self.request_of(name) for key in keys if key in self.where for name in self.weave(key).layers() if name in self.layers}
+        for name in heads:
+            row = self.layers.get(name)
+            if row and row["chat"] and row["kind"] != HAND:
+                told.setdefault(row["chat"], {})[name] = self.about(name)
+        return told
 
     # who stands on whom ------------------------------------------------------------------------------
     def _names(self, layers, on, near):
@@ -313,12 +377,14 @@ class LayerBook:
             some = todo.pop()
             why = {}
             for key in self._files(some):
-                weave = self.weave(key)
-                for name in some & weave.on:
+                weave, path = self.weave(key), self.where[key][0].name
+                for name in some & weave.on if path.casefold() not in NOTES else ():
                     for top, lines in weave.above(name).items():
-                        why.setdefault(top, {"lines": 0, "names": []})["lines"] += lines
+                        row = why.setdefault(top, {"lines": 0, "names": [], "files": set()})
+                        row["lines"] += lines
+                        row["files"].add(path)
             for top, names in self._names(some, some, near).items():
-                why.setdefault(top, {"lines": 0, "names": []})["names"] = names
+                why.setdefault(top, {"lines": 0, "names": [], "files": set()})["names"] = names
             for top, reason in why.items():
                 if top not in found and top not in layers and top in self._on([top]):
                     found[top] = reason
@@ -331,18 +397,20 @@ class LayerBook:
         while todo:
             some, why = todo.pop(), {}
             for key in self._files(some):
-                weave = self.weave(key)
+                weave, path = self.weave(key), self.where[key][0].name
                 on = weave.on | some | layers
-                for row in weave.rows:
+                for row in weave.rows if path.casefold() not in NOTES else ():
                     if row.by & some and row.lives(on):
                         for name in {name for rest in row.rests for name in rest.by} - on:
-                            why.setdefault(name, {"lines": 0, "names": []})["lines"] += 1
+                            found_ = why.setdefault(name, {"lines": 0, "names": [], "files": set()})
+                            found_["lines"] += 1
+                            found_["files"].add(path)
             near = self._near(some)
             for name in {name for key in near for name in self.weave(key).layers()} - some - layers - set(found) - set(why):
                 if name in self.layers and name not in self._on([name]) and self.layers[name]["kind"] != HAND:
                     if names := self._names({name}, {name} | some, near):
                         if hit := sorted({word for top in some if top in names for word in names[top]}):
-                            why[name] = {"lines": 0, "names": hit}
+                            why[name] = {"lines": 0, "names": hit, "files": set()}
             for name, reason in why.items():
                 if name not in found and name not in layers and name in self.layers:
                     found[name] = reason
@@ -357,9 +425,10 @@ class LayerBook:
             if request in own:
                 continue
             info = self.layers.get(request) or self.layers[name]
-            row = rows.setdefault(request, {"id": request, "title": info["title"], "chat": info["chat"], "kind": info["kind"], "lines": 0, "names": []})
-            row["lines"] += why["lines"]
-            row["names"] = sorted({*row["names"], *why["names"]})[:8]
+            row = rows.setdefault(HAND if info["kind"] == HAND else request, {"id": request, "title": info["title"], "chat": info["chat"], "kind": info["kind"], "lines": 0, "names": [], "files": []})
+            row["lines"] += why.get("lines", 0)
+            row["names"] = sorted({*row["names"], *why.get("names", ())})[:8]
+            row["files"] = sorted({*row["files"], *why.get("files", ())})[:4]
         return list(rows.values())
 
     def standing(self, request):
@@ -379,11 +448,17 @@ class LayerBook:
         if on:
             if set(outs) & there:
                 return self._change(request, set(outs) & there, set(), together)
-            kept = self.layers[request].get("kept") or [name for name in chain if name not in outs]
-            return self._change(request, set(), set(kept) - there, together)
+            kept = set(self.layers[request].get("kept") or [name for name in chain if name not in outs])
+            went = set(self.layers[request].pop("went", ())) & set(self.layers)  # what went with it comes back with it
+            try:
+                return self._change(request, set(), (kept | went - self._on(went)) - there, together)
+            except (LayerError, OSError):
+                self.layers[request]["went"] = sorted(went)
+                raise
         if outs and not set(outs) & there and not together and self.standing(request):
             return self._change(request, set(), {outs[-1]}, together)  # taking it out was worked out before
         self.layers[request]["kept"] = [name for name in chain if name in there]
+        self.layers[request].pop("went", None)
         return self._change(request, there, set(), together)
 
     def variant(self, request, number, together=False):
@@ -399,6 +474,7 @@ class LayerBook:
             if not together:
                 raise Held(self._told(found))
             off = off | set(found)
+            self.layers[request]["went"] = sorted(found)
         if on and (found := self._below(on)):
             if not together:
                 held = Held(self._told(found))
@@ -412,8 +488,10 @@ class LayerBook:
             self.weaves[key].on = set(after)
             self.weaves[key].note()
             self.tails.pop(key, None)
+            self.last.pop(key, None)
         self._save(*plan, layers=[request])
-        done = {"id": request, "files": [str(self.where[key][0]) for key in plan], "with": self._told({name: {"lines": 0, "names": []} for name in off | on if name not in own})}
+        done = {"id": request, "files": [str(self.where[key][0]) for key in plan], "with": self._told({name: {} for name in off | on if name not in own}),
+                "skipped": self.layers[request].get("skipped") or []}
         self.done = [*self.done[-49:], {**done, "before": before}]
         return done
 
@@ -425,7 +503,7 @@ class LayerBook:
             after = (weave.on - off) | on & weave.layers()
             if pairs := weave.quarrels(after) - weave.quarrels(weave.on):
                 others = {name for pair in pairs for name in pair} - on
-                raise Quarrel(self._told({name: {"lines": 0, "names": []} for name in others if name in self.layers}))
+                raise Quarrel(self._told({name: {} for name in others if name in self.layers}))
             if after != weave.on:
                 plan[key] = (weave.text(), weave.text(after), after)
         return plan
@@ -511,6 +589,7 @@ class LayerBook:
     def settle(self, layer):
         """The user has seen them and leaves them so."""
         self.layers[layer]["settled"] = True
+        self.fresh.update(self.layers[layer]["files"])
         self._save(layers=[layer])
 
     def give_back(self, layer):
@@ -532,10 +611,67 @@ class LayerBook:
             self.tails.pop(key, None)
         self._save(*keys, layers=[layer])
 
+    # what an agent is told ----------------------------------------------------------------------------
+    def brief(self, request, closed=lambda path: False):
+        """Where the lines of a request stand, for the agent that is to rework it or to take it out: its own ("mine"), those a
+        later one rewrote ("met"), those of others in the same files ("others"), and its names that others use.
+        closed: files of which the model is told nothing."""
+        own, hidden = set(self.chain(request)), 0
+        mine, met, others, order = [], [], {}, {name: row["order"] for name, row in self.layers.items()}
+        for key in self._files(own):
+            path, root = self.where[key]
+            if closed(str(path)):
+                hidden += 1
+                continue
+            name = path.relative_to(root).as_posix() if root and path.is_relative_to(root) else path.as_posix()
+            rows = [row for row, _text in self.weave(key).shown() if row.text is not FILE]
+            its = [at for at, row in enumerate(rows, 1) if row.by & own]
+            if its:
+                mine.append((name, "the whole file" if len(its) == len(rows) else spans(its)))
+            places = {}
+            for at, row in enumerate(rows, 1):
+                if row.by and not row.by & own:
+                    owner = self.request_of(max(row.by, key=lambda one: order.get(one, 0)))
+                    places.setdefault((any(rest.by & own for rest in row.rests), owner), []).append(at)
+            for (joint, owner), numbers in places.items():
+                if joint:
+                    met.append((f"{name} {spans(numbers)}", self._called(owner)))
+                else:
+                    others.setdefault(owner, []).append(f"{name} {spans(numbers)}")
+        there = self._on(own)
+        used = {name for names in self._names(there, there, self._near(there)).values() for name in names} if there else set()
+        near = sorted(others, key=lambda name: abs(order.get(name, 0) - order[request]))[:15]
+        return {"request": self.layers[request]["title"], "mine": mine, "met": met[:15], "others": [(self._called(name), "; ".join(others[name])) for name in sorted(near, key=lambda name: order.get(name, 0))],
+                "names": sorted(name for name in used if name.isidentifier())[:40], "closed": hidden}
+
+    def _called(self, request):
+        row = self.layers.get(request) or {}
+        return "the user's own edits" if row.get("kind") == HAND else row.get("title") or "another request"
+
     # letting go --------------------------------------------------------------------------------------
     def forget(self, chat):
         """A chat was deleted: its work stays in the files, its words go from the book."""
         self._fold({name for name, row in self.layers.items() if row["chat"] == chat})
+
+    def tidy(self, most=MOST):
+        """The oldest requests become part of what the project simply is. One that is off keeps its lines here alone: it stays."""
+        roots, old = {}, set()
+        for name, row in sorted(self.layers.items(), key=lambda pair: pair[1]["order"]):
+            if not row["of"]:
+                roots.setdefault(row["root"], []).append(name)
+        for names in roots.values():
+            old.update(names[:max(0, len(names) - most)])
+        for key, weave in self.weaves.items():
+            if len(weave.rows) > max(ROWS, 12 * len(weave.shown())):
+                names = sorted({self.request_of(name) for name in weave.layers()} & set(self.layers), key=lambda name: self.layers[name]["order"])
+                old.update(names[:max(1, len(names) // 3)])
+        layers = set()
+        for name in old:
+            chain = self.chain(name)
+            if all(set(chain) & self.weave(key).layers() <= self.weave(key).on for key in self._files(chain)):
+                layers.update(chain)
+        if layers:
+            self._fold(layers)
 
     def _fold(self, layers):
         keys = self._files(layers)
@@ -543,6 +679,7 @@ class LayerBook:
             self.weave(key).fold(layers & self.weave(key).layers())
             self.tails.pop(key, None)
         for name in layers:
+            self.gone.append((self.layers[name]["chat"], name))
             del self.layers[name]
         self.done = [row for row in self.done if not {row["id"]} & layers]
         self._save(*keys, layers=layers)
