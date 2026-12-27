@@ -158,6 +158,7 @@ ASKED = (
     Asked("schedules", "schedulesEnabled", {"schedules_enabled": ("schedulesEnabled", on)}),
     Asked("extensions", "extensions", {"extensions_enabled": ("extensions", adds)}),
     Asked("tray", "trayItems", {"tray_items": ("trayItems", other)}),
+    Asked("keys", "ownKeys", {"own_shortcuts": ("ownKeys", other)}),
 )
 
 
@@ -214,9 +215,9 @@ def brought(raw: dict, defaults: dict) -> dict:
     if remote_path(updates.get("skills_custom_path", "").strip()):
         updates.pop("skills_custom_path")
         updates.pop("skills_install_target", None)
-    if "tray_items" in updates:
-        updates["tray_items"] = [row for row in updates["tray_items"]
-                                 if not (isinstance(row, dict) and row.get("action") == "folder" and remote_path(str(row.get("value")).strip()))]
+    for key in {"tray_items", "own_shortcuts"} & set(updates):
+        updates[key] = [row for row in updates[key]
+                        if not (isinstance(row, dict) and row.get("action") == "folder" and remote_path(str(row.get("value")).strip()))]
     return updates
 
 

@@ -289,7 +289,7 @@ PIN_LIMIT, PIN_CHARS = 30, 20000
 # What the MCP editor shows in place of a stored environment value or header (a token).
 MCP_MASK = "********"
 PAGE_ONLY = frozenset({"protected_key", "protected_own_secrets", "own_secrets", "secrets_mode", "secrets_covered", "theme", "theme_light", "theme_dark", "scheme_team_mode", "font_size", "ui_scale", "worktree_mode", "render_fps",
-    "workspaces", "active_workspace", "default_project", "pinned_panels", "shortcuts",
+    "workspaces", "active_workspace", "default_project", "pinned_panels", "shortcuts", "own_shortcuts",
     "collapsed_workspaces", "interface_gpu", "composer_markdown", "change_card", "send_delay_ms", "background_auto_continue",
     "custom_prompts", "hidden_prompts", "active_system_prompt", "custom_themes", "custom_commands", "model_servers", "key_host", "connections", "connection", "env_key_host", "engine_ready",
     # The app's own business: the trash, copies, question timer and the Telegram details.
@@ -710,6 +710,25 @@ class Bridge(QObject):
         """A folder or a link in the system's own program, in front of the app's window."""
         self.make_way()
         QDesktopServices.openUrl(target if isinstance(target, QUrl) else QUrl.fromLocalFile(str(target)))
+
+    def open_own(self, action, value) -> str:
+        """What the user has set up to be opened or started with one press: an item of the tray's menu, a key of their
+        own. The name of a task that was started."""
+        if action == "url" and value.startswith(("http://", "https://")):
+            self.open_outside(QUrl(value))
+        elif action == "folder":
+            if not Path(value).is_dir():
+                raise ValueError(self.settings.text("trayNoFolder").format(path=value))
+            self.open_outside(value)
+        elif action == "task":
+            row = next((row for row in self.settings.values.get("schedules") or [] if row["id"] == value), None)
+            if row is None:
+                raise ValueError(self.settings.text("trayNoTask"))
+            self.start_schedule(row, manual=True)
+            return row["name"]
+        else:
+            raise ValueError("Nothing to open")
+        return ""
 
     def reveal(self, path):
         """A file shown selected in the system's file manager; where that cannot be, its folder."""
@@ -2318,6 +2337,9 @@ class Bridge(QObject):
                 self.reply(identifier, self.command_expand(args))
             elif method == "schedules_state":
                 self.reply(identifier, self.schedules_view())
+            elif method == "own_key":  # the page runs the rest by itself (frontend/own_keys.js)
+                row = next((row for row in self.settings.values["own_shortcuts"] if row["id"] == args.get("id")), {})
+                self.reply(identifier, self.open_own(row.get("action"), row.get("value") or ""))
             elif method == "schedule_run":
                 row = next((row for row in self.settings.values.get("schedules") or [] if row["id"] == args.get("id")), None)
                 if row is None:

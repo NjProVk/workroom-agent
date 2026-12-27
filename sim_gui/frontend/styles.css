@@ -3498,7 +3498,7 @@ body.settings-resizing {
   border-radius: 7px;
   text-align: start;
 }
-.search-result:hover {
+.search-result:not(.palette-row):hover {
   background: var(--hover);
 }
 .search-result > svg {
@@ -6300,6 +6300,353 @@ td.pp-pick {
 }
 .rule-row .icon-button {
   margin-inline-start: auto;
+}
+/* Keys of the user's own (own_keys.js): the list, and the form a key is made in. */
+.own-keys-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.own-keys-head .settings-subheading {
+  flex: 1 1 140px;
+  margin: 0;
+}
+.own-keys-head .away {
+  visibility: hidden; /* its place stays, so that nothing moves when the form opens */
+}
+.own-key-list {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: clip;
+}
+.own-key-row {
+  display: flex;
+  flex-wrap: wrap; /* in a narrow window the keys go under what they do */
+  align-items: center;
+  gap: 6px 12px;
+  padding-block: 9px;
+  padding-inline: 14px 8px;
+}
+.own-key-list > * + * {
+  border-top: 1px solid var(--line);
+}
+.own-key-list > .own-key-form {
+  margin: 0;
+  border-width: 0;
+  border-radius: 0;
+}
+.own-key-row > svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--accent);
+}
+.own-key-tail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: auto;
+}
+.own-key-tail > :first-child {
+  margin-inline-end: 8px;
+}
+.own-key-what {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+.own-key-what > * {
+  display: block;
+  overflow-wrap: anywhere;
+  unicode-bidi: plaintext;
+  text-align: -webkit-match-parent;
+}
+.own-key-what strong {
+  font-size: calc(12px * var(--text-scale, 1));
+  font-weight: 550;
+}
+.own-key-what small {
+  margin-top: 2px;
+  font-size: calc(11px * var(--text-scale, 1));
+  color: var(--muted);
+}
+.own-key-what small.gone {
+  color: var(--warn);
+}
+.own-key-none {
+  font-size: calc(11px * var(--text-scale, 1));
+  font-style: normal;
+  color: var(--subtle);
+}
+.own-key-caps {
+  display: inline-flex;
+  gap: 4px;
+  direction: ltr;
+}
+.own-key-caps kbd {
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--ink);
+  font: 600 calc(11px * var(--text-scale, 1)) / 1 var(--font-ui);
+}
+.own-key-form {
+  display: grid;
+  gap: 14px;
+}
+.own-key-form .setting-field {
+  margin: 0;
+  min-width: 0;
+}
+/* The field shows its keys as keys; its own words are for a screen reader. */
+.own-key-press {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  min-height: 42px;
+  padding: 4px 12px;
+  border: 1px solid var(--control-line, var(--line));
+  border-radius: 8px;
+  background: var(--bg);
+}
+.own-key-press:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.own-key-press.bad {
+  border-color: var(--danger);
+}
+.own-key-press.bad:focus-within {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger) 25%, transparent);
+}
+.own-key-press .own-key-caps kbd {
+  padding: 6px 10px;
+  font-size: calc(12.5px * var(--text-scale, 1));
+}
+.setting-field .own-key-press > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: none;
+  color: transparent;
+  caret-color: transparent;
+  cursor: pointer;
+  outline: none;
+  box-shadow: none;
+}
+.own-key-press > input::selection {
+  background: transparent;
+}
+#own-key-said {
+  margin-inline-start: auto;
+}
+.own-key-said {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: calc(12px * var(--text-scale, 1));
+  color: var(--accent);
+}
+.own-key-said.bad {
+  color: var(--danger);
+}
+.own-key-said svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.own-key-near {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: calc(11.5px * var(--text-scale, 1));
+  color: var(--muted);
+}
+.own-key-near .btn {
+  color: var(--ink);
+}
+.own-key-finder {
+  border: 1px solid var(--control-line, var(--line));
+  border-radius: 8px;
+  background: var(--bg);
+  overflow: clip;
+}
+.own-key-finder:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.own-key-find {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding-inline-start: 12px;
+}
+.own-key-find svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+.setting-field .own-key-find input {
+  border: 0;
+  background: none;
+  box-shadow: none;
+  outline: none;
+  padding-inline: 0 12px;
+}
+.own-key-options {
+  max-height: 268px;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+}
+.own-key-group {
+  padding: 9px 12px 5px;
+  font-size: calc(10.5px * var(--text-scale, 1));
+  font-weight: 600;
+  color: var(--muted);
+}
+.own-key-option {
+  display: grid;
+  grid-template-columns: 15px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 12px;
+  font-size: calc(12px * var(--text-scale, 1));
+  text-align: start;
+}
+.own-key-option svg,
+.own-key-chosen svg {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+.own-key-option span,
+.own-key-chosen span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.own-key-chosen span {
+  flex: 1 1 100px;
+}
+.setting-field .own-key-option small,
+.setting-field .own-key-chosen small {
+  display: inline;
+  margin: 0;
+  font-size: calc(11px * var(--text-scale, 1));
+  color: var(--muted);
+}
+.own-key-option em {
+  font-style: normal;
+  font-size: calc(11px * var(--text-scale, 1));
+  color: var(--muted);
+}
+.own-key-option.active {
+  background: var(--accent-soft);
+}
+.own-key-option.active svg,
+.own-key-chosen svg {
+  color: var(--accent);
+}
+.own-key-chosen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.own-key-chosen .link-button {
+  flex: none;
+  margin-block: 0;
+  margin-inline: auto 0;
+  font-size: calc(11.5px * var(--text-scale, 1));
+}
+.prompt-editor.own-key-form textarea {
+  min-height: 92px;
+}
+.own-key-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-top: 9px;
+}
+.setting-field .own-key-ways input {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.setting-field .own-key-ways label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-size: calc(12px * var(--text-scale, 1));
+  font-weight: 450;
+}
+.own-key-modal .own-key-form {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+/* Over the end of the chosen line of the palette. */
+.palette-modal {
+  position: relative;
+}
+.palette-assign {
+  position: absolute;
+  inset-inline-end: 22px;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--accent);
+  font-size: calc(11px * var(--text-scale, 1));
+}
+.palette-assign[hidden] {
+  display: none;
+}
+.palette-assign:hover {
+  background: var(--accent-soft);
+}
+.palette-assign svg {
+  width: 13px;
+  height: 13px;
+}
+.sheet-part {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.sheet-part svg {
+  width: 14px;
+  height: 14px;
+  color: var(--accent);
+}
+.sheet + .sheet-part {
+  margin-top: 20px;
 }
 .shortcut-field {
   display: grid;

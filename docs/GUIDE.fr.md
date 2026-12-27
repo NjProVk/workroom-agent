@@ -385,7 +385,7 @@ Outil de traduction [scripts/locales.py](../scripts/locales.py) :
 - `python scripts/locales.py missing <folder>` produit un fichier par langue contenant en anglais les chaînes à traduire séparément.
 - `python scripts/locales.py merge <folder>` réintègre les fichiers traduits et remet les clés dans l’ordre de `en.json`.
 
-Les cartes d’autorisation et les autres textes du moteur (questions, notifications et texte de la console) sont dans la langue de l’interface. La carte affiche les détails de l’appel, avec l’outil, ses arguments et le diff du fichier. Les indications du moteur sur les touches servent d’aide sur les boutons. Le texte de droite à gauche (arabe et ourdou) est lisible dans les messages et la saisie quelle que soit la langue. L’interface elle-même n’est pas encore inversée pour ces deux langues.
+Les cartes d’autorisation et les autres textes du moteur (questions, notifications et texte de la console) sont dans la langue de l’interface. La carte affiche les détails de l’appel, avec l’outil, ses arguments et le diff du fichier. Les indications du moteur sur les touches servent d’aide sur les boutons. Le texte de droite à gauche (arabe et ourdou) est lisible dans les messages et la saisie quelle que soit la langue. L’interface elle-même est inversée pour ces deux langues.
 
 Modifiez les combinaisons dans **Paramètres → Raccourcis clavier**. Par défaut :
 
@@ -407,6 +407,8 @@ Modifiez les combinaisons dans **Paramètres → Raccourcis clavier**. Par défa
 - `↑` / `↓` dans un champ vide rappellent des messages précédents.
 - `1`–`9` choisissent une réponse à l’agent lorsque le curseur est en dehors de la saisie.
 - `Ctrl+click` et `Shift+click` sur les chats permettent d’en sélectionner plusieurs.
+
+**Vos propres raccourcis** (**Paramètres → Raccourcis clavier**, en haut). Un raccourci exécute n’importe quelle ligne de la palette de commandes, ouvre l’emplacement de n’importe quel paramètre ou l’active et le désactive aussitôt, ouvre un chat, un dossier, un lien, un schéma ou une action, lance une tâche planifiée ou place votre propre texte dans le champ de saisie. Le texte ne part tout seul que si « Envoyer aussitôt » est activé et qu’il n’y a rien d’autre dans le champ. Il faut `Ctrl` ou `Alt` (`F1`–`F12` fonctionnent aussi seules) ; la disposition du clavier n’a pas d’importance. Si les touches sont prises, le formulaire dit par quoi et en propose de libres à côté ; rien ne perd son raccourci sans votre accord. On peut aussi attribuer un raccourci dans la palette même : le bouton « Attribuer un raccourci » se trouve sur la ligne choisie. Pour commencer, essayez « Chat précédent » (aller et retour entre deux chats) et « Chat qui vous attend » (d’abord celui qui demande votre autorisation, puis celui qui a une nouvelle réponse). Un raccourci ne donne à lui seul aucun droit : un schéma ou une action s’ouvre prêt à démarrer, et l’agent demande la même chose que d’habitude.
 
 La fréquence de rafraîchissement du flux (5–60 images/s) se règle dans **Paramètres → Apparence**.
 

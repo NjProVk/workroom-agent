@@ -205,6 +205,8 @@
     permission_deny: [],
     web_allow_hosts: [],
     shortcuts: {},
+    own_shortcuts: [],
+    switchable: ["mark_unread", "show_draft_marks", "single_model_stream"],
     render_fps: 30,
     // Tests send at once; the delay has its own test.
     send_delay_ms: 0,

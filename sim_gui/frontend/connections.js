@@ -265,7 +265,8 @@ window.Connections = (function connections() {
       $(`[data-action="connection-${event.key === "Enter" ? "save" : "cancel"}"]`)?.click();
     }, true);
     // The palette: the other connections, for the open chat.
-    const commands = () => (all().length > 1 ? all().filter((row) => row !== current()).map((row) => ["globe", `${t("provider")}: ${row.name}`, place(row.host), () => pick(row.model, row.id)]) : []);
+    const commands = (every) => (every || all().length > 1 ? all().filter((row) => every || row !== current()).map((row) =>
+      ({ id: "connection:" + row.id, icon: "globe", label: `${t("provider")}: ${row.name}`, hint: "", note: place(row.host), help: place(row.host), still: true, says: `${t("provider")}: ${row.name}`, run: () => pick(row.model, row.id) })) : []);
     return { of, current, section, heading, note, lost, offered, capture, newAddress, menu, filter, load, pick, handle, commands, reset: () => { naming = null; } };
   } };
 })();

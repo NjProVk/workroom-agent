@@ -10,10 +10,9 @@ too (notify), never from the browser: they carry the app's name, and a click ope
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
-from PySide6.QtCore import QByteArray, QObject, QRectF, QTimer, QUrl, Qt
-from PySide6.QtGui import QDesktopServices, QIcon, QPainter, QPixmap
+from PySide6.QtCore import QByteArray, QObject, QRectF, QTimer, Qt
+from PySide6.QtGui import QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QMenu, QMessageBox, QSystemTrayIcon
 
 from . import i18n
@@ -151,21 +150,10 @@ class Tray(QObject):
             self.page({"action": "chat", "id": value})
         elif action == "settings":
             self.page({"action": "settings", "tab": value or "general"})
-        elif action == "url" and value.startswith(("http://", "https://")):
-            QDesktopServices.openUrl(QUrl(value))
-        elif action == "folder":
-            if Path(value).is_dir():
-                QDesktopServices.openUrl(QUrl.fromLocalFile(value))
-            else:
-                self.message("Workroom Agent", self.text("trayNoFolder").format(path=value))
-        elif action == "task":
-            row = next((row for row in self.settings.values.get("schedules") or [] if row["id"] == value), None)
-            if row is None:
-                self.message("Workroom Agent", self.text("trayNoTask"))
-                return
+        else:
             try:
-                self.bridge.start_schedule(row, manual=True)
-                self.message("Workroom Agent", self.text("scheduleStarted").replace("{name}", row["name"]))
+                if started := self.bridge.open_own(action, value):
+                    self.message("Workroom Agent", self.text("scheduleStarted").replace("{name}", started))
             except Exception as exc:
                 self.message("Workroom Agent", str(exc))
 

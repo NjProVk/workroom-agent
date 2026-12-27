@@ -385,7 +385,7 @@ Herramienta de traducción [scripts/locales.py](../scripts/locales.py):
 - `python scripts/locales.py missing <folder>` crea un archivo por idioma con las cadenas que faltan en inglés para traducirlas por separado.
 - `python scripts/locales.py merge <folder>` reincorpora los archivos traducidos y ordena las claves como en `en.json`.
 
-Las tarjetas de permiso y los demás textos del motor (preguntas, avisos y mensajes de consola) aparecen en el idioma de la interfaz. La tarjeta muestra los datos de la llamada, con la herramienta, sus argumentos y las diferencias del archivo. Las indicaciones del motor sobre las teclas se muestran como ayudas en los botones. El texto de derecha a izquierda (árabe y urdu) se lee bien en los mensajes y el cuadro de texto con cualquier idioma. La interfaz aún no se invierte para esos dos idiomas.
+Las tarjetas de permiso y los demás textos del motor (preguntas, avisos y mensajes de consola) aparecen en el idioma de la interfaz. La tarjeta muestra los datos de la llamada, con la herramienta, sus argumentos y las diferencias del archivo. Las indicaciones del motor sobre las teclas se muestran como ayudas en los botones. El texto de derecha a izquierda (árabe y urdu) se lee bien en los mensajes y el cuadro de texto con cualquier idioma. La interfaz se invierte para esos dos idiomas.
 
 Cambia los atajos en **Configuración → Atajos de teclado**. Por defecto:
 
@@ -407,6 +407,8 @@ Cambia los atajos en **Configuración → Atajos de teclado**. Por defecto:
 - `↑` / `↓` en un cuadro vacío recuperan mensajes anteriores.
 - `1`–`9` eligen una respuesta a la pregunta del agente si el cursor está fuera del cuadro.
 - `Ctrl+click` y `Shift+click` permiten seleccionar varios chats.
+
+**Tus propios atajos** (**Configuración → Atajos de teclado**, arriba). Un atajo ejecuta cualquier línea de la paleta de comandos, abre el lugar de cualquier ajuste o lo activa y desactiva al momento, abre un chat, una carpeta, un enlace, un esquema o una acción, ejecuta una tarea programada o pone tu propio texto en el cuadro de texto. El texto solo se envía por sí mismo si «Enviar al instante» está activado y no hay nada más en el cuadro. Hace falta `Ctrl` o `Alt` (`F1`–`F12` funcionan también solas) y la distribución del teclado no importa. Si la combinación está ocupada, el formulario dice por qué función y ofrece otras libres cerca; nada pierde su atajo sin tu permiso. También puedes asignar un atajo en la propia paleta: el botón «Asignar un atajo» está en la línea elegida. Para empezar, prueba «Chat anterior» (ida y vuelta entre dos chats) y «Chat que te espera» (primero el que pide tu permiso, luego el que tiene una respuesta nueva). Un atajo por sí solo no da ningún permiso: el esquema o la acción se abren listos para empezar, y el agente pregunta lo mismo de siempre.
 
 La frecuencia de actualización del flujo (5–60 fotogramas/s) está en **Configuración → Apariencia**.
 

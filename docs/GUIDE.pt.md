@@ -385,7 +385,7 @@ Ferramenta de traduções [scripts/locales.py](../scripts/locales.py):
 - `python scripts/locales.py missing <folder>` cria um arquivo por idioma com textos faltantes em inglês, para tradução separada.
 - `python scripts/locales.py merge <folder>` reintegra os arquivos traduzidos e ordena as chaves como em `en.json`.
 
-Os cartões de permissão e os demais textos do motor (perguntas, avisos e texto do console) aparecem na língua da interface. O cartão mostra os detalhes da chamada, incluindo a ferramenta, seus argumentos e as diferenças no arquivo. As indicações de teclas do motor aparecem como dicas nos botões. Textos da direita para a esquerda, como árabe e urdu, aparecem corretamente nas mensagens e no campo em qualquer idioma. O layout da interface ainda não é espelhado em árabe e urdu.
+Os cartões de permissão e os demais textos do motor (perguntas, avisos e texto do console) aparecem na língua da interface. O cartão mostra os detalhes da chamada, incluindo a ferramenta, seus argumentos e as diferenças no arquivo. As indicações de teclas do motor aparecem como dicas nos botões. Textos da direita para a esquerda, como árabe e urdu, aparecem corretamente nas mensagens e no campo em qualquer idioma. O layout da interface é espelhado em árabe e urdu.
 
 Altere os atalhos em **Configurações → Atalhos de teclado**. Por padrão:
 
@@ -407,6 +407,8 @@ Altere os atalhos em **Configurações → Atalhos de teclado**. Por padrão:
 - `↑` / `↓` num campo vazio recuperam mensagens anteriores do chat.
 - `1`–`9` selecionam a resposta à pergunta do agente se o cursor estiver fora do campo.
 - `Ctrl+click` e `Shift+click` selecionam vários chats.
+
+**Seus próprios atalhos** (**Configurações → Atalhos de teclado**, no topo). Um atalho executa qualquer linha da paleta de comandos, abre o lugar de qualquer configuração ou a ativa e desativa na hora, abre um chat, uma pasta, um link, um esquema ou uma ação, executa uma tarefa agendada ou coloca o seu próprio texto no campo de mensagem. O texto só é enviado sozinho se “Enviar na hora” estiver ativado e não houver mais nada no campo. É preciso `Ctrl` ou `Alt` (`F1`–`F12` também funcionam sozinhas), e o layout do teclado não importa. Se a combinação estiver em uso, o formulário diz onde e oferece outras livres por perto; nada perde o atalho sem a sua permissão. Também dá para atribuir um atalho na própria paleta: o botão “Atribuir um atalho” fica na linha escolhida. Para começar, experimente “Chat anterior” (ida e volta entre dois chats) e “Chat que espera por você” (primeiro o que pede sua permissão, depois o que tem uma resposta nova). Um atalho por si só não dá nenhuma permissão: o esquema ou a ação abre pronto para começar, e o agente pergunta o mesmo de sempre.
 
 A taxa de atualização da transmissão (5–60 quadros/s) fica em **Configurações → Aparência**.
 

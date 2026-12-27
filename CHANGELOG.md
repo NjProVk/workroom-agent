@@ -22,6 +22,12 @@ All notable changes to Workroom Agent are listed here. The format follows
 - The list of chats says how many subagents of each chat are working now, in words under its title ("shop · 3 subagents"), and
   the chat's circle turns until the last one is done. A chat whose main agent had answered while its subagents went on looked
   asleep. A collapsed workspace says what goes on in it: an agent works, a chat waits for an answer, a new answer has come.
+- Keyboard shortcuts of your own, at the top of Settings → Keyboard shortcuts. A key does what any line of the command palette
+  does, opens a setting or turns it on and off, opens a chat, a folder, a link, a scheme or an action, runs a scheduled task, or
+  puts a text of yours into the message box. A key that is taken says by what and offers free ones nearby. The command palette
+  gives a key to the line you are on, and F1 lists yours first.
+- Two new commands for them: "Previous chat" goes there and back between two chats, and "The chat that waits for you" goes
+  first to one that asks for your permission, then to one with a new answer.
 
 ### Fixed
 
@@ -49,6 +55,9 @@ All notable changes to Workroom Agent are listed here. The format follows
   counted as working for ever, and such a chat could not be deleted.
 - "Files changed" no longer counts the files the agent deleted: they lie in its trash inside the project, and a file made for
   a check and put away was counted from there.
+- A shortcut held down does its work once, and the browser under the app gets nothing of it. Ctrl+P held a little longer opened
+  the print window over the app, and a held Enter left empty lines in the message box.
+- The command palette marks one line, the one Enter runs. The line under the mouse looked chosen as well.
 
 ## [0.11.1] - 2026-12-26
 

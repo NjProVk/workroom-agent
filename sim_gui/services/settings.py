@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from .secrets import forget_key, protect, storage, unprotect
-from . import connections, external_models, icons, providers, research, schedules, themes
+from . import connections, external_models, icons, own_keys, providers, research, schedules, themes
 from .skills import list_skills, test_dir
 from .mcp import approval_rules, bundled_servers, configured_servers, is_own
 from .wrong import Wrong
@@ -114,7 +114,7 @@ DEFAULTS = {
     # asking: host, host:port, [IPv6]:port or a network such as 192.168.1.0/24.
     "web_allow_hosts": [],
     "workspaces": [], "active_workspace": "", "collapsed_workspaces": [],
-    "pinned_panels": [], "shortcuts": {},
+    "pinned_panels": [], "shortcuts": {}, "own_shortcuts": [],
     "subagents_enabled": False, "subagents_allow_mcp": False, "subagents_allow_tools": True,
     "subagents_can_ask": False, "subagents_permission_mode": "inherit", "subagents_max_concurrent": 2,
     # Model calls one subagent run may make, and its time in seconds; 0 means no limit.
@@ -776,6 +776,7 @@ class Settings:
         values = {k: v for k, v in self.values.items() if k not in SECRET_KEYS | {"mcp_overrides"}}
         values.pop("own_secrets", None)  # Settings -> Locks -> Secrets asks for its list itself (secret_desk.py)
         values["external_agents"] = external_models.public(self.values["external_agents"])
+        values["switchable"] = sorted(own_keys.switchable(DEFAULTS))  # which settings a key of the user's own may turn on and off
         values.update(connections=connections.public(self.values), connection_keys=list(connections.KEYS), key_offer=connections.offer(self.values))
         values["research_services"] = research.public_services(self.values["research_services"])
         values["research_catalog"] = research.catalog()
@@ -913,6 +914,7 @@ class Settings:
             raise Wrong("Loop guard: the question must come after the hint (a larger number)", "wrongLoopGuard", field="loop_guard_ask")
         candidate["schedules"] = schedules.clean(candidate["schedules"])
         candidate["tray_items"] = clean_tray_items(candidate["tray_items"])
+        candidate["own_shortcuts"] = own_keys.clean(candidate["own_shortcuts"], DEFAULTS)
         candidate["pinned_tabs"] = clean_pinned_tabs(candidate["pinned_tabs"])
         candidate["hooks"] = clean_hooks(candidate["hooks"])
         candidate["tab_order"] = clean_tab_order(candidate["tab_order"])

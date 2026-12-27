@@ -385,7 +385,7 @@ Công cụ hỗ trợ dịch [scripts/locales.py](../scripts/locales.py):
 - `python scripts/locales.py missing <folder>` — xuất mỗi ngôn ngữ một tệp chứa các chuỗi chưa dịch (bằng tiếng Anh) để dịch riêng;
 - `python scripts/locales.py merge <folder>` — ghép lại các tệp đã dịch, các khóa tự sắp xếp theo thứ tự của `en.json`.
 
-Thẻ phê duyệt và các nội dung khác do lõi tạo (câu hỏi, thông báo và nội dung bảng điều khiển) dùng ngôn ngữ giao diện. Thẻ hiển thị thông tin của lệnh gọi, gồm công cụ, tham số của công cụ và phần khác biệt của tệp. Chú giải phím của lõi được hiển thị dưới dạng gợi ý trên các nút. Văn bản viết từ phải sang trái (tiếng Ả Rập, tiếng Urdu) trong tin nhắn và ô nhập hiển thị đúng với mọi ngôn ngữ giao diện; bản thân giao diện cho tiếng Ả Rập và tiếng Urdu hiện chưa lật ngược đối xứng.
+Thẻ phê duyệt và các nội dung khác do lõi tạo (câu hỏi, thông báo và nội dung bảng điều khiển) dùng ngôn ngữ giao diện. Thẻ hiển thị thông tin của lệnh gọi, gồm công cụ, tham số của công cụ và phần khác biệt của tệp. Chú giải phím của lõi được hiển thị dưới dạng gợi ý trên các nút. Văn bản viết từ phải sang trái (tiếng Ả Rập, tiếng Urdu) trong tin nhắn và ô nhập hiển thị đúng với mọi ngôn ngữ giao diện; bản thân giao diện cũng lật ngược đối xứng cho tiếng Ả Rập và tiếng Urdu.
 
 Đổi phím tắt trong **Cài đặt → Phím tắt**. Mặc định:
 
@@ -407,6 +407,8 @@ Thẻ phê duyệt và các nội dung khác do lõi tạo (câu hỏi, thông b
 - `↑` / `↓` khi ô nhập trống — xem lại các tin nhắn cũ trong cuộc trò chuyện.
 - `1`–`9` — chọn phương án trả lời câu hỏi của tác nhân (khi con trỏ không ở trong ô nhập).
 - `Ctrl+click`, `Shift+click` trên danh sách cuộc trò chuyện — chọn nhiều cuộc cùng lúc.
+
+**Phím tắt của riêng bạn** (**Cài đặt → Phím tắt**, ở trên cùng). Phím tắt chạy bất kỳ dòng nào trong bảng lệnh, mở vị trí của bất kỳ cài đặt nào hoặc bật tắt ngay cài đặt đó, mở cuộc trò chuyện, thư mục, liên kết, sơ đồ hay thao tác, chạy nhiệm vụ đã lên lịch, hoặc đặt văn bản của bạn vào ô nhập. Văn bản chỉ tự gửi khi “Gửi ngay” đang bật và trong ô không có gì khác. Cần có `Ctrl` hoặc `Alt` (`F1`–`F12` dùng riêng cũng được), bố cục bàn phím không quan trọng. Nếu tổ hợp đã được dùng, biểu mẫu cho biết đang dùng cho việc gì và gợi ý tổ hợp còn trống gần đó; không có gì mất phím tắt nếu bạn chưa đồng ý. Bạn cũng có thể gán phím ngay trong bảng lệnh: nút “Gán phím tắt” nằm ở dòng đang chọn. Để bắt đầu, hãy thử “Cuộc trò chuyện trước” (qua lại giữa hai cuộc trò chuyện) và “Cuộc trò chuyện đang chờ bạn” (trước là nơi đang xin phép bạn, sau đó là nơi có câu trả lời mới). Bản thân phím tắt không cấp quyền nào: sơ đồ hay thao tác mở ra sẵn sàng để chạy, và tác nhân vẫn hỏi như mọi khi.
 
 Tần số làm mới luồng phát trực tiếp (5–60 khung hình/giây) nằm trong **Cài đặt → Giao diện**.
 

@@ -124,39 +124,52 @@ window.DesktopControls = (function desktopControls() {
     /* Shortcuts ----------------------------------------------------------------- */
     const keys = KEYS;
     // The key an action has for one hand; a key the user gave to something stays that.
-    const second = (action, { one_hand_keys, shortcuts } = state.settings) => {
+    const second = (action, { one_hand_keys, shortcuts, own_shortcuts } = state.settings) => {
       const key = HANDS[one_hand_keys]?.[action];
-      return key && !Object.keys(keys).some((other) => (shortcuts?.[other] ?? keys[other][0]) === key) ? key : "";
+      return key && !Object.keys(keys).some((other) => (shortcuts?.[other] ?? keys[other][0]) === key) && !own_shortcuts?.some((row) => row.keys === key) ? key : "";
     };
     // On a Mac, ⌘ does what Ctrl does elsewhere (⌘N, ⌘K, ⌘,), and the keys are shown as a Mac shows them.
     const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
     const keyText = (text) => mac ? text.replace(/Ctrl\+/g, "⌘").replace(/Alt\+/g, "⌥").replace(/Shift\+/g, "⇧").replace(/Meta\+/g, "⌃") : text;
     // A key as it reads: "Ctrl+," rather than "Ctrl+Comma", the arrows as arrows, a Mac's own signs.
-    const keyName = (text) => keyText(String(text || "").replace(/Comma/g, ",").replace(/Backquote/g, "`").replace(/ArrowUp/g, "↑")
-      .replace(/ArrowDown/g, "↓").replace(/ArrowLeft/g, "←").replace(/ArrowRight/g, "→"));
+    const SIGNS = { Comma: ",", Period: ".", Slash: "/", Backslash: "\\", Semicolon: ";", Quote: "'", Backquote: "`", Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]",
+      ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→" };
+    const keyName = (text) => keyText(String(text || "").replace(/[A-Z]\w+$/, (key) => SIGNS[key] || key.replace(/^Numpad/, "Num ")));
     const shortcutOf = (action) => keyName(state.settings.shortcuts?.[action] ?? keys[action]?.[0] ?? "");
     const shortcutsOf = (action) => [shortcutOf(action), keyName(second(action))].filter(Boolean).join(" / ");
-    // What a key does in this window, by its name, or nothing.
-    const keyTaken = (press) => {
-      const chosen = state.settingsDraft?.shortcuts || state.settings.shortcuts || {};
-      const action = Object.keys(keys).find((name) => (chosen[name] ?? keys[name][0]) === press);
-      return action ? t(keys[action][1]) : "";
+    // Which of the app's own actions has a press (action: none when it is a second key of theirs, for one hand, and goes by itself);
+    // firm: it cannot be left without its key.
+    const keyOwner = (press, values = state.settingsDraft || state.settings) => {
+      if (!press) return null;
+      const names = Object.keys(keys), action = names.find((name) => (values.shortcuts?.[name] ?? keys[name][0]) === press) || "";
+      const found = action || names.find((name) => second(name, values) === press);
+      if (found) return { action, label: t(keys[found][1]), firm: action === "send" };
+      if (press === "Ctrl+F") return { action: "", label: t("sheetSettingsSearch"), firm: true };
+      return values.screen_key === press ? { action: "", label: t("screenAsk"), firm: true } : null; // it works in every program
     };
+    const usualKey = (action) => keys[action]?.[0] || "";
+    // What a key does in this window, by its name, or nothing.
+    const keyTaken = (press) => keyOwner(press, { ...(state.settingsDraft || state.settings), screen_key: "" })?.label || host.ownKey(press);
     // For the sheet (F1): every key that can be changed, as it is now.
     const shortcutList = () => Object.entries(keys).map(([action, [, label]]) => [shortcutsOf(action), t(label)]);
-    function shortcut(event) {
-      if (event.isComposing || event.repeat) return null;
+    /* A press by the keys and the places they lie at, whatever the layout writes there: "Ctrl+Alt+K"; null for a modifier alone. */
+    function pressed(event) {
+      if (event.isComposing) return null;
       const code = event.code?.replace(/^Key|^Digit/g, "") || event.key;
       if (/^(Control|Shift|Alt|Meta)(Left|Right)?$/.test(code)) return null;
       // A Mac's ⌘ counts as Ctrl, and its Control key as Meta (Ctrl+Tab stays Control+Tab there).
       const command = mac ? event.metaKey || (event.ctrlKey && code === "Tab") : event.ctrlKey;
       const other = mac ? event.ctrlKey && code !== "Tab" : event.metaKey;
-      const press = [command && "Ctrl", event.altKey && "Alt", event.shiftKey && "Shift",
+      return [command && "Ctrl", event.altKey && "Alt", event.shiftKey && "Shift",
         other && "Meta", code].filter(Boolean).join("+");
+    }
+    function shortcut(event) {
+      const press = pressed(event);
+      if (!press) return null;
       const capture = event.target.closest?.("[data-shortcut]");
       if (capture) {
         event.preventDefault();
-        if (["Escape", "Tab"].includes(press)) return null;
+        if (event.repeat || ["Escape", "Tab"].includes(press)) return null;
         const action = capture.dataset.shortcut;
         const draft = state.settingsDraft.shortcuts;
         shortcutError(action);
@@ -169,8 +182,12 @@ window.DesktopControls = (function desktopControls() {
         setShortcut(action, press);
         return null;
       }
-      return Object.keys(keys).find(action => (state.settings.shortcuts?.[action] ?? keys[action][0]) === press) ||
+      const action = Object.keys(keys).find(action => (state.settings.shortcuts?.[action] ?? keys[action][0]) === press) ||
         Object.keys(keys).find(action => second(action) === press) || null;
+      if (!event.repeat) return action;
+      // Held down, a key does its work once, and what the browser has on the same keys (its print window) stays away all the same.
+      if (action === "send" ? event.target.matches?.("#prompt, [data-subagent-prompt]") : action && !/^(message|tab)-/.test(action)) event.preventDefault();
+      return null;
     }
     /* What is wrong with the keys pressed, under their field; nothing takes it away. */
     function shortcutError(action, text = "") {
@@ -181,8 +198,9 @@ window.DesktopControls = (function desktopControls() {
     }
     function setShortcut(action, press) {
       const draft = state.settingsDraft.shortcuts;
-      const other = Object.keys(keys).find(name => name !== action && (draft[name] ?? keys[name][0]) === press);
-      shortcutError(action, other ? t("shortcutTakenBy").replace("{name}", t(keys[other][1])) : "");
+      const taken = Object.keys(keys).find(name => name !== action && (draft[name] ?? keys[name][0]) === press);
+      const other = taken ? t(keys[taken][1]) : host.ownKey(press);
+      shortcutError(action, other ? t("shortcutTakenBy").replace("{name}", other) : "");
       if (other) return;
       if (press === keys[action][0]) delete draft[action];
       else draft[action] = press;
@@ -205,13 +223,14 @@ window.DesktopControls = (function desktopControls() {
     }
     function updateShortcutLabels() {
       const labels = { new: '[data-action="new"] kbd', search: '[data-action="search"] kbd', settings: '[data-action="settings"] kbd' };
+      const named = (key) => shortcutOf(key) || keyName(host.ownKeyFor(key)); // the app's key was given away, and the user may have given another
       for (const [key, selector] of Object.entries(labels)) {
         const target = $(selector);
-        if (target) target.textContent = keyName(state.settings.shortcuts?.[key] ?? keys[key][0]);
+        if (target) target.hidden = !(target.textContent = named(key));
       }
       for (const [key, selector] of [["sidebar", "[data-action=toggle-sidebar]"], ["details", "[data-action=toggle-details]"], ["send", "#send-button"]]) {
         const target = $(selector);
-        if (target) target.title = keyName(state.settings.shortcuts?.[key] ?? keys[key][0]);
+        if (target) target.title = named(key);
       }
     }
 
@@ -645,7 +664,8 @@ window.DesktopControls = (function desktopControls() {
           return true;
         case "shortcut-reset":
           captureSettings();
-          state.settingsDraft.shortcuts = {};
+          // A key given to something of the user's own stays that.
+          state.settingsDraft.shortcuts = Object.fromEntries(Object.entries(keys).filter(([, [usual]]) => host.ownKey(usual)).map(([name]) => [name, ""]));
           renderSettings();
           return true;
         case "tools-refresh":
@@ -774,7 +794,7 @@ window.DesktopControls = (function desktopControls() {
     const typedIn = form => ({ server: mcpForm.unsaved, rule: userRules.touched, mcpRule: userRules.touchedMcp })[form]();
     // Whether a Save has just told of rules to look at: the window waits for it once.
     const holds = () => { const held = !!look?.held; if (held) look.held = false; return held; };
-    return { handle, mcpSettings, builtins, shortcutSettings, shortcut, shortcutOf, shortcutsOf, shortcutList, keyName, keyTaken, updateShortcutLabels, transportChanged, button,
+    return { handle, mcpSettings, builtins, shortcutSettings, shortcut, pressed, keyOwner, usualKey, mac, shortcutOf, shortcutsOf, shortcutList, keyName, keyTaken, updateShortcutLabels, transportChanged, button,
       permissionRules: userRules.permissions, capture, paste, resetForms, flushRule: userRules.flush, flushMcpRule: userRules.flushMcp, flushServer, holds, unsaved, typedIn, refreshToolPages, toolEvent, settingsOpened, input, changed, enter };
   }};
 })();

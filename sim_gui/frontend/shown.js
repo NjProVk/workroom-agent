@@ -344,5 +344,6 @@ window.ShownPage = { create(host) {
   document.addEventListener("change", changed);
   document.addEventListener("input", typing);
   document.addEventListener("focusout", left);
-  return { link, stopsWith, load, open, draft, update, handle, command, picker, finished: ({ words, name, state: end }) => toast(`${name}. ${words}`, end !== "done") };
+  const names = () => (enabled() ? view.data?.actions || [] : []).map(({ id, name }) => ({ id, name }));
+  return { link, names, stopsWith, load, open, draft, update, handle, command, picker, finished: ({ words, name, state: end }) => toast(`${name}. ${words}`, end !== "done") };
 } };

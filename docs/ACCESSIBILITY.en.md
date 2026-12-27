@@ -60,7 +60,8 @@ it. What has the focus has an outline.
 | The command palette, the commands of the message box | `↑` `↓` while you type, `Enter` runs |
 | The edges of the panels | `←` `→`, and `Home` `End` for the project panel; `↑` `↓` for the shade under the chats |
 
-`F1` lists the keys of the app; **Settings → Keyboard shortcuts** changes them.
+`F1` lists the keys of the app; **Settings → Keyboard shortcuts** changes them and gives keys of your own to any command,
+setting, chat or text.
 
 **Keys for one hand** are added to these, and what you set yourself always comes first:
 

@@ -385,7 +385,7 @@ Translation tool [scripts/locales.py](../scripts/locales.py):
 - `python scripts/locales.py missing <folder>` writes one file per language with its untranslated strings in English so you can translate them separately.
 - `python scripts/locales.py merge <folder>` merges the translated files back in `en.json` key order.
 
-Approval cards, like the engine's other texts (questions, notices, the console), are in the interface language. A card shows the facts of the call: the tool, its arguments, and the file diff. The engine's key legend becomes tips on the buttons. Right-to-left text (Arabic and Urdu) reads correctly in messages and the composer regardless of the interface language. The interface layout itself is not yet mirrored for Arabic or Urdu.
+Approval cards, like the engine's other texts (questions, notices, the console), are in the interface language. A card shows the facts of the call: the tool, its arguments, and the file diff. The engine's key legend becomes tips on the buttons. Right-to-left text (Arabic and Urdu) reads correctly in messages and the composer regardless of the interface language. The interface itself is mirrored for Arabic and Urdu.
 
 Change shortcuts in **Settings → Keyboard shortcuts**. Defaults:
 
@@ -407,6 +407,8 @@ Change shortcuts in **Settings → Keyboard shortcuts**. Defaults:
 - `↑` / `↓` in an empty composer recalls earlier chat messages.
 - `1`–`9` selects an answer to the agent's question when the cursor is outside the composer.
 - `Ctrl+click` and `Shift+click` select multiple chats.
+
+**Your own shortcuts** (**Settings → Keyboard shortcuts**, at the top). A key can do what any line of the Command palette does, open the place of any setting or turn it on and off at once, open a chat, a folder, a link, a scheme or an action, run a scheduled task, or put a text of yours into the composer. The text is sent by itself only with “Send at once” on and nothing else in the composer. `Ctrl` or `Alt` is needed (`F1`–`F12` work alone too), and the keyboard layout does not matter. When the keys are taken, the form says by what and offers free ones nearby; nothing loses its key without your word. A key can also be given right in the Command palette: the “Assign a key” button stands at the chosen line. Good ones to begin with are “Previous chat” (there and back again between two chats) and “The chat that waits for you” (first one that asks for your permission, then one with a new answer). A key by itself gives no rights: a scheme or an action opens ready to start, and the agent asks what it always asks.
 
 Set the streaming refresh rate (5–60 fps) in **Settings → Appearance**.
 

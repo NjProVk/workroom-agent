@@ -385,7 +385,7 @@ Narzędzie tłumaczeń [scripts/locales.py](../scripts/locales.py):
 - `python scripts/locales.py missing <folder>` tworzy jeden plik na język z nieprzetłumaczonymi ciągami po angielsku, do osobnego przetłumaczenia.
 - `python scripts/locales.py merge <folder>` włącza przetłumaczone pliki z powrotem w kolejności kluczy z `en.json`.
 
-Karty zgody oraz pozostałe teksty silnika (pytania, komunikaty i tekst w konsoli) są w języku interfejsu. Karta pokazuje szczegóły wywołania, czyli narzędzie, jego argumenty i różnice w pliku. Objaśnienia klawiszy z silnika są wyświetlane jako podpowiedzi na przyciskach. Tekst od prawej do lewej (arabski i urdu) wyświetla się poprawnie w wiadomościach i polu wpisywania w każdym języku interfejsu. Sam układ nie jest jeszcze odwrócony dla arabskiego i urdu.
+Karty zgody oraz pozostałe teksty silnika (pytania, komunikaty i tekst w konsoli) są w języku interfejsu. Karta pokazuje szczegóły wywołania, czyli narzędzie, jego argumenty i różnice w pliku. Objaśnienia klawiszy z silnika są wyświetlane jako podpowiedzi na przyciskach. Tekst od prawej do lewej (arabski i urdu) wyświetla się poprawnie w wiadomościach i polu wpisywania w każdym języku interfejsu. Sam układ jest odwrócony dla arabskiego i urdu.
 
 Skróty zmienisz w **Ustawienia → Skróty klawiszowe**. Domyślnie:
 
@@ -407,6 +407,8 @@ Skróty zmienisz w **Ustawienia → Skróty klawiszowe**. Domyślnie:
 - `↑` / `↓` w pustym polu przywołują wcześniejsze wiadomości czatu.
 - `1`–`9` wybierają odpowiedź na pytanie agenta, gdy kursor nie jest w polu wiadomości.
 - `Ctrl+click` i `Shift+click` pozwalają wybrać kilka czatów.
+
+**Własne skróty** (**Ustawienia → Skróty klawiszowe**, u góry). Skrót wykonuje dowolny wiersz palety poleceń, otwiera miejsce dowolnego ustawienia albo od razu je włącza i wyłącza, otwiera czat, folder, link, schemat lub akcję, uruchamia zaplanowane zadanie albo wstawia Twój tekst do pola wpisywania. Tekst wysyła się sam tylko wtedy, gdy włączone jest „Wysyłaj od razu”, a w polu nie ma nic więcej. Potrzebny jest `Ctrl` lub `Alt` (`F1`–`F12` działają też same), a układ klawiatury nie ma znaczenia. Gdy skrót jest zajęty, formularz powie przez co i zaproponuje wolne obok; nic nie traci skrótu bez Twojej zgody. Skrót można też przypisać w samej palecie: przycisk „Przypisz skrót” stoi przy wybranym wierszu. Na początek wypróbuj „Poprzedni czat” (tam i z powrotem między dwoma czatami) oraz „Czat, który na Ciebie czeka” (najpierw ten, w którym proszą o zgodę, potem ten z nową odpowiedzią). Sam skrót nie daje żadnych uprawnień: schemat i akcja otwierają się gotowe do uruchomienia, a agent pyta o to samo co zawsze.
 
 Częstotliwość odświeżania strumienia (5–60 kl./s) ustawisz w **Ustawienia → Wygląd**.
 

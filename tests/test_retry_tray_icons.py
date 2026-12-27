@@ -377,7 +377,7 @@ def test_the_tray_menu_runs_the_users_items(tmp_path, monkeypatch):
     started = []
     monkeypatch.setattr(bridge, "start_schedule", lambda row, manual=False: started.append((row["id"], manual)))
     opened = []
-    monkeypatch.setattr("sim_gui.tray.QDesktopServices.openUrl", lambda url: opened.append(url.toString()))
+    monkeypatch.setattr("sim_gui.bridge.QDesktopServices.openUrl", lambda url: opened.append(url.toString()))
     try:
         bridge.page_connected = lambda: False
         tray = Tray(bridge, lambda: shown.append(1), lambda: quit.append(1), lambda: False, __import__("sim_gui.app", fromlist=["app_icon"]).app_icon())

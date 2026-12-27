@@ -339,7 +339,7 @@
      does, not the whole window; Esc again closes the window. */
   const FORM_TYPED = { "mcp-cancel": () => controls.typedIn("server"), "rule-cancel": () => controls.typedIn("rule"), "mcp-rule-cancel": () => controls.typedIn("mcpRule"),
     "channel-cancel": () => channelsPage.unsaved(), "command-cancel": () => ownCommands.unsaved(), "prompt-cancel": () => prompts.unsaved(), "server-cancel": () => modelServers.unsaved(),
-    "webhook-cancel": () => webhooksPage.typedHook(), "proxy-cancel": () => proxiesPage.unsaved(), "secret-cancel": () => locksPage.typedSecret() };
+    "webhook-cancel": () => webhooksPage.typedHook(), "proxy-cancel": () => proxiesPage.unsaved(), "secret-cancel": () => locksPage.typedSecret(), "own-key-cancel": () => ownKeys.unsaved() };
   const FORM_CANCEL = Object.keys(FORM_TYPED).map((action) => `[data-action="${action}"]`).join();
   const FORM_BOX = "#mcp-config-editor, #mcp-rule-editor, .rule-form, .channel-editor, .prompt-editor, .secret-row.editing";
   function closeSettingsForm(target) {
@@ -1212,7 +1212,7 @@
     ask, engineRpc, afterPress: (work) => afterPress(work), stopsWith: (ids) => shownPage.stopsWith(ids),
     state, rpc, t, escape, icon, plural, fileSize, closeModal, renderSettings, captureSettings, newSession, showSession, toast,
     saveDraft, selectSession, renderSidebar, renderProject, basename, dateLabel, setPrompt, popover, closePopover, formatNumber,
-    refreshDetails, updateSummary, transcript: () => transcript, projectArgs: () => projectArgs(), reword: (message) => layers.editButton(message),
+    refreshDetails, updateSummary, transcript: () => transcript, projectArgs: () => projectArgs(), reword: (message) => layers.editButton(message), ownKey: (press) => ownKeys.ownerOf(press), ownKeyFor: (command) => ownKeys.keysOf("command:" + command),
   });
 
   function contextUsage() {
@@ -1489,6 +1489,12 @@
     addImages, keyName: controls.keyName, keyTaken: controls.keyTaken, renderSettings: settingsRedraw });
   const openRouter = OpenRouterSettings.create({ state, t, escape, icon, field, toggle, changedMark, captureSettings, picker: providerPicker, whatIf });
   const ownCommands = OwnCommands.create({ state, t, escape, icon, renderSettings });
+  // Keys of the user's own: in Settings, in the palette, and the press itself (own_keys.js).
+  const ownKeys = OwnKeys.create({ state, rpc, t, escape, icon, toast, renderSettings, closeModal: () => closeModal(),
+    keyName: controls.keyName, pressed: controls.pressed, keyOwner: controls.keyOwner, usualKey: controls.usualKey, mac: controls.mac, commands: (every) => appCommands(every), settingsRows: () => settingsRows(), openSetting: (row) => openSetting(row),
+    schemes: () => state.settings.schemes || [], actions: () => shownPage.names(), openScheme: (id) => schemesPage.open(id), openAction: (id) => shownPage.open(id),
+    freely: (work) => { if (!$(".setup-modal")) freely(work); }, selectSession: (id) => selectSession(id), write: (words, send) => writeIn(words, send), take: (settings) => settingsCame(settings),
+    listed: (...of) => roles.listed(...of), dress: () => $$("#modal-root select").forEach(InlineSelect.attach) });
   // One's own model: the engine and the model downloaded, started and checked (own_model.js).
   const ownModel = OwnModel.create({ state, rpc, t, escape, icon, toast, ask: (question) => ask(question), renderSettings: () => renderSettings(),
     changed: () => setup.ownChanged() });
@@ -2236,8 +2242,16 @@
     return `<div class="change-metrics"><div><strong class="added">+${changes.added || 0}</strong><span>${escape(t("lines"))}</span><strong class="removed">−${changes.removed || 0}</strong></div><div><strong class="added">+${changes.chars_added || 0}</strong><span>${escape(t("chars"))}</span><strong class="removed">−${changes.chars_removed || 0}</strong></div></div><p class="change-hint">${escape(t("sessionChangesHint"))}</p>${changes.limited ? `<p class="change-hint">${escape(t("changesLimited"))}</p>` : ""}${changes.files?.length ? changes.files.map((file) => `<button class="change-file" data-action="open-session-diff" data-path="${escape(file.path)}"><span class="change-file-name">${icon(file.status === "A" ? "plus" : "edit")}<span>${escape(file.path)}</span>${locksPage.badge(locksPage.closed(file.path))}<b class="file-status">${escape(file.status)}</b></span><span class="change-file-stats"><span class="added">+${file.added || 0}</span><span class="removed">−${file.removed || 0}</span><span>${escape(t("lines"))}</span><span class="added">+${file.chars_added || 0}</span><span class="removed">−${file.chars_removed || 0}</span><span>${escape(t("chars"))}</span></span><small>${escape(t("oldSize"))}: ${fileSize(file.old_bytes)} ${Way.arrow()} ${escape(t("newSize"))}: ${fileSize(file.new_bytes)}${file.binary ? " · " + escape(t("binaryFile")) : ""}</small></button>`).join("") : panelEmpty("check", t("noSessionChanges"), "")}`;
   }
 
+  /* The chat in the middle again, in place of the browser, the console, a subagent or a page of its own. */
+  function showChat() {
+    state.surfaceAgent = null;
+    state.surfaceBrowser = state.surfaceChanges = state.surfaceTerminal = state.surfaceStudy = false;
+    state.surfaceExtension = null;
+    renderConversation();
+  }
   function renderConversation() {
     const session = state.current;
+    ownKeys.visit(session?.id);
     const hasMessages = !!session?.messages?.length;
     renderSourcesTab();
     $("#welcome").classList.toggle("hidden", hasMessages);
@@ -3155,6 +3169,20 @@
     prompt.focus();
   }
 
+  /* A text of the user's own at the caret of the message field, as if it were typed there. send: only when it is all there is,
+     so that nothing half written goes with it. */
+  function writeIn(words, send) {
+    const prompt = $("#prompt");
+    if (!prompt.checkVisibility()) showChat();
+    const alone = !prompt.value.trim() && !holdsThings(), before = prompt.value.slice(0, prompt.selectionStart);
+    prompt.focus();
+    prompt.setRangeText((before && !/\s$/.test(before) ? " " : "") + words, prompt.selectionStart, prompt.selectionEnd, "end");
+    prompt.dispatchEvent(new Event("input", { bubbles: true }));
+    if (!send || !alone) return undefined;
+    if (state.pendingSend) sendNow(); // the one before it still waits: it goes first
+    return sendKey();
+  }
+
   /* Up in an empty message field brings back the messages sent before, newest first, as in a
      terminal; Down goes forward again. A brought-back message that is changed is the user's own
      text from then on. Settings -> General can turn it off. */
@@ -3853,7 +3881,7 @@
   function settingsChanged() {
     if (!state.settingsDraft || !$(".settings-modal")) return false;
     captureSettings();
-    if ([controls, prompts, ownCommands, ...KEPT_FORMS.map(([, forms]) => forms)].some((forms) => forms.unsaved())) return true;
+    if ([controls, prompts, ownCommands, ownKeys, ...KEPT_FORMS.map(([, forms]) => forms)].some((forms) => forms.unsaved())) return true;
     if (!state.settingsTouched) return false;
     const draft = state.settingsDraft;
     if (SECRET_FIELDS.some((key) => (typeof draft[key] === "string" ? draft[key].trim() : draft[key]))) return true;
@@ -3929,6 +3957,13 @@
   }
 
   let nextWindow = null; // opened once the window that is asked about has closed
+  /* A key that opens another window. The schemes window is a place of work and stays open; what was typed in any other is asked
+     about first, as its cross does. */
+  function freely(open) {
+    if ($(".schemes-modal, .settings-confirm")) return;
+    if ($("#modal-root").children.length && !$(".setup-modal")) requestCloseModal(open);
+    else open();
+  }
   /* then: another window, wanted over this one by its key. */
   async function requestCloseModal(then = null) {
     if (saving) return; // what is being kept cannot be called back: the window closes by itself in a moment
@@ -4076,55 +4111,66 @@
     node.click();
     node.remove();
   }
-  function paletteCommands() {
-    const chat = state.current;
-    const busy = isRunning();
-    const key = (name) => controls.shortcutOf(name);
-    const rows = [
-      ["plus", t("newSession"), key("new"), () => startChat()],
-      ["search", t("searchSessions"), key("search"), () => searchModal()],
-      ["settings", t("settings"), key("settings"), () => settingsModal()],
-      ["keyboard", t("shortcutsSheet"), key("help"), () => shortcutSheet()],
-      ["note", t("notes"), "", () => notesPage.open({ kind: "notes" })],
-      ["bookmark", t("bookmarksAll"), "", () => notesPage.open({ kind: "bookmarks", scope: "all" })],
-      chat && ["bookmark", t("bookmarksChat"), "", () => notesPage.open({ kind: "bookmarks", scope: "chat" })],
-      ["panel-" + access.side("sidebar_side"), t("shortcutSidebar"), key("sidebar"), () => document.body.classList.toggle("sidebar-hidden")],
-      ["panel-" + access.side("details"), t("shortcutDetails"), key("details"), () => toggleDetails()],
-      chat && ["activity", t("paletteStatistics"), "", () => openPanel("activity")],
-      chat && ["diff", t("paletteChanges"), "", () => openPanel("changes")],
-      ["plan", t(chatMode().planning_enabled !== false ? "palettePlanOff" : "palettePlanOn"), "", () => clickAction("toggle-planning")],
-      ...permissions.map(([mode, label, ic]) => [ic, `${t("palettePermission")}: ${t(label)}`, "", () => clickAction("set-permission", { value: mode })]),
-      ["cpu", t("paletteModel"), "", () => modelMenu($("#model-button"))],
-      ...connections.commands(),
-      chat && ["edit", t("rename"), "", () => clickAction("session-edit", { id: chat.id })],
-      chat && ["export", t("exportSession"), "", () => clickAction("export", { id: chat.id })],
-      chat && ["archive", t(chat.archived ? "unarchive" : "archive"), "", () => clickAction("archive", { id: chat.id })],
-      chat && !busy && ["refresh", t("paletteCompact"), "", () => extensionActions.compact()],
-      busy && ["stop", t("shortcutStop"), key("stop"), () => stopRun()],
-      ["trash", t("trash"), "", () => clickAction("trash")],
-      ["book", t("memoryPage"), "", () => clickAction("notebook")],
-      (state.settings.task_queue || state.settings.task_board) && ["board", t("tasks"), "", () => tasksPage.open()],
-      state.settings.show_once !== false && ["zap", t("shownTitle"), "", () => shownPage.open()],
-      state.settings.project_library && ["books", t("library"), "", () => projectLibrary.open()],
-      state.settings.watchers && ["eye", t("watchers"), "", () => watchersPage.open()],
-      state.settings.study && ["cap", t("study"), "", () => openStudyTab()],
-      ["files", t("projectInstructions"), "", () => clickAction("instructions")],
-      ["import", t("importSession"), "", () => clickAction("import")],
-    ].filter(Boolean).map(([ic, label, hint, run]) => ({ icon: ic, label, hint, run, group: "" }));
-    // Every setting, as Settings' own search finds it.
+  /* What the app does at a word, each line by a name that is the same in every language (a key of the user's own knows it by that).
+     every: those too that have nothing to do just now, marked off. still: it changes the window as it is and opens no other.
+     says: what has changed, when a key did it and nothing else tells. */
+  function appCommands(every = false) {
+    const chat = state.current, busy = isRunning(), planned = chatMode().planning_enabled !== false, key = (name) => controls.shortcutOf(name);
+    const line = (id, icon, label, run, more = {}) => ({ id, icon, label, hint: "", run, group: "", ...more });
+    return [
+      line("new", "plus", t("newSession"), () => startChat(), { hint: key("new") }),
+      line("search", "search", t("searchSessions"), () => searchModal(), { hint: key("search") }),
+      line("previous-chat", "arrow-left", t("previousChat"), () => ownKeys.previousChat(), { often: true, help: t("previousChatHelp") }),
+      line("waiting-chat", "shield", t("waitingChat"), () => ownKeys.waitingChat(), { often: true, help: t("waitingChatHelp") }),
+      line("settings", "settings", t("settings"), () => settingsModal(), { hint: key("settings") }),
+      line("help", "keyboard", t("shortcutsSheet"), () => shortcutSheet(), { hint: key("help") }),
+      line("notes", "note", t("notes"), () => notesPage.open({ kind: "notes" })),
+      line("bookmarks", "bookmark", t("bookmarksAll"), () => notesPage.open({ kind: "bookmarks", scope: "all" })),
+      line("bookmarks-chat", "bookmark", t("bookmarksChat"), () => notesPage.open({ kind: "bookmarks", scope: "chat" }), { off: !chat }),
+      line("sidebar", "panel-" + access.side("sidebar_side"), t("shortcutSidebar"), () => document.body.classList.toggle("sidebar-hidden"), { hint: key("sidebar"), still: true }),
+      line("details", "panel-" + access.side("details"), t("shortcutDetails"), () => toggleDetails(), { hint: key("details"), still: true }),
+      line("statistics", "activity", t("paletteStatistics"), () => openPanel("activity"), { off: !chat }),
+      line("changes", "diff", t("paletteChanges"), () => openPanel("changes"), { off: !chat }),
+      line("planning", "plan", t(planned ? "palettePlanOff" : "palettePlanOn"), () => clickAction("toggle-planning"), { name: t("plan"), help: t("ownKeySwitch"), still: true, says: filled(planned ? "ownKeyOff" : "ownKeyOn", { name: t("plan") }) }),
+      ...permissions.map(([mode, label, ic]) => [mode, ic, `${t("palettePermission")}: ${t(label)}`]).map(([mode, ic, label]) => line("permission:" + mode, ic, label, () => clickAction("set-permission", { value: mode }), { still: true, says: label })),
+      line("model", "cpu", t("paletteModel"), () => modelMenu($("#model-button"))),
+      ...connections.commands(every).map((row) => ({ group: "", ...row })),
+      line("rename", "edit", t("rename"), () => clickAction("session-edit", { id: chat.id }), { off: !chat }),
+      line("export", "export", t("exportSession"), () => clickAction("export", { id: chat.id }), { off: !chat }),
+      line("archive", "archive", t(chat?.archived ? "unarchive" : "archive"), () => clickAction("archive", { id: chat.id }), { off: !chat, name: t("archive") }),
+      line("compact", "refresh", t("paletteCompact"), () => extensionActions.compact(), { off: !chat || busy }),
+      line("stop", "stop", t("shortcutStop"), () => stopRun(), { hint: key("stop"), off: !busy, still: true }),
+      line("trash", "trash", t("trash"), () => clickAction("trash")),
+      line("memory", "book", t("memoryPage"), () => clickAction("notebook")),
+      line("schemes", "layers", t("schemes"), () => clickAction("schemes-open")),
+      line("tasks", "board", t("tasks"), () => tasksPage.open(), { off: !(state.settings.task_queue || state.settings.task_board) }),
+      line("actions", "zap", t("shownTitle"), () => shownPage.open(), { off: state.settings.show_once === false }),
+      line("library", "books", t("library"), () => projectLibrary.open(), { off: !state.settings.project_library }),
+      line("watchers", "eye", t("watchers"), () => watchersPage.open(), { off: !state.settings.watchers }),
+      line("study", "cap", t("study"), () => openStudyTab(), { off: !state.settings.study }),
+      line("instructions", "files", t("projectInstructions"), () => clickAction("instructions")),
+      line("import", "import", t("importSession"), () => clickAction("import")),
+    ].filter((row) => every || !row.off);
+  }
+  /* Every setting, as Settings' own search finds it. */
+  function settingsRows() {
     const temporary = !state.settingsDraft;
     if (temporary) state.settingsDraft = draftOf(state.settings);
     try {
-      settingsIndex ||= buildSettingsIndex();
+      return settingsIndex ||= buildSettingsIndex();
     } finally {
       if (temporary) state.settingsDraft = null;
     }
-    for (const row of settingsIndex)
-      rows.push({ icon: "settings", label: row.label, hint: Way.dots(t(row.tab), row.section), group: t("settings"),
-        run: async () => {
-          await settingsModal(row.tab);
-          if (row.key || row.label !== t(row.tab)) showSetting(row.tab, row.key, row.label);
-        } });
+  }
+  async function openSetting(row) {
+    await settingsModal(row.tab);
+    if (row.key || row.label !== t(row.tab)) showSetting(row.tab, row.key, row.label);
+  }
+  function paletteCommands() {
+    const rows = appCommands().map((row) => ({ ...row, own: "command:" + row.id }));
+    for (const row of settingsRows())
+      rows.push({ icon: "settings", label: row.label, hint: Way.dots(t(row.tab), row.section), group: t("settings"), run: () => openSetting(row),
+        own: ownKeys.placeOf(row) && "setting:" + ownKeys.placeOf(row) });
     return rows;
   }
   function commandPalette() {
@@ -4134,7 +4180,9 @@
     $("#modal-root").innerHTML =
       `<div class="modal-overlay"><section class="modal search-modal palette-modal" role="dialog" aria-modal="true" aria-label="${escape(t("palette"))}">` +
       `<div class="search-header">${icon("command")}<input id="palette-search" role="combobox" aria-expanded="true" aria-label="${escape(t("palette"))}" placeholder="${escape(t("palettePlaceholder"))}" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div>` +
-      `<div class="search-results" id="palette-results"></div></section></div>`;
+      `<div class="search-results" id="palette-results"></div><button class="palette-assign" id="palette-assign" data-action="own-key-assign" hidden>${icon("keyboard")}${escape(t("ownKeyAssign"))}</button></section></div>`;
+    $("#palette-results").addEventListener("pointermove", (event) => { const at = $$("#palette-results .palette-row").indexOf(event.target.closest(".palette-row")); if (at >= 0 && at !== paletteIndex) paletteAt(at); });
+    $("#palette-results").addEventListener("scroll", offerKey);
     renderPalette("");
     roles.listed($("#palette-search"), $("#palette-results"), ".palette-row");
     $("#palette-search").focus();
@@ -4142,16 +4190,36 @@
   function renderPalette(query) {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
     paletteShown = paletteRows.map((row, index) => ({ ...row, index }))
-      .filter((row) => words.every((word) => (row.label + " " + row.hint + " " + row.group).toLowerCase().includes(word)))
+      .filter((row) => words.every((word) => [row.label, row.hint, row.group, row.note].join(" ").toLowerCase().includes(word)))
       // Actions before settings while nothing is typed.
       .slice(0, words.length ? 60 : 40);
     paletteIndex = 0;
     $("#palette-results").innerHTML = paletteShown.length
       ? paletteShown.map((row, position) =>
         `<button class="search-result palette-row${position === 0 ? " active" : ""}" data-action="palette-run" data-index="${row.index}">${icon(row.icon)}` +
-        `<span><strong>${words.length ? highlighted(row.label, words) : escape(row.label)}</strong>${row.group ? `<small>${escape(Way.dots(row.group, row.hint))}</small>` : ""}</span>` +
-        `${row.hint && !row.group ? `<kbd>${escape(row.hint)}</kbd>` : ""}</button>`).join("")
+        `<span><strong>${words.length ? highlighted(row.label, words) : escape(row.label)}</strong>${row.group || row.note ? `<small>${escape(row.note || Way.dots(row.group, row.hint))}</small>` : ""}</span>` +
+        `${paletteKey(row) ? `<kbd>${escape(paletteKey(row))}</kbd>` : ""}</button>`).join("")
       : `<div class="sidebar-empty">${escape(t("noResults"))}</div>`;
+    offerKey();
+  }
+  /* The key a line has: the user's own first, then the app's. */
+  const paletteKey = (row) => (row.own && controls.keyName(ownKeys.keysOf(row.own))) || (row.group ? "" : row.hint);
+  function paletteAt(at) {
+    paletteIndex = at;
+    $$("#palette-results .palette-row").forEach((row, position) => row.classList.toggle("active", position === at));
+    offerKey();
+  }
+  /* "Give it a key", over the end of the line that is chosen: a button of its own, as a line of the list is one already. */
+  function offerKey() {
+    const button = $("#palette-assign"), node = $$("#palette-results .palette-row")[paletteIndex], row = paletteShown[paletteIndex];
+    if (!button) return;
+    const list = $("#palette-results").getBoundingClientRect(), at = node?.getBoundingClientRect();
+    button.hidden = !row?.own || !!paletteKey(row) || at.top < list.top - 1 || at.bottom > list.bottom + 1;
+    $$("#palette-results .palette-row").forEach((one) => { one.style.paddingInlineEnd = one === node && !button.hidden ? button.offsetWidth + 20 + "px" : ""; }); // a long name ends before it
+    if (button.hidden) return;
+    button.dataset.id = row.own;
+    button.setAttribute("aria-label", `${t("ownKeyAssign")}: ${row.label}`);
+    button.style.top = `${at.top + at.height / 2 - button.parentElement.getBoundingClientRect().top - button.parentElement.clientTop}px`;
   }
   function paletteKeys(event) {
     if (!["ArrowDown", "ArrowUp", "Enter"].includes(event.key) || !paletteShown.length) return false;
@@ -4160,10 +4228,9 @@
       runPalette(paletteShown[paletteIndex].index).catch((error) => toast(error.message, true));
       return true;
     }
-    const rows = $$("#palette-results .palette-row");
-    paletteIndex = (paletteIndex + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length;
-    rows.forEach((row, position) => row.classList.toggle("active", position === paletteIndex));
-    rows[paletteIndex].scrollIntoView({ block: "nearest" });
+    const rows = $$("#palette-results .palette-row"), at = (paletteIndex + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length;
+    rows[at].scrollIntoView({ block: "nearest" });
+    paletteAt(at);
     return true;
   }
   async function runPalette(index) {
@@ -4175,15 +4242,16 @@
   /* The keys of the app on one page (F1). */
   function shortcutSheet() {
     closePopover();
-    const keys = controls.shortcutList().concat([
+    const keys = controls.shortcutList().filter(([key]) => key).concat([
       ["Shift+Enter", t("sheetNewLine")], ["Esc", t("sheetEscape")], ["↑ / ↓", t("sheetHistory")],
       ["1–9", t("sheetOptions")], ["Ctrl+F", t("sheetSettingsSearch")], [t("sheetClickKeys"), t("sheetChoose")],
       ["Ctrl+V", t("sheetPaste")], ["← / →, Delete", t("sheetTabs")],
     ]);
+    const own = ownKeys.sheet(), part = (rows) => `<dl class="sheet">${rows.map(([key, label]) => `<div><dt><kbd>${escape(key)}</kbd></dt><dd>${escape(label)}</dd></div>`).join("")}</dl>`;
     $("#modal-root").innerHTML =
       `<div class="modal-overlay"><section class="modal compact-modal shortcut-sheet" role="dialog" aria-modal="true" aria-label="${escape(t("shortcutsSheet"))}">` +
       `<header class="modal-header"><h2>${escape(t("shortcutsSheet"))}</h2><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></header>` +
-      `<div class="compact-modal-body"><dl class="sheet">${keys.map(([key, label]) => `<div><dt><kbd>${escape(key)}</kbd></dt><dd>${escape(label)}</dd></div>`).join("")}</dl>` +
+      `<div class="compact-modal-body">${own.length ? `<h3 class="sheet-part">${icon("keyboard")}${escape(t("ownKeysYours"))}</h3>${part(own)}<h3 class="sheet-part">${escape(t("ownKeysReady"))}</h3>` : ""}${part(keys)}` +
       `<p class="settings-description">${escape(t("sheetChange"))}</p></div></section></div>`;
     $("#modal-root .icon-button").focus();
   }
@@ -4557,6 +4625,7 @@
     research.capture();
     features.capture();
     ownCommands.capture();
+    ownKeys.read();
     modelServers.capture();
     schedulePage.capture();
     proxiesPage.capture();
@@ -4682,6 +4751,7 @@
     state.settingsTab = tab;
     prompts.reset();
     ownCommands.reset();
+    ownKeys.reset();
     modelServers.reset();
     schedulePage.reset(); // the last and next runs are asked again
     phonePage.reset();
@@ -5040,7 +5110,8 @@
   let settingsIndex = null;
   const settingsQuery = () => ($("#settings-search")?.value || "").trim();
   function buildSettingsIndex() {
-    const rows = [];
+    // The page of the keys asks for the index as it is drawn: it is given what there is so far, not an index begun anew.
+    const rows = settingsIndex = [];
     for (const [group, tabs] of SETTINGS_GROUPS)
       for (const [tab] of shownTabs(tabs)) {
         const box = document.createElement("template");
@@ -5053,6 +5124,7 @@
         // A setting under a heading of its page ("Loop guard") is found by that heading too.
         let section = "";
         for (const node of box.content.querySelectorAll(".settings-subheading, .settings-fold > summary, .setting-field, .setting-toggle, .param-row")) {
+          if (node.closest(".own-key-form")) continue; // a form that happens to be open is no setting
           if (node.matches(".settings-subheading, summary")) {
             section = node.textContent.trim();
             continue;
@@ -5547,7 +5619,7 @@
         html += controls.builtins();
         break;
       case "shortcuts":
-        html += controls.shortcutSettings(screenAsk.section(state.settingsDraft) + accessPage.hands());
+        html += ownKeys.page() + controls.shortcutSettings(screenAsk.section(state.settingsDraft) + accessPage.hands());
         break;
       case "generation":
         html += connections.note() + generationSettings() + features.scriptGuard(draft);
@@ -5722,7 +5794,7 @@
     }
     // A prompt or a command begun and not complete is not thrown away: its form says what it lacks.
     // So with a rule typed and not added.
-    for (const [tab, flush] of [["prompts", prompts.flush], ["commands", ownCommands.flush], ["permissions", controls.flushRule], ["mcp", controls.flushMcpRule]]) {
+    for (const [tab, flush] of [["prompts", prompts.flush], ["commands", ownCommands.flush], ["shortcuts", ownKeys.flush], ["permissions", controls.flushRule], ["mcp", controls.flushMcpRule]]) {
       if (flush()) continue;
       if (state.settingsTab !== tab || settingsQuery()) showSettingsTab(tab);
       flush();
@@ -5779,6 +5851,7 @@
     commands: (row) => [`.prompt-card:has([data-action="command-edit"][data-index="${row}"])`],
     mcp: (row) => [`[data-mcp-rule="${row}"]`],
     tray: (row, field) => [`[data-tray="${field}"][data-index="${row}"]`],
+    shortcuts: (row) => [`.own-key-list > :nth-child(${row + 1})`],
   };
   function showWrong({ message, wrong }) {
     if (!wrong || (!wrong.tab && !wrong.field)) return false;
@@ -6025,7 +6098,7 @@
         renderSidebar();
         return;
       }
-      if (signals.handle(action, button.dataset) || await prompts.handle(action, button.dataset) || ownCommands.handle(action, button.dataset) ||
+      if (signals.handle(action, button.dataset) || await prompts.handle(action, button.dataset) || ownCommands.handle(action, button.dataset) || await ownKeys.handle(action, button.dataset) ||
           await modelServers.handle(action, button.dataset) || await ownModel.handle(action, button.dataset) ||
           await tasksPage.handle(action, button.dataset) || await answerChecks.handle(action, button.dataset) || await turnFacts.handle(action, button.dataset, button) ||
           await help.handle(action, button.dataset, button) || await talk.handle(action, button.dataset, button) || await layers.handle(action, button.dataset, button) || points.handle(action, button.dataset) || await shownPage.handle(action, button.dataset) || await notesPage.handle(action, button.dataset) ||
@@ -6071,10 +6144,7 @@
           renderConversation();
           break;
         case "code-tab":
-          state.surfaceAgent = null;
-          state.surfaceBrowser = state.surfaceChanges = state.surfaceTerminal = state.surfaceStudy = false;
-          state.surfaceExtension = null;
-          renderConversation();
+          showChat();
           break;
         case "extension-tab":
           openExtensionTab(button.dataset.id);
@@ -7243,6 +7313,7 @@
   }).observe($("#modal-root"), { childList: true });
 
   document.addEventListener("keydown", (event) => {
+    if (ownKeys.capture(event)) return; // the field a key is pressed in takes them all
     if (event.key === "Escape" && voice.recording() && voice.cancel()) {
       event.preventDefault();
       return;
@@ -7312,15 +7383,10 @@
         return;
       }
     }
+    if (ownKeys.keydown(event)) return;
     const command = controls.shortcut(event);
     if (event.target.closest("[data-shortcut]")) return;
-    // The schemes window is a place of work: a key that opens another window leaves it open. What was typed in
-    // any other window is asked about first, as its cross does.
-    const free = (open) => () => {
-      if ($(".schemes-modal, .settings-confirm")) return;
-      if ($("#modal-root").children.length && !$(".setup-modal")) requestCloseModal(open);
-      else open();
-    };
+    const free = (open) => () => freely(open);
     const handlers = {
       search: free(searchModal),
       new: () => { if (!$("#modal-root").children.length) startChat().catch((error) => toast(error.message, true)); },
@@ -7452,6 +7518,21 @@
     return { ...base, ...fields, subagents };
   }
 
+  /* Settings changed elsewhere, or by one press: everything on the page that follows them. */
+  function settingsCame(settings) {
+    const icons = JSON.stringify([state.settings.custom_icons, state.settings.app_logo]);
+    takeSettings(settings);
+    followSettings();
+    renderComposer();
+    askModelPlace();
+    applyTheme();
+    relabel();
+    translateStatic();
+    if (icons !== JSON.stringify([state.settings.custom_icons, state.settings.app_logo])) iconsChanged();
+    renderAgentTray();  // the tabs above the chat: their sides and pins
+    queueRender();  // what the chat shows around its messages (cache, variants, task list, outline)
+  }
+
   function receiveChanged(raw) {
     const event = JSON.parse(raw);
     if (event.type === "under_way") {
@@ -7516,19 +7597,8 @@
     } else if (event.type === "words") {
       // Another language was chosen: its words come ahead of the settings that name it.
       translations[event.payload.language] = event.payload.words;
-    } else if (event.type === "settings") {
-      const icons = JSON.stringify([state.settings.custom_icons, state.settings.app_logo]);
-      takeSettings(event.payload);
-      followSettings();
-      renderComposer();
-      askModelPlace();
-      applyTheme();
-      relabel();
-      translateStatic();
-      if (icons !== JSON.stringify([state.settings.custom_icons, state.settings.app_logo])) iconsChanged();
-      renderAgentTray();  // the tabs above the chat: their sides and pins
-      queueRender();  // what the chat shows around its messages (cache, variants, task list, outline)
-    } else if (event.type === "terminal") terminalPage.receive(event.payload);
+    } else if (event.type === "settings") settingsCame(event.payload);
+    else if (event.type === "terminal") terminalPage.receive(event.payload);
     else if (event.type === "attention") {
       desktopNotify(event.payload).catch(() => {});
       // Settings -> Voice input: the answer that has just ended in the open chat is read aloud.

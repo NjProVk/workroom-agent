@@ -385,7 +385,7 @@ Die Oberfläche ist in 15 Sprachen verfügbar: Englisch, Russisch, Ukrainisch, P
 - `python scripts/locales.py missing <folder>` legt je Sprache eine Datei mit den unübersetzten Texten auf Englisch an, damit Sie sie separat übersetzen können.
 - `python scripts/locales.py merge <folder>` fügt die Übersetzungen ein und ordnet die Schlüssel wie in `en.json`.
 
-Genehmigungskarten und andere Texte der Engine (Fragen, Hinweise und Konsolenausgaben) erscheinen in der Oberflächensprache. Die Karte zeigt die Angaben zum Aufruf, also das Werkzeug, seine Argumente und den Datei-Diff. Die Angaben der Engine zur Tastenbelegung erscheinen als Hinweise an den Schaltflächen. Text von rechts nach links (Arabisch und Urdu) erscheint in Nachrichten und Eingabefeld bei jeder Sprache korrekt. Die Oberfläche selbst wird für diese Sprachen noch nicht gespiegelt.
+Genehmigungskarten und andere Texte der Engine (Fragen, Hinweise und Konsolenausgaben) erscheinen in der Oberflächensprache. Die Karte zeigt die Angaben zum Aufruf, also das Werkzeug, seine Argumente und den Datei-Diff. Die Angaben der Engine zur Tastenbelegung erscheinen als Hinweise an den Schaltflächen. Text von rechts nach links (Arabisch und Urdu) erscheint in Nachrichten und Eingabefeld bei jeder Sprache korrekt. Die Oberfläche selbst wird für diese Sprachen gespiegelt.
 
 Tastenkürzel ändern Sie in **Einstellungen → Tastenkürzel**. Standard:
 
@@ -407,6 +407,8 @@ Tastenkürzel ändern Sie in **Einstellungen → Tastenkürzel**. Standard:
 - `↑` / `↓` in einem leeren Eingabefeld ruft frühere Nachrichten ab.
 - `1`–`9` wählt eine Antwort auf die Agentenfrage, wenn der Cursor nicht im Eingabefeld steht.
 - `Ctrl+click` und `Shift+click` wählen mehrere Chats.
+
+**Eigene Tastenkürzel** (**Einstellungen → Tastenkürzel**, oben). Ein Kürzel führt eine beliebige Zeile der Befehlspalette aus, öffnet die Stelle einer beliebigen Einstellung oder schaltet sie sofort um, öffnet einen Chat, einen Ordner, einen Link, einen Ablauf oder eine Aktion, startet eine geplante Aufgabe oder setzt Ihren eigenen Text ins Eingabefeld. Von selbst gesendet wird der Text nur, wenn „Sofort senden“ eingeschaltet ist und sonst nichts im Feld steht. `Ctrl` oder `Alt` ist nötig (`F1`–`F12` gehen auch allein), das Tastaturlayout spielt keine Rolle. Sind die Tasten belegt, sagt das Formular, wodurch, und bietet freie daneben an; stillschweigend wird nichts weggenommen. Eine Taste lässt sich auch direkt in der Befehlspalette vergeben: Die Schaltfläche „Taste zuweisen“ steht an der gewählten Zeile. Gut für den Anfang sind „Vorheriger Chat“ (hin und zurück zwischen zwei Chats) und „Chat, der auf Sie wartet“ (zuerst der, in dem um Erlaubnis gefragt wird, dann der mit einer neuen Antwort). Eine Taste allein gibt keine Rechte: Ablauf und Aktion öffnen sich startbereit, und der Agent fragt dasselbe wie immer.
 
 Die Aktualisierungsrate des Streams (5–60 Bilder/s) steht in **Einstellungen → Darstellung**.
 
