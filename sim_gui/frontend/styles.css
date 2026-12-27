@@ -3023,6 +3023,7 @@ summary::-webkit-details-marker {
   font-family: var(--font-ui);
 }
 .modal {
+  transition: translate 0.16s; /* back to its place (UiZoom.press) */
   background: var(--bg);
   border: 1px solid var(--line);
   border-radius: 16px;

@@ -254,6 +254,48 @@ def test_a_switch_does_not_move_from_its_own_press(page, language, size):  # noq
             assert places() == before
 
 
+UNDER = "([x, y, action, key, step]) => document.elementFromPoint(x, y)?.closest(`[data-action=\"${action}\"][data-key=\"${key}\"][data-step=\"${step}\"]`) != null"
+
+
+@pytest.mark.parametrize("size", [(1440, 940), (1000, 620)])
+def test_larger_and_smaller_stay_under_the_pointer(page, size):  # noqa: F811
+    """The window they are in changes its own size with every press: it moves, and not the button; and goes back once the hand
+    has left."""
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    page.locator('[data-action="settings"]').first.click()
+    page.locator('#settings-nav-tabs [data-tab="accessibility"]').click()
+    window, home = page.locator(".settings-modal"), lambda: page.locator(".settings-modal").evaluate("(node) => getComputedStyle(node).translate")
+    for key, step, last in (("ui_scale", 10, "200"), ("ui_scale", -10, "70"), ("font_size", 1, "24"), ("font_size", -1, "10"), ("line_spacing", 10, "200"), ("line_spacing", -10, "80")):
+        button = page.locator(f'[data-action="size-step"][data-key="{key}"][data-step="{step}"]')
+        button.scroll_into_view_if_needed()
+        x, y = middle(button)
+        for _press in range(15):
+            page.mouse.click(x, y)
+            assert page.evaluate(UNDER, [x, y, "size-step", key, str(step)]), (key, step, page.locator(f"#setting-{key}").input_value())
+        assert page.locator(f"#setting-{key}").input_value() == last
+        page.mouse.move(4, 4)
+        page.wait_for_function("getComputedStyle(document.querySelector('.settings-modal')).translate === 'none'")
+        # Back at the usual size for the next one.
+        page.locator(f'[data-action="setting-reset"][data-key="{key}"]').click()
+        box = window.bounding_box()
+        assert abs(box["x"] + box["width"] / 2 - size[0] / 2) < 2 and home() == "none"
+
+
+def test_the_first_setup_keeps_its_size_buttons_under_the_pointer(page):  # noqa: F811
+    page.evaluate("sessionStorage.setItem('fixtureFresh', '1')")
+    page.reload()
+    page.wait_for_function("window.agentSimReady === true")
+    for key, step, last in (("ui_scale", 10, "160%"), ("font_size", 1, "21")):
+        button = page.locator(f'.setup-modal [data-action="setup-size"][data-key="{key}"][data-step="{step}"]')
+        button.scroll_into_view_if_needed()
+        x, y = middle(button)
+        for _press in range(6):
+            page.mouse.click(x, y)
+            assert page.evaluate(UNDER, [x, y, "setup-size", key, str(step)])
+        expect(page.locator(f'[data-setup-value="{key}"]')).to_have_text(last)
+        page.mouse.move(4, 4)
+
+
 def test_the_buttons_of_a_prompt_stay_where_they_are(page):  # noqa: F811
     """Taken off the start page, a prompt of the app gets a button of its own to be put back as it was: the pin stays under the hand."""
     page.locator('[data-action="settings"]').first.click()

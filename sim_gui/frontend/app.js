@@ -6140,7 +6140,7 @@
           await workbench.handle(action, button.dataset, button) || await split.handle(action, button.dataset) ||
           await terminalPage.handle(action) || await statsPage.handle(action, button.dataset) ||
           await channelsPage.handle(action, button.dataset) || await webhooksPage.handle(action, button.dataset) || await hooksPage.handle(action, button.dataset) || await proxiesPage.handle(action, button.dataset) || await devicesPage.handle(action, button.dataset) || await locksPage.handle(action, button.dataset) ||
-          await programsPage.handle(action, button.dataset) || await programChat.handle(action, button.dataset, button) || await findings.handle(action, button.dataset, button) || await schemesPage.handle(action, button.dataset) || await setup.handle(action, button.dataset)) return;
+          await programsPage.handle(action, button.dataset) || await programChat.handle(action, button.dataset, button) || await findings.handle(action, button.dataset, button) || await schemesPage.handle(action, button.dataset) || await setup.handle(action, button.dataset, event)) return;
       switch (action) {
         case "show-activity":
           openPanel("activity");
@@ -6908,7 +6908,7 @@
           closeModal();
           break;
         case "size-step":
-          sizeStep(button.dataset.key, Number(button.dataset.step));
+          UiZoom.press(event, () => button, () => sizeStep(button.dataset.key, Number(button.dataset.step)));
           break;
         case "settings-keep":
           $(".settings-confirm")?.remove();
