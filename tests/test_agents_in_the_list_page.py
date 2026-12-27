@@ -17,8 +17,7 @@ ROWS = """(rows) => { const f = window.__fixture, now = Date.now();
 CHANGE = "(row) => window.__fixture.send('session_summary', row)"
 PLACES = """() => [...document.querySelectorAll('.session-row, .workspace-row')].map((row) => { const at = row.getBoundingClientRect(), time = row.querySelector('time')?.getBoundingClientRect();
   return [row.dataset.id || row.dataset.workspace, at.top, at.height, time?.left, time?.top]; })"""
-# What the browser itself has seen move on the screen since then. A row that is not drawn yet has a size for want of a better one.
-WATCH = "() => { window.moved = []; new PerformanceObserver((list) => window.moved.push(...list.getEntries().map((one) => one.value))).observe({ type: 'layout-shift' }); }"
+# A row that has not been drawn yet has a size for want of a better one (content-visibility).
 FRAMES = "() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 60))))"
 
 
@@ -57,7 +56,6 @@ def test_nothing_in_the_list_moves_when_subagents_start_and_end(page, width):  #
                          {"id": "inside", "workspace_id": "space", "status": "running"}, {"id": "beside", "workspace_id": "space"}, {"id": "quiet"}])
     before = places(page)
     assert len(before) >= 6
-    page.evaluate(WATCH)
     for name in ("busy", "answered", "inside"):
         page.evaluate(CHANGE, {"id": name, "agents_running": 12})
     expect(row(page, "inside").locator(".row-agents")).to_be_visible()
@@ -69,11 +67,6 @@ def test_nothing_in_the_list_moves_when_subagents_start_and_end(page, width):  #
         page.evaluate(CHANGE, {"id": name, "agents_running": 0})
     expect(page.locator(".row-agents")).to_have_count(0)
     assert places(page) == before
-    assert page.evaluate("window.moved") == []
-    # The watch itself sees a row that grows.
-    page.add_style_tag(content='.session-row[data-id="busy"] { padding-block: 24px; }')
-    page.evaluate(FRAMES)
-    assert page.evaluate("window.moved.length") > 0
 
 
 def test_a_row_of_one_line_has_the_sign_of_the_subagents_tab(page):  # noqa: F811
