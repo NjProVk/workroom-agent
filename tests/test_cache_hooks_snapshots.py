@@ -4,6 +4,7 @@ settings profiles and the chat beside the open one."""
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -319,6 +320,57 @@ def test_what_git_ignores_and_nobody_can_make_again_is_copied_too(tmp_path):
         assert followed(copies, lambda: None) == []
 
 
+@pytest.fixture
+def shut(request):
+    """A file nobody can read for now: held by a program (Windows), or somebody else's (a container's data)."""
+    opened = []
+
+    def close(path):
+        if os.name == "nt":
+            import ctypes
+            from ctypes import wintypes
+            create = ctypes.windll.kernel32.CreateFileW
+            create.restype = wintypes.HANDLE
+            handle = wintypes.HANDLE(create(str(path), 0x80000000, 0, None, 3, 0x80, None))
+            opened.append(lambda: ctypes.windll.kernel32.CloseHandle(handle))
+        else:
+            if os.geteuid() == 0:
+                pytest.skip("root reads everything")
+            path.chmod(0)
+            opened.append(lambda: path.exists() and path.chmod(0o600))
+        return opened.pop()
+    return close
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="git is needed")
+@pytest.mark.parametrize("ignored", [False, True])
+def test_one_file_that_cannot_be_read_does_not_switch_the_copies_off(tmp_path, shut, ignored):
+    from sim_gui.engine.command_snapshots import CommandSnapshots
+    project, runtime = tmp_path / "project", tmp_path / "chats" / "one"
+    project.mkdir()
+    (project / ".gitignore").write_text("held.db\n.env\n" if ignored else "", encoding="utf-8")
+    for name in ("held.db", "app.py", ".env"):
+        (project / name).write_text("before", encoding="utf-8")
+    copies = CommandSnapshots(project, runtime)
+    free = shut(project / "held.db")
+
+    def work():
+        (project / "app.py").write_text("changed", encoding="utf-8")
+        (project / ".env").unlink()
+        free()  # the program ends while the command runs: the file is no work of the command's
+    writes = followed(copies, work)
+    assert sorted(Path(row["path"]).name for row in writes) == [".env", "app.py"]
+    turns.revert([answer_with(writes)], 0, runtime)
+    assert {(project / name).read_text(encoding="utf-8") for name in ("held.db", "app.py", ".env")} == {"before"}
+    # From the next command on it is followed like any other.
+    writes = followed(copies, lambda: (project / "held.db").write_text("changed", encoding="utf-8"))
+    assert [Path(row["path"]).name for row in writes] == ["held.db"]
+    # Written to by its program while it was held: what it was just before the command nobody knows.
+    (project / "held.db").write_text("by its program", encoding="utf-8")
+    free = shut(project / "held.db")
+    assert followed(copies, free) == []
+
+
 @pytest.mark.skipif(shutil.which("git") is None, reason="git is needed")
 def test_the_first_copy_of_a_project_is_one_pack(tmp_path):
     # A file for every file of the project: the first command of each chat waited 24 s in a project of 10,000.
@@ -434,6 +486,28 @@ def test_what_the_agent_last_saw_of_the_files_outlives_the_engine(tmp_path):
         worker.recall_files()
     finally:
         file_tools.forget_files()
+
+
+def test_a_file_written_while_the_turn_is_being_put_back_is_left_alone(tmp_path, monkeypatch):
+    # Another chat wrote between the check of the files and their being put back: its line was gone from the folder.
+    names = ("a.py", "b.py")
+    (tmp_path / "copies").mkdir()
+    for name in names:
+        (tmp_path / name).write_text("the turn's", encoding="utf-8")
+        (tmp_path / "copies" / name).write_text("before", encoding="utf-8")
+    message = {"role": "assistant", "turn_files": [
+        {"path": str(tmp_path / name), "backup": str(tmp_path / "copies" / name), "after_hash": turns.digest(b"the turn's")} for name in names]}
+    checked = turns.plan
+
+    def plan(*args):
+        found = checked(*args)
+        (tmp_path / "a.py").write_text("another chat's", encoding="utf-8")
+        return found
+    monkeypatch.setattr(turns, "plan", plan)
+    with pytest.raises(ValueError, match="a.py was changed"):
+        turns.revert([message], 0, tmp_path)
+    assert [(tmp_path / name).read_text(encoding="utf-8") for name in names] == ["another chat's", "the turn's"]
+    assert not message.get("reverted")
 
 
 def test_ignored_files_are_put_back_but_are_not_the_turns_work():

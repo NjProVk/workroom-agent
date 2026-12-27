@@ -54,22 +54,35 @@ class CommandSnapshots:
         self.aside = None  # files git ignores that are recorded all the same; None: not read yet
         self.left_out = set()  # and those that are not: they were there before the command
         self.looked = float("-inf")
+        self.unread = set()  # files that could not be read before the command
         self.writes = []
         self.usable = None  # None: not checked yet
         self.missed = False  # a command of this turn whose changes could not be looked for
 
     # git, kept to the chat's own repository and away from the project's ------------------------------
-    def call(self, *arguments, data=False, timeout=120, feed=None):
+    def run(self, *arguments, feed=None):
         environment = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
         environment.update(GIT_DIR=str(self.folder), GIT_WORK_TREE=str(self.project),
-                           GIT_INDEX_FILE=str(self.folder / "index"), GIT_TERMINAL_PROMPT="0", GIT_OPTIONAL_LOCKS="0")
-        done = subprocess.run([self.git, "-c", "core.autocrlf=false", "-c", "core.safecrlf=false", "-c", "core.quotepath=off",
+                           GIT_INDEX_FILE=str(self.folder / "index"), GIT_TERMINAL_PROMPT="0", GIT_OPTIONAL_LOCKS="0", LC_ALL="C")
+        return subprocess.run([self.git, "-c", "core.autocrlf=false", "-c", "core.safecrlf=false", "-c", "core.quotepath=off",
                                "-c", "core.fsmonitor=false", *arguments], cwd=str(self.project), env=environment,
-                              capture_output=True, timeout=timeout, **({"input": feed} if feed is not None else {"stdin": subprocess.DEVNULL}),
+                              capture_output=True, timeout=120, **({"input": feed} if feed is not None else {"stdin": subprocess.DEVNULL}),
                               creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+
+    def call(self, *arguments, data=False, feed=None):
+        done = self.run(*arguments, feed=feed)
         if done.returncode:
             raise RuntimeError((done.stderr or b"").decode("utf-8", "replace").strip()[-300:] or "git failed")
         return done.stdout if data else done.stdout.decode("utf-8", "replace")
+
+    def add(self, *words, options=(), feed=None):
+        """git add, past any file that cannot be read (a program holds it, it belongs to somebody else): one
+        such file must not leave the whole project without copies. Returns these files."""
+        done = self.run(*options, "add", "--ignore-errors", *words, feed=feed)
+        said = (done.stderr or b"").decode("utf-8", "replace")
+        if done.returncode not in (0, 1):
+            raise RuntimeError(said.strip()[-300:] or "git failed")
+        return set(re.findall(r'open\("(.+)"\)', said))
 
     def small_enough(self):
         """Not for a folder with more files than the limit: recording it would slow every command."""
@@ -104,7 +117,9 @@ class CommandSnapshots:
         # The chat's first record holds every file. Written as one pack and not as a file for each, it takes
         # a sixth of the time: 24 s became 4 in a project of ten thousand files.
         first = not (self.folder / "index").is_file()
-        self.call(*(("-c", "core.bigFileThreshold=1") if first else ()), "add", "-A", "--ignore-errors", "--", ".")
+        unread = self.add("-A", "--", ".", options=("-c", "core.bigFileThreshold=1") if first else ())
+        if look:
+            self.unread = unread
         if look and (first or time.monotonic() - self.looked > LOOK_AGAIN):
             try:
                 self.set_aside()
@@ -137,10 +152,11 @@ class CommandSnapshots:
             if size > ASIDE_SIZE or total > ASIDE_TOTAL or len(wanted) >= ASIDE_FILES:
                 break
             wanted.add(name)
-        for names, words in ((kept - wanted, ("update-index", "--force-remove", "-z", "--stdin")),
-                             (wanted - kept, ("--literal-pathspecs", "add", "-f", "--ignore-errors", "--pathspec-from-file=-", "--pathspec-file-nul"))):
-            if names:
-                self.call(*words, feed="\0".join(sorted(names)).encode("utf-8") + b"\0")
+        gone, new = ("".join(name + "\0" for name in sorted(names)).encode("utf-8") for names in (kept - wanted, wanted - kept))
+        if gone:
+            self.call("update-index", "--force-remove", "-z", "--stdin", feed=gone)
+        if new:
+            wanted -= self.add("-f", "--pathspec-from-file=-", "--pathspec-file-nul", options=("--literal-pathspecs",), feed=new)
         if wanted != self.aside:
             note.write_text(json.dumps(sorted(wanted), ensure_ascii=False), encoding="utf-8")
         self.aside, self.left_out = wanted, (listed | kept) - wanted
@@ -166,9 +182,10 @@ class CommandSnapshots:
         return found
 
     def was_there(self, name):
-        """A file git ignored until the command changed .gitignore (git checkout may): it was not made by the command."""
+        """Not made by the command, though the record knows it only since: a file that could not be read until then, or
+        one git ignored until the command changed .gitignore (git checkout may)."""
         parts = name.split("/")
-        return name in self.left_out or any("/".join(parts[:count]) + "/" in self.left_out for count in range(1, len(parts)))
+        return name in self.unread or name in self.left_out or any("/".join(parts[:count]) + "/" in self.left_out for count in range(1, len(parts)))
 
     # Around run_command ----------------------------------------------------------------------------
     @staticmethod
@@ -273,8 +290,8 @@ class CommandSnapshots:
         by_tools, changed = self.written_by_tools(since), []
         for status, name in zip(parts[0::2], parts[1::2]):
             path = self.project / name
-            if status == "A" and self.was_there(name):
-                continue
+            if (status == "A" and self.was_there(name)) or (status == "M" and name in self.unread):
+                continue  # not made by the command, or nobody can say what it was before
             current = path.read_bytes() if path.is_file() else None
             if by_tools and (os.path.normcase(str(path.resolve())), digest(current)) in by_tools:
                 continue  # written beside the command, by a file tool that keeps its own copy

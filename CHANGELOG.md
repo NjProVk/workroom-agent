@@ -16,6 +16,8 @@ All notable changes to Workroom Agent are listed here. The format follows
   that turn took the other's work out of the folder.
 - After a command that changes `.gitignore`, such as `git checkout` of another branch, "Revert this turn" leaves the logs and
   data that lay in the folder all along.
+- One file that another program holds, or that belongs to somebody else, no longer leaves the whole project without copies
+  before console commands.
 - In a large project the first console command of a chat no longer waits long for the copies: 24 seconds became 6 in a project
   of ten thousand files.
 

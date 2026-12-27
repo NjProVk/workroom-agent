@@ -73,13 +73,14 @@ def revert(messages, index, runtime: Path) -> list[str]:
         path = Path(write["path"])
         if path in saved:
             continue
-        if path.is_file():
+        data = path.read_bytes() if path.is_file() else None
+        if digest(data) != write.get("after_hash"):  # by another chat, since the plan was checked
+            raise ValueError(f"{path} was changed after the agent wrote it; reverting would overwrite that")
+        saved[path] = None
+        if data is not None:
             keep.mkdir(parents=True, exist_ok=True)
-            copy = keep / (uuid.uuid4().hex + ".bak")
-            copy.write_bytes(path.read_bytes())
-            saved[path] = copy
-        else:
-            saved[path] = None
+            saved[path] = keep / (uuid.uuid4().hex + ".bak")
+            saved[path].write_bytes(data)
     restored = []
     try:
         for write in writes:
