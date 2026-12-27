@@ -51,6 +51,7 @@
   "interrupted": "درمیان میں رک گیا",
   "folderNewChat": "دوسرے فولڈر میں نئی چیٹ",
   "folderFilesStay": "پچھلے فولڈر کی فائلیں منتقل نہیں ہوئیں: {names}",
+  "connectionMoved": "Workroom Agent دوسری ونڈو میں کھلا ہے۔ یہ ونڈو اب اپ ڈیٹ نہیں ہوتی، اسے بند کیا جا سکتا ہے۔",
   "error": "خرابی",
   "working": "چل رہا ہے",
   "args": "آرگومنٹس",
@@ -1089,7 +1090,7 @@
     "Email (SMTP)": "ای میل (SMTP)",
     "Approvals and the agent's questions come here as cards you can answer. On ntfy.sh this needs an access token: anyone who knows a topic there can publish to it.": "منظوریاں اور ایجنٹ کے سوالات یہاں ایسے کارڈز کی صورت میں آتے ہیں جن کا آپ جواب دے سکتے ہیں۔ ntfy.sh پر جواب دینے کے لیے رسائی کا ٹوکن چاہیے، کیونکہ وہاں جسے کسی ٹاپک کا نام معلوم ہو وہ اس پر پیغام شائع کر سکتا ہے۔"
   },
-  "connectionLost": "Workroom Agent سے کنکشن ٹوٹ گیا۔ ایپ دوبارہ شروع کریں۔",
+  "connectionLost": "Workroom Agent سے کنکشن ٹوٹ گیا۔ ایپ دوبارہ شروع کریں: نئی ونڈو کھلے گی، اور یہاں لکھا ہوا متن کاپی کیا جا سکتا ہے۔",
   "interfaceGpu": "انٹرفیس کے لیے ہارڈویئر ایکسلریشن",
   "interfaceGpuHelp": "ری اسٹارٹ پر لاگو۔ کلک اور اسکرول بہتر ہوتے ہیں۔ 4K پر تقریباً 250 MB ویڈیو میموری لگتی ہے۔ مقامی ماڈل کو ضرورت ہو تو بند کریں۔",
   "contextFromApi": "ماڈل API سے",

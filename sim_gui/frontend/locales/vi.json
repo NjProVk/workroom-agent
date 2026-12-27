@@ -51,6 +51,7 @@
   "interrupted": "Đã gián đoạn",
   "folderNewChat": "Trò chuyện mới trong thư mục khác",
   "folderFilesStay": "Các tệp của thư mục trước không được chuyển sang: {names}",
+  "connectionMoved": "Workroom Agent đang mở trong một cửa sổ khác. Cửa sổ này không còn được cập nhật và có thể đóng lại.",
   "error": "Lỗi",
   "working": "Đang chạy",
   "args": "Đối số",
@@ -1082,7 +1083,7 @@
     "Email (SMTP)": "Email (SMTP)",
     "Approvals and the agent's questions come here as cards you can answer. On ntfy.sh this needs an access token: anyone who knows a topic there can publish to it.": "Phê duyệt và câu hỏi của tác nhân đến đây dưới dạng thẻ bạn có thể trả lời. Để trả lời trên ntfy.sh, bạn cần token truy cập vì bất kỳ ai biết tên một chủ đề trên đó đều có thể đăng tin vào chủ đề ấy."
   },
-  "connectionLost": "Mất kết nối với Workroom Agent. Khởi động lại ứng dụng.",
+  "connectionLost": "Mất kết nối với Workroom Agent. Hãy khởi động lại ứng dụng: một cửa sổ mới sẽ mở ra, và bạn có thể sao chép nội dung đã nhập ở đây.",
   "interfaceGpu": "Tăng tốc phần cứng cho giao diện",
   "interfaceGpuHelp": "Có hiệu lực sau khi khởi động lại. Nhấp và cuộn mượt hơn, dùng khoảng 250 MB bộ nhớ video ở 4K. Tắt nếu mô hình cục bộ cần bộ nhớ đó.",
   "contextFromApi": "từ API mô hình",

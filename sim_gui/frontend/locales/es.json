@@ -51,6 +51,7 @@
   "interrupted": "Interrumpido",
   "folderNewChat": "Nuevo chat en otra carpeta",
   "folderFilesStay": "Los archivos de la carpeta anterior no se han pasado: {names}",
+  "connectionMoved": "Workroom Agent está abierto en otra ventana. Esta ya no se actualiza y se puede cerrar.",
   "error": "Error",
   "working": "En ejecución",
   "args": "Argumentos",
@@ -1096,7 +1097,7 @@
     "Email (SMTP)": "Correo (SMTP)",
     "Approvals and the agent's questions come here as cards you can answer. On ntfy.sh this needs an access token: anyone who knows a topic there can publish to it.": "Las aprobaciones y las preguntas del agente llegan aquí como tarjetas que puedes responder. Para responder en ntfy.sh necesitas un token de acceso, porque allí cualquiera que conozca el nombre de un tema puede publicar en él."
   },
-  "connectionLost": "Se perdió la conexión con Workroom Agent. Reinicia la aplicación.",
+  "connectionLost": "Se perdió la conexión con Workroom Agent. Inicia de nuevo la aplicación: se abrirá otra ventana, y lo escrito aquí se puede copiar.",
   "interfaceGpu": "Aceleración por hardware de la interfaz",
   "interfaceGpuHelp": "Se aplica tras reiniciar. Mejora la respuesta de los clics y la fluidez del desplazamiento. Consume unos 250 MB de memoria de vídeo en 4K. Desactívala si un modelo local necesita esa memoria.",
   "contextFromApi": "de la API del modelo",

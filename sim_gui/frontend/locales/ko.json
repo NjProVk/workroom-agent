@@ -51,6 +51,7 @@
   "interrupted": "중단됨",
   "folderNewChat": "다른 폴더에서 새 채팅",
   "folderFilesStay": "이전 폴더의 파일은 옮겨지지 않았습니다: {names}",
+  "connectionMoved": "Workroom Agent가 다른 창에서 열려 있습니다. 이 창은 더 이상 업데이트되지 않으며 닫아도 됩니다.",
   "error": "오류",
   "working": "실행 중",
   "args": "인수",
@@ -1082,7 +1083,7 @@
     "Email (SMTP)": "이메일(SMTP)",
     "Approvals and the agent's questions come here as cards you can answer. On ntfy.sh this needs an access token: anyone who knows a topic there can publish to it.": "승인과 에이전트의 질문이 답할 수 있는 카드로 여기에 옵니다. ntfy.sh에서 답하려면 액세스 토큰이 필요합니다. 그 서버에서는 토픽 이름을 아는 사람이라면 누구나 해당 토픽에 메시지를 게시할 수 있습니다."
   },
-  "connectionLost": "Workroom Agent 연결이 끊겼습니다. 앱을 다시 시작하세요.",
+  "connectionLost": "Workroom Agent 연결이 끊겼습니다. 앱을 다시 시작하세요. 새 창이 열리며, 여기에 입력한 내용은 복사할 수 있습니다.",
   "interfaceGpu": "인터페이스 하드웨어 가속",
   "interfaceGpuHelp": "다시 시작하면 적용됩니다. 클릭과 스크롤이 부드러워지며 4K에서 비디오 메모리 약 250MB를 사용합니다. 로컬 모델에 필요하면 끄세요.",
   "contextFromApi": "모델 API에서 가져옴",

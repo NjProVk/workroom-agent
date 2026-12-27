@@ -51,6 +51,7 @@
   "interrupted": "Остановлено",
   "folderNewChat": "Новый чат в другой папке",
   "folderFilesStay": "Файлы из прежней папки не перенесены: {names}",
+  "connectionMoved": "Workroom Agent открыт в другом окне. Это больше не обновляется, его можно закрыть.",
   "error": "Ошибка",
   "working": "Выполняется",
   "args": "Аргументы",
@@ -1103,7 +1104,7 @@
     "Email (SMTP)": "Почта (SMTP)",
     "Approvals and the agent's questions come here as cards you can answer. On ntfy.sh this needs an access token: anyone who knows a topic there can publish to it.": "Подтверждения и вопросы агента приходят сюда карточками, на которые можно ответить. На ntfy.sh для этого нужен токен доступа: там публиковать в тему может любой, кто знает её имя."
   },
-  "connectionLost": "Связь с Workroom Agent потеряна. Перезапусти приложение.",
+  "connectionLost": "Связь с Workroom Agent потеряна. Запусти приложение снова: откроется новое окно, а набранное здесь можно скопировать.",
   "interfaceGpu": "Аппаратное ускорение интерфейса",
   "interfaceGpuHelp": "Применится после перезапуска. Даёт мгновенные клики и плавную прокрутку, занимает около 250 МБ видеопамяти на 4K. Выключи, если эта память нужна локальной модели.",
   "contextFromApi": "из API модели",

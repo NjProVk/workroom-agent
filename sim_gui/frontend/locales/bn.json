@@ -51,6 +51,7 @@
   "interrupted": "বাধাপ্রাপ্ত",
   "folderNewChat": "অন্য ফোল্ডারে নতুন চ্যাট",
   "folderFilesStay": "আগের ফোল্ডারের ফাইলগুলি নেওয়া হয়নি: {names}",
+  "connectionMoved": "Workroom Agent অন্য উইন্ডোতে খোলা আছে। এই উইন্ডো আর আপডেট হয় না, এটি বন্ধ করা যায়।",
   "error": "ত্রুটি",
   "working": "চালু আছে",
   "args": "আর্গুমেন্ট",
@@ -1089,7 +1090,7 @@
     "Email (SMTP)": "ইমেইল (SMTP)",
     "Approvals and the agent's questions come here as cards you can answer. On ntfy.sh this needs an access token: anyone who knows a topic there can publish to it.": "অনুমোদন আর এজেন্টের প্রশ্ন এখানে এমন কার্ড হয়ে আসে যার উত্তর আপনি দিতে পারেন। ntfy.sh-এ উত্তর দিতে অ্যাক্সেস টোকেন দরকার, কারণ সেখানে টপিকের নাম জানলেই যে কেউ তাতে বার্তা প্রকাশ করতে পারে।"
   },
-  "connectionLost": "Workroom Agent-এর সংযোগ বিচ্ছিন্ন। অ্যাপ আবার চালু করুন।",
+  "connectionLost": "Workroom Agent-এর সংযোগ বিচ্ছিন্ন। অ্যাপ আবার চালু করুন: নতুন উইন্ডো খুলবে, আর এখানে লেখা টেক্সট কপি করা যাবে।",
   "interfaceGpu": "ইন্টারফেসে হার্ডওয়্যার ত্বরণ",
   "interfaceGpuHelp": "পুনরায় চালুর পর কার্যকর। ক্লিক দ্রুত ও স্ক্রল মসৃণ হয়। 4K-তে প্রায় 250 MB ভিডিও মেমরি লাগে। স্থানীয় মডেলের দরকার হলে বন্ধ করুন।",
   "contextFromApi": "মডেলের API থেকে",

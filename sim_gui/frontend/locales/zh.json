@@ -51,6 +51,7 @@
   "interrupted": "已中断",
   "folderNewChat": "在其他文件夹中新建聊天",
   "folderFilesStay": "未带入原文件夹中的文件：{names}",
+  "connectionMoved": "Workroom Agent 已在另一个窗口中打开。此窗口不再更新，可以关闭。",
   "error": "错误",
   "working": "运行中",
   "args": "参数",
@@ -1082,7 +1083,7 @@
     "Email (SMTP)": "邮件（SMTP）",
     "Approvals and the agent's questions come here as cards you can answer. On ntfy.sh this needs an access token: anyone who knows a topic there can publish to it.": "审批和智能体的提问会以可回复的卡片形式发到这里。在 ntfy.sh 上回复需要访问令牌，因为在那里，任何知道主题名称的人都可以向该主题发布消息。"
   },
-  "connectionLost": "与 Workroom Agent 的连接已断开。请重启应用。",
+  "connectionLost": "与 Workroom Agent 的连接已断开。请重新启动应用：会打开一个新窗口，这里输入的内容可以复制。",
   "interfaceGpu": "界面硬件加速",
   "interfaceGpuHelp": "重启后生效。点击和滚动更流畅，4K 下使用约 250 MB 显存。如果本地模型需要这些显存，可关闭。",
   "contextFromApi": "来自模型 API",

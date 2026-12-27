@@ -78,7 +78,10 @@
     renderDeferred = false,
     resyncing = false,
     pauseTimer = 0,
+    gone = "", // why nothing reaches the app, by the name of the words that say it (connectionGone)
+    touched = 0, // when the user last pressed something
     translations = {};
+  for (const press of ["pointerdown", "keydown"]) window.addEventListener(press, () => { touched = performance.now(); }, true);
   window.uiErrors = [];
   window.addEventListener("error", (event) =>
     window.uiErrors.push(String(event.message)),
@@ -134,6 +137,7 @@
         reject(new Error("Desktop bridge is unavailable"));
         return;
       }
+      if (gone) return reject(new Error(t(gone)));
       const id = String(++counter);
       const timeout = setTimeout(
         () => {
@@ -167,6 +171,8 @@
      pointer over it keeps it until it leaves. */
   /* `actions`: what can be done about it right there, [{ words, run }]; each can be done elsewhere too, for whoever is late. */
   function toast(message, error = false, key = "", actions = []) {
+    // The bar over the page says this for as long as it lasts; here it only answers a press that came to nothing.
+    if (gone && String(message) === t(gone) && performance.now() - touched > 1000) return;
     const stack = $("#toasts");
     // Python reports errors in English; known ones have a translation.
     const text = Way.text(t("errors")?.[message] ?? String(message));
@@ -826,7 +832,7 @@
   }
   function renderModelPlace() {
     const model = String(state.model || "").split(/[\\/]/).pop();
-    const own = model ? modelIsOwn() : undefined, told = typeof own === "boolean";
+    const own = model && !gone ? modelIsOwn() : undefined, told = typeof own === "boolean";
     $("#welcome-model").textContent = model;
     for (const node of $$("[data-model-place]")) {
       node.classList.toggle("hidden", !told);
@@ -2638,9 +2644,7 @@
     const had = !!state.drafts[id]?.text?.trim();
     state.drafts[id] = { text, attachments };
     if (had !== !!text.trim()) renderSidebar();
-    rpc("save_draft", { id, text, attachments }).catch((error) =>
-      toast(error.message, true),
-    );
+    rpc("save_draft", { id, text, attachments }).catch((error) => { if (!gone) toast(error.message, true); });
   }
   /* A message begun in a new chat follows the reader to the new chat of the folder or
      workspace they pick next, unless that one holds text of its own. Drafts of existing
@@ -7795,22 +7799,82 @@
     });
   }
 
-  /* In a browser window the bridge is one loopback WebSocket; Qt uses its web channel. */
+  /* Nothing reaches the app any more. A bar over everything says so and what to do, and the page shows nothing as going on. */
+  function connectionGone(why) {
+    gone = why;
+    for (const request of pending.values()) {
+      clearTimeout(request.timeout);
+      request.reject(new Error(t(gone)));
+    }
+    pending.clear();
+    if (!window.agentSimReady) return;
+    state.sessions = state.sessions.map(cutOff);
+    if (state.current) state.current = cutOff(state.current);
+    if (state.split?.session) split.receive(cutOff(state.split.session));
+    server.metrics = null;
+    showGone();
+    renderSidebar();
+    renderConversation();
+  }
+  /* A chat as the app itself shows it once it is started again: nobody works in it, and the answer being written is cut off. */
+  function cutOff({ question, pause, activity, retry, ...chat }) {
+    const last = chat.messages?.at(-1), stopped = (block) => (block.state === "running" ? { ...block, state: "interrupted" } : block);
+    if (last?.role === "assistant" && !last.complete)
+      chat.messages = [...chat.messages.slice(0, -1), { ...last, complete: true, interrupted: true, blocks: (last.blocks || []).map(stopped) }];
+    if (chat.subagents) chat.subagents = Object.fromEntries(Object.entries(chat.subagents).map(([id, agent]) => [id, agent.status === "running" ? { ...agent, status: "interrupted" } : agent]));
+    if (chat.background_tasks) chat.background_tasks = chat.background_tasks.map((task) => (task.status === "running" ? { ...task, status: "closed" } : task));
+    if (chat.check?.status === "running") delete chat.check;
+    return { ...chat, status: "idle", asks: false, agents_running: 0, background_running: 0 };
+  }
+  function showGone() {
+    const bar = $("#lost-bar"), moved = gone === "connectionMoved";
+    bar.hidden = !gone;
+    bar.classList.toggle("moved", moved);
+    bar.innerHTML = gone && `${icon(moved ? "info" : "alert")}<span>${escape(t(gone))}</span>`;
+    document.documentElement.toggleAttribute("data-lost", !!gone);
+    renderModelPlace();
+  }
+  new ResizeObserver(() => document.documentElement.style.setProperty("--lost-bar", $("#lost-bar").offsetHeight + "px")).observe($("#lost-bar"));
+  /* It was only the connection: the same app is there. What went on meanwhile is asked for; what is typed stays as it is. */
+  async function connectionBack() {
+    if (!window.agentSimReady) return location.reload(); // it was cut before there was anything on the page
+    gone = "";
+    showGone();
+    const chat = state.current?.id, beside = state.split?.kind === "chat" && state.split.id;
+    const { sessions, settings, commands } = await rpc("bootstrap", { incremental: true, own_language: true });
+    state.sessions = sessions;
+    settingsCame(settings);
+    saveDraft();
+    if (chat) showSession(await rpc("get_session", { id: chat }));
+    if (beside) split.receive(await rpc("get_session", { id: beside, beside: true }));
+    for (const command of commands || []) await runPageCommand(command);
+  }
+
+  /* In a browser window the bridge is one loopback WebSocket; Qt uses its web channel. Once cut, it is looked for at once (an app
+     without a window ends in a few seconds, web_host.py) and then again and again. An app started anew has another address and
+     opens a window of its own. */
   function socketBridge(port, token) {
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/?token=${token}`);
     const listeners = { r: [], c: [] };
-    socket.onmessage = (event) => listeners[event.data[0]].forEach((listener) => listener(event.data.slice(1)));
-    socket.onclose = () => {
-      if (window.agentSimReady) toast(t("connectionLost"), true);
-    };
-    return new Promise((resolve, reject) => {
-      socket.onopen = () => resolve({
-        request: (raw) => socket.send(raw),
-        response: { connect: (listener) => listeners.r.push(listener) },
-        changed: { connect: (listener) => listeners.c.push(listener) },
-      });
-      socket.onerror = reject;
+    let socket = null;
+    const join = () => new Promise((resolve, reject) => {
+      const made = new WebSocket(`ws://127.0.0.1:${port}/?token=${token}`);
+      made.onmessage = (event) => listeners[event.data[0]].forEach((listener) => listener(event.data.slice(1)));
+      made.onopen = () => resolve(socket = made);
+      made.onerror = reject;
+      made.onclose = ({ code }) => { if (made === socket) cut(code === 1000); };
     });
+    async function cut(taken) { // taken: the app has let this page go for another window of its own
+      connectionGone(taken ? "connectionMoved" : "connectionLost");
+      while (!taken) {
+        if (await join().then(() => true, () => false)) return connectionBack().catch((error) => toast(error.message, true));
+        await new Promise((done) => setTimeout(done, 2000));
+      }
+    }
+    return join().then(() => ({
+      request: (raw) => socket.send(raw),
+      response: { connect: (listener) => listeners.r.push(listener) },
+      changed: { connect: (listener) => listeners.c.push(listener) },
+    }));
   }
 
   /* Where the window is and how large, so it opens the same way next time. Moving a window

@@ -51,6 +51,7 @@
   "interrupted": "توقّف",
   "folderNewChat": "محادثة جديدة في مجلد آخر",
   "folderFilesStay": "لم تُنقل ملفات المجلد السابق: {names}",
+  "connectionMoved": "Workroom Agent مفتوح في نافذة أخرى. لم تعد هذه النافذة تُحدَّث، ويمكن إغلاقها.",
   "error": "خطأ",
   "working": "قيد التشغيل",
   "args": "الوسيطات",
@@ -1117,7 +1118,7 @@
     "Email (SMTP)": "بريد إلكتروني (SMTP)",
     "Approvals and the agent's questions come here as cards you can answer. On ntfy.sh this needs an access token: anyone who knows a topic there can publish to it.": "تصل الموافقات وأسئلة الوكيل إلى هنا كبطاقات يمكنك الرد عليها. للرد عبر ntfy.sh، تحتاج إلى رمز وصول لأن كل من يعرف اسم الموضوع هناك يمكنه النشر فيه."
   },
-  "connectionLost": "انقطع الاتصال بـWorkroom Agent. أعد تشغيل التطبيق.",
+  "connectionLost": "انقطع الاتصال بـWorkroom Agent. شغّل التطبيق من جديد: ستُفتح نافذة جديدة، ويمكنك نسخ ما كتبته هنا.",
   "interfaceGpu": "تسريع الواجهة بالأجهزة",
   "interfaceGpuHelp": "يسري بعد إعادة التشغيل. يحسّن استجابة النقر والتمرير ويستخدم قرابة 250 ميغابايت من ذاكرة الفيديو بدقة 4K. عطّله إن احتاجها النموذج المحلي.",
   "contextFromApi": "من API النموذج",
