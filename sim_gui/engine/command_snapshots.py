@@ -58,6 +58,7 @@ class CommandSnapshots:
         self.writes = []
         self.usable = None  # None: not checked yet
         self.missed = False  # a command of this turn whose changes could not be looked for
+        self.told = None  # hears the command's line and what each file was and is (layer_events.py)
 
     # git, kept to the chat's own repository and away from the project's ------------------------------
     def run(self, *arguments, feed=None):
@@ -287,7 +288,7 @@ class CommandSnapshots:
         parts = [part for part in listing.split("\0") if part]
         self.copies.mkdir(parents=True, exist_ok=True)
         self.copies.chmod(0o700)
-        by_tools, changed = self.written_by_tools(since), []
+        by_tools, changed, seen = self.written_by_tools(since), [], []
         for status, name in zip(parts[0::2], parts[1::2]):
             path = self.project / name
             if (status == "A" and self.was_there(name)) or (status == "M" and name in self.unread):
@@ -298,7 +299,7 @@ class CommandSnapshots:
             changed.append(path)
             if current is None and name in (self.aside or ()):
                 self.looked = float("-inf")  # it left the record; put back in a moment, it is to be followed again
-            backup = ""
+            backup, data = "", None
             if status != "A":
                 data = self.call("cat-file", "blob", f"{before}:{name}", data=True)
                 copy = self.copies / (uuid.uuid4().hex + ".bak")
@@ -308,8 +309,12 @@ class CommandSnapshots:
             # change someone else made meanwhile (the user's editor, another chat's command).
             self.writes.append({"path": str(path), "backup": backup, "after_hash": digest(current), "anchor": anchor,
                                 "command": True, "by": by, **({"ignored": True} if name in (self.aside or ()) else {})})
+            if name not in (self.aside or ()):
+                seen.append((path, data, current))
         from agent_sim.tools.file_tools import forget_files
         forget_files(changed)  # no news to the agent whose command it was
+        if self.told is not None:
+            self.told(by, seen)
 
     def take(self):
         writes, self.writes = self.writes, []

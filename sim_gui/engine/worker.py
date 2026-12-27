@@ -1355,6 +1355,14 @@ class Worker:
             self.command_copies = CommandSnapshots(self.project, runtime, options.get("command_snapshot_max_files", 20000))
             register_hook("pre_tool_use", self.command_copies.pre_tool_use)
             register_hook("post_tool_use", lambda payload: self.command_copies.post_tool_use(payload, self.last_checkpoint))
+        # Settings -> Agent: whose lines are whose is known by every change of a file as it happens.
+        if options.get("layers", True):
+            from agent_sim.core import file_history
+            from sim_gui.engine.layer_events import LayerEvents
+            follower = LayerEvents(emit, self.project, runtime)
+            file_history.listeners.append(follower.wrote)
+            if self.command_copies is not None:
+                self.command_copies.told = follower.command
         if self.device_gate is not None:
             register_hook("pre_tool_use", self.device_gate.ask)
             register_hook("post_tool_use", self.device_gate.after)

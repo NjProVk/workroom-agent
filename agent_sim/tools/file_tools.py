@@ -527,21 +527,50 @@ def _delete_confirmed(path: str, permanent: bool = False, preview: str = "") -> 
     p = _resolve(path, operation="write")
     if not p.exists():
         return f"Error: path not found: {path}"
+    gone = _contents(p)
     if p.is_dir():
         if permanent:
             shutil.rmtree(p)
+            _gone(gone)
             return f"Permanently deleted directory: {path}"
         destination = _trash_path(p)
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(p), str(destination))
+        _gone(gone)
         return f"Moved directory to trash: {path}\nTrash location: {destination}"
     if permanent:
         p.unlink()
+        _gone(gone)
         return f"Permanently deleted file: {path}"
     destination = _trash_path(p)
     destination.parent.mkdir(parents=True, exist_ok=True)
     shutil.move(str(p), str(destination))
+    _gone(gone)
     return f"Moved to trash: {path}\nTrash location: {destination}\n(restore it from there if needed)"
+
+
+def _contents(p: Path) -> Dict[Path, bytes]:
+    """What is about to be deleted, for those who follow the files (file_history.listeners). Nothing of a folder of
+    very many files: that is node_modules and the like."""
+    from agent_sim.core.file_history import listeners
+    found: Dict[Path, bytes] = {}
+    total = 0
+    try:
+        for one in ([p] if p.is_file() else p.rglob("*")) if listeners else ():
+            if one.is_file() and not one.is_symlink():
+                total += one.stat().st_size
+                if len(found) >= 300 or total > 20_000_000:
+                    return {}
+                found[one] = one.read_bytes()
+    except OSError:
+        return {}
+    return found
+
+
+def _gone(contents: Dict[Path, bytes]) -> None:
+    from agent_sim.core.file_history import changed
+    for path, data in contents.items():
+        changed(path, data, None)
 
 
 def _trash_path(p: Path) -> Path:
@@ -857,9 +886,10 @@ def _apply_patch(patch: str, fuzzy: bool = True) -> str:
     for target in deletions:
         p = _resolve(target, operation="write")
         if p.is_file():
-            destination = _trash_path(p)
+            destination, gone = _trash_path(p), _contents(p)
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.move(str(p), str(destination))
+            _gone(gone)
             reports.append(f"deleted (moved to trash): {target}")
     combined = "\n".join(plan.diff() for plan, _ in plans if plan.old != plan.new)
     return "Patch applied:\n" + "\n".join(f"  - {line}" for line in reports) + "\n\n" + _diff_block(combined)

@@ -11,6 +11,18 @@ import threading
 import uuid
 
 
+# Called with (path, content before, content after) for every change the file tools make; None: there is no such file.
+listeners: list = []
+
+
+def changed(path: Path, before: bytes | None, after: bytes | None) -> None:
+    for listener in list(listeners):
+        try:
+            listener(Path(path), before, after)
+        except Exception as exc:  # the file is written: whoever only listens must not turn that into an error
+            print(f"File listener: {exc}")
+
+
 def _digest(data: bytes | None) -> str | None:
     return hashlib.sha256(data).hexdigest() if data is not None else None
 
@@ -63,6 +75,7 @@ class FileHistory:
                 if expired.backup is not None:
                     expired.backup.unlink(missing_ok=True)
             self._save_index()
+            changed(path, before, data)
             return True
 
     def _save_index(self) -> None:
@@ -138,6 +151,7 @@ def write_bytes_with_checkpoint(path: Path, data: bytes, *, expected: bytes | No
         return False
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
+    changed(path, current, data)
     return True
 
 
