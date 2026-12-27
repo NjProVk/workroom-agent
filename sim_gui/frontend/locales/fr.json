@@ -49,6 +49,8 @@
   "thinking": "Réflexion",
   "done": "Terminé",
   "interrupted": "Interrompu",
+  "folderNewChat": "Nouveau chat dans un autre dossier",
+  "folderFilesStay": "Les fichiers du dossier précédent n’ont pas été repris : {names}",
   "error": "Erreur",
   "working": "En cours",
   "args": "Arguments",

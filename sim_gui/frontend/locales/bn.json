@@ -49,6 +49,8 @@
   "thinking": "ভাবছে",
   "done": "সম্পন্ন",
   "interrupted": "বাধাপ্রাপ্ত",
+  "folderNewChat": "অন্য ফোল্ডারে নতুন চ্যাট",
+  "folderFilesStay": "আগের ফোল্ডারের ফাইলগুলি নেওয়া হয়নি: {names}",
   "error": "ত্রুটি",
   "working": "চালু আছে",
   "args": "আর্গুমেন্ট",

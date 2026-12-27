@@ -49,6 +49,8 @@
   "thinking": "思考中",
   "done": "完成",
   "interrupted": "已中断",
+  "folderNewChat": "在其他文件夹中新建聊天",
+  "folderFilesStay": "未带入原文件夹中的文件：{names}",
   "error": "错误",
   "working": "运行中",
   "args": "参数",

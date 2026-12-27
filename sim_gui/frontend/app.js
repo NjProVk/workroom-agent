@@ -102,8 +102,11 @@
   }
   const plural = (key, count) => `${formatNumber(count)} ${counted(key, count)}`;
   const { apart } = Way;
-  // The parts of a list with the comma of the interface's language between them, and those of a line of facts.
-  const listed = (parts) => parts.filter(Boolean).map(apart).join({ ar: "، ", ur: "، ", zh: "，" }[state.settings.language] || ", ");
+  // The parts of a list with the comma of the interface's language between them, one after another the way the page is read, and those of a line of facts.
+  function listed(parts) {
+    const there = parts.filter(Boolean).map(apart);
+    return (there.length && Way.rtl() ? "\u200f" : "") + there.join({ ar: "، ", ur: "، ", zh: "，" }[state.settings.language] || ", ");
+  }
   const dotted = (parts) => Way.dots(...parts);
   // The focus, the page behind a window, the side panel's edge, and what the agent is doing said aloud.
   const roles = Roles.create({ t, close: () => closePopover(), pending: () => !!(state.pendingSend || state.undo) });
@@ -2615,6 +2618,12 @@
   const pasted = new Map(); // draft key -> the pictures, files and marks given to that chat's message
   const things = (of) => ({ images: of?.images || [], files: of?.files || [], points: of?.points || [] });
   const holdsThings = (of = state) => Object.values(things(of)).some((items) => items.length);
+  /* What two messages hold, made one: their pasted items, and their texts. */
+  function joined(one, other) {
+    const most = { images: MAX_IMAGES, files: MAX_FILES }, [first, then] = [things(one), things(other)];
+    return Object.fromEntries(Object.keys(first).map((kind) => [kind, [...first[kind], ...then[kind]].slice(0, most[kind])]));
+  }
+  const under = (first, then) => (!first.trim() ? then : !then.trim() ? first : `${first.trimEnd()}\n\n${then.trimStart()}`);
   let shownDraft = null; // the draft key whose pasted items are in the composer now
   function saveDraft() {
     clearTimeout(draftTimer);
@@ -2640,17 +2649,38 @@
   function carryNewDraft(key) {
     const from = state.newDraftKey;
     if (state.current || !from || from === key) return;
+    const goes = !hasText(state.drafts[key]) && hasText(state.drafts[from]);
+    if (goes || shownDraft === from) tellLeft(state.drafts[from]?.attachments || []);
     // Pasted pictures and dropped files are not the folder's: they go along, unless that new chat
     // holds some of its own.
     if (holdsThings(pasted.get(from) || {}) && !holdsThings(pasted.get(key) || {})) {
       pasted.set(key, pasted.get(from));
       pasted.delete(from);
     }
-    if (hasText(state.drafts[key]) || !hasText(state.drafts[from])) return;
+    if (!goes) return;
     state.drafts[key] = { text: state.drafts[from].text, attachments: state.drafts[key]?.attachments || [] };
     // Attached files belong to the folder they were picked in, so only the text moves.
     state.drafts[from] = { text: "", attachments: state.drafts[from].attachments || [] };
     for (const id of [from, key]) rpc("save_draft", { id, ...state.drafts[id] }).catch(() => {});
+  }
+  /* They stay with what they were attached to, and the reader is told. */
+  function tellLeft(files) {
+    if (files.length) toast(filled("folderFilesStay", { names: listed(files.map((file) => basename(file.path))) }));
+  }
+  /* Another folder chosen in an open chat: a new chat there, with what stands in the message field after what that one held. */
+  function moveOn() {
+    leaveOpening();
+    saveDraft();
+    const from = draftKey(), key = "new:" + state.settings.default_project, { text, attachments } = state.drafts[from];
+    if (text.trim() || holdsThings()) {
+      pasted.set(key, joined(pasted.get(key), state));
+      pasted.delete(from);
+      keepDraft(key, under(state.drafts[key]?.text || "", text));
+      keepDraft(from, "", attachments);
+      state.newDraftKey = key; // it is this message that goes on, not one begun earlier in a new chat elsewhere
+    }
+    newSession(false);
+    tellLeft(attachments);
   }
   function restoreDraft() {
     const key = draftKey();
@@ -2733,10 +2763,11 @@
     return true;
   }
 
+  /* No path: a temporary folder. */
   async function useFolder(path) {
-    state.settings = await rpc("use_folder", { folder: path });
-    if (state.current && state.current.project !== state.settings.default_project) newSession();
-    else if (!state.current) restoreDraft();
+    state.settings = await (path ? rpc("use_folder", { folder: path }) : rpc("use_temporary"));
+    if (!state.current) restoreDraft();
+    else if (!path || state.current.project !== state.settings.default_project) moveOn();
     state.folder = "";
     state.git = null;
     renderProject();
@@ -2937,19 +2968,15 @@
 
   /* A message that did not go returns to the field, before what was typed there since. */
   function giveBack(written, key = draftKey()) {
-    const join = (typed) => typed.trim() ? `${written.text.replace(/\s+$/, "")}\n\n${typed.replace(/^\s+/, "")}` : written.text;
     if (key !== draftKey() || opening) {
       // The reader has opened another chat since: the message waits in its own.
-      const kept = things(pasted.get(key)), back = things(written);
-      pasted.set(key, Object.fromEntries(Object.keys(kept).map((kind) => [kind, [...back[kind], ...kept[kind]]])));
-      keepDraft(key, join(state.drafts[key]?.text || ""), [...(written.attachments || []), ...(state.drafts[key]?.attachments || [])]);
+      pasted.set(key, joined(written, pasted.get(key)));
+      keepDraft(key, under(written.text, state.drafts[key]?.text || ""), [...(written.attachments || []), ...(state.drafts[key]?.attachments || [])]);
       return;
     }
-    $("#prompt").value = join($("#prompt").value);
+    $("#prompt").value = under(written.text, $("#prompt").value);
     state.attachments = [...(written.attachments || []), ...state.attachments];
-    state.images = [...(written.images || []), ...state.images].slice(0, MAX_IMAGES);
-    state.files = [...(written.files || []), ...state.files].slice(0, MAX_FILES);
-    state.points = [...(written.points || []), ...state.points];
+    Object.assign(state, joined(written, state));
     resizePrompt();
     saveDraft();
     renderComposer();
@@ -3329,17 +3356,18 @@
     );
   }
 
+  /* A chat keeps the folder it was made in: in an open one another folder means another chat, and the menu says so. */
   function folderMenu(anchor) {
-    const space = currentWorkspace();
-    const current = currentProject();
-    const folders = space?.folders || [];
-    const rows = folders.map((folder) =>
+    const space = currentWorkspace(), chat = state.current;
+    const current = currentProject(), temporary = !chat && !current;
+    const label = (text) => `<div class="menu-label">${escape(text)}</div>`, line = '<div class="menu-separator"></div>';
+    const rows = (space?.folders || []).filter((folder) => !chat || folder !== current).map((folder) =>
       `<button class="menu-item ${folder === current ? "selected" : ""}" data-action="use-folder" data-path="${escape(folder)}" title="${escape(folder)}">${icon("folder")}<span>${escape(basename(folder))}<small>${escape(folder)}</small></span>${folder === current ? icon("check") : ""}</button>`).join("");
-    const temporary = !current || !!state.current?.temporary;
-    popover(anchor, (rows ? `<div class="menu-label">${escape(space.name)}</div>${rows}<div class="menu-separator"></div>` : "") +
+    popover(anchor, (chat ? label(t("folderNewChat")) + rows : rows ? label(space.name) + rows + line : "") +
       `<button class="menu-item" data-action="project">${icon("folder-plus")}<span>${escape(t("chooseOtherFolder"))}</span></button>` +
       `<button class="menu-item ${temporary ? "selected" : ""}" data-action="use-temporary" title="${escape(t("temporaryFolderHelp"))}">${icon("clock")}<span>${escape(t("temporaryFolder"))}<small class="menu-help">${escape(t("temporaryFolderHelp"))}</small></span>${temporary ? icon("check") : ""}</button>` +
-      (current ? `<button class="menu-item" data-action="reveal">${icon("arrow-up-right")}<span>${escape(t("openFolder"))}</span></button>` : ""));
+      (chat ? line + label(t("notesHere")) : "") +
+      (current ? `<button class="menu-item" data-action="reveal">${icon("arrow-up-right")}<span>${escape(t("openFolder"))}${chat ? `<small>${escape(current)}</small>` : ""}</span></button>` : ""));
   }
 
   const modelMenu = (anchor) => connections.menu(anchor);
@@ -6539,11 +6567,7 @@
         case "use-temporary":
           closePopover();
           saveDraft();
-          state.settings = await rpc("use_temporary");
-          if (state.current) newSession();
-          else restoreDraft();
-          renderProject();
-          if (state.details) refreshDetails();
+          await useFolder("");
           break;
         case "reveal":
           closePopover();

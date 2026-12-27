@@ -49,6 +49,8 @@
   "thinking": "Razonamiento",
   "done": "Listo",
   "interrupted": "Interrumpido",
+  "folderNewChat": "Nuevo chat en otra carpeta",
+  "folderFilesStay": "Los archivos de la carpeta anterior no se han pasado: {names}",
   "error": "Error",
   "working": "En ejecución",
   "args": "Argumentos",

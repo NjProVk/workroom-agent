@@ -49,6 +49,8 @@
   "thinking": "Rozumowanie",
   "done": "Gotowe",
   "interrupted": "Przerwano",
+  "folderNewChat": "Nowy czat w innym folderze",
+  "folderFilesStay": "Pliki z poprzedniego folderu nie zostały przeniesione: {names}",
   "error": "Błąd",
   "working": "W toku",
   "args": "Argumenty",

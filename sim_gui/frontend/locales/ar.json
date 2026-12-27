@@ -49,6 +49,8 @@
   "thinking": "جارٍ التفكير",
   "done": "تم",
   "interrupted": "توقّف",
+  "folderNewChat": "محادثة جديدة في مجلد آخر",
+  "folderFilesStay": "لم تُنقل ملفات المجلد السابق: {names}",
   "error": "خطأ",
   "working": "قيد التشغيل",
   "args": "الوسيطات",

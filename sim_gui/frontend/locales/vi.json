@@ -49,6 +49,8 @@
   "thinking": "Đang suy luận",
   "done": "Xong",
   "interrupted": "Đã gián đoạn",
+  "folderNewChat": "Trò chuyện mới trong thư mục khác",
+  "folderFilesStay": "Các tệp của thư mục trước không được chuyển sang: {names}",
   "error": "Lỗi",
   "working": "Đang chạy",
   "args": "Đối số",

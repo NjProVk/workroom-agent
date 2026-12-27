@@ -49,6 +49,8 @@
   "thinking": "غور کر رہا ہے",
   "done": "مکمل",
   "interrupted": "درمیان میں رک گیا",
+  "folderNewChat": "دوسرے فولڈر میں نئی چیٹ",
+  "folderFilesStay": "پچھلے فولڈر کی فائلیں منتقل نہیں ہوئیں: {names}",
   "error": "خرابی",
   "working": "چل رہا ہے",
   "args": "آرگومنٹس",

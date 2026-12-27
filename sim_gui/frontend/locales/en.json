@@ -49,6 +49,8 @@
   "thinking": "Thinking",
   "done": "Done",
   "interrupted": "Interrupted",
+  "folderNewChat": "New chat in another folder",
+  "folderFilesStay": "Files of the previous folder were not carried over: {names}",
   "error": "Error",
   "working": "Running",
   "args": "Arguments",
