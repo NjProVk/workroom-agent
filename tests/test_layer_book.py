@@ -506,3 +506,21 @@ def test_a_press_is_not_taken_back_from_under_what_was_built_since(work):
     with pytest.raises(Held) as held:
         work.book.undo()
     assert [row["id"] for row in held.value.rows] == ["show"] and work.read("cart.js") == CODE
+
+
+def test_a_name_stays_with_its_request_when_the_line_is_written_anew(work):
+    work.put(cart_js=CART)
+    ship = lambda rate: CART + f"const SHIP = {rate};\n"  # noqa: E731
+    work.ask("ship", "cart.js", ship(100))
+    work.ask("ship", "cart.js", ship(120))  # once more in the same turn
+    work.ask("show", "show.js", "console.log(SHIP);\n")
+    assert [(row["id"], row["names"]) for row in work.book.standing("ship")] == [("show", ["SHIP"])]
+    work.ask("ship2", "cart.js", ship(90), of="ship", kind="reword")
+    assert [(row["id"], row["names"]) for row in work.book.standing("ship")] == [("show", ["SHIP"])]
+    # Another request changed the figure: it can go by itself, the name is there without it.
+    work.ask("dear", "cart.js", ship(150))
+    assert not work.book.standing("dear")
+    # The first one takes it along, and with both the name goes: the third is told of.
+    assert [row["id"] for row in work.book.standing("ship")] == ["show", "dear"]
+    work.book.switch("ship", False, together=True)
+    assert work.read("cart.js") == CART and work.read("show.js") is None

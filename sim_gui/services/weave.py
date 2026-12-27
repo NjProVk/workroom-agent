@@ -333,7 +333,7 @@ class Weave:
                 if layer in row.need:  # its own line written anew: whoever had closed that closes this one too
                     closed |= row.dead - mine
                 self._bury(row, layer)
-            known = words(*(row.text for row in gone))
+            known = words(*(row.text for row in gone)) - {word for row in gone if row.by == mine for word in row.fresh}
             fresh = [Row(text, mine, closed, gone, words(text) - known) for text in came]
             for row in fresh:
                 row.rests = tuple(rests)

@@ -40,7 +40,7 @@ LOCAL = {"engine_path", "python_path", "default_project", "workspaces", "active_
          "schedules",
          # What decides whether the agent asks first: the user sets it on this computer.
          "permission_mode", "permission_allow", "permission_ask", "permission_deny", "external_access_mode",
-         "subagents_permission_mode", "hunk_review_full_access", "strong_help_mode", "chat_talk",
+         "subagents_permission_mode", "hunk_review_full_access", "strong_help_mode", "chat_talk", "layers_held", "layers_touched",
          # The security programs are a file of this computer, for its folders: so is whether they hold.
          "programs_enabled",
          # So are the locks and the user's own secrets: a file must not say which server is the user's own.

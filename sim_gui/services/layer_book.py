@@ -73,7 +73,8 @@ class Names:
     def __init__(self, book, near, coming=frozenset(), off=frozenset()):
         """coming: layers that are looked at as if they were on; off: those whose names alone are wanted."""
         self.book, self.ground = book, set()
-        self.sure, self.likely, self.uses, self.made, self.brings, self.says = ({} for _ in range(6))
+        self.brought = {}  # layer -> [(layers that have to go with it, names for certain, perhaps)]
+        self.made, self.brings, self.says = {}, {}, {}
         for key in near:
             weave, path = book.weave(key), str(book.where[key][0])
             seen = weave.on | coming & weave.layers()
@@ -86,31 +87,50 @@ class Names:
                         self.made.setdefault(name, set()).add(layer_names.called(path))
                     continue
                 line = row.text.decode("utf-8", "replace")
-                sure, likely, uses = layer_names.of_line(path, line, row.fresh if row.by else None)
                 if not row.by:
-                    self.ground |= uses
+                    self.ground |= layer_names.of_line(path, line)[2]
                     continue
-                for name in row.by:
-                    self.sure.setdefault(name, set()).update(sure)
-                    self.likely.setdefault(name, set()).update(likely)
+                for others, fresh in self._fresh(row):
+                    sure, likely, _uses = layer_names.of_line(path, line, fresh)
+                    if sure or likely:
+                        for name in row.by:
+                            self.brought.setdefault(name, []).append((others, sure, likely))
                 if there:
-                    for word in layer_names.of_line(path, line)[0]:
+                    sure, _likely, uses = layer_names.of_line(path, line)
+                    for word in sure:
                         self.brings.setdefault(word, set()).update(row.by)
                     for word in uses:
                         self.says.setdefault(word, set()).update(row.by)
 
+    @staticmethod
+    def _fresh(row):
+        """The words the line brought, and those it took over from lines it was written on: these go only when the writers
+        of those lines go too."""
+        yield frozenset(), row.fresh
+        todo, met = [(one, row.by) for one in row.over], set()
+        while todo:
+            one, by = todo.pop()
+            if one.by and (id(one), by) not in met:
+                met.add((id(one), by))
+                yield (by | one.by) - row.by, one.fresh
+                todo.extend((below, by | one.by) for below in one.over)
+
     def of(self, layers):
         """{later layer: the names of these layers it uses}. A name that was there before them is not theirs."""
-        order = {name: row["order"] for name, row in self.book.layers.items()}
-        first, found = min(order[name] for name in layers), {}
-        before = lambda who, word: any(order.get(name, 0) <= first for name in who.get(word, ()) if name not in layers)  # noqa: E731
-        mine = {word for name in layers for word in (*self.sure.get(name, ()), *(one for one in self.made.get(name, ()) if len(one) > 1))}
-        mine |= {word for name in layers for word in self.likely.get(name, ()) if not before(self.says, word)}
-        for word in mine:
-            if word not in self.ground and not before(self.brings, word):
-                for name in self.says.get(word, ()):
-                    if name not in layers and order.get(name, 0) > first:
-                        found.setdefault(name, set()).add(word)
+        order, found = {name: row["order"] for name, row in self.book.layers.items()}, {}
+
+        def before(who, word, first):
+            return any(order.get(name, 0) <= first for name in who.get(word, ()) if name not in layers)
+        for layer in layers:
+            made = {word for word in self.made.get(layer, ()) if len(word) > 1}
+            for others, sure, likely in [(frozenset(), made, set()), *self.brought.get(layer, ())]:
+                if others <= layers:
+                    first = min(order.get(name, 0) for name in (layer, *others))  # since when the name is there
+                    for word in sure | {word for word in likely if not before(self.says, word, first)}:
+                        if word not in self.ground and not before(self.brings, word, first):
+                            for name in self.says.get(word, ()):
+                                if name not in layers and order.get(name, 0) > first:
+                                    found.setdefault(name, set()).add(word)
         return {name: sorted(words) for name, words in found.items()}
 
 
@@ -468,7 +488,6 @@ class LayerBook:
         index = Names(self, self._near(going)) if going else None
         while todo:
             some, why = todo.pop(), {}
-            names = {name for layers in some.values() for name in layers}
             for key, layers in some.items():
                 weave, path = self.weave(key), self.where[key][0].name
                 for name in layers if path.casefold() not in NOTES else ():
@@ -476,7 +495,7 @@ class LayerBook:
                         row = why.setdefault(top, {"lines": 0, "names": [], "files": set()})
                         row["lines"] += lines
                         row["files"].add(path)
-            for top, hit in index.of(names).items():
+            for top, hit in index.of(going | set(found)).items():
                 why.setdefault(top, {"lines": 0, "names": [], "files": set()})["names"] = hit
             for top, reason in why.items():
                 if top not in found and top not in going and top in self._on([top]):

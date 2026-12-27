@@ -17,7 +17,9 @@ import threading
 from PySide6.QtCore import QObject, Signal
 
 from .engine.layer_events import unpacked
+from .services.changes import ChangeTracker
 from .services.layer_book import Busy, Damaged, Held, LayerBook, Quarrel
+from .services.store import apply_event
 from .services.wrong import said
 
 REWORK = ("reword", "takeout")
@@ -56,6 +58,7 @@ class LayerDesk(QObject):
         self.bridge = bridge
         self.line, self.thread = queue.SimpleQueue(), None
         self.agents = {}  # (chat, subagent) -> the request it was started for: it may work on into the next one
+        self.counts = {}  # chat -> how often its changed files were counted anew: only the last count is shown
         self.over.connect(lambda done: done())
 
     @property
@@ -220,7 +223,25 @@ class LayerDesk(QObject):
         return f"[{' '.join(told)} Read the files anew before you rely on them.]" if told else ""
 
     # What the page asks ------------------------------------------------------------------------------------------------------
-    def answer(self, identifier, work, then=None):
+    def recount(self, session):
+        """The engine counts the changed files when its turn ends; this change was no turn."""
+        if session["status"] != "idle" or not session.get("changes"):
+            return
+        from .bridge import Task  # which imports this module
+        sid = session["id"]
+        turn = self.counts[sid] = self.counts.get(sid, 0) + 1
+        task = Task(lambda: ChangeTracker(session["project"], self.bridge.settings.directory / "runtime" / sid).summary(True))
+
+        def counted(changes, error):
+            self.bridge.tasks.discard(task)
+            if error is None and self.counts.get(sid) == turn and session["status"] == "idle" and sid in self.bridge.sessions:
+                apply_event(session, {"type": "file_changes", "payload": changes})
+                self.bridge.mark(session, True, full=False)
+        task.signals.done.connect(counted)
+        self.bridge.tasks.add(task)
+        self.bridge.pool.start(task)
+
+    def answer(self, identifier, session, work, then=None):
         """work(book) for the page: its value, or what stands in the way of it."""
         def job(book):
             try:
@@ -240,6 +261,8 @@ class LayerDesk(QObject):
         def done(result, error):
             value, news = result or (None, None)
             self.show(news, pressed=True)
+            if value and "done" in value:
+                self.recount(session)
             if error is None and then is not None and not {"held", "quarrel", "busy", "gone", "failed"} & set(value):
                 try:
                     value = then(value)
@@ -264,19 +287,19 @@ class LayerDesk(QObject):
         together = bool(args.get("together")) or self.values.get("layers_held") == "together"
         if method == "layer_switch":
             on = bool(args.get("on"))
-            self.answer(identifier, lambda book: {"done": book.switch(request, on, together)})
+            self.answer(identifier, session, lambda book: {"done": book.switch(request, on, together)})
         elif method == "layer_variant":
             number = int(args.get("number") or 1)
-            self.answer(identifier, lambda book: {"done": book.variant(request, number, together)})
+            self.answer(identifier, session, lambda book: {"done": book.variant(request, number, together)})
         elif method == "layer_standing":
-            self.answer(identifier, lambda book: {"rows": book.standing(request)})
+            self.answer(identifier, session, lambda book: {"rows": book.standing(request)})
         elif method == "layer_undo":
-            self.answer(identifier, lambda book: {"done": book.undo()})
+            self.answer(identifier, session, lambda book: {"done": book.undo()})
         elif method == "layer_touched":
-            self.answer(identifier, lambda book: {"rows": book.touched(layer)})
+            self.answer(identifier, session, lambda book: {"rows": book.touched(layer)})
         elif method == "layer_settle":
             work = (lambda book: book.give_back(layer)) if args.get("give_back") else (lambda book: book.settle(layer))
-            self.answer(identifier, lambda book: (work(book), {"done": True})[1])
+            self.answer(identifier, session, lambda book: (work(book), {"done": True})[1])
         elif method == "layer_agent":
             self.rework(identifier, session, request, args)
 
@@ -304,7 +327,7 @@ class LayerDesk(QObject):
             self.bridge.require_idle(session)
             sent = {key: args[key] for key in ("model", "permission_mode", "undo") if key in args}
             return {"session": self.bridge.send_message({**sent, "id": session["id"], "text": text, "layer": {"kind": kind, "of": request}, "layer_words": words(value["brief"], kind)})}
-        self.answer(identifier, work, then)
+        self.answer(identifier, session, work, then)
 
     def closed(self, session):
         """Whether a file is closed to the chat's model (Settings -> Locks): its lines are not even named to it."""
