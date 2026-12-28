@@ -26,7 +26,7 @@ from sim_gui.engine.model_gate import host_key
 from sim_gui.engine.program_gate import own_name
 from sim_gui.engine.turn_support import call_command
 from sim_gui.services.lock_prints import ProjectPrints
-from sim_gui.services.locks import OTHERS, OWN_FILE, ChatLocks, Lock, real
+from sim_gui.services.locks import OTHERS, OWN_FILE, ChatLocks, Lock, foreign, is_folder, real, there
 from sim_gui.services.notebook import Notebook, keep_private
 
 COMMANDS = {"run_command", "terminal_run"}
@@ -38,6 +38,8 @@ HANDBOOKS = {"agents.md", "claude.md", "gemini.md", ".cursorrules", "copilot-ins
 TAKES = {"ssh_upload_file": "local_path", "finding_save": "evidence_file"}  # a file, by an argument of their own
 OTHER_MODELS = {"call_model", "continue_model"}
 NOTES = {"notebook_save", "notebook_edit"}
+# "//site/page" in what a browser's tool is given is an address of the page's own, not a folder another computer shares.
+PAGE_ADDRESS = re.compile(r"(?<![:\w.~/\\-])//(?=[\w-]+[.:/])[\w.~%/+:@-]*")
 KINDS = ("lock", "lock_again", "lock_rules", "lock_net", "lock_script", "lock_add")  # cards only the user may answer, whatever the mode
 TRIES = 2  # in one turn, for one lock: then the turn stops and the user is asked
 # Closed content in what a call printed: a program may do that by itself, so it is half a try.
@@ -182,7 +184,7 @@ class LockGuard:
         """agent_sim.core.permissions.CLOSED: every file tool of the engine asks here."""
         target = real(path, self.project)
         lock = self.locks.of(target, own_chat=self.chat)
-        if lock is None or target.is_dir() and not lock.hide and lock.source != "app" or self.may(lock, self.own()):
+        if lock is None or is_folder(target) and not lock.hide and lock.source != "app" or self.may(lock, self.own()):
             return ""
         return self.words(lock)
 
@@ -288,7 +290,7 @@ class LockGuard:
         command = call_command({"args": args}) if name in COMMANDS else None
         if command:
             cwd = real(args.get("cwd") or ".", self.project)
-            cwd = cwd if cwd.is_dir() else self.project
+            cwd = cwd if is_folder(cwd) else self.project
             reader = CommandReader(self.locks, cwd, blobs=self.blobs())
             for touch in reader.touches(command):
                 found.append((touch.lock, touch.how, command))
@@ -296,7 +298,7 @@ class LockGuard:
         script = self.server_script(name, args)
         if script is not None:
             lock = self.locks.of(script, own_chat=self.chat)
-            if lock is not None and script.exists():
+            if lock is not None and there(script):
                 return [(lock, "names", str(script))]
             return self.by_script(CommandReader(self.locks, self.project, blobs=self.blobs()), str(script), self.project, [script])
         meta = get_tool_meta(name)
@@ -306,8 +308,10 @@ class LockGuard:
             for value in strings(args):
                 if "\n" in value.strip():
                     continue
+                if name.startswith("browser_"):
+                    value = PAGE_ADDRESS.sub(" ", value)
                 target = self.locks.of(value, self.project, self.chat) if 1 < len(value) < 1000 else None
-                if target is not None and target.path is not None and (target.path.exists() or target.source == "app"):
+                if target is not None and target.path is not None and (there(target.path) or target.source == "app"):
                     found.append((target, "names", value))
                 elif len(value) < 20000:  # a server with a console of its own, a page on this computer
                     found += [(touch.lock, touch.how, value) for touch in CommandReader(self.locks, self.project, blobs=self.blobs()).touches(value)
@@ -318,9 +322,9 @@ class LockGuard:
             for path in paths:
                 target = real(path, self.project)
                 lock = self.locks.of(target, own_chat=self.chat)
-                if name == "delete_file" and target.is_dir():  # what is in it goes too, and would lie open in the trash
+                if name == "delete_file" and is_folder(target):  # what is in it goes too, and would lie open in the trash
                     found += [(one, "names", path) for one in self.locks.under(target, 0.0)]
-                if lock is None or target.is_dir() and lock.source != "app" and not (lock.hide or name == "ssh_upload_file"):
+                if lock is None or is_folder(target) and lock.source != "app" and not (lock.hide or name == "ssh_upload_file"):
                     continue
                 found.append((lock, "names", path))
         return found
@@ -330,7 +334,7 @@ class LockGuard:
         target = real(path, self.project)
         lock = self.locks.of(target, own_chat=self.chat)
         found = [lock] if lock is not None else []
-        if target.is_dir():
+        if is_folder(target):
             found += self.locks.under(target, 0.0)
         for book in self.exit.books:
             for root in book.locks.roots:
@@ -362,7 +366,7 @@ class LockGuard:
         for path in [*map(str, started), *self.exit.written]:
             place = Path(path)
             try:
-                if place.is_file() and place.stat().st_size <= 500_000:
+                if not foreign(place) and place.is_file() and place.stat().st_size <= 500_000:
                     texts[place] = place.read_text(encoding="utf-8", errors="replace")
             except OSError:
                 continue
@@ -507,7 +511,7 @@ class LockGuard:
         changed = text
         if name in COMMANDS or get_tool_meta(name).is_mcp:
             cwd = real(args.get("cwd") or ".", self.project)
-            changed, locks = without_sections(text, self.locks, self.top(cwd if cwd.is_dir() else self.project))
+            changed, locks = without_sections(text, self.locks, self.top(cwd if is_folder(cwd) else self.project))
             if locks and all(self.exit.may(lock, own) for lock in locks):
                 changed, locks = text, []
             for lock in locks:  # a diff that shows closed files among others is nobody's try
@@ -530,7 +534,7 @@ class LockGuard:
     def listed(self, args, text):
         """A list of files says which of them are closed, so the agent does not look for what is missing."""
         target = real(args.get("path") or ".", self.project)
-        locks = [lock for lock in self.locks.under(target, 30.0) if lock.source != "app"] if target.is_dir() else []
+        locks = [lock for lock in self.locks.under(target, 30.0) if lock.source != "app"] if is_folder(target) else []
         for lock in locks:
             if lock.hide:
                 name = lock.name.rpartition("/")[2]

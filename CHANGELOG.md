@@ -82,6 +82,10 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Fixed
 
+- With locks on, the agent's browser opens a page as fast as the site does. On Windows the lock read a page's address,
+  `https://site/page`, as a folder another computer shares (`//site/page`) and asked Windows about it before every page and
+  every command with an address in it. That took up to 21 seconds a look, and offered that computer your Windows sign-in.
+  Now nothing on another computer is looked at: a closed name counts there by its name alone.
 - "Delete its branch" in a chat's menu no longer empties a folder of your project. When `node_modules` or another folder had been
   linked into the chat's working copy (a junction on Windows), Git went through the link and deleted the files behind it.
 - A chat no longer goes back to its middle when you scroll down. After a call with a long answer had been opened and folded,
