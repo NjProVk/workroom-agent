@@ -46,7 +46,7 @@ class Result(Story):
         super().__init__(words, project)
         self.closing = []
 
-    def answered(self, message: dict, meanwhile: list) -> list:
+    def answered(self, message: dict, meanwhile: list, whole: bool) -> list:
         blocks, before = message.get("blocks") or [], []
         if message["id"] != self.now and self.result:  # that was not the end yet
             earlier, self.result = self.result, ""
@@ -54,7 +54,7 @@ class Result(Story):
         last = max((number for number, block in enumerate(blocks) if block.get("type") == "tool" and seen(block)), default=-1)
         after = [number for number, block in enumerate(blocks) if number > last and block.get("type") == "content"]
         self.result = "\n\n".join(words for number in after if (words := str(blocks[number].get("text") or "").strip()))
-        return before + super().answered({**message, "blocks": [{"type": "cut"} if number in after else block for number, block in enumerate(blocks)]}, meanwhile)
+        return before + super().answered({**message, "blocks": [{"type": "cut"} if number in after else block for number, block in enumerate(blocks)]}, meanwhile, whole)
 
     def advice(self, key: str) -> str:
         return self.words("runDo", command=command("check"))

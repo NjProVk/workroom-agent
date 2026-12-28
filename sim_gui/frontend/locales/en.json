@@ -6245,5 +6245,9 @@
   "askAlwaysSearch": "Always allow searching outside the project's folder",
   "askAlwaysEdit": "Always allow editing files outside the project's folder",
   "askTooSoon": "the question has only just come, press it once more",
-  "runNoPattern": "No pattern can name such a command beforehand. There is --allow all: the agent does everything then and asks about nothing"
+  "runNoPattern": "No pattern can name such a command beforehand. There is --allow all: the agent does everything then and asks about nothing",
+  "consoleOffline": "The model's server does not answer",
+  "consoleDo_consoleOffline": "Start it, or choose another model: /model. What is wrong is told by workroom check",
+  "consoleRetried": "The model's server did not answer, tried again: {attempt} of {attempts}",
+  "consoleRetryIn": "The model's server does not answer. Try {attempt} of {attempts} in {time}"
 }

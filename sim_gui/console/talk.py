@@ -25,7 +25,7 @@ from .piped import Piped
 from .reader import Reader
 from .screen import Look, Screen, colours
 from .steps import DELEGATES, of_block
-from .story import WIDEST, Story
+from .story import AGAIN as AGAIN_KEY, TRIES, WIDEST, Story
 from .surroundings import of_this_terminal
 from .text import cut, cut_line, one_line, row, wide, width, wrap
 from .words import Words
@@ -783,8 +783,11 @@ class Talk:
         if self.busy:
             return [[sign, (self.busy, "")]] if now - self.busy_since > 0.3 else []
         if chat.get("retry"):
-            at = chat["retry"].get("at")
-            return [row([("! ", "y"), (t("retryScheduled"), ""), *([(", " + t.took(max(1, at - now)), "d")] if isinstance(at, (int, float)) else [])], [(t("consoleKeyCancel"), "d")], room)]
+            left = max(1, round((chat["retry"].get("at") or now) - now))
+            planned = next((block for block in reversed(self.answer_now().get("blocks") or []) if block.get("key") == AGAIN_KEY), {})
+            tries = TRIES.match(str(planned.get("detail") or ""))
+            said = t("consoleRetryIn", attempt=tries[1], attempts=tries[2], time=t.took(left)) if tries else t("retryScheduled") + ", " + t.took(left)
+            return [row([("! ", "y"), (said, "")], [(t("consoleKeyCancel"), "d")], room)]
         if not self.working():
             return []
         stats = chat.get("stats") or {}

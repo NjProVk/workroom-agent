@@ -5,6 +5,8 @@ when the agent has read it, at the place where the answer was then (steps.HEARD)
 """
 from __future__ import annotations
 
+import re
+
 from sim_gui.services import turn_facts
 
 from .markdown import Answer
@@ -15,9 +17,31 @@ WIDEST = 110  # cells of a line of words: a wider one is hard to follow with the
 LONG = 14   # lines of a message of the user's; a pasted log is not printed once more
 LATEST = 6  # messages told of a chat that was there already, and steps of each of their answers
 CLOSE = {"steps", "note"}  # pieces of these kinds stand close to one of their own
+# A model's server that is gone is told once, however many blocks there are of it: tries of one request, the error, the turn begun again.
+GAVE_UP, AGAIN, INSTEAD = "modelRetryGaveUp", "retryScheduled", {"retryScheduled", "fallbackStarted", "retryDropped"}
+TRIES = re.compile(r"(\d+)/(\d+)")
+OFFLINE = re.compile(r"connect(ion)?[ _]?(error|refused|reset|aborted|closed)|APIConnectionError|ConnectError|ConnectTimeout|ReadTimeout|timed? ?out|disconnected|peer closed|actively refused", re.I)
 # Notices that something went wrong and somebody may have to act; the others only tell.
 TROUBLE = ("retry", "mcpServer", "contextToo", "model", "step", "hook", "connection", "engine", "approvalTimed", "questionTimed", "answerCut", "lock", "secretsMissing", "secretWritten", "field",
            "fallback")
+
+
+TAIL = 200  # signs of a text by which its place is found again
+CLASS = re.compile(r"^(?:Planning failed: )?(?:[\w.]*(?:Error|Exception): )*(?=\S)")  # what Python calls it
+
+
+def in_words(detail: str) -> str:
+    """Why, as a person would say it: the name of an error in the code says nothing, and that nobody answers is said already."""
+    detail = CLASS.sub("", detail)
+    return "" if len(detail) < 60 and OFFLINE.match(detail) else detail
+
+
+def told_later(blocks: list, number: int) -> bool:
+    """Whether what follows says the same, and more."""
+    block, after = blocks[number], blocks[number + 1:number + 3]
+    if block.get("key") == GAVE_UP:
+        return any(one.get("type") == "error" or one.get("key") in INSTEAD for one in after)
+    return block.get("type") == "error" and any(one.get("key") in INSTEAD for one in after[:1])
 
 
 class Story:
@@ -29,6 +53,10 @@ class Story:
         self.answer = None     # its open text: (the block's number, Answer)
         self.last = ""         # the kind of the piece printed last
         self.skipped = {}      # answers told from a later step on: {message: (that block, how many steps stand before it)}
+        self.counts = {}       # answers told whole: {message: (how many of its blocks, the end of the text told last)}
+        self.raw = ""          # the text of the answer that is being told, as it was written
+        self.resumed, self.many = "", 0  # the answer that goes on after a stop; and how many blocks it had
+        self.host = ""         # where the chat's model is
         self.agents = {}       # the chat's subagents, for the steps that wait for them
         self.time = None       # the clock of the day, for steps at work
 
@@ -58,15 +86,20 @@ class Story:
 
     def go_on(self, chat: dict) -> list:
         """What is finished since the last time, as pieces for Screen.print."""
-        out, meanwhile = [], []
+        out, meanwhile, again = [], [], (chat.get("retry") or {}).get("message")
+        self.host = re.sub(r"//[^/@]*@", "//", str((chat.get("options") or {}).get("ollama_host") or ""))
         for message in chat["messages"]:
+            if message["id"] in self.told and message["role"] == "assistant" and not message.get("complete") and message["id"] in self.counts:
+                self.goes_on(message)
             if message["id"] in self.told:
                 continue
             if message["role"] == "assistant":
-                out += self.answered(message, meanwhile)
-                if not message.get("complete"):
+                over = bool(message.get("complete")) and message["id"] != again  # else it goes on in a moment, by itself
+                out += self.answered(message, meanwhile, over)
+                if not over:
                     break
                 self.told.add(message["id"])
+                self.counts[message["id"]] = len(message.get("blocks") or []), self.raw
                 out += self.heard(meanwhile, len(meanwhile))  # its turn was over before it read them: they begin the next one
             elif message["role"] == "steering":
                 if not message.get("pending"):
@@ -75,6 +108,16 @@ class Story:
                 out += self.said(message)
                 self.told.add(message["id"])
         return out
+
+    def goes_on(self, message: dict) -> None:
+        """An answer that was cut off and told so far is taken up again (Bridge.continue_last): what comes now is told after it."""
+        count, raw = self.counts.pop(message["id"])
+        self.told.discard(message["id"])
+        self.now, self.at, self.answer, self.raw, self.resumed, self.many = message["id"], count, None, raw, message["id"], 0
+        blocks = message.get("blocks") or []
+        self.at = min(self.at, len(blocks))
+        if raw and self.at and blocks[self.at - 1].get("type") == "content":
+            self.at -= 1  # it may go on in the same block
 
     def heard(self, meanwhile: list, count: int) -> list:
         out = []
@@ -89,14 +132,19 @@ class Story:
         self.last = kind
         return lambda room: gap + lines(min(room, WIDEST))
 
-    def answered(self, message: dict, meanwhile: list) -> list:
-        """meanwhile: what the user wrote while this answer was under way, and the agent has it by now."""
-        blocks, whole, out = message.get("blocks") or [], bool(message.get("complete")), []
+    def answered(self, message: dict, meanwhile: list, whole: bool) -> list:
+        """meanwhile: what the user wrote while this answer was under way, and the agent has it by now. whole: nothing more comes of it."""
+        blocks, out = message.get("blocks") or [], []
         if self.now != message["id"]:
-            self.now, (self.at, before), self.answer = message["id"], self.skipped.pop(message["id"], (0, 0)), None
+            self.now, (self.at, before), self.answer, self.raw = message["id"], self.skipped.pop(message["id"], (0, 0)), None, ""
             if before:
                 out.append(self.piece("steps", lambda room: wrap([(self.words("consoleSteps", steps=self.words.count("stepsCount", before)), "d")], room, [("· ", "d")])))
         self.at = min(self.at, len(blocks))  # a step that broke off is begun again, and what it had written is no answer any more
+        if self.resumed == message["id"]:
+            if len(blocks) < self.many:  # the part before the stop and the one after it are one text now
+                joined = next((number for number in reversed(range(len(blocks))) if self.raw and self.raw in str(blocks[number].get("text") or "")), None)
+                self.at, self.answer = (self.at, self.answer) if joined is None else (joined, None)
+            self.many = len(blocks)
         units = self.units(blocks, self.at)
         for number, (first, end, kind) in enumerate(units):
             over = whole or number < len(units) - 1
@@ -106,8 +154,8 @@ class Story:
                     return out
             elif kind == HEARD:  # one of them may bring several messages: the last one brings what is left
                 out += self.heard(meanwhile, 1 if any(later[2] == HEARD for later in units[number + 1:]) else len(meanwhile))
-            elif any(block.get("state") == "running" for block in blocks[first:end]) or (kind == "looks" or blocks[first].get("group")) and not over:
-                return out  # it is under way, or the next step may join it
+            elif any(block.get("state") == "running" for block in blocks[first:end]) or (kind in ("looks", "error") or blocks[first].get("group") or blocks[first].get("key") == AGAIN) and not over:
+                return out  # it is under way, or what comes next says more of it
             else:
                 out.append(self.piece("steps" if kind in ("looks", "tool") else "note", lambda room, rows=blocks[first:end], kind=kind: self.unit(rows, kind, room)))
             self.at = end
@@ -122,7 +170,7 @@ class Story:
         out = []
         for number in range(start, len(blocks)):
             block = blocks[number]
-            if not seen(block):
+            if not seen(block) or told_later(blocks, number):
                 continue
             kind = "looks" if looks(block) else HEARD if block.get("name") == HEARD else block.get("type")
             if kind == "looks" and out and out[-1][2] == "looks":
@@ -134,9 +182,13 @@ class Story:
     def text(self, text: str, number: int, over: bool) -> list:
         if self.answer is None or self.answer[0] != number or self.answer[1].at > len(text):
             self.answer = (number, Answer(80))
+            if self.raw and (at := text.rfind(self.raw)) >= 0:  # the part before a stop, which it goes on from
+                self.answer[1].at, self.answer[1].began = at + len(self.raw), True
         answer = self.answer[1]
         before = answer.state()
-        if not answer.feed(text, over):
+        lines = answer.feed(text, over)
+        self.raw = text[max(0, answer.at - TAIL):answer.at] or self.raw
+        if not lines:
             return []
         told = text[:answer.at]
         begun = before["began"]
@@ -175,7 +227,9 @@ class Story:
         return row([(WAITS if running else SIGN, style), (" ", ""), *said], went, room)
 
     def notice(self, block: dict, room: int) -> list:
-        key, detail = str(block.get("key") or ""), clean(block.get("detail")).strip()
+        key, detail = str(block.get("key") or ""), in_words(clean(block.get("detail")).strip())
+        if key == AGAIN and (tries := TRIES.match(detail)):
+            return wrap([(self.words("consoleRetried", attempt=tries[1], attempts=tries[2]), "")], room, [("!", "y"), (" ", "")], [("  ", "")])
         text = self.words(key, **(block.get("params") or {})) if key and self.words.has(key) else clean(block.get("text"))
         bad = key.startswith(TROUBLE)
         said = [(" ".join(text.split()), "" if bad else "d")] + ([(". " if text[-1:] not in ".!?:" else " ", "d"), (one_line(detail, 300), "d")] if key and detail else [])
@@ -184,7 +238,9 @@ class Story:
     def error(self, block: dict, room: int) -> list:
         """What happened, why, and what to do about it."""
         t, key = self.words, str(block.get("key") or "")
-        detail = one_line(block.get("detail") if key else block.get("text"), 400)
+        detail = CLASS.sub("", one_line(block.get("detail") if key else block.get("text"), 400))
+        if not key and OFFLINE.search(detail):
+            key, detail = "consoleOffline", self.host or detail
         what = t(key) if key and t.has(key) else t("consoleModelFailed")
         out = wrap([(what, "")], room, [("✗", "r"), (" ", "")], [("  ", "")])
         if detail:
@@ -251,15 +307,17 @@ class Story:
             out.extend(lines)
             last = kind if lines else last
         message = next((one for one in reversed(chat["messages"]) if not one.get("pending")), {})
-        if message.get("role") == "assistant" and not message.get("complete") and message["id"] not in self.told:
+        if message.get("role") == "assistant" and message["id"] not in self.told:
             blocks = message.get("blocks") or []
             start = self.at if self.now == message["id"] else 0
             for first, end, kind in self.units(blocks, start):
-                if kind == HEARD:
+                if kind == HEARD or blocks[first].get("key") == AGAIN and chat.get("retry"):  # the line under it counts the seconds
                     continue
                 if kind == "content":
                     text = str(blocks[first].get("text") or "")
                     answer = self.answer[1] if self.answer and self.answer[0] == first and self.answer[1].at <= len(text) else Answer(room)
+                    if not answer.at and self.raw and (at := text.rfind(self.raw)) >= 0:
+                        answer.at, answer.began = at + len(self.raw), True
                     answer.room = room
                     put("text", answer.open(text))
                 else:

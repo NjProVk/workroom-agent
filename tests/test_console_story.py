@@ -160,8 +160,66 @@ def test_what_a_model_that_failed_says_is_what_why_and_what_to_do():
     out = told(Story(RU), chat({"id": "u", "role": "user", "text": "Привет"},
                                answer({"type": "error", "text": "Error code: 401 - Incorrect API key provided", "key": "modelKeyRefused", "detail": "Error code: 401 - Incorrect API key provided"}, interrupted=True)))
     assert out.split("\n")[2:] == ["✗ Сервер модели не принял ключ", "  Error code: 401 - Incorrect API key provided", "  Впиши другой ключ: /модель", "", "Оборвано"]
-    out = told(Story(RU), chat({"id": "u", "role": "user", "text": "Привет"}, answer({"type": "error", "text": "Connection refused"}, interrupted=True)))
-    assert "✗ Модель не ответила\n  Connection refused\n  Проверь модель" in out
+    out = told(Story(RU), chat({"id": "u", "role": "user", "text": "Привет"}, answer({"type": "error", "text": "Something broke"}, interrupted=True)))
+    assert "✗ Модель не ответила\n  Something broke\n  Проверь модель" in out
+
+
+GAVE_UP = {"type": "notice", "key": "modelRetryGaveUp", "group": "model-retry", "text": "x", "detail": "OpenAIConnectionError: Connection error.", "params": {"attempts": 3}}
+BROKEN = {"type": "error", "text": "Planning failed: Connection error."}
+
+
+def planned(number):
+    return {"type": "notice", "key": "retryScheduled", "text": "x", "detail": f"{number}/3 · 10 s · Planning failed: Connection error."}
+
+
+def offline(*blocks, complete=True, retry=None, status="idle"):
+    return chat({"id": "u", "role": "user", "text": "Привет"}, answer(*blocks, complete=complete, **({"interrupted": True} if complete else {})), status=status, retry=retry,
+                options={"ollama_host": "http://ivan:secret@127.0.0.1:8080/v1"})
+
+
+def test_a_server_that_is_gone_is_told_of_once():
+    """Its tries, the error and the turn that is begun again come as four blocks; a person wants one line, and at the end what to do."""
+    story, waits = Story(RU), {"message": "a", "at": 100}
+    trying = {**GAVE_UP, "key": "modelRetryOffline", "params": {"attempt": 1, "attempts": 3, "wait": 2}}
+    out = told(story, offline(trying, complete=False, status="running"))
+    under = "\n".join(said(one) for one in story.under_way(offline(trying, complete=False), 90))
+    assert out == "› Привет" and "повтор через 2 с" in under and "Error" not in under  # rewritten with each try, and not printed
+    assert told(story, offline(GAVE_UP, BROKEN, complete=False, status="running")) == ""
+    first = [GAVE_UP, BROKEN, planned(1)]
+    assert told(story, offline(*first, retry=waits)) == "" and story.under_way(offline(*first, retry=waits), 90) == []  # the line under it counts the seconds
+    # Begun again, the app takes the error out; and it fails once more, for good.
+    assert told(story, offline(GAVE_UP, planned(1), complete=False, status="running")) == ""
+    out = told(story, offline(GAVE_UP, planned(1), GAVE_UP, BROKEN))
+    assert out.strip().split("\n") == ["! Сервер модели не ответил, новая попытка: 1 из 3", "", "✗ Сервер модели не отвечает", "  http://127.0.0.1:8080/v1", "  Запусти его или выбери другую модель: /модель. Что не так, скажет workroom", "  check", "", "Оборвано"] \
+        or out.strip().split("\n")[:4] == ["! Сервер модели не ответил, новая попытка: 1 из 3", "✗ Сервер модели не отвечает", "  http://127.0.0.1:8080/v1", "  Запусти его или выбери другую модель: /модель. Что не так, скажет workroom"]
+    assert "Planning" not in out and "secret" not in out
+
+
+def test_an_answer_that_came_after_all_is_told():
+    story = Story(RU)
+    told(story, offline(GAVE_UP, BROKEN, planned(1), retry={"message": "a", "at": 100}))
+    out = told(story, chat({"id": "u", "role": "user", "text": "Привет"}, answer(GAVE_UP, planned(1), text("Привет! Чем помочь?"), elapsed=12)))
+    assert "новая попытка: 1 из 3" in out and "Привет! Чем помочь?" in out and out.endswith("Готово, 12\u00a0с")
+
+
+@pytest.mark.parametrize("joined", [False, True])
+def test_an_answer_that_was_cut_off_and_goes_on_is_told_from_there(joined):
+    """What stood there is printed already. The app joins both parts into one text at the end (store.mend_continuation)."""
+    story, question = Story(RU), {"id": "u", "role": "user", "text": "Расскажи"}
+    begun = "Первая мысль закончена.\n\nВторая мысль оборвалась на полусло"
+    assert told(story, chat(question, answer(text(begun), interrupted=True))).endswith("Вторая мысль оборвалась на полусло\n\nОборвано")
+    now = chat(question, answer(text(begun), text("ве и пошла дальше.\n\nТретья"), complete=False), status="running")
+    out = told(story, now)
+    assert "Первая" not in out and out.strip() == "ве и пошла дальше."
+    whole = [text(begun + "ве и пошла дальше.\n\nТретья мысль.")] if joined else [text(begun), text("ве и пошла дальше.\n\nТретья мысль.")]
+    assert told(story, chat(question, answer(*whole, elapsed=5))).strip().split("\n") == ["Третья мысль.", "", "Готово, 5\u00a0с"]
+
+
+def test_an_answer_that_goes_on_in_its_own_block():
+    story, question = Story(RU), {"id": "u", "role": "user", "text": "Расскажи"}
+    told(story, chat(question, answer(text("Раз, два"), interrupted=True)))
+    assert told(story, chat(question, answer(text("Раз, два, три.\n\nЧетыре"), complete=False), status="running")).strip() == ", три."
+    assert told(story, chat(question, answer(text("Раз, два, три.\n\nЧетыре.")))).strip().split("\n")[0] == "Четыре."
 
 
 def test_a_message_the_agent_has_not_read_yet_stands_under_the_answer():
