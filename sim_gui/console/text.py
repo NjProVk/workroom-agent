@@ -7,6 +7,7 @@ between two pieces says where the next one begins, so that columns stay even whe
 from __future__ import annotations
 
 from functools import lru_cache
+import os
 import re
 import unicodedata
 
@@ -67,6 +68,23 @@ def cut(words: str, room: int, sign: str = "…") -> str:
             break
         out += one
     return out.rstrip() + sign
+
+
+def cut_begin(path: str, room: int) -> str:
+    """A path in so many cells: its end says more than its beginning."""
+    if width(path) <= room:
+        return path
+    while path and width(path) > room - 1:
+        path = path[1:]
+    rest = re.sub(r"^[^/\\]*(?=[/\\])", "", path)
+    return "…" + (rest or path)
+
+
+def at_home(path: str) -> str:
+    """The user's own folder is ~, as a terminal has it."""
+    home = os.path.expanduser("~")
+    inside = os.path.normcase(path).startswith(os.path.normcase(home) + os.sep) or os.path.normcase(path) == os.path.normcase(home)
+    return "~" + path[len(home):] if inside and len(home) > 3 else path
 
 
 def cut_line(line, room: int) -> list:

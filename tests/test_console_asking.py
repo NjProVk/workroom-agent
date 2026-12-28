@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 
 import pytest
 
@@ -177,6 +178,20 @@ def test_a_long_command_is_scrolled_and_says_so():
     assert "  print(0)" in words(asking, 80, 24)
     asking.press(Key("pgdn"), 101.0)
     assert "  print(0)" not in words(asking, 80, 24)
+
+
+def test_a_long_folder_does_not_hide_that_the_command_is_whole():
+    folder = "/srv/" + "/".join(f"папка-{n}" for n in range(12)) + "/shop"
+    for room in (40, 60, 80):
+        line = next(line for line in words(asked(command("npm test"), folder=folder), room) if "целиком" in line)
+        assert line.endswith("Команда показана целиком, 1 строка.") and (room < 60 or "/shop." in line and "…/" in line)
+
+
+def test_the_users_own_folder_is_a_tilde(monkeypatch):
+    monkeypatch.setenv("HOME", os.path.join(os.sep, "home", "oleh"))
+    monkeypatch.setenv("USERPROFILE", os.path.join(os.sep, "home", "oleh"))
+    folder = os.path.join(os.sep, "home", "oleh", "shop")
+    assert f"  Папка: {os.path.join('~', 'shop')}. Команда показана целиком, 1 строка." in words(asked(command("npm test"), folder=folder))
 
 
 def test_a_command_the_engine_has_cut_never_says_it_is_whole():

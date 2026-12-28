@@ -14,7 +14,7 @@ from .field import Field
 from .keys import Key
 from .markdown import Answer
 from .steps import COMMANDS, EDITS, HUNK, Steps
-from .text import At, clean, cut_line, exact, one_line, row, said, wide, width, wrap
+from .text import At, at_home, clean, cut_begin, cut_line, exact, one_line, row, said, wide, width, wrap
 
 READ = 1.0  # seconds in which nobody can have read it
 WRITES = {"text", "paste", "alt-enter", "shift-enter", "backspace", "ctrl-backspace", "alt-backspace", "ctrl-w", "ctrl-u"}  # the message, while the question stands
@@ -242,7 +242,7 @@ class Asking(Digits):
             if note := one_line(self.question.get("note")):
                 head += [*self.inside(wrap([(t("parentLeftToYou") + ": ", "d"), (note, "")], inner)), *gap]
         body = self.inside(self.body(inner))
-        seen = self.seen()
+        seen = self.seen(inner)
         # The line that says whether all of it is seen; it is there too when a card without one has more than the window holds.
         foot = [*gap, cut_line([("  ", ""), *seen], room)] if seen and (tight < 2 or len(body) > 1) else [[("", "")]] if len(body) > max(4, most - 9 - len(self.choices)) else []
         self.told = foot[-1] if foot else None
@@ -341,17 +341,19 @@ class Asking(Digits):
         """As it will be run. The engine sends a very long one beside its beginning, which is all that the window's card has room for."""
         return self.view.get("command") or next((str(value) for key, value in self.view.get("rows") or [] if key == "$"), None)
 
-    def seen(self) -> list:
-        """Under it: where it will be done, and whether all of it is seen."""
+    def seen(self, room: int) -> list:
+        """Under it: where it will be done, and whether all of it is seen. That is said in any window: of a long folder the end stands there."""
         t, args = self.words, self.call.get("args") or {}
         command = self.command()
         if command is None:
             return []
         folder = one_line(args.get("cwd") or "")
         folder = self.folder if folder in ("", ".") else folder if re.match(r"[/~\\]|\w:", folder) else f"{self.folder.rstrip('/')}/{folder}"
-        if cut := CUT.search(command):
-            return [(t("askFolder", folder=folder) + " ", "d"), (t("askCut", count=self.words.number(int(cut[1]))), "y")]
-        return [(t("askFolder", folder=folder) + " " + t("askWhole", lines=t.count("layerLines", len(command.replace("\r\n", "\n").split("\n")))), "d")]
+        cut = CUT.search(command)
+        told = t("askCut", count=self.words.number(int(cut[1]))) if cut else t("askWhole", lines=t.count("layerLines", len(command.replace("\r\n", "\n").split("\n"))))
+        free = room - width(told) - width(t("askFolder", folder="")) - 1
+        folder = at_home(folder)
+        return [*([(t("askFolder", folder=cut_begin(folder, free)) + " ", "d")] if free > 8 else []), (told, "y" if cut else "d")]
 
     def answers(self, room: int, tight: int) -> list:
         longest = max(width(label) for label, _note, _act in self.choices)
