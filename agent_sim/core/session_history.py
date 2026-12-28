@@ -45,9 +45,11 @@ def _append(record: dict) -> None:
         debug(f"Could not save session history: {exc}")
 
 
-def record_message(message) -> None:
+def record_message(message, planning=False) -> None:
+    """planning: the plan written before the work. It is no part of the answer, so neither the recall of a session nor the app's
+    import of one shows it as such."""
     from langchain_core.messages import message_to_dict
-    _append({"kind": "message", "message": message_to_dict(message)})
+    _append({"kind": "plan" if planning else "message", "message": message_to_dict(message)})
 
 
 def record_tool_result(result, name, args) -> None:

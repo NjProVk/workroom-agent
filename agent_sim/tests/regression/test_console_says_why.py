@@ -362,6 +362,37 @@ def test_a_refusal_at_the_plan_ends_the_turn_and_is_no_plan(ini):
 
 
 def test_planning_and_working_begin_with_the_same_words(ini):
+    from agent_sim.core import session_history
+    begun = session_history.archive_size()
     _, _, (plan, work), _ = turn(ini, lambda request, words, planning, last: PLAN if planning else "Done.")
     assert plan["tools"] == work["tools"] and plan["messages"][:-1] == work["messages"][:-1]
     assert plan["messages"][-1]["content"].startswith("hello") and work["messages"][-1]["content"].startswith("hello")
+    # The plan is no part of the answer in the log of the steps, which the recall of a session and the app's import read.
+    log = (session_history._directory() / "history.jsonl").read_bytes()[begun:].decode("utf-8")
+    steps = [json.loads(line) for line in log.splitlines()]
+    assert [(row["kind"], row["message"]["data"]["content"]) for row in steps] == [("message", "hello"), ("plan", PLAN), ("message", "Done.")]
+
+
+@pytest.mark.parametrize("mode", ["agent", "chat"])
+def test_a_field_of_the_file_the_server_refuses_is_told_of(ini, mode):
+    from agent_sim.core.run_control import set_active_control
+    from agent_sim.models import get_model
+
+    def play(request, words, planning, last):
+        return refusal(400, "Unrecognized request argument supplied: top_k") if "top_k" in request else PLAN if planning else "Here I am."
+    server, told, control = Played(play), [], RunControl()
+    ini.write_text(f"[agent_sim]\nollama_host = {server.url}\napi_provider = llamacpp\nmodel = {mode}-played\ntop_k = 7\n", encoding="utf-8")
+    model = get_model(mode)(use_skills=False)
+    notices.listen(control, told.append)
+
+    async def run():
+        control.reset_for_turn()
+        set_active_control(control)
+        try:
+            return "".join([event.payload async for event in model.stream("hello") if event.type == "content"])
+        finally:
+            set_active_control(None)
+    try:
+        assert asyncio.run(run()) == "Here I am." and told == ["The model does not take top_k; requests go without it."]
+    finally:
+        server.close()
