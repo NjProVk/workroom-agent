@@ -1,5 +1,6 @@
 """The whole console in a real terminal, with keys pressed as a person presses them (Linux and macOS; the reader itself is
 checked on every system in test_live_keys.py)."""
+import json
 import sys
 import time
 
@@ -106,6 +107,39 @@ def test_one_ctrl_c_loses_neither_the_message_nor_the_console(tmp_path):
         console.send("\x03")
         assert console.shows("Ctrl+C once more, or Ctrl+D, to leave.")
         console.send("\x03")
+        assert console.exit_code() == 0
+
+
+def saved(console):
+    """The messages of the conversation as it was saved."""
+    path = next((console.work.parent / "home").rglob("conversation.json"))
+    return json.loads(path.read_text(encoding="utf-8"))["messages"]
+
+
+@pytest.mark.parametrize("ending,code", [("keys", 130), ("window", 129)])
+def test_an_answer_broken_off_by_the_end_of_the_program_is_kept(tmp_path, ending, code):
+    import signal
+    with Console(tmp_path, played()) as console:
+        console.ready()
+        console.send("long, please\r")
+        assert console.shows("word5")
+        console.send("\x03\x03") if ending == "keys" else console.process.send_signal(signal.SIGHUP)
+        assert console.exit_code() == code
+        last = saved(console)[-1]
+        assert last["role"] == "assistant" and last["content"].startswith("word1 word2 word3")
+
+
+def test_a_command_typed_behind_ctrl_c_waits_in_the_message_line(tmp_path):
+    with Console(tmp_path, played()) as console:
+        console.ready()
+        console.send("long, please\r")
+        assert console.shows("word5")
+        before = len(console.text)
+        console.send("\x03/exit\r")
+        assert console.shows("Stopped.", since=before) and console.shows("You: /exit", since=before)
+        assert "works between answers" not in console.text[before:] and not console.ended()
+        time.sleep(0.3)
+        console.send("\r")
         assert console.exit_code() == 0
 
 

@@ -1,6 +1,7 @@
 """The keyboard while the agent works (ui/live_keys.py): the same reader on every system."""
 from contextlib import contextmanager
 import os
+import threading
 import time
 
 from prompt_toolkit.input import create_pipe_input
@@ -112,7 +113,6 @@ def test_a_question_waits_for_the_keyboard_to_rest(monkeypatch):
     with keyboard(control) as (keys, press):
         press("add a te", lambda: keys.buffer == "add a te")
         keys.pause()
-        import threading
         done = []
         waiting = threading.Thread(target=lambda: (keys.settle(), done.append(time.monotonic())))
         started = time.monotonic()
@@ -172,8 +172,17 @@ def test_the_empty_device_is_no_terminal():
 def test_a_closed_window_stops_what_was_started(monkeypatch):
     from agent_sim.core.background_tasks import background_tasks
     from agent_sim.ui.session import ends_with_the_terminal
-    stopped = []
+    stopped, control = [], RunControl()
     monkeypatch.setattr(background_tasks, "stop_all", lambda: stopped.append(True))
-    with ends_with_the_terminal() as told:
+    with ends_with_the_terminal(control) as told:
         assert told(0) == 0 and not stopped  # Ctrl+C goes its usual way
-        assert told(2) == 0 and stopped  # the window; Windows ends the program itself after this
+        assert told(2) == 0 and stopped and not control.cancelled  # the window; Windows ends the program itself after this
+        control.running = True  # closed in the middle of an answer: the turn gets to its own end first, and is saved by it
+
+        def the_turn():
+            while not control.cancelled:
+                time.sleep(0.01)
+            time.sleep(0.2)
+            control.finish()
+        threading.Thread(target=the_turn, daemon=True).start()
+        assert told(2) == 0 and control.cancelled and not control.running

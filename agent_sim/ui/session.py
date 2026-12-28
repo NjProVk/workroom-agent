@@ -6,6 +6,7 @@ import os
 import signal
 import sys
 import threading
+import time
 from typing import AsyncIterator
 
 from prompt_toolkit import PromptSession
@@ -56,7 +57,7 @@ def ctrl_c_stops_the_turn(control: RunControl):
 
 
 @contextmanager
-def ends_with_the_terminal():
+def ends_with_the_terminal(control: RunControl | None = None):
     """The window of the terminal is closed, or the program is told to end: it ends as after Ctrl+C, and with it what the agent
     has started. Without this such a command went on by itself."""
     def told(number, frame):
@@ -70,7 +71,7 @@ def ends_with_the_terminal():
         if number is not None and signal.getsignal(number) != signal.SIG_IGN:  # ignored: started with nohup
             before[number] = signal.signal(number, told)
     try:
-        with _told_of_a_closed_window() as told_by_windows:
+        with _told_of_a_closed_window(control) as told_by_windows:
             yield told_by_windows
     finally:
         for number, handler in before.items():
@@ -78,8 +79,9 @@ def ends_with_the_terminal():
 
 
 @contextmanager
-def _told_of_a_closed_window():
-    """Windows gives a program whose console window is closed a few seconds, and tells it on a thread of its own."""
+def _told_of_a_closed_window(control: RunControl | None):
+    """Windows gives a program whose console window is closed about five seconds, and tells it on a thread of its own: enough to end
+    the turn as Ctrl+C does, which saves what there is of the answer."""
     if os.name != "nt":
         yield None
         return
@@ -89,7 +91,12 @@ def _told_of_a_closed_window():
     @ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_uint)
     def told(event):
         if event in (2, 5, 6):  # closed, logged off, shut down
+            until = time.monotonic() + 4
+            if control is not None and control.running:
+                control.request_cancel()
             background_tasks.stop_all()
+            while control is not None and control.running and time.monotonic() < until:
+                time.sleep(0.05)
         return 0
 
     ctypes.windll.kernel32.SetConsoleCtrlHandler(told, 1)

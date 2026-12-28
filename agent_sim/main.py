@@ -257,7 +257,8 @@ async def run_loop(
 
     def runtime_command(text):
         response = handle_chat_control(text, mode, control)
-        return only_between_answers(text) if response is None and control.running else response
+        # While the answer is being stopped a command waits in the message line, as a message does.
+        return only_between_answers(text) if response is None and control.running and not control.cancelled else response
 
     control.runtime_command_handler = runtime_command
     control.takes_messages = mode_name not in ("chat", "debug")
@@ -306,6 +307,9 @@ async def run_loop(
             from agent_sim.core.working_memory import tap_stream
 
             await run_turn(tap_stream(mode.stream(user_input), mode), session, control)
+        except (asyncio.CancelledError, KeyboardInterrupt):
+            _keep_what_was_written(mode, control)
+            raise
         except Exception as e:
             print("\n✖ " + t("error", error=e))
             if mode_name == "debug":
@@ -359,6 +363,18 @@ async def run_loop(
     await _background_at_the_end()
     print(t("console.bye"))
     return mode, control
+
+
+def _keep_what_was_written(mode, control) -> None:
+    """The program ends in the middle of an answer (Ctrl+C twice at once, the terminal is closed): what there was of it goes into the
+    saved conversation, where the message would stand without any."""
+    from agent_sim.core.plain_answer import INTERRUPTED
+    from agent_sim.core.session_history import save_session_snapshot
+    memory = getattr(mode, "memory", None)
+    kept = memory.get_all() if memory is not None else []
+    if kept and getattr(kept[-1], "type", "") == "human":
+        memory.add_assistant("\n\n".join(filter(None, [control.partial_content, INTERRUPTED])))
+        save_session_snapshot(mode)
 
 
 async def _background_at_the_end() -> None:
@@ -661,9 +677,10 @@ def main() -> int:
             mcp_enabled = selected
             print("[MCP] " + t("mcp.thisRun", names=", ".join(selected) or t("mcp.empty")))
 
-    async def run_everything() -> int:
-        from agent_sim.core.run_control import RunControl
+    from agent_sim.core.run_control import RunControl
+    control = RunControl()
 
+    async def run_everything() -> int:
         # /set-project moves this console alone: the folder it tells its MCP servers of is kept in its own session.
         from agent_sim.core import paths, tool_results
         paths.configure(own_project=tool_results.get_session_dir(create=False) / "project-folder.txt")
@@ -705,7 +722,7 @@ def main() -> int:
                 add_cmd_allow(cmd_name)
             say(t("cmdAllow.now", names=", ".join(list_cmd_allow())))
 
-        _, control = await run_loop(
+        await run_loop(
             args.mode,
             args.rag,
             model=model,
@@ -717,7 +734,7 @@ def main() -> int:
             deep_research=args.deep_research,
             use_skills=use_skills,
             plan_read=plan_read,
-            control=RunControl(),
+            control=control,
         )
         # A script asks the exit code whether its message was answered.
         return 0 if single_msg is None or not control.outcome else STOPPED if control.outcome == "cancelled" else 1
@@ -725,7 +742,7 @@ def main() -> int:
     from agent_sim.core.background_tasks import background_tasks
     from agent_sim.ui.session import ends_with_the_terminal
     try:
-        with ends_with_the_terminal():
+        with ends_with_the_terminal(control):
             return asyncio.run(run_everything())
     finally:
         background_tasks.stop_all()  # whichever way the console ended, but for those the person let go on

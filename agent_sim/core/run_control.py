@@ -132,7 +132,7 @@ class RunControl:
         if response is not None:
             return response
         self.push_inject(text)
-        return "↳ " + t("keys.added" if self.takes_messages else "keys.queued", text=text)
+        return "↳ " + t("keys.added" if self.takes_messages and not self.cancelled else "keys.queued", text=text)
 
     def push_inject(self, text: str) -> None:
         """Called from keyboard thread — must be thread-safe."""
