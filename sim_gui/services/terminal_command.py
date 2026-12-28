@@ -209,11 +209,12 @@ def main(arguments: list[str]) -> int:
         print(f"The command {NAME} is not set up.")
     elif now["other"]:
         print(f"The command {NAME} is set up, but your terminal finds another program by that name first: {now['other']}")
-    elif now["line"]:
-        print(f"The command {NAME} is in ~/.local/bin, where your terminal does not look yet. Type this once and open a new terminal:\n"
-              f"  {now['line']}")
     else:
-        print(f"Open a new terminal and type {NAME} in any folder.")
+        print(f"{program().parent} is on your PATH now." if WINDOWS else f"{link()} leads to this copy of the app now.")
+        if now["line"]:
+            print(f"Your terminal does not look there yet. Type this once and open a new one:\n  {now['line']}")
+        else:
+            print(f"Open a new terminal and type {NAME} in any folder.")
     return 0
 
 

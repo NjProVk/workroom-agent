@@ -199,25 +199,31 @@ echo "$*" >> "$ASKED"
 case "$*" in
   *"-m venv"*) mkdir -p .venv/bin; cp "$0" .venv/bin/python ;;
   *"-r requirements.txt"*) exit ${WINDOW_CODE:-0} ;;
+  *"-r requirements-terminal.txt"*) exit ${QT_CODE:-0} ;;
 esac
 exit 0
 """
 
 
 @pytest.mark.skipif(os.name == "nt", reason="setup.bat is its own script on Windows")
-@pytest.mark.parametrize("words,window_code,console_alone", [((), 0, False), (("--console",), 0, True), ((), 1, True)])
-def test_setup_installs_the_console_alone_when_told_or_where_there_is_no_qt(tmp_path, words, window_code, console_alone):
+@pytest.mark.parametrize("words,window_code,qt_code,console_alone", [((), 0, 0, False), (("--console",), 0, 0, True), ((), 1, 0, True), ((), 1, 1, True)])
+def test_setup_installs_the_terminal_alone_when_told_or_where_there_is_no_window(tmp_path, words, window_code, qt_code, console_alone):
     shutil.copy2(ROOT / "setup.sh", tmp_path)
     python = tmp_path / "python"
     python.write_text(PRETENDED, encoding="utf-8")
     python.chmod(0o755)
-    environment = {**os.environ, "PYTHON": str(python), "ASKED": str(tmp_path / "asked"), "WINDOW_CODE": str(window_code)}
+    environment = {**os.environ, "PYTHON": str(python), "ASKED": str(tmp_path / "asked"), "WINDOW_CODE": str(window_code),
+                   "QT_CODE": str(qt_code), "HOME": str(tmp_path / "home")}
     done = subprocess.run(["sh", str(tmp_path / "setup.sh"), *words], env=environment, capture_output=True, text=True, timeout=60)
     asked = (tmp_path / "asked").read_text(encoding="utf-8")
     assert done.returncode == 0, done.stdout + done.stderr
     assert ("-r agent_sim/requirements.txt" in asked) is console_alone
     assert ("mcp-servers/browser" in asked) is not console_alone and "mcp-servers/network" in asked
-    assert ("./start-cli.sh (the console)" in done.stdout) is console_alone
+    assert ("-r requirements-terminal.txt" in asked) is console_alone
+    # The command goes among the user's programs, unless there is no Qt for it: the plain console is left then.
+    assert ("sim_gui.services.terminal_command add" in asked) is not bool(qt_code)
+    assert ("./start-cli.sh (the plain console)" in done.stdout) is bool(qt_code) and ("type workroom" in done.stdout.lower()) is not bool(qt_code)
+    assert ("./start.sh" in done.stdout) is not console_alone
     assert ("requirements-engine.txt" in asked) is not bool(words)
 
 

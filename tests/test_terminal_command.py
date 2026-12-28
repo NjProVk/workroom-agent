@@ -165,9 +165,15 @@ def test_a_build_has_it_beside_the_app_and_a_checkout_inside(copy, tmp_path, mon
         assert command.program() == tmp_path / "bin" / ("workroom" + ending)
 
 
-def test_the_setup_scripts_hear_it_in_words(monkeypatch, capsys):
-    monkeypatch.setattr(command, "add", lambda: {"can": True, "on": True, "other": "", "line": ""})
-    assert command.main(["add"]) == 0 and capsys.readouterr().out == "Open a new terminal and type workroom in any folder.\n"
+def test_the_setup_scripts_hear_it_in_words(copy, monkeypatch, capsys):
+    now = {"can": True, "on": True, "other": "", "line": ""}
+    monkeypatch.setattr(command, "add", lambda: dict(now))
+    assert command.main(["add"]) == 0
+    where, then = capsys.readouterr().out.splitlines()
+    assert where == (f"{copy / 'bin'} is on your PATH now." if os.name == "nt" else f"{command.link()} leads to this copy of the app now.")
+    assert then == "Open a new terminal and type workroom in any folder."
+    now["line"] = "fish_add_path ~/.local/bin"
+    assert command.main(["add"]) == 0 and capsys.readouterr().out.endswith("Type this once and open a new one:\n  fish_add_path ~/.local/bin\n")
 
     def taken():
         raise command.Taken("/home/me/.local/bin/workroom")

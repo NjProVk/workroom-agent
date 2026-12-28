@@ -1,12 +1,12 @@
 @echo off
 rem A .venv with the app's and the engine's dependencies (setup.sh on macOS and Linux).
-rem   setup.bat             the window and the console
-rem   setup.bat --console   the console alone: 260 MB instead of 1 GB, and no window
+rem   setup.bat             the window, and the command workroom for the terminal
+rem   setup.bat --console   the terminal alone: 600 MB instead of 1 GB, and no window
 setlocal
 cd /d "%~dp0"
 set "CONSOLE="
 if /i "%~1"=="--console" (set "CONSOLE=1") else if not "%~1"=="" (
-  echo setup.bat does not know %~1. setup.bat installs everything, setup.bat --console the console alone. 1>&2
+  echo setup.bat does not know %~1. setup.bat installs everything, setup.bat --console the terminal alone. 1>&2
   exit /b 2
 )
 if not exist ".venv\Scripts\python.exe" python -m venv .venv
@@ -17,7 +17,7 @@ if errorlevel 1 goto failure
 set "SERVERS=network browser desktop-pilot machine-pilot"
 goto servers
 :console
-".venv\Scripts\python.exe" -m pip install -r agent_sim\requirements.txt
+".venv\Scripts\python.exe" -m pip install -r agent_sim\requirements.txt -r requirements-terminal.txt
 if errorlevel 1 goto failure
 set "SERVERS=network"
 :servers
@@ -30,10 +30,14 @@ for %%s in (%SERVERS%) do (
 rem In a git checkout: every commit is checked for private files first (scripts/check_private.py).
 if exist ".git" git config core.hooksPath .githooks >nul 2>nul
 echo.
+rem workroom, typed in any folder: bin goes on your own PATH. It says itself what is left to do, if anything.
+".venv\Scripts\python.exe" -m sim_gui.services.terminal_command add
+if errorlevel 1 echo Start it by its place: "%~dp0bin\workroom.cmd"
+echo.
 if defined CONSOLE (
-  echo Ready. Run start-cli.bat ^(the console^). setup.bat adds the window later.
+  echo Ready. Type workroom in the folder of your project. setup.bat adds the window later.
 ) else (
-  echo Ready. Run start.bat ^(the window^) or start-cli.bat ^(the console without it^)
+  echo Ready. Run start.bat ^(the window^), or type workroom in the folder of your project.
 )
 exit /b 0
 :failure
