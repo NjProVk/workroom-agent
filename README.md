@@ -408,6 +408,7 @@ The same install also runs as a terminal agent: `--cli` starts the engine's own 
 terminal you are in, working in the folder you start it from. Qt is not loaded for it.
 
 ```powershell
+.\setup.bat --console           # only the console: 300 MB instead of a gigabyte, no window (./setup.sh --console)
 .\start-cli.bat                 # from a clone (./start-cli.sh on macOS and Linux)
 .\start-cli.bat --mode chat     # every argument goes to the console; --help lists them
 workroom-cli.cmd                # in the Windows builds, beside Workroom Agent.exe
@@ -418,6 +419,9 @@ In the macOS and Linux builds, start the app's launcher with `--cli`
 reads its connection from `agent_sim/config.ini` or `~/.agent_sim/config.ini`; copy
 `agent_sim/config.ini.example` to start one. With a build, use `~/.agent_sim/config.ini`: an update
 replaces the app's folder.
+
+In a script, `--single "message"` carries out one message and ends with an exit code. The keys, the
+folders and the rest are in [the guide](docs/GUIDE.en.md#the-console-without-the-window).
 
 </details>
 

@@ -44,6 +44,21 @@ Le premier dossier est le dossier principal, où commencent les nouveaux chats. 
 
 Dans un projet git, les nouvelles discussions peuvent travailler sur leur propre branche (**Paramètres → Agent → Où travaillent les nouvelles discussions d’un projet git**). Tu peux choisir une branche par discussion ou une branche commune aux discussions d’un espace de travail. La branche se trouve dans un dossier à part (un git worktree dans le dossier de données de l’application). Les discussions en parallèle restent ainsi séparées et la copie de travail du projet reste telle que tu l’as laissée. Les fichiers ignorés par git, comme les dépendances et `.env`, sont absents de ce dossier. L’en-tête de la discussion affiche la branche. Son menu permet de fusionner la branche dans le projet ou de la supprimer avec son dossier. En cas de conflit de fusion, le projet reste tel quel. Les schémas et les webhooks disposent du même interrupteur pour chaque exécution. Quand le chat est supprimé définitivement, son dossier disparaît aussi, et la branche avec lui si elle ne contient rien qui n’existe nulle part ailleurs ; le travail jamais fusionné est signalé avant, et vous choisissez de le garder ou non dans git.
 
+## La console, sans la fenêtre
+
+`start-cli.bat` (`./start-cli.sh` sous macOS et Linux) lance le même agent dans le terminal actuel. Dans les versions prêtes à l’emploi, c’est `workroom-cli.cmd`, `./workroom-agent --cli` ou `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`. Pour un serveur ou une petite machine, installez la console seule : `setup.bat --console` (`./setup.sh --console`) occupe environ 300 Mo au lieu de plus d’un gigaoctet et se passe de bureau.
+
+- **Paramètres.** Le serveur du modèle, le modèle et la clé se trouvent dans `~/.agent_sim/config.ini`. Copiez-y `agent_sim/config.ini.example` : chaque ligne y est décrite. La fenêtre a ses propres paramètres, séparés de ceux-ci. Une erreur dans le fichier est indiquée avec sa ligne et, si le serveur ne répond pas, la console le dit au démarrage.
+- **Dossier.** La console travaille dans le dossier où elle a été lancée. Il figure dans les premières lignes et dans la ligne sous votre message. `/set-project <dossier>` ne déplace que cette console.
+- **Pendant que l’agent travaille.** `Ctrl+K` arrête l’outil en cours, `Ctrl+C` ou `Ctrl+P` arrête la réponse, le texte suivi de `Enter` va à l’agent, `Esc` efface ce que vous avez saisi. Ce qui a été saisi avant l’apparition d’une question n’y répond pas. Le texte reste dans la ligne de message.
+- **Questions.** `y` autorise une fois, `n` refuse, `r` refuse en donnant une raison à l’agent, `a` autorise l’outil jusqu’à la sortie. `--write-allow <dossier>` et `--cmd-allow <commande>` autorisent à l’avance.
+- **Quitter.** `/exit`, `Ctrl+D` ou deux fois `Ctrl+C` dans la ligne de message vide. Si une commande tourne encore en arrière-plan, la console demande s’il faut l’arrêter.
+- **Dans un script.** `--single "message"` exécute un message, ou un fichier texte qui le contient, puis se termine. Le code de sortie est 0 s’il y a eu une réponse, 1 sinon, 130 si la réponse a été arrêtée et 2 si une option ou un paramètre est incorrect. Personne ne peut y répondre aux questions : autorisez à l’avance ce dont l’agent a besoin.
+- **Serveurs MCP.** `--mcp` connecte les serveurs de `agent_sim/mcp_servers.json`. Ceux fournis avec l’application n’ont besoin que de leur nom : `{"network": {}, "browser": {}}`.
+- **Une autre vue.** `/ui tui` sépare la ligne de message de la réponse, que l’on peut alors faire défiler.
+
+`--help` affiche toutes les options et `/help` toutes les commandes, dans votre langue.
+
 ## Importer les sessions de la console
 
 **Importer une session** affiche les sessions de la console avec un champ de recherche. Vous n’avez pas à les localiser vous-même. **Choisir un fichier…** accepte `conversation.json`, `history.jsonl`, un dump `/dump` et un export Desktop.

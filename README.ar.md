@@ -294,12 +294,15 @@ cd workroom-agent
 يمكن تشغيل التثبيت نفسه كوكلاء طرفية. يفتح `--cli` طرفية المحرك في الطرفية الحالية ويعمل في المجلد الذي بدأت منه. لا يُحمّل Qt.
 
 ```powershell
+.\setup.bat --console           # الطرفية وحدها: 300 ميغابايت بدل غيغابايت، من دون نافذة (./setup.sh --console)
 .\start-cli.bat                 # من نسخة من المستودع (./start-cli.sh على macOS وLinux)
 .\start-cli.bat --mode chat     # تنتقل كل المعاملات إلى الطرفية. يعرض --help قائمتها
 workroom-cli.cmd                # في حزم Windows بجانب Workroom Agent.exe
 ```
 
 في حزم macOS وLinux، شغّل التطبيق مع `--cli` (`./workroom-agent --cli` أو `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`). تقرأ الطرفية إعدادات الاتصال من `agent_sim/config.ini` أو `~/.agent_sim/config.ini`. انسخ `agent_sim/config.ini.example` لإنشاء الإعدادات. عند استخدام حزمة جاهزة اختر `~/.agent_sim/config.ini` لأن التحديث يستبدل مجلد التطبيق.
+
+في السكربتات ينفّذ `--single "رسالة"` رسالة واحدة ثم ينتهي برمز خروج. المفاتيح والمجلدات وبقية التفاصيل في [الدليل](docs/GUIDE.ar.md).
 
 </details>
 

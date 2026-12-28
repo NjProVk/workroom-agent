@@ -294,12 +294,15 @@ cd workroom-agent
 同一套安装也可以作为终端智能体运行。`--cli` 在当前终端启动引擎自己的控制台，并使用启动时所在的文件夹。Qt 不会加载。
 
 ```powershell
+.\setup.bat --console           # 只安装控制台：300 MB，而不是 1 GB，没有窗口（./setup.sh --console）
 .\start-cli.bat                 # 从克隆的仓库运行（macOS 和 Linux 上用 ./start-cli.sh）
 .\start-cli.bat --mode chat     # 所有参数都会传给控制台。用 --help 查看列表
 workroom-cli.cmd                # 在 Windows 构建包中，位于 Workroom Agent.exe 旁边
 ```
 
 使用 macOS 或 Linux 构建包时，为启动程序添加 `--cli`（`./workroom-agent --cli` 或 `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`）。控制台从 `agent_sim/config.ini` 或 `~/.agent_sim/config.ini` 读取连接设置，可复制 `agent_sim/config.ini.example` 来创建配置。使用构建包时，请使用 `~/.agent_sim/config.ini`，因为更新会替换应用文件夹。
+
+在脚本中，`--single "消息"` 只执行一条消息，然后带着退出码结束。按键、文件夹和其他内容见[指南](docs/GUIDE.zh.md)。
 
 </details>
 

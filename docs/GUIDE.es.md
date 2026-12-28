@@ -44,6 +44,21 @@ La primera carpeta es la principal. Los chats nuevos empiezan allí. Elige otra 
 
 Los chats nuevos de un proyecto git pueden trabajar en su propia rama (**Configuración → Agente → Dónde trabajan los chats nuevos en un proyecto git**). Puedes usar una rama por chat o una rama compartida para los chats de un espacio de trabajo. La rama está en una carpeta separada (un git worktree en la carpeta de datos de la aplicación), así que los chats simultáneos no se mezclan y la copia de trabajo del proyecto queda tal como la dejaste. Esa carpeta no contiene los archivos que git ignora, como las dependencias y `.env`. La cabecera del chat muestra la rama. Desde el menú del chat puedes fusionarla con el proyecto o eliminarla junto con su carpeta. Si hay un conflicto al fusionar, el proyecto queda como estaba. Los esquemas y los webhooks tienen el mismo interruptor para cada ejecución. Cuando el chat se elimina definitivamente, desaparece también su carpeta, y con ella la rama si no contiene nada que no esté en otro sitio; el trabajo que no se fusionó se nombra antes y tú decides si se queda en git.
 
+## La consola, sin la ventana
+
+`start-cli.bat` (`./start-cli.sh` en macOS y Linux) inicia el mismo agente en el terminal actual. En las versiones listas para usar es `workroom-cli.cmd`, `./workroom-agent --cli` o `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`. Para un servidor o un equipo pequeño, instala solo la consola: `setup.bat --console` (`./setup.sh --console`) ocupa unos 300 MB en lugar de más de un gigabyte y no necesita escritorio.
+
+- **Configuración.** El servidor del modelo, el modelo y la clave están en `~/.agent_sim/config.ini`. Copia ahí `agent_sim/config.ini.example`: describe cada línea. La ventana tiene su propia configuración, separada de esta. Un error en el archivo se indica con su línea y, si el servidor no responde, la consola lo dice al iniciar.
+- **Carpeta.** La consola trabaja en la carpeta desde la que se inició. Aparece en las primeras líneas y en la línea debajo de tu mensaje. `/set-project <carpeta>` cambia solo esta consola.
+- **Mientras el agente trabaja.** `Ctrl+K` detiene la herramienta en curso, `Ctrl+C` o `Ctrl+P` detiene la respuesta, el texto con `Enter` va al agente y `Esc` borra lo que has escrito. Lo que escribiste antes de que apareciera una pregunta no la responde. Se queda en la línea del mensaje.
+- **Preguntas.** `y` permite una vez, `n` rechaza, `r` rechaza con un motivo para el agente y `a` permite la herramienta hasta que salgas. `--write-allow <carpeta>` y `--cmd-allow <comando>` permiten algo de antemano.
+- **Salir.** `/exit`, `Ctrl+D` o dos veces `Ctrl+C` en la línea del mensaje vacía. Si un comando sigue en segundo plano, la consola pregunta si debe detenerlo.
+- **En un script.** `--single "mensaje"` ejecuta un mensaje, o un archivo de texto que lo contiene, y termina. El código de salida es 0 si hubo respuesta, 1 si no la hubo, 130 si se detuvo la respuesta y 2 si una opción o un ajuste es incorrecto. Allí nadie puede responder preguntas, así que permite de antemano lo que el agente necesita.
+- **Servidores MCP.** `--mcp` conecta los servidores de `agent_sim/mcp_servers.json`. A los que vienen con la aplicación les basta el nombre: `{"network": {}, "browser": {}}`.
+- **Otra vista.** `/ui tui` separa la línea del mensaje de la respuesta, que entonces se puede desplazar.
+
+`--help` muestra todas las opciones y `/help` todos los comandos, en tu idioma.
+
 ## Importar sesiones de la consola
 
 **Importar sesión** muestra las sesiones de la versión de consola con un buscador, sin tener que encontrar los archivos por separado. **Elegir archivo…** acepta `conversation.json`, `history.jsonl`, un volcado `/dump` o una exportación de Desktop.

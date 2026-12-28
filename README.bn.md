@@ -294,12 +294,15 @@ Mac-এ **সেটিংস → পরিচিতি → শর্টকাট
 একই ইনস্টলেশন টার্মিনাল এজেন্ট হিসেবেও চলে। `--cli` বর্তমান টার্মিনালে ইঞ্জিনের কনসোল চালু করে এবং যেখান থেকে চালানো হয়েছে সেই ফোল্ডারে কাজ করে। Qt লোড হয় না।
 
 ```powershell
+.\setup.bat --console           # শুধু কনসোল: এক গিগাবাইটের বদলে 300 MB, উইন্ডো ছাড়া (./setup.sh --console)
 .\start-cli.bat                 # ক্লোন থেকে (macOS ও Linux-এ ./start-cli.sh)
 .\start-cli.bat --mode chat     # সব আর্গুমেন্ট কনসোলে যায়। --help তালিকা দেখায়
 workroom-cli.cmd                # Windows বিল্ডে Workroom Agent.exe-এর পাশে
 ```
 
 macOS ও Linux বিল্ডে লঞ্চার `--cli` দিয়ে চালান (`./workroom-agent --cli` বা `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`)। কনসোল `agent_sim/config.ini` বা `~/.agent_sim/config.ini` থেকে সংযোগের তথ্য পড়ে। কনফিগারেশন শুরু করতে `agent_sim/config.ini.example` কপি করুন। বিল্ড ব্যবহার করলে `~/.agent_sim/config.ini` বেছে নিন, কারণ আপডেট অ্যাপের ফোল্ডার বদলে দেয়।
+
+স্ক্রিপ্টে `--single "বার্তা"` একটি বার্তা সম্পন্ন করে এক্সিট কোড দিয়ে শেষ হয়। কী, ফোল্ডার ও বাকি সব [নির্দেশিকায়](docs/GUIDE.bn.md) আছে।
 
 </details>
 

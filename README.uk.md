@@ -294,12 +294,15 @@ cd workroom-agent
 Ту саму інсталяцію можна запустити як агента в терміналі. `--cli` відкриває консоль рушія в поточному терміналі й працює з папки запуску. Qt не завантажується.
 
 ```powershell
+.\setup.bat --console           # лише консоль: 300 МБ замість гігабайта, без вікна (./setup.sh --console)
 .\start-cli.bat                 # із клону (./start-cli.sh у macOS і Linux)
 .\start-cli.bat --mode chat     # передає всі аргументи до консолі. --help показує їхній список
 workroom-cli.cmd                # у збірках Windows поряд із Workroom Agent.exe
 ```
 
 У збірках для macOS і Linux запустіть програму з `--cli` (`./workroom-agent --cli` або `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`). Консоль читає налаштування підключення з `agent_sim/config.ini` або `~/.agent_sim/config.ini`. Щоб створити конфігурацію, скопіюйте `agent_sim/config.ini.example`. У готовій збірці використовуйте `~/.agent_sim/config.ini`, оскільки оновлення замінює папку програми.
+
+Для скриптів є `--single "повідомлення"`: консоль виконає одне повідомлення й завершиться з кодом виходу. Клавіші, папки та решту описано в [посібнику](docs/GUIDE.uk.md).
 
 </details>
 

@@ -28,6 +28,11 @@ All notable changes to Workroom Agent are listed here. The format follows
   gives a key to the line you are on, and F1 lists yours first.
 - Two new commands for them: "Previous chat" goes there and back between two chats, and "The chat that waits for you" goes
   first to one that asks for your permission, then to one with a new answer.
+- The console installs alone, for a server or a small machine: `./setup.sh --console` (`setup.bat --console`) takes about
+  300 MB instead of more than a gigabyte, without the window and without the libraries of a desktop. Where the window has no
+  packages, on an older Linux or on ARM, `./setup.sh` installs the console by itself.
+- The console in a script: `--single "message"` ends by itself, and its exit code says whether the message was answered.
+  `--model NAME` picks the model of one run.
 
 ### Changed
 
@@ -79,6 +84,13 @@ All notable changes to Workroom Agent are listed here. The format follows
   that "Revert this turn" puts back.
 - Fields for a time, a date and a number are written the way of the app's language (23:05 and 27.12.2026 in a Ukrainian
   window), not the browser's.
+- The console says at the start which folder it works in, and when nothing is set up yet or the model's server does not answer,
+  what to write and in which file. `/set-project` moves the console it is typed in and no other.
+- Ctrl+C in the console stops the answer and no longer closes the program; in the message line it clears what is typed, and a
+  second one leaves. What you wrote while the agent worked stays in the message line. On leaving, the console asks about a
+  command the agent left running in the background, which used to go on unseen.
+- The console and its `--help` speak the 15 languages of the app throughout.
+- The MCP servers that come with the app connect to the console by their name alone: `{"network": {}}`.
 
 ### Fixed
 
@@ -150,6 +162,21 @@ All notable changes to Workroom Agent are listed here. The format follows
 - A shortcut held down does its work once, and the browser under the app gets nothing of it. Ctrl+P held a little longer opened
   the print window over the app, and a held Enter left empty lines in the message box.
 - The command palette marks one line, the one Enter runs. The line under the mouse looked chosen as well.
+- An Enter pressed in the console before a question came up allowed the command or the write it asked about. What is typed
+  before a question can be read no longer answers it.
+- On Linux and macOS the console reads the keys it names while the agent works: Ctrl+K, Ctrl+P, Esc, and text with Enter. In the
+  `chat` and `debug` modes nothing stopped an answer on any system.
+- The console says why there is no answer: the chat is longer than the model's context, the answer is empty, the server is busy
+  and is being waited for, the key was not accepted.
+- `temperature`, `top_p`, `max_tokens`, `seed` and `model_silence_timeout` of the console's `config.ini` hold in the `agent` and
+  `orchestrator` modes too. A model that read a long chat for more than two minutes was cut off again and again.
+- A mistake in `config.ini` is named with its line and with what may stand there. It was a long Python error. Files saved by
+  Notepad or PowerShell, addresses without `http://` and lists with commas are read.
+- `--server` runs without the libraries of a desktop, and a start where there is no screen names the console and `--server`
+  instead of ending in an error.
+- When the model's server refuses while the agent plans, the turn ends with the reason. The server's error could become the plan.
+- The console asks for the plan with the same beginning as for the work, so a server with a cache reads the chat once for a
+  message, not twice.
 
 ## [0.11.1] - 2026-12-26
 

@@ -294,12 +294,15 @@ Mac पर **सेटिंग्स → जानकारी → शॉर्
 यही इंस्टॉलेशन टर्मिनल एजेंट के रूप में भी चलता है। `--cli` मौजूदा टर्मिनल में इंजन का कंसोल खोलता है, और वह उसी फ़ोल्डर में काम करता है जहाँ से उसे शुरू किया गया। इसके लिए Qt लोड नहीं होता।
 
 ```powershell
+.\setup.bat --console           # केवल कंसोल: एक गीगाबाइट के बजाय 300 MB, बिना विंडो के (./setup.sh --console)
 .\start-cli.bat                 # क्लोन से (macOS और Linux पर ./start-cli.sh)
 .\start-cli.bat --mode chat     # सभी आर्ग्युमेंट कंसोल को मिलते हैं। --help सूची दिखाता है
 workroom-cli.cmd                # Windows बिल्ड में Workroom Agent.exe के पास
 ```
 
 macOS और Linux के बिल्ड में लॉन्चर को `--cli` के साथ चलाएँ (`./workroom-agent --cli` या `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`)। कंसोल कनेक्शन की सेटिंग्स `agent_sim/config.ini` या `~/.agent_sim/config.ini` से पढ़ता है। अपनी सेटिंग्स बनाने के लिए `agent_sim/config.ini.example` की कॉपी लें। तैयार बिल्ड में `~/.agent_sim/config.ini` इस्तेमाल करें, क्योंकि अपडेट ऐप का फ़ोल्डर बदलता है।
+
+स्क्रिप्ट में `--single "संदेश"` एक संदेश पूरा करके एग्ज़िट कोड के साथ समाप्त होता है। कुंजियाँ, फ़ोल्डर और बाकी सब [गाइड](docs/GUIDE.hi.md) में है।
 
 </details>
 

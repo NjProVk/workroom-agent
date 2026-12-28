@@ -44,6 +44,21 @@ Pierwszy folder jest główny i w nim zaczyna się nowy czat. Inny folder wybier
 
 W projekcie git nowe czaty mogą pracować na własnej gałęzi (**Ustawienia → Agent → Gdzie pracują nowe czaty w projekcie git**). Możesz wybrać osobną gałąź dla każdego czatu lub wspólną gałąź dla czatów jednego obszaru roboczego. Gałąź ma osobny folder (git worktree w folderze danych aplikacji), więc równoległe czaty nie mieszają swoich zmian, a kopia robocza projektu pozostaje taka, jaką ją zostawiłeś. W tym folderze nie ma plików ignorowanych przez git, takich jak zależności i `.env`. Nagłówek czatu pokazuje gałąź, a z menu czatu możesz scalić ją z projektem lub usunąć wraz z folderem. Jeśli dojdzie do konfliktu scalania, projekt pozostaje w poprzednim stanie. Schematy i webhooki mają ten sam przełącznik dla każdego przebiegu. Gdy czat zostaje trwale usunięty, znika też jego folder, a z nim gałąź, jeśli nie ma na niej niczego, czego nie ma nigdzie indziej; niescaloną pracę aplikacja wymienia wcześniej, a Ty decydujesz, czy zostaje w git.
 
+## Konsola bez okna
+
+`start-cli.bat` (w systemach macOS i Linux `./start-cli.sh`) uruchamia tego samego agenta w bieżącym terminalu. W gotowych pakietach jest to `workroom-cli.cmd`, `./workroom-agent --cli` lub `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`. Na serwerze lub małym komputerze zainstaluj samą konsolę: `setup.bat --console` (`./setup.sh --console`) zajmuje około 300 MB zamiast ponad gigabajta i nie wymaga pulpitu.
+
+- **Ustawienia.** Serwer modelu, model i klucz są w `~/.agent_sim/config.ini`. Skopiuj tam `agent_sim/config.ini.example`: opisuje każdą linię. Okno ma własne ustawienia, niezależne od tych. Błąd w pliku jest podawany razem z numerem linii, a jeśli serwer nie odpowiada, konsola mówi o tym przy uruchomieniu.
+- **Folder.** Konsola pracuje w folderze, z którego ją uruchomiono. Widać go w pierwszych liniach i w linii pod wiadomością. `/set-project <folder>` przenosi tylko tę konsolę.
+- **Gdy agent pracuje.** `Ctrl+K` zatrzymuje działające narzędzie, `Ctrl+C` lub `Ctrl+P` zatrzymuje odpowiedź, tekst i `Enter` trafiają do agenta, `Esc` czyści wpisany tekst. To, co wpisano przed pojawieniem się pytania, nie jest odpowiedzią na nie. Zostaje w linii wiadomości.
+- **Pytania.** `y` zezwala raz, `n` odmawia, `r` odmawia z podaniem powodu dla agenta, `a` zezwala na narzędzie do wyjścia. Z góry zezwalają `--write-allow <folder>` i `--cmd-allow <polecenie>`.
+- **Wyjście.** `/exit`, `Ctrl+D` albo dwa razy `Ctrl+C` w pustej linii wiadomości. Jeśli w tle nadal działa polecenie, konsola zapyta, czy je zatrzymać.
+- **W skrypcie.** `--single "wiadomość"` wykonuje jedną wiadomość lub plik tekstowy z nią i kończy pracę. Kod wyjścia to 0, gdy jest odpowiedź, 1, gdy jej nie ma, 130, gdy odpowiedź zatrzymano, i 2, gdy błędna jest opcja lub ustawienie. Nikt tam nie odpowie na pytania, więc z góry zezwól na to, czego agent potrzebuje.
+- **Serwery MCP.** `--mcp` łączy serwery z `agent_sim/mcp_servers.json`. Tym, które są dołączone do aplikacji, wystarczy nazwa: `{"network": {}, "browser": {}}`.
+- **Drugi widok.** `/ui tui` oddziela linię wiadomości od odpowiedzi, którą można wtedy przewijać.
+
+`--help` pokazuje wszystkie opcje, a `/help` wszystkie polecenia. Jedno i drugie w Twoim języku.
+
 ## Importowanie sesji z konsoli
 
 **Importuj sesję** pokazuje sesje wersji konsolowej z wyszukiwaniem. Nie trzeba odnajdywać ich ręcznie. **Wybierz plik…** przyjmuje `conversation.json`, `history.jsonl`, zrzut `/dump` i eksport z aplikacji Desktop.

@@ -100,6 +100,10 @@ On a server (no screen), run the app without a window:
 .venv\Scripts\python.exe main.py --server
 ```
 
+It needs no screen and none of the libraries of a desktop: on a bare Debian or Ubuntu
+`sudo apt install libglib2.0-0` is enough. The app itself has to be installed whole (`./setup.sh`, not
+`--console`).
+
 It prints the webhooks' addresses and the notification channels, starts the webhook server even if
 Settings leave it off, and stops with Ctrl+C or SIGTERM (every chat's engine with it). Set the
 webhooks and channels up first in the desktop app on the same data folder (`--data-dir`), or copy

@@ -294,12 +294,15 @@ Pliki wydań są budowane poleceniem `python packaging/build_bundle.py full` na 
 Ta sama instalacja może działać jako agent terminalowy. `--cli` uruchamia konsolę silnika w bieżącym terminalu, w folderze, z którego wydano polecenie. Qt się nie ładuje.
 
 ```powershell
+.\setup.bat --console           # sama konsola: 300 MB zamiast gigabajta, bez okna (./setup.sh --console)
 .\start-cli.bat                 # z klonu (./start-cli.sh na macOS i Linuxie)
 .\start-cli.bat --mode chat     # wszystkie argumenty trafiają do konsoli. --help wyświetla ich listę
 workroom-cli.cmd                # w pakietach Windows obok Workroom Agent.exe
 ```
 
 W pakietach dla macOS i Linuxa uruchom aplikację z `--cli` (`./workroom-agent --cli` lub `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`). Konsola czyta dane połączenia z `agent_sim/config.ini` lub `~/.agent_sim/config.ini`. Aby utworzyć konfigurację, skopiuj `agent_sim/config.ini.example`. Przy gotowym pakiecie używaj `~/.agent_sim/config.ini`, ponieważ aktualizacja zastępuje folder aplikacji.
+
+W skryptach służy do tego `--single "wiadomość"`: konsola wykona jedną wiadomość i zakończy się kodem wyjścia. Klawisze, foldery i resztę opisuje [przewodnik](docs/GUIDE.pl.md).
 
 </details>
 
