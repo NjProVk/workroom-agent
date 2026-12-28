@@ -18,7 +18,7 @@ import pytest
 
 from sim_gui.services import model_servers, settings_transfer
 from sim_gui.services.settings import DEFAULTS, Settings
-from test_qt_bridge import bridge_with_chat
+from test_qt_bridge import bridge_with_chat, spin_until
 
 PYTHON = f'"{sys.executable}"'
 
@@ -408,10 +408,33 @@ def test_profiles_are_kept_by_their_own_requests_and_never_travel_in_a_settings_
         bridge.request(json.dumps({"id": "l", "method": "server_log", "args": {"id": identifier}}))
         assert "text" in responses[-1]["result"]
         bridge.request(json.dumps({"id": "d", "method": "server_delete", "args": {"id": identifier}}))
-        assert responses[-1]["result"]["servers"] == [] and bridge.servers.state(identifier) == {"state": "stopped"}
-        assert not model_servers.answers(f"http://127.0.0.1:{port}", timeout=1)
+        assert responses[-1]["result"]["servers"] == []
+        spin_until(app, lambda: not model_servers.answers(f"http://127.0.0.1:{port}", timeout=1))
+        assert bridge.servers.state(identifier) == {"state": "stopped"}
         bridge.request(json.dumps({"id": "x", "method": "server_start", "args": {"id": "gone"}}))
         assert "No such model server" in responses[-1]["error"]
+    finally:
+        bridge.close()
+
+
+def test_a_deleted_server_is_stopped_aside(tmp_path):
+    """Its own stop command may take half a minute, and the whole window stood still for as long."""
+    app, bridge, _session = bridge_with_chat(tmp_path)
+    responses, marker, port = [], tmp_path / "stopped.txt", free_port()
+    bridge.response.connect(lambda raw: responses.append(json.loads(raw)))
+    slow = tmp_path / "stop.py"
+    slow.write_text(f"import time\ntime.sleep(3)\nopen(r'{marker}', 'w').write('stop')\n", encoding="utf-8")
+    try:
+        row = model_servers.clean([profile("srv-slow", command=f"{PYTHON} -m http.server {port} --bind 127.0.0.1",
+                                           url=f"http://127.0.0.1:{port}", stop_command=f'{PYTHON} "{slow}"')])[0]
+        bridge.settings.values["model_servers"] = [row]
+        bridge.servers.start(row)
+        wait_state(bridge.servers, "srv-slow", {"ready"})
+        began = time.monotonic()
+        bridge.request(json.dumps({"id": "d", "method": "server_delete", "args": {"id": "srv-slow"}}))
+        assert time.monotonic() - began < 1.5 and responses[-1]["id"] == "d" and responses[-1]["result"]["servers"] == []
+        assert not marker.exists()
+        spin_until(app, lambda: marker.exists() and not model_servers.answers(f"http://127.0.0.1:{port}", timeout=1))
     finally:
         bridge.close()
 

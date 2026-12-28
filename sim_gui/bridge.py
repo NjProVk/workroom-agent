@@ -2421,10 +2421,11 @@ class Bridge(QObject):
             elif method == "server_save":
                 self.reply(identifier, self.server_save(args))
             elif method == "server_delete":
-                self.servers.stop(str(args.get("id") or ""))
-                self.settings.values["model_servers"] = [row for row in self.settings.values["model_servers"] if row["id"] != args.get("id")]
+                gone = str(args.get("id") or "")
+                self.settings.values["model_servers"] = [row for row in self.settings.values["model_servers"] if row["id"] != gone]
                 self.settings.keep()
                 self.reply(identifier, self.servers_view(False))
+                self.background(None, lambda: self.servers.stop(gone))  # its own stop command may take half a minute
             elif method == "server_start":
                 self.servers.start(self.server_profile(args))
                 self.reply(identifier, self.servers_view(False))
