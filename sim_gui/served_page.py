@@ -82,7 +82,7 @@ class Files(PageServer):
 
 
 def handler(frontend, theme, favicon, media, language, still, inner: int):
-    base = static_handler(frontend, theme, favicon, media, language, still)
+    base = static_handler(frontend, theme, favicon, media, language, still, served=True)
 
     class Served(base):
         timeout = 30  # seconds for a request to be said

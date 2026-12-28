@@ -6,7 +6,7 @@
 window.ServedPage = (() => {
   "use strict";
   const KEPT = "workroom-served", CHAT = "workroom-chat", CODE = /^([a-z0-9]{4})-?([a-z0-9]{4})$/i;
-  const here = /^https?:$/.test(location.protocol) && !new URLSearchParams(location.hash.slice(1)).has("ws");
+  const here = document.documentElement.hasAttribute("data-served"); // by the server that gives it out (page_server.py)
   // The page's policy lets it speak to 127.0.0.1 by that name alone.
   if (here && location.hostname === "localhost") location.replace(location.href.replace("//localhost", "//127.0.0.1"));
   const $ = (selector) => document.querySelector(selector);

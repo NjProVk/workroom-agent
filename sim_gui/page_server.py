@@ -45,17 +45,18 @@ class PageServer(ThreadingHTTPServer):
             super().server_bind()
 
 
-def first_paint(page: bytes, theme: str, language: str = "en", still: bool = False) -> bytes:
+def first_paint(page: bytes, theme: str, language: str = "en", still: bool = False, served: bool = False) -> bytes:
     """The page as it is seen until the app behind it is there: in the saved theme, or a dark user sees a white flash,
     and with the few words of that moment in the user's language, read the way it is (Arabic from right to left, or the
-    window would turn round a moment later). still: the user wants nothing to move."""
-    look = f'data-theme="{theme}"' + (' data-motion="less"' if still else "")
+    window would turn round a moment later). still: the user wants nothing to move. served: it is for a browser far away
+    (served_page.py), and that is said here, not guessed there."""
+    look = f'data-theme="{theme}"' + (' data-motion="less"' if still else "") + (" data-served" if served else "")
     page = page.replace(b'data-theme="light"', look.encode(), 1).replace(b'lang="en"', f'lang="{escape(language)}"'.encode(), 1)
     page = page.replace(b'dir="ltr"', f'dir="{i18n.direction(language)}"'.encode(), 1)
     return re.sub(rb'(data-first="(\w+)">)[^<]*', lambda found: found[1] + escape(i18n.text(language, found[2].decode())).encode(), page)
 
 
-def static_handler(root: Path, theme: str, favicon, media=None, language: str = "en", still: bool = False):
+def static_handler(root: Path, theme: str, favicon, media=None, language: str = "en", still: bool = False, served: bool = False):
     """favicon: bytes, or a dict whose "png" changes with the user's logo. media: gives the file
     and type of a ticket (/media/<ticket>/<name>), for the pictures and clips an answer shows.
 
@@ -88,7 +89,7 @@ def static_handler(root: Path, theme: str, favicon, media=None, language: str = 
                 return
             body = files[name].read_bytes()
             if name == "index.html":
-                body = first_paint(body, theme, language, still)
+                body = first_paint(body, theme, language, still, served)
             self.reply(body, mimetypes.guess_type(name)[0] or "application/octet-stream", FRAMES.get(name))
 
         def from_the_app(self):
