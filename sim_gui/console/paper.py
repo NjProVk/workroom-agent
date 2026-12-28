@@ -17,7 +17,7 @@ def flat(line) -> list:
 
 class Paper:
     """In place of screen.Screen."""
-    paged = None
+    paged, unsettled = None, False
 
     def __init__(self, write, columns: int = WIDE, look: Look | None = None):
         self.write, self.columns, self.rows, self.look, self.kept = write, columns, 24, look or Look(0), []

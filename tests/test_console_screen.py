@@ -21,6 +21,14 @@ def start(columns=60, rows=12, before="$ ls\r\nnotes.txt\r\n$ workroom\r\n", **m
     return terminal, Screen(terminal.write, lambda: (terminal.columns, terminal.rows), **more)
 
 
+def fit(terminal, screen):
+    """The window has another size: the console sees it, and is told where the cursor stands."""
+    seen = screen.resized()
+    if screen.unsettled:
+        screen.settle(terminal.y)
+    return seen
+
+
 def under(screen, typed="", status="⠹ Агент работает"):
     rule = [("─" * screen.columns, "d")]
     return [[(status, "y"), At(screen.columns - 14), ("Esc остановить", "d")], rule, [("› ", "g"), (typed, "")], rule, [("qwen3-coder", "d")]], (2, 2 + len(typed))
@@ -102,7 +110,7 @@ def test_a_window_of_another_size_shows_the_same_words(sizes, keeps):
     screen.draw(*under(screen, "пустую корзину"))
     for columns, rows in sizes:
         terminal.resize(columns, rows)
-        assert screen.resized() and not screen.resized()
+        assert fit(terminal, screen) and not fit(terminal, screen)
         screen.draw(*under(screen, "пустую корзину"))
         seen = terminal.seen()
         rule = seen.index("─" * columns)
@@ -122,7 +130,7 @@ def test_what_the_shell_printed_before_is_not_touched():
     screen.draw(*under(screen))
     for columns in (30, 70, 21, 60):
         terminal.resize(columns, 12)
-        screen.resized()
+        fit(terminal, screen)
         screen.draw(*under(screen))
         assert terminal.everything().split("\n")[:7] == ["$ cat важное.txt", *(f"важно {number}" for number in range(4)), "$ workroom", "Привет."]
 
@@ -140,6 +148,7 @@ def test_a_window_changed_while_a_list_is_open():
         assert terminal.seen() == ["Чаты", "второй"]
     screen.draw(*under(screen, "набрано"))
     screen.leave()
+    screen.settle(terminal.y)
     seen = terminal.seen()
     assert seen.count("─" * 44) == 2 and seen[-3:] == ["› набрано", "─" * 44, "qwen3-coder"] and seen[-6] == expected(44)[-1]
 
@@ -150,7 +159,7 @@ def test_a_terminal_that_wraps_nothing_anew_loses_nothing():
         screen.print(said_piece(words))
     screen.draw(*under(screen, "набрано"))
     terminal.resize(44, 20)
-    screen.resized()
+    fit(terminal, screen)
     screen.draw(*under(screen, "набрано"))
     assert terminal.seen().count("─" * 44) == 2 and terminal.seen()[-6] == expected(44)[-1]
 
@@ -167,13 +176,15 @@ def test_nothing_is_drawn_over_whatever_comes(seed, narrow, low, keeps):
             screen.print(said_piece(told[-1]))
         elif what < 0.45:
             terminal.resize(chance.randint(narrow, 110), chance.randint(low, 40))
-            screen.resized()
+            fit(terminal, screen)
         elif what < 0.5 and screen.paged is None:
             screen.page([[("список", "")]])
         elif what < 0.6:
             screen.leave()
+            screen.settle(terminal.y)
         screen.draw(*under(screen, "x" * chance.randint(0, 20)))
     screen.leave()
+    screen.settle(terminal.y)
     everything = "".join(terminal.everything().split())
     assert sum(set(line) == {"─"} for line in terminal.seen()) == 2 and "qwen3-cod" in everything[-12:]
     if narrow == 40:  # else the lines that change do not fit in the window themselves, and what has scrolled off cannot be taken back

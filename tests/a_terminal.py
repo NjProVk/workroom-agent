@@ -20,7 +20,8 @@ class Row:
 
 class Terminal:
     def __init__(self, columns=80, rows=24, reflows=True, keeps=False):
-        """keeps: what is erased from the window's first sign on goes to what has scrolled off, as tmux has it."""
+        """keeps: tmux. What is erased from the window's first sign on goes to what has scrolled off, and in a window of another size the empty
+        lines under the last words keep their place: others scroll off for them."""
         self.columns, self.rows, self.reflows, self.keeps, self.marked = columns, rows, reflows, keeps, (0, 0)
         self.above, self.lines, self.x, self.y = [], [Row() for _ in range(rows)], 0, 0
         self.waits = False  # the cursor stands behind the last column: the next sign begins a line
@@ -155,6 +156,8 @@ class Terminal:
 
     # What its owner does ----------------------------------------------------------------------------------------------
     def resize(self, columns, rows):
+        if self.keeps:
+            self.of_another_height(rows)
         if self.other is None:
             self.lines, self.x, self.y = self.wrapped(self.lines, self.x, self.y, columns, rows)
         else:
@@ -162,6 +165,23 @@ class Terminal:
             self.lines = ([Row(row.cells[:columns]) for row in self.lines] + [Row() for _ in range(rows)])[:rows]
             self.x, self.y = min(self.x, columns - 1), min(self.y, rows - 1)
         self.columns, self.rows, self.waits = columns, rows, False
+
+    def of_another_height(self, rows):
+        """tmux: a lower window gives up the empty lines at its end first, a higher one takes back what has scrolled off."""
+        lines, y = (self.lines, self.y) if self.other is None else (self.other[0], self.other[2])
+        while len(lines) > rows and len(lines) - 1 > y and not lines[-1].text():
+            lines.pop()
+        while len(lines) > rows:
+            self.above.append(lines.pop(0))
+            y = max(0, y - 1)
+        while len(lines) < rows and self.above:
+            lines.insert(0, self.above.pop())
+            y += 1
+        lines += [Row() for _ in range(rows - len(lines))]
+        if self.other is None:
+            self.y = y
+        else:
+            self.other = (lines, self.other[1], y)
 
     def wrapped(self, lines, x, y, columns, rows):
         """The usual screen in a window of another size: every line is wrapped anew, and the cursor stays at its sign."""
@@ -193,7 +213,7 @@ class Terminal:
                         out.append(Row())
         else:
             out, x = [Row(row.cells[:columns]) for row in every], min(x, columns - 1)
-        last = max([number for number, row in enumerate(out) if row.text()] + [cursor])
+        last = len(out) - 1 if self.keeps else max([number for number, row in enumerate(out) if row.text()] + [cursor])
         top = max(0, last + 1 - rows)
         self.above = out[:top]
         return (out[top:last + 1] + [Row() for _ in range(rows)])[:rows], x, cursor - top

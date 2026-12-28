@@ -81,13 +81,13 @@ class Screen:
         self.paged = None    # the lines of the other screen, while it is shown
         self.waiting = None  # what is to be drawn once it is left
         self.held = []       # the pieces that came meanwhile
-        self.was = None      # the size the conversation was printed for, when the window has another one now
+        self.was = None      # the size the conversation stands there for, while the window has another one: nothing is drawn until settle()
         self.kept = deque()  # the pieces printed last: (what gives the lines, their widths)
 
     # The conversation -------------------------------------------------------------------------------------------------
     def print(self, *pieces) -> None:
         """Each piece is what gives its lines for a width: they are printed over the ones that change, and stay."""
-        if self.paged is not None:
+        if self.paged is not None or self.was is not None:
             self.held += pieces
             return
         lines = [line for piece in pieces for line in self.lines_of(piece)]
@@ -108,7 +108,7 @@ class Screen:
     # The lines under it -----------------------------------------------------------------------------------------------
     def draw(self, lines, cursor=None) -> None:
         """lines: all of them, as they are to stand now. cursor: (row, column) among them, None to hide it."""
-        if self.paged is not None:
+        if self.paged is not None or self.was is not None:
             self.waiting = (lines, cursor)
             return
         over = max(0, len(lines) - (self.rows - 1))  # the last ones are what is written and what may be pressed: those stay in sight
@@ -158,8 +158,11 @@ class Screen:
             return
         self.paged = None
         self.write(START + "\x1b[?1049l" + END)
-        if self.was:
-            self.again(self.was)
+        if self.was is None:
+            self.meanwhile()
+
+    def meanwhile(self) -> None:
+        """What was said while nothing could be drawn."""
         pieces, self.held = self.held, []
         self.print(*pieces)
         waiting, self.waiting = self.waiting, None
@@ -168,30 +171,39 @@ class Screen:
 
     # The window's size ------------------------------------------------------------------------------------------------
     def resized(self) -> bool:
-        """Whether the window has another size now. Its lines were wrapped anew then, and those that change stand where they did not:
-        what can be seen of the conversation is printed once more, for this width. The caller draws the rest."""
-        now, was = self.size(), (self.columns, self.rows)
-        if now == was:
+        """Whether the window has another size now. Its lines were wrapped anew then, each terminal in a way of its own, and those that change
+        stand where they did not. Nothing more is drawn until it is known where: settle()."""
+        now = self.size()
+        if now == (self.columns, self.rows):
             return False
+        self.was = self.was or (self.columns, self.rows)
         self.columns, self.rows = now
-        if self.paged is None:
-            self.again(was)
-        else:
-            self.was = self.was or was
+        if self.paged is not None:
             self.write("\x1b[2J")
             self.paged = [""] * self.rows
         return True
 
-    def again(self, was) -> None:
-        """The pieces that are whole in the window are printed for its new width, in their place. One that has scrolled off, be it in part,
-        is left as the terminal has it: it would stand there twice."""
-        self.was = None
+    @property
+    def unsettled(self) -> bool:
+        return self.was is not None and self.paged is None
 
+    def settle(self, at: int | None = None) -> None:
+        """What can be seen of the conversation is printed once more, for this width. The caller draws the rest. at: the line of the window the
+        cursor stands in, when the terminal has told it."""
+        if self.unsettled:
+            self.was = None
+            self.again(at)
+            self.meanwhile()
+
+    def again(self, at: int | None = None) -> None:
+        """The pieces that are whole in the window are printed for its width, in their place. One that has scrolled off, be it in part, is left
+        as the terminal has it: it would stand there twice."""
         def rows(width):
             return max(1, -(-width // self.columns)) if self.reflows else 1
         row, column = self.cursor[:2]
         above = sum(rows(width) for _line, width in self.under[:row]) + (column // self.columns if self.reflows else 0)
-        pieces, room, up = [], self.rows - sum(rows(width) for _line, width in self.under), above
+        pieces, up = [], above
+        room = self.rows - sum(rows(width) for _line, width in self.under) if at is None else at - above
         while self.kept and (size := sum(map(rows, self.kept[-1][1]))) <= room:
             pieces.insert(0, self.kept.pop()[0])
             room, up = room - size, up + size
@@ -212,7 +224,7 @@ class Screen:
     def repaint(self) -> None:
         """The same in other colours, in its place."""
         if self.paged is None:
-            self.again((self.columns, self.rows))
+            self.again()
         else:
             self.was, self.paged = self.was or (self.columns, self.rows), [""] * self.rows
 
@@ -223,8 +235,9 @@ class Screen:
 
     def close(self) -> None:
         """The program ends: what it showed under the conversation goes, the conversation stays."""
-        self.waiting, self.held = None, self.held
+        self.waiting = None
         self.leave()
+        self.settle()
         self.write(self.up(self.cursor[0]) + WIPE + "\x1b[?25h")
         self.under, self.cursor = [], (0, 0)
 

@@ -142,6 +142,8 @@ class Keys:
         first, second = (values + [0, 0])[:2]
         if kind in "IO" and not values:
             return ("focus" if kind == "I" else "blur",)
+        if kind == "R" and len(values) == 2:  # the answer to the question where the cursor is; F3 with another key looks the same
+            return "place", f"{first};{second}"
         if kind == "~" and first == 27 and len(values) > 2:  # xterm's way: 27, what is held, the sign
             first, second, kind = values[2], values[1], "u"
         if kind == "u":

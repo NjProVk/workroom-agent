@@ -86,8 +86,16 @@ class Desk:
         self.draw()
 
     def draw(self):
-        if not self.talk.over:
+        if self.talk.over:
+            return
+        self.talk.draw()
+        while getattr(self.talk.screen, "unsettled", False):  # the window has another size: a moment later the terminal is asked for its cursor
+            self.now += 0.05
+            asked = self.terminal.raw.count("\x1b[6n")
             self.talk.draw()
+            if self.terminal.raw.count("\x1b[6n") > asked:
+                self.talk.heard("keys", f"\x1b[{self.terminal.glass.y + 1};{self.terminal.glass.x + 1}R")
+                self.talk.draw()
 
     def press(self, *signs, pause=0.05):
         for one in signs:

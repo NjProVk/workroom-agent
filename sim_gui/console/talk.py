@@ -36,6 +36,7 @@ ESC = 0.06      # after so many seconds without a sign an Esc was the key, and n
 AGAIN = 3.0     # seconds the second Ctrl+C is waited for
 SILENT = 15     # seconds without a word from the model that are worth telling
 TOLD = 8.0      # seconds a word of the app's stands over the field
+STILL, UNTOLD = 0.06, 0.5  # seconds a window keeps its size, before it is drawn for it; and those the terminal has to say where its cursor is
 RIGHTS = ("default", "acceptEdits", "plan", "bypassPermissions")
 RIGHTS_WORDS = {"default": "rightsAsk", "acceptEdits": "rightsEdits", "plan": "rightsPlan", "bypassPermissions": "rightsAll"}
 WAITS = {"preparing": "waitPreparing", "sending": "waitSending", "sent": "waitSent", "heard": "waitHeard"}
@@ -75,6 +76,7 @@ class Talk:
         self.came_from = ""                # the chat Ctrl+G was pressed in, to go to one that waits
         self.titled = ""
         self.over, self.code, self.last_words, self.here = False, 0, [], True
+        self.sized, self.asked_place, self.place = 0.0, 0.0, None  # when the window got another size, when the terminal was asked for its cursor, what it said
 
     # The loop -------------------------------------------------------------------------------------------------------------------
     def run(self) -> int:
@@ -135,6 +137,8 @@ class Talk:
             times.append(self.told[2])
         if self.leaving:
             times.append(self.leaving + AGAIN)
+        if self.screen.unsettled:
+            times.append(now + FRAME)
         if self.asking and self.asking.question.get("deadline"):
             times.append(now + 0.5)
         return min(times) if times else None
@@ -420,6 +424,9 @@ class Talk:
             return self.ask("window_focus", lambda *_: None, focused=self.here)
         if name == "system":
             return self.ground(key.text)
+        if name == "place":
+            self.place = int(key.text.split(";")[0]) - 1
+            return None
         if name == "answer" or not name:
             return None
         if name != "ctrl-c":
@@ -658,14 +665,30 @@ class Talk:
         self.leaving = 0.0 if self.leaving and now - self.leaving >= AGAIN else self.leaving
         if self.over:
             return
-        self.screen.resized()
+        if self.screen.resized():
+            self.sized, self.asked_place, self.place = now, 0.0, None
         self.name_window()
         if self.page is not None:
             self.screen.page(*self.page.lines(self.screen.columns, self.screen.rows))
         else:
             self.screen.leave()
-            self.screen.draw(*self.region(self.screen.columns, self.screen.rows))
+            if not self.screen.unsettled or self.settled(now):
+                self.screen.draw(*self.region(self.screen.columns, self.screen.rows))
         self.drawn = self.clock()
+
+    def settled(self, now: float) -> bool:
+        """The window has another size, and the terminal has wrapped its lines anew. Where they stand now only the terminal knows: it is asked
+        once the size stays as it is, for a window that is being pulled has many."""
+        if now - self.sized < STILL:
+            return False
+        if not self.asked_place:
+            self.asked_place = now
+            self.terminal.write("\x1b[6n")
+            return False
+        if self.place is None and now - self.asked_place < UNTOLD:
+            return False
+        self.screen.settle(self.place)
+        return True
 
     def name_window(self) -> None:
         """The terminal's tab says which conversation it has, and that it waits for the user."""
