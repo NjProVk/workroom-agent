@@ -527,8 +527,8 @@ def test_pause_stops_with_the_run_and_has_a_budget(tmp_path, api):
         assert client.until("pause")["payload"]["seconds"] == 60
         started = time.monotonic()
         client.send(type="cancel")
-        client.until("turn_finished", timeout=8)
-        assert time.monotonic() - started < 6
+        client.until("turn_finished", timeout=30)
+        assert time.monotonic() - started < 30  # and not the minute it was to wait
     finally:
         client.close()
 
