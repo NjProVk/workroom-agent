@@ -19,27 +19,28 @@ class QFileDialog:
     given = None  # the paths that came with the request; None: a dialog may open
 
     @classmethod
-    def path(cls, title, kind) -> str:
+    def path(cls, title, kind, start="") -> str:
+        """start: where the dialog would begin, for whoever is asked in its place."""
         if not cls.given:
             key = "pathWanted" if title else "pathWantedFolder" if kind == "folder" else "pathWantedFile"
-            raise Wrong(f"Name the path: {title or kind}", key, what=str(title), kind=kind)
+            raise Wrong(f"Name the path: {title or kind}", key, what=str(title), kind=kind, start=str(start))
         return str(cls.given[0])
 
     @classmethod
     def getOpenFileName(cls, parent=None, title="", *more, **named):
-        return SystemDialog.getOpenFileName(parent, title, *more, **named) if cls.given is None else (cls.path(title, "file"), "")
+        return SystemDialog.getOpenFileName(parent, title, *more, **named) if cls.given is None else (cls.path(title, "file", *more[:1]), "")
 
     @classmethod
     def getOpenFileNames(cls, parent=None, title="", *more, **named):
-        return SystemDialog.getOpenFileNames(parent, title, *more, **named) if cls.given is None else (cls.path(title, "files") and [str(path) for path in cls.given], "")
+        return SystemDialog.getOpenFileNames(parent, title, *more, **named) if cls.given is None else (cls.path(title, "files", *more[:1]) and [str(path) for path in cls.given], "")
 
     @classmethod
     def getSaveFileName(cls, parent=None, title="", *more, **named):
-        return SystemDialog.getSaveFileName(parent, title, *more, **named) if cls.given is None else (cls.path(title, "save"), "")
+        return SystemDialog.getSaveFileName(parent, title, *more, **named) if cls.given is None else (cls.path(title, "save", *more[:1]), "")
 
     @classmethod
     def getExistingDirectory(cls, parent=None, title="", *more, **named):
-        return SystemDialog.getExistingDirectory(parent, title, *more, **named) if cls.given is None else cls.path(title, "folder")
+        return SystemDialog.getExistingDirectory(parent, title, *more, **named) if cls.given is None else cls.path(title, "folder", *more[:1])
 
 
 __all__ = ["MISSING", "QApplication", "QCursor", "QDesktopServices", "QFileDialog", "QGuiApplication", "QImage", "QMessageBox"]

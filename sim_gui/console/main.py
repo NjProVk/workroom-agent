@@ -6,6 +6,7 @@
     workroom continue           the last chat of this folder
     workroom chats [words]      all of them, or those with these words
     workroom check              what is well and what is not: the model, its key, this folder, the network
+    workroom serve              no screen: the page for a browser at the other end of an SSH line, webhooks, the schedule
 """
 from __future__ import annotations
 
@@ -18,7 +19,7 @@ from . import place
 from .words import Words, of_the_system
 
 # The commands, and the options each of them takes: with a value (True), or by themselves.
-COMMANDS = {"run": {"--allow": True, "--timeout": True, "--json": False}, "continue": {}, "chats": {}, "check": {}, "help": {}}
+COMMANDS = {"run": {"--allow": True, "--timeout": True, "--json": False}, "continue": {}, "chats": {}, "check": {}, "serve": {}, "help": {}}
 EVERYWHERE = {"--data-dir": True, "--plain": False, "-h": False, "--help": False, "-V": False, "--version": False}
 MISUSED = 64  # the exit code of a command that was typed wrong: 1, 2 and 3 say how a task has ended
 
@@ -129,6 +130,9 @@ def begin(arguments: list[str] | None = None) -> int:
     if asked["command"] == "check":
         from .check import run as check
         return check(data, words, str(folder), place.branch_of(folder))
+    if asked["command"] == "serve":
+        from .serve import run as serve
+        return serve(inbox, words, data)
     text, given = " ".join(asked["words"]), piped.kind()
     about = {"branch": place.branch_of(folder)}
     if asked["command"] == "run":

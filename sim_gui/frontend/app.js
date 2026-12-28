@@ -81,6 +81,7 @@
     resyncing = false,
     pauseTimer = 0,
     gone = "", // why nothing reaches the app, by the name of the words that say it (connectionGone)
+    served = null, // the page in a browser far away (served.js)
     touched = 0, // when the user last pressed something
     translations = {};
   for (const press of ["pointerdown", "keydown"]) window.addEventListener(press, () => { touched = performance.now(); }, true);
@@ -137,6 +138,10 @@
     state.current?.project || state.settings.default_project || "";
 
   function rpc(method, args = {}) {
+    return served ? served.take(method, args, request) : request(method, args);
+  }
+  /* paths: those of the app's computer, where it would open a window of the system's to choose them (served.js). */
+  function request(method, args = {}, paths = undefined) {
     return new Promise((resolve, reject) => {
       if (!desktop) {
         reject(new Error("Desktop bridge is unavailable"));
@@ -166,7 +171,7 @@
           : method === "external_test" ? 120000 : 30000, // more when the app says that it is under way
       );
       pending.set(id, { resolve, reject, timeout });
-      desktop.request(JSON.stringify({ id, method, args }));
+      desktop.request(JSON.stringify({ id, method, args, paths }));
     });
   }
 
@@ -8062,8 +8067,12 @@
   setInterval(reportWindow, 2000);
   window.addEventListener("beforeunload", reportWindow);
 
+  // In a browser far away (`workroom serve`): served.js knows how it comes in, and what is that browser's own.
+  served = ServedPage.here ? ServedPage.create({ t, ask, attach: (files) => addDropped(files), lost: () => connectionGone("servedLost"),
+    back: () => connectionBack().catch((error) => toast(error.message, true)) }) : null;
   const host = new URLSearchParams(location.hash.slice(1));
-  if (host.has("ws")) {
+  if (served) served.enter().then(boot).catch((error) => toast(error.message || "Connection failed", true));
+  else if (host.has("ws")) {
     socketBridge(host.get("ws"), host.get("token")).then(boot).catch((error) => toast(error.message || "Connection failed", true));
     // A browser window closes without asking, so running agents need this question.
     window.addEventListener("beforeunload", (event) => {
