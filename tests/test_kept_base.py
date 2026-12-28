@@ -3,11 +3,15 @@ from __future__ import annotations
 
 from contextlib import closing
 import json
+import os
 from pathlib import Path
 import sqlite3
+import threading
+import time
 
 import pytest
 
+from agent_sim.core import folders
 from sim_gui.services import kept_base
 from sim_gui.services.store import Store
 
@@ -93,7 +97,7 @@ def test_one_unreadable_chat_does_not_take_the_others_along(data):
         base.execute("INSERT INTO drafts VALUES ('chat-05', '{\"text\": \"typed')")
         base.execute("INSERT INTO drafts VALUES ('chat-06', '{\"text\": \"typed\"}')")
     store = Store(data)
-    assert names(store) == EVERY and store.mended["copied"] == {"sessions": 2, "drafts": 0}
+    assert names(store) == EVERY and store.mended["copied"] == {"sessions": 2}
     assert store.get("chat-03")["messages"][0]["text"] and store.drafts() == {"chat-06": {"text": "typed"}}
     store.close()
 
@@ -128,6 +132,114 @@ def test_a_damaged_base_is_not_copied_over_the_good_copies(data):
     again.list()
     assert again.mended and kept_base.whole(data / "sessions.sqlite3")
     again.close()
+
+
+class Scanner(threading.Thread):
+    """What an antivirus or the system's search does: it opens a file that has just been written, and holds it for a while."""
+    def __init__(self, path, hold):
+        super().__init__(daemon=True)
+        self.path, self.hold, self.seen, self.over = path, hold, False, False
+        self.start()
+
+    def run(self):
+        while not self.over:
+            try:
+                with open(max(self.path.parent.glob(self.path.name + "*[!lm]"), key=lambda one: one.stat().st_mtime_ns, default=self.path), "rb"):
+                    self.seen = True
+                    time.sleep(self.hold)
+                    return
+            except OSError:
+                time.sleep(0.0005)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="only Windows holds back a file that is open")
+@pytest.mark.parametrize("marked", [False, True])
+def test_the_base_is_in_its_place_though_the_new_one_is_held(data, monkeypatch, marked):
+    path = data / "sessions.sqlite3"
+    if marked:
+        (data / "sessions.sqlite3.damaged").touch()
+    else:
+        path.write_bytes(b"\0" * 4096 + path.read_bytes()[4096:])
+    before = path.read_bytes()
+    monkeypatch.setattr(kept_base, "PATIENCE", 0.2)
+    eye = Scanner(data / "sessions.sqlite3.new", 1.5)
+    if marked:
+        store = Store(data)  # as it is, and tried again
+        assert names(store) == sorted([*EVERY, "newest"]) and store.suspected.exists()
+        store.close()
+    else:
+        with pytest.raises(PermissionError):
+            Store(data)
+        assert path.read_bytes() == before and not aside(data)
+    assert eye.seen
+    eye.join()
+    monkeypatch.setattr(kept_base, "PATIENCE", 10)
+    eye = Scanner(data / "sessions.sqlite3.new", 0.6)  # held for a moment: waited for
+    store = Store(data)
+    assert set(EVERY) - {"chat-07"} <= set(names(store)) and store.mended and eye.seen
+    store.close()
+
+
+@pytest.mark.parametrize("there", [True, False])
+def test_an_emptied_base_comes_from_the_copy_and_pushes_no_copy_out(data, there):
+    path = data / "sessions.sqlite3"
+    path.write_bytes(b"") if there else path.unlink()
+    store = Store(data)
+    assert len(names(store)) == 40 and store.mended["copied"]["sessions"] == 40 and store.mended["aside"] is None and not aside(data)
+    store.close()
+    new = data / "new"  # an app that begins today
+    store = Store(new)
+    assert names(store) == [] and store.mended is None
+    for day in range(1, 10):
+        (new / "backups").mkdir(exist_ok=True)
+        kept_base.copy(data / "sessions.sqlite3" if day < 9 else store.path, new / "backups" / f"sessions-2026-11-{day:02}.sqlite3")
+    store.backup(new / "backups", 3)
+    assert len(list((new / "backups").glob("sessions-2026-11-*"))) == 9  # today's has no chat in it
+    store.close()
+
+
+def test_a_chat_deleted_for_good_does_not_come_back_with_the_copy(data):
+    store = Store(data)
+    for name in ("chat-03", "chat-04"):
+        store.trash(name)
+        store.purge(name)
+    store.drop_note("n1")
+    store.connection.execute("UPDATE sessions SET data=substr(data, 1, 300) WHERE id='chat-20'")
+    store.connection.commit()
+    store.close()
+    store = Store(data)
+    assert names(store) == sorted([*(set(EVERY) - {"chat-03", "chat-04"}), "newest"]) and store.notes() == []
+    assert store.mended["copied"] == {"sessions": 1}
+    store.close()
+
+
+def test_what_the_last_copy_lacks_comes_from_the_one_before(data):
+    last = data / "backups" / "sessions-2026-12-27.sqlite3"
+    raw = last.read_bytes()
+    last.with_name("sessions-2026-12-26.sqlite3").write_bytes(raw)
+    last.write_bytes(raw[:len(raw) // 3])
+    path = data / "sessions.sqlite3"
+    path.write_bytes(path.read_bytes()[:path.stat().st_size // 4])
+    store = Store(data)
+    assert set(EVERY) <= set(names(store))
+    store.close()
+
+
+def test_a_memory_that_is_gone_comes_back_and_a_deleted_course_does_not(tmp_path):
+    from sim_gui.services.notebook import Notebook
+    data, folder = tmp_path / "data", tmp_path / "data" / "backups"
+    book = Notebook(data)
+    with closing(book.connect()) as base, base:
+        base.execute("INSERT INTO notes (title, body) VALUES ('Mugs', 'counted')")
+    course = data / "study" / "c1" / "progress.sqlite3"
+    course.parent.mkdir(parents=True)
+    course.write_bytes(book.path.read_bytes())
+    kept_base.copy_others(data, folder, 7)
+    folders.remove(course.parent)
+    for harm in (book.path.unlink, lambda: book.path.write_bytes(b"")):
+        harm()
+        assert [which for which, _said in kept_base.mend_others(data, folder)] == [book.path]
+        assert [note["title"] for note in book.all()] == ["Mugs"] and not course.parent.exists()
 
 
 def test_a_base_that_cannot_be_put_right_now_is_opened_as_it_is(data, monkeypatch):
@@ -200,7 +312,7 @@ def test_the_app_opens_on_a_damaged_base_and_says_what_became_of_it(data):
         spin_until(app, lambda: toasts(heard))
         (words,) = toasts(heard)
         assert words["text"].startswith("Чаты: база была повреждена, приложение её починило. Уцелело записей: ") and "из копии за 2026-12-27: " in words["text"]
-        assert words["text"].endswith("Того, что появилось после копии, может не хватать.")
+        assert words["text"].endswith("Того, что появилось после копии, может не хватать. Повреждённый файл отложен в папке данных.")
     finally:
         bridge.close()
     app, bridge, heard, said = opened(data)

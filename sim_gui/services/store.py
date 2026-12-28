@@ -58,6 +58,8 @@ class Store:
         self.writes = queue.Queue()
         self.failed = ""  # the last write the database refused, for diagnostics
         self.backup_lock = threading.Lock()  # the hourly check and a manual copy never overlap
+        if self.copies() and not (self.path.exists() and self.path.stat().st_size):
+            return self.mend()  # emptied by a power cut, or gone: it did not begin today
         if self.suspected.exists():
             try:
                 return self.mend()
@@ -86,10 +88,13 @@ class Store:
         """A database that cannot be read, or not all of it: what is whole goes on, the rest comes from the last daily copy."""
         if self.connection is not None:
             self.connection.close()
-        copies = sorted((self.path.parent / "backups").glob("sessions-????-??-??.sqlite3"), reverse=True)
-        self.mended = kept_base.mend(self.path, copies, sound, (("sessions", "trash"),))
+        self.mended = kept_base.mend(self.path, self.copies(), sound, (("sessions", "trash"),))
         self.suspected.unlink(missing_ok=True)
         self.open()
+
+    def copies(self) -> list[Path]:
+        """The daily ones, the newest first."""
+        return sorted((self.path.parent / "backups").glob("sessions-????-??-??.sqlite3"), reverse=True)
 
     def suspect(self, exc=None) -> bool:
         """The database turned out to be damaged while the app works: it is put right at the next start."""
@@ -292,7 +297,10 @@ class Store:
                     self.suspect()
                     return None  # and no older copy goes: they are what the base is put right from
                 made = target
-            for old in sorted(folder.glob("sessions-????-??-??.sqlite3"))[:-keep]:
+            kept = sorted(folder.glob("sessions-????-??-??.sqlite3"))
+            if kept and not backup_sessions(kept[-1], any_at_all=True):
+                return made  # a base without a single chat pushes no older copy out
+            for old in kept[:-keep]:
                 old.unlink(missing_ok=True)
             return made
 
@@ -318,10 +326,12 @@ class Store:
         self.connection.commit()
 
 
-def backup_sessions(path: Path) -> list[dict]:
-    """The chats saved in a database copy, opened read-only (the copy is never changed)."""
-    connection = sqlite3.connect(f"{Path(path).resolve().as_uri()}?mode=ro", uri=True)
+def backup_sessions(path: Path, any_at_all=False) -> list[dict] | bool:
+    """The chats saved in a database copy, opened read-only (the copy is never changed). any_at_all: only whether there are."""
+    connection = sqlite3.connect(f"{Path(path).resolve().as_uri()}?mode=ro&immutable=1", uri=True)  # and nothing is left beside it
     try:
+        if any_at_all:
+            return any(connection.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone() for table in ("sessions", "trash"))
         rows = connection.execute("SELECT data FROM sessions").fetchall()
         try:
             rows += connection.execute("SELECT data FROM trash").fetchall()

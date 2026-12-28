@@ -575,7 +575,8 @@ class Bridge(QObject):
         words = self.settings.text("baseMended" if date else "baseMendedAlone").replace("{date}", date[0] if date else "")
         words = words.replace("{what}", self.settings.text(what)).replace("{kept}", str(kept)).replace("{copied}", str(copied))
         whole = report["all"] >= ({table} if table else {*report["kept"], *report["copied"]})
-        self.tell(words + " " + self.settings.text("baseMayLack") if date and not whole else words)
+        self.tell(" ".join([words, *([self.settings.text("baseMayLack")] if date and not whole else []),
+                            *([self.settings.text("baseAside")] if report["aside"] else [])]))
 
     def slow_tick(self):
         """Every few seconds: a queue set to start at a time, a library page due to be fetched again, the watchers, an action's hour."""
@@ -664,11 +665,11 @@ class Bridge(QObject):
                 return [row for row in pool.map(look, left.items()) if row]
         self.background(identifier, work)
 
-    def clear_copies(self, left, drop=False) -> list[str]:
+    def clear_copies(self, left, drop=False, unasked=False) -> list[str]:
         """The worktrees nobody works in any more. Returns a sentence for each that could not go."""
         held = []
         for root, chat in left.items():
-            why, detail = worktrees.retire(root, chat["worktree"], chat["title"] or self.settings.text("untitled"), drop)
+            why, detail = worktrees.retire(root, chat["worktree"], chat["title"] or self.settings.text("untitled"), drop, unasked)
             if why:
                 held.append(self.settings.text("trashHeld_" + why).replace("{path}", root).replace("{detail}", detail))
         return held
@@ -678,7 +679,7 @@ class Bridge(QObject):
         directory, days = self.settings.directory, int(self.settings.values.get("trash_days", 30))
         if (directory / "worktrees").is_dir():
             taken = self.worked_in()
-            self.run_task(lambda: self.clear_copies({root: {"title": "", "worktree": None} for root in worktrees.strays(directory, taken, days)}),
+            self.run_task(lambda: self.clear_copies({root: {"title": "", "worktree": None} for root in worktrees.strays(directory, taken, days)}, unasked=True),
                           lambda held, _error: held and print("Worktrees: " + " ".join(held)))
 
     def gone_for_good(self, chats, drop=False, say=False):

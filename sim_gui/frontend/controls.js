@@ -580,10 +580,12 @@ window.DesktopControls = (function desktopControls() {
             return true;
           }
           // Work that is on the chats' own branches and nowhere else: named, and theirs to keep.
-          const branches = work.slice(0, 4).map((row) => Way.apart(`${row.branch} (${row.project})`)).join(", ") +
-            (work.length > 4 ? " " + t("watchMore").replace("{n}", work.length - 4) : "");
-          const said = await ask({ title: t(title), text: t(title + "Confirm") + " " + t("trashWork").replace("{branches}", () => branches),
-            yes: t("trashWorkDrop"), other: t("trashWorkKeep") });
+          const some = (names) => names.slice(0, 4).map((name) => Way.apart(name)).join(", ") + (names.length > 4 ? " " + t("watchMore").replace("{n}", names.length - 4) : "");
+          const own = work.filter((row) => row.commits || row.loose), unseen = work.flatMap((row) => row.hidden || []);
+          const said = await ask({ title: t(title), text: [t(title + "Confirm"),
+            own.length && t("trashWork").replace("{branches}", () => some(own.map((row) => `${row.branch} (${row.project})`))),
+            unseen.length && t("trashHidden").replace("{files}", () => some(unseen))].filter(Boolean).join(" "),
+            yes: t(own.length ? "trashWorkDrop" : title), other: own.length ? t("trashWorkKeep") : "" });
           if (said) await handle("trash-purge-confirm", { id, work: said === "other" ? "keep" : "drop" });
           return true;
         }

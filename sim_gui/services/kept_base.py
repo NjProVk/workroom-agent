@@ -8,10 +8,12 @@ import os
 from pathlib import Path
 import shutil
 import sqlite3
+import time
 
 from agent_sim.core import folders
 
 GAP = 100_000  # rows between two bad places that are asked for one by one
+PATIENCE = 10  # seconds
 # The user's own that has no other copy, beside the chats (services/store.py): what the agent remembers, how the studies go.
 OTHERS = ("notebook.sqlite3", "projects/*/notebook.sqlite3", "study/*/progress.sqlite3")
 DAYS = "memory-and-study-????-??-??"
@@ -105,48 +107,98 @@ def _sound(name, table, sound) -> dict[tuple, tuple]:
             and (not sound or sound(name, dict(zip(table["columns"], row))))}
 
 
+def _missing(own, good) -> dict[str, set | None]:
+    """{table: the keys of the records that cannot be read; None when not even those are known} of the tables that lack something."""
+    lack = {}
+    for name, table in own.items():
+        keys = {tuple(row[at] for at in table["key"]) or (rowid,) for rowid, row in table["rows"].items()}
+        if not table["all"] or None in {one for key in keys for one in key}:
+            lack[name] = None
+        elif len(good[name]) < len(table["rows"]):
+            lack[name] = keys - set(good[name])
+    return lack
+
+
 def mend(path, copies=(), sound=None, apart=()) -> dict:
-    """The database at path, put right. copies: the newest first. sound(table, row as a dict): whether a row that was read is what
-    it should be. apart: pairs of tables that never have the same key both. When it cannot be done, it raises and nothing has
-    changed. Returns {"kept": {table: rows of its own}, "copied": {table: rows of the copy}, "copy": the one they are from,
-    "all": the tables of which nothing was unreadable, "aside": where the damaged file is}."""
+    """The database at path, put right, or made anew when it is gone. copies: the newest first. sound(table, row as a dict): whether
+    a row that was read is what it should be. apart: pairs of tables that never have the same key both. A record that is known to
+    have been deleted does not come back with the copy. The database is in its place all the while, as it was or as it is now; when
+    it cannot be put right, it raises and nothing has changed. Returns {"kept": {table: rows of its own}, "copied": {table: rows of
+    the copies}, "copy": the newest they are from, "all": the tables of which nothing was unreadable, "aside": where the damaged
+    file is, None when there was none}."""
     path = Path(path)
+    there = path.exists() and path.stat().st_size > 0
     aside = path.with_name(f"{path.stem}.damaged-{datetime.now():%Y-%m-%d-%H%M%S}{path.suffix}")
-    work, fresh = path.with_name(path.name + ".mending"), path.with_name(path.name + ".new")
-    for left in (work, fresh):
-        _away(left)
+    work, fresh = _free(path, ".mending"), _free(path, ".new")
     try:
-        for rest in ("", "-wal"):  # the last changes may still be in the second
+        for rest in ("", "-wal") if there else ():  # the last changes may still be in the second
             if Path(f"{path}{rest}").exists():
                 shutil.copyfile(f"{path}{rest}", f"{work}{rest}")
-        own = _read(work) if work.exists() else {}
-        last, theirs = next(((Path(one), found) for one in copies if (found := _read(one, finished=True))), (None, {}))
+        own = _read(work) if there else {}
         good = {name: _sound(name, table, sound) for name, table in own.items()}
-        every = {name for name, table in own.items() if table["all"] and len(good[name]) == len(table["rows"])}
-        more = {}
-        for name, table in theirs.items():
-            if name in every or name in own and not set(table["columns"]) <= set(own[name]["columns"]):
-                continue
-            elsewhere = {key for pair in apart if name in pair for other in pair if other != name for key in good.get(other, ())}
-            more[name] = {key: row for key, row in _sound(name, table, sound).items() if key not in good.get(name, ()) and key not in elsewhere}
+        lack, more, last = _missing(own, good), {}, None
+        made = {name: table["sql"] for name, table in own.items()}
+        for one in copies if lack or not own else ():
+            theirs = _read(one, finished=True)
+            for name, table in theirs.items():
+                made.setdefault(name, table["sql"])
+                if name in own and (name not in lack or not set(table["columns"]) <= set(own[name]["columns"])):
+                    continue
+                other = {key for pair in apart if name in pair for near in pair if near != name for key in (*good.get(near, ()), *more.get(near, ()))}
+                for key, row in _sound(name, table, sound).items():
+                    if key not in good.get(name, ()) and key not in more.get(name, ()) and key not in other and (lack.get(name) is None or key in lack[name]):
+                        more.setdefault(name, {})[key] = dict(zip(table["columns"], row))
+                        last = last or Path(one)
+            if theirs and all(table["all"] for table in theirs.values()):
+                break  # an older one would bring back what was deleted since
         with closing(sqlite3.connect(fresh)) as base, base:
-            for name, table in {**theirs, **own}.items():
-                base.execute(table["sql"])
-                for columns, rows in ((theirs[name]["columns"] if name in more else [], more.get(name)), (table["columns"], good.get(name))):
-                    if rows:
-                        names = ", ".join(f'"{column}"' for column in columns)
-                        base.executemany(f'INSERT INTO "{name}" ({names}) VALUES ({", ".join("?" * len(columns))})', rows.values())
-        if path.exists():
-            os.replace(path, aside)
-        for rest in ("-wal", "-shm"):
-            folders.remove(f"{path}{rest}")
-        os.replace(fresh, path)
-        copied = {name: len(rows) for name, rows in more.items()}
-        return {"kept": {name: len(rows) for name, rows in good.items()}, "copied": copied, "copy": last if any(copied.values()) else None,
-                "all": every, "aside": aside}
+            for name, sql in made.items():
+                base.execute(sql)
+                for row in (*more.get(name, {}).values(), *(dict(zip(own[name]["columns"], row)) for row in good.get(name, {}).values())):
+                    names = ", ".join(f'"{column}"' for column in row)
+                    base.execute(f'INSERT INTO "{name}" ({names}) VALUES ({", ".join("?" * len(row))})', tuple(row.values()))
+        _put(fresh, path, aside, there)
+        return {"kept": {name: len(rows) for name, rows in good.items()}, "copied": {name: len(rows) for name, rows in more.items()}, "copy": last,
+                "all": set(own) - set(lack), "aside": aside if there else None}
     finally:
         for left in (work, fresh):
             _away(left)
+
+
+def _put(fresh, path, aside, there) -> None:
+    """The new file takes the place of the old one in one step, and the old one is kept aside. What has just been written is
+    often looked through by another program (an antivirus, the search of the system), which holds it for a moment."""
+    set_aside = []
+    try:
+        if there:
+            shutil.copyfile(path, aside)
+        for rest in ("-wal", "-shm"):  # of the old file: they would be read into the new one
+            if Path(f"{path}{rest}").exists():
+                os.replace(f"{path}{rest}", f"{aside}{rest}")
+                set_aside.append(rest)
+        until = time.monotonic() + PATIENCE
+        while True:
+            try:
+                return os.replace(fresh, path)
+            except PermissionError:
+                if time.monotonic() > until:
+                    raise
+                time.sleep(0.1)
+    except OSError:
+        for rest in set_aside:
+            os.replace(f"{aside}{rest}", f"{path}{rest}")
+        folders.remove(aside)
+        raise
+
+
+def _free(path, ending) -> Path:
+    """A name beside the database that is free: what an earlier time left there may still be held."""
+    for number in range(1000):
+        name = path.with_name(f"{path.name}{ending}{number or ''}")
+        _away(name)
+        if not name.exists():
+            return name
+    raise FileExistsError(str(path) + ending)
 
 
 def _away(path):
@@ -173,9 +225,11 @@ def copy_others(data, folder, keep) -> None:
 
 def mend_others(data, folder) -> list[tuple[Path, dict]]:
     """Those that are damaged, put right: [(which, what mend says of it)]."""
-    done = []
-    for path in _others(data):
-        if not whole(path):
-            copies = [day / path.relative_to(data) for day in sorted(Path(folder).glob(DAYS), reverse=True)]
-            done.append((path, mend(path, [one for one in copies if one.exists()])))
+    days, done = sorted(Path(folder).glob(DAYS), reverse=True), []
+    # One that is gone while its folder is there was not deleted by the app, which takes the folder along.
+    gone = {Path(data, one.relative_to(day)) for day in days[:1] for one in _others(day)}
+    for path in sorted({*_others(data), *(one for one in gone if one.parent.is_dir())}):
+        copies = [day / path.relative_to(data) for day in days if (day / path.relative_to(data)).exists()]
+        if copies and not (path.exists() and path.stat().st_size) or path.exists() and not whole(path):
+            done.append((path, mend(path, copies)))
     return done

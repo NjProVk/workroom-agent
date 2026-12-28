@@ -51,7 +51,7 @@ def test_work_that_is_nowhere_else_stays_on_its_branch(repo, tmp_path):  # noqa:
     info = made(repo, tmp_path)
     commit(info["root"], "print('two')\n")
     Path(info["root"], "new.py").write_text("n = 1\n", encoding="utf-8")
-    assert worktrees.unmerged(info) == {"branch": "workroom/chat-1", "commits": 1, "loose": True}
+    assert worktrees.unmerged(info) == {"branch": "workroom/chat-1", "commits": 1, "loose": True, "hidden": []}
     assert worktrees.retire(info["root"], info, "Prices") == ("", "")
     assert not Path(info["root"]).exists() and "workroom/chat-1" in branches(repo)
     assert git(repo, "show", "workroom/chat-1:new.py") == "n = 1\n" and git(repo, "show", "workroom/chat-1:app.py") == "print('two')\n"
@@ -114,6 +114,91 @@ def test_the_folder_stays_when_the_project_cannot_be_asked(repo, tmp_path):  # n
     repo.rename(repo.with_name("shop-2"))
     for known in (info, None):
         assert worktrees.retire(info["root"], known, "Prices")[0] == "git" and Path(info["root"], "new.py").exists()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="junctions")
+@pytest.mark.parametrize("way", ["keep", "drop", "menu"])
+def test_a_folder_of_the_project_linked_into_the_copy_is_not_emptied(repo, tmp_path, way):  # noqa: F811
+    """Dependencies are not in a worktree, so they are linked there; `git worktree remove` went through the link."""
+    (repo / ".gitignore").write_text("node_modules/\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "ignore")
+    for name in ("node_modules", "data"):
+        (repo / name / "deep").mkdir(parents=True)
+        (repo / name / "deep" / "file.txt").write_text("needed", encoding="utf-8")
+    info = made(repo, tmp_path)
+    for name in ("node_modules", "data"):
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(Path(info["root"], name)), str(repo / name)], capture_output=True, check=True)
+    worktrees.remove(info) if way == "menu" else worktrees.retire(info["root"], info, "Prices", drop=way == "drop")
+    assert not Path(info["root"]).exists()
+    assert all((repo / name / "deep" / "file.txt").read_text(encoding="utf-8") == "needed" for name in ("node_modules", "data"))
+
+
+@pytest.mark.parametrize("trouble", ["broken", "talks"])
+def test_a_branch_git_cannot_tell_of_stays(repo, tmp_path, monkeypatch, trouble):  # noqa: F811
+    info = made(repo, tmp_path)
+    commit(info["root"], "print('two')\n")
+    if trouble == "broken":
+        gone = repo / ".git" / "refs" / "remotes" / "origin" / "old"
+        gone.parent.mkdir(parents=True)
+        gone.write_text("1" * 40 + "\n", encoding="utf-8")
+    else:
+        monkeypatch.setenv("GIT_TRACE", "1")
+    assert worktrees.unmerged(info)["branch"] == "workroom/chat-1"
+    worktrees.retire(info["root"], info, "Prices")
+    monkeypatch.delenv("GIT_TRACE", raising=False)
+    assert "workroom/chat-1" in branches(repo)
+
+
+@pytest.fixture
+def library(tmp_path):
+    """Somebody's repository, to be cloned or taken in as a submodule."""
+    folder = tmp_path / "library"
+    folder.mkdir()
+    git(folder, "init", "-q", "-b", "main")
+    (folder / "pay.py").write_text("rate = 1\n", encoding="utf-8")
+    git(folder, "add", "-A")
+    git(folder, *WHO, "commit", "-qm", "start")
+    return folder
+
+
+WHO = ("-c", "user.name=T", "-c", "user.email=t@example.com")
+
+
+@pytest.mark.parametrize("what", ["nothing", "edit", "commit", "stash"])
+@pytest.mark.parametrize("how", ["submodule", "clone"])
+def test_work_in_a_repository_inside_holds_the_folder(repo, library, tmp_path, how, what):  # noqa: F811
+    files = ("-c", "protocol.file.allow=always")
+    if how == "submodule":
+        git(repo, *files, "submodule", "add", "-q", str(library), "lib")
+        git(repo, "commit", "-qm", "with a library")
+    info = made(repo, tmp_path)
+    inside = Path(info["root"], "lib")
+    git(info["root"], *files, *(("submodule", "update", "--init", "-q") if how == "submodule" else ("clone", "-q", str(library), "lib")))
+    if what != "nothing":
+        (inside / "pay.py").write_text("rate = 2\n", encoding="utf-8")
+    if what in {"commit", "stash"}:
+        git(inside, *WHO, *(("commit", "-qam", "half a day of work") if what == "commit" else ("stash", "-q")))
+    if what != "nothing":
+        assert worktrees.unmerged(info)["loose"]
+    assert worktrees.retire(info["root"], info, "Prices") == (("", "") if what == "nothing" else ("inside", "lib"))
+    assert inside.exists() is (what != "nothing")
+
+
+def test_files_git_does_not_see_are_named_and_hold_a_folder_nobody_was_asked_about(repo, tmp_path):  # noqa: F811
+    (repo / ".gitignore").write_text(".env\nout/\n*.db\nnode_modules/\n*.log\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "ignore")
+    (repo / ".env").write_text("KEY=1", encoding="utf-8")
+    info = made(repo, tmp_path)
+    root = Path(info["root"])
+    for name, text in ((".env", "KEY=1"), ("run.log", "x"), ("node_modules/a.js", "x"), ("out/Звіт.txt", "three days"), ("shop.db", "orders")):
+        (root / name).parent.mkdir(exist_ok=True)
+        (root / name).write_text(text, encoding="utf-8")
+    # The key is the project's own, and the rest is made anew by itself.
+    assert worktrees.unmerged(info) == {"branch": "workroom/chat-1", "commits": 0, "loose": False, "hidden": ["out/Звіт.txt", "shop.db"]}
+    assert worktrees.retire(str(root), info, "Prices", unasked=True) == ("hidden", "out/Звіт.txt, shop.db") and (root / "shop.db").exists()
+    assert worktrees.retire(str(root), info, "Prices") == ("", "") and not root.exists()
 
 
 @pytest.mark.skipif(os.name != "nt", reason="only Windows holds back a file that is open")
@@ -187,7 +272,7 @@ def test_the_work_on_a_branch_is_named_before_it_goes(repo, tmp_path, monkeypatc
         commit(chat["worktree"]["root"], "print('two')\n")
         deleted(app, bridge, chat)
         deleted(app, bridge, empty)
-        named = [{"branch": chat["worktree"]["branch"], "project": "shop", "commits": 1, "loose": False}]
+        named = [{"branch": chat["worktree"]["branch"], "project": "shop", "commits": 1, "loose": False, "hidden": []}]
         assert ask(app, bridge, "trash_work", id="")["result"] == named == ask(app, bridge, "trash_work", id=chat["id"])["result"]
         assert ask(app, bridge, "trash_work", id=empty["id"])["result"] == []
         ask(app, bridge, "trash_purge", id="", work="drop")
@@ -281,6 +366,18 @@ def test_the_trash_asks_about_work_that_is_only_on_a_branch(page):  # noqa: F811
     box.get_by_role("button", name="Удалить всё").click()
     expect(box).to_have_count(0)
     assert purged(page)[1:] == [{"id": "", "work": "drop"}]
+
+
+def test_the_trash_names_files_that_git_does_not_see(page):  # noqa: F811
+    window = trash(page, {"branch": "workroom/chat-1", "project": "shop", "commits": 0, "loose": False, "hidden": ["a.db", "b.db", "c.db", "d.db", "out/e.xlsx"]})
+    window.locator('[data-action="trash-purge"]').click()
+    box = page.locator(".settings-confirm")
+    expect(box).to_contain_text("Пропадут и файлы, которых не видит git: a.db, b.db, c.db, d.db и ещё 1.")
+    expect(box).not_to_contain_text("не слили")
+    expect(box.get_by_role("button")).to_have_count(2)
+    box.get_by_role("button", name="Удалить навсегда").click()
+    expect(box).to_have_count(0)
+    assert purged(page) == [{"id": "gone", "work": "drop"}]
 
 
 def test_the_trash_asks_as_ever_when_nothing_is_left_on_a_branch(page):  # noqa: F811

@@ -11,6 +11,7 @@ goes, and the branch with it unless some of its work is nowhere else (retire).
 """
 from __future__ import annotations
 
+import filecmp
 import hashlib
 import os
 import re
@@ -43,7 +44,7 @@ def top(folder) -> str | None:
     if not folder or not Path(folder).is_dir():
         return None
     ok, output = git(folder, "rev-parse", "--show-toplevel", timeout=30)
-    return str(Path(output.splitlines()[-1]).resolve()) if ok and output else None
+    return str(Path(output.splitlines()[0]).resolve()) if ok and output else None
 
 
 def slug(text: str) -> str:
@@ -161,13 +162,12 @@ def merge(info: dict, message: str) -> dict:
 
 
 def remove(info: dict, delete_branch: bool = True) -> dict:
-    """The worktree's folder gone, and its branch with it (what was not merged is lost)."""
-    ok, output = git(info["repo"], "worktree", "remove", "--force", info["root"], timeout=300)
-    if not ok and Path(info["root"]).exists():
-        until = time.monotonic() + 5  # an engine or a console that is ending holds it for a moment more
-        while not folders.remove(info["root"]) and time.monotonic() < until:
-            time.sleep(0.3)
-        git(info["repo"], "worktree", "prune", timeout=60)
+    """The worktree's folder gone, and its branch with it (what was not merged is lost). Not by `git worktree remove`: on Windows
+    it goes through a junction, and a folder of the project that was linked into the worktree (node_modules) was emptied."""
+    until = time.monotonic() + 5  # an engine or a console that is ending holds it for a moment more
+    while not folders.remove(info["root"]) and time.monotonic() < until:
+        time.sleep(0.3)
+    git(info["repo"], "worktree", "prune", timeout=60)
     if delete_branch:
         git(info["repo"], "branch", "-D", info["branch"], timeout=60)
     holder = Path(info["root"]).parent
@@ -176,32 +176,85 @@ def remove(info: dict, delete_branch: bool = True) -> dict:
     return {"ok": True}
 
 
-def alone(repo, tip: str, but: str = "") -> int:
-    """Commits up to tip that no branch (but itself left out), no tag and nothing fetched has."""
+def alone(repo, tip: str, but: str = "") -> int | None:
+    """Commits up to tip that no branch (but itself left out), no tag and nothing fetched has. None: git cannot tell, and what it
+    cannot tell of is not deleted."""
     ok, output = git(repo, "rev-list", "--count", tip, "--not", *([f"--exclude={but}"] if but else []), "--branches", "--remotes", "--tags", timeout=120)
-    return int(output.split()[-1]) if ok and output.split()[-1:] and output.split()[-1].isdigit() else 0
+    first = output.split("\n")[0].strip()  # its warnings come after the answer
+    return int(first) if ok and first.isdigit() else None
+
+
+def _linked(path) -> bool:
+    return os.path.islink(path) or getattr(os.path, "isjunction", lambda _path: False)(path)
+
+
+def inside(root) -> list[str]:
+    """The repositories in the worktree with work that is nowhere else: a clone, a submodule. Git takes each for one link, and what
+    was done in it is not on the chat's branch."""
+    from sim_gui.engine.command_snapshots import SKIP_DIRECTORIES
+    found = []
+    for folder, names, files in os.walk(root):
+        if folder != str(root) and (".git" in names or ".git" in files):
+            names.clear()
+            ok, dirty = git(folder, "status", "--porcelain", timeout=120)
+            told, count = git(folder, "rev-list", "--count", "HEAD", "--branches", "--not", "--remotes", timeout=120)
+            there = lambda ref: git(folder, "rev-parse", "--verify", "--quiet", ref, timeout=30)[0]  # noqa: E731, B023
+            if not ok or dirty or there("refs/stash") or there("HEAD") and (not told or count.split("\n")[0].strip() != "0"):
+                found.append(Path(folder).relative_to(root).as_posix())
+        names[:] = [name for name in names if name not in SKIP_DIRECTORIES and not _linked(os.path.join(folder, name))]
+    return found
+
+
+def hidden(info: dict) -> list[str]:
+    """Files git does not see, so they are on no branch, and that are not in the project either: a key, a database, a report. What
+    is made anew by itself (dependencies, a cache, a log) is no loss."""
+    from sim_gui.engine.command_snapshots import REMADE, REMADE_FOLDERS
+    root, repo = Path(info["root"]), Path(info["repo"])
+
+    def own(path):
+        name = path.relative_to(root)
+        if REMADE.fullmatch(path.name) or REMADE_FOLDERS.intersection(name.parts):
+            return False
+        try:
+            return not (repo / name).is_file() or not filecmp.cmp(path, repo / name, shallow=False)
+        except OSError:
+            return True
+    found = []
+    _, output = git(root, "-c", "core.quotePath=false", "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", timeout=120)
+    for line in output.splitlines():
+        path = root / line
+        if _linked(path):
+            continue
+        if path.is_file():
+            found += [line] * own(path)
+        elif path.is_dir() and not REMADE_FOLDERS.intersection(Path(line).parts):
+            for folder, names, files in os.walk(path):
+                names[:] = [name for name in names if name != ".git" and not _linked(os.path.join(folder, name))]
+                found += [Path(folder, name).relative_to(root).as_posix() for name in files if own(Path(folder, name))]
+    return sorted(found)
 
 
 def unmerged(info: dict) -> dict | None:
-    """The work that is on this branch and nowhere else; loose: some of it is not even committed. None: there is none."""
-    loose = False
+    """The work that is on this branch and nowhere else; loose: some of it is not even committed, or git cannot tell; hidden: files
+    that go with the folder whatever is done with the branch. None: there is nothing of it."""
+    loose, unseen = False, []
     if Path(info["root"]).is_dir():
         ok, output = git(info["root"], "status", "--porcelain", timeout=120)
-        loose = not ok or bool(output)
+        loose, unseen = not ok or bool(output) or bool(inside(info["root"])), hidden(info)
     commits = alone(info["repo"], f"refs/heads/{info['branch']}", info["branch"]) if info["branch"] else 0
-    return {"branch": info["branch"], "commits": commits, "loose": loose} if commits or loose else None
+    if commits is None:  # deleted meanwhile, or git cannot say
+        commits, loose = 0, loose or git(info["repo"], "show-ref", "--verify", f"refs/heads/{info['branch']}", timeout=30)[0]
+    return {"branch": info["branch"], "commits": commits, "loose": loose, "hidden": unseen} if commits or loose or unseen else None
 
 
 def rescue(info: dict, message: str) -> tuple[str, str]:
     """What is not committed yet goes to the branch. It is kept, not published: no hook, no signature and no missing name of the
     person's stands in the way. ("", "") when it is there, else what keeps it out (see retire)."""
     root = info["root"]
-    ok, output = git(root, "-c", "core.quotePath=false", "ls-files", "--others", "--exclude-standard", timeout=120)
-    if not ok:
-        return "git", output[-300:]
-    inside = [line[:-1] for line in output.splitlines() if line.endswith("/")]
-    if inside:  # git takes a repository for one link, and none of its files
-        return "inside", ", ".join(inside)
+    if not git(root, "status", "--short", timeout=120)[0]:
+        return "git", git(root, "status", "--short", timeout=120)[1][-300:]
+    if own := inside(root):
+        return "inside", ", ".join(own)
     ok, output = git(root, "add", "-A", timeout=600)
     if not ok:
         return "git", output[-300:]
@@ -213,11 +266,12 @@ def rescue(info: dict, message: str) -> tuple[str, str]:
     return ("", "") if ok else ("git", output[-300:])
 
 
-def retire(root: str, info: dict | None, message: str, drop: bool = False) -> tuple[str, str]:
+def retire(root: str, info: dict | None, message: str, drop: bool = False, unasked: bool = False) -> tuple[str, str]:
     """Nobody works in this worktree any more: the folder goes, and the branch too, unless some of its work is nowhere else. What
     is not committed goes to the branch first; what cannot be put there keeps the folder. info: None when nobody has the record of
-    it. drop: the person gave that work up. Returns ("", ""), or why the folder stays: "open" (a program holds it), "inside" (a
-    repository of its own is in it) or "git", with git's words."""
+    it. drop: the person gave that work up. unasked: nobody was told that the folder goes, and files git does not see keep it.
+    Returns ("", ""), or why the folder stays: "open" (a program holds it), "inside" (a repository of its own is in it), "hidden"
+    or "git", with git's words."""
     there = Path(root).is_dir()
     info = info or (read(root) if there else None)
     if info is None:
@@ -229,17 +283,22 @@ def retire(root: str, info: dict | None, message: str, drop: bool = False) -> tu
     else:
         repo, branch = info["repo"], info["branch"]
         if there:
+            if unasked and (unseen := hidden(info)):
+                return "hidden", ", ".join(unseen[:4])
             kept_out = rescue(info, message)
             if kept_out[0]:
                 return kept_out
             if not git(root, "symbolic-ref", "--quiet", "HEAD", timeout=30)[0]:  # on no branch: such commits would go with the folder
                 ok, tip = git(root, "rev-parse", "HEAD", timeout=30)
-                if ok and alone(repo, tip):
+                tip = tip.split("\n")[0].strip()
+                if not ok:
+                    return "git", tip[-300:]
+                if alone(repo, tip) != 0:
                     ok, output = git(repo, "branch", f"{branch or PREFIX + 'kept'}-{tip[:7]}", tip, timeout=60)
                     if not ok:
                         return "git", output[-300:]
         remove(info, delete_branch=False)
-        if branch and not alone(repo, f"refs/heads/{branch}", branch):
+        if branch and alone(repo, f"refs/heads/{branch}", branch) == 0:
             git(repo, "branch", "-D", branch, timeout=60)
     return ("open", "") if Path(root).exists() else ("", "")
 
