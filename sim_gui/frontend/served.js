@@ -121,6 +121,8 @@ window.ServedPage = (() => {
       try {
         return await ask(method, args);
       } catch (error) {
+        const what = String(error.wrong?.values?.what);
+        if (error.wrong?.key === "servedOpensNothing" && /^https?:/i.test(what)) return own.open_url({ url: what });
         if (!String(error.wrong?.key).startsWith("pathWanted")) throw error;
         const paths = await path(error.wrong.values || {});
         return paths ? ask(method, args, paths) : null;

@@ -6645,5 +6645,6 @@
   "serveClosed": "Nothing is open to the outside: the page is seen only through your SSH.",
   "serveOpened": "Open to the network: {list}. The page itself is seen only through your SSH.",
   "serveNextDay": "the next task {day} at {time}",
-  "serveStopped": "The page is closed."
+  "serveStopped": "The page is closed.",
+  "servedOpensNothing": "This is on the other computer: {what}"
 }

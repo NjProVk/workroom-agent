@@ -988,7 +988,7 @@ class Bridge(QObject):
         if self.blind():
             opener = shutil.which("xdg-open")
             if opener is None:
-                raise Wrong(f"This cannot be opened from here: {target}", "consoleOpensNothing", what=target.toString() if isinstance(target, QUrl) else str(target))
+                raise Wrong(f"This cannot be opened from here: {target}", "servedOpensNothing", what=target.toString() if isinstance(target, QUrl) else str(target))
             subprocess.Popen([opener, target.toString() if isinstance(target, QUrl) else str(target)], env={**os.environ, **self.on_that_screen()}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             return
         self.make_way()
@@ -997,7 +997,8 @@ class Bridge(QObject):
     def for_the_screen(self, what):
         """Whoever asks from a terminal may be at the other end of an SSH line: nothing is opened on this computer's screen for them."""
         if self.viewer is not self.page:
-            raise Wrong(f"A terminal opens nothing on the screen: {what}", "consoleOpensNothing", what=str(what))
+            key = "servedOpensNothing" if self.viewer.draws_page else "consoleOpensNothing"
+            raise Wrong(f"Nothing is opened on the screen of this computer for somebody elsewhere: {what}", key, what=str(what))
 
     def open_own(self, action, value) -> str:
         """What the user has set up to be opened or started with one press: an item of the tray's menu, a key of their
