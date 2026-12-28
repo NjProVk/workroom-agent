@@ -143,7 +143,8 @@ class Listing:
         room, one, gap = self.room, self.chosen(), [[]] if rows > 13 else []
         head = [(t(self.title), "b"), ("   ", "")] + ([(t("consoleFind") + " ", "d"), (self.find.text, "")] if self.typing is None else [])
         cursor = (0, min(wide(head), room - 1))
-        head = [row(head, self.right() or [], room)]
+        right = self.right() or []
+        head = [row(head, right if wide(head) + 2 + wide(right) <= room else [], room)]  # it is whole, or it is not there: half a command helps nobody
         about, place = self.under(one, room, max(3, (rows - 2) // 2))
         note = [cut_line([({"r": "✗ ", "g": "✓ ", "y": "! "}.get(self.told[0], "· "), self.told[0] or "d"), (self.told[1], "")], room)] if self.told else []
         if not note and self.talk.asking is not None and not self.minds(self.talk.chats.open):

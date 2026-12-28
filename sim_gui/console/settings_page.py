@@ -103,6 +103,8 @@ class Settings(Listing):
             return (t("consoleKept"), "") if value else (t("consoleNotKept"), "d")
         if one.kind == "rights":
             return t(RIGHTS.get(value, "rightsAsk")), "y" if value == "bypassPermissions" else ""
+        if one.key == "theme" and value in ("light", "dark"):
+            return t(value), ""
         if one.kind == "language":
             return str(i18n.strings(str(value)).get("languageName") or value), ""
         if one.kind == "sampling" and value is None:

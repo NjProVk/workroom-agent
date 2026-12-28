@@ -101,22 +101,26 @@ class Steps:
         searches = [block for block in blocks if block["name"] in SEARCHES and block not in missing]
         parts = []
         if read:
-            parts.append(t("stepRead", name=read[0]) if len(read) == 1 else t("stepReadMany", files=t.count("layerFiles", len(read))))
+            parts.append(self.begun(not parts, "stepRead", name=read[0]) if len(read) == 1 else self.begun(not parts, "stepReadMany", files=t.count("layerFiles", len(read))))
         if listed:
-            parts.append(t("stepListed", name=listed[0]) if len(listed) == 1 and listed[0] != "." else t("stepListedHere") if len(listed) == 1
-                         else t("stepListedMany", folders=t.count("folders", len(listed))))
+            parts.append(self.begun(not parts, "stepListed", name=listed[0]) if len(listed) == 1 and listed[0] != "." else self.begun(not parts, "stepListedHere") if len(listed) == 1
+                         else self.begun(not parts, "stepListedMany", folders=t.count("folders", len(listed))))
         if searches:
             words = list(dict.fromkeys(one_line((block.get("args") or {}).get("query") or (block.get("args") or {}).get("pattern"), 40) for block in searches))
             found = self.found(searches)
             if len(words) == 1 and not read and not listed:
-                parts.append(t("stepSearched", words=words[0]) + (f": {found}" if found else ""))
+                parts.append(self.begun(not parts, "stepSearched", words=words[0]) + (f": {found}" if found else ""))
             elif found:
-                parts.append(t("stepFound", what=found) if found != t("stepNothing") else found)
+                parts.append(self.begun(not parts, "stepFound", what=found) if found != t("stepNothing") else self.begun(not parts, "stepNothing"))
         if missing and not parts:
             gone = missing[-1]
             return [(self.now(gone), "")], [(t("stepNotThere" if gone.get("state") != "error" else "stepWentWrong"), "r")]
-        said = ", ".join(part if not number else part[:1].lower() + part[1:] for number, part in enumerate(parts))
-        return [(said[:1].upper() + said[1:], "")], self.took(*blocks)
+        return [(", ".join(parts), "")], self.took(*blocks)
+
+    def begun(self, large: bool, key: str, **values) -> str:
+        """The words, their first letter large or small. A name they begin with stays as it is: "cart.py gelesen"."""
+        said = self.words(key, **values)
+        return said if self.words(key).startswith("{") else (said[:1].upper() if large else said[:1].lower()) + said[1:]
 
     def found(self, blocks) -> str:
         """"2 places", "5 files", "nothing": what the searches brought, when they say it."""

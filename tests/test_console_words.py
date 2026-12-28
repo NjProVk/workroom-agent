@@ -9,6 +9,7 @@ import re
 import pytest
 
 from sim_gui import i18n
+from sim_gui.console.text import width
 from sim_gui.console.words import Words
 
 CONSOLE = Path(i18n.__file__).parent / "console"
@@ -64,6 +65,15 @@ def test_no_word_is_left_that_nobody_says():
     prefixes = set(re.findall(r'"(\w+_)"', code)) | set(re.findall(r'f"(\w+_){', code))
     keys = [key for key in json.loads((i18n.FOLDER / "en.json").read_text(encoding="utf-8")) if re.match(r"(?:console|reader|run)[A-Z]", key)]
     assert [key for key in keys if f'"{key}"' not in everything and f"'{key}'" not in everything and f".{key}" not in everything and not any(key.startswith(one) for one in prefixes)] == []
+
+
+@pytest.mark.parametrize("language", sorted(i18n.names()))
+def test_the_keys_of_a_list_have_room_in_eighty_columns(language):
+    """What has no room is left out, and in a usual window nothing is."""
+    t, lists = Words(language), ("Open New Rename Trash", "Change Add Away", "Who Add OpenLock", "Close Add", "Add Delete", "Add Out", "Turn Run", "Open Add RunQueue Out", "Open Add StopQueue Out",
+                                 "Pause Look Delete", "Watch Look Delete", "Value Turn Back", "Write Forget")
+    keys = [[*(t("consoleKey" + key) for key in one.split()), t("askKeyEsc")] for one in lists] + [[t("askPress", digits="1, 2, 3 or 4"), t("askKeyBefore"), t("askKeyStop")]]
+    assert [one for one in keys if sum(map(width, one)) + 3 * (len(one) - 1) > 80] == []
 
 
 def test_a_value_may_have_any_name():
