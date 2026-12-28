@@ -29,12 +29,17 @@ class Once:
             then(result, refused)
 
 
-def asked(data, words: Words, folder: str, act) -> int:
-    """act(once) prints what was wanted; the exit code. An app that does not come is told of as in a conversation."""
+def asked(data, words: Words, folder: str, act, report=None) -> int:
+    """act(once) prints what was wanted; the exit code. An app that does not come is told of as in a conversation. report(): where a check says
+    so (check.py)."""
     try:
         once = Once(reach(data), words, folder)
     except NoApp as error:
         from .talk import no_app
+        if report is not None:
+            from .check import app_is_not_there
+            app_is_not_there(report(), no_app(words, error))
+            return 1
         for line in no_app(words, error):
             print("".join(text for text, _style in line), file=sys.stderr)
         return 1

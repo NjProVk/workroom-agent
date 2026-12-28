@@ -34,7 +34,7 @@ from .secret_desk import without_secrets
 from .webhooks import WebhookServer
 from .scheme_team import EVENTS as TEAM_EVENTS
 from .schemes import GOING, SchemeRunner
-from agent_sim.core import agent_trash, folders, text_files
+from agent_sim.core import agent_trash, folders, hosts, text_files
 from .services.programs import PROGRAM_TOOLS
 from .services.settings import DEFAULTS, Settings, atomic_json
 from .services.store import BEGAN, Store, agents_at_work, now, apply_event, backup_sessions, mend_continuation
@@ -3030,6 +3030,8 @@ class Bridge(QObject):
                 self.background(identifier, providers.detect_local)
             elif method == "setup_check":
                 self.setup_check(identifier, args)
+            elif method == "model_check":
+                self.model_check(identifier, args)
             elif method == "setup_finish":
                 self.reply(identifier, self.finish_setup(args))
             elif method == "settings_export":
@@ -4308,6 +4310,25 @@ class Bridge(QObject):
         public = self.settings.public()
         self.notify("settings", public)
         return {**(result or {}), "proxies": public["proxies"]}
+
+    def model_check(self, identifier, args):
+        """A short question to the model in use, or to one that is typed (url, key, model, provider). A server of the user's own that answers in a
+        chat just now is left to it: it takes one after another, and the question would wait or break in."""
+        from .services import model_check
+        values, url = self.settings.values, str(args.get("url") or "").strip()
+        host = url or values.get("ollama_host") or connections.USUAL
+        model = str(args.get("model") or ("" if url else values.get("model")) or "")[:200]
+        key = str(args.get("key") or "").strip()
+        about = {"host": host, "model": model, "saved_key": not key and bool(self.main_key(host))}
+        if not (url or values.get("ollama_host") or model):  # nothing was chosen yet
+            self.reply(identifier, {**about, "ok": False, "why": "consoleNoModel", "detail": "", "models": [], "local": True})
+            return
+        busy = any(session["status"] in {"running", "starting"} and connections.same((self.process_options.get(sid) or {}).get("ollama_host"), host) for sid, session in self.sessions.items())
+        if busy and hosts.is_local(host):
+            self.reply(identifier, {**about, "ok": True, "busy": True, "local": True})
+            return
+        key, provider = key or self.main_key(host), str(args.get("provider") or ("auto" if url else values.get("api_provider")) or "auto")
+        self.background(identifier, lambda: {**about, **model_check.check(host, key, model, provider)})
 
     def setup_check(self, identifier, args):
         """The models of the server at an address, with the key typed for it, else the saved one: the chat's own or,
