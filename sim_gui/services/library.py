@@ -43,6 +43,7 @@ create index if not exists chunks_doc on chunks (doc, page, position);
 create virtual table if not exists chunks_fts using fts5 (text, heading, content='chunks', content_rowid='id',
     tokenize='unicode61 remove_diacritics 2');
 create table if not exists vectors (chunk integer primary key, model text, vector blob);
+create table if not exists stamps (doc text primary key, size integer, written integer);
 """
 
 
@@ -274,43 +275,54 @@ class Shelf:
         kind = KINDS.get(source.suffix.lower())
         if kind is None:
             raise ValueError(f"{source.name}: this kind of file cannot be read yet (PDF, Word .docx, text, Markdown, HTML)")
-        size = source.stat().st_size
-        if size > FILE_LIMIT:
+        there = source.stat()
+        if there.st_size > FILE_LIMIT:
             raise ValueError(f"{source.name} is larger than {FILE_LIMIT // 2 ** 20} MB")
-        row = {"id": uuid.uuid4().hex[:12], "name": source.name[:200], "kind": kind, "source": str(source.resolve()), "size": size,
+        row = {"id": uuid.uuid4().hex[:12], "name": source.name[:200], "kind": kind, "source": str(source.resolve()), "size": there.st_size,
                "refresh": ""}
         copy = self.copy_path(row)
-        self.bring(source, copy)
+        shutil.copyfile(source, copy)
         try:
-            return self.insert(row)
+            made = self.insert(row)
         except Exception:
             # Already in the library, or the library is full: the copy just made is not kept.
             copy.unlink(missing_ok=True)
             raise
+        self.stamp(row["id"], there)
+        return made
 
-    @staticmethod
-    def bring(source, copy):
-        """The copy bears the time of the file it was made of."""
-        there = os.stat(source)
-        shutil.copyfile(source, copy)
-        os.utime(copy, ns=(there.st_atime_ns, there.st_mtime_ns))
+    def stamp(self, identifier, there):
+        """there: what the disk said of the file before it was copied. One written meanwhile is another one at the next look."""
+        with self.open() as base:
+            base.execute("insert or replace into stamps values (?, ?, ?)", (identifier, there.st_size, there.st_mtime_ns))
 
-    def differs(self, row, settled=0.0) -> bool:
-        """The file was written since it was read (settled: that many seconds ago or more, not this very moment). One that is gone
-        is as it was read; one that was dropped on the page has no place on the disk."""
+    def stamps(self) -> dict:
+        with self.open() as base:
+            return {row["doc"]: (row["size"], row["written"]) for row in base.execute("select * from stamps")}
+
+    def differs(self, row, settled=0.0, stamps=None) -> bool:
+        """The file is not the one that was read: written since (settled: that many seconds ago or more, not this very moment), or an
+        earlier one put back. One that is gone is as it was read; one that was dropped on the page has no place on the disk."""
         if row["kind"] == "url" or str(row["source"]).startswith("upload:"):
             return False
         try:
-            there, copy = os.stat(row["source"]), os.stat(self.copy_path(row))
+            there = os.stat(row["source"])
+            if 0 <= time.time() - there.st_mtime < settled:
+                return False
+            seen = (self.stamps() if stamps is None else stamps).get(row["id"])
+            if seen is not None:
+                return (there.st_size, there.st_mtime_ns) != seen
+            copy = os.stat(self.copy_path(row))  # of a version before 0.11.2: the copy bears the time it was made at
         except OSError:
             return False
-        if 0 <= time.time() - there.st_mtime < settled or row["status"] == "failed" and there.st_mtime <= (row["updated"] or 0):
+        if row["status"] == "failed" and there.st_mtime <= (row["updated"] or 0):
             return False
         return there.st_size != copy.st_size or there.st_mtime_ns > copy.st_mtime_ns
 
     def stale(self, settled=0.0) -> list[dict]:
-        """What is to be read: files written since they were, and what the app was closed over."""
-        return [row for row in self.docs() if row["status"] in {"queued", "parsing"} or self.differs(row, settled)]
+        """What is to be read: files that are not as they were read, and what the app was closed over."""
+        stamps = self.stamps()
+        return [row for row in self.docs() if row["status"] in {"queued", "parsing"} or self.differs(row, settled, stamps)]
 
     def take(self, row, again=False) -> bool:
         """The file as it is now in place of the copy it was read from. False: there is nothing new in it, or it is not to be had
@@ -320,16 +332,18 @@ class Shelf:
         copy = self.copy_path(row)
         part = copy.with_name(copy.name + ".new")
         try:
-            size = os.stat(row["source"]).st_size
-            if size > FILE_LIMIT:
+            there = os.stat(row["source"])
+            if there.st_size > FILE_LIMIT:
+                self.stamp(row["id"], there)
                 raise ValueError(f"{row['name']} is larger than {FILE_LIMIT // 2 ** 20} MB")
-            self.bring(row["source"], part)
+            shutil.copyfile(row["source"], part)
             new = hashlib.sha1(part.read_bytes()).hexdigest() != row["hash"]
             os.replace(part, copy)
         except OSError:
             part.unlink(missing_ok=True)
             return False
-        self.set(row["id"], size=size)
+        self.stamp(row["id"], there)
+        self.set(row["id"], size=there.st_size)
         return new
 
     def add_url(self, url: str, refresh: str = "") -> dict:
@@ -353,9 +367,32 @@ class Shelf:
 
     def moved(self, place):
         """place(source): where a document's file is, now that the project's folder is elsewhere."""
-        for row in self.docs():
-            if row["kind"] != "url" and place(row["source"]) != row["source"]:
-                self.set(row["id"], source=place(row["source"]))
+        rows = [(place(row["source"]), row["id"]) for row in self.docs() if row["kind"] != "url"]
+        with self.open() as base:
+            base.executemany("update docs set source = ? where id = ?", rows)
+
+    def adopt(self, other, place):
+        """The documents of another library that are not in this one, with all that was read in them. place: see moved."""
+        here, stamps = {row["source"] for row in self.docs()}, other.stamps()
+        for row in other.docs():
+            source = row["source"] if row["kind"] == "url" else place(row["source"])
+            if source in here:
+                continue
+            for copy in other.files.glob(row["id"] + ".*"):
+                shutil.copyfile(copy, self.files / copy.name)
+            with other.open() as base:
+                chunks = base.execute("select c.*, v.model, v.vector from chunks c left join vectors v on v.chunk = c.id where c.doc = ? order by c.id",
+                                      (row["id"],)).fetchall()
+            with self.open() as base:
+                base.execute(f"insert into docs values ({', '.join('?' * len(row))})", tuple({**row, "source": source}.values()))
+                if row["id"] in stamps:
+                    base.execute("insert or replace into stamps values (?, ?, ?)", (row["id"], *stamps[row["id"]]))
+                for one in chunks:
+                    chunk = base.execute("insert into chunks (doc, page, position, heading, text) values (?, ?, ?, ?, ?)",
+                                         (one["doc"], one["page"], one["position"], one["heading"], one["text"])).lastrowid
+                    base.execute("insert into chunks_fts (rowid, text, heading) values (?, ?, ?)", (chunk, one["text"], one["heading"]))
+                    if one["vector"] is not None:
+                        base.execute("insert into vectors values (?, ?, ?)", (chunk, one["model"], one["vector"]))
 
     def set(self, identifier, **values):
         if not values:
@@ -377,6 +414,7 @@ class Shelf:
         with self.open() as base:
             self.clear_chunks(base, identifier)
             base.execute("delete from docs where id = ?", (identifier,))
+            base.execute("delete from stamps where doc = ?", (identifier,))
         # Every copy of it: a web page that turned out to be a PDF is kept as <id>.pdf, not <id>.html.
         for copy in [self.copy_path(row), *self.files.glob(row["id"] + ".*")]:
             try:
@@ -499,16 +537,17 @@ class Shelf:
         scored.sort(reverse=True)
         return [chunk for _score, chunk in scored[:limit]]
 
-    def without_vectors(self, model: str, limit=64) -> list[dict]:
-        with self.open() as base:
-            return [dict(row) for row in base.execute(
-                "select c.id, c.text, c.heading from chunks c left join vectors v on v.chunk = c.id and v.model = ? "
-                "where v.chunk is null order by c.id limit ?", (model, limit))]
+    LACKING = "from chunks c left join vectors v on v.chunk = c.id and v.model = ? where v.chunk is null"
 
-    def vectors_left(self, model: str) -> int:
+    def without_vectors(self, model: str, limit=64, closed=()) -> list[dict]:
+        """closed: documents whose words do not go to that model."""
         with self.open() as base:
-            return base.execute("select count(*) from chunks c left join vectors v on v.chunk = c.id and v.model = ? where v.chunk is null",
-                                (model,)).fetchone()[0]
+            return [dict(row) for row in base.execute(f"select c.id, c.text, c.heading {self.LACKING} and c.doc not in ({', '.join('?' * len(closed))}) "
+                                                      "order by c.id limit ?", (model, *closed, limit))]
+
+    def vectors_left(self, model: str, closed=()) -> int:
+        with self.open() as base:
+            return base.execute(f"select count(*) {self.LACKING} and c.doc not in ({', '.join('?' * len(closed))})", (model, *closed)).fetchone()[0]
 
     def save_vectors(self, model: str, rows):
         with self.open() as base:
@@ -535,7 +574,7 @@ class Shelf:
             return None
         with self.open() as base:
             rows = base.execute("select heading, text from chunks where doc = ? and page = ? order by position", (found["id"], int(page))).fetchall()
-        return {"name": found["name"], "page": int(page), "pages": found["pages"], "text": "\n\n".join(row["text"] for row in rows)}
+        return {"doc": found["id"], "name": found["name"], "page": int(page), "pages": found["pages"], "text": "\n\n".join(row["text"] for row in rows)}
 
 
 def joined(*rankings, limit=8) -> list[int]:

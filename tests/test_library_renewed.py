@@ -44,6 +44,19 @@ def test_a_file_written_since_is_read_again(shelf, tmp_path):
     assert [one.name for one in shelf.files.iterdir()] == [row["id"] + ".md"] and shelf.doc(row["id"])["status"] == "ready"
 
 
+def test_an_earlier_file_put_back_is_read_again(shelf, tmp_path):
+    """From a copy or an archive: with the time of then, and as long as the one it replaces."""
+    path = tmp_path / "prices.md"
+    before = path.stat()
+    written(path, NEW)
+    shelf.read(shelf.stale()[0]["id"])
+    assert "990" in found(shelf)
+    written(path, OLD)
+    os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+    shelf.read(shelf.stale(settled=2)[0]["id"])
+    assert "450" in found(shelf) and "990" not in found(shelf) and shelf.stale() == []
+
+
 def test_a_file_only_saved_again_is_not(shelf, tmp_path, monkeypatch):
     (row,), times, read = shelf.docs(), [], library.read_text
     monkeypatch.setattr(library, "read_text", lambda *args: (times.append(1), read(*args))[1])
@@ -56,9 +69,9 @@ def test_a_file_only_saved_again_is_not(shelf, tmp_path, monkeypatch):
 
 
 def test_a_library_of_an_earlier_version_is_not_read_anew_as_a_whole(shelf, tmp_path):
-    """Its copies bear the time they were made at."""
-    (copy,) = shelf.files.iterdir()
-    os.utime(copy)
+    """Its copies bear the time they were made at, and nothing else tells what they were made of."""
+    with shelf.open() as base:
+        base.execute("delete from stamps")
     assert shelf.stale() == []
     written(tmp_path / "prices.md", NEW)
     os.utime(tmp_path / "prices.md", (time.time() + 5, time.time() + 5))

@@ -454,6 +454,11 @@ class LockGuard:
         self.exit.save()
         self.event("read", lock, name, target)
 
+    def let_in(self, names, tool):
+        """The words of these closed files came from the project's library to a model of the user's own (sim_gui/library_hub.py)."""
+        for name in names:
+            self.opened(self.locks.of(self.project / name) or Lock(name, "", "own"), tool, name)
+
     def refuse(self, lock, name, target, own, leaves=False):
         self.event("refused", lock, name, target)
         if not self.tried(lock, name, target, 1):

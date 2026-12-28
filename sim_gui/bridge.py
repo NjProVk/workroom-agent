@@ -3040,8 +3040,6 @@ class Bridge(QObject):
         if roots:
             current["rule_roots"] = roots
         current.update(self.chat_rules(session))
-        # Settings -> Research: the project's library, by its documents' names (None: no library).
-        current["library"] = self.library.listed(session)
         # A chat's tools do not change under it (services/store.py, BEGAN): what is switched on in Settings when it begins
         # is what it has. One from before has its tools of then, and none of those that came since.
         began = session.setdefault("began", BEGAN)
@@ -3062,6 +3060,8 @@ class Bridge(QObject):
             profile = None  # a closed project, or a chat that read closed files: no cloud model takes over
         if profile:
             current.update(external_models.as_chat_model(profile), fallback_profile=profile["id"])
+        # Settings -> Research: the project's library, by its documents' names (None: no library), for the model that answers.
+        current["library"] = self.library.listed(session, current)
         # The agent is told it works in a throwaway folder, not in a user's project.
         current["temporary_project"] = bool(session.get("temporary"))
         return self.lock_desk.place(self.program_hub.place(current, session), session)
@@ -3443,7 +3443,7 @@ class Bridge(QObject):
                       "terminal": self.terminal_host.unseen(session["id"]),
                       "brief": self.brief_texts(session, args),
                       # What came to the project's library since the list in the system prompt was made, and what left it.
-                      "library": self.library.news(session, current.get("library")),
+                      "library": self.library.news(session, current.get("library"), current),
                       # That the project's folder is elsewhere now: the paths said before lead nowhere.
                       "folder_moved": session.pop("folder_moved", None),
                       # Settings -> Generation: foreign scripts in the answer and look-alike letters in calls.

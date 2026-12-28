@@ -777,11 +777,15 @@ class DesktopTools:
         """The app searches and reads; the engine only asks, so the key of an embeddings address
         never comes here."""
         def ask(kind, payload, timeout=60):
-            reply = self.worker.request(kind, payload, timeout=timeout)
+            # Which documents a lock leaves to it depends on whose model asks.
+            locks = getattr(self.worker, "locks", None)
+            reply = self.worker.request(kind, {**payload, "own": locks.own()} if locks is not None else payload, timeout=timeout)
             if not isinstance(reply, dict):
                 return None, "Error: the desktop app did not answer."
             if reply.get("error"):
                 return None, "Error: " + str(reply["error"])
+            if locks is not None and reply.get("locked"):
+                locks.let_in(reply["locked"], kind)
             return reply, ""
 
         def late(reply):
