@@ -486,6 +486,13 @@ class SchemeRunner(QObject):
                 self.bridge.mark(session)
 
     def delete(self, identifier: str) -> dict:
+        """Its runs end with it: they would go on, and the window has no Stop for the run of a scheme that is gone."""
+        waiting, self.waiting = self.waiting, [row for row in self.waiting if row[0] != identifier]
+        for scheme_id, _task, origin in waiting:
+            if scheme_id == identifier and callable((origin or {}).get("failed")):
+                origin["failed"]("This scheme no longer exists")
+        for run in [run for run in self.runs.values() if run["scheme_id"] == identifier and run["status"] in GOING]:
+            self.stop(run["id"])
         self.settings.values["schemes"] = [row for row in self.rows() if row["id"] != identifier]
         self.settings.keep()
         return self.public()
@@ -1002,7 +1009,7 @@ class SchemeRunner(QObject):
         for chat in run["chats"].values():
             self.by_chat.pop(chat, None)
             if scheme.get("close_engines", True):
-                self.bridge.replace_process(chat)
+                self.let_go(chat)
         after = scheme["after"]
 
         def steps():
@@ -1063,8 +1070,17 @@ class SchemeRunner(QObject):
         run["status"] = "running"
         self.finish(run, "stopped", run.get("last_output", ""), "")
         if chat:
-            self.bridge.replace_process(chat)
+            self.let_go(chat)
         return self.public()
+
+    def let_go(self, chat: str):
+        """The engine of a run's chat ends with the run, and nothing it says after that is heard: a turn it was in the middle of,
+        or was only rising for, ends here. The chat would be "starting" for ever, and could not even be deleted."""
+        self.bridge.replace_process(chat)
+        session = self.bridge.sessions.get(chat)
+        if session is not None and session["status"] != "idle":
+            apply_event(session, {"type": "worker_exit", "payload": None})
+            self.bridge.mark(session, True)
 
     def close(self):
         for run in self.runs.values():

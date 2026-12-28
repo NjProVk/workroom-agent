@@ -1337,7 +1337,11 @@ window.SchemesPage = (function schemesPage() {
           }
           return true;
         case "scheme-delete":
-          if (!view.scheme.id || !await ask({ title: t("schemeDeleteConfirm").replace("{name}", view.scheme.name), yes: t("promptDelete") })) return true;
+          if (!view.scheme.id) return true;
+          {
+            const works = view.data.runs.some((run) => run.scheme_id === view.scheme.id && !run.finished);
+            if (!await ask({ title: t("schemeDeleteConfirm").replace("{name}", view.scheme.name), text: works ? t("schemeDeleteWorks") : "", yes: t(works ? "schemeStopDelete" : "promptDelete") })) return true;
+          }
           view.data = await rpc("scheme_delete", { id: view.scheme.id });
           view.scheme = view.data.schemes[0] ? copy(view.data.schemes[0]) : normal(template("template"));
           view.dirty = !view.data.schemes.length;

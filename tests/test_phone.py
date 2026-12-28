@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import http.client
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import socket
 import threading
@@ -322,10 +323,30 @@ def test_the_server_follows_the_settings_and_stops_with_them(phone_app):
     from sim_gui.services import settings_transfer
     exported = settings_transfer.export(bridge.settings.values, bridge.settings.defaults(), "1")["settings"]
     assert not [name for name in exported if "phone" in name and name != "phone_view_only"]
-    # A port that is taken says so instead of failing silently.
-    with socket.socket() as taken:
-        taken.bind(("0.0.0.0", 0))
-        taken.listen(1)
-        bridge.update_configuration({"phone_page": True, "phone_port": taken.getsockname()[1]})
-        if bridge.phone.httpd is None:  # (some systems let two sockets share a port)
-            assert "Cannot listen" in bridge.phone.action({"action": "state"})["error"]
+
+
+@pytest.mark.parametrize("which", ["phone", "webhooks"])
+def test_a_port_another_program_answers_at_is_not_taken_for_ones_own(tmp_path, monkeypatch, which):
+    """Windows gives one port to two programs that ask for it as Python's own servers do: the app said "it works", and the
+    other one answered at its address."""
+    monkeypatch.setattr(phone, "HOST", "127.0.0.1")
+    _app, bridge, _chat = bridge_with_chat(tmp_path, {"language": "ru"})
+    stranger = ThreadingHTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
+    port = stranger.server_address[1]
+    server = getattr(bridge, which)
+    state = lambda: bridge.phone.view() if which == "phone" else bridge.webhooks.public()
+    try:
+        if which == "phone":
+            bridge.update_configuration({"phone_page": True, "phone_port": port})
+        else:
+            server.configure({"enabled": True, "port": port})
+        assert server.httpd is None and state()["running"] is False
+        assert state()["error"] == f"Порт {port} уже занят. Выбери другой номер порта"
+        stranger.server_close()  # it has ended: the same port is the app's now, and nobody else's
+        server.apply()
+        assert state()["running"] is True and state()["error"] == ""
+        with pytest.raises(OSError):
+            ThreadingHTTPServer(("127.0.0.1", port), BaseHTTPRequestHandler)
+    finally:
+        stranger.server_close()
+        bridge.close()

@@ -188,8 +188,10 @@ window.ModelServers = (function modelServers() {
         `<div class="prompt-card-body"><strong>${escape(row.name)}${row.engine_name ? `<em class="prompt-badge">${escape(row.engine_name)}</em>` : ""}` +
         `<em class="prompt-badge server-state ${row.state === "ready" ? "on" : ""}" data-server-state>${escape(t("launchState_" + row.state))}` +
         `${row.state === "failed" || row.state === "exited" ? (row.code == null ? "" : " · " + escape(String(row.code))) : ""}</em>` +
-        (row.warning ? `<em class="prompt-badge server-warning" data-server-warning title="${escape(t("launchReadyFailed"))}">${escape(t("launchReadyFailedShort"))}</em>` : "") +
-        `</strong><small>${escape(about(row))}</small></div><span class="inline-actions">` +
+        (row.warning === "ready_command" ? `<em class="prompt-badge server-warning" data-server-warning title="${escape(t("launchReadyFailed"))}">${escape(t("launchReadyFailedShort"))}</em>` : "") +
+        `</strong><small>${escape(about(row))}</small>` +
+        (row.warning === "taken" ? `<small class="server-taken">${escape(row.taken_by ? t("launchTakenBy").replace("{name}", () => Way.apart(row.taken_by)) : t("launchTaken"))}</small>` : "") +
+        `</div><span class="inline-actions">` +
         button(live ? "server-stop" : "server-start", live ? "stop" : "zap", live ? "launchStop" : "launchStart", true) +
         button("server-log", "terminal", "launchLog") + button("server-use", "check", "launchUse") +
         button("server-edit", "edit", "promptEdit") + button("server-delete", "trash", "promptDelete") + `</span></div>` +

@@ -8912,6 +8912,10 @@ mark,
   border-color: var(--warn);
   color: var(--warn);
 }
+.prompt-card-body .server-taken {
+  color: var(--warn);
+  white-space: normal;
+}
 .server-head {
   align-items: center;
   margin-top: 0;

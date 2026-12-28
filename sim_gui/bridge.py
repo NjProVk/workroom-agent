@@ -504,6 +504,7 @@ class Bridge(QObject):
         self.servers = model_servers.Runner(settings.directory / "servers", self.servers_event.emit)
         self.unnamed = {}  # a server taken for the chats while it starts -> (its connection, its address): server_use
         self.servers_event.connect(self.servers_changed)
+        self.servers.recall(settings.values.get("model_servers") or [])
         for profile in settings.values.get("model_servers") or []:
             if profile.get("autostart"):
                 try:

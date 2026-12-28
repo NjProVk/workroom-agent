@@ -17,7 +17,7 @@ are served from frontend/phone/; they keep nothing but that cookie.
 from __future__ import annotations
 
 import hashlib
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 import ipaddress
 import json
 from pathlib import Path
@@ -32,7 +32,7 @@ from PySide6.QtCore import QObject, Signal
 
 from . import i18n, task_queue
 from .engine.subagent_questions import at_computer
-from .services import points
+from .services import own_port, points
 
 PAGES = Path(__file__).resolve().parent / "frontend" / "phone"
 FILES = {"/": ("index.html", "text/html; charset=utf-8"), "/phone.js": ("phone.js", "text/javascript; charset=utf-8"),
@@ -41,6 +41,7 @@ FILES = {"/": ("index.html", "text/html; charset=utf-8"), "/phone.js": ("phone.j
          "/phone.css": ("phone.css", "text/css; charset=utf-8")}
 POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'"
 COOKIE = "workroom_phone"
+HOST = "0.0.0.0"  # from any device of the local network
 # The interface's own words the phone page uses too.
 SHARED_TEXTS = {"back", "changes", "answer", "approve", "denyAction", "untitled", "answerPlaceholder", "turnRevert", "diffLine", "diffLines", "hunkNewFile", "hunkCut"}
 CODE_LIFE = 300
@@ -210,8 +211,7 @@ class PhoneServer(QObject):
         super().__init__()
         self.bridge = bridge
         self.httpd = None
-        self.thread = None
-        self.error = ""
+        self.trouble = None  # why it does not listen: an OSError
         self.code = None  # {"value", "until", "tries"}
         self.icon = b""
         self.tries: dict[str, list[float]] = {}  # address -> when it tried a code
@@ -233,17 +233,17 @@ class PhoneServer(QObject):
         if self.httpd is not None and (not wanted or self.httpd.server_address[1] != port):
             self.stop()
         if not wanted:
-            self.code, self.error = None, ""
+            self.code = self.trouble = None
         if wanted and self.httpd is None:
             self.icon = self.icon or icon_png()
             try:
-                self.httpd = ThreadingHTTPServer(("0.0.0.0", port), handler_for(self))
-                self.httpd.daemon_threads = True
-                self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True, name="phone")
-                self.thread.start()
-                self.error = ""
+                self.httpd, self.trouble = own_port.serve((HOST, port), handler_for(self), "phone"), None
             except OSError as exc:
-                self.httpd, self.error = None, f"Cannot listen on port {port}: {exc}"
+                self.trouble = exc
+
+    @property
+    def error(self) -> str:
+        return own_port.refused(self.trouble, (HOST, self.port()), self.values.get("language")) if self.trouble else ""
 
     def stop(self):
         if self.httpd is not None:
