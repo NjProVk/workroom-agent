@@ -7945,7 +7945,8 @@
     Icons.hydrate();
     applyTheme();
     translateStatic();
-    document.documentElement.dataset.ready = "";  // the page takes the place of the starting screen (.first-look)
+    const left = served.left(state.sessions), show = () => { document.documentElement.dataset.ready = ""; };
+    if (!left) show();  // the page takes the place of the starting screen (.first-look)
     state.layout = initial.layout || {};
     for (const name of ["browser", "changes", "terminal", "study"]) state[name + "Tab"] = !!state.layout.tabs?.[name];
     state.defaults = initial.defaults || {};
@@ -7953,6 +7954,11 @@
     renderConversation();
     renderPinned();
     shownPage.load();
+    if (left) {
+      await selectSession(left).catch(() => {});
+      show();
+      $("#prompt").focus();
+    }
     window.agentSimReady = true;
     reportFocus();
     // A fresh install: language, a model and a folder before anything else.
@@ -8070,7 +8076,7 @@
   window.addEventListener("beforeunload", reportWindow);
 
   // In a browser far away (`workroom serve`): served.js knows how it comes in, and what is that browser's own.
-  served = ServedPage.create({ t, ask, attach: (files) => addDropped(files), lost: () => connectionGone("servedLost"),
+  served = ServedPage.create({ t, ask, open: () => state.current?.id || "", attach: (files) => addDropped(files), lost: () => connectionGone("servedLost"),
     back: () => connectionBack().catch((error) => toast(error.message, true)) });
   const host = new URLSearchParams(location.hash.slice(1));
   if (ServedPage.here) served.enter().then(boot).catch((error) => toast(error.message || "Connection failed", true));

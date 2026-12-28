@@ -578,10 +578,10 @@ class Bridge(QObject):
             self.serve_page(viewer, "close")
         self.forget_terminals()
 
-    def serve_page(self, viewer, action) -> dict:
+    def serve_page(self, viewer, action, folder="") -> dict:
         """workroom serve: the page at 127.0.0.1 for a browser at the other end of an SSH line, for as long as a console holds it open. What else
-        works without a screen is told with it."""
-        from .served_page import Served
+        works without a screen is told with it. folder: where the command was typed."""
+        from .served_page import Served, no_project
         if action == "open" and viewer not in self.serving_for:
             if self.served is None:
                 from .app import FRONTEND
@@ -594,6 +594,8 @@ class Bridge(QObject):
                 self.served = Served(self, FRONTEND, favicon=icon)
                 self.served.changed.connect(lambda: [one.send("c", to_json({"type": "served", "payload": None})) for one in self.serving_for])
             self.serving_for.append(viewer)
+        if action == "open":  # as every other command, it works in the folder it was typed in, and with what that terminal has
+            self.served.folder, self.served.terminal = folder if folder and not no_project(folder) else None, viewer.terminal
         elif action == "close" and viewer in self.serving_for:
             self.serving_for.remove(viewer)
             if not self.serving_for:
@@ -651,14 +653,37 @@ class Bridge(QObject):
         if not Path(folder).is_dir():
             raise ValueError("Choose an existing project folder first")
         self.follow(folder)
-        self.viewer.folder = folder
+        self.viewer.folder, self.viewer.space = folder, None
+        self.viewer.chose()
         return folder
+
+    def own_choice(self, updates) -> dict:
+        """The folder of the next new chat and its workspace are settings of the window. Whoever looks from elsewhere has their own; the rest of the
+        updates is for everybody."""
+        viewer = self.viewer
+        if folder := updates.get("default_project"):
+            self.own_folder(folder)
+        elif "default_project" in updates:
+            viewer.folder = ""
+        viewer.space = updates.get("active_workspace", viewer.space)
+        viewer.chose()
+        return {key: value for key, value in updates.items() if key not in {"default_project", "active_workspace"}}
+
+    def as_seen(self, result):
+        """The settings as a page elsewhere has them: with the folder and the workspace that are chosen there."""
+        if self.viewer.folder is None or not self.viewer.draws_page or not isinstance(result, dict):
+            return result
+        own = {"default_project": self.viewer.folder, "active_workspace": self.new_space()}
+        if "default_project" in result:
+            return {**result, **own}
+        inner = result.get("settings")
+        return {**result, "settings": {**inner, **own}} if isinstance(inner, dict) and "default_project" in inner else result
 
     def new_space(self) -> str:
         """The workspace it begins in."""
         if self.viewer.folder is None:
             return self.settings.values["active_workspace"]
-        return (self.workspace_of(project=self.viewer.folder) or {}).get("id") or ""
+        return (self.workspace_of(project=self.viewer.folder) or {}).get("id") or "" if self.viewer.space is None else self.viewer.space
 
     def looked_at(self, identifier) -> bool:
         return any(identifier in (viewer.visible, viewer.split) for viewer in self.viewers)
@@ -1367,6 +1392,10 @@ class Bridge(QObject):
 
     def update_configuration(self, updates, how="match"):
         """how: whose a new address is (connections.aimed)."""
+        if self.viewer.folder is not None and not (updates := self.own_choice(updates)):
+            result = self.settings.public()
+            self.viewer.send("c", to_json({"type": "settings", "payload": self.as_seen(result)}))
+            return result
         if updates.get("default_project") and updates["default_project"] != self.settings.values["default_project"]:
             self.follow(updates["default_project"])
         before = self.for_everyone()
@@ -1702,7 +1731,7 @@ class Bridge(QObject):
                 if session.get("workspace_id") == identifier:
                     session["workspace_id"] = ""
                     self.mark(session)
-            active = "" if self.settings.values["active_workspace"] == identifier else self.settings.values["active_workspace"]
+            active = "" if self.new_space() == identifier else self.new_space()
             return self.update_configuration({"workspaces": spaces, "active_workspace": active})
         elif action == "select" and not identifier:
             return self.update_configuration({"active_workspace": ""})
@@ -2123,7 +2152,8 @@ class Bridge(QObject):
         for viewer in [self.viewer] if kind in OF_ONE else list(self.viewers):
             with self.serving(viewer):
                 self.tell_words()
-                viewer.send("c", raw)
+                own = kind == "settings" and viewer.folder is not None and viewer.draws_page
+                viewer.send("c", to_json({"type": kind, "payload": self.as_seen(payload)}) if own else raw)
 
     @Slot(str, object)
     def program_heard(self, chat, refusal):
@@ -2133,7 +2163,7 @@ class Bridge(QObject):
         viewer, number = (identifier.viewer, identifier.number) if isinstance(identifier, Asked) else (self.page, identifier)
         with self.serving(viewer):
             self.tell_words()
-            answer = {"id": number, "result": self.page_view.shown(result, self.sessions), "error": error}
+            answer = {"id": number, "result": self.page_view.shown(self.as_seen(result), self.sessions), "error": error}
             if told := getattr(error, "told", None):
                 answer["wrong"] = told  # the page's own sentence for it, and where to show it
             viewer.send("r", to_json(answer))
@@ -2571,7 +2601,7 @@ class Bridge(QObject):
             elif method == "serve_page":
                 if self.viewer.draws_page:
                     raise ValueError("Only a terminal holds the page open")
-                self.reply(identifier, self.serve_page(self.viewer, args.get("action")))
+                self.reply(identifier, self.serve_page(self.viewer, args.get("action"), str(args.get("folder") or "")))
             elif method == "step_aside":
                 self.reply(identifier, self.step_aside())
             elif method == "chat_glance":
@@ -2889,8 +2919,8 @@ class Bridge(QObject):
                     self.reply(identifier, self.update_configuration({"default_project": project,
                                                                       "active_workspace": space["id"] if space else ""}))
             elif method == "choose_project":
-                path = QFileDialog.getExistingDirectory(self.dialog_parent(), args.get("title", "Project folder"), self.settings.values.get("default_project") or str(Path.home()))
-                if path and not self.viewer.draws_page:
+                path = QFileDialog.getExistingDirectory(self.dialog_parent(), args.get("title", "Project folder"), self.new_folder() or str(Path.home()))
+                if path and (self.viewer.folder is not None or not self.viewer.draws_page):
                     self.own_folder(path)
                 elif path:
                     self.follow(path)
@@ -3209,7 +3239,7 @@ class Bridge(QObject):
             elif method == "import":
                 self.import_file(identifier)
             elif method == "reveal_project":
-                project = self.session(args["id"])["project"] if args.get("id") else self.settings.values["default_project"]
+                project = self.session(args["id"])["project"] if args.get("id") else self.new_folder()
                 if project:
                     self.open_outside(project)
                 self.reply(identifier, True)
@@ -6368,7 +6398,7 @@ class Bridge(QObject):
         return {"path": str(path), "hidden": len(mask.take())}
 
     def import_project(self, suggestion=""):
-        for candidate in (suggestion, self.settings.values.get("default_project")):
+        for candidate in (suggestion, self.new_folder()):
             if candidate and Path(candidate).is_dir():
                 return candidate
         return QFileDialog.getExistingDirectory(self.dialog_parent(), "Project folder") or None
@@ -6480,6 +6510,8 @@ class Bridge(QObject):
         from sim_gui.services.proxy_relay import RELAY
         if self.door is not None:
             self.door.close()  # first of all: the engines take their time to end, and the consoles say at once what happens
+        if self.served is not None:
+            self.served.close()
         for sid in list(self.aside):
             self.put_back(self.sessions[sid])
         RELAY.close()

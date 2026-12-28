@@ -22,6 +22,8 @@ class Viewer:
         self.draws_page = False     # the page of the app is before them: the window's, or one in a browser far away (served_page.py)
         self.focused = False        # whether they are in front, as they last said: approvals to the phone wait then
         self.folder = None          # where their next new chat begins: a console's own folder; None: the one chosen in the window
+        self.space = None           # ... and its workspace; None: the one this folder is in
+        self.chose = lambda: None   # another of the two was chosen
         self.terminal = ""          # a console's: the name of its environment (console/surroundings.py, Terminals)
         self.run = None             # the chat of its one task (console/run.py): they are told when that is done
         self.alone = False          # ... and nobody sits there to answer the agent

@@ -159,7 +159,7 @@ def begin(arguments: list[str] | None = None) -> int:
         return check(data, words, str(folder), place.branch_of(folder))
     if asked["command"] == "serve":
         from .serve import run as serve
-        return serve(inbox, words, data)
+        return serve(inbox, words, data, str(folder))
     text, given = " ".join(asked["words"]), piped.kind()
     about = {"branch": place.branch_of(folder)}
     if asked["command"] == "run":

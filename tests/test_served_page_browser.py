@@ -2,6 +2,7 @@
 the clipboard, links and files are the browser's own, while a path is asked for in words."""
 from __future__ import annotations
 
+import json
 import socket
 import threading
 
@@ -11,6 +12,7 @@ playwright = pytest.importorskip("playwright.sync_api")
 from playwright.sync_api import expect  # noqa: E402
 
 from sim_gui.app import FRONTEND  # noqa: E402
+from sim_gui.page_server import SHUNNED  # noqa: E402
 from sim_gui.served_page import Served  # noqa: E402
 from test_a_web_host import host  # noqa: F401,E402 (fixture)
 from test_frontend import launch  # noqa: E402
@@ -23,9 +25,11 @@ class Line:
     """In place of `ssh -L`: a port of the browser's computer that leads to one of the app's, until it is cut."""
     def __init__(self, there: int):
         self.there, self.open, self.listening = there, [], None
-        with socket.socket() as free:
-            free.bind(("127.0.0.1", 0))
-            self.port = free.getsockname()[1]
+        self.port = 0
+        while self.port in {0, *SHUNNED}:
+            with socket.socket() as free:
+                free.bind(("127.0.0.1", 0))
+                self.port = free.getsockname()[1]
         self.mend()
 
     def mend(self):
@@ -167,6 +171,57 @@ def test_what_is_of_the_browsers_computer_and_what_of_the_apps(drive, tmp_path):
         field.press("Enter")
         expect(page.locator(".toast", has_text="Сохранено")).to_be_visible()
         assert (tmp_path / "разговор.md").is_file()
+        assert page.evaluate("window.uiErrors") == []
+    drive(work)
+
+
+def test_the_folder_and_the_open_chat_are_there_after_a_reload(drive, tmp_path):
+    """A browser is reloaded any day: who sat in a chat goes on in it, and a new chat begins where `workroom serve` was typed."""
+    shop, other = tmp_path / "shop", tmp_path / "other"
+    shop.mkdir()
+    other.mkdir()
+
+    def work(context, served, bridge, there, session):
+        served.folder = str(shop)
+        page = context.new_page()
+        page.goto(f"http://127.0.0.1:{served.port}/#{code_of(served)}")
+        ready(page)
+        where = page.locator("#composer-project")
+        expect(where).to_contain_text("shop")
+        where.click()
+        page.locator('[data-action="project"]:visible').first.click()
+        field = page.locator("#served-path")
+        expect(field).to_have_value(str(shop))
+        field.fill(str(other))
+        field.press("Enter")
+        expect(where).to_contain_text("other")
+        page.reload()
+        ready(page)
+        expect(where).to_contain_text("other")
+        # The chat that is open.
+        page.locator(".session-row").first.click()
+        expect(page.locator("#messages .message").first).to_be_visible()
+        page.reload()
+        ready(page)
+        expect(page.locator("#messages .message").first).to_be_visible()
+        expect(page.locator(".session-row.active")).to_have_count(1)
+        assert page.evaluate("document.activeElement.id") == "prompt"
+        # Left for a new one, it stays left; and one that is gone meanwhile is not looked for.
+        page.locator('[data-action="new"]:visible').first.click()
+        expect(page.locator("#messages .message")).to_have_count(0)
+        page.reload()
+        ready(page)
+        expect(page.locator(".session-row.active")).to_have_count(0)
+        page.locator(".session-row").first.click()
+        expect(page.locator("#messages .message").first).to_be_visible()
+        page.goto("about:blank")
+        done = threading.Event()
+        there.asked.emit(lambda: (bridge.request(json.dumps({"id": "0", "method": "session_action", "args": {"id": session["id"], "action": "delete"}})), done.set()))
+        assert done.wait(20)
+        page.goto(f"http://127.0.0.1:{served.port}/")
+        ready(page)
+        expect(page.locator("#messages .message")).to_have_count(0)
+        expect(page.locator(".toast")).to_have_count(0)
         assert page.evaluate("window.uiErrors") == []
     drive(work)
 
