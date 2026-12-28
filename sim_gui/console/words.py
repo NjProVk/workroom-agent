@@ -4,12 +4,15 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import math
 import os
+import re
 
 from sim_gui import i18n
 
 SPACED = {"ru", "uk", "pl", "fr"}  # 1 240: a thin space no line is broken at; elsewhere a point or a comma
 POINT_THOUSANDS = {"de", "es", "pt", "vi"}
 NO_BREAK = "\u00a0"
+RIGHT_TO_LEFT = {"ar", "ur"}
+VARIABLE = "WORKROOM_LANGUAGE"
 
 
 def of_the_system() -> str:
@@ -24,9 +27,33 @@ def of_the_system() -> str:
     return code if (i18n.FOLDER / f"{code}.json").is_file() else "en"
 
 
+def chosen_here(environment=os.environ) -> str:
+    """The language this terminal alone was given; "": none that there is."""
+    code = re.split(r"[_.@-]", environment.get(VARIABLE, "").strip().lower())[0]
+    return code if re.fullmatch(r"[a-z]{2,3}", code) and (i18n.FOLDER / f"{code}.json").is_file() else ""
+
+
+def writes_right_to_left(environment=os.environ) -> bool:
+    """Whether this terminal lays Arabic letters out as they are read: those made of VTE since 0.58 (GNOME Terminal and its kin), Konsole, mlterm
+    and the Terminal of macOS. In the rest they stand in the order they were typed in, from the left."""
+    vte = environment.get("VTE_VERSION", "")
+    return vte.isdecimal() and int(vte) >= 5800 or bool(environment.get("KONSOLE_VERSION") or environment.get("MLTERM")) or environment.get("TERM_PROGRAM") == "Apple_Terminal"
+
+
+def spoken(language, environment=os.environ) -> str:
+    """What the console speaks when the app speaks this language. Where Arabic and Urdu could not be read it is English, as in the console programs of
+    Windows itself."""
+    return chosen_here(environment) or ("en" if language in RIGHT_TO_LEFT and not writes_right_to_left(environment) else str(language or ""))
+
+
 class Words:
-    def __init__(self, language: str = "en"):
-        self.language = language or "en"
+    def __init__(self, language: str = "en", environment=os.environ):
+        """environment: of the terminal they are said in."""
+        self.language, self.environment = language or "en", environment
+
+    def speak(self, language) -> None:
+        """The app has said its language, or another one was chosen."""
+        self.language = spoken(language, self.environment) or self.language
 
     def __call__(self, key: str, /, **values) -> str:
         told = i18n.text(self.language, key)

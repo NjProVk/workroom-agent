@@ -6778,5 +6778,10 @@
   "consoleSaveTitle": "حفظ المحادثة",
   "consoleAnswersAnew": "يجيب من جديد",
   "plainNoCommand": "لا يوجد أمر {name}. أوامر قريبة منه: {near}",
-  "plainList": "اكتب رقم سطر أو كلمة للبحث أو اسم مفتاح ‎(enter, del, ctrl+n, <, >)‎. السطر الفارغ يغلق القائمة."
+  "plainList": "اكتب رقم سطر أو كلمة للبحث أو اسم مفتاح ‎(enter, del, ctrl+n, <, >)‎. السطر الفارغ يغلق القائمة.",
+  "consoleUpdating": "يجري تحديث التطبيق. بعد انتهائه اكتب {command}",
+  "consoleNoApp_update": "يجري تحديث التطبيق",
+  "consoleNoAppDo_update": "بعد انتهائه اكتب {command}",
+  "consoleLanguageHere": "لغة هذه الطرفية يحددها {variable}.",
+  "consoleLanguageLeft": "تكتب هذه الطرفية من اليسار إلى اليمين فقط، لذلك تظهر هنا بالإنجليزية. لتغيير ذلك: {setting}"
 }

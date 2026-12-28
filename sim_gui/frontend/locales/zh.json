@@ -6533,5 +6533,10 @@
   "consoleSaveTitle": "保存对话",
   "consoleAnswersAnew": "重新回答",
   "plainNoCommand": "没有命令 {name}。相近的命令：{near}",
-  "plainList": "输入行号、要查找的词或按键名称（enter、del、ctrl+n、<、>）。空行会关闭列表。"
+  "plainList": "输入行号、要查找的词或按键名称（enter、del、ctrl+n、<、>）。空行会关闭列表。",
+  "consoleUpdating": "应用正在更新。完成后请输入 {command}",
+  "consoleNoApp_update": "应用正在更新",
+  "consoleNoAppDo_update": "完成后请输入 {command}",
+  "consoleLanguageHere": "此终端的语言由 {variable} 决定。",
+  "consoleLanguageLeft": "此终端只能从左向右书写，因此控制台在这里使用英语。要更改：{setting}"
 }

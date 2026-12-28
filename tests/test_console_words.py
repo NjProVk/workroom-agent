@@ -76,6 +76,17 @@ def test_the_keys_of_a_list_have_room_in_eighty_columns(language):
     assert [one for one in keys if sum(map(width, one)) + 3 * (len(one) - 1) > 80] == []
 
 
+@pytest.mark.parametrize("language, environment, heard", [
+    ("ar", {}, "en"), ("ur", {"WT_SESSION": "x"}, "en"), ("ar", {"VTE_VERSION": "7600"}, "ar"), ("ur", {"KONSOLE_VERSION": "230800"}, "ur"), ("ar", {"TERM_PROGRAM": "Apple_Terminal"}, "ar"),
+    ("ar", {"VTE_VERSION": "5402"}, "en"), ("hi", {}, "hi"), ("ru", {"WORKROOM_LANGUAGE": "en"}, "en"), ("en", {"WORKROOM_LANGUAGE": "ar_EG.UTF-8"}, "ar"), ("ru", {"WORKROOM_LANGUAGE": "../ru"}, "ru"),
+    ("ru", {"WORKROOM_LANGUAGE": "xx"}, "ru"), ("", {}, "pl")])
+def test_the_console_speaks_what_can_be_read_in_its_terminal(language, environment, heard):
+    """Arabic letters stand from the left in most terminals, and nobody reads them so."""
+    words = Words("pl", environment)
+    words.speak(language)
+    assert words.language == heard
+
+
 def test_a_value_may_have_any_name():
     words = Words("ru")
     assert "Ctrl+G" in words("consoleWaits", chats="1 чат ждёт", key="Ctrl+G") and words("consoleBranch", branch="{key}") == "ветка {key}"

@@ -111,7 +111,7 @@ class Run(Talk):
         if refused:
             return self.fail(self.words.said(refused))
         self.settings = result["settings"]
-        self.words.language = self.settings.get("language") or self.words.language
+        self.words.speak(self.settings.get("language"))
         self.chats.rows, self.known = {row["id"]: row for row in result["sessions"]}, True
         self.rights = self.mode or self.settings.get("permission_mode") or "default"
         self.ask("use_folder", folder=self.folder)

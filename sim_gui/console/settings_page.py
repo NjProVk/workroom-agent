@@ -13,6 +13,7 @@ from .keys import Key
 from .listing import Listing, Row
 from .settings_table import PAGES, ROWS
 from .text import At, cut, one_line, width, wrap
+from .words import VARIABLE, chosen_here
 
 RIGHTS = {"default": "rightsAsk", "acceptEdits": "rightsEdits", "plan": "rightsPlan", "bypassPermissions": "rightsAll"}
 RIGHTS_MEAN = {"default": "askDesc", "acceptEdits": "editsDesc", "plan": "lookOnlyDesc", "bypassPermissions": "bypassDesc"}
@@ -152,6 +153,8 @@ class Settings(Listing):
             out += wrap([(t("consoleMayBe") + " ", "d"), *words], room)
         if one.needs and not self.on(one.needs):
             out += wrap([(t("consoleWorksWith", name=told(t, SETTINGS[one.needs].name) if one.needs in SETTINGS else t("locks")), "y")], room)
+        if one.kind == "language" and t.language != self.value(one):
+            out += wrap([(t("consoleLanguageHere", variable=VARIABLE) if chosen_here(t.environment) else t("consoleLanguageLeft", setting=f"{VARIABLE}={self.value(one)}"), "y")], room)
         if self.changed(one) and self.usual(one) is not None and one.kind != "window":
             out.append([(cut(t("settingDefaultIs", value=self.said(one, self.usual(one))[0]), room), "d")])
         if one.kind == "window":

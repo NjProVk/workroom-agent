@@ -6616,5 +6616,10 @@
   "consoleSaveTitle": "Guardar la conversación",
   "consoleAnswersAnew": "responde de nuevo",
   "plainNoCommand": "No existe el comando {name}. Parecidos: {near}",
-  "plainList": "Escribe el número de una línea, una palabra para buscar o una tecla por su nombre (enter, del, ctrl+n, <, >). Una línea vacía cierra la lista."
+  "plainList": "Escribe el número de una línea, una palabra para buscar o una tecla por su nombre (enter, del, ctrl+n, <, >). Una línea vacía cierra la lista.",
+  "consoleUpdating": "La aplicación se está actualizando. Cuando termine, escribe {command}",
+  "consoleNoApp_update": "La aplicación se está actualizando",
+  "consoleNoAppDo_update": "Cuando termine, escribe {command}",
+  "consoleLanguageHere": "El idioma de este terminal lo fija {variable}.",
+  "consoleLanguageLeft": "Este terminal solo escribe de izquierda a derecha, por eso la consola está aquí en inglés. {setting} lo cambia."
 }

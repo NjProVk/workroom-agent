@@ -6582,5 +6582,10 @@
   "consoleSaveTitle": "Das Gespräch speichern",
   "consoleAnswersAnew": "antwortet neu",
   "plainNoCommand": "Den Befehl {name} gibt es nicht. Ähnlich: {near}",
-  "plainList": "Geben Sie die Nummer einer Zeile, ein Suchwort oder eine Taste mit ihrem Namen ein (enter, del, ctrl+n, <, >). Eine leere Zeile schließt die Liste."
+  "plainList": "Geben Sie die Nummer einer Zeile, ein Suchwort oder eine Taste mit ihrem Namen ein (enter, del, ctrl+n, <, >). Eine leere Zeile schließt die Liste.",
+  "consoleUpdating": "Die App wird aktualisiert. Geben Sie danach {command} ein",
+  "consoleNoApp_update": "Die App wird aktualisiert",
+  "consoleNoAppDo_update": "Geben Sie danach {command} ein",
+  "consoleLanguageHere": "Die Sprache dieses Terminals legt {variable} fest.",
+  "consoleLanguageLeft": "Dieses Terminal schreibt nur von links nach rechts, deshalb ist die Konsole hier auf Englisch. {setting} ändert das."
 }

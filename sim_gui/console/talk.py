@@ -54,6 +54,7 @@ class Talk:
         begin with. piped: what kind of an input is led in (piped.kind): it goes with the first message. listing(talk): a list to begin with."""
         self.terminal, self.words, self.folder, self.data, self.branch, self.clock, self.environment = terminal, words, folder, data, branch, clock, environment
         self.inbox = terminal.inbox
+        words.environment = environment
         self.look = Look(colours(environment))
         self.screen = Screen(terminal.write, terminal.size, self.look, reflows=not (environment.get("STY") or environment.get("XTERM_VERSION") or environment.get("TERM") == "linux"))
         self.keys = Keys(terminal.erase, "ctrl-enter" if terminal.whole_keys else "alt-enter")
@@ -226,7 +227,7 @@ class Talk:
         if refused:
             return self.refuse(refused)
         self.settings, self.defaults, self.drafts = result["settings"], result.get("defaults") or {}, result.get("drafts") or {}
-        self.words.language = self.settings.get("language") or self.words.language
+        self.words.speak(self.settings.get("language"))
         self.chats.rows = {row["id"]: row for row in result["sessions"]}
         self.rights = self.rights or self.settings.get("permission_mode") or "default"
         self.known = True
@@ -277,7 +278,7 @@ class Talk:
         if kind == "settings":
             follows = was is None and self.rights == self.settings.get("permission_mode")
             self.settings = payload
-            self.words.language = payload.get("language") or self.words.language
+            self.words.speak(payload.get("language"))
             self.rights = payload.get("permission_mode") or self.rights if follows else self.rights
             self.where()
         elif kind == "toast":

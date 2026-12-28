@@ -6533,5 +6533,10 @@
   "consoleSaveTitle": "대화 저장",
   "consoleAnswersAnew": "다시 답합니다",
   "plainNoCommand": "{name} 명령이 없습니다. 비슷한 명령: {near}",
-  "plainList": "줄 번호, 찾을 단어 또는 키 이름을 입력하세요 (enter, del, ctrl+n, <, >). 빈 줄을 입력하면 목록이 닫힙니다."
+  "plainList": "줄 번호, 찾을 단어 또는 키 이름을 입력하세요 (enter, del, ctrl+n, <, >). 빈 줄을 입력하면 목록이 닫힙니다.",
+  "consoleUpdating": "앱을 업데이트하는 중입니다. 끝나면 입력하세요: {command}",
+  "consoleNoApp_update": "앱을 업데이트하는 중입니다",
+  "consoleNoAppDo_update": "끝나면 입력하세요: {command}",
+  "consoleLanguageHere": "이 터미널의 언어는 {variable} 변수로 정합니다.",
+  "consoleLanguageLeft": "이 터미널은 왼쪽에서 오른쪽으로만 쓰므로 여기서는 콘솔이 영어로 표시됩니다. 바꾸려면: {setting}"
 }

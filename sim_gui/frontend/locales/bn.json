@@ -6582,5 +6582,10 @@
   "consoleSaveTitle": "কথোপকথন সংরক্ষণ করুন",
   "consoleAnswersAnew": "নতুন করে উত্তর দেয়",
   "plainNoCommand": "{name} নামে কোনো কমান্ড নেই। কাছাকাছি: {near}",
-  "plainList": "সারির নম্বর, খোঁজার শব্দ বা কী-এর নাম লিখুন (enter, del, ctrl+n, <, >)। খালি লাইন তালিকা বন্ধ করে।"
+  "plainList": "সারির নম্বর, খোঁজার শব্দ বা কী-এর নাম লিখুন (enter, del, ctrl+n, <, >)। খালি লাইন তালিকা বন্ধ করে।",
+  "consoleUpdating": "অ্যাপ আপডেট হচ্ছে। শেষ হলে লিখুন: {command}",
+  "consoleNoApp_update": "অ্যাপ আপডেট হচ্ছে",
+  "consoleNoAppDo_update": "শেষ হলে লিখুন: {command}",
+  "consoleLanguageHere": "এই টার্মিনালের ভাষা {variable} ঠিক করে।",
+  "consoleLanguageLeft": "এই টার্মিনাল কেবল বাঁ থেকে ডানে লেখে, তাই কনসোল এখানে ইংরেজিতে। বদলাতে: {setting}"
 }

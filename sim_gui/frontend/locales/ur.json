@@ -6582,5 +6582,10 @@
   "consoleSaveTitle": "گفتگو محفوظ کریں",
   "consoleAnswersAnew": "نئے سرے سے جواب",
   "plainNoCommand": "{name} نام کی کوئی کمانڈ نہیں۔ ملتی جلتی: {near}",
-  "plainList": "سطر کا نمبر، تلاش کا لفظ یا کلید کا نام لکھیں ‎(enter, del, ctrl+n, <, >)‎۔ خالی سطر فہرست بند کرتی ہے۔"
+  "plainList": "سطر کا نمبر، تلاش کا لفظ یا کلید کا نام لکھیں ‎(enter, del, ctrl+n, <, >)‎۔ خالی سطر فہرست بند کرتی ہے۔",
+  "consoleUpdating": "ایپ اپ ڈیٹ ہو رہی ہے۔ مکمل ہونے پر لکھیں: {command}",
+  "consoleNoApp_update": "ایپ اپ ڈیٹ ہو رہی ہے",
+  "consoleNoAppDo_update": "مکمل ہونے پر لکھیں: {command}",
+  "consoleLanguageHere": "اس ٹرمینل کی زبان {variable} طے کرتا ہے۔",
+  "consoleLanguageLeft": "یہ ٹرمینل صرف بائیں سے دائیں لکھتا ہے، اس لیے کنسول یہاں انگریزی میں ہے۔ بدلنے کے لیے: {setting}"
 }

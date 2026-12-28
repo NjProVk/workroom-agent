@@ -6616,5 +6616,10 @@
   "consoleSaveTitle": "Salvar a conversa",
   "consoleAnswersAnew": "responde de novo",
   "plainNoCommand": "Não existe o comando {name}. Parecidos: {near}",
-  "plainList": "Digite o número de uma linha, uma palavra para buscar ou uma tecla pelo nome (enter, del, ctrl+n, <, >). Uma linha vazia fecha a lista."
+  "plainList": "Digite o número de uma linha, uma palavra para buscar ou uma tecla pelo nome (enter, del, ctrl+n, <, >). Uma linha vazia fecha a lista.",
+  "consoleUpdating": "O aplicativo está sendo atualizado. Quando terminar, digite {command}",
+  "consoleNoApp_update": "O aplicativo está sendo atualizado",
+  "consoleNoAppDo_update": "Quando terminar, digite {command}",
+  "consoleLanguageHere": "O idioma deste terminal é definido por {variable}.",
+  "consoleLanguageLeft": "Este terminal só escreve da esquerda para a direita, por isso o console está em inglês aqui. {setting} muda isso."
 }

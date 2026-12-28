@@ -17,7 +17,7 @@ class Once:
         self.link, self.words, self.folder, self.clock = Link(line), words, folder, time.time
         begun = self.link.wait("bootstrap", incremental=True)
         self.settings, self.version = begun["settings"], begun.get("version")
-        words.language = self.settings.get("language") or words.language
+        words.speak(self.settings.get("language"))
         self.chats = Chats(begun["sessions"])
 
     def ask(self, method: str, then=None, **args) -> None:

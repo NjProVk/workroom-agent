@@ -6516,5 +6516,7 @@
   "plainList": "Type the number of a row, a word to look for, or a key by its name (enter, del, ctrl+n, <, >). An empty line closes the list.",
   "consoleUpdating": "The app is being updated. When it is done, type {command}",
   "consoleNoApp_update": "The app is being updated",
-  "consoleNoAppDo_update": "When it is done, type {command}"
+  "consoleNoAppDo_update": "When it is done, type {command}",
+  "consoleLanguageHere": "The language of this terminal is set by {variable}.",
+  "consoleLanguageLeft": "This terminal writes from left to right only, so the console speaks English here. {setting} changes that."
 }

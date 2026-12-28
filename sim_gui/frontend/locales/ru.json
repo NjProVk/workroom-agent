@@ -6683,5 +6683,7 @@
   "plainList": "Напиши номер строки, слово для поиска или клавишу словом (enter, del, ctrl+n, <, >). Пустая строка закроет список.",
   "consoleUpdating": "Приложение обновляется. Когда закончит, набери {command}",
   "consoleNoApp_update": "Приложение обновляется",
-  "consoleNoAppDo_update": "Когда закончит, набери {command}"
+  "consoleNoAppDo_update": "Когда закончит, набери {command}",
+  "consoleLanguageHere": "Язык этого терминала задаёт {variable}.",
+  "consoleLanguageLeft": "Этот терминал пишет только слева направо, поэтому консоль здесь на английском. Вернуть: {setting}"
 }

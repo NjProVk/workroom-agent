@@ -6582,5 +6582,10 @@
   "consoleSaveTitle": "बातचीत सहेजें",
   "consoleAnswersAnew": "नए सिरे से जवाब",
   "plainNoCommand": "{name} नाम का कोई कमांड नहीं है। मिलते-जुलते: {near}",
-  "plainList": "पंक्ति की संख्या, खोजने का शब्द या कुंजी का नाम लिखें (enter, del, ctrl+n, <, >)। ख़ाली पंक्ति सूची बंद करती है।"
+  "plainList": "पंक्ति की संख्या, खोजने का शब्द या कुंजी का नाम लिखें (enter, del, ctrl+n, <, >)। ख़ाली पंक्ति सूची बंद करती है।",
+  "consoleUpdating": "ऐप अपडेट हो रहा है। पूरा होने पर लिखें: {command}",
+  "consoleNoApp_update": "ऐप अपडेट हो रहा है",
+  "consoleNoAppDo_update": "पूरा होने पर लिखें: {command}",
+  "consoleLanguageHere": "इस टर्मिनल की भाषा {variable} तय करता है।",
+  "consoleLanguageLeft": "यह टर्मिनल सिर्फ़ बाएँ से दाएँ लिखता है, इसलिए कंसोल यहाँ अंग्रेज़ी में है। बदलने के लिए: {setting}"
 }

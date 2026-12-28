@@ -6533,5 +6533,10 @@
   "consoleSaveTitle": "Lưu cuộc trò chuyện",
   "consoleAnswersAnew": "trả lời lại",
   "plainNoCommand": "Không có lệnh {name}. Gần giống: {near}",
-  "plainList": "Nhập số của dòng, từ cần tìm hoặc tên phím (enter, del, ctrl+n, <, >). Dòng trống đóng danh sách."
+  "plainList": "Nhập số của dòng, từ cần tìm hoặc tên phím (enter, del, ctrl+n, <, >). Dòng trống đóng danh sách.",
+  "consoleUpdating": "Ứng dụng đang được cập nhật. Khi xong, hãy gõ {command}",
+  "consoleNoApp_update": "Ứng dụng đang được cập nhật",
+  "consoleNoAppDo_update": "Khi xong, hãy gõ {command}",
+  "consoleLanguageHere": "Ngôn ngữ của terminal này do {variable} quyết định.",
+  "consoleLanguageLeft": "Terminal này chỉ viết từ trái sang phải nên ở đây console dùng tiếng Anh. Để đổi: {setting}"
 }

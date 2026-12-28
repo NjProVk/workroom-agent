@@ -6680,5 +6680,10 @@
   "consoleSaveTitle": "Зберегти розмову",
   "consoleAnswersAnew": "відповідає заново",
   "plainNoCommand": "Команди {name} немає. Схожі: {near}",
-  "plainList": "Напишіть номер рядка, слово для пошуку або клавішу словом (enter, del, ctrl+n, <, >). Порожній рядок закриє список."
+  "plainList": "Напишіть номер рядка, слово для пошуку або клавішу словом (enter, del, ctrl+n, <, >). Порожній рядок закриє список.",
+  "consoleUpdating": "Програма оновлюється. Коли закінчить, наберіть {command}",
+  "consoleNoApp_update": "Програма оновлюється",
+  "consoleNoAppDo_update": "Коли закінчить, наберіть {command}",
+  "consoleLanguageHere": "Мову цього термінала задає {variable}.",
+  "consoleLanguageLeft": "Цей термінал пише лише зліва направо, тому консоль тут англійською. Повернути: {setting}"
 }

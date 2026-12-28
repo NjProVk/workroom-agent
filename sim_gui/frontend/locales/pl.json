@@ -6680,5 +6680,10 @@
   "consoleSaveTitle": "Zapisz rozmowę",
   "consoleAnswersAnew": "odpowiada od nowa",
   "plainNoCommand": "Nie ma polecenia {name}. Podobne: {near}",
-  "plainList": "Wpisz numer wiersza, szukane słowo albo nazwę klawisza (enter, del, ctrl+n, <, >). Pusty wiersz zamyka listę."
+  "plainList": "Wpisz numer wiersza, szukane słowo albo nazwę klawisza (enter, del, ctrl+n, <, >). Pusty wiersz zamyka listę.",
+  "consoleUpdating": "Aplikacja się aktualizuje. Gdy skończy, wpisz {command}",
+  "consoleNoApp_update": "Aplikacja się aktualizuje",
+  "consoleNoAppDo_update": "Gdy skończy, wpisz {command}",
+  "consoleLanguageHere": "Język tego terminala ustala {variable}.",
+  "consoleLanguageLeft": "Ten terminal pisze tylko od lewej do prawej, dlatego konsola jest tu po angielsku. {setting} to zmienia."
 }

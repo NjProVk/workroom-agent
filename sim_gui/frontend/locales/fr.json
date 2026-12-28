@@ -6616,5 +6616,10 @@
   "consoleSaveTitle": "Enregistrer la discussion",
   "consoleAnswersAnew": "répond de nouveau",
   "plainNoCommand": "La commande {name} n’existe pas. Proches : {near}",
-  "plainList": "Tapez le numéro d’une ligne, un mot à chercher ou une touche par son nom (enter, del, ctrl+n, <, >). Une ligne vide ferme la liste."
+  "plainList": "Tapez le numéro d’une ligne, un mot à chercher ou une touche par son nom (enter, del, ctrl+n, <, >). Une ligne vide ferme la liste.",
+  "consoleUpdating": "L’application se met à jour. Quand ce sera fini, tapez {command}",
+  "consoleNoApp_update": "L’application se met à jour",
+  "consoleNoAppDo_update": "Quand ce sera fini, tapez {command}",
+  "consoleLanguageHere": "La langue de ce terminal est fixée par {variable}.",
+  "consoleLanguageLeft": "Ce terminal n’écrit que de gauche à droite, la console est donc en anglais ici. {setting} change cela."
 }
