@@ -130,7 +130,7 @@ def test_a_chat_begun_in_the_renamed_folder_finds_all_of_it(desk, tmp_path, how)
     assert bridge.lock_desk.check(new, {"path": str(Path(new, "app.py"))})["lock"]["rule"] == "/app.py"
     assert [note["title"] for note in project_notebook(tmp_path / "data", new).all()] == ["Mugs"] and len(bridge.library.shelf(new).docs()) == 1
     assert [chat["project"] for chat in chats[:2]] == [new, new] and bridge.settings.values["workspaces"][0]["folders"] == [new, str(tmp_path)]
-    assert len(told) == 1 and "(3)" in told[0] and new in told[0]
+    assert len(told) == 1 and "(3)" in told[0]["good"] and new in told[0]["good"]
     spin_until(app, lambda: not bridge.tasks)
 
 
@@ -393,6 +393,13 @@ def test_who_writes_on_stays_with_the_folder_that_is_there(page):  # noqa: F811
     page.locator("#prompt").fill("Дальше")
     page.keyboard.press("Enter")
     expect(page.locator("#folder-chip")).to_be_hidden()
+
+
+def test_what_went_well_by_itself_is_said_without_alarm(page):  # noqa: F811
+    page.evaluate("() => { window.__fixture.send('toast', { good: 'Проект теперь здесь: F:/work/atlas-2.' }); }")
+    note = page.locator("#toasts .toast")
+    expect(note).to_have_text("Проект теперь здесь: F:/work/atlas-2.")
+    expect(note).not_to_have_class(re.compile("error"))
 
 
 def test_the_folders_own_menu_takes_the_project_elsewhere(page):  # noqa: F811

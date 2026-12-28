@@ -554,9 +554,9 @@ class Bridge(QObject):
         self.fallback_timer = QTimer(self)
         self.fallback_timer.timeout.connect(self.check_main_server)
 
-    def tell(self, text, stay=True):
-        """Said once there is a page to hear it. stay: until the user closes it."""
-        self.untold.append({"text": text} if stay else text)
+    def tell(self, text, stay=True, good=False):
+        """Said once there is a page to hear it. stay: until the user closes it. good: it is no trouble."""
+        self.untold.append({"good": text} if good else {"text": text} if stay else text)
         if self.page_there:
             self.say_untold()
 
@@ -1839,7 +1839,7 @@ class Bridge(QObject):
                 carry, there = self.taking(old, new)
                 carry()
                 done = there(None)
-                self.tell(self.settings.text("folderMovedDone").replace("{path}", done["folder"]).replace("{count}", str(done["chats"])), stay=False)
+                self.tell(self.settings.text("folderMovedDone").replace("{path}", done["folder"]).replace("{count}", str(done["chats"])), good=True)
             except ValueError:  # or a chat of it is at work
                 self.keep_closed([(old, new)])
                 self.forget_stores(new)

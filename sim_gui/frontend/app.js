@@ -7789,6 +7789,7 @@
     else if (event.type === "schedules") schedulePage.update(event.payload);
     else if (event.type === "page_command") runPageCommand(event.payload).catch((error) => toast(error.message, true));
     else if (event.type === "update") setup.showUpdate(event.payload);
+    else if (event.type === "toast" && event.payload.good) toast(event.payload.good, false, "", [], true); // what the app did by itself
     else if (event.type === "toast" && event.payload.text) // a file of the app's own was damaged: where the old one is
       toast(event.payload.text, true, "", [{ words: t("openData"), run: () => rpc("open_data") }], true);
     else if (event.type === "scheme_error" || event.type === "toast") toast(event.payload, true);
