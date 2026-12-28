@@ -133,7 +133,7 @@ def test_the_first_paint_has_the_language_and_its_direction():
 
 
 def test_an_arrow_between_arabic_words_points_where_they_go():
-    """"Settings → Agent" is read from right to left there: the arrow turns too (between names in Latin letters it does not)."""
+    """"Settings → Agent" is read from right to left there: the arrow turns too (between names in Latin letters it does not). "←→" are two keys."""
     import json
     letter, found = "[\u0600-\u06ff\ufb50-\ufdff\ufe70-\ufeff]", []
 
@@ -144,7 +144,7 @@ def test_an_arrow_between_arabic_words_points_where_they_go():
             yield from texts(value, f"{path}.{key}")
     for code in ("ar", "ur"):
         for path, text in texts(json.loads((GUI / "frontend" / "locales" / f"{code}.json").read_text(encoding="utf-8"))):
-            if re.search(rf"{letter}[\W\d_]*→|→[\W\d_]*{letter}", text):
+            if re.search(rf"{letter}[\W\d_]*→|→[\W\d_]*{letter}", text.replace("←→", "")):
                 found.append(f"{code}{path}: {text[max(0, text.index('→') - 30):text.index('→') + 30]}")
     assert not found, "\n".join(found)
 

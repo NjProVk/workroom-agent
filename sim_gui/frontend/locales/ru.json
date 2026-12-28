@@ -6815,5 +6815,10 @@
   "serveOpened": "Наружу, в сеть, открыто: {list}. Саму страницу видно только через твой SSH.",
   "serveNextDay": "следующая задача {day} в {time}",
   "serveStopped": "Страница закрыта.",
-  "servedOpensNothing": "Это на другом компьютере: {what}"
+  "servedOpensNothing": "Это на другом компьютере: {what}",
+  "cliNoCommand": "Команды {name} нет. Похожа: {command}. Отправить как сообщение: {message}",
+  "cliTakesNothing": "После {command} слова не нужны. Отправить всё как сообщение: {message}",
+  "cliInsideOne": "{command} внутри разговора",
+  "checkupNotAsked": "не проверялась: поиск новых версий выключен в настройках",
+  "consoleNoModelYet": "модель не выбрана: {command}"
 }

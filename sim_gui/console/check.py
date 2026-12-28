@@ -11,7 +11,7 @@ from .link import Refused
 from .screen import Look, colours
 from .text import At, at_home, clean, one_line, width, wrap
 
-SIGNS = {"good": ("✓", "g"), "care": ("!", "y"), "bad": ("✗", "r")}
+SIGNS = {"good": ("✓", "g"), "care": ("!", "y"), "bad": ("✗", "r"), "none": ("·", "d")}
 TITLES = ("checkupApp", "checkupModel", "checkupKey", "checkupFolder", "checkupNetwork", "checkupCommand")
 
 
@@ -40,7 +40,7 @@ class Report:
             self.waits = ""
         sign, first = SIGNS[state], True
         for words, style in lines:
-            head = [sign, (" " + self.words(title), "" if state == "good" else "b"), At(self.lead)] if first else [At(self.lead)]
+            head = [sign, (" " + self.words(title), "b" if state in ("care", "bad") else ""), At(self.lead)] if first else [At(self.lead)]
             for line in wrap([(clean(words).replace("\n", " "), style)], self.room, head, [At(self.lead)]):
                 self.out.write((self.look.paint(line, self.room) if self.tty and self.look.depth else plain(line)) + "\n")
             first = False
@@ -110,8 +110,10 @@ def facts(t, found: dict) -> str:
 
 
 def network(once, report: Report) -> None:
-    """Whether GitHub is reached, which is what the app itself asks of the network: for newer versions."""
+    """Whether GitHub is reached, which is what the app itself asks of the network: for newer versions. Not where that was switched off."""
     t = once.words
+    if not once.settings.get("update_check", True):
+        return report.say("none", "checkupNetwork", (t("checkupNotAsked"), ""))
     report.wait("checkupNetwork", t("checkupAskingGitHub"))
     try:
         found = once.link.wait("update_check", seconds=30)

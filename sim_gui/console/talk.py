@@ -18,7 +18,7 @@ import base64
 from . import tty
 from .asking import TOO_SOON, Asking, Hand, Pick, rule
 from .chats import Chats
-from .commands import Menu
+from .commands import Menu, slash
 from .field import Field
 from .keys import Key, Keys
 from .link import Link, NoApp, Refused, reach
@@ -986,7 +986,8 @@ class Talk:
         used, limit = int(stats.get("context_used") or 0), int(stats.get("ctx_limit") or 0)
         model = one_line(re.split(r"[\\/]", self.model)[-1], 28)
         parts = [part for part in (
-            (5, model + (", " + t("consoleOwn" if self.own else "consoleCloud") if self.own is not None else ""), "d") if model else None,
+            (5, model + (", " + t("consoleOwn" if self.own else "consoleCloud") if self.own is not None else ""), "d") if model else
+            (0, t("consoleNoModelYet", command=slash(t, "model")), "y") if self.known and self.fresh() else None,
             (3, t(RIGHTS_WORDS.get(self.rights, "rightsAsk")), "y" if self.rights == "bypassPermissions" else "d") if self.known else None,
             (4, t("consoleContext", percent=max(1, round(100 * used / limit))), "y" if used > 0.8 * limit else "d") if used and limit else None,
             (0, t("consoleWaits", chats=t.count("consoleChats", waits), key="Ctrl+G"), "y") if waits else

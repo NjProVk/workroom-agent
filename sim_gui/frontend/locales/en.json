@@ -6648,5 +6648,10 @@
   "serveOpened": "Open to the network: {list}. The page itself is seen only through your SSH.",
   "serveNextDay": "the next task {day} at {time}",
   "serveStopped": "The page is closed.",
-  "servedOpensNothing": "This is on the other computer: {what}"
+  "servedOpensNothing": "This is on the other computer: {what}",
+  "cliNoCommand": "There is no command {name}. Perhaps you meant: {command}. To send it as a message: {message}",
+  "cliTakesNothing": "{command} takes no words after it. To send all of it as a message: {message}",
+  "cliInsideOne": "{command} inside a conversation",
+  "checkupNotAsked": "not checked: looking for new versions is switched off in the settings",
+  "consoleNoModelYet": "no model is chosen: {command}"
 }
