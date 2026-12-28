@@ -8,10 +8,15 @@ say(text) {
   clearTimeout(this.saying);
   this.saying = setTimeout(() => { region.textContent = text; }, 60);
 }, again(node, within) {
-  /* The same button drawn anew inside that part of the page, by its id or by what its data say. */
-  const data = Object.entries(node.dataset).map(([key, value]) => `[data-${key.replace(/[A-Z]/g, (letter) => "-" + letter.toLowerCase())}="${CSS.escape(value)}"]`).join("");
-  const find = (own) => own ? [...within.querySelectorAll(node.localName + own)].find((other) => other.getClientRects().length > 0 && other.checkVisibility()) || null : null;
-  return find(node.id && "#" + CSS.escape(node.id)) || find(data);
+  /* The same button drawn anew inside that part of the page: by its id, by what its data say, or by that without what the next
+     press makes of it and where it leads, which has just changed. An arrow that leads nowhere any more has the other one beside it. */
+  const find = (own) => own ? [...within.querySelectorAll(node.localName + own)].filter((other) => other.getClientRects().length > 0 && other.checkVisibility()) : [];
+  const by = (data) => Object.entries(data).map(([key, value]) => `[data-${key.replace(/[A-Z]/g, (letter) => "-" + letter.toLowerCase())}="${CSS.escape(value)}"]`).join("");
+  const { on, to, ...about } = node.dataset;
+  const same = find(node.id && "#" + CSS.escape(node.id))[0] || find(by(node.dataset))[0];
+  if (same) return same;
+  const near = find(by(about)), works = near.filter((other) => !other.disabled);
+  return works.find((other) => other.title === node.title) || works[0] || near[0] || null;
 }, create(host) {
   "use strict";
   const { t, icon, roles } = host;
@@ -80,6 +85,45 @@ say(text) {
     if (next.disabled) waits = next;
     next.focus({ preventScroll: true });
   }
+  /* The page under the windows is drawn anew all the time. What the keyboard was at has the focus again; when it is gone for
+     good the message field has it, and not some other button, which nobody chose. Only a chat of the list leaves it to its
+     neighbour, and a panel that is put away to the button that brings it back. With the mouse nothing is looked at. */
+  const NEXT = '.session-row, [data-action="toggle-sidebar"], [data-action="toggle-details"]';
+  let kept = null; // { node, of, at, asked }
+  function regain() {
+    if (!kept || shell.inert || ![document.body, kept.node].includes(document.activeElement)) return;
+    const near = kept.of ? [...shell.querySelectorAll(kept.of)].filter(there) : [];
+    // A question that was answered does not leave the focus on the same button of the next one, which nobody has read.
+    const next = there(kept.node) ? kept.node : !kept.asked && (window.Access.again(kept.node, shell) || near[Math.min(kept.at, near.length - 1)]) || prompt;
+    if (!next.disabled && next !== document.activeElement) next.focus({ preventScroll: true }); // out of use while it asks the app, it has the focus after that
+  }
+  const under = new MutationObserver(() => { if (kept && document.activeElement === document.body) regain(); });
+  document.addEventListener("focusin", ({ target }) => {
+    if (mouse || target === prompt || !shell.contains(target) || !(target.id || alike(target))) {
+      if (!target.closest(OVER)) kept = null;
+      return;
+    }
+    const of = target.matches(NEXT) ? alike(target) : "";
+    kept = { node: target, of, at: of ? [...shell.querySelectorAll(of)].indexOf(target) : 0, asked: !!target.closest("#question") };
+    under.observe(shell, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled"] });
+  });
+  document.addEventListener("focusout", ({ target }) => queueMicrotask(() => {
+    if (target !== kept?.node || document.activeElement !== document.body) return;
+    if (there(target) && !target.disabled) kept = null; // let go of, and not taken away: nobody waits for it back
+    else regain(); // put away with its card or its panel
+  }));
+  document.addEventListener("pointerdown", () => { kept = null; under.disconnect(); }, true);
+  // Enter pressed twice on a button, or held down: that is not for the message field, which has just been given the focus.
+  let entered = 0; // when Enter was last pressed anywhere else
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter") entered = 0;
+    else if (event.target !== prompt) entered = event.timeStamp;
+    else if (entered && (event.repeat || event.timeStamp - entered < Aim.WAIT)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    } else entered = 0;
+  }, true);
+
   /* A button is out of use while it asks a server, and the browser takes the focus from it: it has it back once it works again,
      unless the user has gone on. */
   function back({ target }) {

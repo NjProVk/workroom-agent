@@ -72,6 +72,7 @@
     renderQueued = false,
     sending = false,
     again = null, // what Enter was pressed on while a message was on its way
+    whyNot = false, // "Deny with a reason" was pressed here: the reason is typed next
     saving = false,
     draftTimer,
     lastFrame = 0,
@@ -2455,6 +2456,8 @@
         // A security program's card in a scheme: a yes holds for the whole run, whichever of its chats asks.
         : t(question.kind === "program" && (state.current.scheme_block || state.current.scheme_helper) ? "allowScheme" : "allowSession"))}</button>` : ""}${always}<button class="btn" data-action="answer" data-value="n"${tip("n")}>${escape(t("denyAction"))}</button><button class="btn" data-action="answer" data-value="r"${tip("r")}>${escape(t("denyReason"))}</button>${denyRules(question).length ? `<button class="btn deny-always" data-action="deny-always-menu">${icon("lock")}${escape(t("denyAlways"))}</button>` : ""}`}</div>`;
     if (!isText) showPlace(target, question);
+    if (reason && whyNot) $("#question-answer").focus();
+    whyNot = false;
     renderDeadline();
   }
   /* Where a click on another device's screen goes. The picture is in the transcript of whoever asks: the chat or a subagent. */
@@ -6564,6 +6567,7 @@
             renderComposer();
           }
           toast(t(forked.draft ? "forkedDraft" : "forked"));
+          $("#prompt").focus(); // the next thing is written there: the button that was pressed stands in this chat too
           break;
         }
         case "project":
@@ -6816,6 +6820,7 @@
               : button.dataset.value === "option"
                 ? question.options[Number(button.dataset.index)]
                 : button.dataset.value;
+          whyNot = value === "r";
           await rpc("answer", {
             id: state.current.id,
             question_id: question.id,
