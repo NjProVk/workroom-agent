@@ -80,6 +80,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Fixed
 
+- "Delete its branch" in a chat's menu no longer empties a folder of your project. When `node_modules` or another folder had been
+  linked into the chat's working copy (a junction on Windows), Git went through the link and deleted the files behind it.
 - A chat no longer goes back to its middle when you scroll down. After a call with a long answer had been opened and folded,
   the list went no further than the height it had then, on screens at 150% and above most often.
 - A file in another encoding (cp1251, cp866, cp1252 and others) keeps it, and its line ends, when the agent edits it. The
