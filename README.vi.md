@@ -312,7 +312,7 @@ Tạo tệp phát hành bằng `python packaging/build_bundle.py full` trên t�
 <details>
 <summary><b>Trong terminal, không cần cửa sổ</b></summary>
 
-`setup` thêm lệnh `workroom` vào các terminal của bạn. Lệnh làm việc trong thư mục nơi bạn gõ nó:
+`setup` thêm lệnh `workroom` vào các terminal của bạn. Lần đầu nó hỏi làm việc với mô hình nào, sau đó làm việc trong thư mục nơi bạn gõ lệnh:
 
 ```sh
 workroom                            # cuộc trò chuyện mới trong thư mục này

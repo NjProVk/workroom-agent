@@ -78,7 +78,9 @@ class InTheTerminal(Scene):
         page = stage.page
         self.terminal = terminal = Terminal(stage, self.project, "shop", {"WORKROOM_DATA_DIR": str(self.data), "WORKROOM_TRIAL": "1"})
         page.mouse.move(*VIEW_PARK)
-        terminal.pause(500)
+        terminal.pause(100)
+        terminal.move(160, 14, 1.38)  # near at first: there is much to read in it
+        terminal.pause(1300)
         stage.record()
         stage.caption("In your project's folder, type workroom and what you want")
         terminal.pause(900)
@@ -93,7 +95,7 @@ class InTheTerminal(Scene):
         stage.caption("The agent, the tools and the rules are the same as in the window")
         terminal.pause(2800)
         stage.shot("terminal-done")
-        terminal.move(806, 336, 0.7)
+        terminal.move(806, 372, 0.7)
         stage.caption("And so are the chats: this one stands in the window too")
         terminal.pause(1100)
         stage.click(f".sidebar >> text={self.title}")

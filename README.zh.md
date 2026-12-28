@@ -312,7 +312,7 @@ cd workroom-agent
 <details>
 <summary><b>在终端中，不用窗口</b></summary>
 
-`setup` 会把命令 `workroom` 添加到你的终端。它在你输入命令时所在的文件夹中工作：
+`setup` 会把 `workroom` 命令添加到你的终端。第一次它会询问使用哪个模型，之后就在你输入命令的文件夹中工作：
 
 ```sh
 workroom                            # 在此文件夹中新建聊天

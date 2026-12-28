@@ -312,7 +312,7 @@ Los archivos de cada versión se generan con `python packaging/build_bundle.py f
 <details>
 <summary><b>En un terminal, sin la ventana</b></summary>
 
-`setup` añade el comando `workroom` a tus terminales. Trabaja en la carpeta en la que lo escribes:
+`setup` añade el comando `workroom` a tus terminales. La primera vez pregunta con qué modelo trabajar; después trabaja en la carpeta donde lo escribes:
 
 ```sh
 workroom                            # un chat nuevo en esta carpeta
