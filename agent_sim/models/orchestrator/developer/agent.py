@@ -8,9 +8,9 @@ from agent_sim.core.llm_stream import extract_tokens
 from agent_sim.core.runtime import create_runtime_agent as create_agent
 from langchain_core.messages import BaseMessage, HumanMessage
 from langchain_core.tools import BaseTool, StructuredTool
-from agent_sim.core.chat_client import ChatOpenAI as VisionChatOpenAI
+from agent_sim.core.chat_client import create_agent_model
 from agent_sim.core.vision import create_view_image_tool
-from agent_sim.core.config import build_chat_extra_body, llm_api_key, llm_base_url
+from agent_sim.core.config import build_chat_extra_body
 
 from agent_sim.core import StreamEvent, get_settings
 from agent_sim.core.run_control import RunControl, apply_user_steering, format_user_steering, get_active_control, until_stopped
@@ -29,6 +29,7 @@ class DeveloperAgent:
         use_think: bool = False,
         mcp_tools: list[BaseTool] | None = None,
         use_skills: bool | None = None,
+        own_sampling: bool = True,
     ):
         settings = get_settings()
         self._system_prompt = load_prompt_from_model_dir(_MODEL_DIR, "system")
@@ -76,16 +77,7 @@ class DeveloperAgent:
 
         extra_body = build_chat_extra_body(use_think)
 
-        self._llm = VisionChatOpenAI(
-            model=model,
-            base_url=llm_base_url(),
-            api_key=llm_api_key(),
-            temperature=0.6,
-            stream_usage=True,
-            top_p=0.95,
-            presence_penalty=0.0,
-            extra_body=extra_body,
-        )
+        self._llm = create_agent_model(model, extra_body, own_sampling=own_sampling)
         self._tools.append(create_view_image_tool(self._llm))
         from agent_sim.core.subagents import install_subagent_tools
 

@@ -10,6 +10,8 @@ from pathlib import Path
 import threading
 import uuid
 
+from agent_sim.core.i18n import t
+
 
 # Called with (path, content before, content after) for every change the file tools make; None: there is no such file.
 listeners: list = []
@@ -117,10 +119,10 @@ class FileHistory:
 
     def rewind(self, count: int = 1) -> str:
         if isinstance(count, bool) or not isinstance(count, int) or count < 1:
-            return "Error: rewind count must be a positive integer."
+            return t("rewind.count")
         with self._lock:
             if count > len(self.snapshots):
-                return f"Error: only {len(self.snapshots)} file checkpoint(s) available."
+                return t("rewind.fewer", count=len(self.snapshots))
             selected = list(reversed(self.snapshots[-count:]))
             from agent_sim.core import folders
             from agent_sim.core.permissions import resolve_file_path
@@ -130,20 +132,18 @@ class FileHistory:
                 resolve_file_path(str(item.path), operation="write")
                 held = taking.add(item.path, item.after_hash, item.backup, item.moved, item.folder)
                 if held:
-                    return "Error: " + {"changed": f"{item.path} changed outside file tools; rewind refused to overwrite it.",
-                                        "gone": f"what was deleted as {item.path} is no longer kept.",
-                                        "way": f"{item.path} is there again; putting back the deleted one would overwrite it."}[held]
+                    return t(f"rewind.{held}", path=item.path)
             keep = self.directory / ("rewind-" + uuid.uuid4().hex[:6])
             try:
                 taking.run(keep)
             except Unfinished as exc:
                 if not exc.whole:
-                    return f"Error: {exc}; the files as they were before /rewind are in {keep}"
+                    return t("rewind.unfinished", error=exc, folder=keep)
                 folders.remove(keep)
-                return f"Error: {exc}; nothing was changed"
+                return t("rewind.unchanged", error=exc)
             except Changed as exc:
                 folders.remove(keep)
-                return f"Error: {exc}"
+                return t("error", error=exc)
             folders.remove(keep)
             restored = []
             for item in selected:
@@ -154,7 +154,7 @@ class FileHistory:
             self._save_index()
         from agent_sim.tools.file_tools import clear_read_cache
         clear_read_cache()
-        return f"Restored {count} file checkpoint(s):\n" + "\n".join(restored)
+        return t("rewind.done", count=count) + "\n" + "\n".join(restored)
 
 
 _histories: dict[str, FileHistory] = {}

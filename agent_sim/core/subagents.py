@@ -522,13 +522,14 @@ class SubagentManager:
 
     def _start(self, job, task, definition, history=None):
         """Run the job's next task, with its earlier conversation when it is a follow-up."""
-        from agent_sim.core.run_control import RunControl
+        from agent_sim.core.run_control import RunControl, get_active_control
         from agent_sim.core.permissions import get_permission_context, isolated_permissions
         from agent_sim.core.hooks import isolated_hooks
 
         mode = definition.permission_mode if definition else "inherit"
         policy = get_permission_context().for_worker(None if mode == "inherit" else mode)
         control = RunControl()
+        control.on_model_retry = getattr(get_active_control(), "on_model_retry", None)  # its waits are told where the parent's are
         if not job.get("session_id"):
             # Its own conversation id, made at random (never from the parent's); a follow-up keeps it.
             job["session_id"] = f"agent-sim-{uuid.uuid4().hex}"

@@ -2,16 +2,29 @@
 # Copy to config.ini and edit. Looked for in: agent_sim/config.ini, then ~/.agent_sim/config.ini
 # (use the second with a release build: an update replaces the app's folder).
 # Priority: AGENT_SIM_* environment variables > config.ini > the defaults.
+# A line may be left out or left empty. A comment stands on a line of its own, or after a value and " ; ".
 
 [agent_sim]
 
-# Server: auto / llamacpp / strata / openrouter / ollama. With auto, an address ending in /v1 is
-# llama.cpp unless its /health says it is Strata; one without /v1 is Ollama.
+# Server: auto / llamacpp / strata / openrouter / ollama / anthropic / openai. With auto, an address
+# ending in /v1 is llama.cpp unless its /health says it is Strata; one without /v1 is Ollama; the
+# known clouds are told by their address.
 api_provider = auto
 # llama.cpp or Strata: ollama_host = http://127.0.0.1:8080/v1
 ollama_host = http://localhost:11434
 model = llama3.2
 api_key =
+# OpenRouter: which companies serve the model. openrouter_sort: price, throughput or latency; empty:
+# its own choice. openrouter_order: companies to try first, for example DeepInfra, Together.
+# openrouter_fallbacks = false: only those, and nobody else when they cannot.
+openrouter_sort =
+openrouter_order =
+openrouter_fallbacks = true
+# Claude and Qwen through OpenRouter keep a conversation in their cache only where the request marks
+# it; without the marks every request is paid for in full. true puts them in.
+prompt_cache_marks = false
+# How deep a model thinks with use_think = true (--think): low, medium, high.
+use_think = false
 reasoning_effort = medium
 # The interface language of the console: en, ru, uk, de, es, fr, pl, pt, ar, bn, hi, ko, ur, vi, zh.
 # Empty: the system's language.
@@ -24,7 +37,6 @@ model_info_timeout = 1.0
 # RAG embeddings always use an Ollama address of their own (not Strata).
 embed_host = http://localhost:11434
 embed_model = nomic-embed-text
-use_think = false
 
 # Generation. Empty leaves the server's own default.
 temperature = 0.6
@@ -45,14 +57,18 @@ context_auto = true
 model_context_tokens = 200000
 # Seconds the model may send nothing (a long prompt being read, thinking) before a step is given up.
 model_silence_timeout = 600
-# Kept for old configs; history is compacted by tokens now.
-context_window = 10
+# Agent mode. plan_read: the agent may read files while it plans. keep_turn_tools: later messages see
+# what the tools returned, whole; false keeps only each turn's answer, and the context grows slower.
+plan_read = false
+keep_turn_tools = true
 context_compression_enabled = false
 full_tools_and_skills = true
 # ask: a question; its "a" keeps that tool's permission to read/write outside the project.
 # allow: always allow paths outside the project; deny: never, including kept "a" answers.
 external_access_mode = ask
-# 0: computed from the model's live limit.
+# With compression on: the share of the context at which it starts, or a number of tokens. 0: computed
+# from the model's live limit.
+compact_trigger_ratio = 0.8
 compact_trigger_tokens = 0
 compact_keep_tokens = 0
 compact_summary_tokens = 4096
@@ -65,6 +81,9 @@ file_checkpointing_enabled = true
 file_checkpoint_limit = 100
 # The file tools' boundary, not an operating-system sandbox for the shell or MCP.
 files_sandbox_enabled = true
+# Skills (--skills / --no-skills). skills_path: one more folder of them.
+skills_enabled = true
+skills_path =
 skills_catalog_context_tokens = 200000
 skills_catalog_budget_percent = 0.01
 # When the server reports no cost: US dollars per million tokens. 0: unknown.
@@ -80,3 +99,6 @@ rag_chunk_size = 1000
 rag_chunk_overlap = 200
 rag_search_k = 6
 rag_max_context_chars = 16000
+
+# Taken from old files and read by nothing now: context_window, web_max_chars, web_max_pre_chars,
+# web_max_pre_blocks, web_include_pre_blocks.

@@ -24,6 +24,7 @@ _PLACEHOLDER = re.compile(r"\{([a-zA-Z_][a-zA-Z0-9_]*)\}")
 _lock = threading.Lock()
 _tables: dict[str, dict[str, str]] = {}
 _chosen: str | None = None
+_asked = threading.local()
 
 
 def _normalize(code) -> str:
@@ -58,14 +59,26 @@ def set_language(code: str | None) -> None:
     _chosen = _normalize(code) or None
 
 
+def _from_settings() -> str:
+    from agent_sim.core.config import get_settings, written_language
+    if getattr(_asked, "now", False):  # the settings are being read, and look for the words of what is wrong with them
+        return written_language()
+    _asked.now = True
+    try:
+        return getattr(get_settings(), "language", "")
+    except Exception:
+        return written_language()
+    finally:
+        _asked.now = False
+
+
 def language() -> str:
     if _chosen:
         return _chosen
     configured = os.environ.get("AGENT_SIM_LANGUAGE", "")
     if not configured:
         try:
-            from agent_sim.core.config import get_settings
-            configured = getattr(get_settings(), "language", "")
+            configured = _from_settings()
         except Exception:
             configured = ""
     return _normalize(configured) or system_language() or "en"

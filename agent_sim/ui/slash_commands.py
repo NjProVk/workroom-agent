@@ -91,6 +91,9 @@ def _set_project(args, mode, mode_name, list_skills):
         return
     try:
         target = set_files_base_path(args)
+    except FileNotFoundError:
+        say("permissions.noFolder", path=args)
+        return
     except OSError as error:
         say("error", error=error)
         return

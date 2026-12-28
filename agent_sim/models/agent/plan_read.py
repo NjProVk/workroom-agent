@@ -212,11 +212,15 @@ async def stream_plan_with_file_tools(
         )
 
     async def _guarded_stream():
+        from agent_sim.core.model_retry import gave_up
+        from agent_sim.core.subagents import too_long
         try:
             async for event in stream:
                 yield event
         except Exception as e:
-            if is_fatal_tool_error(e):
+            # Refused by the model's server for good, or given up after its repeats: the request of the work would only be
+            # refused the same way, and longer. A conversation too long for the model is made shorter and planned again.
+            if is_fatal_tool_error(e) or gave_up(e) or too_long(e):
                 raise
             yield ("__plan_tool_crash__", e)
 
@@ -224,9 +228,7 @@ async def stream_plan_with_file_tools(
         if isinstance(event, tuple) and event and event[0] == "__plan_tool_crash__":
             err = format_tool_error("plan_read", event[1])
             yield ("tool_result", {"name": "plan_read", "content": err})
-            if not raw_plan.strip():
-                raw_plan = err
-            continue
+            continue  # without a plan the work goes on; the error's text is none
 
         event_type = None
         event_data = event

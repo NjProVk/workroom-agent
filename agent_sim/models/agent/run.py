@@ -7,14 +7,13 @@ from pathlib import Path
 from typing import AsyncIterator, Any, cast
 
 from agent_sim.core.runtime import create_runtime_agent as create_agent
-from agent_sim.core.chat_client import ChatOpenAI as VisionChatOpenAI
+from agent_sim.core.chat_client import create_agent_model
 from agent_sim.core.vision import create_view_image_tool
 from langchain_core.messages import HumanMessage, AIMessage, SystemMessage, BaseMessage, ToolMessage
 from langchain_core.tools import BaseTool, StructuredTool
 
 from agent_sim.models.base import BaseModel, load_prompt_from_model_dir
-from agent_sim.core import StreamEvent, get_settings, build_chat_extra_body, llm_api_key, is_openrouter_host
-from agent_sim.core.config import llm_base_url
+from agent_sim.core import StreamEvent, get_settings, build_chat_extra_body, is_openrouter_host
 from agent_sim.core.model_retry import words
 from agent_sim.core.subagents import too_long
 from agent_sim.core.plain_answer import ENDED_NOTES, INTERRUPTED, how_ended
@@ -67,6 +66,7 @@ class AgentModel(BaseModel):
             use_skills: bool | None = None,
             persistent_memory: bool = False,
             plan_read: bool | None = None,
+            own_sampling: bool = True,
     ):
 
         sys_prom_md = "system"
@@ -156,19 +156,8 @@ class AgentModel(BaseModel):
         )
 
         # OpenRouter or llama.cpp: extra_body and api_key follow ollama_host
-        llm_kwargs: dict[str, Any] = {
-            "model": model_name,
-            "base_url": llm_base_url(),
-            "api_key": llm_api_key(host=settings.ollama_host),
-            "temperature": 0.6,
-            "stream_usage": True,
-            "top_p": 0.95,
-            "presence_penalty": 0.0,
-            "extra_body": extra_body,
-        }
-        if self._session_id:
-            llm_kwargs["default_headers"] = {"X-Session-Id": self._session_id}
-        self._llm = VisionChatOpenAI(**llm_kwargs)
+        self._llm = create_agent_model(model_name, extra_body, own_sampling=own_sampling,
+                                       **({"default_headers": {"X-Session-Id": self._session_id}} if self._session_id else {}))
         self._tools.append(create_view_image_tool(self._llm))
         from agent_sim.core.subagents import install_subagent_tools
 

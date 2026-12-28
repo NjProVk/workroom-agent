@@ -5,8 +5,8 @@ from pathlib import Path
 from typing import Any, AsyncIterator
 
 from langchain_core.messages import HumanMessage, SystemMessage
-from agent_sim.core.chat_client import ChatOpenAI
-from agent_sim.core.config import build_chat_extra_body, llm_api_key, llm_base_url
+from agent_sim.core.chat_client import create_agent_model
+from agent_sim.core.config import build_chat_extra_body
 
 from agent_sim.core import StreamEvent, get_settings
 from agent_sim.models.base import load_prompt_from_model_dir
@@ -34,7 +34,7 @@ def _chunk_text(chunk: Any) -> str:
 class EnhancerAgent:
     """Business analyst agent for clarifying and expanding requirements."""
 
-    def __init__(self, model: str, use_think: bool = False):
+    def __init__(self, model: str, use_think: bool = False, own_sampling: bool = True):
         settings = get_settings()
         self._system_prompt = load_prompt_from_model_dir(_MODEL_DIR, "system")
         self._planning_prompt = load_prompt_from_model_dir(_MODEL_DIR, "planning")
@@ -42,16 +42,7 @@ class EnhancerAgent:
 
         extra_body = build_chat_extra_body(use_think)
 
-        self._llm = ChatOpenAI(
-            model=model,
-            base_url=llm_base_url(),
-            api_key=llm_api_key(),
-            temperature=0.6,
-            stream_usage=True,
-            top_p=0.95,
-            presence_penalty=0.0,
-            extra_body=extra_body,
-        )
+        self._llm = create_agent_model(model, extra_body, own_sampling=own_sampling)
 
     def _messages(self, user_request: str, chat_context: str = ""):
         system_prompt = self._system_prompt.strip()

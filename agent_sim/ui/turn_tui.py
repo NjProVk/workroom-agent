@@ -27,6 +27,7 @@ from prompt_toolkit.styles import Style
 from agent_sim.core import StreamEvent
 from agent_sim.core.llm_stream import format_cache_stats_suffix
 from agent_sim.core.run_control import RunControl
+from agent_sim.ui import notices
 from agent_sim.ui.live_keys import QUIET
 from agent_sim.ui.tui_render import Transcript, TranscriptLexer
 from agent_sim.core.debug import ignored as _ignored
@@ -56,17 +57,14 @@ def _format_tool_result(payload: dict) -> str:
         data = json.loads(content)
         if isinstance(data, dict):
             if data.get("is_vision_content"):
-                return f"[Image attached]\nFile: {data.get('url', 'N/A')}"
+                return f"[{t('view.image')}] {data.get('url', '')}"
             if data.get("message") and "file_path" in data:
-                return (
-                    f"[Image attached]\nFile: {data.get('file_path', 'N/A')}\n"
-                    f"URL: {data.get('url', 'N/A')}"
-                )
+                return f"[{t('view.image')}] {data.get('file_path') or ''}\n{data.get('url') or ''}".rstrip()
     except Exception as error:
         _ignored("ui/turn_tui.py:62", error)
     if len(content) > 800:
         content = content[:800] + "..."
-    return f"[Tool result: {name}]\n{content}"
+    return f"[{t('view.toolResult', name=name)}]\n{content}"
 
 
 class TurnTUI:
@@ -84,6 +82,7 @@ class TurnTUI:
         self._asked = False     # a question is on the screen and does not take the keyboard yet
         self._last_key = 0.0
         self._deferred_log = []
+        self._tags = notices.PlanTags()
         self._generating = {}
         self._prompt_lock = asyncio.Lock()
         self._loop = None
@@ -268,9 +267,9 @@ class TurnTUI:
             return
 
         if event.type == "thinking":
-            chunk = str(event.payload or "")
+            chunk = self._tags.feed(str(event.payload or ""))
             if not self._thinking_open:
-                self._append("\n── thinking ──\n")
+                self._append(f"\n── {t('view.thinking')} ──\n")
                 self._thinking_open = True
             self._append(chunk, kind="markdown")
             return
@@ -291,7 +290,7 @@ class TurnTUI:
             delta = str(payload.get("delta") or "")
             if not getattr(self, "_tool_args_open", False):
                 self._tool_args_open = True
-                self._append(f"\n── generating {name} ──\n")
+                self._append(f"\n── {t('view.generating', name=name)} ──\n")
             if delta:
                 self._append(delta)
             return
@@ -307,7 +306,8 @@ class TurnTUI:
 
         if event.type == "tool_result":
             self._close_thinking()
-            self._append(_format_tool_result(event.payload) + "\n\n")
+            broken = event.payload.get("name") in notices.BROKEN
+            self._append(("⚠ " + notices.broken_step(event.payload.get("content")) if broken else _format_tool_result(event.payload)) + "\n\n")
             return
 
         if event.type == "content":
@@ -321,7 +321,14 @@ class TurnTUI:
 
         if event.type == "cancelled":
             self._close_thinking()
-            self._append("\n⏹ Interrupted — partial result saved to memory.\n")
+            self.control.outcome = "cancelled"
+            self._append("\n⏹ " + t("keys.interrupted") + "\n")
+            return
+
+        if event.type == "ended":
+            self._close_thinking()
+            self.control.outcome = str((event.payload or {}).get("reason") or "empty")
+            self._append("\n⚠ " + notices.ended(event.payload) + "\n")
             return
 
         if event.type == "done":
@@ -348,13 +355,14 @@ class TurnTUI:
                 f"{format_cache_stats_suffix(s)}"
             )
             if s.get("cancelled"):
-                line += " | cancelled"
+                line += " | " + t("view.stopped")
             self._append(line + " ——\n")
             return
 
         if event.type == "error":
             self._close_thinking()
-            self._append(f"\nError: {event.payload}\n")
+            self.control.outcome = "error"
+            self._append("\n✖ " + "\n  ".join(notices.refused(event.payload, self.control.model_name)) + "\n")
             self._result = self._result or str(event.payload or "")
 
     async def _ask(self, kind, message, default):
@@ -368,11 +376,15 @@ class TurnTUI:
                 future = asyncio.get_running_loop().create_future()
                 self._pending_prompt = (kind, default, future)
                 self.layout.focus(self.input_window)
+                if self._app is not None:
+                    self._app.invalidate()  # the line under the question names its keys now
                 return await future
             finally:
                 self._pending_prompt = None
                 if draft is not None:
                     self.input_buffer.document = Document(draft, len(draft))
+                if self._app is not None:
+                    self._app.invalidate()
                 deferred, self._deferred_log = self._deferred_log, []
                 for text, kind in deferred:
                     self._append(text, kind)
@@ -420,6 +432,8 @@ class TurnTUI:
         self.control.status_text = t("keys.hint")
         self._loop = asyncio.get_running_loop()
         self._ui_thread = threading.get_ident()
+        # A tool's own thread may be the one that waits for the model's server.
+        notices.listen(self.control, lambda text: self._loop.call_soon_threadsafe(self._append, "\n⏳ " + text + "\n"))
         # Capture the real console output before redirecting tool prints to the log pane.
         self._app = Application(layout=self.layout, key_bindings=self.kb, style=TURN_STYLE,
                                 full_screen=True, mouse_support=False, min_redraw_interval=0.05,
@@ -446,7 +460,7 @@ class TurnTUI:
                     self._handle_event(event)
             except BaseException as exc:
                 self._stream_error = exc
-                self._append(f"\nError: {exc}\n")
+                self._append("\n✖ " + t("error", error=exc) + "\n")
             finally:
                 await asyncio.sleep(0.05)
                 if self._app.is_running:

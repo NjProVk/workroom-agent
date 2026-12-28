@@ -32,6 +32,7 @@ class OrchestratorModel(BaseModel):
         use_think: bool = False,
         mcp_tools: list[BaseTool] | None = None,
         use_skills: bool | None = None,
+        own_sampling: bool = True,
         **kwargs,
     ):
         super().__init__(system_prompt="")
@@ -45,19 +46,21 @@ class OrchestratorModel(BaseModel):
         self._display_name = self._model_info.display_name or model_name
         self._ctx_limit = self._model_info.ctx_limit or 0
 
-        self._enhancer = EnhancerAgent(model=model_name, use_think=use_think)
+        self._enhancer = EnhancerAgent(model=model_name, use_think=use_think, own_sampling=own_sampling)
         self._planner = PlannerAgent(
             model=model_name,
             use_think=use_think,
             mcp_tools=mcp_tools or [],
+            own_sampling=own_sampling,
         )
         self._developer = DeveloperAgent(
             model=model_name,
             use_think=use_think,
             mcp_tools=mcp_tools or [],
             use_skills=use_skills,
+            own_sampling=own_sampling,
         )
-        self._reviewer = ReviewerAgent(model=model_name, use_think=use_think)
+        self._reviewer = ReviewerAgent(model=model_name, use_think=use_think, own_sampling=own_sampling)
 
         self._graph = self._build_graph()
         # Filled during stream for live developer node (outside compiled graph callbacks)

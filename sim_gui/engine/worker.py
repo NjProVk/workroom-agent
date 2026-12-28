@@ -1241,7 +1241,9 @@ class Worker:
                   # Deep research is the app's own: its tools and its part of the prompt are added to the
                   # agent's usual ones (desktop_tools, context_parts), not put in their place.
                   "deep_research": False, "use_skills": options.get("skills_enabled", True),
-                  "plan_read": options.get("plan_read", True)}
+                  "plan_read": options.get("plan_read", True),
+                  # The app puts its own generation parameters into each request (set_overrides); the engine's config.ini is the console's.
+                  "own_sampling": False}
         accepted = inspect.signature(model_class).parameters
         emit("status", {"startup": "Creating model"})
         self.model = model_class(**{k: v for k, v in kwargs.items() if k in accepted})

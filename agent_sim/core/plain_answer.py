@@ -23,7 +23,8 @@ def how_ended(message) -> str:
 
 async def plain_answer(mode, messages, each):
     """The model's answer to these messages as events. each(chunk): what of a chunk is shown as thinking. The turn stops when it
-    is asked to, and whatever came of the answer is kept in the history, so that no message there stays without one."""
+    is asked to. What came of the answer is kept in the history as it was written; where nothing came, a note says why, so that
+    no message there stays without an answer."""
     from agent_sim.core.model_retry import words
     from agent_sim.core.run_control import get_active_control, until_stopped
     from agent_sim.core.subagents import named_limit, too_long
@@ -42,14 +43,14 @@ async def plain_answer(mode, messages, each):
     except Exception as error:
         failed = error
     if control is not None and control.cancel.is_set():
-        mode.memory.add_assistant("\n\n".join(filter(None, [written, INTERRUPTED])))
+        mode.memory.add_assistant(written or INTERRUPTED)
         yield StreamEvent(type="cancelled", payload=written)
     elif failed is not None and too_long(failed):
         mode.memory.add_assistant(ENDED_NOTES["too_long"])
         limit = named_limit(failed) or getattr(control, "ctx_limit", 0)
         yield StreamEvent(type="ended", payload={"reason": "too_long", "limit": limit, "detail": str(failed)})
     elif failed is not None:
-        mode.memory.add_assistant("\n\n".join(filter(None, [written, f"[Error: {words(failed)}]"])))
+        mode.memory.add_assistant(written or f"[Error: {words(failed)}]")
         yield StreamEvent(type="error", payload=words(failed))
     else:
         if not written.strip():

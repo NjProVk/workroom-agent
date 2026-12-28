@@ -22,6 +22,7 @@ from agent_sim.core.llm_stream import format_cache_stats_suffix
 from agent_sim.core.run_control import RunControl
 from agent_sim.core.debug import ignored as _ignored
 from agent_sim.core.vocabulary import encoding
+from agent_sim.ui import notices
 from agent_sim.ui.live_keys import LiveKeys
 
 console = Console()
@@ -130,29 +131,29 @@ def _render_assistant_text(text: str):
 
 def format_tool_call_summary(payload: dict) -> str:
     """Compact tool-call line — never dump huge write_file content into one repr."""
-    name = payload.get("name", "?")
+    name, word = payload.get("name", "?"), t("view.tool")
     args = payload.get("args", {}) or {}
     if not isinstance(args, dict):
-        return f"[Tool: {name}({args!r})]"
+        return f"[{word}: {name}({args!r})]"
 
     if name == "write_file":
         path = args.get("path", "?")
         content = str(args.get("content", ""))
         n_lines = content.count("\n") + (1 if content else 0)
-        return f"[Tool: write_file(path={path!r}, content=<{len(content)} chars, ~{n_lines} lines>)]"
+        return f"[{word}: write_file(path={path!r}, {t('view.size', lines=n_lines, chars=len(content))})]"
 
     if name == "edit_file":
         path = args.get("path", "?")
         old_s = str(args.get("old_string", ""))
         new_s = str(args.get("new_string", ""))
         return (
-            f"[Tool: edit_file(path={path!r}, "
+            f"[{word}: edit_file(path={path!r}, "
             f"old=<{len(old_s)} chars>, new=<{len(new_s)} chars>, "
             f"replace_all={args.get('replace_all', False)})]"
         )
 
     if name == "create_directory":
-        return f"[Tool: create_directory(path={args.get('path', '?')!r})]"
+        return f"[{word}: create_directory(path={args.get('path', '?')!r})]"
 
     parts: list[str] = []
     for k, v in args.items():
@@ -160,7 +161,7 @@ def format_tool_call_summary(payload: dict) -> str:
         if len(s) > 140:
             s = s[:140] + "…'"
         parts.append(f"{k}={s}")
-    return f"[Tool: {name}({', '.join(parts)})]"
+    return f"[{word}: {name}({', '.join(parts)})]"
 
 
 # Back-compat alias used inside this module
@@ -257,10 +258,12 @@ def stream_file_write_preview(
     path: str,
     content: str,
     *,
-    title: str = "Writing file",
+    title: str = "",
+    written: str | None = None,
 ) -> None:
     """
-    Stream file content into the console while a write is about to happen.
+    Stream file content into the console while a write is about to happen. written: the whole of what the file
+    will hold, when the content shown is only the change of it.
 
     Safe with Live stream UI (uses suspend_stream_ui). Does not change StreamEvent flow.
     """
@@ -268,9 +271,11 @@ def stream_file_write_preview(
 
     from rich.syntax import Syntax
 
+    title = title or t("view.writing" if written is None else "view.changes")
     n_chars = len(content)
-    n_lines = content.count("\n") + (1 if content else 0)
-    lexer = _EXT_LEXER.get(_Path(path).suffix.lower(), "text")
+    whole = content if written is None else written
+    size = t("view.size", lines=len(whole.splitlines()), chars=len(whole))
+    lexer = _EXT_LEXER.get(_Path(path).suffix.lower(), "text") if written is None else "diff"
 
     # Cap how much we animate for huge payloads
     max_show = 16_000
@@ -288,7 +293,7 @@ def stream_file_write_preview(
             Panel(
                 Text.from_markup(
                     f"[bold]{markup_escape(str(path))}[/bold]"
-                    f"  |  {n_lines} lines  |  {n_chars} chars"
+                    f"  |  {size}"
                 ),
                 title=f"[cyan]{title}[/cyan]",
                 border_style="cyan",
@@ -320,7 +325,7 @@ def stream_file_write_preview(
                         body,
                         title=(
                             f"[cyan]{title}[/cyan]  "
-                            f"{done}/{len(lines)} lines"
+                            f"{done}/{len(lines)}"
                         ),
                         border_style="cyan",
                     )
@@ -330,13 +335,12 @@ def stream_file_write_preview(
 
         if truncated:
             console.print(
-                f"[dim]... preview truncated ({max_show}/{n_chars} chars); "
-                f"full file written to disk.[/dim]",
+                f"[dim]{t('view.cut', shown=max_show, chars=n_chars)}[/dim]",
                 markup=True,
             )
         console.print(
-            f"[green]OK wrote {markup_escape(str(path))}[/green] "
-            f"[dim]({n_lines} lines | {n_chars} chars)[/dim]",
+            f"[green]{t('view.wrote', path=markup_escape(str(path)))}[/green] "
+            f"[dim]({size})[/dim]",
             markup=True,
         )
 
@@ -349,17 +353,14 @@ def _format_tool_result(payload: dict) -> str:
         data = json.loads(content)
         if isinstance(data, dict):
             if data.get("is_vision_content"):
-                return f"[Image attached]\nFile: {data.get('url', 'N/A')}"
+                return f"[{t('view.image')}] {data.get('url', '')}"
             if data.get("message") and "file_path" in data:
-                return (
-                    f"[Image attached]\nFile: {data.get('file_path', 'N/A')}\n"
-                    f"URL: {data.get('url', 'N/A')}"
-                )
+                return f"[{t('view.image')}] {data.get('file_path') or ''}\n{data.get('url') or ''}".rstrip()
     except Exception as error:
         _ignored("ui/console.py:340", error)
     if len(content) > 500:
         content = content[:500] + "..."
-    return f"[Tool result: {name}]\n{content}"
+    return f"[{t('view.toolResult', name=name)}]\n{content}"
 
 
 def _window_text(text: str, max_lines: int = 14) -> str:
@@ -368,7 +369,7 @@ def _window_text(text: str, max_lines: int = 14) -> str:
     if len(lines) <= max_lines:
         return text
     hidden = len(lines) - max_lines
-    return f"... (+{hidden} lines above)\n" + "\n".join(lines[-max_lines:])
+    return t("view.above", count=hidden) + "\n" + "\n".join(lines[-max_lines:])
 
 
 def _tool_args_finalize_panel(name: str, text: str):
@@ -387,21 +388,24 @@ def _tool_args_finalize_panel(name: str, text: str):
             if line.startswith("path:"):
                 path_line = line.strip()
                 break
-        detail = path_line or f"{n_lines} lines | {n_chars} chars"
-        return Text.from_markup(
-            f"[dim]Generated {markup_escape(name)}[/dim]  {markup_escape(detail)}"
-        )
+        detail = path_line or t("view.size", lines=n_lines, chars=n_chars)
+        return Text.assemble((t("view.generated", name=name), "dim"), f"  {detail}")
     # Other tools: keep a short windowed snapshot only
     shown = _window_text(text, 10)
     return Panel(
         markup_escape(shown),
         title=(
-            f"[cyan]Generated {markup_escape(name)}[/cyan] "
-            f"[dim]{n_lines} lines | {n_chars} chars[/dim]"
+            f"[cyan]{markup_escape(t('view.generated', name=name))}[/cyan] "
+            f"[dim]{t('view.size', lines=n_lines, chars=n_chars)}[/dim]"
         ),
         border_style="cyan",
     )
 
+
+
+def _tell(text: str, style: str) -> None:
+    """A notice as it stands: the terminal wraps it by itself, and a path or a command in it can be copied whole."""
+    console.print(Text(text, style=style), soft_wrap=True)
 
 
 async def print_stream(
@@ -427,13 +431,14 @@ async def print_stream(
 
     keys = LiveKeys(control)
     keys.start()
+    tags = notices.PlanTags()
     live_transient = False
 
     def renderable():
         footer = keys.footer_text(current_tps)
         if mode == "thinking":
             shown = _window_text(current_thinking, 14)
-            title = f"[dim]Thinking / Planning[/dim] [dim grey]({current_tps:.1f} t/s)[/dim grey]"
+            title = f"[dim]{t('view.thinking')}[/dim] [dim grey]({current_tps:.1f} t/s)[/dim grey]"
             body = Panel(
                 markup_escape(shown + " ▋"),
                 title=title,
@@ -443,7 +448,7 @@ async def print_stream(
         if mode == "tool_args":
             shown = _window_text(current_tool_args, 18)
             title = (
-                f"[cyan]Generating {markup_escape(tool_stream_title(current_tool_name, current_tool_args))}[/cyan] "
+                f"[cyan]{markup_escape(t('view.generating', name=tool_stream_title(current_tool_name, current_tool_args)))}[/cyan] "
                 f"[dim grey]({current_tps:.1f} t/s)[/dim grey]"
             )
             body = Panel(
@@ -490,7 +495,7 @@ async def print_stream(
                 live.update(
                     Panel(
                         markup_escape(current_thinking),
-                        title="[dim]Thinking / Planning[/dim]",
+                        title=f"[dim]{t('view.thinking')}[/dim]",
                         border_style="dim",
                     )
                 )
@@ -548,7 +553,7 @@ async def print_stream(
                 live.update(
                     Panel(
                         markup_escape(current_thinking),
-                        title="[dim]Thinking / Planning[/dim]",
+                        title=f"[dim]{t('view.thinking')}[/dim]",
                         border_style="dim",
                     )
                 )
@@ -592,6 +597,8 @@ async def print_stream(
     _stream_suspend = suspend_ui
     _stream_resume = resume_ui
     _live_keys = keys
+    if control:
+        notices.listen(control, lambda text: _tell("⏳ " + text, "yellow"))
 
     async def footer_pump() -> None:
         nonlocal want_footer_after_suspend
@@ -664,11 +671,12 @@ async def print_stream(
                 continue
 
             if event.type == "thinking":
-                current_thinking += str(event.payload or "")
+                current_thinking += tags.feed(str(event.payload or ""))
                 if _stream_suspend_depth == 0:
                     ensure_live("thinking")
 
             elif event.type == "thinking_done":
+                current_thinking += tags.rest()
                 stop_live(finalize=True, keep_footer=_stream_suspend_depth == 0)
 
             elif event.type == "tool_args":
@@ -699,7 +707,10 @@ async def print_stream(
                 stop_live(finalize=True, keep_footer=False)
                 current_tool_args = ""
                 current_tool_name = "tool"
-                console.print(markup_escape(_format_tool_result(event.payload)), style="dim cyan")
+                if event.payload.get("name") in notices.BROKEN:
+                    _tell("⚠ " + notices.broken_step(event.payload.get("content")), "yellow")
+                else:
+                    console.print(markup_escape(_format_tool_result(event.payload)), style="dim cyan")
                 console.print()
                 if _stream_suspend_depth == 0:
                     ensure_live("footer")
@@ -716,10 +727,15 @@ async def print_stream(
 
             elif event.type == "cancelled":
                 stop_live(finalize=True, keep_footer=False)
-                console.print(
-                    "\n[yellow]⏹ Interrupted — partial result saved to memory.[/yellow]",
-                    markup=True,
-                )
+                if control:
+                    control.outcome = "cancelled"
+                _tell("\n⏹ " + t("keys.interrupted"), "yellow")
+
+            elif event.type == "ended":
+                stop_live(finalize=True, keep_footer=False)
+                if control:
+                    control.outcome = str((event.payload or {}).get("reason") or "empty")
+                _tell("⚠ " + notices.ended(event.payload), "yellow")
 
             elif event.type == "done":
                 stop_live(finalize=True, keep_footer=False)
@@ -752,14 +768,19 @@ async def print_stream(
                     f"{format_cache_stats_suffix(s)}"
                 )
                 if s.get("cancelled"):
-                    stats_str += "  |  ⏹ cancelled"
+                    stats_str += "  |  ⏹ " + t("view.stopped")
                 console.print(Text(stats_str, style="dim grey", justify="right"))
                 console.print()
 
 
             elif event.type == "error":
                 stop_live(finalize=True)
-                console.print(f"[red]Error: {event.payload}[/red]", markup=True)
+                if control:
+                    control.outcome = "error"
+                told, *more = notices.refused(event.payload, control.model_name if control else "")
+                _tell("✖ " + told, "red")
+                for line in more:
+                    _tell("  " + line, "dim")
                 full_content = full_content or str(event.payload or "")
 
     finally:

@@ -66,7 +66,7 @@ def test_a_deleted_key_is_out_of_the_project_and_out_of_the_next_commit(project)
     assert git(project, "diff", "--cached", "--name-only").split() == [".gitignore", "cart.js"]
     # The agent has it back by its own tools: the session's folder is one of those they reach.
     assert "sk-live-1" in file_tools.read_file.invoke({"path": str(lies)})
-    assert "Restored" in file_history.rewind() and (project / "config" / "keys.json").is_file()
+    assert "Undone" in file_history.rewind() and (project / "config" / "keys.json").is_file()
 
 
 @needs_git
@@ -77,7 +77,7 @@ def test_a_folder_too_large_to_copy_stays_on_its_disk_out_of_gits_sight_and_goes
     assert "too much to copy" in said and lies.is_relative_to(project) and not (project / "vendor" / "big").exists()
     git(project, "add", "-A")
     assert git(project, "diff", "--cached", "--name-only").split() == ["cart.js", "config/keys.json"]
-    assert "Restored" in file_history.rewind()
+    assert "Undone" in file_history.rewind()
     assert {path.name: path.read_bytes() for path in (project / "vendor" / "big").iterdir()} == was and not lies.exists()
 
 
@@ -95,7 +95,7 @@ def test_changes_in_a_folder_and_its_deletion_are_taken_back_together(project):
     file_tools.write_file.invoke({"path": "vendor/1.js", "content": "changed\n"})
     delete("vendor")
     file_tools.write_file.invoke({"path": "vendor/only.js", "content": "later\n"})
-    assert "Restored 3" in file_history.rewind(3)
+    assert "file changes: 3" in file_history.rewind(3)
     assert {path.name: path.read_bytes() for path in (project / "vendor").iterdir()} == was
 
 
@@ -133,4 +133,4 @@ def test_a_file_that_does_not_go_into_the_chats_folder_stays_on_its_own_disk(pro
     monkeypatch.setattr(folders, "carry", too_long)
     said, lies = delete("cart.js")
     assert lies.is_relative_to(project) and lies.read_text(encoding="utf-8") == "total();\n" and "too much" not in said
-    assert "Restored" in file_history.rewind() and (project / "cart.js").read_text(encoding="utf-8") == "total();\n"
+    assert "Undone" in file_history.rewind() and (project / "cart.js").read_text(encoding="utf-8") == "total();\n"
