@@ -174,13 +174,15 @@
      one before, so a failing action builds no wall of errors; a click or its × closes it, and the
      pointer over it keeps it until it leaves. */
   /* `actions`: what can be done about it right there, [{ words, run }]; each can be done elsewhere too, for whoever is late. */
-  function toast(message, error = false, key = "", actions = []) {
+  /* stay: until it is closed. */
+  function toast(message, error = false, key = "", actions = [], stay = false) {
     // The bar over the page says this for as long as it lasts; here it only answers a press that came to nothing.
     if (gone && String(message) === t(gone) && performance.now() - touched > 1000) return;
     const stack = $("#toasts");
     // Python reports errors in English; known ones have a translation.
     const text = Way.text(t("errors")?.[message] ?? String(message));
-    const life = actions.length ? 9000 : error ? 7500 : 3000;
+    const life = stay ? Infinity : actions.length ? 9000 : error ? 7500 : 3000;
+    const leave = () => { if (element._life < Infinity) element._timer = setTimeout(() => element.remove(), element._life); };
     let element = [...stack.children].find((row) => (key && row._key === key) || row._text === text);
     if (!element) {
       while (stack.children.length >= 3) stack.firstElementChild.remove();
@@ -196,7 +198,7 @@
       for (const stay of ["mouseenter", "focusin"]) element.addEventListener(stay, () => clearTimeout(element._timer));
       for (const go of ["mouseleave", "focusout"]) element.addEventListener(go, () => {
         clearTimeout(element._timer);
-        element._timer = setTimeout(() => element.remove(), element._life);
+        leave();
       });
       stack.append(element);
     }
@@ -206,7 +208,7 @@
     element.innerHTML = `<span></span>${actions.map(({ words }, index) => `<button type="button" class="toast-do" data-index="${index}">${escape(words)}</button>`).join("")}<button type="button" class="toast-close" aria-label="${escape(t("close"))}">${icon("close")}</button>`;
     element.firstElementChild.textContent = text;
     clearTimeout(element._timer);
-    element._timer = setTimeout(() => element.remove(), life);
+    leave();
     placeToasts();
   }
 
@@ -7714,6 +7716,8 @@
     else if (event.type === "schedules") schedulePage.update(event.payload);
     else if (event.type === "page_command") runPageCommand(event.payload).catch((error) => toast(error.message, true));
     else if (event.type === "update") setup.showUpdate(event.payload);
+    else if (event.type === "toast" && event.payload.text) // a file of the app's own was damaged: where the old one is
+      toast(event.payload.text, true, "", [{ words: t("openData"), run: () => rpc("open_data") }], true);
     else if (event.type === "scheme_error" || event.type === "toast") toast(event.payload, true);
     else if (event.type === "schemes") schemesPage.update(event.payload);
     else if (event.type === "mcp_renamed") schemesPage.renamed(event.payload);

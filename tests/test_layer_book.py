@@ -481,7 +481,28 @@ def test_a_damaged_book_begins_anew(work):
     work.book.close()
     (work.data / "layers.sqlite3").write_bytes(b"no database at all " * 100)
     work.book = LayerBook(work.data)
-    assert not work.book.layers and list(work.data.glob("layers.sqlite3.damaged-*"))
+    assert not work.book.layers and list(work.data.glob("layers.damaged-*.sqlite3"))
+
+
+def test_of_a_book_that_is_damaged_in_part_the_rest_goes_on(work):
+    """What a switched-off request took out of a file is nowhere else."""
+    work.put(cart_js=CART, page_html="<b>Pay</b>\n")
+    work.ask("code", "cart.js", CODE)
+    work.ask("bold", "page.html", "<b>Pay now</b>\n")
+    work.book.switch("bold", False)
+    work.book.base.execute("UPDATE files SET data = ? WHERE key = ?", (b"rubbish", work.book.key(work.root / "cart.js")))
+    work.book.base.commit()
+    work.book.close()
+    path = work.data / "layers.sqlite3"
+    raw = path.read_bytes()
+    path.write_bytes(raw + b"\0" * 100)  # and its last page is cut
+    header = bytearray(path.read_bytes())
+    header[28:32] = (len(raw) // 4096 + 3).to_bytes(4, "big")  # more pages than the file has
+    path.write_bytes(header)
+    work.book = LayerBook(work.data)
+    assert list(work.data.glob("layers.damaged-*.sqlite3")) and work.book.about("bold")["state"] == "off"
+    work.book.switch("bold", True)
+    assert work.read("page.html") == "<b>Pay now</b>\n"
 
 
 def test_a_file_made_again_is_another_one(work):

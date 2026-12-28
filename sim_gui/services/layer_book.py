@@ -21,7 +21,7 @@ import time
 import uuid
 import zlib
 
-from . import layer_names
+from . import kept_base, layer_names
 from .instructions import NAMES as NOTES
 from .weave import FILE, Weave, digest
 
@@ -76,18 +76,26 @@ class Damaged(Exception):
     """What is kept of a file cannot be read: it is let go, and the work may be done again (sim_gui/layers.py does)."""
 
 
+def sound(table, row) -> bool:
+    """Whether what is kept of a request or of a file can be read."""
+    try:
+        return bool(json.loads(row["data"]) if table == "layers" else row["path"] and Weave.load(json.loads(zlib.decompress(row["data"]))))
+    except (zlib.error, ValueError, KeyError, IndexError, TypeError):
+        return False
+
+
 class LayerBook:
     def __init__(self, directory):
         self.directory = Path(directory)
         self.directory.mkdir(parents=True, exist_ok=True)
         try:
             self._open()
-        except (sqlite3.DatabaseError, ValueError):  # the disk was full, the power went: kept aside, and begun anew
+        except (sqlite3.DatabaseError, ValueError) as exc:  # the disk was full, the power went: what can be read of it goes on
             self.base.close()
-            damaged = self.directory / "layers.sqlite3"
-            damaged.replace(damaged.with_name(f"{damaged.name}.damaged-{int(time.time())}"))
-            for rest in ("-wal", "-shm"):
-                damaged.with_name(damaged.name + rest).unlink(missing_ok=True)
+            if isinstance(exc, sqlite3.DatabaseError) and not kept_base.damaged(exc):
+                raise
+            said = kept_base.mend(self.directory / "layers.sqlite3", sound=sound)
+            print(f"Layers: the book was damaged, {said['kept']} of it went on; the old one is {said['aside'].name}")
             self._open()
         self.weaves, self.pages, self.tails, self.done, self.saves = {}, {}, {}, [], 0
         self.told = []

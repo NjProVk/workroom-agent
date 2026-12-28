@@ -138,15 +138,19 @@ class Notebook:
     def connect(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
         db = sqlite3.connect(self.path, timeout=5)
-        db.create_function("casefold", 1, str.casefold, deterministic=True)
-        db.execute("CREATE TABLE IF NOT EXISTS notes (title TEXT PRIMARY KEY, body TEXT NOT NULL, updated TEXT DEFAULT CURRENT_TIMESTAMP)")
-        if self.missing(db):
-            with db:
-                db.execute("BEGIN IMMEDIATE")
-                db.execute("CREATE TABLE IF NOT EXISTS past (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, body TEXT NOT NULL, "
-                           "updated TEXT, reason TEXT NOT NULL, gone TEXT DEFAULT CURRENT_TIMESTAMP)")
-                for table, column in self.missing(db):  # asked again: another process may have been first
-                    db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {MORE[column]}")
+        try:
+            db.create_function("casefold", 1, str.casefold, deterministic=True)
+            db.execute("CREATE TABLE IF NOT EXISTS notes (title TEXT PRIMARY KEY, body TEXT NOT NULL, updated TEXT DEFAULT CURRENT_TIMESTAMP)")
+            if self.missing(db):
+                with db:
+                    db.execute("BEGIN IMMEDIATE")
+                    db.execute("CREATE TABLE IF NOT EXISTS past (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, body TEXT NOT NULL, "
+                               "updated TEXT, reason TEXT NOT NULL, gone TEXT DEFAULT CURRENT_TIMESTAMP)")
+                    for table, column in self.missing(db):  # asked again: another process may have been first
+                        db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {MORE[column]}")
+        except sqlite3.Error:
+            db.close()  # a damaged file that is held open could not be put aside
+            raise
         return db
 
     @staticmethod

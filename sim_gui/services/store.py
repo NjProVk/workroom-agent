@@ -1,6 +1,7 @@
 """SQLite conversation storage; interrupted sessions recover on the next launch.
 
-Deleted chats go to a trash table first; a copy of the whole database is made once a day."""
+Deleted chats go to a trash table first; a copy of the whole database is made once a day. A damaged one is put right at the
+start (kept_base.py), and one bad record never keeps the app from opening."""
 from __future__ import annotations
 
 import contextlib
@@ -14,7 +15,7 @@ import threading
 import time
 import uuid
 
-from . import refusals
+from . import kept_base, refusals
 
 
 def now() -> str:
@@ -32,23 +33,42 @@ UPSERT ="INSERT INTO sessions VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET updat
 BEGAN = 2
 
 
+def sound(table: str, row: dict) -> bool:
+    """Whether a record can be read: a write cut off leaves half of its text."""
+    try:
+        data = json.loads(row["data"])
+    except (KeyError, TypeError, ValueError):
+        return False
+    return table != "sessions" or isinstance(data, dict) and data.get("id") == row["id"] and isinstance(data.get("messages"), list)
+
+
 class Store:
     def __init__(self, directory: Path):
         directory.mkdir(parents=True, exist_ok=True)
         self.path = directory / "sessions.sqlite3"
+        self.suspected = directory / "sessions.sqlite3.damaged"  # found out while the app worked: put right at the next start
+        self.mended = None  # what was saved, and how (kept_base.mend)
+        self.writer, self.connection = None, None
         # The file once through in large pieces: after a restart of the computer the disk gives it so in half the time that
         # the small ones take which SQLite asks for. Before SQLite opens it: on Linux and macOS a file closed by the same
         # process loses the locks that SQLite holds on it.
         with contextlib.suppress(OSError), open(self.path, "rb", buffering=0) as file:
             while file.read(4 << 20):
                 pass
+        self.writes = queue.Queue()
+        self.failed = ""  # the last write the database refused, for diagnostics
+        self.backup_lock = threading.Lock()  # the hourly check and a manual copy never overlap
+        try:
+            self.mend() if self.suspected.exists() else self.open()
+        except sqlite3.DatabaseError as exc:
+            if not kept_base.damaged(exc):
+                raise
+            self.mend()
+
+    def open(self) -> None:
         self.connection = sqlite3.connect(self.path)
         self.connection.execute("PRAGMA journal_mode=WAL")
         self.connection.execute("PRAGMA synchronous=NORMAL")
-        self.writes = queue.Queue()
-        self.writer = None
-        self.failed = ""  # the last write the database refused, for diagnostics
-        self.backup_lock = threading.Lock()  # the hourly check and a manual copy never overlap
         self.connection.execute("CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, updated TEXT, data TEXT NOT NULL)")
         self.connection.execute("CREATE TABLE IF NOT EXISTS drafts (id TEXT PRIMARY KEY, data TEXT NOT NULL)")
         # Deleted chats wait here until restored or until their time runs out.
@@ -57,8 +77,40 @@ class Store:
         self.connection.execute("CREATE TABLE IF NOT EXISTS notes (id TEXT PRIMARY KEY, made TEXT NOT NULL, data TEXT NOT NULL)")
         self.connection.commit()
 
+    def mend(self) -> None:
+        """A database that cannot be read, or not all of it: what is whole goes on, the rest comes from the last daily copy."""
+        if self.connection is not None:
+            self.connection.close()
+        copies = sorted((self.path.parent / "backups").glob("sessions-????-??-??.sqlite3"), reverse=True)
+        self.mended = kept_base.mend(self.path, copies, sound, (("sessions", "trash"),))
+        self.suspected.unlink(missing_ok=True)
+        self.open()
+
+    def suspect(self, exc=None) -> bool:
+        """The database turned out to be damaged while the app works: it is put right at the next start."""
+        if exc is not None and not kept_base.damaged(exc):
+            return False
+        with contextlib.suppress(OSError):
+            self.suspected.touch()
+        return True
+
     def list(self) -> list[dict]:
-        return [json.loads(row[0]) for row in self.connection.execute("SELECT data FROM sessions ORDER BY updated DESC")]
+        """The chats, the newest first. This is the first look at them, at the start: what cannot be read is found out here."""
+        def read():
+            chats = []
+            for identifier, data in self.connection.execute("SELECT id, data FROM sessions ORDER BY updated DESC"):
+                session = json.loads(data)
+                if session["id"] != identifier or not isinstance(session["messages"], list):
+                    raise ValueError(identifier)
+                chats.append(session)
+            return chats
+        try:
+            return read()
+        except (sqlite3.DatabaseError, ValueError, KeyError, TypeError) as exc:
+            if isinstance(exc, sqlite3.DatabaseError) and not kept_base.damaged(exc):
+                raise
+            self.mend()
+            return read()
 
     def get(self, session_id: str) -> dict:
         row = self.connection.execute("SELECT data FROM sessions WHERE id=?", (session_id,)).fetchone()
@@ -121,7 +173,7 @@ class Store:
                     connection.rollback()
                 except sqlite3.Error:
                     pass
-                if attempt == 4:
+                if attempt == 4 or self.suspect(exc):
                     self.failed = f"{type(exc).__name__}: {exc}"
                     print(f"Workroom Agent: chat {row[0]} was not saved: {self.failed}", flush=True)
                     return
@@ -231,14 +283,9 @@ class Store:
             target = folder / f"sessions-{datetime.now().strftime('%Y-%m-%d')}.sqlite3"
             made = None
             if not target.exists():
-                temporary = folder / f".sessions-{uuid.uuid4().hex}.tmp"
-                source, copy = sqlite3.connect(self.path), sqlite3.connect(temporary)
-                try:
-                    source.backup(copy)
-                finally:
-                    copy.close()
-                    source.close()
-                temporary.replace(target)
+                if not kept_base.copy(self.path, target):
+                    self.suspect()
+                    return None  # and no older copy goes: they are what the base is put right from
                 made = target
             for old in sorted(folder.glob("sessions-????-??-??.sqlite3"))[:-keep]:
                 old.unlink(missing_ok=True)
@@ -246,7 +293,7 @@ class Store:
 
     def notes(self) -> list[dict]:
         """The user's notes, the newest first."""
-        return [json.loads(row[0]) for row in self.connection.execute("SELECT data FROM notes ORDER BY made DESC, rowid DESC")]
+        return [json.loads(row[0]) for row in self.connection.execute("SELECT data FROM notes WHERE json_valid(data) ORDER BY made DESC, rowid DESC")]
 
     def keep_note(self, note: dict) -> None:
         self.connection.execute("INSERT INTO notes VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data",
@@ -258,7 +305,7 @@ class Store:
         self.connection.commit()
 
     def drafts(self) -> dict:
-        return {row[0]: json.loads(row[1]) for row in self.connection.execute("SELECT id,data FROM drafts")}
+        return {row[0]: json.loads(row[1]) for row in self.connection.execute("SELECT id,data FROM drafts WHERE json_valid(data)")}
 
     def save_draft(self, identifier: str, draft: dict) -> None:
         self.connection.execute("INSERT INTO drafts VALUES (?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data",

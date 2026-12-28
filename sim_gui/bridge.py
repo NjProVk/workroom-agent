@@ -44,7 +44,7 @@ from .services.browser import relay_request
 from .services import cli_import, external_models, goals, icons as icon_files, points as page_points, research, sampling, schedules, skills, themes, transfers, turns
 from .services import stats as chat_stats_service, turn_facts, voice
 from . import answer_checks, i18n
-from .services import connections, providers, settings_transfer, updates as app_updates
+from .services import connections, kept_base, providers, settings_transfer, updates as app_updates
 from datetime import datetime
 from .services.mcp import NAME, bundled_servers, configured_servers, import_servers, names_of_own, server_config
 from .services.mcp_rename import RULE_LISTS, Rename, without_permits
@@ -350,8 +350,11 @@ class Bridge(QObject):
     def __init__(self, settings: Settings, parent=None):
         super().__init__(parent)
         self.settings = settings
+        self.untold, self.page_there = [], False  # what the user is to hear once there is a page (tell)
         self.store = Store(settings.directory)
         self.sessions = {s["id"]: s for s in self.store.list()}
+        if self.store.mended:
+            self.tell_of_base("phoneChats", self.store.mended, "sessions")
         for session in self.sessions.values():
             session.setdefault("began", 0 if session.get("messages") else BEGAN)
             # The time since the app closed was not spent working.
@@ -535,6 +538,7 @@ class Bridge(QObject):
         self.ui_timer = QTimer(self)
         self.ui_timer.timeout.connect(self.publish_dirty)
         self.ui_timer.start(self.render_interval())
+        self.base_told = False  # that the database is damaged, which only the next start puts right
         # The trash forgets old chats and the database gets its daily copy: now and every hour.
         self.maintain_storage()
         self.storage_timer = QTimer(self)
@@ -548,9 +552,30 @@ class Bridge(QObject):
         self.fallback_timer = QTimer(self)
         self.fallback_timer.timeout.connect(self.check_main_server)
 
+    def tell(self, text, stay=True):
+        """Said once there is a page to hear it. stay: until the user closes it."""
+        self.untold.append({"text": text} if stay else text)
+        if self.page_there:
+            self.say_untold()
+
+    def say_untold(self):
+        while self.untold:
+            self.notify("toast", self.untold.pop(0))
+
     def tell_of_file(self, what, how):
-        """A file of the app's own was damaged, or another program holds it: said once there is a page to hear it."""
-        QTimer.singleShot(5000, self, lambda: self.notify("toast", self.settings.text("keptFile_" + how).replace("{what}", self.settings.text(what))))
+        """A file of the app's own was damaged, or another program holds it."""
+        self.tell(self.settings.text("keptFile_" + how).replace("{what}", self.settings.text(what)), stay=how != "held")
+
+    def tell_of_base(self, what, report, table=""):
+        """A database of the app's own was damaged and has been put right (services/kept_base.py)."""
+        kept, copied = (rows.get(table, 0) if table else sum(rows.values()) for rows in (report["kept"], report["copied"]))
+        if not kept and not report["copy"]:
+            return self.tell_of_file(what, "lost")
+        date = re.search(r"\d{4}-\d\d-\d\d", str(report["copy"])) if copied else None
+        words = self.settings.text("baseMended" if date else "baseMendedAlone").replace("{date}", date[0] if date else "")
+        words = words.replace("{what}", self.settings.text(what)).replace("{kept}", str(kept)).replace("{copied}", str(copied))
+        whole = report["all"] >= ({table} if table else {*report["kept"], *report["copied"]})
+        self.tell(words + " " + self.settings.text("baseMayLack") if date and not whole else words)
 
     def slow_tick(self):
         """Every few seconds: a queue set to start at a time, a library page due to be fetched again, the watchers, an action's hour."""
@@ -573,12 +598,23 @@ class Bridge(QObject):
         self.run_task(lambda projects={str(chat.get("project") or "") for chat in self.sessions.values()}: self.clear_projects(projects))
         self.memory.settle()
         keep = int(self.settings.values.get("backup_keep", 7))
-        store, folder = self.store, self.backup_directory
-        task = Task(lambda: store.backup(folder, keep))
-        self.tasks.add(task)
-        task.signals.done.connect(lambda _value, error, task=task: (self.tasks.discard(task),
-                                  print("Database copy: " + error) if error else None))
-        self.pool.start(task)
+        store, folder, data = self.store, self.backup_directory, self.settings.directory
+
+        def copies():
+            store.backup(folder, keep)
+            mended = kept_base.mend_others(data, folder)
+            kept_base.copy_others(data, folder, keep)
+            return mended
+
+        def copied(mended, error):
+            if error:
+                print("Database copy: " + error)
+            for path, report in mended or []:
+                self.tell_of_base("study" if path.name.startswith("progress") else "memoryPage", report)
+            if store.suspected.exists() and not self.base_told:
+                self.base_told = True
+                self.tell(self.settings.text("baseDamaged"))
+        self.run_task(copies, copied)
 
     @staticmethod
     def remove_folder(folder, root):
@@ -1973,6 +2009,8 @@ class Bridge(QObject):
                                         "translations": self.settings.page_translations() if own else self.settings.translations(), "version": VERSION, "layout": self.layout(),
                                         "defaults": self.settings.defaults(), "commands": self.take_page_queue(), "began": BEGAN})
                 self.ready.page_ready()
+                self.page_there = True
+                QTimer.singleShot(1500, self, self.say_untold)  # once it is drawn
             elif method == "words":
                 self.reply(identifier, i18n.strings(str(args.get("language") or "")))
             elif method == "layout":
@@ -2850,6 +2888,8 @@ class Bridge(QObject):
         except WorkRunning as question:
             self.reply(identifier, question.question)
         except Exception as exc:
+            if kept_base.damaged(exc) and not kept_base.whole(self.store.path):
+                self.store.suspect()  # and the words for it tell to start the app again
             self.reply(identifier, error=said(exc))
 
     def chat_mode(self, mode):

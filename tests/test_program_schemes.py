@@ -384,7 +384,9 @@ def audit(bridge, **extra):
         {"id": "report", "name": "Report", "program": {"targets": []}}],
         "links": [{"from": "look", "to": "check", "kind": "always"}, {"from": "check", "to": "repeat", "kind": "always"},
                   {"from": "repeat", "to": "report", "kind": "confident"}, {"from": "repeat", "to": "check", "kind": "unsure", "context": "fresh"}], **extra})
-    return bridge.schemes.runs[bridge.schemes.start(saved["id"], "Look at the shop")["run"]]
+    if bridge.schemes.start(saved["id"], "Look at the shop").get("waiting"):  # the copy of the project is made aside
+        spin_until(QCoreApplication.instance(), lambda: bridge.schemes.runs)
+    return next(iter(bridge.schemes.runs.values()))
 
 
 def test_a_block_keeps_its_part_of_the_program_in_the_scheme(app):  # noqa: F811

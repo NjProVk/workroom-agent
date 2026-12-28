@@ -58,7 +58,7 @@ class ShownHub(QObject):
         self.bridge, self.words = bridge, Words(bridge)
         self.path = bridge.settings.directory / "shown.json"
         # Said once there is a page to hear it.
-        self.rows = self.load(lambda key: QTimer.singleShot(5000, self, lambda: bridge.notify("toast", self.words.text(key))))
+        self.rows = self.load(lambda key: bridge.tell(self.words.text(key)))
         if self.held:
             bridge.tell_of_file("shownTitle", "held")
         self.salt, self.since, self.seen, self.runs = "", datetime.now(), None, {}

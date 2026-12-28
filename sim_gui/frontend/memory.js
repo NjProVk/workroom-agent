@@ -56,7 +56,12 @@ window.MemoryPage = (function memoryPage() {
         `<div class="memory-body" id="memory-body"><p class="settings-description">${escape(t("loading"))}</p></div></section></div>`;
       if (window.WindowFrame) WindowFrame.attach($(".memory-modal"));
       $(".memory-modal").unsaved = () => !!view.editing && $("#memory-title")?.value + "\n" + $("#memory-text")?.value !== view.editing.before;
-      await act("view");
+      try {
+        await act("view");
+      } catch (error) { // said where the notes would be
+        $("#memory-body").innerHTML = `<div class="connection-result error">${escape(error.message)}</div>`;
+        return;
+      }
       $("#memory-search")?.focus();
     }
     /* One change, and the page as it is after it. */

@@ -4,6 +4,8 @@ The text of the exception stays the English sentence it always was: logs, tests 
 The page gets the key of its own sentence with the values for it and, for Settings, where to look: the tab,
 the number of the card there and the field."""
 
+from . import kept_base
+
 
 class Wrong(ValueError):
     def __init__(self, text, key, *, tab="", row=None, field="", **values):
@@ -19,4 +21,6 @@ class Said(str):
 def said(exc) -> Said:
     text = Said(exc)
     text.told = getattr(exc, "told", None)
+    if kept_base.damaged(exc):
+        text.told = Wrong("", "baseDamaged").told
     return text
