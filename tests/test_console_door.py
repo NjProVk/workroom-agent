@@ -203,6 +203,25 @@ def test_the_model_is_asked_by_the_app_unless_it_is_busy(desk, tmp_path, monkeyp
     session["status"] = "idle"
 
 
+def test_an_app_steps_aside_only_when_nobody_misses_it(desk, tmp_path, monkeypatch):
+    app, bridge, session, door = desk
+    left = []
+    monkeypatch.setattr(bridge, "quit_app", lambda: left.append(1), raising=False)
+    console = Console(app, tmp_path / "data")
+    assert console.ask("step_aside") is False  # it has a window
+    monkeypatch.setattr(bridge, "has_window", lambda: False)
+    session["status"] = "running"
+    assert console.ask("step_aside") is False
+    session["status"] = "idle"
+    other = Console(app, tmp_path / "data")
+    assert console.ask("step_aside") is False
+    other.link.close()
+    spin_until(app, lambda: len(door.lines) == 1, timeout=10)
+    assert console.ask("step_aside") is True
+    console.until(lambda: console.gone)
+    assert console.news[-1] == {"type": "app_gone", "payload": "moved"} and left == [1]
+
+
 # The app is replaced by a newer one --------------------------------------------------------------------------------------
 class Played:
     """A whole console, on a thread of its own, over a real line to the app in this process: its terminal is played."""
@@ -232,6 +251,7 @@ def installer(desk, monkeypatch):
     """The app is about to update itself: what it downloads is played, and so is what it starts and that it goes."""
     from sim_gui import bridge as bridge_module
     app, bridge, _session, door = desk
+    bridge.settings.save({"setup_done": True})
     started, left = [], []
     monkeypatch.setattr(bridge, "update_release", {"tag": "v9"}, raising=False)
     monkeypatch.setattr(bridge_module.app_updates, "installer_for", lambda release: {"name": "setup.exe"})

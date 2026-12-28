@@ -29,6 +29,8 @@ from .steps import DELEGATES, of_block
 from .story import AGAIN as AGAIN_KEY, TRIES, WIDEST, Story
 from .surroundings import of_this_terminal
 from .text import cut, cut_line, one_line, row, wide, width, wrap
+from sim_gui.version import VERSION
+
 from .words import Words, untouched
 
 SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
@@ -59,6 +61,7 @@ class Talk:
         self.keys = Keys(terminal.erase, "ctrl-enter" if terminal.whole_keys else "alt-enter")
         self.link: Link | None = None     # the line to the app, once it is found or has started
         self.known = False                # whether the app has told of its chats and settings
+        self.compared = False             # its version with this one's
         self.lost = self.moved = False    # its line is gone; and it goes on in another process
         self.chats, self.settings, self.defaults, self.drafts = Chats(), {}, {}, {}
         self.wanted, self.first, self.listing = chat, text, listing
@@ -222,7 +225,27 @@ class Talk:
         self.ask("window_focus", lambda *_: None, focused=self.here)
         self.ask("bootstrap", self.began, incremental=True)
 
+    def other_version(self, result, refused, then) -> bool:
+        """The app that runs is of another version than this console: its files were replaced under it. One that nobody else needs makes room for
+        this version's (Bridge.step_aside); else the user is told of both, and then(...) goes on with it as it is."""
+        theirs = (result or {}).get("version")
+        if refused or theirs in (None, VERSION) or self.compared:
+            return False
+        self.compared = True
+
+        def aside(gone, unknown):
+            if gone is True and not unknown:
+                return None  # it says so itself (news), and the next one is reached
+            said = self.words("checkupTwoVersions", app=theirs, command=VERSION)
+            lines = [(said[:1].upper() + said[1:] + ". ", ""), (self.words("checkupTwoVersionsDo"), "d")]
+            self.screen.print(self.story.piece("note", lambda room: wrap(lines, room, [("! ", "y")], [("  ", "")])))
+            return then(result, None)
+        self.ask("step_aside", aside)
+        return True
+
     def began(self, result, refused) -> None:
+        if self.other_version(result, refused, self.began):
+            return None
         if refused:
             return self.refuse(refused)
         self.settings, self.defaults, self.drafts = result["settings"], result.get("defaults") or {}, result.get("drafts") or {}

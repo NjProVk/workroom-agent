@@ -7,6 +7,7 @@ import time
 from .chats import Chats
 from .link import Link, NoApp, Refused, reach
 from .words import Words
+from sim_gui.version import VERSION
 
 
 class Once:
@@ -19,6 +20,15 @@ class Once:
         self.settings, self.version = begun["settings"], begun.get("version")
         words.follow(self.settings)
         self.chats = Chats(begun["sessions"])
+
+    def makes_room(self) -> bool:
+        """Whether an app of another version goes, for one of this version to come in its place (Bridge.step_aside)."""
+        if self.version in (None, VERSION):
+            return False
+        try:
+            return self.link.wait("step_aside", seconds=10) is True
+        except (Refused, TimeoutError, ConnectionError):
+            return False
 
     def ask(self, method: str, then=None, **args) -> None:
         try:
@@ -34,6 +44,9 @@ def asked(data, words: Words, folder: str, act, report=None) -> int:
     so (check.py)."""
     try:
         once = Once(reach(data), words, folder)
+        if once.makes_room():
+            once.link.close()
+            once = Once(reach(data), words, folder)
     except NoApp as error:
         from .talk import no_app
         if report is not None:

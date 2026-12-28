@@ -84,7 +84,7 @@ class First(Listing):
         t, number = self.words, self.shown.index(one) + 1
         if self.step == "models":
             return [(one.told[0], "")]
-        lead = [(f"{number:>2}  ", "b")]
+        lead = [(f"{number:>2}  ", "b")] if self.talk.draws else []  # else the list has numbers of its own
         if one.data is None or self.step == "cloud":
             return [*lead, (cut(one.told[0], room - 4), "")]
         server, answers = one.data, one.key in {found["id"] for found in self.found or []}

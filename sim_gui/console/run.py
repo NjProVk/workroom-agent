@@ -108,6 +108,8 @@ class Run(Talk):
         return super().heard(kind, value)
 
     def began(self, result, refused) -> None:
+        if self.other_version(result, refused, self.began):
+            return None
         if refused:
             return self.fail(self.words.said(refused))
         self.settings = result["settings"]

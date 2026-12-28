@@ -498,6 +498,7 @@ class Bridge(QObject):
         # Commands for the page (from the tray) while no window is open: they wait for it.
         self.page_queue = []
         self.page_connected = lambda: True
+        self.has_window = lambda: True  # or a tray icon that opens one; an app without either says so (console_host.py, app.run_server)
         self.last_diagnostics = {}
         self.servers_told = {}  # MCP server -> why it did not start, as a chat has been told
         self.process_options = {}
@@ -2516,6 +2517,8 @@ class Bridge(QObject):
             elif method == "chat_states":
                 wanted = args.get("ids")
                 self.reply(identifier, {sid: self.phone.state_of(self.sessions[sid]) for sid in (self.sessions if wanted is None else wanted) if sid in self.sessions})
+            elif method == "step_aside":
+                self.reply(identifier, self.step_aside())
             elif method == "chat_glance":
                 self.reply(identifier, self.chat_glance(args))
             elif method == "model_place":
@@ -3306,6 +3309,18 @@ class Bridge(QObject):
         # The agent is told it works in a throwaway folder, not in a user's project.
         current["temporary_project"] = bool(session.get("temporary"))
         return self.lock_desk.place(self.program_hub.place(current, session), session)
+
+    def step_aside(self) -> bool:
+        """A console of another version asks the app to make room for its own. One that has a window or a tray icon, other consoles or something at
+        work stays: what goes on there would be lost, or somebody would wonder where it went."""
+        if self.has_window() or self.at_work() or self.door is None or len(self.door.lines) > 1:
+            return False
+
+        def leave():
+            self.door.close("moved")
+            self.quit_app()
+        QTimer.singleShot(0, leave)
+        return True
 
     def chat_glance(self, args) -> dict:
         """What stands last in a chat, for a list of chats (console/chat_list.py): it is not opened by that, and stays as new as it was."""
