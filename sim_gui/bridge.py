@@ -7,6 +7,7 @@ import json
 import os
 import re
 import secrets
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from pathlib import Path
 import shutil
@@ -131,7 +132,6 @@ NETWORK_ERROR = re.compile(
 # Fields the sidebar and search need. Everything else stays out of frequent messages.
 SUMMARY_KEYS = ("id", "title", "description", "project", "workspace_id", "pinned", "archived",
                 "status", "created", "updated", "source", "parent_id", "temporary", "background_running", "unread",
-                "worktree",  # its own branch, when it works on one (the sidebar's menu merges or deletes it)
                 "holds")  # which chat waits for whose word (chat_talk.py)
 # What a background command looks like to the page: no more than this many per chat.
 BACKGROUND_SHOWN = 30
@@ -569,6 +569,7 @@ class Bridge(QObject):
 
     def maintain_storage(self):
         self.gone_for_good(self.store.purge(older_than_days=int(self.settings.values.get("trash_days", 30))))
+        self.clear_strays()
         self.run_task(lambda projects={str(chat.get("project") or "") for chat in self.sessions.values()}: self.clear_projects(projects))
         self.memory.settle()
         keep = int(self.settings.values.get("backup_keep", 7))
@@ -594,20 +595,80 @@ class Bridge(QObject):
                 except OSError:
                     pass
 
-    def gone_for_good(self, chats):
+    def working_copy(self, chat) -> str:
+        """The worktree the chat works in: its own, or that of the chat it was made of; "" in the project itself."""
+        return (chat.get("worktree") or {}).get("root") or worktrees.holder(self.settings.directory, chat.get("project"))
+
+    def worked_in(self, without=()) -> set[str]:
+        """The worktrees chats work in. A chat in the trash may come back to its own."""
+        chats = [*self.sessions.values(), *(chat for sid, chat in self.store.trash_places().items() if sid not in without)]
+        return {self.working_copy(chat).casefold() for chat in chats}
+
+    def vacated(self, chats) -> dict[str, dict]:
+        """{worktree: a chat that worked there} of those nobody works in once these chats are gone."""
+        taken, left = self.worked_in(chats), {}
+        for chat in chats.values():
+            root = self.working_copy(chat)
+            if root and root.casefold() not in taken and not (left.get(root) or {}).get("worktree"):
+                left[root] = chat
+        return left
+
+    def trash_work(self, identifier, chosen):
+        """Before chats go for good (one, or "" for all): the work that is on their branches and nowhere else."""
+        left = self.vacated({sid: chat for sid, chat in self.store.trash_places().items() if chosen in ("", sid)})
+
+        def look(item):
+            root, chat = item
+            info = chat["worktree"] or (worktrees.read(root) if Path(root).is_dir() else None)
+            found = info and worktrees.unmerged(info)
+            return {**found, "project": Path(info["repo"]).name} if found else None
+
+        def work():
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                return [row for row in pool.map(look, left.items()) if row]
+        self.background(identifier, work)
+
+    def clear_copies(self, left, drop=False) -> list[str]:
+        """The worktrees nobody works in any more. Returns a sentence for each that could not go."""
+        held = []
+        for root, chat in left.items():
+            why, detail = worktrees.retire(root, chat["worktree"], chat["title"] or self.settings.text("untitled"), drop)
+            if why:
+                held.append(self.settings.text("trashHeld_" + why).replace("{path}", root).replace("{detail}", detail))
+        return held
+
+    def clear_strays(self):
+        """Worktrees left without a chat: versions before 0.11.2 forgot them, and one that was held open goes later."""
+        directory, days = self.settings.directory, int(self.settings.values.get("trash_days", 30))
+        if (directory / "worktrees").is_dir():
+            taken = self.worked_in()
+            self.run_task(lambda: self.clear_copies({root: {"title": "", "worktree": None} for root in worktrees.strays(directory, taken, days)}),
+                          lambda held, _error: held and print("Worktrees: " + " ".join(held)))
+
+    def gone_for_good(self, chats, drop=False, say=False):
         """Chats deleted for good: nothing of them stays on the disk, above all not the copies of the project's files (.env).
-        With them goes what an earlier time left in the trash: a program held it open then."""
+        With them goes what an earlier time left in the trash: a program held it open then. drop: the work on their branches
+        too, that is nowhere else. say: the user has just asked for it, and hears what could not go."""
         self.layers.forget(chats)
         kept, runtime = self.store.in_trash(), self.settings.directory / "runtime"
         left = [folder for folder in self.trash_directory.glob("*/") if folder.name not in kept]
         places = [*left, *(folder for folder in (runtime / sid for sid in chats) if folder.is_dir())]
+        copies = self.vacated(chats) if chats else {}
 
         def clear():
             for sid, chat in chats.items():
                 self.clear_projects([chat["project"]], agent_trash.owner(sid))
-            return [str(folder) for folder in places if not folders.remove(folder)]
+            held = [str(folder) for folder in places if not folders.remove(folder)]
+            return held, self.clear_copies(copies, drop)
+
+        def cleared(result, _error):
+            held, sentences = result or ([], [])
+            if held:
+                print("Trash: held open, goes next time: " + ", ".join(held))
+            for sentence in sentences:
+                self.notify("toast", sentence) if say else print("Trash: " + sentence)
         if places or chats:  # thousands of files: aside, the window goes on meanwhile
-            self.run_task(clear, lambda held, _error: held and print("Trash: held open, goes next time: " + ", ".join(held)))
+            self.run_task(clear, cleared)
 
     def forget_session(self, sid):
         """Drop a chat from memory and from every cache the page is fed from."""
@@ -966,6 +1027,7 @@ class Bridge(QObject):
                 self.ready.back_to_draft(session, options, process)
                 return {"withdrawn": True, "deleted": True, "sessions": self.summaries()}
             self.remove_folder(self.settings.directory / "runtime" / sid, self.settings.directory / "runtime")
+            self.drop_branch(session.get("worktree"))
             folder = Path(session["project"])
             if session.get("temporary") and folder.is_dir() and not any(folder.iterdir()) and \
                     folder.resolve().is_relative_to((Path(tempfile.gettempdir()) / "AgentSim").resolve()):
@@ -1737,7 +1799,8 @@ class Bridge(QObject):
     def summary(session):
         """A chat's row in the list. A subagent goes on, and may ask for the user's word, after the main agent has answered: the
         chat's own status is "idle" then, so both are told apart from it."""
-        return {**{key: session[key] for key in SUMMARY_KEYS if key in session}, "agents_running": agents_at_work(session), "asks": bool(session.get("question"))}
+        return {**{key: session[key] for key in SUMMARY_KEYS if key in session}, "agents_running": agents_at_work(session), "asks": bool(session.get("question")),
+                "worktree": session.get("worktree")}  # said when there is none any more, too
 
     def summaries(self):
         return sorted((self.summary(s) for s in self.sessions.values()), key=lambda s: s["updated"], reverse=True)
@@ -2626,8 +2689,10 @@ class Bridge(QObject):
             elif method == "trash_restore":
                 session = self.restore_session(str(args["id"]))
                 self.reply(identifier, {"session": self.summary(session), "sessions": self.summaries(), **self.trash_view()})
+            elif method == "trash_work":
+                self.trash_work(identifier, str(args.get("id") or ""))
             elif method == "trash_purge":
-                self.gone_for_good(self.store.purge(str(args.get("id") or "")))
+                self.gone_for_good(self.store.purge(str(args.get("id") or "")), args.get("work") == "drop", say=True)
                 self.reply(identifier, self.trash_view())
             elif method == "backup_chats":
                 path = self.backup_path(str(args.get("name", "")))
@@ -4408,6 +4473,8 @@ class Bridge(QObject):
                      description=self.settings.text("forkDescription").replace("{title}", title)[:120])
         if source.get("temporary"):
             child["temporary"] = True
+        if source.get("worktree"):
+            child["worktree"] = dict(source["worktree"])  # it works where that one does
         for key in ("mode", "picked"):
             if source.get(key):
                 child[key] = dict(source[key])

@@ -68,7 +68,7 @@ window.DesktopControls = (function desktopControls() {
     async function trashDialog(view = null) {
       trashView = view || await rpc("trash");
       const chats = trashView.chats.map(row =>
-        `<div class="trash-row"><span>${icon("chat")}</span><span class="trash-title"><strong>${escape(row.title || t("untitled"))}</strong><small>${escape(Way.dots(folderName(row.project), `${t("trashDeleted")} ${inlineDate(row.deleted)}`, plural("messagesCount", row.messages)))}</small></span>` +
+        `<div class="trash-row"><span>${icon("chat")}</span><span class="trash-title"><strong>${escape(row.title || t("untitled"))}</strong><small>${escape(Way.dots(folderName(row.project), row.branch ? "⎇ " + row.branch : "", `${t("trashDeleted")} ${inlineDate(row.deleted)}`, plural("messagesCount", row.messages)))}</small></span>` +
         `${button("trash-restore", "trashRestore", attr("id", row.id))}${button("trash-purge", "trashDeleteForever", attr("id", row.id), "danger")}</div>`).join("");
       const backups = trashView.backups.map(row => {
         const found = backupFound.get(row.name);
@@ -540,8 +540,9 @@ window.DesktopControls = (function desktopControls() {
           return true;
         case "session-delete": {
           closePopover();
-          const id = data.id || state.current.id;
-          await confirm("deleteSession", "deleteSessionConfirm", "session-delete-confirm", { id }, host.stopsWith([id]));
+          const id = data.id || state.current.id, branch = (state.sessions.find((row) => row.id === id) || state.current)?.worktree?.branch;
+          await confirm("deleteSession", "deleteSessionConfirm", "session-delete-confirm", { id },
+            [branch && t("deleteSessionBranch").replace("{branch}", () => Way.apart(branch)), host.stopsWith([id])].filter(Boolean).join(" "));
           return true;
         }
         case "session-delete-confirm":
@@ -570,13 +571,24 @@ window.DesktopControls = (function desktopControls() {
           return true;
         }
         case "trash-purge":
-          await confirm("trashDeleteForever", "trashDeleteForeverConfirm", "trash-purge-confirm", { id: data.id });
+        case "trash-empty": {
+          const one = action === "trash-purge", id = one ? data.id : "", title = one ? "trashDeleteForever" : "trashEmptyAll";
+          node.disabled = true;
+          const work = await rpc("trash_work", { id }).finally(() => { node.disabled = false; });
+          if (!work.length) {
+            await confirm(title, title + "Confirm", "trash-purge-confirm", { id });
+            return true;
+          }
+          // Work that is on the chats' own branches and nowhere else: named, and theirs to keep.
+          const branches = work.slice(0, 4).map((row) => Way.apart(`${row.branch} (${row.project})`)).join(", ") +
+            (work.length > 4 ? " " + t("watchMore").replace("{n}", work.length - 4) : "");
+          const said = await ask({ title: t(title), text: t(title + "Confirm") + " " + t("trashWork").replace("{branches}", () => branches),
+            yes: t("trashWorkDrop"), other: t("trashWorkKeep") });
+          if (said) await handle("trash-purge-confirm", { id, work: said === "other" ? "keep" : "drop" });
           return true;
-        case "trash-empty":
-          await confirm("trashEmptyAll", "trashEmptyAllConfirm", "trash-purge-confirm", { id: "" });
-          return true;
+        }
         case "trash-purge-confirm":
-          await trashDialog(await rpc("trash_purge", { id: data.id || "" }));
+          await trashDialog(await rpc("trash_purge", { id: data.id || "", work: data.work || "keep" }));
           return true;
         case "backup-show":
           node.disabled = true;

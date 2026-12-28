@@ -759,7 +759,7 @@
   }
 
   const summaryKeys = ["title", "description", "project", "workspace_id", "pinned", "archived", "status", "updated", "created", "source",
-    "background_running", "agents_running", "asks", "unread", "holds", "temporary", "parent_id"];
+    "background_running", "agents_running", "asks", "unread", "holds", "temporary", "parent_id", "worktree"];
   const same = (one, other) => one === other || !!one && !!other && typeof one === "object" && JSON.stringify(one) === JSON.stringify(other);
   function updateSummary(session) {
     const summary = { id: session.id };

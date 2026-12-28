@@ -171,6 +171,7 @@ class Store:
                 continue
             rows.append({"id": identifier, "deleted": deleted, "title": session.get("title", ""),
                          "project": session.get("project", ""), "updated": session.get("updated", ""),
+                         "branch": (session.get("worktree") or {}).get("branch", ""),
                          "messages": len(session.get("messages") or [])})
         return rows
 
@@ -190,9 +191,15 @@ class Store:
             self.connection.execute("DELETE FROM trash WHERE id=?", (session_id,))
         return session
 
+    def trash_places(self) -> dict[str, dict]:
+        """{id: {"title", "project", "worktree"}} of the chats in the trash: where each worked."""
+        rows = self.connection.execute("SELECT id, json_extract(data, '$.title'), json_extract(data, '$.project'), json_extract(data, '$.worktree') "
+                                       "FROM trash WHERE json_valid(data)")
+        return {row[0]: {"title": row[1] or "", "project": row[2] or "", "worktree": json.loads(row[3]) if row[3] else None} for row in rows}
+
     def purge(self, session_id: str = "", older_than_days: float | None = None) -> dict[str, dict]:
         """Delete chats from the trash for good: one, everything, or those deleted long enough ago. Returns
-        {id: where it worked, {"project", "worktree"}}: something of it may be left there."""
+        {id: where it worked (see trash_places)}: something of it may be left there."""
         self.settle()
         rows = self.connection.execute("SELECT id, deleted FROM trash").fetchall()
         if session_id:
@@ -208,11 +215,8 @@ class Store:
                     chosen.append(identifier)
         else:
             chosen = [identifier for identifier, _ in rows]
-        gone = {}
-        for identifier in chosen:
-            row = self.connection.execute("SELECT json_extract(data, '$.project'), json_extract(data, '$.worktree') FROM trash "
-                                          "WHERE id=? AND json_valid(data)", (identifier,)).fetchone() or ("", None)
-            gone[identifier] = {"project": row[0] or "", "worktree": json.loads(row[1]) if row[1] else None}
+        places = self.trash_places() if chosen else {}
+        gone = {identifier: places.get(identifier) or {"title": "", "project": "", "worktree": None} for identifier in chosen}
         with self.connection:
             self.connection.executemany("DELETE FROM trash WHERE id=?", [(identifier,) for identifier in chosen])
         return gone

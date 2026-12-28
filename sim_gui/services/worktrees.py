@@ -6,7 +6,8 @@ Settings -> Agent -> worktree_mode: "off" (the project folder, as before), "chat
 its own branch) or "shared" (the chats of a workspace in one branch together). Schemes and
 webhooks have their own switch (each run in its own branch). Files git ignores (dependencies,
 .env) are not in a worktree. The branch is merged into the project, or deleted with its folder,
-from the chat's menu.
+from the chat's menu. Once nobody works there any more (its last chat is deleted for good), the folder
+goes, and the branch with it unless some of its work is nowhere else (retire).
 """
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ import hashlib
 import os
 import re
 import subprocess
+import time
 from pathlib import Path
 
 from agent_sim.core import folders
@@ -53,6 +55,25 @@ def home(data_dir, repo: str, name: str) -> Path:
     so the folder a chat shows is still named as the project is."""
     key = hashlib.sha1(str(Path(repo).resolve()).casefold().encode()).hexdigest()[:8]
     return Path(data_dir) / "worktrees" / f"{slug(Path(repo).name)}-{key}" / slug(name) / Path(repo).name
+
+
+def holder(data_dir, folder) -> str:
+    """The worktree of the app's that folder is in (see home); "" for any other folder."""
+    try:
+        inside = Path(folder or ".").relative_to(Path(data_dir) / "worktrees").parts
+    except ValueError:
+        return ""
+    return str(Path(data_dir, "worktrees", *inside[:3])) if len(inside) >= 3 else ""
+
+
+def read(root) -> dict | None:
+    """What git says of a worktree nobody has the record of; None: git does not know it."""
+    ok, output = git(root, "worktree", "list", "--porcelain", timeout=30)
+    first = next((line[len("worktree "):] for line in output.splitlines() if line.startswith("worktree ")), "") if ok else ""
+    if not first:
+        return None
+    ok, branch = git(root, "symbolic-ref", "--quiet", "--short", "HEAD", timeout=30)
+    return {"root": str(root), "repo": first, "branch": branch.strip() if ok else ""}
 
 
 def known(repo: str) -> set[str]:
@@ -143,7 +164,9 @@ def remove(info: dict, delete_branch: bool = True) -> dict:
     """The worktree's folder gone, and its branch with it (what was not merged is lost)."""
     ok, output = git(info["repo"], "worktree", "remove", "--force", info["root"], timeout=300)
     if not ok and Path(info["root"]).exists():
-        folders.remove(info["root"])
+        until = time.monotonic() + 5  # an engine or a console that is ending holds it for a moment more
+        while not folders.remove(info["root"]) and time.monotonic() < until:
+            time.sleep(0.3)
         git(info["repo"], "worktree", "prune", timeout=60)
     if delete_branch:
         git(info["repo"], "branch", "-D", info["branch"], timeout=60)
@@ -151,3 +174,89 @@ def remove(info: dict, delete_branch: bool = True) -> dict:
     if holder.exists() and not any(holder.iterdir()):
         holder.rmdir()
     return {"ok": True}
+
+
+def alone(repo, tip: str, but: str = "") -> int:
+    """Commits up to tip that no branch (but itself left out), no tag and nothing fetched has."""
+    ok, output = git(repo, "rev-list", "--count", tip, "--not", *([f"--exclude={but}"] if but else []), "--branches", "--remotes", "--tags", timeout=120)
+    return int(output.split()[-1]) if ok and output.split()[-1:] and output.split()[-1].isdigit() else 0
+
+
+def unmerged(info: dict) -> dict | None:
+    """The work that is on this branch and nowhere else; loose: some of it is not even committed. None: there is none."""
+    loose = False
+    if Path(info["root"]).is_dir():
+        ok, output = git(info["root"], "status", "--porcelain", timeout=120)
+        loose = not ok or bool(output)
+    commits = alone(info["repo"], f"refs/heads/{info['branch']}", info["branch"]) if info["branch"] else 0
+    return {"branch": info["branch"], "commits": commits, "loose": loose} if commits or loose else None
+
+
+def rescue(info: dict, message: str) -> tuple[str, str]:
+    """What is not committed yet goes to the branch. It is kept, not published: no hook, no signature and no missing name of the
+    person's stands in the way. ("", "") when it is there, else what keeps it out (see retire)."""
+    root = info["root"]
+    ok, output = git(root, "-c", "core.quotePath=false", "ls-files", "--others", "--exclude-standard", timeout=120)
+    if not ok:
+        return "git", output[-300:]
+    inside = [line[:-1] for line in output.splitlines() if line.endswith("/")]
+    if inside:  # git takes a repository for one link, and none of its files
+        return "inside", ", ".join(inside)
+    ok, output = git(root, "add", "-A", timeout=600)
+    if not ok:
+        return "git", output[-300:]
+    if git(root, "diff", "--cached", "--quiet", timeout=120)[0]:
+        return "", ""
+    name = () if git(root, "var", "GIT_COMMITTER_IDENT", timeout=30)[0] else \
+        ("-c", "user.useConfigOnly=false", "-c", "user.name=Workroom Agent", "-c", "user.email=workroom-agent@localhost")
+    ok, output = git(root, *name, "-c", "commit.gpgsign=false", "commit", "--no-verify", "-m", message, timeout=600)
+    return ("", "") if ok else ("git", output[-300:])
+
+
+def retire(root: str, info: dict | None, message: str, drop: bool = False) -> tuple[str, str]:
+    """Nobody works in this worktree any more: the folder goes, and the branch too, unless some of its work is nowhere else. What
+    is not committed goes to the branch first; what cannot be put there keeps the folder. info: None when nobody has the record of
+    it. drop: the person gave that work up. Returns ("", ""), or why the folder stays: "open" (a program holds it), "inside" (a
+    repository of its own is in it) or "git", with git's words."""
+    there = Path(root).is_dir()
+    info = info or (read(root) if there else None)
+    if info is None:
+        if there and not drop and Path(root, ".git").exists():
+            return "git", git(root, "status", "--short", timeout=60)[1][-300:]
+        folders.remove(root)  # the rest of one that was held open when it went
+    elif drop:
+        remove(info, bool(info["branch"]))
+    else:
+        repo, branch = info["repo"], info["branch"]
+        if there:
+            kept_out = rescue(info, message)
+            if kept_out[0]:
+                return kept_out
+            if not git(root, "symbolic-ref", "--quiet", "HEAD", timeout=30)[0]:  # on no branch: such commits would go with the folder
+                ok, tip = git(root, "rev-parse", "HEAD", timeout=30)
+                if ok and alone(repo, tip):
+                    ok, output = git(repo, "branch", f"{branch or PREFIX + 'kept'}-{tip[:7]}", tip, timeout=60)
+                    if not ok:
+                        return "git", output[-300:]
+        remove(info, delete_branch=False)
+        if branch and not alone(repo, f"refs/heads/{branch}", branch):
+            git(repo, "branch", "-D", branch, timeout=60)
+    return ("open", "") if Path(root).exists() else ("", "")
+
+
+def strays(data_dir, taken: set[str], days: float) -> list[str]:
+    """Worktrees of the app's that no chat works in: untouched for so long (what versions before 0.11.2 left behind), or the rest
+    of one that a program held open when it went."""
+    found = []
+    for root in Path(data_dir, "worktrees").glob("*/*/*"):
+        if not root.is_dir() or str(root).casefold() in taken:
+            continue
+        rest = not (root / ".git").exists()
+        ok, inside = (True, "") if rest else git(root, "rev-parse", "--absolute-git-dir", timeout=30)
+        try:
+            newest = max(path.stat().st_mtime for path in [root, *(Path(inside, name) for name in ("HEAD", "index", "logs/HEAD") if inside)] if path.exists())
+        except (OSError, ValueError):
+            continue
+        if ok and newest < time.time() - (3600 if rest else days * 86400):  # one that is being made this moment is no rest
+            found.append(str(root))
+    return found

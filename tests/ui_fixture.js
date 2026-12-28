@@ -1087,7 +1087,11 @@
               : [],
           };
           break;
+        case "trash_work":
+          result = window.__fixture.trashWork || [];
+          break;
         case "trash":
+        case "trash_purge":
           result = window.__fixture.trash || { chats: [], backups: [], days: 30 };
           break;
         case "trash_restore":
