@@ -67,7 +67,7 @@ class Door(QObject):
 
     def __init__(self, bridge, directory: Path):
         super().__init__(bridge)
-        self.bridge, self.lines, self.trouble = bridge, [], ""
+        self.bridge, self.lines, self.trouble, self.going = bridge, [], "", None
         bridge.door = self
         self.server = QLocalServer(self)
         self.server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
@@ -100,10 +100,31 @@ class Door(QObject):
     def close(self, why="closed"):
         """The app ends: the consoles hear why (moved: another one takes its place, and they go over to it)."""
         self.server.close()
+        if self.going is not None:
+            self.going.stop()
         for line in list(self.lines):
             line.send("c", '{"type": "app_gone", "payload": "%s"}' % why)
             line.socket.waitForBytesWritten(300)
             line.socket.disconnectFromServer()
+
+
+    def let_go(self, then, soonest=1.5, latest=10.0):
+        """The app is about to be replaced by a newer one, whose installer waits for its files: the consoles' programs hold them too. Each keeps
+        what is being written in it, and ends. then(): once they have, or when that takes too long."""
+        self.server.close()
+        for line in list(self.lines):
+            line.send("c", '{"type": "app_gone", "payload": "update"}')
+        begun, ended, self.going = time.monotonic(), [], QTimer(self)
+
+        def look():
+            now = time.monotonic()
+            if not self.lines:
+                ended.append(now)
+            if now - begun >= latest or now - begun >= soonest and ended and now - ended[0] >= 0.5:  # a program ends a moment after its line
+                self.going.stop()
+                then()
+        self.going.timeout.connect(look)
+        self.going.start(50)
 
 
 class Stays(QObject):

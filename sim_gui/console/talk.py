@@ -252,6 +252,11 @@ class Talk:
             text, self.first = self.first, ""
             self.send(text)
 
+    def make_way(self) -> None:
+        """A newer version takes the app's place, and this program holds files of it: it ends, and what is written here waits in the chat."""
+        self.keep_draft()
+        self.over, self.last_words = True, [[], [("· ", "d"), (self.words("consoleUpdating", command=command("continue")), "")]]
+
     def gone(self) -> None:
         """The app has ended, or its line broke. What is being written stays."""
         self.link, self.known, self.asking, self.pick, self.busy = None, False, None, None, ""
@@ -263,6 +268,8 @@ class Talk:
 
     def news(self, event: dict) -> None:
         kind, payload, was = event.get("type"), event.get("payload"), self.chats.open
+        if kind == "app_gone" and payload == "update":
+            return self.make_way()
         if kind == "app_gone":
             self.moved = payload == "moved"
             return
@@ -975,7 +982,7 @@ def same_folder(one, other) -> bool:
 def no_app(words: Words, why: NoApp) -> list:
     """The app did not come: what happened, why, and what to do."""
     said = [line for line in str(why.words or "").splitlines() if line.strip()] if why.why == "start" or why.words != why.why else []
-    do = command("check")
+    do = command("continue" if why.why == "update" else "check")
     if why.why == "qt":
         from sim_gui.launch import own
         do = own("--cli")
