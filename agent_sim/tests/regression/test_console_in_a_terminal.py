@@ -1,6 +1,7 @@
 """The whole console in a real terminal, with keys pressed as a person presses them (Linux and macOS; the reader itself is
 checked on every system in test_live_keys.py)."""
 import json
+import os
 import sys
 import time
 
@@ -10,7 +11,7 @@ if sys.platform == "win32":
     pytest.skip("A pseudo-terminal of its own needs Linux or macOS", allow_module_level=True)
 
 from agent_sim.core.i18n import table
-from agent_sim.tests.console_terminal import PLAN, Console, after, refusal, slowly
+from agent_sim.tests.console_terminal import PLAN, ROOT, Console, after, refusal, slowly
 
 FILE = ("write_file", {"path": "hello.py", "content": "print('hello')\n"})
 LONG = ("run_command", {"cmd_command": "sleep 300", "run_in_background": True})
@@ -171,6 +172,20 @@ def test_the_terminal_is_as_it_was_afterwards(tmp_path):
         console.send("\x03")
         console.exit_code()
         assert termios.tcgetattr(console.terminal)[:4] == before[:4]
+
+
+def test_the_terminal_comes_back_however_the_program_ends():
+    """The last resort: the program has ended with the keyboard still taken."""
+    import pty
+    import subprocess
+    import termios
+    ended = ("import sys; from agent_sim.core.run_control import RunControl; from agent_sim.ui.live_keys import LiveKeys, keep_terminal; keep_terminal(); keys = LiveKeys(RunControl()); keys.start(); "
+             "assert keys._raw is not None; sys.exit(3)")
+    ours, its = pty.openpty()
+    before = termios.tcgetattr(its)
+    assert subprocess.run([sys.executable, "-c", ended], stdin=its, stdout=its, stderr=its, cwd=ROOT, timeout=60).returncode == 3
+    assert termios.tcgetattr(its)[:4] == before[:4]
+    os.close(ours), os.close(its)
 
 
 def test_another_folder_in_one_console_moves_no_other(tmp_path):

@@ -212,7 +212,9 @@ async def run_loop(
     control: RunControl | None = None,
 ):
     from agent_sim.core import get_settings
+    from agent_sim.ui.live_keys import keep_terminal
 
+    keep_terminal()
     if use_think is None:
         use_think = get_settings().use_think
     if use_skills is None:
