@@ -273,7 +273,8 @@ class Hero(Scene):
         stage.click(page.locator(".tool-sequence > summary").last, before=120)
         # The commands ask each time: the card says what the command is for, and shows it whole.
         stage.caption("Commands too: what it is for, and the command itself")
-        for wait in (1800, 1200):
+        for wait, what in ((1800, "Run all the tests"), (1200, "Try it on the example file")):
+            stage.wait(f'#question:has-text("{what}")')  # the card of this command, not the one just answered
             approve = stage.wait('#question [data-action="answer"][data-value="y"]')
             stage.focus("#question", zoom=1.5)
             stage.pause(wait)

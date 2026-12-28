@@ -451,9 +451,9 @@ class Stage:
                 self.page.wait_for_timeout(100)
                 continue
             box = locator.bounding_box()
-            if box:
-                break
             self.page.wait_for_timeout(100)
+            if box and box == locator.bounding_box():
+                break  # else the page still moves, and it would stand elsewhere by the time of the click
         x, y = box["x"] + min(box["width"] / 2, 60), box["y"] + box["height"] / 2
         self.reveal(x, y)
         self.page.mouse.move(x, y, steps=steps)

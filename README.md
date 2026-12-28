@@ -93,8 +93,8 @@ in the same shell, and you watch them land.
 
 Type `workroom` in the folder of a project, or `workroom "what you want"`. It is the same app without its window: the
 same chats, models, tools, permissions and memory. A chat begun in a terminal stands in the window too, and what you
-write in one shows up in the other at once. The agent asks before it changes anything, and only a digit answers, so
-what you were typing just then never allows a command by accident.
+write in one shows up in the other at once. The agent asks before it changes anything, and only a digit answers: the
+words you are typing at that moment do not allow a command by accident.
 
 Over SSH it is no different. When the line breaks in the middle of a task, the agent goes on, and `workroom continue`
 brings you back to it. `workroom serve` shows the full window of a server in your own browser, and `workroom run "..."`

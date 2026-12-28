@@ -9,6 +9,7 @@ import json
 import os
 import re
 import subprocess
+import socket
 import sys
 import threading
 import time
@@ -84,6 +85,8 @@ class Setup(Scene):
         for _ in range(3):
             stage.click(smaller, steps=8, before=60)
             stage.pause(300)
+        # The pressed button is held under the pointer; once that leaves it, the window stands as it will.
+        page.mouse.move(*VIEW_PARK, steps=10)
         stage.pause(500)
         stage.click('[data-action="setup-next"]')
         stage.wait(".own-card >> text=To download")
@@ -1155,13 +1158,12 @@ class Servers(Scene):
     """A model server started from the app: the engine and a ready setting, the program found on this
     computer, a model picked from the ones already here (its vision file with it), Strata's own name for
     its model, then the server started and watched until it answers. What the computer has is a stand-in
-    (no real folders on screen), and so is the server: the clip's own model server answers for it."""
+    (no real folders on screen), and so is the server (stand_in_server.py)."""
     theme = "dark"
     clip = {"width": 1200, "fps": 9}
 
     def prepare(self, settings, url, base):
         from sim_gui.services import model_catalog, model_servers
-        self.url = url
 
         def catalog(engine, program="", folders=None, fresh=False):
             found = [SERVER_PROGRAMS[engine]] if engine in SERVER_PROGRAMS else []
@@ -1178,14 +1180,16 @@ class Servers(Scene):
         model_servers.gpu_memory = lambda: [{"name": "RTX 4090", "used": 1840, "total": 24564}]
 
     def ready(self, bridge):
-        # The profile's own command would start a real Strata; a process that only waits stands in for it,
-        # at the clip's model server's address, so the card goes from starting to ready as it would.
+        # The profile's own command would start a real Strata; a small server of the scene's own stands in for it: it
+        # answers after a while, so the card goes from starting to ready as it would.
         start = bridge.servers.start
-        url = self.url
+        with socket.socket() as free:
+            free.bind(("127.0.0.1", 0))
+            port = free.getsockname()[1]
 
         def stand_in(profile):
-            return start({**profile, "command": f'"{sys.executable}" -c "import time; time.sleep(3600)"', "url": url, "stop_command": "",
-                          "ready_command": ""})
+            return start({**profile, "command": f'"{sys.executable}" "{Path(__file__).with_name("stand_in_server.py")}" {port}',
+                          "url": f"http://127.0.0.1:{port}/v1", "stop_command": "", "ready_command": ""})
         bridge.servers.start = stand_in
 
     @staticmethod
