@@ -58,8 +58,13 @@ class Store:
         self.writes = queue.Queue()
         self.failed = ""  # the last write the database refused, for diagnostics
         self.backup_lock = threading.Lock()  # the hourly check and a manual copy never overlap
+        if self.suspected.exists():
+            try:
+                return self.mend()
+            except (OSError, sqlite3.Error) as exc:  # no room for it now: as much as opens is better than nothing
+                print(f"Workroom Agent: the damaged database was not put right: {exc}", flush=True)
         try:
-            self.mend() if self.suspected.exists() else self.open()
+            self.open()
         except sqlite3.DatabaseError as exc:
             if not kept_base.damaged(exc):
                 raise

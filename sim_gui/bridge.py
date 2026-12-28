@@ -1794,7 +1794,8 @@ class Bridge(QObject):
         """The project folder of a chat when it is not where it was (renamed, moved, its disk unplugged), else ""."""
         session = self.session(args["id"])
         home = "" if session.get("temporary") else answer_checks.home(session)
-        self.background(identifier, lambda: "" if not home or Path(home).is_dir() else home)
+        # A folder of another computer is not asked about: that may take long.
+        self.background(identifier, lambda: "" if not home or workspace.remote_path(home) or Path(home).is_dir() else home)
 
     def folder_moved(self, identifier, args):
         """The user shows where the folder is now: the chats of the project, and all else the app keeps of it, go on there."""

@@ -130,6 +130,18 @@ def test_a_damaged_base_is_not_copied_over_the_good_copies(data):
     again.close()
 
 
+def test_a_base_that_cannot_be_put_right_now_is_opened_as_it_is(data, monkeypatch):
+    (data / "sessions.sqlite3.damaged").touch()
+    with monkeypatch.context() as patch:
+        patch.setattr(kept_base, "mend", lambda *_args, **_more: (_ for _ in ()).throw(OSError(28, "No space left on device")))
+        store = Store(data)
+        assert names(store) == sorted([*EVERY, "newest"]) and store.suspected.exists()  # and it is tried again
+        store.close()
+    store = Store(data)
+    assert store.mended and not store.suspected.exists()
+    store.close()
+
+
 def test_memory_and_studies_have_copies_and_come_back_from_them(tmp_path):
     from sim_gui.services.notebook import Notebook
     data, folder = tmp_path / "data", tmp_path / "data" / "backups"
