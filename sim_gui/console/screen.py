@@ -16,6 +16,9 @@ START, END = "\x1b[?2026h\x1b[?25l", "\x1b[?2026l"
 # The lines that change never go over to the next one, however wide the terminal takes some sign of theirs to be: it would not be known then
 # where they stand.
 HELD, FREE = "\x1b[?7l", "\x1b[?7h"
+# Everything from the cursor's line down is erased, the line first and then the rest: a window erased at once from its first sign goes, as it
+# was, to what has scrolled off (tmux), and the conversation would be there twice.
+WIPE = "\x1b7\x1b[K\x1b[B\x1b[J\x1b8"
 KEPT = 400  # lines of the conversation that can be printed again when the window changes
 
 
@@ -89,7 +92,7 @@ class Screen:
             return
         lines = [line for piece in pieces for line in self.lines_of(piece)]
         if lines:
-            self.write("".join([START, self.up(self.cursor[0]), "\x1b[J", self.printed(lines), HELD, "\r\n".join(line for line, _wide in self.under),
+            self.write("".join([START, self.up(self.cursor[0]), WIPE, self.printed(lines), HELD, "\r\n".join(line for line, _wide in self.under),
                                 self.to_cursor(), FREE, END]))
 
     def lines_of(self, piece) -> list:
@@ -193,17 +196,18 @@ class Screen:
             pieces.insert(0, self.kept.pop()[0])
             room, up = room - size, up + size
         self.under, self.cursor = [], (0, 0)
-        self.write("".join([START, self.up(up), "\x1b[J", self.printed([line for piece in pieces for line in self.lines_of(piece)]), END]))
+        self.write("".join([START, self.up(up), WIPE, self.printed([line for piece in pieces for line in self.lines_of(piece)]), END]))
 
     def clear(self) -> None:
-        """The window drawn anew from its top, whatever another program has left there: as much of the conversation as it holds. The caller draws
-        the rest."""
-        pieces, room = [], self.rows - len(self.under) - 1
-        while self.kept and (size := sum(max(1, -(-width // self.columns)) for width in self.kept[-1][1])) <= room:
-            pieces.insert(0, self.kept.pop()[0])
-            room -= size
+        """The window drawn anew from its top, whatever another program has left there: as much of the conversation as it holds, of the piece at
+        its edge only the end. The caller draws the rest."""
+        lines, room = [], max(0, self.rows - len(self.under))
+        for piece, _widths in reversed(self.kept):
+            if len(lines) >= room:
+                break
+            lines = piece(self.columns) + lines
         self.under, self.cursor = [], (0, 0)
-        self.write("".join([START, "\x1b[H\x1b[2J", self.printed([line for piece in pieces for line in self.lines_of(piece)]), END]))
+        self.write("".join([START, "\x1b[H", WIPE, self.printed(lines[-room:] if room else []), END]))
 
     def repaint(self) -> None:
         """The same in other colours, in its place."""
@@ -214,14 +218,14 @@ class Screen:
 
     def rest(self) -> None:
         """The terminal is the shell's for a while; the next draw() begins under what is there then."""
-        self.write(self.up(self.cursor[0]) + "\x1b[J\x1b[?25h")
+        self.write(self.up(self.cursor[0]) + WIPE + "\x1b[?25h")
         self.under, self.cursor = [], (0, 0)
 
     def close(self) -> None:
         """The program ends: what it showed under the conversation goes, the conversation stays."""
         self.waiting, self.held = None, self.held
         self.leave()
-        self.write(self.up(self.cursor[0]) + "\x1b[J\x1b[?25h")
+        self.write(self.up(self.cursor[0]) + WIPE + "\x1b[?25h")
         self.under, self.cursor = [], (0, 0)
 
 

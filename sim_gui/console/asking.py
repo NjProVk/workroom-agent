@@ -1,13 +1,14 @@
 """The agent's question in place of the message field: a permission, or something only the user knows.
 
-It is answered with a digit alone. What was being typed when it came goes on into the message and is no answer; Enter chooses nothing; and
-in its first second, before anybody can have read it, it takes no digit either. What is asked about is shown whole, as it will be run: a
-long command is scrolled, and the card says so.
+It is answered with a digit alone. What was being typed when it came goes on into the message and is no answer (Hand); Enter chooses nothing;
+and in its first second, before anybody can have read it, it takes no digit either. What is asked about is shown whole, as it will be run:
+a long command is scrolled, and the card says so.
 """
 from __future__ import annotations
 
 import json
 import re
+from statistics import median
 
 from .field import Field
 from .keys import Key
@@ -15,23 +16,73 @@ from .markdown import Answer
 from .steps import COMMANDS, EDITS, HUNK, Steps
 from .text import At, clean, cut_line, exact, one_line, row, said, wide, width, wrap
 
-READ, QUIET = 1.0, 0.6  # seconds nobody can have read it in; and those without a key after which a digit is meant for it
+READ = 1.0  # seconds in which nobody can have read it
+WRITES = {"text", "paste", "alt-enter", "shift-enter", "backspace", "ctrl-backspace", "alt-backspace", "ctrl-w", "ctrl-u"}  # the message, while the question stands
 CUT = re.compile(r"\n… \(\+(\d+)\)\Z")  # turn_support.question_view: a very long command
 DIGITS = "1234567890"
 OUTSIDE = {"path_read_confirm": "askAlwaysRead", "path_write_confirm": "askAlwaysWrite"}
 
 
-class Asking:
-    def __init__(self, words, question: dict, folder: str, now: float, typed: float = 0.0, wanted: bool = False):
-        """now: when it is first shown (the clock of the day). typed: when a key was pressed last. wanted: the user has asked for it just now,
-        by the digit before: nothing has to be waited for."""
-        self.words, self.question, self.folder, self.steps = words, question, folder, Steps(words, folder)
+class Hand:
+    """How this user types. A digit in the rhythm of the words before it belongs to them; one after a pause that is long for this hand is
+    meant for the question: who looks for each letter on the keyboard does not see yet that there is one."""
+    PAUSE, LONGEST = 0.6, 3.0  # seconds
+
+    def __init__(self):
+        self.last, self.gaps = 0.0, []
+
+    def wrote(self, now: float) -> None:
+        """A key that changed the message."""
+        gap, self.last = now - self.last, now
+        self.gaps = [*self.gaps[-7:], gap] if gap < self.LONGEST else self.gaps
+
+    def writes(self, now: float) -> bool:
+        return now - self.last < min(self.LONGEST, max(self.PAUSE, 2.5 * median(self.gaps or [0])))
+
+
+class Digits:
+    """What is answered with a digit, while the rest that is typed goes on into the message."""
+    def __init__(self, words, now: float, hand: Hand | None = None):
+        """now: when it is first shown (the clock of the day); 0: the user has asked for it just now, and nothing has to be waited for."""
+        self.words, self.since, self.hand = words, now, Hand() if hand is None or not now else hand
+        self.choices = []    # [(the answer's words, what stands beside them, what it does)], by their digits
+        self.chosen = None   # the one that was taken: the app has it
+        self.early = None    # a digit that answered nothing, and when: with words after it, it was their beginning
+        self.draft = ""      # the message that waits meanwhile
+
+    def taken(self, key: Key, now: float) -> int | tuple | None:
+        """The number of the choice; ("draft", keys) for the message; None: neither."""
+        writes, early = self.hand.writes(now), self.early and now - self.early[1] < Hand.LONGEST and self.early[0]
+        if key.name not in WRITES or not (writes or early or self.draft or key.text.strip()):
+            return None
+        if key.name == "text" and key.text.isdecimal() and not writes:
+            number = DIGITS.find(key.text) if len(key.text) == 1 else -1
+            if 0 <= number < len(self.choices) and now - self.since >= READ * bool(self.since) and self.chosen is None:
+                self.chosen, self.early = number, None
+                return number
+            self.early = key, now
+            return None
+        self.early = None
+        return "draft", [*([early] if early and key.name == "text" else []), key]
+
+    def press_words(self) -> str:
+        """"press 1, 2 or 3"."""
+        digits = DIGITS[:len(self.choices)]
+        return self.words("askPress", digits=f"{', '.join(digits[:-1])} {self.words('consoleOr')} {digits[-1]}" if len(digits) > 1 else digits)
+
+    def sign(self, number: int) -> tuple:
+        return ("✓", "g") if number == self.chosen else (DIGITS[number], "b" if self.chosen is None else "d")
+
+
+class Asking(Digits):
+    def __init__(self, words, question: dict, folder: str, now: float, hand: Hand | None = None, wanted: bool = False):
+        """wanted: the user has asked for it just now, by the digit before."""
+        super().__init__(words, 0.0 if wanted else now, hand)
+        self.question, self.folder, self.steps = question, folder, Steps(words, folder)
         self.kind, self.view, self.call = question.get("kind"), question.get("view") or {}, question.get("call") or {}
-        self.since, self.typed = 0.0 if wanted else now, 0.0 if wanted else typed
         self.now, self.at, self.page, self.end = now, 0, 1, 0
-        self.draft = ""    # the message that waits meanwhile
         self.field = None  # an answer in the user's own words
-        self.piece, self.taken = None, []  # of a review of edits: which of them is asked about, and those accepted
+        self.piece, self.accepted = None, []  # of a review of edits: which of them is asked about, and those taken
         self.choices = self.chosen_from()
         if self.kind == "text" and not self.choices:
             self.field = Field()
@@ -102,54 +153,54 @@ class Asking:
     # The keys ----------------------------------------------------------------------------------------------------------------
     def press(self, key: Key, now: float) -> tuple | None:
         """What is to be done: ("answer", value), ("allow_here",), ("accept_edits",), ("mcp_allow",), ("address",), ("stop",), ("before",);
-        ("draft", words) for the message that was being written; None: nothing, or what this card does itself."""
-        typing, meant = now - self.typed < QUIET, now - self.since >= READ and now - self.typed >= QUIET
-        if key.name in ("text", "paste", "enter", "alt-enter", "shift-enter", "ctrl-enter", "backspace", "tab"):
-            self.typed = now
+        ("draft", keys) for the message, no word of which is lost; None: nothing, or what this card does itself."""
         if key.name == "pgup" and not (self.at and self.field is None):
             return "before",
         if self.field is not None:
-            return self.write(key, typing and self.since > 0 and not self.field.text, meant or bool(self.field.text) or not self.since)
+            return self.write(key, now)
         if key.name == "esc":
             return ("stop",)
-        if key.name in ("text", "paste"):
-            if key.name == "paste" or typing and not meant:
-                return "draft", key.text
-            number = DIGITS.find(key.text) if len(key.text) == 1 else -1
-            if meant and 0 <= number < len(self.choices):
-                return self.choose(self.choices[number][2])
-        move = {"up": -1, "down": 1, "pgup": -self.page, "pgdn": self.page, "space": self.page, "home": -self.end, "end": self.end}.get(key.name)
+        did = self.taken(key, now)
+        if did is not None:
+            return self.choose(self.choices[did][2]) if isinstance(did, int) else did
+        move = {"up": -1, "down": 1, "pgup": -self.page, "pgdn": self.page, "home": -self.end, "end": self.end}.get(key.name, self.page if key.text == " " else None)
         if move is not None:
             self.at = max(0, min(self.end, self.at + move))
         return None
 
     def choose(self, act: tuple) -> tuple | None:
         if act[0] == "write":
-            self.field, self.since, self.typed = Field(), 0.0, 0.0
+            self.field, self.since, self.hand, self.chosen = Field(), 0.0, Hand(), None
             return None
         if act[0] == "pieces":
-            self.piece, self.at = 0, 0
+            self.piece, self.at, self.chosen = 0, 0, None
             self.choices = [(self.words("askTakeOne"), "", ("piece", True)), (self.words("askLeaveOne"), "", ("piece", False))]
             return None
         if act[0] == "piece":
-            self.taken += [self.piece] if act[1] else []
-            self.piece, self.at = self.piece + 1, 0
-            return None if self.piece < len(self.question["hunks"]["items"]) else ("answer", self.review(self.taken))
+            self.accepted += [self.piece] if act[1] else []
+            if self.piece + 1 == len(self.question["hunks"]["items"]):
+                return "answer", self.review(self.accepted)
+            self.piece, self.at, self.chosen = self.piece + 1, 0, None
+            return None
         return act
 
-    def write(self, key: Key, typing: bool, meant: bool) -> tuple | None:
+    def write(self, key: Key, now: float) -> tuple | None:
         """The answer in words. What goes on being typed since before the question goes on into the message."""
+        if self.chosen is not None:
+            return ("draft", [key]) if key.name in WRITES else None
         if key.name == "esc":
             if not self.choices:
                 return ("stop",)
             self.field = None
             return None
-        if typing and key.name in ("text", "paste"):
-            return "draft", key.text
-        if key.name == "tab" and meant and not self.choices:
+        writes = not self.field.text and self.hand.writes(now)
+        if writes and key.name in WRITES:
+            return "draft", [key]
+        if key.name == "tab" and not writes and now - self.since >= READ and not self.choices:
             return "answer", ""
         if key.name in ("text", "paste") or self.field.text:
             if self.field.press(key, max(8, self.room - 3)) == "send" and self.field.text.strip():
+                self.chosen = -1
                 return "answer", self.field.text.strip()
         return None
 
@@ -213,7 +264,7 @@ class Asking:
             if len(answers) > most - 5:  # no room for all of them: they are scrolled with the rest
                 body, answers = body + gap + answers, []
             foot += answers + gap
-            if self.draft and tight < 2:
+            if self.draft.strip() and tight < 2:
                 foot += [cut_line([("  ", ""), (t("askDraft", text=one_line(self.draft)), "d")], room), *gap]
             foot.append(rule(room))
         foot.append(self.hints(room))
@@ -307,7 +358,7 @@ class Asking:
         column = 5 + (longest if longest <= 32 else max((width(label) for label, note, _act in self.choices if note), default=0)) + 6
         out = []
         for number, (label, note, _act) in enumerate(self.choices):
-            lead = [("  ", ""), (DIGITS[number], "b"), ("  ", "")]
+            lead = [("  ", ""), self.sign(number), ("  ", "")]
             if note and not tight and column + 12 <= room and 5 + width(label) + 2 <= column:
                 out.append(cut_line([*lead, (label, ""), At(column), (note, "d")], room))
             elif tight:
@@ -318,38 +369,38 @@ class Asking:
 
     def hints(self, room: int) -> list:
         t = self.words
+        if self.chosen is not None:
+            return hint([t("askSent")], room)
         if self.field is not None:
             reason = self.question.get("purpose") == "deny_reason"
             skip = [] if self.choices else [t("askKeyNoReason") if reason else t("askKeySkip")]
             return hint([t("askKeySend") if reason else t("askKeyAnswer"), *skip, t("askKeyBack") if self.choices else t("askKeyBefore"), *([] if self.choices else [t("askKeyStop")])], room)
-        digits = DIGITS[:len(self.choices)]
-        press = t("askPress", digits=f"{', '.join(digits[:-1])} {t('consoleOr')} {digits[-1]}" if len(digits) > 1 else digits)
-        return hint([press, *([t("askKeyScroll")] if self.end else []), t("askKeyBefore"), t("askKeyStop")], room)
+        return hint([self.press_words(), *([t("askKeyScroll")] if self.end else []), t("askKeyBefore"), t("askKeyStop")], room)
 
 
-class Pick:
-    """A question of the console's own, to an act of the user's a moment ago: answered with a digit too, and at once."""
-    def __init__(self, words, title: str, text: str, choices: list[tuple], back=lambda: None):
-        """choices: [(its words, what stands beside them, what it does)]. back(): Esc."""
-        self.words, self.title, self.text, self.choices, self.back = words, title, text, choices, back
+class Pick(Digits):
+    """A question of the console's own: answered with a digit too, and by Esc with a no."""
+    def __init__(self, words, title: str, text: str, choices: list[tuple], back=lambda: None, now: float = 0.0, hand: Hand | None = None):
+        """choices: [(its words, what stands beside them, what it does)]. back(): Esc. now: when it is first shown, if it comes by itself; to an
+        act of the user's a moment ago it is answered at once."""
+        super().__init__(words, now, hand)
+        self.title, self.text, self.choices, self.back = title, text, choices, back
 
-    def press(self, key: Key) -> bool:
-        """Whether it is answered."""
-        number = DIGITS.find(key.text) if key.name == "text" and len(key.text) == 1 else -1
-        if key.name == "esc" or 0 <= number < len(self.choices):
-            (self.back if key.name == "esc" else self.choices[number][2])()
+    def press(self, key: Key, now: float) -> tuple | bool:
+        """Whether it is answered; ("draft", keys) for the message."""
+        did = self.taken(key, now)
+        if key.name == "esc" or isinstance(did, int):
+            (self.back if key.name == "esc" else self.choices[did][2])()
             return True
-        return False
+        return did or False
 
     def lines(self, room: int, rows: int) -> tuple[list, None]:
         longest = max(width(label) for label, *_ in self.choices)
         text = wrap([(self.text, "")], room - 2) if self.text else []
         out = [cut_line([(self.title, "yb")], room), [], *([[("  ", ""), *line] for line in text] + [[]] if text else [])]
         for number, (label, note, _act) in enumerate(self.choices):
-            out.append(cut_line([("  ", ""), (DIGITS[number], "b"), ("  ", ""), (label, ""), *([At(5 + longest + 4), (note, "d")] if note and 5 + longest + 14 <= room else [])], room))
-        digits = DIGITS[:len(self.choices)]
-        press = self.words("askPress", digits=f"{', '.join(digits[:-1])} {self.words('consoleOr')} {digits[-1]}" if len(digits) > 1 else digits)
-        out += [[], rule(room), hint([press, self.words("askKeyEsc")], room)]
+            out.append(cut_line([("  ", ""), self.sign(number), ("  ", ""), (label, ""), *([At(5 + longest + 4), (note, "d")] if note and 5 + longest + 14 <= room else [])], room))
+        out += [[], rule(room), hint([self.press_words(), self.words("askKeyEsc")], room)]
         return out[-max(1, rows - 1):], None
 
 

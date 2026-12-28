@@ -6204,5 +6204,6 @@
   "consoleNoApp_start": "Workroom Agent did not start",
   "consoleNoAppDo_start": "What is wrong is told by: {command}",
   "consoleNoApp_slow": "Workroom Agent takes too long to start",
-  "consoleNoAppDo_slow": "Try once more: it may be up by now."
+  "consoleNoAppDo_slow": "Try once more: it may be up by now.",
+  "askSent": "The agent has your answer"
 }

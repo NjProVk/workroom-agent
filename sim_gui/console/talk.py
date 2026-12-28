@@ -14,7 +14,7 @@ import threading
 import time
 
 from . import tty
-from .asking import Asking, Pick, rule
+from .asking import Asking, Hand, Pick, rule
 from .chats import Chats
 from .field import Field
 from .keys import Key, Keys
@@ -61,7 +61,7 @@ class Talk:
         self.told = None                   # (style, words, until): what the app has to say, over the field
         self.busy, self.busy_since = "", 0.0  # what is waited for besides the agent
         self.leaving = 0.0                 # when Ctrl+C was pressed, and may be followed by another
-        self.typed, self.begun, self.drawn, self.warm = 0.0, None, 0.0, ""
+        self.hand, self.begun, self.drawn, self.warm = Hand(), None, 0.0, ""
         self.seen_size, self.seen_at = None, 0.0  # how much the answer has written, and since when
         self.sent = ""                     # the last message, for when it comes back
         self.titled = ""
@@ -259,7 +259,7 @@ class Talk:
         self.rights = (chat.get("options") or {}).get("permission_mode") or self.rights
         question = chat.get("question")
         if (question or {}).get("id") != (self.asking.question["id"] if self.asking else None):
-            self.asking = Asking(self.words, question, chat.get("project") or self.folder, self.clock(), self.typed, wanted=self.reason and question.get("purpose") == "deny_reason") if question else None
+            self.asking = Asking(self.words, question, chat.get("project") or self.folder, self.clock(), self.hand, wanted=self.reason and question.get("purpose") == "deny_reason") if question else None
             self.reason = False
 
     # The chats ------------------------------------------------------------------------------------------------------------------
@@ -373,7 +373,8 @@ class Talk:
         stay = [(t("backgroundAskStay", model=one_line(result["model"]).split("/")[-1]) if result.get("model") and result["model"] != self.model else t("backgroundAskSame"), "",
                  lambda: self.send(text, background="stay"))] if result.get("stay") else []
         self.pick = Pick(t, t("backgroundAsk"), t("backgroundAskText", list=", ".join(one_line(one, 60) for one in result.get("running") or [])),
-                         [(t("backgroundAskStop"), "", lambda: self.send(text, background="stop")), *stay, (t("cancel"), "", lambda: self.give_back(text))], lambda: self.give_back(text))
+                         [(t("backgroundAskStop"), "", lambda: self.send(text, background="stop")), *stay, (t("cancel"), "", lambda: self.give_back(text))], lambda: self.give_back(text),
+                         self.clock(), self.hand)
 
     def keep_draft(self) -> None:
         """What is written and not sent waits in this chat, for this terminal and for the window."""
@@ -398,11 +399,7 @@ class Talk:
             return None
         if name != "ctrl-c":
             self.leaving = 0.0
-        try:
-            return self.act(key, now)
-        finally:
-            if name in ("text", "paste", "enter", "backspace"):
-                self.typed = now
+        return self.act(key, now)
 
     def act(self, key: Key, now: float) -> None:
         name = key.name
@@ -435,8 +432,11 @@ class Talk:
         if key.name == "ctrl-c":
             key = Key("esc")
         self.pick = None
-        if not pick.press(key):
+        did = pick.press(key, self.clock())
+        if did is not True:
             self.pick = pick
+            for one in did[1] if did else ():
+                self.edit(one)
         return None
 
     def write(self, key: Key) -> None:
@@ -449,12 +449,19 @@ class Talk:
             return self.stop()
         if name == "up" and not self.field.text and (mine := self.unread()):
             return self.take_back(mine)
-        if self.field.press(key, max(1, self.room() - 3)) == "send":
+        if self.edit(key) == "send":
             return self.enter()
         if name in ("text", "paste") and self.known and not self.working() and self.warm != (chat := (self.chats.open or {}).get("id") or "new"):
             self.warm = chat  # the engine starts while the message is being written
             self.ask("warm", lambda *_: None, **({"id": chat} if self.chats.open else {}))
         return None
+
+    def edit(self, key: Key) -> str | None:
+        """A key of the message field."""
+        did = self.field.press(key, max(1, self.room() - 3))
+        if did:
+            self.hand.wrote(self.clock())
+        return did
 
     def enter(self) -> None:
         text = self.field.text.strip()
@@ -523,7 +530,8 @@ class Talk:
         chat, question, kind = self.chats.open, self.asking.question, act[0]
         about = {"id": chat["id"], "question_id": question["id"]}
         if kind == "draft":
-            self.field.press(Key("paste" if len(act[1]) > 1 else "text", act[1]), max(1, self.room() - 3))
+            for key in act[1]:
+                self.edit(key)
         elif kind == "stop":
             self.stop()
         elif kind == "before":
@@ -545,6 +553,8 @@ class Talk:
 
     def answered(self, _result, refused) -> None:
         if refused:  # somebody was faster, in the window or on the phone
+            if self.asking:
+                self.asking.chosen = None
             self.say(self.words("consoleAnswered") if "no longer active" in str(refused) else self.words.said(refused), "y")
 
     def unread(self) -> dict | None:

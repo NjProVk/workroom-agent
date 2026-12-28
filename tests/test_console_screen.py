@@ -16,7 +16,7 @@ def said_piece(words, style=""):
 
 
 def start(columns=60, rows=12, before="$ ls\r\nnotes.txt\r\n$ workroom\r\n", **more):
-    terminal = Terminal(columns, rows, more.get("reflows", True))
+    terminal = Terminal(columns, rows, more.get("reflows", True), more.pop("keeps", False))
     terminal.write(before)
     return terminal, Screen(terminal.write, lambda: (terminal.columns, terminal.rows), **more)
 
@@ -92,10 +92,11 @@ def expected(columns):
     return [said(line) for words in STORY for line in wrap([(words, "")], columns)]
 
 
+@pytest.mark.parametrize("keeps", [False, True])
 @pytest.mark.parametrize("sizes", [[(40, 20)], [(80, 20)], [(40, 20), (90, 20)], [(30, 30), (31, 30), (60, 9), (60, 24)], [(60, 7)], [(25, 9), (120, 40)],
                                    [(size, 20) for size in range(60, 24, -3)] + [(size, 20) for size in range(24, 100, 7)]])
-def test_a_window_of_another_size_shows_the_same_words(sizes):
-    terminal, screen = start()
+def test_a_window_of_another_size_shows_the_same_words(sizes, keeps):
+    terminal, screen = start(keeps=keeps)
     for words in STORY:
         screen.print(said_piece(words))
     screen.draw(*under(screen, "пустую корзину"))
@@ -154,10 +155,11 @@ def test_a_terminal_that_wraps_nothing_anew_loses_nothing():
     assert terminal.seen().count("─" * 44) == 2 and terminal.seen()[-6] == expected(44)[-1]
 
 
+@pytest.mark.parametrize("keeps", [False, True])
 @pytest.mark.parametrize("seed,narrow,low", [*((seed, 40, 20) for seed in range(8)), *((seed, 10, 4) for seed in range(8))])
-def test_nothing_is_drawn_over_whatever_comes(seed, narrow, low):
+def test_nothing_is_drawn_over_whatever_comes(seed, narrow, low, keeps):
     chance, told = random.Random(seed), []
-    terminal, screen = start(50, 20)
+    terminal, screen = start(50, 20, keeps=keeps)
     for number in range(200):
         what = chance.random()
         if what < 0.35:
@@ -176,6 +178,18 @@ def test_nothing_is_drawn_over_whatever_comes(seed, narrow, low):
     assert sum(set(line) == {"─"} for line in terminal.seen()) == 2 and "qwen3-cod" in everything[-12:]
     if narrow == 40:  # else the lines that change do not fit in the window themselves, and what has scrolled off cannot be taken back
         assert everything.startswith("$lsnotes.txt$workroom" + "".join("".join(told).split()) + "⠹")  # each once, in its order
+
+
+def test_a_window_drawn_anew_leaves_no_second_copy():
+    terminal, screen = start(keeps=True)
+    for words in STORY:
+        screen.print(said_piece(words))
+    screen.draw(*under(screen, "набрано"))
+    for _ in range(3):
+        screen.clear()
+        screen.draw(*under(screen, "набрано"))
+    everything = "".join(terminal.everything().split())
+    assert everything.startswith("$lsnotes.txt$workroom" + "".join("".join(STORY).split()) + "⠹") and everything.count("›набрано") == 1
 
 
 # Colours --------------------------------------------------------------------------------------------------------------

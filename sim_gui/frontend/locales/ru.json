@@ -6371,5 +6371,6 @@
   "consoleNoApp_start": "Workroom Agent не запустился",
   "consoleNoAppDo_start": "Что не так, скажет: {command}",
   "consoleNoApp_slow": "Workroom Agent запускается слишком долго",
-  "consoleNoAppDo_slow": "Попробуй ещё раз: возможно, он уже поднялся."
+  "consoleNoAppDo_slow": "Попробуй ещё раз: возможно, он уже поднялся.",
+  "askSent": "Ответ у агента"
 }

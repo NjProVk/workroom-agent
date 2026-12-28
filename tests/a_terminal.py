@@ -19,8 +19,9 @@ class Row:
 
 
 class Terminal:
-    def __init__(self, columns=80, rows=24, reflows=True):
-        self.columns, self.rows, self.reflows = columns, rows, reflows
+    def __init__(self, columns=80, rows=24, reflows=True, keeps=False):
+        """keeps: what is erased from the window's first sign on goes to what has scrolled off, as tmux has it."""
+        self.columns, self.rows, self.reflows, self.keeps, self.marked = columns, rows, reflows, keeps, (0, 0)
         self.above, self.lines, self.x, self.y = [], [Row() for _ in range(rows)], 0, 0
         self.waits = False  # the cursor stands behind the last column: the next sign begins a line
         self.style, self.other, self.modes, self.titles, self.shown = "", None, {"?25": True}, [], 0
@@ -85,6 +86,10 @@ class Terminal:
             return
         if short:
             assert short in "78", short
+            if short == "7":
+                self.marked = self.x, self.y
+            else:
+                (self.x, self.y), self.waits = self.marked, False
             return
         values = [int(one) for one in re.split("[;:]", numbers) if one] if numbers else []
         first = values[0] if values else 0
@@ -121,7 +126,10 @@ class Terminal:
                 del row.cells[self.x:]
             row.goes_on = False
         elif kind == "J":
-            if first == 0:
+            if self.keeps and self.other is None and (first == 2 or not first and not self.x and not self.y):
+                self.above += self.lines[:max([number + 1 for number, line in enumerate(self.lines) if line.text()], default=0)]
+                self.lines = [Row() for _ in range(self.rows)]
+            elif first == 0:
                 del row.cells[self.x:]
                 row.goes_on = False
                 for other in self.lines[self.y + 1:]:

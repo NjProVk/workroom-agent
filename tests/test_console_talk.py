@@ -116,7 +116,12 @@ def test_a_digit_after_a_pause_answers_though_something_was_typed_before(desk):
     one.chat(status="waiting", question=ASKED)
     one.wait(3)
     one.press(*"проверь 2")
-    assert one.shows("Твоё сообщение сохранено: проверь 2") or one.talk.field.text == ""
+    assert one.shows("Твоё сообщение сохранено: проверь 2")
     one.wait(1.5)
     one.press("3")
-    assert one.talk.asking.field is not None
+    assert one.shows("Enter ответить")
+    one.press("В месяце заказа", "\r")
+    assert one.wanted("answer") == [{"id": "c", "question_id": "q", "value": "В месяце заказа"}]
+    one.answer("answer", True)
+    one.chat()
+    assert one.talk.field.text == "проверь 2" and one.shows("› проверь 2")

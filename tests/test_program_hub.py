@@ -23,7 +23,7 @@ class Signal:
 class Engine(FakeProcess):
     """Stands in for a chat's engine: what it was started with, and what it was told."""
 
-    def __init__(self, session, options, directory, key, parent=None, secrets=None, spare=None, after=None):
+    def __init__(self, session, options, directory, key, parent=None, secrets=None, spare=None, after=None, terminal=None):
         super().__init__()
         self.session, self.options, self.secrets = session, options, secrets or {}
         self.event, self.exited = Signal(), Signal()

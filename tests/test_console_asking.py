@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from sim_gui.console.asking import Asking
+from sim_gui.console.asking import Asking, Hand, Pick
 from sim_gui.console.keys import Key
 from sim_gui.console.text import said, wide
 from sim_gui.console.words import Words
@@ -25,10 +25,30 @@ def words(asking, room=80, rows=30):
     return [said(line) for line in lines]
 
 
-def asked(question, now=100.0, **more):
-    asking = Asking(RU, question, more.pop("folder", "/srv/shop"), now, **more)
+def asked(question, now=100.0, wrote=(), **more):
+    """wrote: when the keys of a message were pressed, up to the question."""
+    hand = Hand()
+    for moment in wrote:
+        hand.wrote(moment)
+    asking = Asking(RU, question, more.pop("folder", "/srv/shop"), now, hand, **more)
     asking.lines(80, 30)
     return asking
+
+
+def typed(asking, words, now, gap=0.15):
+    """Keys pressed one after another: (what went into the message, what was answered, when the last was pressed)."""
+    kept, answered = "", []
+    for sign in words:
+        now += gap
+        act = asking.press(Key("text", sign), now)
+        if act and act[0] == "draft":
+            for key in act[1]:
+                kept += key.text
+                asking.hand.wrote(now)
+            asking.draft = kept
+        elif act:
+            answered.append(act)
+    return kept, answered, now
 
 
 def test_the_card_of_the_mock_up():
@@ -65,17 +85,57 @@ def test_nothing_else_answers():
 
 def test_what_was_being_typed_when_it_came_is_no_answer():
     """The user writes "и проверь 2 заказа" and the question comes in the middle of it."""
-    asking = asked(command(), typed=99.9)
-    now, kept = 100.0, ""
-    for sign in "верь 2 заказа":
-        now += 0.15
-        act = asking.press(Key("text", sign), now)
-        assert act == ("draft", sign), sign
-        kept += act[1]
-    assert kept == "верь 2 заказа"
+    asking = asked(command(), wrote=[99.6, 99.75, 99.9])
+    kept, answered, now = typed(asking, "верь 2 заказа", 100.0)
+    assert (kept, answered) == ("верь 2 заказа", [])
     assert asking.press(Key("enter"), now + 0.2) is None
-    assert asking.press(Key("text", "1"), now + 0.5) != ("answer", "y")   # still in the flow of typing
-    assert asking.press(Key("text", "1"), now + 2.0) == ("answer", "y")   # a digit after a pause is meant
+    assert asking.press(Key("text", "1"), now + 0.5) == ("draft", [Key("text", "1")])  # still in the flow of typing
+    assert asking.press(Key("text", "1"), now + 2.0) == ("answer", "y")                # a digit after a pause is meant
+
+
+def test_a_message_begun_over_the_question_loses_no_word():
+    asking = asked(command())
+    kept, answered, now = typed(asking, "проверь 2", 104.0, gap=0.05)
+    assert (kept, answered) == ("проверь 2", [])
+    assert asking.press(Key("backspace"), now + 0.1) == ("draft", [Key("backspace")])
+    assert asking.press(Key("paste", "10 заказов\n"), now + 9) == ("draft", [Key("paste", "10 заказов\n")])
+
+
+def test_who_looks_for_every_letter_answers_nothing_by_a_digit_of_a_message():
+    asking = asked(command(), wrote=[96.0, 97.1, 98.0, 99.2])
+    kept, answered, now = typed(asking, "ь 2 дня", 99.2, gap=1.1)
+    assert (kept, answered) == ("ь 2 дня", [])
+    assert asking.press(Key("text", "1"), now + 3.1) == ("answer", "y")
+
+
+def test_a_digit_that_answers_nothing_begins_the_words_after_it():
+    asking = asked(command())
+    kept, answered, _now = typed(asking, "2 заказа", 100.3)  # in its first second
+    assert (kept, answered) == ("2 заказа", [])
+    kept, answered, _now = typed(asked(command()), "9 заказов", 105.0)  # there is no ninth answer
+    assert (kept, answered) == ("9 заказов", [])
+
+
+def test_an_answer_is_given_once():
+    asking = asked(command())
+    assert asking.press(Key("text", "1"), 105.0) == ("answer", "y")
+    assert asking.press(Key("text", "1"), 105.2) is None and asking.press(Key("text", "3"), 107.0) is None
+    lines = words(asking)
+    assert "  ✓  Разрешить" in lines and lines[-1] == "Ответ у агента"
+    asking = asked({"id": "q", "kind": "text", "message": "Как считать?", "options": None})
+    asking.press(Key("text", "по дате"), 105.0)
+    assert asking.press(Key("enter"), 106.0) == ("answer", "по дате") and asking.press(Key("enter"), 106.1) is None
+    assert asking.press(Key("text", "а ещё"), 106.5) == ("draft", [Key("text", "а ещё")])
+
+
+def test_the_consoles_own_question_comes_over_a_message_too():
+    done = []
+    pick = Pick(RU, "Остановить?", "", [("Да", "", lambda: done.append("yes")), ("Нет", "", lambda: done.append("no"))], lambda: done.append("back"), 100.0, Hand())
+    assert pick.press(Key("text", "1"), 100.4) is False and not done  # it came by itself, and nobody has read it yet
+    assert pick.press(Key("text", " раз"), 100.6) == ("draft", [Key("text", "1"), Key("text", " раз")])
+    assert pick.press(Key("text", "2"), 103.0) is True and done == ["no"]
+    pick = Pick(RU, "Остановить?", "", [("Да", "", lambda: done.append("yes"))], lambda: done.append("back"))
+    assert pick.press(Key("text", "1"), 100.0) is True and done == ["no", "yes"]  # to what the user has just pressed
 
 
 def test_a_digit_in_its_first_second_is_not_taken():
@@ -93,6 +153,13 @@ def test_a_line_no_rule_can_hold_for_allows_all_commands_and_says_so():
     assert "  2  Разрешать такие до конца чата      любые команды" in lines
     asking = asked(command("echo $(date) > now.txt", allow=()))
     assert asking.press(Key("text", "2"), 105.0) == ("answer", "a")
+
+
+def test_a_space_turns_a_page_and_is_no_message():
+    asking = asked(command("\n".join(f"print({n})" for n in range(60))))
+    words(asking, 80, 24)
+    assert asking.press(Key("text", " "), 105.0) is None
+    assert "  print(0)" not in words(asking, 80, 24)
 
 
 def test_a_long_command_is_scrolled_and_says_so():
@@ -175,8 +242,8 @@ def test_an_answer_in_ones_own_words():
 
 
 def test_a_question_without_answers_is_written_at_once_but_not_with_what_was_being_typed():
-    asking = asked({"id": "q", "kind": "text", "message": "Как назвать отчёт?", "options": None}, typed=99.95)
-    assert asking.press(Key("text", "верь"), 100.1) == ("draft", "верь")
+    asking = asked({"id": "q", "kind": "text", "message": "Как назвать отчёт?", "options": None}, wrote=[99.8, 99.95])
+    assert asking.press(Key("text", "верь"), 100.1) == ("draft", [Key("text", "верь")])
     assert asking.press(Key("enter"), 100.2) is None
     assert asking.press(Key("text", "Декабрь"), 102.0) is None
     assert asking.press(Key("enter"), 103.0) == ("answer", "Декабрь")
