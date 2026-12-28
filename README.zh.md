@@ -42,7 +42,8 @@ Mistral · Together AI · Fireworks · xAI — 或任意 OpenAI-compatible 地�
 - **单张 GPU 也够快。** 智能体常常让模型服务器重新读取整段对话。Workroom Agent 让每次请求的提示词开头保持一致：规划步骤共用这个开头，工具列表也不变，历史记录则按服务器读到的样子保存每条消息。llama.cpp 和 Strata 都能复用缓存，每条回答都会显示有多少 token 来自缓存。
 - **99% 来自缓存，在 OpenRouter 上实测。** 2026 年 12 月 16 日检查：一天内发送的 6.17 亿输入 token 中，6.11 亿来自缓存，只有 613 万是重新读取的。原因与本地模型相同：历史记录按服务商读到的样子保存每条消息，系统提示词也保持不变。此外，每个聊天都会向 OpenRouter 发送自己的 `session_id`，让聊天留在持有其缓存的服务商那里。Claude 以及由 Alibaba 提供的 Qwen 只有在请求要求时才会缓存；应用会自动提出这一要求。
 - **在 Anthropic 自己的 API 上也有 99.4% 来自缓存。** 2026 年 12 月 15 日使用 Claude Fable 5.2 工作一小时的实测：3264 万输入 token 中，3244 万（99.4%）从缓存读取，20 万（0.6%）是新内容并写入缓存供下一次请求使用，只有 118 个 token（0.0004%）未经缓存读取。应用会在每个请求的末尾为 Claude 的缓存加上标记，因此下一个请求能在缓存中找到之前的全部内容。
-- **审批与撤销。** 编辑和命令可以先等你批准。你可以逐块查看改动，撤销整轮操作（包括其命令所做的更改），并为每个工具设置规则：允许、询问或拒绝。
+- **审批与撤销。** 编辑和命令可以先等你批准。你可以逐块查看改动，撤销整轮操作（包括其命令所做的更改），或者只关闭某一项要求，并保留之后提出的一切。每个工具的规则决定哪些允许、哪些询问、哪些拒绝。
+- **在窗口中，或在终端中。** `workroom` 在你的终端里打开同样的聊天，通过 SSH 也可以；`workroom run` 为脚本完成一项任务。在一处开始的聊天，可以在另一处继续。
 - **关了就是关了。** 文件、文件夹乃至整个项目都可以对 AI 模型关闭。密码或令牌有自己的名称，模型只看到名称，永远看不到真实值（[docs/LOCKS.en.md](docs/LOCKS.en.md)）。
 - **你的其他电脑也行，包括屏幕。** 通过 SSH 的服务器、核对六位数字后的笔记本、手机：智能体在其中一台或整组上运行命令，并传输文件。把一台电脑的屏幕向它开放，它就能看到那块屏幕，并使用那里的鼠标和键盘；期间那块屏幕上一直显示带停止按钮的提示牌。
 - **可自定义。** 主题、图标、带独立标签页和面板的扩展，以及工具调用前后的钩子。界面已翻译成 15 种语言。
@@ -75,6 +76,16 @@ Mistral · Together AI · Fireworks · xAI — 或任意 OpenAI-compatible 地�
 每个聊天都有自己的 shell（Windows 上是 PowerShell，Linux 上是 bash），新聊天在发出第一条消息前也一样。你运行命令后，智能体会在收到下一条消息时看到它。智能体在同一个 shell 中运行命令，你也能实时看到。
 
 ![你执行一条命令，智能体在同一个控制台中接着工作](docs/media/console.webp)
+
+### 在终端中使用同样的聊天
+
+在项目文件夹中输入 `workroom`，或者 `workroom "你想做的事"`。它是同一个应用，只是没有窗口：同样的聊天、模型、工具、权限和记忆。在终端中开始的聊天也会出现在窗口里，在一处写的内容会立刻显示在另一处。智能体在改动任何内容之前都会询问，而且只有数字才算回答：你当时正在输入的文字不会误放行命令。
+
+`/` 打开命令列表。输入几个词，就能按用途找到命令或设置：所有设置都在那里，在终端中更改的设置，窗口中也会随之更改。
+
+通过 SSH 也是一样。如果任务进行到一半线路断开，智能体会继续工作，`workroom continue` 带你回到它那里。`workroom serve` 在你自己的浏览器中显示服务器的完整窗口；`workroom run "..."` 为脚本完成一项任务：回答写到 stdout，退出码说明结果如何。
+
+![在 workroom 命令后输入一项要求；智能体读取、编辑，在运行测试前询问，然后回答。接着是窗口中的同一个聊天，在那里写的消息出现在终端里](docs/media/terminal.webp)
 
 ### 屏幕上的任何内容都可以问
 
@@ -201,6 +212,14 @@ Webhook 可以启动流程图来代替单个智能体。凌晨 3 点，你的服
 
 ![一个回合中的文件、差异和撤销结果](docs/media/undo.webp)
 
+### 或者只合上一项要求的眼睛
+
+每条更改过文件的回复下方，都有你的那项要求和一只眼睛。合上它，那项要求的代码行就离开代码，而之后提出的一切都会保留。睁开它，代码行又会回来。两者都不需要模型，也不需要 Git，你自己在编辑器里改的内容不会被碰。
+
+旧的要求也可以换个说法：智能体只修改那项要求做出的内容，之后的一切都不会丢失。如果后来的要求建立在它之上，例如用到了它新增的函数，应用会说明是哪些、为什么，由你选择：让智能体只移除这一项，或者一起关闭。
+
+![针对同一页面的三项要求。关闭第二项，只有它的那一行离开页面；随后恢复，再换个说法](docs/media/layers.webp)
+
 ### 所有更改一目了然
 
 逐行查看回合中的文件更改，并与聊天开始时的状态或 Git 比较。可以逐项、逐段批准编辑，也可以一次批准整个会话中的编辑。
@@ -238,16 +257,18 @@ English、العربية、বাংলা、Deutsch、Español、Français、�
 
 | 系统 | 文件 | 用法 |
 |---|---|---|
-| Windows 10/11 | `WorkroomAgent-<version>-windows-x64-setup.exe` | 为当前用户安装，无需管理员权限。应用会添加到“开始”菜单，可在原位置更新。 |
+| Windows 10/11 | `WorkroomAgent-<version>-windows-x64-setup.exe` | 为当前用户安装，无需管理员权限。应用会添加到“开始”菜单，终端中可用命令 `workroom`，并可在原位置更新。 |
 | Windows 免安装版 | `WorkroomAgent-<version>-windows-x64-portable.zip` | 解压到任意位置并运行 `Workroom Agent.exe`。 |
 | macOS 11+（Apple 芯片 / Intel） | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | 将 *Workroom Agent* 拖到“应用程序”。 |
 | Linux x64 | `WorkroomAgent-<version>-linux-x64.AppImage` | 用 `chmod +x` 添加执行权限后运行。 |
-| Linux x64 文件夹版 | `WorkroomAgent-<version>-linux-x64.tar.gz` | 解压后运行 `./workroom-agent`。`./install-desktop-entry.sh` 会将应用添加到菜单。 |
+| Linux x64 文件夹版 | `WorkroomAgent-<version>-linux-x64.tar.gz` | 解压后运行 `./workroom-agent`。`./install-desktop-entry.sh` 会将应用添加到菜单，并将 `workroom` 添加到终端。 |
 | 任意系统，精简版 | `WorkroomAgent-<version>-source.zip` | 约 7 MB，需要 Python 3.11+。解压后，在压缩包的 `app/` 文件夹中依次运行 `setup` 和 `start`。 |
 
 旁边的 `SHA256SUMS.txt` 列出了各文件的校验和。构建包尚未签名。Windows 可能提示 *Windows 已保护你的电脑*（**更多信息 → 仍要运行**）。macOS 首次打开时，右键点击应用并选择 **打开**。
 
 每个文件还附有 GitHub 的构建来源证明：`gh attestation verify <FILE> --repo NjProVk/workroom-agent` 可确认它由本仓库的发布工作流构建。
+
+终端命令 `workroom` 随 Windows 安装程序一起提供；使用其他文件时，请按 **设置 → 关于 → 添加到终端**。
 
 **你还需要** Google Chrome 或 Microsoft Edge。应用会使用其中一个浏览器的应用窗口。如果两者都没有，就使用内置窗口。此外还需要一个模型，可通过 [llama.cpp](https://github.com/ggml-org/llama.cpp) 的 `llama-server`、Ollama、LM Studio 或兼容 OpenAI 的 API 提供。
 
@@ -289,20 +310,24 @@ cd workroom-agent
 </details>
 
 <details>
-<summary><b>无窗口控制台</b></summary>
+<summary><b>在终端中，不用窗口</b></summary>
 
-同一套安装也可以作为终端智能体运行。`--cli` 在当前终端启动引擎自己的控制台，并使用启动时所在的文件夹。Qt 不会加载。
+`setup` 会把命令 `workroom` 添加到你的终端。它在你输入命令时所在的文件夹中工作：
 
-```powershell
-.\setup.bat --console           # 只安装控制台：300 MB，而不是 1 GB，没有窗口（./setup.sh --console）
-.\start-cli.bat                 # 从克隆的仓库运行（macOS 和 Linux 上用 ./start-cli.sh）
-.\start-cli.bat --mode chat     # 所有参数都会传给控制台。用 --help 查看列表
-workroom-cli.cmd                # 在 Windows 构建包中，位于 Workroom Agent.exe 旁边
+```sh
+workroom                            # 在此文件夹中新建聊天
+workroom "修复失败的测试"                  # ……并附上第一条消息
+workroom continue                   # 此文件夹的上一个聊天
+workroom chats                      # 全部聊天；等待回答的可以直接在列表里回答
+workroom run "..." --allow "npm *"  # 为脚本完成一项任务，带退出码
+workroom check                      # 模型、密钥、文件夹或网络出了什么问题
+workroom serve                      # 在你的浏览器中显示完整窗口，通过 SSH 连接服务器
+workroom help
 ```
 
-使用 macOS 或 Linux 构建包时，为启动程序添加 `--cli`（`./workroom-agent --cli` 或 `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`）。控制台从 `agent_sim/config.ini` 或 `~/.agent_sim/config.ini` 读取连接设置，可复制 `agent_sim/config.ini.example` 来创建配置。使用构建包时，请使用 `~/.agent_sim/config.ini`，因为更新会替换应用文件夹。
+在服务器或小型机器上，可以只安装终端：`./setup.sh --console`（`setup.bat --console`）约占 750 MB，而不是 1.6 GB，不含窗口，也不需要桌面环境的库。
 
-在脚本中，`--single "消息"` 只执行一条消息，然后带着退出码结束。按键、文件夹和其他内容见[指南](docs/GUIDE.zh.md)。
+引擎还有一个自己的简单控制台，不需要 Qt，在没有 Qt 软件包的系统上也能使用：`start-cli.bat`（`./start-cli.sh`）、Windows 构建包中的 `workroom-cli.cmd`，以及 macOS 和 Linux 构建包中启动程序后加 `--cli`。它有自己的设置，位于 `~/.agent_sim/config.ini`。详情见[指南](docs/GUIDE.zh.md#在终端中使用同样的聊天)。
 
 </details>
 
@@ -313,7 +338,7 @@ workroom-cli.cmd                # 在 Windows 构建包中，位于 Workroom Age
 <summary><b>聊天和工作区</b></summary>
 
 - 工作区包含名称、一个或多个文件夹及其中的聊天，以树形结构展示。
-- 同时使用多个聊天，每个聊天都有独立的引擎进程、权限、记忆和 MCP 连接。
+- 同时使用多个聊天，每个聊天都有独立的引擎进程、权限、记忆和 MCP 连接。列表会说明每个聊天的情况：智能体在工作、三个子智能体正忙、正在等你回答。
 - 新聊天由模型自己命名，名称写在第一次回答的第一行。你自己起的名称绝不会被改动。
 - 两个聊天并排、长聊天目录、书签、自己的笔记和可筛选的全局搜索。
 - 编辑、删除或重新发送消息，从任意消息创建聊天分支，或重新生成回复并保留旧版本。
@@ -344,6 +369,7 @@ workroom-cli.cmd                # 在 Windows 构建包中，位于 Workroom Age
 - MCP 服务器，提供互联网访问（去除多余内容的网页文本、API 和 DNS）和智能体操控的浏览器，你可以观察浏览器的操作，也可以接管。
 - 钩子可在工具调用前后执行你的脚本，用于检查、拒绝、修改参数或运行代码检查器。
 - 撤销一个回合时，会还原智能体写入的文件和控制台命令修改的文件。每个聊天在一个隐藏的 Git 仓库中保存副本，不会改动项目自己的 `.git`。
+- 可以逐项关闭的要求：回复下方的眼睛能把一项要求的代码行移出文件，再放回来，无论之后发生过什么。旧的要求可以改写，智能体只修改它自己的那些行。
 - 记忆：智能体在所有聊天中通用的笔记，以及每个项目自己的笔记，每条都写明来自哪里、有效多久、派上过多少次用场。回答下方的一行列出用到的笔记；项目说明保存在 `AGENTS.md` 中。
 - 演示一次：在浏览器面板中录制你在网站上做的事，之后应用会自己重做，不需要模型，可以通过按钮、按计划，或者由监控触发。密码不会被录制；付款、发送或删除之前会询问你。
 - 监控：应用会留意页面、新闻源、数值、文件夹、服务器或命令，出现你所说的变化时，就告诉你，或者给智能体布置任务（[docs/WATCHERS.en.md](docs/WATCHERS.en.md)）。
@@ -414,6 +440,7 @@ workroom-cli.cmd                # 在 Windows 构建包中，位于 Workroom Age
 - 语音输入连接自己的语音识别服务器（whisper.cpp 或兼容 OpenAI 的服务器）。
 - 用系统语音或你自己的语音服务器朗读回答；会跳过代码、链接和表格。
 - 各种操作均可使用键盘快捷键，也有命令面板和系统托盘图标。
+- 你自己的按键：命令面板中的任何命令、某项设置、聊天、文件夹、链接、流程图、计划任务或你写的文字。已占用的按键会说明被什么占用，并推荐附近的空闲按键。
 
 影响智能体工作方式的功能都可以在“设置”中关闭。
 

@@ -319,7 +319,7 @@ class Watchers(Indoors):
         self.scroll(stage, "#watch-step-1")
         stage.caption("It looks at once and shows what it saw")
         stage.click("#watch-try")
-        stage.wait(".watch-found")
+        stage.wait(".watch-found >> visible=true")
         stage.pause(2000)
         stage.caption("Choose when it tells you")
         self.scroll(stage, "#watch-step-2")

@@ -12,7 +12,7 @@ A interface usa o projeto de console diretamente. Ela não duplica a lógica do 
 
 Abra uma versão publicada como qualquer outro aplicativo. No Windows, use o menu Iniciar ou `Workroom Agent.exe`. No macOS, abra pela pasta Aplicativos. No Linux, execute o AppImage ou `./workroom-agent`. Consulte o [README](../README.md#download) para saber qual arquivo baixar para cada sistema.
 
-Se você clonou o repositório, execute **`setup.bat`** uma vez (`./setup.sh` no macOS e no Linux) e depois **`start.bat`** (`./start.sh`). O motor está na pasta `agent_sim` deste repositório, então não é preciso baixar mais nada. No Windows, o aplicativo abre em uma única janela sem console por meio de `pythonw.exe`. A janela de `start.bat` aparece por um instante e fecha. A opção **Configurações → Sobre → Criar atalho** cria atalhos na área de trabalho e no menu Iniciar que abrem a janela do aplicativo diretamente. Quando o aplicativo roda sem console, toda a saída é gravada em `agent-sim.log` na pasta de dados. Se a inicialização falhar, o motivo aparece em uma caixa de mensagem e em `agent-sim-start-error.log`, ao lado de `main.py`. Para ver a saída em tempo real, inicie o aplicativo com **`start-console.bat`**.
+Se você clonou o repositório, execute **`setup.bat`** uma vez (`./setup.sh` no macOS e no Linux) e depois **`start.bat`** (`./start.sh`). O motor está na pasta `agent_sim` deste repositório, então não é preciso baixar mais nada. No Windows, o aplicativo abre em uma única janela sem console por meio de `pythonw.exe`. A janela de `start.bat` aparece por um instante e fecha. A opção **Configurações → Sobre → Criar atalho** cria atalhos na área de trabalho e no menu Iniciar que abrem a janela do aplicativo diretamente. Em um terminal, `workroom` abre os mesmos chats sem a janela (veja abaixo). Quando o aplicativo roda sem console, toda a saída é gravada em `agent-sim.log` na pasta de dados. Se a inicialização falhar, o motivo aparece em uma caixa de mensagem e em `agent-sim-start-error.log`, ao lado de `main.py`. Para ver a saída em tempo real, inicie o aplicativo com **`start-console.bat`**.
 
 Você também pode iniciar o aplicativo pelo PowerShell na pasta do repositório.
 
@@ -44,9 +44,37 @@ A primeira pasta é a principal, onde começam os chats novos. Escolha outra pas
 
 Em um projeto git, novos chats podem trabalhar em uma branch própria (**Configurações → Agente → Onde os novos chats de um projeto git trabalham**). Você pode usar uma branch por chat ou uma branch compartilhada para os chats de um espaço de trabalho. A branch fica em uma pasta separada (um git worktree na pasta de dados do aplicativo). Assim, os chats paralelos ficam separados e a cópia de trabalho do projeto fica como você a deixou. A pasta deixa de fora os arquivos ignorados pelo git, como dependências e `.env`. O cabeçalho do chat mostra a branch. Pelo menu do chat, você pode mesclá-la ao projeto ou excluí-la junto com a pasta. Se houver um conflito de mesclagem, o projeto fica como estava. Esquemas e webhooks têm o mesmo controle para cada execução. Quando o chat é excluído permanentemente, a pasta dele também some, e com ela a branch, se não houver nela nada que não exista em outro lugar; o trabalho que não foi mesclado é citado antes, e você decide se ele fica no git.
 
-## O console, sem a janela
+## Os mesmos chats em um terminal
 
-`start-cli.bat` (`./start-cli.sh` no macOS e no Linux) inicia o mesmo agente no terminal atual. Nas versões prontas, é `workroom-cli.cmd`, `./workroom-agent --cli` ou `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`. Para um servidor ou uma máquina pequena, instale só o console: `setup.bat --console` (`./setup.sh --console`) ocupa cerca de 300 MB em vez de mais de um gigabyte e não precisa de área de trabalho.
+`workroom` abre o aplicativo no terminal e na pasta em que você está. É o mesmo aplicativo sem a janela: os chats, os modelos, as ferramentas, as permissões e a memória são os mesmos. Um chat começado em um terminal fica na lista da janela, e uma mensagem escrita em um aparece na hora no outro.
+
+| Digite | O que aparece |
+|---|---|
+| `workroom` | Um chat novo nesta pasta |
+| `workroom "conserte o teste que falha"` | O mesmo com a primeira mensagem. O que chega por um pipe vai junto: `git diff \| workroom "dê uma olhada nisto"` |
+| `workroom continue` | O último chat desta pasta |
+| `workroom chats` | Todos os chats. O que espera por você pode ser respondido na própria lista |
+| `workroom run "..."` | Uma tarefa para um script |
+| `workroom check` | O que há de errado com o modelo, a chave, a pasta ou a rede, e o que fazer |
+| `workroom serve` | A janela completa no seu navegador, de um servidor por SSH |
+| `workroom help` | Tudo isto no seu idioma |
+
+- **De onde vem o comando.** O instalador do Windows o coloca no PATH, e `setup.bat`, `./setup.sh` e `./install-desktop-entry.sh` também o adicionam. Em qualquer outra cópia, clique em **Configurações → Sobre → Adicionar ao terminal**; o mesmo botão o remove.
+- **Enquanto o agente trabalha.** `Esc` o interrompe. O que você digita e envia com `Enter` vai para o agente assim que o passo dele termina. `Shift+Tab` muda as permissões, `Ctrl+O` mostra a conversa inteira com cada passo aberto, `Ctrl+G` vai a um chat que espera por você e volta.
+- **Comandos e configurações.** `/` abre os comandos, no seu idioma e em inglês: o modelo, as permissões, o que o agente mudou e como desfazer, a memória, os cadeados, a fila de tarefas. Algumas palavras encontram um comando pelo que ele faz, ou qualquer configuração. Uma configuração mudada aqui muda também na janela.
+- **Perguntas.** Só um dígito responde. `Enter` não escolhe nada, e o que você estava digitando quando a pergunta chegou fica na sua mensagem. Um comando é mostrado inteiro antes que você o permita.
+- **Sair.** `Ctrl+C` interrompe a resposta ou apaga o que foi digitado, e outro sai; `Ctrl+D` em um campo vazio também. Se o agente está trabalhando, você escolhe se ele continua sem você. `workroom continue` traz você de volta, também depois que uma linha SSH cai.
+- **Seu ambiente.** Os comandos de um chat veem o ambiente do terminal de onde ele é escrito: um venv ativado, uma `DATABASE_URL`. Ele fica só na memória e não é gravado em lugar nenhum.
+- **Sem a janela.** Se o aplicativo não está aberto, `workroom` o inicia em segundo plano. Ele não abre nenhuma porta e sai sozinho um minuto depois que o último terminal se fecha e nenhum agente trabalha. Abra o aplicativo nesse meio-tempo, e a janela mostra os mesmos chats.
+- **Em um script.** `workroom run` escreve a resposta em stdout e o que faz em stderr. `--allow edits` permite de antemão as mudanças nos arquivos da pasta, `--allow "npm *"` os comandos desse tipo e `--allow all` tudo; o que suas regras proíbem e seus cadeados fecham continua assim. `--timeout 10m` define um limite, `--json` entrega o resultado a um programa. O código de saída é 0 quando a tarefa está feita, 1 quando o modelo falhou, 2 quando era preciso uma permissão e não havia ninguém para dá-la, 3 quando o tempo acabou e 64 quando o comando foi digitado errado.
+- **O Windows PowerShell 5.1** lê a saída dos programas em uma codificação antiga, e as letras acentuadas saem quebradas. Digite `[Console]::OutputEncoding = [Text.Encoding]::UTF8` antes de `workroom run`, ou use `--json`, que ali é ASCII puro.
+- **Linha por linha.** `workroom --plain` não desenha nada por cima do que já está escrito: para um leitor de tela ou um terminal que não faz mais que isso.
+
+Para um servidor ou uma máquina pequena, instale só o terminal: `./setup.sh --console` (`setup.bat --console`) ocupa cerca de 750 MB em vez de 1,6 GB e não precisa de desktop.
+
+### O console simples
+
+O motor também tem um console próprio. Ele não precisa do Qt e por isso funciona até em sistemas para os quais não há pacotes do Qt. `start-cli.bat` (`./start-cli.sh` no macOS e no Linux) o inicia. Nos pacotes prontos ele é `workroom-cli.cmd`, `./workroom-agent --cli` ou `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`.
 
 - **Configurações.** O servidor do modelo, o modelo e a chave ficam em `~/.agent_sim/config.ini`. Copie `agent_sim/config.ini.example` para lá: ele descreve cada linha. A janela tem configurações próprias, separadas destas. Um erro no arquivo é indicado com a linha e, se o servidor não responde, o console avisa ao iniciar.
 - **Pasta.** O console trabalha na pasta de onde foi iniciado. Ela aparece nas primeiras linhas e na linha abaixo da sua mensagem. `/set-project <pasta>` muda somente este console.

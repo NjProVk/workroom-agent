@@ -22,6 +22,8 @@ def report(text):
 
 if __name__ == "__main__":
     try:
+        from sim_gui.own_packages import alone
+        alone()
         from sim_gui.launch import main
         code = main()
     except SystemExit:

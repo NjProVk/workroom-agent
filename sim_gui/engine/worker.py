@@ -5,9 +5,13 @@ for exactly one conversation. A stdin thread can answer blocking tool questions.
 """
 from __future__ import annotations
 
+if __name__ == "__main__":  # both before every other import: they decide where their code comes from
+    from sim_gui.own_packages import alone
+    alone()
+
 from sim_gui.engine import quick_start
 
-if __name__ == "__main__":  # before every other import: it decides where their code comes from
+if __name__ == "__main__":
     quick_start.begin()
 
 import asyncio

@@ -51,6 +51,22 @@ class Model(BaseHTTPRequestHandler):
             self.reply("application/json", json.dumps(body).encode())
 
 
+def lay_traps(folder: Path) -> str:
+    """Packages of a Python the user has besides, broken: the app and its engine have to go past them (sim_gui/own_packages.py)."""
+    import subprocess
+    os.environ.pop("PYTHONNOUSERSITE", None)
+    os.environ.update(PYTHONUSERBASE=str(folder / "users"), PYTHONPATH=str(folder / "named"))
+    asked = subprocess.run([sys.executable, "-c", "import site; print(site.getusersitepackages())"], capture_output=True, text=True)
+    for place, name in ((asked.stdout.strip(), "pydantic"), (folder / "named", "httpx")):
+        package = Path(place) / name
+        package.mkdir(parents=True)
+        (package / "__init__.py").write_text(f"raise SystemExit('{name} of another Python was taken')\n", encoding="utf-8")
+        plain = subprocess.run([sys.executable, "-c", f"import {name}"], capture_output=True, text=True)
+        if "of another Python was taken" not in plain.stderr:
+            return f"the trap for {name} stands in nobody's way: {plain.stderr[-500:]}"
+    return ""
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--root", type=Path, required=True, help="the built folder: runtime/, app/ with app/agent_sim/")
@@ -75,6 +91,9 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="workroom-smoke-") as folder:
         base = Path(folder)
         (base / "project").mkdir()
+        if problem := lay_traps(base):
+            print("Smoke test failed:", problem, file=sys.stderr)
+            return 1
         settings = Settings(base / "data")
         settings.save({"engine_path": str(root / "app" / "agent_sim"), "default_project": str(base / "project"), "mode": "chat",
                        "model": "smoke", "ollama_host": f"http://127.0.0.1:{server.server_port}/v1", "api_provider": "llamacpp",
@@ -99,10 +118,12 @@ def main() -> int:
         finally:
             bridge.close()
             server.shutdown()
-    # The console without the window starts from the same build (its help lists the engine's options).
-    import subprocess
-    cli = subprocess.run([sys.executable, str(root / "app" / "main.py"), "--cli", "--help"], capture_output=True,
-                         env={**os.environ, "PYTHONIOENCODING": "utf-8"}, timeout=args.timeout)
+        # The console without the window starts from the same build (its help lists the engine's options).
+        import subprocess
+        cli = subprocess.run([sys.executable, str(root / "app" / "main.py"), "--cli", "--help"], capture_output=True,
+                             env={**os.environ, "PYTHONIOENCODING": "utf-8"}, timeout=args.timeout)
+    os.environ.pop("PYTHONPATH")
+    os.environ.pop("PYTHONUSERBASE")
     if cli.returncode != 0 or b"--context-compression" not in cli.stdout:
         print("Smoke test failed: main.py --cli --help", cli.stderr.decode("utf-8", "replace")[-2000:], file=sys.stderr)
         return 1

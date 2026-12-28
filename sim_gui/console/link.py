@@ -79,7 +79,9 @@ def start_command(folder: Path) -> list[str]:
         python = quiet
     # As this program was started itself: a PYTHONHOME of the terminal's would end the app before its first line.
     alone = [flag for flag, on in (("-E", sys.flags.ignore_environment), ("-s", sys.flags.no_user_site)) if on]
-    return [str(python), *alone, str(ROOT / "main.py"), *after]
+    # A package installed with pip has no main.py beside it.
+    program = [str(ROOT / "main.py")] if (ROOT / "main.py").is_file() else ["-c", "import sys; from sim_gui.launch import main; sys.exit(main())"]
+    return [str(python), *alone, *program, *after]
 
 
 def begin(folder: Path, blind: bool = False):

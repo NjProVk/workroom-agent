@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 
+from PySide6.QtCore import QCoreApplication, QTimer
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 
 # What a program needs to open a window on this desktop, on Linux: an app that was started from an SSH line has none of it.
@@ -17,8 +18,8 @@ def name_of(directory: Path) -> str:
 
 
 def single_instance(directory: Path, show, screen=lambda: None, around=None):
-    """A second start of the app shows this one's window instead of an "already open" box, or asks about the screen
-    (main.py --screen, the command a key of the system's own can start). show() may answer with a word for that start: "take" to have
+    """A second start of the app shows this one's window instead of an "already open" box, asks about the screen
+    (main.py --screen, the command a key of the system's own can start), or ends this one (--quit). show() may answer with a word for that start: "take" to have
     it take this one's place. around: gets what that start has of a desktop."""
     name, server = name_of(directory), QLocalServer()
     QLocalServer.removeServer(name)
@@ -38,6 +39,8 @@ def single_instance(directory: Path, show, screen=lambda: None, around=None):
                     socket.waitForBytesWritten(1000)  # this app may be about to leave
             elif asked == b"screen":
                 screen()
+            elif asked == b"quit":
+                QTimer.singleShot(0, QCoreApplication.instance().quit)
             # The new start keeps the line open until this: its request is never cut short.
             socket.disconnectFromServer()
 
@@ -50,7 +53,7 @@ def single_instance(directory: Path, show, screen=lambda: None, around=None):
 
 
 def ask_running_instance(directory: Path, what=b"show") -> bool | str:
-    """Tell the app already running on this data folder to show its window, or to ask about the screen. False: none was reached; the
+    """Tell the app already running on this data folder to show its window, to ask about the screen, or to end. False: none was reached; the
     word it answered with, if it did."""
     socket = QLocalSocket()
     socket.connectToServer(name_of(directory))

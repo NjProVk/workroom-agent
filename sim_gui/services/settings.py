@@ -821,6 +821,8 @@ class Settings:
         values["data_directory"] = str(self.directory)
         # Settings -> About: a shortcut without a console (Windows), or an app in ~/Applications (macOS).
         values["can_make_shortcut"] = os.name == "nt" or sys.platform == "darwin"
+        from sim_gui.services import terminal_command
+        values["has_terminal_command"] = terminal_command.program() is not None
         # What a bug report needs besides the app's version.
         system = "Windows %d.%d.%d" % sys.getwindowsversion()[:3] if os.name == "nt" else " ".join((os.uname().sysname, os.uname().release))
         values["about_system"] = f"{system}, Python {sys.version.split()[0]}"

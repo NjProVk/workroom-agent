@@ -1,0 +1,8 @@
+# The app in a terminal alone (setup.sh --console, setup.bat --console), with the engine's packages of agent_sim/requirements.txt:
+# requirements.txt without what draws the window. From 6.12 on Qt keeps its browser engine in a package of its own.
+PySide6-Essentials>=6.12,<6.13
+PySide6-Addons>=6.12,<6.13
+PyYAML>=6,<7
+pypdf>=4
+keyring>=24; sys_platform != "win32"
+psutil>=5.9

@@ -1,0 +1,20 @@
+#!/bin/sh
+# workroom: Workroom Agent in this terminal, in the folder you are in (bin/workroom.cmd on Windows). workroom help says the rest.
+program="$0"
+while [ -L "$program" ]; do  # a link in ~/.local/bin leads here; macOS before 12.3 has no readlink -f
+  there="$(readlink "$program")"
+  case "$there" in
+    /*) program="$there" ;;
+    *) program="$(dirname "$program")/$there" ;;
+  esac
+done
+home="$(cd "$(dirname "$program")/.." && pwd -P)"
+# -E: PYTHONHOME and PYTHONPATH of your terminal are for your programs; the agent's commands get them all the same.
+if [ -x "$home/runtime/python/bin/python3" ]; then  # a build, with its own Python
+  exec "$home/runtime/python/bin/python3" -E -s "$home/app/main.py" --terminal "$@"
+fi
+for python in "$home/.venv/bin/python" "$home/.venv/Scripts/python.exe" "${VIRTUAL_ENV:-$home/.venv}/bin/python"; do
+  [ -x "$python" ] && exec "$python" -E "$home/main.py" --terminal "$@"
+done
+echo "Run $home/setup.sh first ($home/setup.sh --console: without the window)." >&2
+exit 1

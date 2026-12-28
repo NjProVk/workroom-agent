@@ -51,12 +51,14 @@ import scenes_beside  # noqa: E402
 import scenes_chats  # noqa: E402
 import scenes_devices  # noqa: E402
 import scenes_hands  # noqa: E402
+import scenes_layers  # noqa: E402
 import scenes_learning  # noqa: E402
 import scenes_more  # noqa: E402
 import scenes_pages  # noqa: E402
+import scenes_terminal  # noqa: E402
 import style  # noqa: E402
 
-scenes.SCENES.update({**scenes_more.MORE, **scenes_beside.BESIDE, **scenes_pages.PAGES, **scenes_hands.HANDS, **scenes_learning.LEARNING, **scenes_devices.DEVICES, **scenes_chats.CHATS})
+scenes.SCENES.update({**scenes_more.MORE, **scenes_beside.BESIDE, **scenes_pages.PAGES, **scenes_hands.HANDS, **scenes_learning.LEARNING, **scenes_devices.DEVICES, **scenes_chats.CHATS, "layers": scenes_layers.Layers, "terminal": scenes_terminal.InTheTerminal})
 
 VIEW = {"width": 1440, "height": 810}  # 16:9, as a screen is
 PRIVATE_FIELDS = """document.addEventListener("DOMContentLoaded", () => {
@@ -428,6 +430,8 @@ class Stage:
     def __init__(self, page, frames, out, projects):
         self.page, self.frames, self.out, self.projects = page, frames, out, projects
         self.view = None  # the part of the page the camera shows while it is moved in
+        self.pressed = (-100, -100)  # where the last click was
+        self.asked = ""  # the question whose button was waited for last
 
     def record(self):
         self.frames.start()
@@ -449,9 +453,9 @@ class Stage:
                 self.page.wait_for_timeout(100)
                 continue
             box = locator.bounding_box()
-            if box:
-                break
             self.page.wait_for_timeout(100)
+            if box and box == locator.bounding_box():
+                break  # else the page still moves, and it would stand elsewhere by the time of the click
         x, y = box["x"] + min(box["width"] / 2, 60), box["y"] + box["height"] / 2
         self.reveal(x, y)
         self.page.mouse.move(x, y, steps=steps)
@@ -471,8 +475,10 @@ class Stage:
 
     def click(self, target, steps=22, before=180):
         x, y = self.point(target, steps)
-        self.pause(before)
+        # What came under a hand that rests takes no press for its first second (frontend/aim.js).
+        self.pause(before if max(abs(x - self.pressed[0]), abs(y - self.pressed[1])) > 8 else max(before, 1100))
         self.page.mouse.click(x, y)
+        self.pressed = x, y
 
     def link(self, action):
         """A link of the sidebar; in a window this low some of them are folded into its menu."""
@@ -525,6 +531,12 @@ class Stage:
         if within is not None:
             self.shorten(started, within)
         return locator
+
+    def question(self, value="y", within=None):
+        """The button of the card that asks, once that is another card than the last one: the next question comes in its place."""
+        button = self.wait(f'#question:not([data-id="{self.asked}"]) [data-action="answer"][data-value="{value}"]', within=within)
+        self.asked = self.page.locator("#question").get_attribute("data-id")
+        return button
 
     def shorten(self, since, within):
         """What has passed since that moment takes at most this many seconds of the clip."""

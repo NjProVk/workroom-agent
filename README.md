@@ -43,7 +43,8 @@ the clip short ([scripts/demo](scripts/demo)).</sub>
 - **Fast on one GPU.** Agents often make the model server read the whole conversation again. Workroom Agent keeps the start of the prompt the same from request to request: the planning step shares it, the tool list does not change, and the history keeps each message as the server read it. llama.cpp and Strata reuse their cache, and each answer shows how many tokens came from it.
 - **99% from the cache, measured on OpenRouter.** Checked on 16 December 2026: of the 617M input tokens sent in one day, 611M came from the cache and only 6.13M were read anew. The reason is the same as with local models: the history keeps each message as the provider read it, and the system prompt stays the same. Each chat also sends OpenRouter a `session_id` of its own, which keeps the chat with the provider that holds its cache. Claude, and Qwen served by Alibaba, cache only when the request asks for it; the app asks by itself.
 - **99.4% from the cache on Anthropic's own API too.** Measured with Claude Fable 5.2 in an hour of work on 15 December 2026: of 32.6M input tokens, 32.4M (99.4%) were read from the cache, 0.2M (0.6%) were new and were written into it for the next request, and only 118 tokens (0.0004%) were read without the cache. The app marks the end of each request for Claude's cache, so the next one finds everything before it there.
-- **Approvals and undo.** Edits and commands can wait for your approval. You can review changes hunk by hunk, undo a whole turn (including what its commands changed) and set rules per tool: allow, ask or deny.
+- **Approvals and undo.** Edits and commands can wait for your approval. You can review changes hunk by hunk, undo a whole turn (including what its commands changed), or switch off a single request and keep everything you asked for after it. Rules per tool say what is allowed, asked about or denied.
+- **In a window or in a terminal.** `workroom` opens the same chats in your terminal, over SSH as well, and `workroom run` does one task for a script. A chat begun in one goes on in the other.
 - **Closed means closed.** Files, folders and whole projects can be closed to AI models. A password or a token has a name, and the model sees the name, never the value ([docs/LOCKS.en.md](docs/LOCKS.en.md)).
 - **Your other computers too, screens included.** A server over SSH, a laptop after six digits are compared, a phone: the agent runs commands on one of them or on a whole group at once and moves files. Open a computer's screen to it, and it sees that screen and uses its mouse and keyboard, while a sign with a stop button stands there.
 - **Customizable.** Themes, icons, extensions with their own tabs and panels, and hooks before and after tool calls. The interface is translated into 15 languages.
@@ -87,6 +88,22 @@ message. Run something yourself and the agent sees it with your next message; it
 in the same shell, and you watch them land.
 
 ![You run a command, the agent goes on from it in the same console](docs/media/console.webp)
+
+### The same chats in your terminal
+
+Type `workroom` in the folder of a project, or `workroom "what you want"`. It is the same app without its window: the
+same chats, models, tools, permissions and memory. A chat begun in a terminal stands in the window too, and what you
+write in one shows up in the other at once. The agent asks before it changes anything, and only a digit answers: the
+words you are typing at that moment do not allow a command by accident.
+
+`/` opens the commands. A few words find one by what it does, or a setting: the settings are all there, and one changed in
+the terminal is changed in the window too.
+
+Over SSH it is no different. When the line breaks in the middle of a task, the agent goes on, and `workroom continue`
+brings you back to it. `workroom serve` shows the full window of a server in your own browser, and `workroom run "..."`
+does one task for a script: the answer goes to stdout, and the exit code says how it ended.
+
+![A request typed after the command workroom; the agent reads, edits, asks before it runs the tests and answers. Then the same chat in the window, and a message written there that shows up in the terminal](docs/media/terminal.webp)
 
 ### Ask about anything on the screen
 
@@ -292,6 +309,18 @@ two clicks — later turns included, and the agent is told the files are as they
 
 ![A turn's files, its diff, and the turn reverted](docs/media/undo.webp)
 
+### Or close the eye on one request
+
+Under every answer that changed files stands your request, with an eye. Close it, and the lines of that request
+leave the code, while everything you asked for since stays. Open it, and they are back. Neither needs a model or
+Git, and what you changed yourself in an editor is left alone.
+
+An old request can be said in other words, too: the agent changes only what that request made, and nothing after
+it is lost. When later requests are built on one, because they use a function it added, the app says which and
+why, and you choose: the agent takes out only this one, or they go together.
+
+![Three requests to one page. The second is switched off and only its line leaves the page; it comes back, and then it is said in other words](docs/media/layers.webp)
+
 ### Every change in front of you
 
 Files changed in a turn, line by line, against the start of the chat or against Git. Approve edits one by
@@ -340,11 +369,11 @@ Python and everything the app needs are inside.
 
 | System | File | How |
 |---|---|---|
-| Windows 10/11 | `WorkroomAgent-<version>-windows-x64-setup.exe` | Install for your user (no administrator rights); Start menu entry, updates in place |
+| Windows 10/11 | `WorkroomAgent-<version>-windows-x64-setup.exe` | Install for your user (no administrator rights); Start menu entry, the command `workroom` in your terminals, updates in place |
 | Windows, no install | `WorkroomAgent-<version>-windows-x64-portable.zip` | Unpack anywhere, run `Workroom Agent.exe` |
 | macOS 11+ (Apple silicon / Intel) | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | Drag *Workroom Agent* to Applications |
 | Linux x64 | `WorkroomAgent-<version>-linux-x64.AppImage` | `chmod +x` it and run |
-| Linux x64, a folder | `WorkroomAgent-<version>-linux-x64.tar.gz` | Unpack, run `./workroom-agent`; `./install-desktop-entry.sh` adds it to the menu |
+| Linux x64, a folder | `WorkroomAgent-<version>-linux-x64.tar.gz` | Unpack, run `./workroom-agent`; `./install-desktop-entry.sh` adds it to the menu and `workroom` to your terminal |
 | Any system, light | `WorkroomAgent-<version>-source.zip` | About 7 MB; needs Python 3.11+. Unpack it, then run `setup` and `start` in its `app/` folder |
 
 `SHA256SUMS.txt` beside them lists every file's checksum. The builds are not signed yet: Windows may
@@ -352,6 +381,9 @@ say *Windows protected your PC* (**More info → Run anyway**), and macOS asks o
 **Open**.
 
 Each file also carries GitHub's build provenance: `gh attestation verify <FILE> --repo NjProVk/workroom-agent` confirms it was built from this repository by its release workflow.
+
+The command `workroom` for your terminal comes with the Windows installer; with any other file press
+**Settings → About → Add to the terminal**.
 
 **You also need** Google Chrome or Microsoft Edge (the window opens as an app window of either; without
 them a built-in window is used) and a model: [llama.cpp](https://github.com/ggml-org/llama.cpp)'s
@@ -402,26 +434,28 @@ for the light archive); `.github/workflows/release.yml` builds them all on a ver
 </details>
 
 <details>
-<summary><b>The console, without the window</b></summary>
+<summary><b>In a terminal, without the window</b></summary>
 
-The same install also runs as a terminal agent: `--cli` starts the engine's own console in the
-terminal you are in, working in the folder you start it from. Qt is not loaded for it.
+`setup` adds the command `workroom` to your terminals. It works in the folder you type it in:
 
-```powershell
-.\setup.bat --console           # only the console: 300 MB instead of a gigabyte, no window (./setup.sh --console)
-.\start-cli.bat                 # from a clone (./start-cli.sh on macOS and Linux)
-.\start-cli.bat --mode chat     # every argument goes to the console; --help lists them
-workroom-cli.cmd                # in the Windows builds, beside Workroom Agent.exe
+```sh
+workroom                            # a new chat in this folder
+workroom "fix the failing test"     # ... with its first message
+workroom continue                   # the last chat of this folder
+workroom chats                      # all of them; one that waits can be answered right in the list
+workroom run "..." --allow "npm *"  # one task for a script, with an exit code
+workroom check                      # what is wrong with the model, the key, the folder or the network
+workroom serve                      # the full window in your browser, from a server over SSH
+workroom help
 ```
 
-In the macOS and Linux builds, start the app's launcher with `--cli`
-(`./workroom-agent --cli`, or `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`). The console
-reads its connection from `agent_sim/config.ini` or `~/.agent_sim/config.ini`; copy
-`agent_sim/config.ini.example` to start one. With a build, use `~/.agent_sim/config.ini`: an update
-replaces the app's folder.
+For a server or a small machine, install the terminal alone: `./setup.sh --console` (`setup.bat --console`) takes about
+750 MB instead of 1.6 GB, without the window and without the libraries of a desktop.
 
-In a script, `--single "message"` carries out one message and ends with an exit code. The keys, the
-folders and the rest are in [the guide](docs/GUIDE.en.md#the-console-without-the-window).
+The engine also has a plain console of its own, which needs no Qt and works where Qt has no packages: `start-cli.bat`
+(`./start-cli.sh`), `workroom-cli.cmd` in the Windows builds, and `--cli` after the app's launcher in the macOS and
+Linux ones. It has settings of its own in `~/.agent_sim/config.ini`. All of it is in
+[the guide](docs/GUIDE.en.md#the-same-chats-in-a-terminal).
 
 </details>
 
@@ -431,7 +465,8 @@ folders and the rest are in [the guide](docs/GUIDE.en.md#the-console-without-the
 <summary><b>Chats and workspaces</b></summary>
 
 - Workspaces: a name, one or more folders and their chats, shown as a tree.
-- Many chats at once, each with its own engine process, permissions, memory and MCP connections.
+- Many chats at once, each with its own engine process, permissions, memory and MCP connections. The list says
+  what goes on in each: the agent works, three subagents are busy, it waits for your answer.
 - The model names a new chat itself, in the first line of its first answer; a name of your own is never touched.
 - Two chats side by side; an outline of a long chat; bookmarks and notes of your own; search across every chat with filters.
 - Edit, delete or resend a message; branch a new chat from any message; write an answer again and keep
@@ -474,6 +509,9 @@ folders and the rest are in [the guide](docs/GUIDE.en.md#the-console-without-the
 - Hooks: your scripts before or after tool calls — check, refuse, change arguments, run a linter.
 - Undo a turn: files the agent wrote and files its console commands changed (a hidden Git repository
   per chat keeps the copies; your project's own `.git` is never touched).
+- Requests that can be switched off one by one: an eye under the answer takes the lines of one request out of the
+  files and brings them back, whatever came after it. An old request can be reworded, and the agent changes only
+  its own lines.
 - Memory: the notes the agent keeps across all chats and for each project, each with where it came from,
   how long it holds and how often it was of use. A line under an answer names the ones it drew on; project
   instructions are in `AGENTS.md`.
@@ -597,6 +635,8 @@ folders and the rest are in [the guide](docs/GUIDE.en.md#the-console-without-the
 - Answers read aloud with the system's voices or a speech server of your own; code, links and tables
   are skipped.
 - Keyboard shortcuts for everything, a command palette, a tray icon.
+- Keys of your own: any command of the palette, a setting, a chat, a folder, a link, a scheme, a scheduled task or
+  a text of yours. A key that is taken says by what and offers free ones nearby.
 
 Each feature that changes how the agent works can be switched off in Settings.
 

@@ -25,7 +25,7 @@ DESKTOP_PACKAGES = ("libglib2.0-0 libegl1 libgl1 libfontconfig1 libdbus-1-3 libg
 # alsa-utils: the library itself has another name on every second system.
 BUILT_IN_PACKAGES = "libnss3 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libxkbfile1 alsa-utils"
 OF_THE_BUILT_IN = re.compile(r"lib(?:nss|nspr|smime|plc|plds|xcomposite|xdamage|xrandr|xtst|xkbfile|asound)", re.I)
-WITHOUT_A_SCREEN = ("--server", "--for-console", "--help", "-h", "--smoke-test")
+WITHOUT_A_SCREEN = ("--server", "--for-console", "--quit", "--help", "-h", "--smoke-test")
 
 
 def console(arguments: list[str]) -> int:
@@ -73,6 +73,11 @@ def main(argv: list[str] | None = None) -> int:
         if ".so" not in str(error):
             raise
         return no_libraries(error, bool({"--server", "--for-console"} & set(arguments)))
+
+
+def terminal() -> int:
+    """The command workroom of a package installed with pip; every other copy has bin/workroom."""
+    return main(["--terminal", *sys.argv[1:]])
 
 
 def no_libraries(error, server=False) -> int:

@@ -252,7 +252,7 @@ class Hero(Scene):
         stage.pause(350)
         page.keyboard.press("Enter")
         # The edit to table.py waits for approval: read the diff, then allow edits for this chat.
-        allow = stage.wait('#question [data-action="answer"][data-value="a"]', within=4.5)
+        allow = stage.question("a", within=4.5)
         stage.caption("Each edit waits for your yes, with its diff")
         stage.focus("#question", zoom=1.45)
         stage.pause(2600)
@@ -274,7 +274,7 @@ class Hero(Scene):
         # The commands ask each time: the card says what the command is for, and shows it whole.
         stage.caption("Commands too: what it is for, and the command itself")
         for wait in (1800, 1200):
-            approve = stage.wait('#question [data-action="answer"][data-value="y"]')
+            approve = stage.question()
             stage.focus("#question", zoom=1.5)
             stage.pause(wait)
             stage.click(approve)
@@ -345,7 +345,7 @@ class Console(Scene):
         stage.type(self.prompt, delay=30)
         stage.pause(300)
         page.keyboard.press("Enter")
-        approve = stage.wait('#question [data-action="answer"][data-value="y"]', within=4)
+        approve = stage.question(within=4)
         stage.pause(1500)
         stage.click(approve)
         stage.wait('#messages >> text=right-aligned now')
@@ -519,7 +519,7 @@ class Agents(Scene):
         stage.pause(1400)
         # The second reviewer runs on another model, of another provider; calling one asks first.
         stage.click("#code-tab")
-        allow = stage.wait('#question [data-action="answer"][data-value="y"]')
+        allow = stage.question()
         stage.caption("…and one on another model, another provider")
         stage.focus("#question", zoom=1.5)
         stage.pause(2000)

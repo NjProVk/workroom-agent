@@ -12,7 +12,7 @@ The GUI uses the console project directly. It contains no copy of the agent logi
 
 A release build starts like any other app: from the Start menu or `Workroom Agent.exe` on Windows, from Applications on macOS, and as the AppImage or `./workroom-agent` on Linux. Which file to download for which system is in the [README](../README.md#download).
 
-From a clone of the repository, run **`setup.bat`** once (`./setup.sh` on macOS and Linux), then **`start.bat`** (`./start.sh`). The engine is in this repository's `agent_sim` folder, so nothing else has to be downloaded. On Windows the app opens in a single window without a console, using `pythonw.exe`: the `start.bat` window flashes briefly and closes. **Settings → About → Make the shortcut** puts shortcuts on the desktop and in the Start menu that open the app window directly. When the app runs without a console, everything it prints goes to `agent-sim.log` in the data folder. If startup fails, the reason appears in a message box and in `agent-sim-start-error.log` next to `main.py`. To see the output as it happens, start the app with **`start-console.bat`**.
+From a clone of the repository, run **`setup.bat`** once (`./setup.sh` on macOS and Linux), then **`start.bat`** (`./start.sh`). The engine is in this repository's `agent_sim` folder, so nothing else has to be downloaded. On Windows the app opens in a single window without a console, using `pythonw.exe`: the `start.bat` window flashes briefly and closes. **Settings → About → Make the shortcut** puts shortcuts on the desktop and in the Start menu that open the app window directly. In a terminal, `workroom` opens the same chats without the window (see below). When the app runs without a console, everything it prints goes to `agent-sim.log` in the data folder. If startup fails, the reason appears in a message box and in `agent-sim-start-error.log` next to `main.py`. To see the output as it happens, start the app with **`start-console.bat`**.
 
 Or run it from PowerShell in the repository folder:
 
@@ -44,9 +44,37 @@ The first folder is the main folder and is where new chats start. To use a diffe
 
 In a git project, new chats can work on a branch of their own (**Settings → Agent → Where new chats in a git project work**): each chat on its own branch, or a workspace's chats on one shared branch. The branch lives in a separate folder (a git worktree in the app's data folder), so parallel chats never mix and the project's own working copy stays as you left it; files git ignores (dependencies, `.env`) are not in it. The chat's header shows the branch, and its menu merges the branch into the project (a conflict leaves the project as it was) or deletes it with its folder. Schemes and webhooks have the same switch for each run. When the chat is deleted for good, its folder goes too, and so does the branch unless it holds something that is nowhere else; work that was never merged is named first, and you choose whether it stays in git.
 
-## The console, without the window
+## The same chats in a terminal
 
-`start-cli.bat` (`./start-cli.sh` on macOS and Linux) starts the same agent in the terminal you are in. In the release builds it is `workroom-cli.cmd`, `./workroom-agent --cli`, or `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`. For a server or a small machine, install the console alone: `setup.bat --console` (`./setup.sh --console`) takes about 300 MB instead of more than a gigabyte and needs no desktop.
+`workroom` opens the app in the terminal you are in, in the folder you are in. It is the same app without its window: the chats, the models, the tools, the permissions and the memory are the same. A chat begun in a terminal stands in the window's list, and a message written in one shows up in the other at once.
+
+| Type | What comes |
+|---|---|
+| `workroom` | A new chat in this folder |
+| `workroom "fix the failing test"` | The same with a first message. What is piped in goes along with it: `git diff \| workroom "look this over"` |
+| `workroom continue` | The last chat of this folder |
+| `workroom chats` | All chats. One that waits for you can be answered right in the list |
+| `workroom run "..."` | One task for a script |
+| `workroom check` | What is wrong with the model, the key, the folder or the network, and what to do |
+| `workroom serve` | The full window in your own browser, from a server over SSH |
+| `workroom help` | All of this in your language |
+
+- **Where the command comes from.** The Windows installer puts it on your PATH, and `setup.bat`, `./setup.sh` and `./install-desktop-entry.sh` add it as well. For any other copy press **Settings → About → Add to the terminal**; the same button takes it away.
+- **While the agent works.** `Esc` stops it. What you type and send with `Enter` goes to the agent once its step ends. `Shift+Tab` changes the permissions, `Ctrl+O` shows the whole conversation with every step opened, `Ctrl+G` goes to a chat that waits for you and back.
+- **Commands and settings.** `/` opens the commands, in your language and in English: the model, the permissions, what the agent changed and how to take it back, the memory, the locks, the task queue. A few words find one by what it does, or any setting. A setting changed here is changed in the window too.
+- **Questions.** Only a digit answers. `Enter` chooses nothing, and what you were typing when the question came stays in your message. A command is shown whole before you allow it.
+- **Leaving.** `Ctrl+C` stops the answer or clears what is typed, and a second one leaves; so does `Ctrl+D` in an empty message field. If the agent is at work, you choose whether it goes on without you. `workroom continue` brings you back, also after an SSH line has broken.
+- **Your environment.** The commands of a chat see the environment of the terminal it was written from: an activated venv, a `DATABASE_URL`. It is kept in memory alone and never written down.
+- **Without the window.** When the app is not open, `workroom` starts it in the background. It opens no port, and it leaves by itself a minute after the last terminal has gone and no agent works. Open the app meanwhile, and its window stands over the same chats.
+- **In a script.** `workroom run` writes the answer to stdout and what it does to stderr. `--allow edits` allows changes of the folder's files beforehand, `--allow "npm *"` commands of that kind, and `--allow all` everything; what your rules forbid and your locks close stays so. `--timeout 10m` sets a limit, `--json` gives the result to a program. The exit code is 0 when the task is done, 1 when the model failed, 2 when a permission was needed and nobody was there to give it, 3 when the time was up, and 64 when the command was typed wrong.
+- **Windows PowerShell 5.1** reads what programs write in an old encoding, and letters beyond the English ones come out broken. Type `[Console]::OutputEncoding = [Text.Encoding]::UTF8` before `workroom run`, or take `--json`, which is plain ASCII there.
+- **Line by line.** `workroom --plain` draws nothing over what is already written: for a screen reader, or a terminal that can do no more.
+
+For a server or a small machine, install the terminal alone: `./setup.sh --console` (`setup.bat --console`) takes about 750 MB instead of 1.6 GB and needs no desktop.
+
+### The plain console
+
+The engine has a console of its own as well. It needs no Qt, so it also works on systems Qt has no packages for. `start-cli.bat` (`./start-cli.sh` on macOS and Linux) starts it. In the release builds it is `workroom-cli.cmd`, `./workroom-agent --cli`, or `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`.
 
 - **Settings.** The model's server, the model and the key are in `~/.agent_sim/config.ini`. Copy `agent_sim/config.ini.example` there: it describes every line. The window keeps its settings apart from these. A mistake in the file is named with its line, and if the server does not answer, the console says so at the start.
 - **Folder.** The console works in the folder it was started from. The first lines and the line under your message show it. `/set-project <folder>` moves only this console.

@@ -1556,6 +1556,7 @@
   const openRouter = OpenRouterSettings.create({ state, t, escape, icon, field, toggle, changedMark, captureSettings, picker: providerPicker, whatIf });
   const ownCommands = OwnCommands.create({ state, t, escape, icon, renderSettings });
   // Keys of the user's own: in Settings, in the palette, and the press itself (own_keys.js).
+  const terminalCommand = TerminalCommand.create({ state, rpc, t, escape, icon, toast });
   const ownKeys = OwnKeys.create({ state, rpc, t, escape, icon, toast, renderSettings, closeModal: () => closeModal(),
     keyName: controls.keyName, pressed: controls.pressed, keyOwner: controls.keyOwner, usualKey: controls.usualKey, mac: controls.mac, commands: (every) => appCommands(every), settingsRows: () => settingsRows(), openSetting: (row) => openSetting(row),
     schemes: () => state.settings.schemes || [], actions: () => shownPage.names(), openScheme: (id) => schemesPage.open(id), openAction: (id) => shownPage.open(id),
@@ -4032,7 +4033,7 @@
   // Clicks that do not change the draft; anything else in Settings counts as a change.
   const SETTINGS_SAFE_ACTIONS = new Set(["proxy-add", "proxy-edit", "proxy-cancel", "proxy-save", "proxy-delete", "proxy-check",
     "proxy-copy", "settings-tab", "about-copy", "notebook-from-settings", "close-modal", "settings-maximize", "settings-keep", "settings-hit",
-    "desktop-notify-test", "make-shortcut",
+    "desktop-notify-test", "make-shortcut", "terminal-command", "terminal-command-copy",
     "settings-discard", "settings-save-close", "save-settings", "test-connection", "voice-check", "speech-check", "notify-test", "telegram-find", "telegram-chat", "extensions-folder",
     "extensions-reload", "extension-docs-copy", "theme-docs-copy", "theme-docs-save", "theme-template",
     "stats-days", "stats-refresh", "stats-metric", "stats-open", "stats-day",
@@ -5247,6 +5248,7 @@
     for (const field of $$("#settings-main [data-loose]")) if (loose.get(field.id)) field.value = loose.get(field.id);
     access.mark(state.settingsDraft);
     if (state.settingsTab === "skills") renderSkills("");
+    if (state.settingsTab === "about") terminalCommand.look().catch((error) => toast(error.message, true));
     if (state.settingsTab === "generation") {
       renderSamplingState();
       fillSamplingDefaults();
@@ -5883,7 +5885,8 @@
           `<div class="about-detail"><strong>${escape(t("updatesTitle"))}</strong>${toggle("update_check", "updateCheck", "updateCheckHelp")}` +
           `<button class="btn" data-action="update-check-now">${icon("refresh")}${escape(t("updateCheckNow"))}</button><div id="update-result" class="connection-result" role="status"></div></div>` +
           // Windows: a shortcut that opens the window with no console beside it.
-          (state.settings.can_make_shortcut ? `<div class="about-detail"><strong>${escape(t("shortcutTitle"))}</strong><br>${escape(t("shortcutHelp"))}<br><button class="btn" data-action="make-shortcut" style="margin-top:12px">${icon("link")}${escape(t("shortcutMake"))}</button><div id="shortcut-result" class="connection-result"></div></div>` : "");
+          (state.settings.can_make_shortcut ? `<div class="about-detail"><strong>${escape(t("shortcutTitle"))}</strong><br>${escape(t("shortcutHelp"))}<br><button class="btn" data-action="make-shortcut" style="margin-top:12px">${icon("link")}${escape(t("shortcutMake"))}</button><div id="shortcut-result" class="connection-result"></div></div>` : "") +
+          terminalCommand.section();
         break;
     }
     return html;
@@ -6300,7 +6303,7 @@
           await tasksPage.handle(action, button.dataset) || await answerChecks.handle(action, button.dataset) || await turnFacts.handle(action, button.dataset, button) ||
           await help.handle(action, button.dataset, button) || await talk.handle(action, button.dataset, button) || await layers.handle(action, button.dataset, button) || points.handle(action, button.dataset) || await shownPage.handle(action, button.dataset) || await notesPage.handle(action, button.dataset) ||
           await projectLibrary.handle(action, button.dataset) || await watchersPage.handle(action, button.dataset) || !["study-tab", "study-tab-close"].includes(action) && await studyPage.handle(action, button.dataset) || await memoryPage.handle(action, button.dataset, button) || await phonePage.handle(action, button.dataset) ||
-          await screenAsk.handle(action, button.dataset, button) ||
+          await screenAsk.handle(action, button.dataset, button) || await terminalCommand.handle(action, button.dataset) ||
           await externals.handle(action, button.dataset) ||
           await research.handle(action, button.dataset) || chatMedia.handle(action, button.dataset, button) ||
           await schedulePage.handle(action, button.dataset) || await personalPages.handle(action, button.dataset) ||

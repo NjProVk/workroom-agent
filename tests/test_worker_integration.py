@@ -195,6 +195,8 @@ document.addEventListener("mouseup",()=>{if(start!==null)document.title="release
                 for index in range(25):
                     piece({"content": f"step {index}. "})
                     time.sleep(0.08)
+                if gate := getattr(self.server, "reasoning_gate", None):
+                    gate.wait(30)  # it reasons until the check has done what it does meanwhile, however slow the machine is
                 piece({"content": "END-OF-REASONING\n</think>\n"})
                 if action[0] == "tool":
                     piece({"tool_calls": [{"index": 0, "id": f"reason-{results}", "type": "function",
@@ -1027,12 +1029,14 @@ def test_a_message_sent_while_the_agent_reasons_waits_for_its_step(tmp_path, api
         if not any(message.get("role") == "tool" for message in messages):
             return "tool", "list_directory", {"path": "."}
         return "answer", "Got it: 8080." if steered(messages) else "Done."
-    api.reasoning_script = script
+    api.reasoning_script, api.reasoning_gate = script, threading.Event()
     client = Client(tmp_path, api, mode="agent", permission="bypassPermissions")
     try:
         client.send(type="send", text="Set the server up", planning=False, steering_wait=wait)
         client.until("thinking", timeout=60)
         client.send(type="inject", text=STEER, wait=wait)
+        time.sleep(1)  # the engine has it
+        api.reasoning_gate.set()
         client.until("turn_finished", timeout=90)
         thinking, first_call = before_first_call(client.seen)
         names = [event["payload"].get("name") for event in client.seen if event["type"] in {"tool_call", "tool_result"}]

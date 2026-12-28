@@ -3458,6 +3458,14 @@ body.settings-resizing {
 .about-detail .btn {
   color: var(--ink);
 }
+.terminal-command-button {
+  margin-top: 12px;
+}
+.terminal-command-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 .about-version {
   display: flex;
   flex-wrap: wrap;

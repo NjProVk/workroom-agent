@@ -79,7 +79,7 @@ class Devices(Scene):
         self.until(lambda: any(one["online"] for one in self.host.seen.get("machines") or []))
 
     def allow(self, stage, value="y", zoom=1.45, wait=1500):
-        yes = stage.wait(f'#question [data-action="answer"][data-value="{value}"]', within=3)
+        yes = stage.question(value, within=3)
         stage.focus("#question", zoom=zoom)
         stage.pause(wait)
         stage.click(yes)

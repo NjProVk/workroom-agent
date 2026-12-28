@@ -42,7 +42,8 @@ Mistral · Together AI · Fireworks · xAI — hoặc bất kỳ địa chỉ Op
 - **Nhanh trên một GPU.** Các tác nhân thường khiến máy chủ mô hình đọc lại toàn bộ cuộc trò chuyện. Workroom Agent giữ phần đầu prompt giống nhau giữa các yêu cầu: bước lập kế hoạch dùng chung phần đó, danh sách công cụ không đổi, và lịch sử giữ mỗi tin nhắn đúng như máy chủ đã đọc. llama.cpp và Strata dùng lại bộ nhớ đệm, và mỗi câu trả lời cho biết bao nhiêu token lấy từ đó.
 - **99% lấy từ bộ nhớ đệm, đo trên OpenRouter.** Kiểm tra ngày 16 tháng 12 năm 2026: trong 617 triệu token đầu vào gửi đi trong một ngày, 611 triệu được lấy từ bộ nhớ đệm và chỉ 6,13 triệu phải đọc lại. Lý do cũng giống như với mô hình cục bộ: lịch sử giữ mỗi tin nhắn đúng như nhà cung cấp đã đọc, và prompt hệ thống không đổi. Ngoài ra, mỗi cuộc trò chuyện gửi cho OpenRouter một `session_id` riêng, nhờ đó cuộc trò chuyện ở lại với nhà cung cấp đang giữ bộ nhớ đệm của nó. Claude, và Qwen do Alibaba cung cấp, chỉ dùng bộ nhớ đệm khi yêu cầu đòi hỏi; ứng dụng tự thêm yêu cầu này.
 - **99,4% lấy từ bộ nhớ đệm, cả trên API riêng của Anthropic.** Đo với Claude Fable 5.2 trong một giờ làm việc ngày 15 tháng 12 năm 2026: trong 32,6 triệu token đầu vào, 32,4 triệu (99,4%) được đọc từ bộ nhớ đệm, 0,2 triệu (0,6%) là phần mới và được ghi vào đó cho yêu cầu tiếp theo, chỉ 118 token (0,0004%) được đọc không qua bộ nhớ đệm. Ứng dụng đặt dấu bộ nhớ đệm của Claude ở cuối mỗi yêu cầu, nên yêu cầu sau tìm thấy ở đó mọi thứ trước nó.
-- **Phê duyệt và hoàn tác.** Thao tác sửa và lệnh có thể chờ bạn phê duyệt. Bạn có thể xem thay đổi theo từng đoạn, hoàn tác cả một lượt (kể cả những gì lệnh của lượt đó đã thay đổi) và đặt quy tắc cho từng công cụ: cho phép, hỏi hoặc từ chối.
+- **Phê duyệt và hoàn tác.** Thao tác sửa và lệnh có thể chờ bạn phê duyệt. Bạn có thể xem thay đổi theo từng đoạn, hoàn tác cả một lượt (kể cả những gì lệnh của lượt đó đã thay đổi), hoặc tắt riêng một yêu cầu mà vẫn giữ mọi thứ bạn yêu cầu sau đó. Quy tắc cho từng công cụ cho biết điều gì được phép, điều gì phải hỏi và điều gì bị từ chối.
+- **Trong cửa sổ hoặc trong terminal.** `workroom` mở cùng những cuộc trò chuyện đó trong terminal của bạn, kể cả qua SSH, còn `workroom run` làm một việc cho tập lệnh. Cuộc trò chuyện bắt đầu ở nơi này sẽ tiếp tục ở nơi kia.
 - **Đã đóng là đóng hẳn.** Bạn có thể đóng tệp, thư mục và cả dự án với các mô hình AI. Mật khẩu hoặc mã thông báo có một cái tên, và mô hình chỉ thấy tên, không bao giờ thấy giá trị ([docs/LOCKS.en.md](docs/LOCKS.en.md)).
 - **Cả trên các máy khác của bạn, kể cả màn hình.** Một máy chủ qua SSH, một laptop sau khi đối chiếu sáu chữ số, một chiếc điện thoại: tác nhân chạy lệnh trên một máy hoặc cùng lúc trên cả nhóm và chuyển tệp. Mở màn hình của một máy tính cho nó, nó sẽ thấy màn hình ấy và dùng chuột, bàn phím ở đó, trong lúc trên màn hình ấy luôn có bảng báo với nút dừng.
 - **Tùy biến.** Giao diện màu, biểu tượng, tiện ích mở rộng có thẻ và bảng riêng, cùng hook trước và sau khi gọi công cụ. Giao diện được dịch sang 15 ngôn ngữ.
@@ -75,6 +76,16 @@ Lưu mỗi kết nối dưới một cái tên: mô hình trên máy của bạn
 Mỗi cuộc trò chuyện có shell riêng (PowerShell trên Windows, bash trên Linux), kể cả khi bạn chưa gửi tin đầu tiên. Nếu bạn tự chạy lệnh, tác nhân sẽ thấy lệnh đó cùng tin nhắn tiếp theo. Tác nhân chạy lệnh trong cùng shell và bạn có thể theo dõi ngay.
 
 ![Bạn chạy một lệnh rồi tác nhân tiếp tục trong cùng bảng điều khiển](docs/media/console.webp)
+
+### Cùng những cuộc trò chuyện đó trong terminal của bạn
+
+Gõ `workroom` trong thư mục của một dự án, hoặc `workroom "điều bạn muốn"`. Đây vẫn là ứng dụng đó, chỉ không có cửa sổ: cùng những cuộc trò chuyện, mô hình, công cụ, quyền và bộ nhớ. Cuộc trò chuyện bắt đầu trong terminal cũng có trong cửa sổ, và điều bạn viết ở nơi này hiện ngay ở nơi kia. Tác nhân hỏi trước khi thay đổi bất cứ điều gì, và chỉ một chữ số mới là câu trả lời: những từ bạn đang gõ lúc đó không vô tình cho phép một lệnh.
+
+`/` mở các lệnh. Vài từ là tìm được lệnh theo việc nó làm, hoặc một cài đặt: mọi cài đặt đều ở đó, và cài đặt đổi trong terminal cũng đổi trong cửa sổ.
+
+Qua SSH cũng vậy. Khi đường truyền đứt giữa chừng, tác nhân vẫn làm tiếp, và `workroom continue` đưa bạn trở lại với nó. `workroom serve` hiện toàn bộ cửa sổ của máy chủ trong trình duyệt của bạn, còn `workroom run "..."` làm một việc cho tập lệnh: câu trả lời đi ra stdout, và mã thoát cho biết việc kết thúc ra sao.
+
+![Một yêu cầu gõ sau lệnh workroom; tác nhân đọc, sửa, hỏi trước khi chạy kiểm thử rồi trả lời. Sau đó là cùng cuộc trò chuyện trong cửa sổ và một tin nhắn viết ở đó hiện ra trong terminal](docs/media/terminal.webp)
 
 ### Hỏi về bất cứ thứ gì trên màn hình
 
@@ -201,6 +212,14 @@ Mỗi lượt lưu bản sao các tệp nó đã chạm tới. Xem lại thay đ
 
 ![Các tệp của một lượt, phần khác biệt và kết quả hoàn tác](docs/media/undo.webp)
 
+### Hoặc khép con mắt của một yêu cầu
+
+Dưới mỗi câu trả lời đã sửa tệp là yêu cầu của bạn cùng một con mắt. Khép nó lại, các dòng của yêu cầu đó rời khỏi mã, còn mọi thứ bạn yêu cầu sau đó vẫn giữ nguyên. Mở nó ra, chúng trở lại. Không cần mô hình hay Git, và những gì bạn tự sửa trong trình soạn thảo không bị động tới.
+
+Một yêu cầu cũ cũng có thể nói lại bằng lời khác: tác nhân chỉ sửa những gì yêu cầu đó đã làm, và không mất gì ở phía sau. Khi các yêu cầu về sau dựa vào nó, chẳng hạn vì dùng một hàm mà nó đã thêm, ứng dụng cho biết là những yêu cầu nào và vì sao, rồi bạn chọn: tác nhân chỉ gỡ riêng yêu cầu này, hoặc chúng cùng đi.
+
+![Ba yêu cầu cho cùng một trang. Yêu cầu thứ hai bị tắt và chỉ dòng của nó rời khỏi trang; nó trở lại rồi được nói bằng lời khác](docs/media/layers.webp)
+
 ### Xem mọi thay đổi
 
 Xem từng dòng trong các tệp đã thay đổi trong một lượt, so với đầu cuộc trò chuyện hoặc với Git. Cho phép chỉnh sửa từng tệp, từng phần hoặc cả phiên.
@@ -238,16 +257,18 @@ Các bản dựng chạy ngay có trên **[trang phát hành](https://github.com
 
 | Hệ thống | Tệp | Cách dùng |
 |---|---|---|
-| Windows 10/11 | `WorkroomAgent-<version>-windows-x64-setup.exe` | Cài cho tài khoản của bạn, không cần quyền quản trị. Ứng dụng xuất hiện trong menu Start và cập nhật trên bản cài hiện có. |
+| Windows 10/11 | `WorkroomAgent-<version>-windows-x64-setup.exe` | Cài cho tài khoản của bạn, không cần quyền quản trị. Ứng dụng xuất hiện trong menu Start, lệnh `workroom` có trong terminal, và bản cập nhật cài lên bản hiện có. |
 | Windows, không cài đặt | `WorkroomAgent-<version>-windows-x64-portable.zip` | Giải nén ở nơi tùy ý, chạy `Workroom Agent.exe`. |
 | macOS 11+ (Apple silicon / Intel) | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | Kéo *Workroom Agent* vào Applications. |
 | Linux x64 | `WorkroomAgent-<version>-linux-x64.AppImage` | Cấp quyền thực thi bằng `chmod +x` rồi chạy. |
-| Linux x64, dạng thư mục | `WorkroomAgent-<version>-linux-x64.tar.gz` | Giải nén và chạy `./workroom-agent`. `./install-desktop-entry.sh` thêm ứng dụng vào menu. |
+| Linux x64, dạng thư mục | `WorkroomAgent-<version>-linux-x64.tar.gz` | Giải nén và chạy `./workroom-agent`. `./install-desktop-entry.sh` thêm ứng dụng vào menu và `workroom` vào terminal của bạn. |
 | Mọi hệ thống, gói nhẹ | `WorkroomAgent-<version>-source.zip` | Khoảng 7 MB, cần Python 3.11+. Giải nén rồi chạy `setup`, sau đó `start` trong thư mục `app/` của gói. |
 
 Tệp `SHA256SUMS.txt` bên cạnh chứa mã kiểm tra của từng tệp. Các bản dựng chưa được ký. Windows có thể hiện *Windows protected your PC* (**More info → Run anyway**). Trên macOS, lần đầu nhấp chuột phải vào ứng dụng rồi chọn **Open**.
 
 Mỗi tệp còn có chứng nhận nguồn gốc bản dựng của GitHub: `gh attestation verify <FILE> --repo NjProVk/workroom-agent` xác nhận tệp được dựng từ kho này bởi quy trình phát hành của nó.
+
+Lệnh `workroom` cho terminal đi kèm bộ cài Windows; với tệp khác, hãy nhấn **Cài đặt → Giới thiệu → Thêm vào terminal**.
 
 **Bạn cũng cần** Google Chrome hoặc Microsoft Edge. Ứng dụng mở trong cửa sổ của một trong hai trình duyệt, hoặc dùng cửa sổ tích hợp nếu cả hai đều không có. Bạn cần một mô hình qua `llama-server` của [llama.cpp](https://github.com/ggml-org/llama.cpp), Ollama, LM Studio hoặc API tương thích OpenAI.
 
@@ -289,20 +310,24 @@ Tạo tệp phát hành bằng `python packaging/build_bundle.py full` trên t�
 </details>
 
 <details>
-<summary><b>Bảng điều khiển không cần cửa sổ</b></summary>
+<summary><b>Trong terminal, không cần cửa sổ</b></summary>
 
-Cùng bản cài đặt cũng chạy được như một tác nhân dòng lệnh. `--cli` mở bảng điều khiển của bộ máy trong terminal hiện tại và làm việc trong thư mục khởi chạy. Qt không được tải.
+`setup` thêm lệnh `workroom` vào các terminal của bạn. Lệnh làm việc trong thư mục nơi bạn gõ nó:
 
-```powershell
-.\setup.bat --console           # chỉ bảng điều khiển: 300 MB thay vì một gigabyte, không có cửa sổ (./setup.sh --console)
-.\start-cli.bat                 # từ bản sao kho mã (./start-cli.sh trên macOS và Linux)
-.\start-cli.bat --mode chat     # truyền mọi đối số vào bảng điều khiển. --help liệt kê các đối số
-workroom-cli.cmd                # trong bản dựng Windows, cạnh Workroom Agent.exe
+```sh
+workroom                            # cuộc trò chuyện mới trong thư mục này
+workroom "sửa bài kiểm thử bị lỗi"  # ... kèm tin nhắn đầu tiên
+workroom continue                   # cuộc trò chuyện gần nhất của thư mục này
+workroom chats                      # tất cả; cuộc nào đang chờ có thể trả lời ngay trong danh sách
+workroom run "..." --allow "npm *"  # một việc cho tập lệnh, có mã thoát
+workroom check                      # mô hình, khóa, thư mục hay mạng đang có vấn đề gì
+workroom serve                      # toàn bộ cửa sổ trong trình duyệt, từ máy chủ qua SSH
+workroom help
 ```
 
-Trong bản dựng cho macOS và Linux, chạy trình khởi động với `--cli` (`./workroom-agent --cli` hoặc `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`). Bảng điều khiển đọc thông tin kết nối từ `agent_sim/config.ini` hoặc `~/.agent_sim/config.ini`. Sao chép `agent_sim/config.ini.example` để tạo cấu hình. Khi dùng bản dựng, chọn `~/.agent_sim/config.ini` vì bản cập nhật thay thế thư mục ứng dụng.
+Với máy chủ hoặc máy nhỏ, hãy chỉ cài terminal: `./setup.sh --console` (`setup.bat --console`) chiếm khoảng 750 MB thay vì 1,6 GB, không có cửa sổ và không cần các thư viện của môi trường desktop.
 
-Trong tập lệnh, `--single "tin nhắn"` thực hiện một tin nhắn rồi kết thúc với mã thoát. Các phím, thư mục và phần còn lại có trong [hướng dẫn](docs/GUIDE.vi.md).
+Bộ máy còn có một bảng điều khiển đơn giản của riêng nó, không cần Qt và chạy được ở nơi Qt không có gói: `start-cli.bat` (`./start-cli.sh`), `workroom-cli.cmd` trong bản dựng cho Windows, và `--cli` sau trình khởi động trong bản dựng cho macOS và Linux. Nó có cài đặt riêng trong `~/.agent_sim/config.ini`. Tất cả có trong [hướng dẫn](docs/GUIDE.vi.md#cùng-những-cuộc-trò-chuyện-đó-trong-terminal).
 
 </details>
 
@@ -313,7 +338,7 @@ Trong tập lệnh, `--single "tin nhắn"` thực hiện một tin nhắn rồi
 <summary><b>Cuộc trò chuyện và không gian làm việc</b></summary>
 
 - Không gian làm việc có tên, một hoặc nhiều thư mục và các cuộc trò chuyện, hiển thị theo dạng cây.
-- Mở nhiều cuộc trò chuyện cùng lúc, mỗi cuộc có tiến trình bộ máy, quyền, bộ nhớ và kết nối MCP riêng.
+- Mở nhiều cuộc trò chuyện cùng lúc, mỗi cuộc có tiến trình bộ máy, quyền, bộ nhớ và kết nối MCP riêng. Danh sách cho biết mỗi cuộc đang ra sao: tác nhân đang làm việc, ba tác nhân phụ đang bận, cuộc trò chuyện chờ bạn trả lời.
 - Mô hình tự đặt tên cho cuộc trò chuyện mới, ở dòng đầu tiên của câu trả lời đầu tiên. Tên do bạn đặt không bao giờ bị thay.
 - Hai cuộc trò chuyện cạnh nhau, mục lục cho cuộc trò chuyện dài, dấu trang, ghi chú của riêng bạn và tìm kiếm qua mọi cuộc trò chuyện với bộ lọc.
 - Chỉnh sửa, xóa hoặc gửi lại tin nhắn. Tách một cuộc trò chuyện mới từ bất kỳ tin nhắn nào. Tạo lại câu trả lời và giữ các bản trước.
@@ -344,6 +369,7 @@ Trong tập lệnh, `--single "tin nhắn"` thực hiện một tin nhắn rồi
 - Máy chủ MCP, bao gồm quyền truy cập Internet (trang web dưới dạng văn bản đã lọc bỏ phần thừa, API và DNS) và trình duyệt do tác nhân điều khiển mà bạn có thể theo dõi và tiếp quản.
 - Hook chạy tập lệnh của bạn trước hoặc sau lệnh gọi công cụ để kiểm tra, từ chối, đổi tham số hoặc chạy trình kiểm tra mã.
 - Hoàn tác lượt khôi phục tệp do tác nhân ghi và tệp do lệnh của nó thay đổi. Một kho Git ẩn cho mỗi cuộc trò chuyện giữ các bản sao. `.git` của dự án được giữ nguyên.
+- Các yêu cầu có thể tắt từng cái một: con mắt dưới câu trả lời lấy các dòng của một yêu cầu ra khỏi tệp rồi đưa trở lại, dù sau đó có gì. Yêu cầu cũ có thể sửa lời, và tác nhân chỉ sửa các dòng của chính nó.
 - Bộ nhớ: các ghi chú tác nhân giữ cho mọi cuộc trò chuyện và cho từng dự án, mỗi ghi chú cho biết nó đến từ đâu, có hiệu lực bao lâu và đã giúp ích bao nhiêu lần. Một dòng dưới câu trả lời nêu các ghi chú đã dùng. Chỉ dẫn dự án nằm trong `AGENTS.md`.
 - Làm mẫu một lần: ghi lại những gì bạn làm trên một trang web trong bảng trình duyệt, và ứng dụng tự làm lại, không cần mô hình, bằng một nút, theo lịch hoặc cho một trình theo dõi. Mật khẩu không được ghi lại, và trước khi thanh toán, gửi hoặc xóa, ứng dụng sẽ hỏi.
 - Trình theo dõi: ứng dụng để mắt đến một trang, một nguồn tin, một giá trị, một thư mục, một máy chủ hoặc một lệnh. Khi có thay đổi đúng như bạn đã nói, ứng dụng báo cho bạn hoặc giao tác vụ cho tác nhân ([docs/WATCHERS.en.md](docs/WATCHERS.en.md)).
@@ -414,6 +440,7 @@ Trong tập lệnh, `--single "tin nhắn"` thực hiện một tin nhắn rồi
 - Nhập giọng nói qua máy chủ nhận dạng của bạn (whisper.cpp hoặc tương thích OpenAI).
 - Đọc to câu trả lời bằng giọng của hệ thống hoặc máy chủ giọng nói của riêng bạn; bỏ qua mã, liên kết và bảng.
 - Phím tắt cho các thao tác, bảng lệnh và biểu tượng ở khay hệ thống.
+- Phím của riêng bạn: bất kỳ lệnh nào trong bảng lệnh, một cài đặt, cuộc trò chuyện, thư mục, liên kết, sơ đồ, tác vụ theo lịch hoặc một đoạn văn bản của bạn. Phím đã dùng cho biết đang dùng cho việc gì và gợi ý các phím trống gần đó.
 
 Bạn có thể tắt từng tính năng thay đổi cách tác nhân làm việc trong Cài đặt.
 

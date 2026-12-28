@@ -101,7 +101,7 @@ class Chats(Scene):
         stage.type(self.ask, delay=24)
         stage.pause(250)
         page.keyboard.press("Enter")
-        send = stage.wait('#question [data-action="answer"][data-value="y"]', within=2)
+        send = stage.question(within=2)
         stage.caption("You see the message before it goes")
         stage.focus("#question", zoom=1.45)
         stage.pause(2700)

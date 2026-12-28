@@ -12,7 +12,7 @@ Interfejs używa projektu konsolowego bezpośrednio. Nie zawiera kopii logiki ag
 
 Wydaną wersję uruchomisz tak jak każdą inną aplikację. W Windows uruchom ją z menu Start lub za pomocą `Workroom Agent.exe`, a w macOS z folderu Aplikacje. W systemie Linux uruchom plik AppImage lub `./workroom-agent`. Informację, który plik pobrać dla swojego systemu, znajdziesz w [README](../README.md#download).
 
-Jeśli masz klon repozytorium, uruchom raz **`setup.bat`** (w systemach macOS i Linux `./setup.sh`), a potem **`start.bat`** (`./start.sh`). Silnik znajduje się w folderze `agent_sim` w tym repozytorium, więc nie musisz pobierać niczego więcej. W Windows aplikacja otwiera się w jednym oknie bez konsoli przez `pythonw.exe`. Okno `start.bat` mignie i się zamknie. Opcja **Ustawienia → O aplikacji → Utwórz skrót** tworzy skróty na pulpicie i w menu Start, które otwierają okno aplikacji bezpośrednio. Gdy aplikacja działa bez konsoli, wszystkie dane wyjściowe trafiają do `agent-sim.log` w folderze danych. Jeśli aplikacja nie wystartuje, przyczyna pojawi się w oknie komunikatu i w `agent-sim-start-error.log` obok `main.py`. Aby widzieć dane wyjściowe na bieżąco, uruchom aplikację za pomocą **`start-console.bat`**.
+Jeśli masz klon repozytorium, uruchom raz **`setup.bat`** (w systemach macOS i Linux `./setup.sh`), a potem **`start.bat`** (`./start.sh`). Silnik znajduje się w folderze `agent_sim` w tym repozytorium, więc nie musisz pobierać niczego więcej. W Windows aplikacja otwiera się w jednym oknie bez konsoli przez `pythonw.exe`. Okno `start.bat` mignie i się zamknie. Opcja **Ustawienia → O aplikacji → Utwórz skrót** tworzy skróty na pulpicie i w menu Start, które otwierają okno aplikacji bezpośrednio. W terminalu te same czaty bez okna otwiera `workroom` (zobacz niżej). Gdy aplikacja działa bez konsoli, wszystkie dane wyjściowe trafiają do `agent-sim.log` w folderze danych. Jeśli aplikacja nie wystartuje, przyczyna pojawi się w oknie komunikatu i w `agent-sim-start-error.log` obok `main.py`. Aby widzieć dane wyjściowe na bieżąco, uruchom aplikację za pomocą **`start-console.bat`**.
 
 Możesz też uruchomić aplikację z PowerShella w folderze repozytorium.
 
@@ -44,9 +44,37 @@ Pierwszy folder jest główny i w nim zaczyna się nowy czat. Inny folder wybier
 
 W projekcie git nowe czaty mogą pracować na własnej gałęzi (**Ustawienia → Agent → Gdzie pracują nowe czaty w projekcie git**). Możesz wybrać osobną gałąź dla każdego czatu lub wspólną gałąź dla czatów jednego obszaru roboczego. Gałąź ma osobny folder (git worktree w folderze danych aplikacji), więc równoległe czaty nie mieszają swoich zmian, a kopia robocza projektu pozostaje taka, jaką ją zostawiłeś. W tym folderze nie ma plików ignorowanych przez git, takich jak zależności i `.env`. Nagłówek czatu pokazuje gałąź, a z menu czatu możesz scalić ją z projektem lub usunąć wraz z folderem. Jeśli dojdzie do konfliktu scalania, projekt pozostaje w poprzednim stanie. Schematy i webhooki mają ten sam przełącznik dla każdego przebiegu. Gdy czat zostaje trwale usunięty, znika też jego folder, a z nim gałąź, jeśli nie ma na niej niczego, czego nie ma nigdzie indziej; niescaloną pracę aplikacja wymienia wcześniej, a Ty decydujesz, czy zostaje w git.
 
-## Konsola bez okna
+## Te same czaty w terminalu
 
-`start-cli.bat` (w systemach macOS i Linux `./start-cli.sh`) uruchamia tego samego agenta w bieżącym terminalu. W gotowych pakietach jest to `workroom-cli.cmd`, `./workroom-agent --cli` lub `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`. Na serwerze lub małym komputerze zainstaluj samą konsolę: `setup.bat --console` (`./setup.sh --console`) zajmuje około 300 MB zamiast ponad gigabajta i nie wymaga pulpitu.
+`workroom` otwiera aplikację w bieżącym terminalu i w bieżącym folderze. To ta sama aplikacja, tylko bez okna: czaty, modele, narzędzia, uprawnienia i pamięć są te same. Czat zaczęty w terminalu jest na liście w oknie, a wiadomość napisaną w jednym od razu widać w drugim.
+
+| Wpisz | Co się pojawi |
+|---|---|
+| `workroom` | Nowy czat w tym folderze |
+| `workroom "napraw test, który nie przechodzi"` | To samo z pierwszą wiadomością. To, co podasz potokiem, idzie razem z nią: `git diff \| workroom "przejrzyj to"` |
+| `workroom continue` | Ostatni czat tego folderu |
+| `workroom chats` | Wszystkie czaty. Temu, który na Ciebie czeka, można odpowiedzieć od razu na liście |
+| `workroom run "..."` | Jedno zadanie dla skryptu |
+| `workroom check` | Co jest nie tak z modelem, kluczem, folderem lub siecią i co zrobić |
+| `workroom serve` | Pełne okno w Twojej przeglądarce, z serwera przez SSH |
+| `workroom help` | To wszystko w Twoim języku |
+
+- **Skąd bierze się polecenie.** Instalator Windows wpisuje je do PATH, a `setup.bat`, `./setup.sh` i `./install-desktop-entry.sh` też je dodają. Przy każdej innej kopii naciśnij **Ustawienia → O aplikacji → Dodaj do terminala**; ten sam przycisk je usuwa.
+- **Gdy agent pracuje.** `Esc` go zatrzymuje. To, co wpiszesz i wyślesz klawiszem `Enter`, trafia do agenta, gdy skończy się jego krok. `Shift+Tab` zmienia uprawnienia, `Ctrl+O` pokazuje całą rozmowę z rozwiniętymi krokami, `Ctrl+G` prowadzi do czatu, który na Ciebie czeka, i z powrotem.
+- **Polecenia i ustawienia.** `/` otwiera polecenia, w Twoim języku i po angielsku: model, uprawnienia, co zmienił agent i jak to cofnąć, pamięć, blokady, kolejka zadań. Kilka słów znajdzie polecenie po tym, co robi, albo dowolne ustawienie. Ustawienie zmienione tutaj zmienia się też w oknie.
+- **Pytania.** Odpowiada tylko cyfra. `Enter` niczego nie wybiera, a to, co było właśnie pisane, gdy przyszło pytanie, zostaje w wiadomości. Polecenie widać w całości, zanim na nie pozwolisz.
+- **Wyjście.** `Ctrl+C` zatrzymuje odpowiedź albo kasuje wpisany tekst, a drugi raz wychodzi; tak samo `Ctrl+D` w pustym polu. Jeśli agent pracuje, wybierasz, czy ma pracować dalej bez Ciebie. `workroom continue` prowadzi z powrotem, także po zerwaniu SSH.
+- **Twoje środowisko.** Polecenia czatu widzą środowisko terminala, z którego jest pisany: włączone venv, `DATABASE_URL`. Pozostaje ono tylko w pamięci i nie jest nigdzie zapisywane.
+- **Bez okna.** Jeśli aplikacja nie jest otwarta, `workroom` uruchamia ją w tle. Nie otwiera ona żadnego portu i sama kończy pracę minutę po zamknięciu ostatniego terminala, gdy żaden agent nie pracuje. Otwórz aplikację w tym czasie, a jej okno pokaże te same czaty.
+- **W skrypcie.** `workroom run` pisze odpowiedź na stdout, a to, co robi, na stderr. `--allow edits` z góry pozwala na zmiany plików folderu, `--allow "npm *"` na polecenia tego rodzaju, a `--allow all` na wszystko; to, czego zabraniają Twoje reguły i co zamykają blokady, takie pozostaje. `--timeout 10m` ustawia limit, `--json` oddaje wynik programowi. Kod wyjścia to 0, gdy zadanie jest zrobione, 1, gdy zawiódł model, 2, gdy potrzebna była zgoda, a nie było nikogo, kto by ją dał, 3, gdy minął czas, i 64, gdy polecenie wpisano źle.
+- **Windows PowerShell 5.1** czyta wyjście programów w starym kodowaniu i polskie litery wychodzą zepsute. Wpisz `[Console]::OutputEncoding = [Text.Encoding]::UTF8` przed `workroom run` albo użyj `--json`, które jest tam w czystym ASCII.
+- **Wiersz po wierszu.** `workroom --plain` nie rysuje niczego na tym, co już napisane: dla czytnika ekranu albo terminala, który więcej nie potrafi.
+
+Na serwerze albo małym komputerze zainstaluj sam terminal: `./setup.sh --console` (`setup.bat --console`) zajmuje około 750 MB zamiast 1,6 GB i nie potrzebuje pulpitu.
+
+### Prosta konsola
+
+Silnik ma też własną konsolę. Nie potrzebuje ona Qt, więc działa także w systemach, dla których nie ma pakietów Qt. Uruchamia ją `start-cli.bat` (`./start-cli.sh` w macOS i Linuxie). W gotowych pakietach to `workroom-cli.cmd`, `./workroom-agent --cli` albo `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`.
 
 - **Ustawienia.** Serwer modelu, model i klucz są w `~/.agent_sim/config.ini`. Skopiuj tam `agent_sim/config.ini.example`: opisuje każdą linię. Okno ma własne ustawienia, niezależne od tych. Błąd w pliku jest podawany razem z numerem linii, a jeśli serwer nie odpowiada, konsola mówi o tym przy uruchomieniu.
 - **Folder.** Konsola pracuje w folderze, z którego ją uruchomiono. Widać go w pierwszych liniach i w linii pod wiadomością. `/set-project <folder>` przenosi tylko tę konsolę.

@@ -1,6 +1,7 @@
 """The package locks of the release builds: exact versions and the sha256 of every file.
 
     python packaging/lock.py           write the locks again (needs uv and the network)
+    python packaging/lock.py --newest  ... with what came out in the last days too, for a fix that cannot wait
     python packaging/lock.py check     do the locks still match the requirements? (no network)
 
 A full build installs only what its lock names, with pip --require-hashes and wheels only: a
@@ -11,7 +12,8 @@ packages of its own, for each system a build is made on.
 
 Run it after a requirements file changes (the tests and the build say so) and before a release to
 take newer versions; then commit packaging/locks/. Each lock's first line holds the sha256 of the
-requirements it was made from.
+requirements it was made from. A version has to be out for a few days first (SETTLED): one that broke
+something, or was put there by somebody who had stolen a name, is mostly found and withdrawn by then.
 """
 from __future__ import annotations
 
@@ -20,11 +22,13 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 GUI = Path(__file__).resolve().parents[1]
 LOCKS = GUI / "packaging" / "locks"
 PYTHON = "3.12"  # the bundled Python's (build_bundle.PYTHON_VERSION)
+SETTLED = timedelta(days=3)
 # The systems the builds run on, as uv names them. Linux: the build machine's glibc (ubuntu-22.04,
 # 2.35); Qt's own wheels already need 2.34.
 PLATFORMS = {
@@ -94,7 +98,12 @@ def stale() -> list[str]:
     return found
 
 
-def write() -> None:
+def until(newest: bool, now: datetime) -> list[str]:
+    """What tells uv which versions are too new."""
+    return [] if newest else ["--exclude-newer", (now - SETTLED).strftime("%Y-%m-%dT%H:%M:%SZ")]
+
+
+def write(newest: bool = False) -> None:
     uv = shutil.which("uv")
     if not uv:
         raise SystemExit("uv is needed to write the locks: https://docs.astral.sh/uv/")
@@ -107,7 +116,7 @@ def write() -> None:
                 result = Path(temporary) / f"{what}-{where}.txt"
                 # Run beside the input, so "# via" lines name it alone, never a temporary folder's path.
                 subprocess.run([uv, "pip", "compile", source.name, "--quiet", "--no-header", "--generate-hashes",
-                                "--only-binary", ":all:", "--python-version", PYTHON,
+                                "--only-binary", ":all:", *until(newest, datetime.now(timezone.utc)), "--python-version", PYTHON,
                                 "--python-platform", PLATFORMS[where], "-o", str(result)], check=True, cwd=temporary)
                 body = result.read_text(encoding="utf-8").replace("\r\n", "\n")
                 lock_path(what, where).write_bytes((header(what, where, requirements) + body).encode("utf-8"))
@@ -127,7 +136,7 @@ def main(argv: list[str]) -> int:
         if not found:
             print("packaging/locks/ matches the requirements")
         return 1 if found else 0
-    write()
+    write(newest=argv[:1] == ["--newest"])
     return 0
 
 

@@ -15,8 +15,9 @@ requires-python = ">=3.11"
 dev = ["pytest>=8", "pytest-asyncio>=0.24", "playwright>=1.51", "axe-playwright-python==0.1.10", "psutil", "numpy"]
 
 [project.scripts]
-# workroom-agent opens the window; workroom-agent --cli starts the engine's console instead.
+# workroom-agent opens the window, workroom the same chats in the terminal; workroom-agent --cli starts the engine's console.
 workroom-agent = "sim_gui.launch:main"
+workroom = "sim_gui.launch:terminal"
 
 [tool.setuptools.packages.find]
 include = ["sim_gui*", "agent_sim*"]
