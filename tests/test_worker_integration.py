@@ -292,7 +292,8 @@ class Client:
         self.events = queue.Queue()
         self.seen = []
         self.stderr = []
-        env = {k: v for k, v in os.environ.items() if not k.startswith("AGENT_SIM_")}
+        # The test's own engine folder stays (conftest.py): without it the engine writes into the real one, ~/.agent_sim.
+        env = {k: v for k, v in os.environ.items() if not k.startswith("AGENT_SIM_") or k == "AGENT_SIM_HOME"}
         env.update({"PYTHONPATH": str(ROOT), "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1", "AGENT_SIM_GUI_TRACE": "1", **(extra_env or {})})
         self.process = subprocess.Popen([worker_python({}), "-u", "-m", "sim_gui.engine.worker"], cwd=ROOT,
             env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
