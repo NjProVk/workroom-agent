@@ -97,6 +97,7 @@ def test_a_stopped_server_is_started_at_the_users_word(page):  # noqa: F811
     box.locator('[data-confirm="no"]').click()
     assert asked(page) == [] and page.locator("#toasts .toast").count() == 0  # nothing has changed
     use.click()
+    expect(box).to_be_visible()
     page.keyboard.press("Enter")  # the answer in hand is "start"
     expect(page.locator("#toasts .toast")).to_contain_text("Чаты будут работать с этим сервером, как только он запустится")
     assert asked(page) == ["server_start", "server_use"]

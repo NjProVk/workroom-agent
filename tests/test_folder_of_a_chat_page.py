@@ -7,7 +7,7 @@ import pytest
 playwright = pytest.importorskip("playwright.sync_api")
 from playwright.sync_api import expect  # noqa: E402
 
-from test_frontend import page  # noqa: F401,E402 (fixture)
+from test_frontend import away, page  # noqa: F401,E402 (fixture)
 
 DOT = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
 SPACE = """() => { const f = window.__fixture;
@@ -25,6 +25,7 @@ def shop(page, chat=True):  # noqa: F811
 
 def menu(page):  # noqa: F811
     page.locator("#composer-project").click()
+    away(page)
     return page.locator("#popover")
 
 
@@ -96,6 +97,16 @@ def test_a_message_begun_there_before_is_kept_too(page):  # noqa: F811
     page.locator("#prompt").fill("Набрано сейчас")
     menu(page).locator('[data-action="use-folder"]').click()
     expect(page.locator("#prompt")).to_have_value("Начато раньше\n\nНабрано сейчас")
+
+
+def test_what_is_typed_while_the_folder_changes_is_kept(page):  # noqa: F811
+    """The app was busy for a moment, and the words typed right after the folder was chosen were gone with its answer."""
+    shop(page, chat=False)
+    page.evaluate("() => { window.__fixtureReply = (method) => method === 'use_folder' ? { delay: 150 } : undefined; }")
+    menu(page).locator('[data-action="use-folder"]').nth(1).click()
+    page.locator("#prompt").fill("Набрано в ту же секунду")
+    expect(page.locator("#composer-project")).to_contain_text("shop")
+    expect(page.locator("#prompt")).to_have_value("Набрано в ту же секунду")
 
 
 def test_an_empty_field_takes_nothing_along(page):  # noqa: F811

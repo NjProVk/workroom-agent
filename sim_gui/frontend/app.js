@@ -2822,7 +2822,9 @@
 
   /* No path: a temporary folder. */
   async function useFolder(path) {
-    state.settings = await (path ? rpc("use_folder", { folder: path }) : rpc("use_temporary"));
+    const settings = await (path ? rpc("use_folder", { folder: path }) : rpc("use_temporary"));
+    saveDraft(); // what was typed meanwhile: it goes along with the rest
+    state.settings = settings;
     if (!state.current) restoreDraft();
     else if (!path || state.current.project !== state.settings.default_project) moveOn();
     state.folder = "";

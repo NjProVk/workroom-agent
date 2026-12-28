@@ -223,7 +223,7 @@ ALONE = """import http.server, sys
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_GET(self): self.send_response(200); self.end_headers(); self.wfile.write(sys.argv[2].encode())
-class S(http.server.ThreadingHTTPServer): allow_reuse_address = False
+class S(http.server.ThreadingHTTPServer): allow_reuse_address = sys.platform != 'win32'
 S(('127.0.0.1', int(sys.argv[1])), H).serve_forever()
 """
 
