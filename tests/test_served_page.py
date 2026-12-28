@@ -6,7 +6,6 @@ import http.client
 import json
 import socket
 import threading
-import time
 
 from PySide6.QtCore import QUrl
 from PySide6.QtNetwork import QNetworkRequest

@@ -10,7 +10,6 @@ from __future__ import annotations
 import os
 import queue
 import re
-import threading
 import time
 
 import base64
@@ -21,7 +20,7 @@ from .chats import Chats
 from .commands import Menu, slash
 from .field import Field
 from .keys import Key, Keys
-from .link import Link, NoApp, Refused, reach
+from .link import Link, NoApp, Refused, reach_beside
 from .piped import Piped
 from .reader import Reader
 from .screen import Look, Screen, colours
@@ -193,13 +192,7 @@ class Talk:
     def reach(self) -> None:
         """Finds the app or starts it, on a thread of its own: meanwhile the message is being written."""
         self.lost, self.busy_since = False, self.clock()
-
-        def look():
-            try:
-                self.inbox.put(("reached", reach(self.data)))
-            except (NoApp, OSError) as error:
-                self.inbox.put(("unreachable", error if isinstance(error, NoApp) else NoApp("start", str(error))))
-        threading.Thread(target=look, name="workroom-reach", daemon=True).start()
+        reach_beside(self.data, self.inbox)
 
     def ask(self, method: str, then=None, paths=None, **args) -> None:
         """A request. A refusal is told over the field, unless then(result, refused) is there to take it. paths: what a window of the system would
@@ -237,9 +230,7 @@ class Talk:
         def aside(gone, unknown):
             if gone is True and not unknown:
                 return None  # it says so itself (news), and the next one is reached
-            said = self.words("checkupTwoVersions", app=theirs, command=VERSION)
-            lines = [(said[:1].upper() + said[1:] + ". ", ""), (self.words("checkupTwoVersionsDo"), "d")]
-            self.screen.print(self.story.piece("note", lambda room: wrap(lines, room, [("! ", "y")], [("  ", "")])))
+            self.screen.print(self.story.piece("note", lambda room: two_versions(self.words, theirs, room)))
             return then(result, None)
         self.ask("step_aside", aside)
         return True
@@ -1022,6 +1013,12 @@ def marked(title: str, rows: list, room: int, done: int | None = None) -> list:
 def command(words: str = "") -> str:
     """The program with these words, as it is typed."""
     return f"workroom {words}".strip()
+
+
+def two_versions(words: Words, theirs: str, room: int) -> list:
+    """The app that runs is not of this command's version."""
+    said = words("checkupTwoVersions", app=theirs, command=VERSION)
+    return wrap([(said[:1].upper() + said[1:] + ". ", ""), (words("checkupTwoVersionsDo"), "d")], room, [("! ", "y")], [("  ", "")])
 
 
 def same_folder(one, other) -> bool:

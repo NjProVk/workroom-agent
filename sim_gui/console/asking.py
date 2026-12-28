@@ -14,7 +14,7 @@ from .field import Field
 from .keys import Key
 from .markdown import Answer
 from .steps import COMMANDS, EDITS, HUNK, Steps
-from .text import At, at_home, clean, cut_begin, cut_line, exact, one_line, row, said, wide, width, wrap
+from .text import At, at_home, clean, cut_begin, cut_line, exact, one_line, row, said, width, wrap
 
 READ = 1.0  # seconds in which nobody can have read it
 WRITES = {"text", "paste", "alt-enter", "shift-enter", "backspace", "ctrl-backspace", "alt-backspace", "ctrl-w", "ctrl-u"}  # the message, while the question stands
