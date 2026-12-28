@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import shutil
 
 from agent_sim.core import folders
 from . import library, locks, notebook, worktrees
@@ -126,7 +127,13 @@ def close(data, old, new, stays=False) -> None:
     before, after = Path(data) / "locks" / locks.project_key(old), Path(data) / "locks" / locks.project_key(new)
     if not (before / "locks.json").exists():
         return
-    kept = carried(json.loads((before / "locks.json").read_text(encoding="utf-8")), old, new)
+    try:
+        kept = carried(json.loads((before / "locks.json").read_text(encoding="utf-8")), old, new)
+    except ValueError:  # a list that cannot be read closes all there is, and so it does in the new place
+        if not (after / "locks.json").exists():
+            after.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(before / "locks.json", after / "locks.json")
+        return
     if (after / "locks.json").exists():
         kept = _both(json.loads((after / "locks.json").read_text(encoding="utf-8")), kept)
     elif stays:

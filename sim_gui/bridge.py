@@ -1829,27 +1829,39 @@ class Bridge(QObject):
         self.background(identifier, work, told)
 
     def follow(self, folder):
-        """The folder chosen for a project may be one the app knows by another name. What is closed in it stays closed, and all
-        else goes on in it too, unless another folder has taken the name, and the chats with it."""
+        """An engine is to work in this folder, and it may be one the app knows by another name. What is closed in it stays closed,
+        and all else goes on in it too, unless another folder has taken the name, and the chats with it."""
         from .services import moved
-        for old in self.places.names_of(folder) if folder else ():
+        for old, new in self.places.before(folder):
             try:
                 if Path(old).is_dir():
                     raise ValueError("Another folder has its name")
-                carry, there = self.taking(old, str(folder))
+                carry, there = self.taking(old, new)
                 carry()
                 done = there(None)
                 self.tell(self.settings.text("folderMovedDone").replace("{path}", done["folder"]).replace("{count}", str(done["chats"])), stay=False)
             except ValueError:  # or a chat of it is at work
-                moved.close(self.settings.directory, old, folder, True)
-                self.forget_stores(folder)
+                self.keep_closed([(old, new)])
+                self.forget_stores(new)
+        if inside := self.places.inside(folder):
+            self.keep_closed(inside)
+            self.forget_stores(folder, *(new for _old, new in inside))
         self.places.see([folder])
+
+    def keep_closed(self, renamed):
+        """The locks hold in the new places of these folders before anybody says that the projects are there."""
+        from .services import moved
+        for old, new in renamed:
+            if self.places.closes(old, new):
+                moved.close(self.settings.directory, old, new, True)
 
     def forget_stores(self, *folders):
         """What is held in memory of these projects' locks and libraries is read from the disk again."""
         from .services import library, locks
+        with self.lock_desk.lock:
+            self.lock_desk.chats.clear()  # one in another folder may look at these lists too
         for one in folders:
-            for kept in (self.lock_desk.lists, self.lock_desk.chats, self.lock_desk.journals):
+            for kept in (self.lock_desk.lists, self.lock_desk.journals):
                 kept.pop(locks.project_key(one), None)
             self.library.shelves.pop(library.folder_key(one), None)
             self.library.used.discard(one)
@@ -1862,11 +1874,12 @@ class Bridge(QObject):
         homes |= {values.get("default_project") or "", *(folder for space in values.get("workspaces") or [] for folder in space.get("folders") or [])}
 
         def work():
-            for home in homes | moved.known(self.settings.directory):
-                if Path(home or ".").is_dir() and home and (now := self.places.now(home)):  # renamed, and another one has its name
-                    moved.close(self.settings.directory, home, now, True)
-            self.places.see(homes - {""}, again=False)
-        self.run_task(work, lambda _done, error: error and print("Places: " + error))
+            known = (homes | moved.known(self.settings.directory)) - {""}
+            renamed = [(home, now) for home in known if (now := self.places.now(home))]
+            self.keep_closed(renamed)
+            self.places.see(known, again=False)
+            return [new for _old, new in renamed]
+        self.run_task(work, lambda renamed, error: print("Places: " + error) if error else self.forget_stores(*renamed))
 
     def folder_moved(self, identifier, args):
         """The user shows where the folder is now: the chats of the project, and all else the app keeps of it, go on there."""
@@ -5006,6 +5019,8 @@ class Bridge(QObject):
         return session
 
     def make_process(self, session, options, after=None):
+        if not session.get("temporary"):
+            self.follow(answer_checks.home(session))  # whichever way the chat began
         # On the fallback model, or a scheme block's own one, the engine gets that model's key,
         # not the main server's.
         chosen = options.get("fallback_profile") or options.get("model_profile")

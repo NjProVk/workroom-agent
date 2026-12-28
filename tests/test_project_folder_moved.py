@@ -227,10 +227,36 @@ def test_the_stricter_of_two_locks_holds_and_no_document_or_note_stays_behind(de
 
 def test_nothing_moves_when_the_locks_cannot(desk, tmp_path, monkeypatch):
     app, bridge, chats, old, new = desk
+    monkeypatch.setattr(moved, "atomic_json", lambda *_args: (_ for _ in ()).throw(OSError("The disk is full")))
+    assert "full" in ask(app, bridge, "folder_moved", id=chats[0]["id"], folder=new)["error"]
+    assert chats[0]["project"] == old and bridge.settings.values["default_project"] == old
+
+
+def test_a_list_of_locks_that_cannot_be_read_closes_the_new_place_too(desk, tmp_path):
+    app, bridge, chats, old, new = desk
+    bridge.settings.values["locks_enabled"] = True
     for path in (tmp_path / "data" / "locks").glob("*/locks.json"):
         path.write_text("{", encoding="utf-8")
-    assert ask(app, bridge, "folder_moved", id=chats[0]["id"], folder=new)["error"]
-    assert chats[0]["project"] == old and bridge.settings.values["default_project"] == old
+    assert ask(app, bridge, "folder_moved", id=chats[0]["id"], folder=new)["error"] is None and chats[0]["project"] == new
+    assert bridge.lock_desk.list(new).broken and bridge.lock_desk.check(new, {"path": str(Path(new, "web"))})["lock"]
+
+
+@pytest.mark.parametrize("where", ["inside", "above", "another way"])
+def test_what_is_closed_stays_closed_to_every_engine_that_starts_in_it(desk, tmp_path, where):
+    """A chat in a folder of the project or in the one it lies in, and one that did not begin on the page."""
+    app, bridge, chats, old, new = desk
+    bridge.settings.values["locks_enabled"] = True
+    folder = {"inside": str(Path(new, "web")), "above": str(Path(new).parent), "another way": new}[where]
+    session = bridge.store.create(folder, bridge.settings.public())
+    bridge.sessions[session["id"]] = session
+    bridge.start_process(session, bridge.engine_options(session, {}))
+    assert bridge.lock_desk.chat(folder).of(Path(new, "app.py")) is not None
+    assert chats[0]["project"] == (old if where == "above" else new)  # nobody chose that folder: only the locks came
+    bridge.lock_desk.list(new).set_rules([])  # what the user opens there stays open
+    bridge.follow(folder)
+    assert bridge.lock_desk.chat(folder).of(Path(new, "app.py")) is None
+    bridge.stop_process(session["id"])
+    spin_until(app, lambda: not bridge.tasks)
 
 
 def test_the_eye_goes_along(tmp_path):
