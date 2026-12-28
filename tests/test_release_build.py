@@ -263,6 +263,13 @@ def test_the_installer_puts_the_command_on_the_path_and_takes_it_off_again():
         assert language == "en" or f"\n{language}.TerminalCommand=" in sections["CustomMessages"]
 
 
+def test_the_installer_is_tried_on_the_build_machine_and_nowhere_else():
+    script = (ROOT / "packaging" / "windows" / "try_installer.ps1").read_text(encoding="utf-8")
+    first = next(line for line in script.splitlines() if line.startswith("if "))
+    assert first.startswith("if (-not $env:GITHUB_ACTIONS) { throw ") and script.index(first) < script.index("Invoke-Quiet $Setup")
+    assert "packaging\\windows\\try_installer.ps1" in (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+
+
 def test_the_light_archive_has_the_command_and_it_runs_where_it_is_unpacked(tmp_path):
     bundle = build_bundle()
     app = tmp_path / "source" / "app"
