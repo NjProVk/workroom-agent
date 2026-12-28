@@ -47,6 +47,7 @@ PIPED = "input.txt"  # what is led in, as the agent and the chat have it
 
 class Talk:
     steers = True  # there is a message field, and what is written in it while the agent works goes to the agent
+    draws = True   # what is on the screen can be drawn over
 
     def __init__(self, terminal, words: Words, folder: str, data, chat: str = "", text: str = "", piped: str = "", branch: str = "", listing=None, clock=time.time, environment=os.environ):
         """data: the data folder of the app. chat: the one to open ("": a new one; "last": the last one of this folder). text: a message to

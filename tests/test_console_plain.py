@@ -70,6 +70,18 @@ def test_a_list_and_its_keys_by_their_names(plain):
     assert one.wanted("get_session") == [{"id": "c"}] and one.talk.page is None
 
 
+def test_a_number_in_a_list_is_a_row_and_answers_nothing(plain):
+    rows = [{"id": name, "title": f"Чат {name}", "project": "/srv/shop", "status": "waiting" if name == "a" else "idle", "updated": "2026-12-28T10:00:00+00:00", "asks": name == "a", "agents_running": 0} for name in "ab"]
+    one = plain(sessions=rows)
+    one.line("/чаты")
+    one.answer("chat_states", {"a": "waiting", "b": "done"})
+    one.answer("chat_glance", {"question": COMMAND, "answer": "", "asked": "", "error": "", "project": "/srv/shop"})
+    assert "npm publish" in one.said and "Разрешить" not in one.said and "Enter откроет вопрос целиком" in one.said
+    for words in ("1", "2026", "1"):
+        one.line(words)
+    assert one.wanted("answer") == [] and one.wanted("allow_here") == []
+
+
 def test_the_list_a_program_was_started_for(plain):
     from sim_gui.console.chat_list import ChatList
     one = plain(sessions=[{"id": "a", "title": "Чат a", "project": "/srv/shop", "status": "idle", "updated": "2026-12-28T10:00:00+00:00"}], listing=lambda talk: ChatList(talk, alone=True))

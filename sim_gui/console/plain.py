@@ -62,6 +62,8 @@ class Typed(Story):
 
 
 class Plain(Talk):
+    draws = False
+
     def __init__(self, terminal, words, folder: str, data, **about):
         super().__init__(terminal, words, folder, data, **about)
         self.screen = Paper(terminal.write, max(40, terminal.size()[0]))

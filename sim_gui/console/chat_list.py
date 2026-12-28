@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import re
 
-from .asking import Asking
+from .asking import DIGITS, Asking
 from .keys import Key
 from .listing import Listing, Row
 from .markdown import Answer
@@ -28,6 +28,7 @@ class ChatList(Listing):
         self.alone, self.query = alone, self.find.text
         self.states, self.glances, self.trashed, self.hits = {}, {}, {}, []
         self.card = None    # (the chat, its question as a card, whether it can be answered here)
+        self.picked = None  # the answer a digit has chosen: Enter gives it, and any other sign takes both into the search
         self.asked = set()  # whose last words are on their way
         self.columns = 20, 20
         talk.ask("chat_states", self.stated)
@@ -179,19 +180,19 @@ class ChatList(Listing):
         """The card of the question, when all of it has room here; else its beginning, and that it is to be opened."""
         t, question = self.words, glance["question"]
         if not self.card or self.card[0] != one.key or self.card[1].question["id"] != question["id"]:
-            self.card = (one.key, Asking(t, question, glance.get("project") or self.talk.folder, self.talk.clock()), False)
+            self.card, self.picked = (one.key, Asking(t, question, glance.get("project") or self.talk.folder, self.talk.clock()), False), None  # what was chosen was an answer to another
         card = self.card[1]
         # The card has a margin of two cells, which the list has already: it is made that much wider, and moved over it.
         above, body, foot, _cursor = ([[At(piece.column - 2) if isinstance(piece, At) else piece for piece in (line[1:] if line and line[0] == ("  ", "") else line)] for line in part] if isinstance(part, list) else part
                                       for part in card.parts(room + 2, 1, 1000))
         about, foot, answers = [*(head if card.kind == "text" else above[:1]), *above[1:], *body], foot[:-2], len(card.choices)
-        whole = bool(answers) and len(about) + len(foot) <= most
+        whole = bool(answers) and len(about) + len(foot) <= most and self.talk.draws
         self.card = one.key, card, whole
         if not whole:
             return [*about[:most - 1], [(t("consoleOpenToAnswer"), "y")]]
         card.seen_at(self.talk.clock())
         gap = [[]] if card.kind != "text" and len(about) + len(foot) < most else []
-        return [*about, *foot[:-answers], *gap, *foot[-answers:]]
+        return [*about, *foot[:-answers], *gap, *([("› " if number == self.picked else "  ", "g"), *(At(piece.column + 2) if isinstance(piece, At) else piece for piece in line)] for number, line in enumerate(foot[-answers:]))]
 
     @property
     def nothing(self) -> str:
@@ -209,18 +210,26 @@ class ChatList(Listing):
         digits = f"1-{len(self.card[1].choices)}" if chat and self.card and self.card[0] == one.key and self.card[2] else ""
         if one is not None and one.key in self.trashed:
             return [t("consoleKeyBackFromTrash")]
+        if self.picked is not None:
+            return [t("askKeyAnswer")]
         return [*([t("consoleKeyOpen")] if one else []), *([t("consoleKeyAnswerHere", digits=digits)] if digits and not self.find.text else []), t("consoleKeyNew"),
                 *([t("consoleKeyRename"), t("consoleKeyTrash")] if chat else [])]
 
     def press(self, key: Key) -> str | None:
         one, now = self.chosen(), self.talk.struck
-        if self.typing is None and not self.find.text and key.name == "text" and one is not None and self.card and self.card[0] == one.key and self.card[2]:
-            card = self.card[1]
-            if not card.before_it(now) and (number := card.taken(key, now)) is not None and isinstance(number, int):
-                return self.answer(one, card, card.choices[number][2])
-            if key.text.isdecimal():
-                self.told = ("y", self.words("askTooSoon")) if card.hurried == now else None
+        card = self.card[1] if self.typing is None and not self.find.text and one is not None and self.card and self.card[0] == one.key and self.card[2] else None
+        picked, self.picked = self.picked if card is not None else None, None
+        if picked is not None:
+            if key.name == "enter" and not card.before_it(now) and card.chosen is None:
+                card.chosen = picked
+                return self.answer(one, card, card.choices[picked][2])
+            if key.name in ("esc", "backspace"):
                 return None
+            if key.name in ("text", "paste"):  # "2026": a year, and no answer
+                self.find.put(str(picked + 1))
+        elif card is not None and card.chosen is None and key.name == "text" and key.text in DIGITS[:len(card.choices)] and len(key.text) == 1:
+            self.picked, self.told = DIGITS.index(key.text), None
+            return None
         return super().press(key)
 
     def answer(self, one: Row, card: Asking, act: tuple) -> str | None:
