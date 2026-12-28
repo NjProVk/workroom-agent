@@ -2893,6 +2893,8 @@
   "schemeStopDelete": "停止并删除",
   "launchTaken": "此地址已有其他程序在响应。请停止它，或为服务器换一个端口。",
   "launchTakenBy": "此地址已有其他程序在响应：{name}。请停止它，或为服务器换一个端口。",
+  "preparingCopy": "正在为此聊天的独立分支准备项目副本…",
+  "schemeWaitingCopy": "正在准备项目副本；准备好后流程图会立即开始",
   "trayAdd": "添加菜单项",
   "trayNewItem": "新菜单项",
   "trayRemove": "移除菜单项",

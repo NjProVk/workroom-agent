@@ -70,8 +70,9 @@
   let desktop,
     counter = 0,
     renderQueued = false,
-    sending = false,
-    again = null, // what Enter was pressed on while a message was on its way
+    sending = new Set(), // the messages on their way, by the draft keys of their chats
+    copying = new Set(), // of those, new chats whose copy of the project is being made
+    again = null, // what Enter was pressed on while its chat's message was on its way: { key, text }
     saving = false,
     draftTimer,
     lastFrame = 0,
@@ -910,13 +911,13 @@
     setMarkup(button, waiting
       ? `${icon("close")}<svg class="send-countdown" viewBox="0 0 30 30" aria-hidden="true"><rect x="1.5" y="1.5" width="27" height="27" rx="8" pathLength="100" style="animation-duration:${waiting.delay}ms"></rect></svg>`
       : icon("arrow-up"));
-    button.disabled = !waiting && (sending || !hasPrompt);
+    button.disabled = !waiting && (sending.has(draftKey()) || !hasPrompt);
     button.setAttribute("aria-label", t(waiting ? "cancelSend" : "answer"));
     button.title = waiting ? t("cancelSend") : controls.shortcutsOf("send");
     $("#composer").classList.toggle("sending-soon", !!state.pendingSend);
     $("#composer-hint").textContent = waiting
       ? t(state.pendingSend ? "sendPending" : "sentPending").replace("{seconds}", (waiting.delay / 1000).toLocaleString(state.settings.language || "en"))
-      : t(running ? "steerHint" : "composerHint")
+      : copying.has(draftKey()) ? t("preparingCopy") : t(running ? "steerHint" : "composerHint")
       .replace(/^Enter/, controls.shortcutsOf("send"));
     // The agent's suggestion for the next message (Settings -> Agent): greyed out in the empty
     // box; Tab puts it in.
@@ -1747,6 +1748,7 @@
       if (!state.current) enter(session, draftKey()); // started with no chat open: the app has made one for it
       showSession(session);
     },
+    updateSummary: (session) => updateSummary(session),
     error: (exc) => toast(exc.message || String(exc), true),
     sure,
     shared: browserDriver,
@@ -3041,10 +3043,10 @@
 
   /* The agent asked to be shown a place on the page: the marks are the answer, wherever they are sent from. */
   async function answerWithPlaces(question) {
-    const written = { text: $("#prompt").value, points: state.points };
+    const written = { text: $("#prompt").value, points: state.points }, key = draftKey();
     $("#prompt").value = "";
     state.points = [];
-    sending = true;
+    sending.add(key);
     resizePrompt();
     renderComposer();
     pointMode.draw();
@@ -3055,15 +3057,15 @@
       giveBack(written);
       toast(error.message, true);
     } finally {
-      sending = false;
+      sending.delete(key);
       saveDraft();
       renderComposer();
     }
   }
   async function send() {
     if (state.undo) return stopRun();
-    if (sending) {
-      if ($("#prompt").value.trim() || holdsThings()) again = $("#prompt").value; // it goes when the one before it has gone
+    if (sending.has(draftKey())) {
+      if ($("#prompt").value.trim() || holdsThings()) again = { key: draftKey(), text: $("#prompt").value }; // it goes when the one before it has gone
       return;
     }
     if (state.current?.question?.on_page && state.points.length) return answerWithPlaces(state.current.question);
@@ -3163,7 +3165,7 @@
   /* fresh: the message starts a chat of its own, whichever chat is open. undo: for how long it can be
      cancelled, in milliseconds. */
   function dispatch(text, fresh = false, undo = 0) {
-    if (sending) return;
+    if (sending.has(draftKey())) return;
     if (undo) state.undo = { delay: undo, timer: setTimeout(settleSent, undo) };
     const sent = sendMessage(text, fresh, undo);
     if (state.undo) state.undo.sent = sent;
@@ -3171,11 +3173,12 @@
   }
   async function sendMessage(text, fresh, undo) {
     let gone = false;
-    sending = true;
-    again = null;
     closePopover();
     // The field is free for the next message at once; what is in it when this one has gone stays.
-    const oldDraftKey = draftKey();
+    const oldDraftKey = draftKey(), ownBranch = !state.current && (state.settings.worktree_mode || "off") !== "off";
+    sending.add(oldDraftKey);
+    if (again?.key === oldDraftKey) again = null;
+    const slow = ownBranch && setTimeout(() => { copying.add(oldDraftKey); renderComposer(); }, 700); // a small project is there sooner
     const written = { text: $("#prompt").value, attachments: state.attachments, ...things(state) };
     $("#prompt").value = "";
     state.attachments = [];
@@ -3243,11 +3246,13 @@
       giveBack(written, oldDraftKey);
       toast(locksPage.words(error) ? t(locksPage.words(error)) : error.message, true);
     } finally {
-      sending = false;
+      clearTimeout(slow);
+      copying.delete(oldDraftKey);
+      sending.delete(oldDraftKey);
       renderComposer();
-      $("#prompt").focus();
-      const next = again;
-      again = null;
+      const next = again?.key === oldDraftKey ? again.text : null;
+      if (next !== null) again = null;
+      if (gone || draftKey() === oldDraftKey) $("#prompt").focus();
       if (gone && next !== null && $("#prompt").value === next) sendKey();
     }
   }

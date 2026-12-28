@@ -1614,9 +1614,27 @@ class Bridge(QObject):
         return [folder for folder in (space or {}).get("folders", [])
                 if folder.casefold() != current and kept(str(Path(folder).resolve()).casefold()) and Path(folder).is_dir()]
 
-    def make_worktree(self, project, mode, chat_id, workspace_id) -> dict:
+    def branch_first(self, args):
+        """A new chat in a git project may work on a branch of its own (Settings -> Agent), and the copy of a large project
+        takes seconds, on a slow disk minutes. What makes it, for a thread of its own (begin_chat takes what it returns); None
+        when this chat needs none."""
+        values = self.settings.values
+        mode, project = values.get("worktree_mode", "off"), values.get("default_project", "")
+        if args.get("id") or mode == "off" or not project or not Path(project).is_dir():
+            return None
+        made = {"chat": uuid.uuid4().hex, "project": project, "workspace": values["active_workspace"], "seen": self.visible}
+        return lambda: {**made, "branch": self.make_worktree(project, mode, made["chat"], made["workspace"])}
+
+    def drop_branch(self, branch):
+        """The branch made for a chat or a run that did not begin after all: nobody has worked on it."""
+        if branch and not branch.get("shared"):
+            self.run_task(lambda: worktrees.remove(branch))
+
+    def make_worktree(self, project, mode, chat_id, workspace_id) -> dict | None:
         """The branch a new chat works on: its own ("chat"), or the one its workspace's chats share
-        ("shared"), each in a worktree in the app's data folder."""
+        ("shared"), each in a worktree in the app's data folder. None: the project is in no repository."""
+        if not worktrees.top(project):
+            return None
         if mode == "chat":
             name = "chat-" + chat_id[:8]
             branch = worktrees.PREFIX + name
@@ -1925,12 +1943,10 @@ class Bridge(QObject):
                 self.reply(identifier, True)
                 self.layers.opened(self.sessions.get(self.visible))
             elif method == "send":
-                session = self.send_message(args)
-                if args.get("lean") and session["id"] == args.get("id") and session["id"] in self.published:
-                    # The page has the chat; what is new in it went ahead of this answer.
-                    session = {**{key: value for key, value in session.items() if key not in STREAM_EXCLUDED},
-                               "options": session["options"], "lean": True}
-                self.reply(identifier, session)
+                if first := self.branch_first(args):
+                    self.background(identifier, first, lambda made: self.sent_message(args, made))
+                else:
+                    self.reply(identifier, self.sent_message(args))
             elif method == "continue":
                 self.reply(identifier, self.continue_answer(args))
             elif method == "message_edit":
@@ -2223,18 +2239,10 @@ class Bridge(QObject):
                 if not self.settings.values.get("use_mcp") or not self.settings.values.get("mcp_enabled"):
                     raise ValueError("Enable MCP and select browser in Settings")
                 session = self.session(args["id"]) if args.get("id") else None
-                project, temporary = self.chat_folder(session)
-                if not Path(project).is_dir():
-                    raise ValueError("Choose a project folder first")
-                if not session:
-                    session = self.begin_chat(args, project, temporary)
-                    # Until the first message says what the chat is about (services/chat_titles.py).
-                    session.update(title=f"{self.settings.text('browser')} · {self.settings.text('temporaryFolder') if temporary else Path(project).name}", title_by="words")
-                    if args.get("connection"):  # chosen on the new chat's page, as its first message would have it
-                        session["picked"] = {"connection": args["connection"], "model": str(args.get("model") or "")}
-                    self.visible = session["id"]  # the page opens it
-                self.open_browser(session, args)
-                self.reply(identifier, session)
+                if first := self.branch_first(args):
+                    self.background(identifier, first, lambda made: self.start_browser(args, None, made))
+                else:
+                    self.reply(identifier, self.start_browser(args, session))
             elif method == "shown":
                 if args.get("action") == "bring":  # another person's action, from a file
                     row = self.shown.bring()
@@ -2902,13 +2910,29 @@ class Bridge(QObject):
             Path(session["project"]).mkdir(parents=True, exist_ok=True)  # the system may have cleared Temp since
         return session["project"], bool(session.get("temporary"))
 
-    def begin_chat(self, args, project, temporary, draft=None) -> dict:
-        """A new chat in this folder, as its page has it chosen (args): for its first message, or for the browser before it."""
-        space = "" if temporary else self.settings.values["active_workspace"]
-        # A git project's new chat may work on a branch of its own (Settings -> Agent).
+    def start_browser(self, args, session, made=None) -> dict:
+        """The browser of a chat; before the chat's first message, of one that begins with it (made: begin_chat)."""
+        project, temporary = (made["project"], False) if made else self.chat_folder(session)
+        if not Path(project).is_dir():
+            raise ValueError("Choose a project folder first")
+        if not session:
+            session = self.begin_chat(args, project, temporary, made=made)
+            # Until the first message says what the chat is about (services/chat_titles.py).
+            session.update(title=f"{self.settings.text('browser')} · {self.settings.text('temporaryFolder') if temporary else Path(project).name}", title_by="words")
+            if args.get("connection"):  # chosen on the new chat's page, as its first message would have it
+                session["picked"] = {"connection": args["connection"], "model": str(args.get("model") or "")}
+            if not made or self.visible == made["seen"]:
+                self.visible = session["id"]  # the page opens it
+        self.open_browser(session, args)
+        return session
+
+    def begin_chat(self, args, project, temporary, draft=None, made=None) -> dict:
+        """A new chat in this folder, as its page has it chosen (args): for its first message, or for the browser before it.
+        made: with its branch, which was made ahead (branch_first)."""
+        space = made["workspace"] if made else "" if temporary else self.settings.values["active_workspace"]
         mode = self.settings.values.get("worktree_mode", "off")
-        fresh = draft["session"]["id"] if draft else uuid.uuid4().hex  # its engine may wait for it already
-        branch = self.make_worktree(project, mode, fresh, space) if mode != "off" and not temporary and worktrees.top(project) else None
+        fresh = made["chat"] if made else draft["session"]["id"] if draft else uuid.uuid4().hex  # its engine may wait for it already
+        branch = made["branch"] if made else self.make_worktree(project, mode, fresh, space) if mode != "off" and not temporary else None
         session = self.store.create(branch["path"] if branch else project, self.settings.public(), fresh)
         if args.get("mode"):
             session["mode"] = self.chat_mode(args["mode"])
@@ -2920,8 +2944,21 @@ class Bridge(QObject):
         self.sessions[session["id"]] = session
         return session
 
-    def send_message(self, args, again=None):
-        """again: pictures, files and marks of a message sent before, by the chat's copies of them (sent_with)."""
+    def sent_message(self, args, made=None) -> dict:
+        """The page's message sent, and the chat as the page gets it in answer. made: the branch of the chat it begins."""
+        try:
+            session = self.send_message(args, made=made)
+        finally:
+            if made and made["chat"] not in self.sessions:
+                self.drop_branch(made["branch"])
+        if args.get("lean") and session["id"] == args.get("id") and session["id"] in self.published:
+            # The page has the chat; what is new in it went ahead of this answer.
+            session = {**{key: value for key, value in session.items() if key not in STREAM_EXCLUDED},
+                       "options": session["options"], "lean": True}
+        return session
+
+    def send_message(self, args, again=None, made=None):
+        """again: pictures, files and marks of a message sent before, by the chat's copies of them (sent_with). made: begin_chat."""
         text = str(args.get("text", "")).strip()
         if not text or len(text) > 250000:
             raise ValueError("Enter a message shorter than 250,000 characters")
@@ -2955,8 +2992,8 @@ class Bridge(QObject):
         if session is not None and session.get("worktree") and not Path(session["project"]).is_dir():
             # Its branch was deleted (from another chat on it): the chat works in the project again.
             session["project"] = session.pop("worktree")["project"]
-        draft = self.ready.waiting_draft(self.settings.values.get("default_project", "")) if session is None else None
-        project, temporary = self.chat_folder(session, draft)
+        draft = self.ready.waiting_draft(self.settings.values.get("default_project", "")) if session is None and made is None else None
+        project, temporary = (made["project"], False) if made else self.chat_folder(session, draft)
         if not Path(project).is_dir():
             raise ValueError("Choose an existing project folder first")
         if session is not None:
@@ -2997,14 +3034,15 @@ class Bridge(QObject):
                 self.end_work(session, args, engine)
         if session is None:
             draft = self.ready.take_draft() if draft else None
-            session = self.begin_chat(args, project, temporary, draft)
+            session = self.begin_chat(args, project, temporary, draft, made)
             # Made for this message: taking the message back may take the chat with it.
             self.fresh_sessions.add(session["id"])
             if draft:
                 self.take_process(session, draft["options"], draft["process"])
             # A console opened in the new chat before this message is now this chat's own.
             self.terminal_host.adopt(str(args.get("terminal_draft") or ""), session["id"])
-        if not args.get("automatic") and not args.get("scheduled") and not args.get("split"):
+        if not args.get("automatic") and not args.get("scheduled") and not args.get("split") and \
+                (not made or self.visible == made["seen"]):  # another chat may have been opened while its branch was made
             self.visible = session["id"]
         session.pop("connection_gone", None)
         self.settings.connection_works(current.get("connection"))

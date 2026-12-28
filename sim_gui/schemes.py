@@ -498,7 +498,7 @@ class SchemeRunner(QObject):
         return self.public()
 
     # A run -------------------------------------------------------------------------------------
-    def start(self, scheme_id: str, task: str, origin: dict | None = None) -> dict:
+    def start(self, scheme_id: str, task: str, origin: dict | None = None, made: dict | None = None) -> dict:
         """A run of the scheme on the task. `origin` is who started it from outside (a webhook):
         its `title` names the run, and it hears when the run `started`, could not start (`failed`)
         and is `done`."""
@@ -530,16 +530,14 @@ class SchemeRunner(QObject):
             self.waiting.append((scheme_id, task, origin))
             self.bridge.start_probe()
             return {"waiting": True, **self.public()}
-        run_id = uuid.uuid4().hex[:12]
+        if scheme.get("worktree") and made is None:
+            self.copy_first(scheme, project, task, origin)
+            return {"waiting": "copy", **self.public()}
+        run_id, branch = (made["run"], made["branch"]) if made else (uuid.uuid4().hex[:12], None)
         title = str((origin or {}).get("title") or task.splitlines()[0])[:60]
         space = self.bridge.workspace_of(project=project)
-        branch = None
-        if scheme.get("worktree"):
-            from .services import worktrees
-            if worktrees.top(project):
-                branch = worktrees.create(self.settings.directory, project, f"scheme-{run_id[:8]}",
-                                          f"{worktrees.PREFIX}{worktrees.slug(scheme['name'])}-{run_id[:6]}")
-                project = branch["path"]
+        if branch:
+            project = branch["path"]
         parent = self.bridge.store.create(project, self.settings.public())
         if branch:
             parent["worktree"] = branch  # its chat's menu merges the branch or deletes it
@@ -573,6 +571,32 @@ class SchemeRunner(QObject):
         self.bridge.notify("schemes", public)
         return {"run": run_id, "chat": parent["id"], **public}
 
+    def copy_first(self, scheme: dict, project: str, task: str, origin: dict | None):
+        """A run on a branch of its own starts once that is there: the copy of a large project takes seconds, and is made aside."""
+        from .services import worktrees
+        run = uuid.uuid4().hex[:12]
+
+        def work():
+            return worktrees.create(self.settings.directory, project, f"scheme-{run[:8]}", f"{worktrees.PREFIX}{worktrees.slug(scheme['name'])}-{run[:6]}") \
+                if worktrees.top(project) else None
+
+        def there(branch, error):
+            try:
+                if error is not None:
+                    raise ValueError(error)
+                self.start(scheme["id"], task, origin, {"run": run, "branch": branch})
+            except ValueError as exc:
+                self.refused(origin, exc)
+            finally:
+                if run not in self.runs:
+                    self.bridge.drop_branch(branch)
+        self.bridge.run_task(work, there)
+
+    def refused(self, origin: dict | None, exc: ValueError):
+        self.bridge.notify("scheme_error", str(exc))
+        if callable((origin or {}).get("failed")):
+            origin["failed"](str(exc))
+
     def tools_known(self):
         """The engine's tool list came in: the runs that waited for it start."""
         waiting, self.waiting = self.waiting, []
@@ -580,9 +604,7 @@ class SchemeRunner(QObject):
             try:
                 self.start(scheme_id, task, origin)
             except ValueError as exc:
-                self.bridge.notify("scheme_error", str(exc))
-                if callable((origin or {}).get("failed")):
-                    origin["failed"](str(exc))
+                self.refused(origin, exc)
         if waiting:
             self.bridge.notify("schemes", self.public())
 

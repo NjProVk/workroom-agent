@@ -2893,6 +2893,8 @@
   "schemeStopDelete": "Dừng và xóa",
   "launchTaken": "Một chương trình khác đang trả lời tại địa chỉ này. Hãy dừng nó hoặc đặt cổng khác cho máy chủ.",
   "launchTakenBy": "Một chương trình khác đang trả lời tại địa chỉ này: {name}. Hãy dừng nó hoặc đặt cổng khác cho máy chủ.",
+  "preparingCopy": "Đang tạo bản sao dự án cho nhánh riêng của cuộc trò chuyện…",
+  "schemeWaitingCopy": "Đang tạo bản sao dự án; sơ đồ sẽ chạy ngay khi có bản sao",
   "trayAdd": "Thêm mục",
   "trayNewItem": "Mục mới",
   "trayRemove": "Xóa mục",

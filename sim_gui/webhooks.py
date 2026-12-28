@@ -137,6 +137,7 @@ class WebhookServer(QObject):
         self.httpd = None
         self.trouble = None  # why it does not listen: an OSError
         self.box_lock = threading.Lock()  # a call taken up by the window, or given up by its caller
+        self.preparing = 0  # calls whose branch is being made
         self.runs: dict[str, dict] = {}
         self.history: dict[str, dict] = {}
         self.asked.connect(self.on_asked)
@@ -302,8 +303,16 @@ class WebhookServer(QObject):
             if box.get("abandoned"):
                 return  # the caller was told to try again; this one must not start as well
             box["started"] = True
+        self.answer(box, lambda: getattr(self, "handle_" + box["kind"])(box["payload"]))
+
+    def answer(self, box, handle):
+        """handle() has the answer, or (work, then): what takes long is done aside, and then(its result, its error) has it."""
         try:
-            box["result"] = getattr(self, "handle_" + box["kind"])(box["payload"])
+            result = handle()
+            if callable(result[0]):
+                work, then = result
+                return self.bridge.run_task(work, lambda made, error: self.answer(box, lambda: then(made, error)))
+            box["result"] = result
         except ValueError as exc:
             box["result"] = (400, {"ok": False, "error": str(exc)})
         except Exception as exc:  # the caller gets the reason, the app goes on
@@ -338,15 +347,38 @@ class WebhookServer(QObject):
             return 404, {"ok": False, "error": "Unknown webhook or wrong token"}
         if not hook.get("enabled", True):
             return 409, {"ok": False, "error": "This webhook is switched off"}
-        if len(self.runs) >= 4:
+        if len(self.runs) + self.preparing >= 4:
             return 429, {"ok": False, "error": "Four webhook runs are working already; try again later"}
-        chat = self.start(hook, payload["data"])
-        base = self.base_url()
-        return 202, {"ok": True, "chat_id": chat, "status_url": f"{base}/runs/{chat}" if base else ""}
+
+        def begun(branch=None):
+            chat, base = self.start(hook, payload["data"], branch), self.base_url()
+            return 202, {"ok": True, "chat_id": chat, "status_url": f"{base}/runs/{chat}" if base else ""}
+        if not hook.get("worktree") or hook.get("scheme") or not Path(hook["project"]).is_dir():
+            return begun()
+
+        def made(branch, error):
+            self.preparing -= 1
+            if error is not None:
+                raise ValueError(error)
+            try:
+                return begun(branch)
+            except Exception:
+                self.bridge.drop_branch(branch)
+                raise
+        self.preparing += 1
+        return lambda: self.own_branch(hook), made
+
+    def own_branch(self, hook: dict) -> dict | None:
+        """Each call on a branch of its own: what arrived and the agent's work stay in its worktree. None: no repository."""
+        from .services import worktrees
+        if not worktrees.top(hook["project"]):
+            return None
+        key = secrets.token_hex(4)
+        return worktrees.create(self.settings.directory, hook["project"], f"hook-{key}", f"{worktrees.PREFIX}{worktrees.slug(hook['name'])}-{key}")
 
     # A run -----------------------------------------------------------------------------------
-    def start(self, hook: dict, data: dict) -> str:
-        """One call: the agent in the webhook's folder, or the webhook's scheme."""
+    def start(self, hook: dict, data: dict, branch: dict | None = None) -> str:
+        """One call: the agent in the webhook's folder (branch: in its own copy of it), or the webhook's scheme."""
         if hook.get("scheme"):
             return self.start_scheme(hook, data)
         project = Path(hook["project"])
@@ -358,15 +390,8 @@ class WebhookServer(QObject):
             self.bridge.channels.notify("failed", f"Workroom Agent · {hook['name']}", str(exc))
             raise
         own = str(project)
-        branch = None
-        if hook.get("worktree"):
-            # Each call on a branch of its own: what arrived and the agent's work stay in its worktree.
-            from .services import worktrees
-            if worktrees.top(own):
-                key = secrets.token_hex(4)
-                branch = worktrees.create(self.settings.directory, own, f"hook-{key}",
-                                          f"{worktrees.PREFIX}{worktrees.slug(hook['name'])}-{key}")
-                project = Path(branch["path"])
+        if branch:
+            project = Path(branch["path"])
         parts, first = self.incoming(hook, data, project, "This chat was started by")
         session = self.bridge.store.create(str(project), self.settings.public())
         if branch:

@@ -220,7 +220,8 @@ def test_a_webhook_call_works_and_commits_on_a_branch_of_its_own(repo, tmp_path,
     try:
         made = bridge.webhooks.save({"name": "Price repair", "project": str(repo), "git": "commit", "worktree": True,
                                      "permission_mode": "bypassPermissions"})
-        chat = bridge.webhooks.start(made["hooks"][0], {"message": "The price is wrong", "files": [{"name": "log.txt", "content": "x"}]})
+        hook = made["hooks"][0]
+        chat = bridge.webhooks.start(hook, {"message": "The price is wrong", "files": [{"name": "log.txt", "content": "x"}]}, bridge.webhooks.own_branch(hook))
         session = bridge.sessions[chat]
         work = Path(session["project"])
         branch = session["worktree"]["branch"]
@@ -245,12 +246,12 @@ def test_a_schemes_run_works_on_a_branch_of_its_own(repo, tmp_path, monkeypatch)
                                      "blocks": [{"id": "fix", "name": "Fixer", "prompt": "Fix it.", "start": True, "main": True, "tools": "all"}],
                                      "links": []})
         assert saved["schemes"][0]["worktree"] is True
-        result = bridge.schemes.start(saved["id"], "Fix the price")
-        run = next(row for row in bridge.schemes.runs.values())
+        assert bridge.schemes.start(saved["id"], "Fix the price")["waiting"] == "copy"
+        spin_until(app, lambda: bridge.schemes.runs, timeout=20)
+        [run] = bridge.schemes.runs.values()
         parent = bridge.sessions[run["chat"]]
         assert run["project"] == parent["project"] and parent["worktree"]["branch"].startswith("workroom/night-fix-")
         assert Path(run["project"]).resolve() != repo.resolve() and run["git_before"] == {}
         bridge.schemes.stop(run["id"])
-        assert result["runs"]
     finally:
         bridge.close()

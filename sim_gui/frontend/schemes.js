@@ -1361,7 +1361,7 @@ window.SchemesPage = (function schemesPage() {
             view.data = await rpc("scheme_run", { id: view.scheme.id, task });
             view.task = "";
             // The first run of a block with chosen tools waits for the engine's tool list.
-            toast(t(view.data.waiting ? "schemeWaitingTools" : "schemeStarted"));
+            toast(t(view.data.waiting === "copy" ? "schemeWaitingCopy" : view.data.waiting ? "schemeWaitingTools" : "schemeStarted"));
             view.awaiting = view.data.waiting ? Date.now() : 0;
             draw();
             poll();

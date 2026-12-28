@@ -2927,6 +2927,8 @@
   "schemeStopDelete": "Arrêter et supprimer",
   "launchTaken": "Un autre programme répond déjà à cette adresse. Arrêtez-le ou donnez un autre port au serveur.",
   "launchTakenBy": "Un autre programme répond déjà à cette adresse : {name}. Arrêtez-le ou donnez un autre port au serveur.",
+  "preparingCopy": "Copie du projet en cours pour la branche propre à cette discussion…",
+  "schemeWaitingCopy": "Copie du projet en cours ; le schéma démarrera dès qu’elle sera prête",
   "trayAdd": "Ajouter un élément",
   "trayNewItem": "Nouvel élément",
   "trayRemove": "Supprimer l’élément",

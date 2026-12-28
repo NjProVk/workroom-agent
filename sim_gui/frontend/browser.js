@@ -3,7 +3,7 @@ window.BrowserPanel = {
   /* page: the large view in a tab of its own; openPage opens that tab. shared holds who drives
      the browser, so the side panel and the tab agree. extras: what else is done in the panel (point_mode.js,
      shown_record.js), each with its own part of it. */
-  create({ rpc, escape, icon, t, session, chosen, showSession, settings, error, sure, page = false, openPage = null, extras = [],
+  create({ rpc, escape, icon, t, session, chosen, showSession, updateSummary, settings, error, sure, page = false, openPage = null, extras = [],
            shared = { takenOver: null } }) {
     let root = null,
       timer = null,
@@ -322,7 +322,10 @@ window.BrowserPanel = {
       busy = true;
       controls();
       try {
+        const here = session()?.id;
+        status(t("starting"));
         const value = await rpc("browser_start", chosen());
+        if (session()?.id !== here) return updateSummary(value); // another chat was opened while this one's folder was made
         showSession(value);
         mountedSession = value.id;
         const token = generation;

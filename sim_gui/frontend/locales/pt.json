@@ -2927,6 +2927,8 @@
   "schemeStopDelete": "Parar e excluir",
   "launchTaken": "Outro programa já responde neste endereço. Pare-o ou dê outra porta ao servidor.",
   "launchTakenBy": "Outro programa já responde neste endereço: {name}. Pare-o ou dê outra porta ao servidor.",
+  "preparingCopy": "Preparando uma cópia do projeto para a branch própria do chat…",
+  "schemeWaitingCopy": "Preparando uma cópia do projeto; o esquema começa assim que ela estiver pronta",
   "trayAdd": "Adicionar item",
   "trayNewItem": "Novo item",
   "trayRemove": "Remover item",

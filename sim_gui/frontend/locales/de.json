@@ -2913,6 +2913,8 @@
   "schemeStopDelete": "Stoppen und löschen",
   "launchTaken": "Unter dieser Adresse antwortet bereits ein anderes Programm. Beenden Sie es oder geben Sie dem Server einen anderen Port.",
   "launchTakenBy": "Unter dieser Adresse antwortet bereits ein anderes Programm: {name}. Beenden Sie es oder geben Sie dem Server einen anderen Port.",
+  "preparingCopy": "Kopie des Projekts für den eigenen Branch des Chats wird erstellt…",
+  "schemeWaitingCopy": "Kopie des Projekts wird erstellt; der Ablauf startet, sobald sie fertig ist",
   "trayAdd": "Eintrag hinzufügen",
   "trayNewItem": "Neuer Eintrag",
   "trayRemove": "Eintrag entfernen",

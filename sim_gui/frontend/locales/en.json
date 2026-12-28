@@ -2844,6 +2844,8 @@
   "schemeStopDelete": "Stop and delete",
   "launchTaken": "Another program already answers at this address. Stop it, or give this server another port.",
   "launchTakenBy": "Another program already answers at this address: {name}. Stop it, or give this server another port.",
+  "preparingCopy": "Making a copy of the project for this chat’s own branch…",
+  "schemeWaitingCopy": "Making a copy of the project; the scheme starts as soon as it is there",
   "trayAdd": "Add an item",
   "trayNewItem": "New item",
   "trayRemove": "Remove the item",

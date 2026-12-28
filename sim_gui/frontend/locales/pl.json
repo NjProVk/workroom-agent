@@ -2953,6 +2953,8 @@
   "schemeStopDelete": "Zatrzymaj i usuń",
   "launchTaken": "Pod tym adresem odpowiada już inny program. Zatrzymaj go albo daj serwerowi inny port.",
   "launchTakenBy": "Pod tym adresem odpowiada już inny program: {name}. Zatrzymaj go albo daj serwerowi inny port.",
+  "preparingCopy": "Przygotowuję kopię projektu dla własnej gałęzi czatu…",
+  "schemeWaitingCopy": "Przygotowuję kopię projektu; schemat ruszy, gdy tylko będzie gotowa",
   "trayAdd": "Dodaj pozycję",
   "trayNewItem": "Nowa pozycja",
   "trayRemove": "Usuń pozycję",

@@ -391,18 +391,22 @@ class TaskQueue:
                 return
             task.update(status="running", started=time.time(), run=self.run["id"], note=None)
             try:
-                task["chat"] = self.begin(task)
+                self.begin(task)
                 return
             except Exception as exc:
-                task.update(status="failed", finished=time.time(), note={"key": "queueNoteError", "detail": str(exc)[:300]})
-                if not self.options["continue_on_error"]:
-                    self.finish_run()
+                if not self.not_begun(task, exc):
                     return
 
-    def begin(self, task) -> str:
-        """The task's own chat, with the task as its first message."""
+    def not_begun(self, task, reason) -> bool:
+        """Whether the queue goes on without it."""
+        task.update(status="failed", finished=time.time(), note={"key": "queueNoteError", "detail": str(reason)[:300]})
+        if not self.options["continue_on_error"]:
+            self.finish_run()
+        return self.options["continue_on_error"]
+
+    def begin(self, task):
+        """The task's own chat, with the task as its first message (open)."""
         from .bridge import temporary_folder
-        from .services import worktrees
         bridge, values = self.bridge, self.bridge.settings.values
         folder, temporary = task["folder"], not task["folder"]
         if folder and not Path(folder).is_dir():
@@ -411,9 +415,26 @@ class TaskQueue:
         project = temporary_folder() if temporary else folder
         space = None if temporary else bridge.workspace_of(project=project)
         fresh, mode = uuid.uuid4().hex, values.get("worktree_mode", "off")
-        # A git project's task may work on a branch of its own, as a new chat does (Settings -> Agent).
-        branch = bridge.make_worktree(project, mode, fresh, space["id"] if space else "") \
-            if mode != "off" and not temporary and worktrees.top(project) else None
+        if mode == "off" or temporary:
+            return self.open(task, project, space, fresh, None, temporary)
+        run = self.run["id"]
+
+        def made(branch, error):
+            if task not in self.tasks or task["status"] != "running" or task["run"] != run:
+                return bridge.drop_branch(branch)  # taken out of the queue meanwhile
+            try:
+                if error is not None:
+                    raise ValueError(error)
+                self.open(task, project, space, fresh, branch)
+            except Exception as exc:
+                if self.not_begun(task, exc):
+                    self.advance()
+            self.changed()
+        # A git project's task may work on a branch of its own, as a new chat does (Settings -> Agent): made aside.
+        bridge.run_task(lambda: bridge.make_worktree(project, mode, fresh, space["id"] if space else ""), made)
+
+    def open(self, task, project, space, fresh, branch, temporary=False):
+        bridge = self.bridge
         session = bridge.store.create(branch["path"] if branch else project, bridge.settings.public(), fresh)
         if branch:
             session["worktree"] = branch
@@ -427,7 +448,7 @@ class TaskQueue:
         except Exception:
             bridge.mark(session, True)  # the chat stays, empty, with the reason in the task's note
             raise
-        return session["id"]
+        task["chat"] = session["id"]
 
     def finish_run(self):
         self.run.update(state="idle", finished=time.time())

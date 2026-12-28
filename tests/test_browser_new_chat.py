@@ -8,10 +8,11 @@ import subprocess
 
 import pytest
 from playwright.sync_api import expect
+from PySide6.QtCore import QCoreApplication
 
 from sim_gui.engine.process import AgentProcess
 from test_frontend import page  # noqa: F401 (fixture)
-from test_qt_bridge import bridge_with_chat
+from test_qt_bridge import bridge_with_chat, spin_until
 
 
 @pytest.fixture
@@ -27,6 +28,7 @@ def start(bridge, **args):
     said = []
     bridge.response.connect(said.append)
     bridge.request(json.dumps({"id": "b", "method": "browser_start", "args": args}))
+    spin_until(QCoreApplication.instance(), lambda: said, timeout=20)  # a chat's own branch is made aside
     bridge.response.disconnect(said.append)
     told = json.loads(said[-1])
     assert told["error"] is None, told["error"]
