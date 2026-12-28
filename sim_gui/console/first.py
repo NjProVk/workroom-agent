@@ -148,8 +148,10 @@ class First(Listing):
                 self.asking = self.then = None  # its answer comes to nobody
             return None
         if key.name == "esc" and self.step != "servers" and not self.find.text:
-            self.server = None
-            return self.go("servers")
+            came, self.server = (self.server or {}).get("id") if self.step == "models" else "cloud", None
+            self.go("servers")
+            self.at = next((row.key for row in self.shown if row.key == came), "cloud" if came else "other")  # back to the row it was entered by
+            return None
         before = self.at
         did = super().press(key)
         if self.at != before:

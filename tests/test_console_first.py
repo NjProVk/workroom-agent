@@ -105,6 +105,18 @@ def test_another_address_asks_for_a_key_only_when_the_server_does(desk):
     assert one.shows("› http://192.168.1.5:8080")  # what was typed stands there, to be put right
 
 
+def test_esc_goes_back_to_the_row_it_was_entered_by(desk):
+    one = desk(found=[OLLAMA])
+    one.press("4", "\r", "\x1b", pause=1)
+    one.wait(0.1)
+    assert one.shows("›  4  OpenRouter")
+    one.press("1", "\r")
+    assert one.shows("Какая модель, Ollama?")
+    one.press("\x1b", pause=1)
+    one.wait(0.1)
+    assert one.shows("›  1  Ollama")
+
+
 def test_a_server_that_was_started_meanwhile_is_found(desk):
     one = desk(found=[])
     one.press("\r")
