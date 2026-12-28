@@ -1133,13 +1133,18 @@ class Worker:
         own_key = os.environ.pop("AGENT_SIM_API_KEY", "")
         if not (command.get("secrets") or {}).get("env_key", True):
             own_key = ""  # it was given for another server than this chat's
-        from agent_sim.core.config import get_settings
-        settings = get_settings()
-        from agent_sim.core.config import get_config_path
-        from sim_gui.services.settings import engine_key
-        ini = get_config_path()
-        settings.api_key = command.get("api_key") or own_key or (
-            engine_key(ini.read_text(encoding="utf-8"), options.get("ollama_host")) if ini else "")
+        from agent_sim.core import config
+        from sim_gui.services.settings import console_text, engine_key
+        ini = config.get_config_path()
+        try:
+            settings = config.get_settings()
+        except config.SettingsError as error:
+            # A mistake in the console's file: the chats do not depend on it, and go on without it.
+            self.follow_language(options.get("language") or "en")
+            emit("notice", str(error))
+            config.CONFIG_PATHS = []
+            settings = config.get_settings()
+        settings.api_key = command.get("api_key") or own_key or (engine_key(console_text(ini), options.get("ollama_host")) if ini else "")
         settings.files_base_path = str(project)
         for key in ENGINE_KEYS:
             value = options.get(key)
@@ -1241,7 +1246,9 @@ class Worker:
                   # Deep research is the app's own: its tools and its part of the prompt are added to the
                   # agent's usual ones (desktop_tools, context_parts), not put in their place.
                   "deep_research": False, "use_skills": options.get("skills_enabled", True),
-                  "plan_read": options.get("plan_read", True)}
+                  "plan_read": options.get("plan_read", True),
+                  # The app puts its own generation parameters into each request (set_overrides); the engine's config.ini is the console's.
+                  "own_sampling": False}
         accepted = inspect.signature(model_class).parameters
         emit("status", {"startup": "Creating model"})
         self.model = model_class(**{k: v for k, v in kwargs.items() if k in accepted})

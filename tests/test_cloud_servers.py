@@ -153,6 +153,31 @@ def test_the_engines_own_key_stays_with_the_engines_own_server(tmp_path, monkeyp
     assert module.engine_key("[agent_sim]\nmodel = x\n", "http://localhost:11434") == ""
 
 
+KNOWN = "[agent_sim]\nollama_host = http://127.0.0.1:1/v1\napi_key = K\nmodel = m\n"
+
+
+@pytest.mark.parametrize("written", [
+    KNOWN.encode(), KNOWN.encode("utf-8-sig"), KNOWN.encode("utf-16"), KNOWN.partition("\n")[2].encode(),
+    KNOWN.replace("http://", "").encode(), KNOWN.replace("/v1", "/v1 ; mine").encode()])
+def test_the_window_reads_the_consoles_file_as_the_console_does(tmp_path, monkeypatch, written):
+    """Its connection and its key: a file without [agent_sim], or saved by Notepad, kept the window from opening."""
+    from sim_gui.services import settings as module
+    for key in module.ENGINE_KEYS:
+        monkeypatch.delenv("AGENT_SIM_" + key.upper(), raising=False)
+    (tmp_path / "config.ini").write_bytes(written)
+    assert module.engine_defaults(tmp_path) == {"ollama_host": "http://127.0.0.1:1/v1", "model": "m"}
+    assert module.engine_key(module.console_text(tmp_path / "config.ini"), "http://127.0.0.1:1/v1") == "K"
+
+
+@pytest.mark.parametrize("wrong", [b"[agent_sim]\nmodel = m\nmodel = n\n", b"just words\n", b"[agent-sim]\nmodel = m\n", b"\xff\xfe\x00", b"\x98\x98 = \x98\n", b""])
+def test_the_window_opens_whatever_stands_in_the_consoles_file(tmp_path, monkeypatch, wrong):
+    from sim_gui.services import settings as module
+    for key in module.ENGINE_KEYS:
+        monkeypatch.delenv("AGENT_SIM_" + key.upper(), raising=False)
+    (tmp_path / "config.ini").write_bytes(wrong)
+    assert module.engine_defaults(tmp_path) == {} and module.engine_key(module.console_text(tmp_path / "config.ini"), "http://127.0.0.1:1/v1") == ""
+
+
 def test_a_key_saved_before_belongs_to_the_server_in_use(tmp_path):
     settings = Settings(tmp_path)
     settings.save({"ollama_host": "https://openrouter.ai/api/v1", "api_key": "sk-or"})

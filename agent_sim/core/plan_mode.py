@@ -111,17 +111,24 @@ def plan_command(argument: str = "") -> str:
     """Human-only command; explicit approve applies to the saved pending proposal."""
     action = argument.strip().lower() or "status"
     state = get_plan_state()
+
+    def told(key, **params):
+        return f"{t('system')} {t(key, **params)}"
+
     if action in {"on", "enter"}:
-        return enter_plan_mode()
+        enter_plan_mode()
+        return told("plan.on")
     if action == "approve":
         with _lock:
-            return _approve(state)
+            waiting = state.status == "pending_approval"
+            _approve(state)
+        return told("plan.approved", mode=get_permission_context().mode) if waiting else told("plan.nothing")
     if action in {"reject", "cancel", "off"}:
         context = get_permission_context()
         context.mode = context.pre_plan_mode or "default"
         context.pre_plan_mode = None
         state.status = "rejected"
-        return "Plan rejected by the user. The proposal is not authorized for execution."
+        return told("plan.off")
     if action != "status":
         return f"{t('system')} /plan on|status|approve|reject"
     return f"{t('system')} " + t("plan.status", id=state.identifier or t("none"), status=state.status,

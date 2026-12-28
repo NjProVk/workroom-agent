@@ -294,12 +294,15 @@ Mac پر **ترتیبات ← ایپ کے بارے میں ← شارٹ کٹ بن
 یہی انسٹالیشن ٹرمینل ایجنٹ کے طور پر بھی چلتی ہے۔ `--cli` موجودہ ٹرمینل میں انجن کا کنسول چلاتا ہے۔ یہ اسی فولڈر میں کام کرتا ہے جہاں سے شروع کیا گیا۔ اس کے لیے Qt لوڈ نہیں ہوتا۔
 
 ```powershell
+.\setup.bat --console           # صرف کنسول: ایک گیگا بائٹ کے بجائے 300 MB، ونڈو کے بغیر (./setup.sh --console)
 .\start-cli.bat                 # کلون سے (macOS اور Linux پر ./start-cli.sh)
 .\start-cli.bat --mode chat     # تمام دلائل کنسول کو جاتے ہیں۔ --help ان کی فہرست دکھاتا ہے
 workroom-cli.cmd                # Windows بلڈز میں Workroom Agent.exe کے ساتھ
 ```
 
 macOS اور Linux بلڈز میں لانچر `--cli` کے ساتھ چلائیں (`./workroom-agent --cli` یا `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`)۔ کنسول کنکشن کی ترتیبات `agent_sim/config.ini` یا `~/.agent_sim/config.ini` سے پڑھتا ہے۔ کنفیگریشن بنانے کے لیے `agent_sim/config.ini.example` کی نقل لیں۔ تیار بلڈ کے ساتھ `~/.agent_sim/config.ini` استعمال کریں کیونکہ اپ ڈیٹ ایپ کا فولڈر بدل دیتی ہے۔
+
+اسکرپٹ میں `--single "پیغام"` ایک پیغام مکمل کر کے ایگزٹ کوڈ کے ساتھ ختم ہو جاتا ہے۔ کلیدیں، فولڈر اور باقی سب [گائیڈ](docs/GUIDE.ur.md) میں ہے۔
 
 </details>
 

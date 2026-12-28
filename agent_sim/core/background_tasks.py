@@ -31,6 +31,8 @@ class BackgroundTask:
     # The agent already has the result (task_wait, or task_output after it ended): no notice.
     delivered: bool = False
     waiting: int = 0
+    # The person let it go on after the program that started it.
+    kept: bool = False
     # A command that began in the foreground: what is to be let go of once it has ended, its last output first.
     finish: object = None
 
@@ -257,13 +259,20 @@ class BackgroundTaskManager:
         return f"Stopped task {task_id}; its owned process tree was terminated."
 
 
+    def running(self) -> list[BackgroundTask]:
+        with self._lock:
+            return [task for task in self.tasks.values() if not task.done.is_set() and not task.kept]
+
+    def keep(self, tasks) -> None:
+        for task in tasks:
+            task.kept = True
+
     def stop_all(self) -> int:
         """Every command still running in the background, stopped: the engine is closing, and a
         command it no longer knows would keep its port and its files with nobody to stop it."""
-        with self._lock:
-            running = [task_id for task_id, task in self.tasks.items() if not task.done.is_set()]
-        for task_id in running:
-            self.stop(task_id)
+        running = self.running()
+        for task in running:
+            self.stop(task.id)
         return len(running)
 
 

@@ -9,8 +9,7 @@ import base64
 from pathlib import Path
 
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, Qt
-from PySide6.QtGui import QImage
-from PySide6.QtWidgets import QFileDialog
+from .qt_parts import QFileDialog, QImage
 
 from .services import cvss, finding_reports, weaknesses
 from .program_page import file_name

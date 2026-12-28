@@ -19,7 +19,7 @@ import uuid
 
 ENGINE_DIR = Path(__file__).resolve().parents[1]
 
-NAMES = ("home", "sessions", "external_access", "runtime_project", "chat_dumps", "mcp_allow_list", "mcp_tool_prints",
+NAMES = ("home", "sessions", "external_access", "runtime_project", "own_project", "chat_dumps", "mcp_allow_list", "mcp_tool_prints",
          "mcp_known", "ssh_logs")
 _overrides: dict[str, Path] = {}
 
@@ -89,10 +89,16 @@ def external_access_file() -> Path:
 
 
 def runtime_project_file() -> Path:
-    """The project /set-project chose last, read by MCP servers and the shell tools."""
+    """The project /set-project chose last, in whichever console: for MCP servers that run on their own. No console takes its
+    folder from here: one would move all the others."""
     if "runtime_project" in _overrides:
         return _overrides["runtime_project"]
     return _existing(ENGINE_DIR / ".runtime_project") or home() / "runtime-project.txt"
+
+
+def own_project_file() -> Path:
+    """The project of this very process, read by the MCP servers it starts; a console has a file of its own in its session."""
+    return _overrides.get("own_project") or runtime_project_file()
 
 
 def chat_dumps_dir() -> Path:

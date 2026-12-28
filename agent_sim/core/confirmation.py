@@ -121,9 +121,56 @@ def normalize_answer(value: str) -> str:
     return value
 
 
-class _ActionPrompt(Prompt):
+class ToolStopped(Exception):
+    """Ctrl+K on a question: this call is stopped, and the turn goes on."""
+
+
+def somebody_there() -> bool:
+    """Whether a person sits at the console: a line of a script or of a pipe is not one."""
+    from agent_sim.ui.live_keys import at_terminal
+    return at_terminal()
+
+
+class _Asked(Prompt):
+    """A question of the console, answered on a line of its own that Ctrl+C leaves at once."""
+
+    @classmethod
+    def get_input(cls, console, prompt, password, stream=None):
+        if not somebody_there():
+            return console.input(prompt, password=password, stream=stream)
+        from agent_sim.ui.live_keys import read_line
+        return read_line(prompt, console)
+
+
+class _ActionPrompt(_Asked):
+    def on_validate_error(self, value, error):
+        """Rich itself says it in English only."""
+        key = "tui.typeAllow" if "a" in self.choices else "tui.type" if "r" in self.choices else ""
+        self.console.print(t(key) if key else " / ".join(self.choices), markup=False)
+
     def process_response(self, value: str) -> str:
         return super().process_response(normalize_answer(value))
+
+
+def _let_the_keyboard_rest() -> None:
+    """The question is on the screen: what is being typed was not meant for it."""
+    from agent_sim.ui.console import question_shown
+    question_shown(_cancelled)
+
+
+def _stop_turn() -> None:
+    """Ctrl+C on a question: the answer is no, and the turn stops with it."""
+    from agent_sim.core.run_control import get_active_control
+    control = get_active_control()
+    if control is not None and control.running:
+        control.request_cancel()
+
+
+def _stop_call() -> None:
+    from agent_sim.core.tool_control import _current_tool_call
+    call = _current_tool_call.get()
+    if call is not None:
+        call.request_stop("The user stopped the tool (Ctrl+K).")
 
 
 def confirm_action(message: str, title: str | None = None, default: bool = True,
@@ -187,19 +234,45 @@ def _confirm_action(message, title, default, is_allowed, allow_session, session_
                     QUESTION_EXTRA.reset(token)
                 return str(reason or "")
             return decide(answer, read_reason)
+        there = somebody_there()
+        default = default and there  # an empty line of a script is no consent
         from agent_sim.ui.console import suspend_stream_ui
 
         # Keep classic's Live/key reader suspended for both the choice and its reason.
         with _prompt_lock, suspend_stream_ui():
             console.print(Panel(Text(message), title=Text(title, style=color), border_style=color))
             console.print(legend, markup=False)
-            answer = _ActionPrompt.ask(t("confirm.ask"), choices=choices, default="y" if default else "n",
-                                       console=console)
-            return decide(answer, lambda: Prompt.ask(t("confirm.reason"), default="", console=console))
-    except (KeyboardInterrupt, EOFError):
+            _let_the_keyboard_rest()
+            try:
+                answer = _ActionPrompt.ask(t("confirm.ask"), choices=choices, default="y" if default else "n",
+                                           console=console)
+            except EOFError:
+                if there:
+                    raise
+                console.print("\n" + t("confirm.nobody"), markup=False)
+                return ConfirmationDecision(False, "nobody is at this console to answer the question. Do what can be done "
+                                                   "without it, and say what is left undone.", unasked=True)
+            return decide(answer, lambda: _Asked.ask(t("confirm.reason"), default="", console=console))
+    except KeyboardInterrupt:
+        _stop_turn()
+        return ConfirmationDecision(False)
+    except ToolStopped:
+        _stop_call()
+        return ConfirmationDecision(False)
+    except EOFError:
         return ConfirmationDecision(False)
     except OSError as exc:
         return ConfirmationDecision(False, f"The confirmation could not be shown: {exc}", unasked=True)
+
+
+def ask_yes(question: str) -> bool:
+    """A yes or no of the console's own, between two turns; an empty line, Ctrl+C and Ctrl+D mean yes."""
+    with prompt_transaction():
+        _let_the_keyboard_rest()
+        try:
+            return _ActionPrompt.ask(question, choices=["y", "n"], default="y", console=console) != "n"
+        except (EOFError, KeyboardInterrupt, ToolStopped):
+            return True
 
 
 def ask_text(message: str, options=None) -> str:
@@ -233,10 +306,24 @@ def _ask_text(message: str, options=()) -> str:
     from agent_sim.ui.console import suspend_stream_ui
 
     with suspend_stream_ui():
-        console.print(Panel(message, title=t("confirm.agentQuestion"), border_style="green"))
+        console.print(Panel(Text(message), title=t("confirm.agentQuestion"), border_style="green"))
         for number, option in enumerate(options, 1):
-            console.print(f"  {number}. {option}")
-        answer = Prompt.ask(t("confirm.answerPrompt"))
+            console.print(f"  {number}. {option}", markup=False)
+        _let_the_keyboard_rest()
+        try:
+            answer = _Asked.ask(t("confirm.answerPrompt"), console=console)
+        except EOFError:
+            if somebody_there():
+                return ""
+            console.print("\n" + t("confirm.nobody"), markup=False)
+            return ("SYSTEM EVENT: Nobody is at this console to answer. Go on with what you know, choose the careful way where it "
+                    "matters, and say what you assumed.")
+        except ToolStopped:
+            _stop_call()
+            return ""
+        except KeyboardInterrupt:
+            _stop_turn()
+            return ""
         if answer.strip().isdigit() and 1 <= int(answer) <= len(options):
             return options[int(answer) - 1]
         return answer

@@ -294,12 +294,15 @@ Die Release-Dateien werden auf jedem System mit `python packaging/build_bundle.p
 Dieselbe Installation läuft auch als Terminalagent. `--cli` öffnet die Konsole der Engine im aktuellen Terminal. Sie arbeitet in dem Ordner, in dem Sie sie starten. Qt wird dabei nicht geladen.
 
 ```powershell
+.\setup.bat --console           # nur die Konsole: 300 MB statt eines Gigabytes, ohne Fenster (./setup.sh --console)
 .\start-cli.bat                 # aus einem Klon (./start-cli.sh unter macOS und Linux)
 .\start-cli.bat --mode chat     # übergibt alle Argumente an die Konsole. --help zeigt sie an
 workroom-cli.cmd                # in Windows-Paketen neben Workroom Agent.exe
 ```
 
 Starten Sie in den Paketen für macOS und Linux den Launcher mit `--cli` (`./workroom-agent --cli` oder `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`). Die Konsole liest die Verbindungseinstellungen aus `agent_sim/config.ini` oder `~/.agent_sim/config.ini`. Kopieren Sie zum Einrichten `agent_sim/config.ini.example`. Verwenden Sie bei einem fertigen Paket `~/.agent_sim/config.ini`, weil ein Update den App-Ordner ersetzt.
+
+In Skripten führt `--single "Nachricht"` eine Nachricht aus und endet mit einem Exit-Code. Tasten, Ordner und alles Weitere stehen im [Handbuch](docs/GUIDE.de.md).
 
 </details>
 

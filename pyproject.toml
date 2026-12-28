@@ -4,12 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "workroom-agent"
-dynamic = ["version"]
+dynamic = ["version", "dependencies"]
 description = "A desktop workspace for AI agents on your own models"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.11"
-dependencies = ["PySide6>=6.10.3,<6.13", "PyYAML>=6,<7", "pypdf>=4"]
 
 [project.optional-dependencies]
 # axe-playwright-python carries axe-core, whose new versions bring new rules: one version, raised on purpose.
@@ -25,6 +24,8 @@ exclude = ["agent_sim.tests*"]
 
 [tool.setuptools.dynamic]
 version = { attr = "sim_gui.version.VERSION" }
+# The app's and its engine's: workroom-agent --cli needs the second list.
+dependencies = { file = ["requirements.txt", "agent_sim/requirements.txt"] }
 
 [tool.setuptools.package-data]
 sim_gui = ["services/own_model/*.json", "engine/*.js", "frontend/*", "frontend/vendor/*", "frontend/locales/*.json", "frontend/brand/*.svg", "frontend/fonts/*", "frontend/phone/*",

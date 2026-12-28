@@ -11,7 +11,7 @@ import os
 from pathlib import Path
 import uuid
 
-from PySide6.QtWidgets import QFileDialog
+from .qt_parts import QFileDialog
 
 from .engine.memory_use import TEMPORARY
 from .services import external_models, memory_file, memory_tidy, strong_model

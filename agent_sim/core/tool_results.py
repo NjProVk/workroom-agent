@@ -39,13 +39,15 @@ _lock = threading.RLock()
 _persisted: OrderedDict = OrderedDict()
 
 
-def get_session_dir() -> Path:
+def get_session_dir(create: bool = True) -> Path:
+    """This run's own folder. create=False only names it: a console that is opened and left leaves no folder behind."""
     global _session_dir
     with _lock:
         if _session_dir is None:
             from agent_sim.core import paths
             _session_dir = paths.sessions_dir() / uuid.uuid4().hex
-        _session_dir.mkdir(parents=True, exist_ok=True)
+        if create:
+            _session_dir.mkdir(parents=True, exist_ok=True)
         return _session_dir
 
 

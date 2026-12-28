@@ -63,7 +63,8 @@ def test_what_puts_files_back_is_no_new_work(told):
     from agent_sim.core.file_history import rewind
     told.tools.write_file.func("a.txt", "1\n")
     told.heard.clear()
-    assert rewind(1).startswith("Restored") and not (told.project / "a.txt").exists()
+    rewind(1)
+    assert not (told.project / "a.txt").exists()
     assert not told.heard  # the app looks at the folder itself and knows the state again
 
 

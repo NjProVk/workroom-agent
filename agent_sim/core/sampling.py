@@ -83,6 +83,24 @@ def from_settings(settings) -> dict:
     return request_fields(values, getattr(settings, "sampling_extra", ""))
 
 
+# What the modes with tools ask for where the user says nothing: steady enough to call tools.
+AGENT = {"temperature": 0.6, "top_p": 0.95, "presence_penalty": 0.0}
+
+
+def for_agent(settings, extra_body: dict) -> dict:
+    """The generation parameters of the modes with tools, as arguments of the client: the user's own, the engine's where there are
+    none, and nothing for a line of config.ini left empty (the server's own default then)."""
+    named, extra = dict(AGENT), dict(extra_body)
+    written = getattr(settings, "model_fields_set", set())
+    for key in FIELDS:
+        if key in written and getattr(settings, key, None) is None:
+            named.pop(key, None)
+            extra.pop(key, None)
+    for key, value in from_settings(settings).items():
+        (named if key in AGENT else extra)[key] = value
+    return {**named, "extra_body": extra}
+
+
 def server_defaults(host, api_key="", timeout=3.0) -> dict:
     """The server's own defaults; llama.cpp and Strata report them in /props."""
     import httpx

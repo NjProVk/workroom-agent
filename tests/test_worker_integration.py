@@ -406,6 +406,22 @@ def test_real_agent_tool_confirmation(tmp_path, api, answer, should_write):
         assert (path.read_bytes() if path.exists() else None) == original
 
 
+@pytest.mark.skipif((DEFAULT_ENGINE / "config.ini").exists(), reason="this copy has a config.ini of its own, and it is read first")
+def test_a_mistake_in_the_consoles_settings_stops_no_chat(tmp_path, api):
+    home = tmp_path / "home"
+    (home / ".agent_sim").mkdir(parents=True)
+    (home / ".agent_sim" / "config.ini").write_text("[agent_sim]\nmodel = m\nmodle = m\n", encoding="utf-8")
+    client = Client(tmp_path, api, extra_env={"HOME": str(home), "USERPROFILE": str(home)}, extra_options={"language": "de"})
+    try:
+        told = [event["payload"] for event in client.seen if event["type"] == "notice"]
+        assert len(told) == 1 and "Zeile 3, modle" in told[0]  # in the chat's language
+        client.send(type="send", text="First desktop message")
+        client.until("turn_finished")
+        assert api.requests[-1]["model"] == "desktop-fixture"
+    finally:
+        client.close()
+
+
 def test_cancel_stalled_model_keeps_partial_response(tmp_path, api):
     api.slow = True
     client = Client(tmp_path, api)

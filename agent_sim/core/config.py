@@ -6,20 +6,27 @@ Sources, the first one wins:
 2. config.ini (agent_sim/config.ini or ~/.agent_sim/config.ini)
 3. The defaults
 """
-import configparser
+import difflib
 from functools import lru_cache
+import json
+import os
 from pathlib import Path
-from typing import Any, Literal
+import re
+from typing import Any, Literal, get_args
 
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import ValidationError, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+from typing import Annotated
 
 from . import claude, hosts
+from .config_file import SettingsError, line_of, text_of, values_of, with_a_scheme
 
 # Where config.ini is looked for (the first one found is used)
 CONFIG_PATHS = [
     Path(__file__).resolve().parent.parent / "config.ini",
     Path.home() / ".agent_sim" / "config.ini",
 ]
+EXAMPLE = Path(__file__).resolve().parent.parent / "config.ini.example"
 
 
 class Settings(BaseSettings):
@@ -33,7 +40,7 @@ class Settings(BaseSettings):
     # "throughput", "price" or "latency"; order: provider tags to try first; fallbacks: whether others
     # may serve when those cannot. Sent as the request's `provider` object (build_chat_extra_body).
     openrouter_sort: str = ""
-    openrouter_order: list[str] = []
+    openrouter_order: Annotated[list[str], NoDecode] = []
     openrouter_fallbacks: bool = True
     # Cache marks for Claude and Qwen through OpenRouter, the models that cache only where they are
     # told (agent_sim/core/prompt_cache.py).
@@ -114,6 +121,20 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_prefix="AGENT_SIM_")
 
+    @field_validator("ollama_host", "embed_host", mode="before")
+    @classmethod
+    def _with_a_scheme(cls, value):
+        return with_a_scheme(value)
+
+    @field_validator("openrouter_order", mode="before")
+    @classmethod
+    def _names(cls, value):
+        """DeepInfra, Together; or a JSON list."""
+        if not isinstance(value, str):
+            return value
+        text = value.strip()
+        return json.loads(text) if text.startswith("[") else [name.strip() for name in text.split(",") if name.strip()]
+
     @classmethod
     def settings_customise_sources(cls, settings_cls, init_settings, env_settings,
                                    dotenv_settings, file_secret_settings):
@@ -121,41 +142,58 @@ class Settings(BaseSettings):
         return env_settings, init_settings, dotenv_settings, file_secret_settings
 
 
-def _load_ini_values() -> dict[str, Any]:
-    """Load the values from config.ini."""
-    for path in CONFIG_PATHS:
-        if path.is_file():
-            parser = configparser.ConfigParser(interpolation=None)
-            parser.read(path, encoding="utf-8")
-            raw = dict(parser["agent_sim"]) if parser.has_section("agent_sim") else {}
+def written_language() -> str:
+    """The language line of a config.ini that cannot be read as a whole: its faults are told in that language too."""
+    path = get_config_path()
+    found = path and re.search(rb"^[ \t]*language[ \t]*=[ \t]*([A-Za-z_-]+)", path.read_bytes(), re.I | re.M)
+    return found[1].decode("ascii") if found else ""
 
-            values: dict[str, Any] = {}
-            int_keys = {"context_window", "rag_chunk_size", "rag_chunk_overlap",
-                        "rag_search_k", "rag_max_context_chars"}
-            bool_keys = {"use_think", "skills_enabled", "web_include_pre_blocks", "plan_read", "vision_enabled",
-                         "context_compression_enabled", "full_tools_and_skills", "deferred_tools_enabled",
-                         "keep_turn_tools", "context_auto"}
-            # Generation parameters may be left empty: the server's default then applies.
-            optional_keys = {"temperature", "top_p", "top_k", "min_p", "repetition_penalty", "presence_penalty",
-                             "frequency_penalty", "max_tokens", "seed"}
-            for k, v in raw.items():
-                k = k.strip()
-                v = v.strip()
-                if not k:
-                    continue
-                if k in optional_keys and not v:
-                    values[k] = None
-                elif k in int_keys:
-                    try:
-                        values[k] = int(v) if v else 0
-                    except ValueError:
-                        pass
-                elif k in bool_keys:
-                    values[k] = str(v).strip().lower() in ("1", "true", "yes", "on")
-                else:
-                    values[k] = v
-            return values
-    return {}
+
+def _load_ini_values() -> dict[str, Any]:
+    """The values of config.ini, as they are written there."""
+    path = get_config_path()
+    values: dict[str, Any] = values_of(text_of(path), path) if path is not None else {}
+    for key, value in list(values.items()):
+        field = Settings.model_fields.get(key)
+        if not value and field is not None and field.annotation is not str:
+            # An empty line: no value of its own. For a generation parameter that says "as the server has it".
+            if type(None) in get_args(field.annotation):
+                values[key] = None
+            else:
+                del values[key]
+    return values
+
+
+def _in_words(faults: list[tuple[str, Any, str]]) -> str:
+    """Every value that cannot be taken, with its line, what stands there and what may stand there. faults: the setting, its
+    value and what is expected of it; nothing expected: there is no such setting."""
+    from agent_sim.core.i18n import t
+    path = get_config_path()
+    text = text_of(path) if path is not None else ""
+    rows, in_file = [], False
+    for key, value, expected in faults:
+        name = next((name for name in os.environ if name.upper() == "AGENT_SIM_" + key.upper()), "")
+        line = 0 if name else line_of(text, key)
+        in_file = in_file or bool(line)
+        place = t("settings.line", line=line, name=key) if line else name or key
+        if expected:
+            rows.append((line, f"{place} = {value}: " + t("settings.expected", values=expected)))
+            continue
+        near = difflib.get_close_matches(key, Settings.model_fields, 1)
+        rows.append((line, f"{place}: " + t("settings.unknown") + (" " + t("settings.near", name=near[0]) if near else "")))
+    title = t("settings.bad", file=path) if in_file else t("settings.badEnvironment")
+    return title + "".join("\n  " + row for _, row in sorted(rows, key=lambda row: row[0]))
+
+
+def _expected(key: str, told: str) -> str:
+    from agent_sim.core.i18n import t
+    field = Settings.model_fields.get(key)
+    if field is None:
+        return ""
+    kinds = [kind for kind in (get_args(field.annotation) or (field.annotation,)) if kind is not type(None)]
+    if all(isinstance(kind, str) for kind in kinds):
+        return ", ".join(kinds)
+    return ("true, false" if bool in kinds else t("settings.whole") if int in kinds else t("settings.number") if float in kinds else told)
 
 
 def get_config_path() -> Path | None:
@@ -175,34 +213,32 @@ def get_chroma_path() -> Path:
 
 
 def get_files_base_path() -> Path:
-    """The folder the agent works in: the setting, else the one /set-project chose last (shared
-    with MCP child processes), else the folder the console was started from."""
-    from agent_sim.core.project_path import get_runtime_project_file
-
+    """The folder the agent works in: the setting (/set-project changes it for this console), else the
+    folder the console was started from. Never the engine's own: the agent would be editing itself."""
     s = get_settings()
-    if s.files_base_path:
-        return Path(s.files_base_path).resolve()
-
-    project_file = get_runtime_project_file()
-    try:
-        if project_file.is_file():
-            text = project_file.read_text(encoding="utf-8").strip()
-            if text:
-                p = Path(text).expanduser().resolve()
-                if p.is_dir():
-                    return p
-    except OSError:
-        pass
-
-    # Never the engine's own folder: the agent would be editing itself.
-    return Path.cwd().resolve()
+    return Path(s.files_base_path).expanduser().resolve() if s.files_base_path else Path.cwd().resolve()
 
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     """Cached settings instance: config.ini and the environment (the environment wins)."""
     ini = _load_ini_values()
-    return Settings(**ini)
+    try:
+        settings = Settings(**ini)
+    except ValidationError as error:
+        wrong = error.errors()
+        raise SettingsError(lambda: _in_words([(str(fault["loc"][0]), fault["input"], _expected(str(fault["loc"][0]), fault["msg"]))
+                                               for fault in wrong])) from None
+    from agent_sim.core import sampling
+    faults = [(key, value, f"{low}–{high}") for key, (_, low, high) in sampling.FIELDS.items()
+              if (value := getattr(settings, key)) is not None and not low <= value <= high]
+    try:
+        sampling.extra(settings.sampling_extra)
+    except ValueError as error:
+        faults.append(("sampling_extra", settings.sampling_extra, f'{{"typical_p": 0.9}} ({error})'))
+    if faults:
+        raise SettingsError(lambda: _in_words(faults))
+    return settings
 
 
 def use_full_tool_schemas(settings=None) -> bool:

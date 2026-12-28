@@ -294,12 +294,15 @@ Tạo tệp phát hành bằng `python packaging/build_bundle.py full` trên t�
 Cùng bản cài đặt cũng chạy được như một tác nhân dòng lệnh. `--cli` mở bảng điều khiển của bộ máy trong terminal hiện tại và làm việc trong thư mục khởi chạy. Qt không được tải.
 
 ```powershell
+.\setup.bat --console           # chỉ bảng điều khiển: 300 MB thay vì một gigabyte, không có cửa sổ (./setup.sh --console)
 .\start-cli.bat                 # từ bản sao kho mã (./start-cli.sh trên macOS và Linux)
 .\start-cli.bat --mode chat     # truyền mọi đối số vào bảng điều khiển. --help liệt kê các đối số
 workroom-cli.cmd                # trong bản dựng Windows, cạnh Workroom Agent.exe
 ```
 
 Trong bản dựng cho macOS và Linux, chạy trình khởi động với `--cli` (`./workroom-agent --cli` hoặc `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`). Bảng điều khiển đọc thông tin kết nối từ `agent_sim/config.ini` hoặc `~/.agent_sim/config.ini`. Sao chép `agent_sim/config.ini.example` để tạo cấu hình. Khi dùng bản dựng, chọn `~/.agent_sim/config.ini` vì bản cập nhật thay thế thư mục ứng dụng.
+
+Trong tập lệnh, `--single "tin nhắn"` thực hiện một tin nhắn rồi kết thúc với mã thoát. Các phím, thư mục và phần còn lại có trong [hướng dẫn](docs/GUIDE.vi.md).
 
 </details>
 

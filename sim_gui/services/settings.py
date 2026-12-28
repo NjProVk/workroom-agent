@@ -1,7 +1,6 @@
 """GUI overrides never modify the engine's config.ini or MCP configuration."""
 from __future__ import annotations
 
-import configparser
 import json
 import os
 import re
@@ -612,10 +611,27 @@ def clean_prompts(rows):
     return result
 
 
+def console_text(path: Path) -> str:
+    """The console's config.ini; "" when there is none, or it cannot be read."""
+    from agent_sim.core.config_file import SettingsError, text_of
+    try:
+        return text_of(path) if path.is_file() else ""
+    except (SettingsError, OSError):
+        return ""
+
+
+def console_values(ini: str) -> dict:
+    """What stands in it. The console itself says what is wrong with its file; the window opens without it."""
+    from agent_sim.core.config_file import SettingsError, values_of, with_a_scheme
+    try:
+        values = values_of(ini) if ini.strip() else {}
+    except SettingsError:
+        return {}
+    return {**values, "ollama_host": with_a_scheme(values["ollama_host"])} if "ollama_host" in values else values
+
+
 def engine_defaults(engine: Path) -> dict:
-    parser = configparser.ConfigParser(interpolation=None)
-    parser.read(engine / "config.ini", encoding="utf-8")
-    raw = dict(parser["agent_sim"]) if parser.has_section("agent_sim") else {}
+    raw = console_values(console_text(engine / "config.ini"))
     values = {}
     for key in ENGINE_KEYS:
         value = os.environ.get("AGENT_SIM_" + key.upper(), raw.get(key))
@@ -634,10 +650,9 @@ def engine_defaults(engine: Path) -> dict:
 
 def engine_key(ini, host) -> str:
     """The key in the engine's config.ini when the chat's server is the one that file names, else ""."""
-    parser = configparser.ConfigParser(interpolation=None)
-    parser.read_string(ini)
-    named = parser.get("agent_sim", "ollama_host", fallback="") or "http://localhost:11434"
-    return parser.get("agent_sim", "api_key", fallback="").strip() if providers.same_origin(named, host or named) else ""
+    values = console_values(ini)
+    named = values.get("ollama_host") or "http://localhost:11434"
+    return values.get("api_key", "") if providers.same_origin(named, host or named) else ""
 
 
 def with_monthly(rows, monthly) -> list:
@@ -798,8 +813,7 @@ class Settings:
         values["proxies"] = proxies.public(self.values.get("proxies") or [])
         values["has_telegram_token"] = bool(self.values.get("protected_telegram_token"))
         values["has_web_render_key"] = bool(self.values.get("protected_web_render_key"))
-        ini = Path(values["engine_path"]) / "config.ini"
-        inherited = engine_key(ini.read_text(encoding="utf-8") if ini.is_file() else "", self.values.get("ollama_host"))
+        inherited = engine_key(console_text(Path(values["engine_path"]) / "config.ini"), self.values.get("ollama_host"))
         values["has_api_key"] = bool(self.key_fits() or self.environment_key(self.values.get("ollama_host")) or inherited)
         # Where the key is kept, for the page to say so: a key saved without a keyring stays in
         # settings.json even once a keyring is there, until it is entered again.

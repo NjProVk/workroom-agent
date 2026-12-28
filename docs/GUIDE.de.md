@@ -44,6 +44,21 @@ Der erste Ordner ist der Hauptordner. Neue Chats beginnen dort. Einen anderen Or
 
 Neue Chats in einem git-Projekt können auf einem eigenen Branch arbeiten (**Einstellungen → Agent → Arbeitsort für neue Chats in einem git-Projekt**). Du kannst einen eigenen Branch pro Chat oder einen gemeinsamen Branch für die Chats eines Arbeitsbereichs wählen. Der Branch liegt in einem separaten Ordner (ein git worktree im Datenordner der App). So bleiben parallele Chats voneinander getrennt und die Arbeitskopie des Projekts bleibt so, wie du sie hinterlassen hast. Von git ignorierte Dateien wie Abhängigkeiten und `.env` fehlen in diesem Ordner. In der Kopfzeile des Chats steht der Branch. Über das Chatmenü kannst du ihn ins Projekt mergen oder mit seinem Ordner löschen. Bei einem Merge-Konflikt bleibt das Projekt unverändert. Für Abläufe und Webhooks gibt es denselben Schalter pro Lauf. Wird der Chat endgültig gelöscht, verschwindet auch sein Ordner und mit ihm der Branch, sofern er nichts enthält, was es sonst nirgends gibt. Nicht gemergte Arbeit nennt die App vorher, und Sie entscheiden, ob sie in Git bleibt.
 
+## Die Konsole ohne Fenster
+
+`start-cli.bat` (unter macOS und Linux `./start-cli.sh`) startet denselben Agenten im aktuellen Terminal. In den fertigen Paketen ist es `workroom-cli.cmd`, `./workroom-agent --cli` oder `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`. Für einen Server oder einen kleinen Rechner installieren Sie nur die Konsole: `setup.bat --console` (`./setup.sh --console`) belegt rund 300 MB statt über einem Gigabyte und braucht keinen Desktop.
+
+- **Einstellungen.** Modellserver, Modell und Schlüssel stehen in `~/.agent_sim/config.ini`. Kopieren Sie `agent_sim/config.ini.example` dorthin: Darin ist jede Zeile beschrieben. Das Fenster hat eigene, davon getrennte Einstellungen. Ein Fehler in der Datei wird mit seiner Zeile genannt, und wenn der Server nicht antwortet, sagt die Konsole das beim Start.
+- **Ordner.** Die Konsole arbeitet in dem Ordner, in dem sie gestartet wurde. Er steht in den ersten Zeilen und in der Zeile unter Ihrer Nachricht. `/set-project <Ordner>` verlegt nur diese Konsole.
+- **Während der Agent arbeitet.** `Ctrl+K` stoppt das laufende Werkzeug, `Ctrl+C` oder `Ctrl+P` stoppt die Antwort, Text und `Enter` gehen an den Agenten, `Esc` löscht das Getippte. Was Sie getippt haben, bevor eine Frage erschien, beantwortet sie nicht. Es bleibt in der Eingabezeile.
+- **Fragen.** `y` erlaubt einmal, `n` lehnt ab, `r` lehnt mit einer Begründung für den Agenten ab, `a` erlaubt das Werkzeug bis zum Beenden. `--write-allow <Ordner>` und `--cmd-allow <Befehl>` erlauben etwas im Voraus.
+- **Beenden.** `/exit`, `Ctrl+D` oder zweimal `Ctrl+C` in der leeren Eingabezeile. Läuft im Hintergrund noch ein Befehl, fragt die Konsole, ob er gestoppt werden soll.
+- **In einem Skript.** `--single "Nachricht"` führt eine Nachricht oder eine Textdatei mit ihr aus und endet. Der Exit-Code ist 0, wenn es eine Antwort gab, 1, wenn nicht, 130, wenn die Antwort gestoppt wurde, und 2, wenn eine Option oder Einstellung falsch ist. Fragen kann dort niemand beantworten. Erlauben Sie daher im Voraus, was der Agent braucht.
+- **MCP-Server.** `--mcp` verbindet die Server aus `agent_sim/mcp_servers.json`. Die mitgelieferten brauchen nur ihren Namen: `{"network": {}, "browser": {}}`.
+- **Zweite Ansicht.** `/ui tui` trennt die Eingabezeile von der Antwort, die sich dann scrollen lässt.
+
+`--help` zeigt alle Optionen, `/help` alle Befehle, beides in Ihrer Sprache.
+
 ## Sitzungen aus der Konsole importieren
 
 **Sitzung importieren** zeigt eine durchsuchbare Liste der Konsolensitzungen, sodass Sie die Dateien nicht selbst suchen müssen. **Datei auswählen…** nimmt `conversation.json`, `history.jsonl`, einen `/dump`-Dump oder einen Desktop-Export entgegen.

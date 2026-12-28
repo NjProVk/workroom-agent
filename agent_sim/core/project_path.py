@@ -9,26 +9,39 @@ from agent_sim.core import paths
 
 def get_runtime_project_file() -> Path:
     """Written on /set-project so already-running MCP servers can pick up the new folder."""
-    return paths.runtime_project_file()
+    return paths.own_project_file()
 
 
 def set_files_base_path(path: str | Path) -> Path:
-    """Update in-process settings and persist path for MCP tools."""
-    from agent_sim.core.config import get_settings
+    """Another folder for this process and the MCP servers it has started; a relative path begins at the present one."""
+    from agent_sim.core.config import get_files_base_path, get_settings
 
-    target = Path(path).expanduser().resolve()
+    target = (get_files_base_path() / Path(path).expanduser()).resolve()
     if not target.exists() or not target.is_dir():
         raise FileNotFoundError(f"Directory does not exist: {target}")
 
     settings = get_settings()
     settings.files_base_path = str(target)
     project_file = get_runtime_project_file()
-    project_file.parent.mkdir(parents=True, exist_ok=True)
-    project_file.write_text(str(target), encoding="utf-8")
+    for file in dict.fromkeys([project_file, paths.runtime_project_file()]):
+        paths.write_whole(file, str(target))
     os.environ["MCP_FILES_BASE_DIR"] = str(target)
     os.environ["AGENT_SIM_FILES_BASE_PATH"] = str(target)
     os.environ["AGENT_SIM_PROJECT_FILE"] = str(project_file)
     return target
+
+
+def shown_folder(limit: int = 0) -> str:
+    """The folder the agent works in as a line of the console shows it: ~ for the home folder, its beginning cut when it is long."""
+    from agent_sim.core.config import get_files_base_path
+
+    folder = str(get_files_base_path())
+    try:
+        inside = Path(folder).relative_to(Path.home())
+        folder = "~" if inside == Path(".") else str(Path("~") / inside)
+    except (ValueError, RuntimeError):
+        pass
+    return "…" + folder[1 - limit:] if limit and len(folder) > limit else folder
 
 
 def format_project_context() -> str:
@@ -64,7 +77,7 @@ def resolve_project_dir(fallback: str | Path | None = None) -> Path:
     """
     file_hint = os.environ.get("AGENT_SIM_PROJECT_FILE", "").strip()
     if not file_hint:
-        file_hint = str(get_runtime_project_file())
+        file_hint = str(paths.runtime_project_file())
 
     try:
         p = Path(file_hint)

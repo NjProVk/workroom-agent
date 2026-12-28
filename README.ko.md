@@ -294,12 +294,15 @@ Mac의 **설정 → 정보 → 바로가기 만들기**는 *Workroom Agent.app*�
 같은 설치를 터미널 에이전트로도 사용할 수 있습니다. `--cli`는 현재 터미널에서 엔진 콘솔을 열고, 시작한 폴더에서 작업합니다. Qt는 로드하지 않습니다.
 
 ```powershell
+.\setup.bat --console           # 콘솔만: 1GB 대신 300MB, 창 없음(./setup.sh --console)
 .\start-cli.bat                 # 복제한 저장소에서 실행(macOS와 Linux에서는 ./start-cli.sh)
 .\start-cli.bat --mode chat     # 모든 인수를 콘솔에 전달. --help로 목록 확인
 workroom-cli.cmd                # Windows 빌드에서 Workroom Agent.exe 옆에 있음
 ```
 
 macOS와 Linux 빌드에서는 실행기에 `--cli`를 붙입니다(`./workroom-agent --cli` 또는 `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`). 콘솔은 `agent_sim/config.ini` 또는 `~/.agent_sim/config.ini`에서 연결 설정을 읽습니다. `agent_sim/config.ini.example`을 복사해 설정을 만드세요. 빌드에서는 업데이트가 앱 폴더를 바꾸므로 `~/.agent_sim/config.ini`를 사용하세요.
+
+스크립트에서는 `--single "메시지"`가 메시지 하나를 실행하고 종료 코드와 함께 끝납니다. 키, 폴더 등 자세한 내용은 [안내서](docs/GUIDE.ko.md)에 있습니다.
 
 </details>
 

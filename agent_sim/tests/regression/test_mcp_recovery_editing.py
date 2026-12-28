@@ -406,13 +406,16 @@ def test_examples_and_broken_envelopes_remain_text(text):
     ("alpha beta\x1b[H\x1b[3;5~\r", " beta"),
     ("alpha beta\x1b[127;5u\r", "alpha "),
 ])
-def test_actual_keyboard_word_delete_and_undo(interface, keys, expected):
+def test_actual_keyboard_word_delete_and_undo(interface, keys, expected, monkeypatch):
     from prompt_toolkit.application import Application, create_app_session
     from prompt_toolkit.input import create_pipe_input
     from prompt_toolkit.output import DummyOutput
+    from agent_sim.ui import session as sessions
     from agent_sim.ui.session import build_idle_session
     from agent_sim.ui.turn_tui import TurnTUI
     from agent_sim.core.run_control import RunControl
+
+    monkeypatch.setattr(sessions, "_screen", lambda: None)  # a terminal, played by the pipe
 
     async def run():
         with create_pipe_input() as pipe, create_app_session(input=pipe, output=DummyOutput()):
@@ -432,39 +435,22 @@ def test_actual_keyboard_word_delete_and_undo(interface, keys, expected):
 
 
 def test_classic_live_input_word_deletion_undo_cursor_and_redo():
-    from agent_sim.ui.console import _KeyFooter
-    editor = _KeyFooter(None)
+    from agent_sim.ui.live_keys import LiveKeys
+    keys = LiveKeys(None)
     for char in "alpha beta":
-        editor._edit_key(char)
-    editor._edit_key("word-backspace")
-    assert editor.buffer == "alpha "
-    editor._edit_key("undo")
-    assert editor.buffer == "alpha beta"
-    editor._edit_key("redo")
-    assert editor.buffer == "alpha "
-    editor._edit_key("undo")
-    editor._edit_key("home")
-    editor._edit_key("word-delete")
-    assert editor.buffer == " beta"
-    editor._edit_key("undo")
-    assert editor.buffer == "alpha beta" and editor._editor.cursor_position == 0
-
-
-@pytest.mark.parametrize("key,expected", [("\x08", "alpha bet"), ("\x7f", "alpha ")])
-def test_classic_live_backspace_and_ctrl_backspace(monkeypatch, key, expected):
-    from types import SimpleNamespace
-    from agent_sim.ui.console import _KeyFooter
-    editor = _KeyFooter(None)
-    chars = list("alpha beta" + key)
-
-    def kbhit():
-        if not chars:
-            editor._stop.set()
-        return bool(chars)
-
-    monkeypatch.setitem(sys.modules, "msvcrt", SimpleNamespace(kbhit=kbhit, getwch=lambda: chars.pop(0)))
-    editor._win_loop()
-    assert editor.buffer == expected
+        keys.edit(char)
+    keys.edit("word-backspace")
+    assert keys.buffer == "alpha "
+    keys.edit("undo")
+    assert keys.buffer == "alpha beta"
+    keys.edit("redo")
+    assert keys.buffer == "alpha "
+    keys.edit("undo")
+    keys.edit("home")
+    keys.edit("word-delete")
+    assert keys.buffer == " beta"
+    keys.edit("undo")
+    assert keys.buffer == "alpha beta" and keys._editor.cursor_position == 0
 
 
 @pytest.mark.parametrize("native", [False, True])

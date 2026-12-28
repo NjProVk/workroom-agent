@@ -600,7 +600,7 @@ def _apply_write(path: str, content: str) -> str:
     diff = plan.diff()
     try:
         from agent_sim.ui.console import stream_file_write_preview
-        stream_file_write_preview(path, diff or plan.new, title="Changes (diff)")
+        stream_file_write_preview(path, diff or plan.new, written=plan.new)
     except Exception as error:
         _ignored("tools/file_tools.py:458", error)
     changed = _persist(plan.p, plan.data, plan.expected, whole=True)

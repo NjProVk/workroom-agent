@@ -5,7 +5,6 @@ from agent_sim.core.i18n import t
 
 import re
 import asyncio
-import sys
 import threading
 import time
 from contextlib import contextmanager
@@ -23,14 +22,17 @@ from agent_sim.core.llm_stream import format_cache_stats_suffix
 from agent_sim.core.run_control import RunControl
 from agent_sim.core.debug import ignored as _ignored
 from agent_sim.core.vocabulary import encoding
+from agent_sim.ui import notices
+from agent_sim.ui.live_keys import LiveKeys
 
 console = Console()
 cl100k_base = encoding()
 
 # Active stream UI hooks — ask_user / Confirm must suspend Live + key thread
-# or panels get half-erased and msvcrt steals Prompt.ask input.
+# or panels get half-erased and the key thread takes what is typed as the answer.
 _stream_suspend: Callable[[], None] | None = None
 _stream_resume: Callable[[], None] | None = None
+_live_keys: LiveKeys | None = None  # the keyboard of the turn in progress
 _stream_suspend_depth = 0
 _stream_suspend_lock = threading.Lock()
 
@@ -61,6 +63,23 @@ def suspend_stream_ui() -> Iterator[None]:
                 resume()
             except Exception as error:
                 _ignored("ui/console.py:62", error)
+
+
+def question_shown(over: Callable[[], bool] = lambda: False) -> None:
+    """A question is on the screen now: it may be answered once the keyboard rests (LiveKeys.settle). over: the question is
+    not waited for any more."""
+    keys = _live_keys
+    if keys is not None:
+        keys.settle(over)
+        return
+    # Asked between two turns (on leaving): what was typed before it is nobody's message.
+    keys = LiveKeys(RunControl())
+    keys.start()
+    try:
+        keys.settle(over)
+    finally:
+        keys.stop()
+
 
 _THINK_BLOCK = re.compile(r"<think>[\s\S]*?</think>", re.IGNORECASE)
 _THINK_OPEN = re.compile(r"<think>", re.IGNORECASE)
@@ -112,29 +131,29 @@ def _render_assistant_text(text: str):
 
 def format_tool_call_summary(payload: dict) -> str:
     """Compact tool-call line — never dump huge write_file content into one repr."""
-    name = payload.get("name", "?")
+    name, word = payload.get("name", "?"), t("view.tool")
     args = payload.get("args", {}) or {}
     if not isinstance(args, dict):
-        return f"[Tool: {name}({args!r})]"
+        return f"[{word}: {name}({args!r})]"
 
     if name == "write_file":
         path = args.get("path", "?")
         content = str(args.get("content", ""))
         n_lines = content.count("\n") + (1 if content else 0)
-        return f"[Tool: write_file(path={path!r}, content=<{len(content)} chars, ~{n_lines} lines>)]"
+        return f"[{word}: write_file(path={path!r}, {t('view.size', lines=n_lines, chars=len(content))})]"
 
     if name == "edit_file":
         path = args.get("path", "?")
         old_s = str(args.get("old_string", ""))
         new_s = str(args.get("new_string", ""))
         return (
-            f"[Tool: edit_file(path={path!r}, "
+            f"[{word}: edit_file(path={path!r}, "
             f"old=<{len(old_s)} chars>, new=<{len(new_s)} chars>, "
             f"replace_all={args.get('replace_all', False)})]"
         )
 
     if name == "create_directory":
-        return f"[Tool: create_directory(path={args.get('path', '?')!r})]"
+        return f"[{word}: create_directory(path={args.get('path', '?')!r})]"
 
     parts: list[str] = []
     for k, v in args.items():
@@ -142,7 +161,7 @@ def format_tool_call_summary(payload: dict) -> str:
         if len(s) > 140:
             s = s[:140] + "…'"
         parts.append(f"{k}={s}")
-    return f"[Tool: {name}({', '.join(parts)})]"
+    return f"[{word}: {name}({', '.join(parts)})]"
 
 
 # Back-compat alias used inside this module
@@ -239,10 +258,12 @@ def stream_file_write_preview(
     path: str,
     content: str,
     *,
-    title: str = "Writing file",
+    title: str = "",
+    written: str | None = None,
 ) -> None:
     """
-    Stream file content into the console while a write is about to happen.
+    Stream file content into the console while a write is about to happen. written: the whole of what the file
+    will hold, when the content shown is only the change of it.
 
     Safe with Live stream UI (uses suspend_stream_ui). Does not change StreamEvent flow.
     """
@@ -250,9 +271,11 @@ def stream_file_write_preview(
 
     from rich.syntax import Syntax
 
+    title = title or t("view.writing" if written is None else "view.changes")
     n_chars = len(content)
-    n_lines = content.count("\n") + (1 if content else 0)
-    lexer = _EXT_LEXER.get(_Path(path).suffix.lower(), "text")
+    whole = content if written is None else written
+    size = t("view.size", lines=len(whole.splitlines()), chars=len(whole))
+    lexer = _EXT_LEXER.get(_Path(path).suffix.lower(), "text") if written is None else "diff"
 
     # Cap how much we animate for huge payloads
     max_show = 16_000
@@ -270,7 +293,7 @@ def stream_file_write_preview(
             Panel(
                 Text.from_markup(
                     f"[bold]{markup_escape(str(path))}[/bold]"
-                    f"  |  {n_lines} lines  |  {n_chars} chars"
+                    f"  |  {size}"
                 ),
                 title=f"[cyan]{title}[/cyan]",
                 border_style="cyan",
@@ -302,7 +325,7 @@ def stream_file_write_preview(
                         body,
                         title=(
                             f"[cyan]{title}[/cyan]  "
-                            f"{done}/{len(lines)} lines"
+                            f"{done}/{len(lines)}"
                         ),
                         border_style="cyan",
                     )
@@ -312,13 +335,12 @@ def stream_file_write_preview(
 
         if truncated:
             console.print(
-                f"[dim]... preview truncated ({max_show}/{n_chars} chars); "
-                f"full file written to disk.[/dim]",
+                f"[dim]{t('view.cut', shown=max_show, chars=n_chars)}[/dim]",
                 markup=True,
             )
         console.print(
-            f"[green]OK wrote {markup_escape(str(path))}[/green] "
-            f"[dim]({n_lines} lines | {n_chars} chars)[/dim]",
+            f"[green]{t('view.wrote', path=markup_escape(str(path)))}[/green] "
+            f"[dim]({size})[/dim]",
             markup=True,
         )
 
@@ -331,184 +353,14 @@ def _format_tool_result(payload: dict) -> str:
         data = json.loads(content)
         if isinstance(data, dict):
             if data.get("is_vision_content"):
-                return f"[Image attached]\nFile: {data.get('url', 'N/A')}"
+                return f"[{t('view.image')}] {data.get('url', '')}"
             if data.get("message") and "file_path" in data:
-                return (
-                    f"[Image attached]\nFile: {data.get('file_path', 'N/A')}\n"
-                    f"URL: {data.get('url', 'N/A')}"
-                )
+                return f"[{t('view.image')}] {data.get('file_path') or ''}\n{data.get('url') or ''}".rstrip()
     except Exception as error:
         _ignored("ui/console.py:340", error)
     if len(content) > 500:
         content = content[:500] + "..."
-    return f"[Tool result: {name}]\n{content}"
-
-
-class _KeyFooter:
-    """Thread-safe key capture rendered inside Rich Live footer."""
-
-    def __init__(self, control: RunControl | None):
-        from prompt_toolkit.buffer import Buffer
-        self.control = control
-        self.lock = threading.Lock()
-        self._editor = Buffer()
-        self._stop = threading.Event()
-        self._paused = threading.Event()
-        self._thread: threading.Thread | None = None
-        self.dirty = False
-
-    @property
-    def buffer(self):
-        return self._editor.text
-
-    @buffer.setter
-    def buffer(self, value):
-        from prompt_toolkit.document import Document
-        self._editor.document = Document(value, len(value))
-
-    def _edit_key(self, key):
-        from agent_sim.ui.editing import delete_word
-        with self.lock:
-            editor = self._editor
-            if key == "undo":
-                editor.undo()
-            elif key == "redo":
-                editor.redo()
-            elif key in ("left", "right", "word-left", "word-right", "home", "end"):
-                if key == "home":
-                    editor.cursor_position = 0
-                elif key == "end":
-                    editor.cursor_position = len(editor.text)
-                elif key == "word-left":
-                    editor.cursor_position += editor.document.find_start_of_previous_word() or -editor.cursor_position
-                elif key == "word-right":
-                    editor.cursor_position += editor.document.find_next_word_ending() or len(editor.text) - editor.cursor_position
-                else:
-                    editor.cursor_position = max(0, min(len(editor.text), editor.cursor_position + (1 if key == "right" else -1)))
-            else:
-                editor.save_to_undo_stack()
-                if key == "backspace":
-                    editor.delete_before_cursor(1)
-                elif key == "delete":
-                    editor.delete(1)
-                elif key in ("word-backspace", "word-delete"):
-                    delete_word(editor, backward=key == "word-backspace")
-                elif key == "clear":
-                    editor.text = ""
-                else:
-                    editor.insert_text(key)
-            self.dirty = True
-
-    def start(self) -> None:
-        if sys.platform != "win32" or self.control is None:
-            return
-        self._stop.clear()
-        self._paused.clear()
-        self._thread = threading.Thread(target=self._win_loop, name="live-keys", daemon=True)
-        self._thread.start()
-
-    def stop(self) -> None:
-        self._paused.clear()
-        self._stop.set()
-        if self._thread is not None:
-            self._thread.join(timeout=0.5)
-            self._thread = None
-
-    def pause(self) -> None:
-        """Release console input so Prompt.ask / Confirm can read stdin."""
-        self._paused.set()
-
-    def resume(self) -> None:
-        self._paused.clear()
-
-    def footer_text(self, tps: float = 0.0) -> Text:
-        with self.lock:
-            pos = self._editor.cursor_position
-            typed = self.buffer[:pos] + "▋" + self.buffer[pos:]
-        model = ""
-        ctx = ""
-        if self.control:
-            model = self.control.model_name or ""
-            if self.control.ctx_limit > 0:
-                pct = self.control.ctx_percent() or 0.0
-                ctx = f"  ctx {self.control.ctx_used:,}/{self.control.ctx_limit:,} ({pct:.1f}%)"
-        left = f"› {typed}"
-        right = "Ctrl+K=stop tool  ·  Ctrl+P=stop turn  ·  Enter=inject"
-        if model:
-            right = f"{model}{ctx}  ·  {right}"
-        if tps > 0:
-            right = f"{tps:.1f} t/s  ·  {right}"
-        return Text.assemble(
-            (left, "bold yellow"),
-            ("\n", ""),
-            (right, "dim"),
-        )
-
-    def _win_loop(self) -> None:
-        import msvcrt
-
-        while not self._stop.is_set():
-            try:
-                if self._paused.is_set():
-                    time.sleep(0.05)
-                    continue
-                if not msvcrt.kbhit():
-                    time.sleep(0.03)
-                    continue
-                ch = msvcrt.getwch()
-
-                if ch == "\x0b":  # Ctrl+K: only the most recently started active tool
-                    if self.control:
-                        print("\n" + self.control.request_tool_cancel(), flush=True)
-                    with self.lock:
-                        self.dirty = True
-                    continue
-
-                # Ctrl+P → stop current turn (NOT Ctrl+C — that kills the whole process)
-                if ch == "\x10":
-                    if self.control:
-                        self.control.request_cancel()
-                        print("\n⏹ Stop requested (Ctrl+P)…", flush=True)
-                    with self.lock:
-                        self.dirty = True
-                    continue
-
-                # Esc → only clear inject draft, never cancel
-                if ch == "\x1b":
-                    self._edit_key("clear")
-                    continue
-
-                if ch in ("\x00", "\xe0"):
-                    scan = msvcrt.getwch()
-                    key = {"K": "left", "M": "right", "G": "home", "O": "end", "S": "delete",
-                           "\x73": "word-left", "\x74": "word-right", "\x93": "word-delete"}.get(scan)
-                    if key:
-                        self._edit_key(key)
-                    continue
-
-                if ch in ("\r", "\n"):
-                    with self.lock:
-                        text = self.buffer.strip()
-                        self._editor.reset()
-                        self.dirty = True
-                    if text and self.control:
-                        response = self.control.handle_runtime_command(text)
-                        if response is not None:
-                            print("\n" + response, flush=True)
-                        else:
-                            self.control.push_inject(text)
-                            print(f"\n↳ injected → AI: {text}", flush=True)
-                    continue
-
-                if ch in ("\x08", "\x7f", "\x17", "\x1a", "\x19"):
-                    self._edit_key({"\x08": "backspace", "\x7f": "word-backspace", "\x17": "word-backspace",
-                                    "\x1a": "undo", "\x19": "redo"}[ch])
-                    continue
-
-                if ch.isprintable():
-                    self._edit_key(ch)
-            except Exception:
-                time.sleep(0.05)
+    return f"[{t('view.toolResult', name=name)}]\n{content}"
 
 
 def _window_text(text: str, max_lines: int = 14) -> str:
@@ -517,7 +369,7 @@ def _window_text(text: str, max_lines: int = 14) -> str:
     if len(lines) <= max_lines:
         return text
     hidden = len(lines) - max_lines
-    return f"... (+{hidden} lines above)\n" + "\n".join(lines[-max_lines:])
+    return t("view.above", count=hidden) + "\n" + "\n".join(lines[-max_lines:])
 
 
 def _tool_args_finalize_panel(name: str, text: str):
@@ -536,21 +388,24 @@ def _tool_args_finalize_panel(name: str, text: str):
             if line.startswith("path:"):
                 path_line = line.strip()
                 break
-        detail = path_line or f"{n_lines} lines | {n_chars} chars"
-        return Text.from_markup(
-            f"[dim]Generated {markup_escape(name)}[/dim]  {markup_escape(detail)}"
-        )
+        detail = path_line or t("view.size", lines=n_lines, chars=n_chars)
+        return Text.assemble((t("view.generated", name=name), "dim"), f"  {detail}")
     # Other tools: keep a short windowed snapshot only
     shown = _window_text(text, 10)
     return Panel(
         markup_escape(shown),
         title=(
-            f"[cyan]Generated {markup_escape(name)}[/cyan] "
-            f"[dim]{n_lines} lines | {n_chars} chars[/dim]"
+            f"[cyan]{markup_escape(t('view.generated', name=name))}[/cyan] "
+            f"[dim]{t('view.size', lines=n_lines, chars=n_chars)}[/dim]"
         ),
         border_style="cyan",
     )
 
+
+
+def _tell(text: str, style: str) -> None:
+    """A notice as it stands: the terminal wraps it by itself, and a path or a command in it can be copied whole."""
+    console.print(Text(text, style=style), soft_wrap=True)
 
 
 async def print_stream(
@@ -558,7 +413,7 @@ async def print_stream(
     control: RunControl | None = None,
     use_live: bool = True,
 ) -> str:
-    global _stream_suspend, _stream_resume, _stream_suspend_depth
+    global _stream_suspend, _stream_resume, _stream_suspend_depth, _live_keys
 
     full_content = ""
     current_block = ""
@@ -574,15 +429,16 @@ async def print_stream(
     current_tps = 0.0
     want_footer_after_suspend = False
 
-    keys = _KeyFooter(control)
+    keys = LiveKeys(control)
     keys.start()
+    tags = notices.PlanTags()
     live_transient = False
 
     def renderable():
         footer = keys.footer_text(current_tps)
         if mode == "thinking":
             shown = _window_text(current_thinking, 14)
-            title = f"[dim]Thinking / Planning[/dim] [dim grey]({current_tps:.1f} t/s)[/dim grey]"
+            title = f"[dim]{t('view.thinking')}[/dim] [dim grey]({current_tps:.1f} t/s)[/dim grey]"
             body = Panel(
                 markup_escape(shown + " ▋"),
                 title=title,
@@ -592,7 +448,7 @@ async def print_stream(
         if mode == "tool_args":
             shown = _window_text(current_tool_args, 18)
             title = (
-                f"[cyan]Generating {markup_escape(tool_stream_title(current_tool_name, current_tool_args))}[/cyan] "
+                f"[cyan]{markup_escape(t('view.generating', name=tool_stream_title(current_tool_name, current_tool_args)))}[/cyan] "
                 f"[dim grey]({current_tps:.1f} t/s)[/dim grey]"
             )
             body = Panel(
@@ -639,7 +495,7 @@ async def print_stream(
                 live.update(
                     Panel(
                         markup_escape(current_thinking),
-                        title="[dim]Thinking / Planning[/dim]",
+                        title=f"[dim]{t('view.thinking')}[/dim]",
                         border_style="dim",
                     )
                 )
@@ -697,7 +553,7 @@ async def print_stream(
                 live.update(
                     Panel(
                         markup_escape(current_thinking),
-                        title="[dim]Thinking / Planning[/dim]",
+                        title=f"[dim]{t('view.thinking')}[/dim]",
                         border_style="dim",
                     )
                 )
@@ -740,16 +596,17 @@ async def print_stream(
 
     _stream_suspend = suspend_ui
     _stream_resume = resume_ui
-
-    import asyncio
+    _live_keys = keys
+    if control:
+        notices.listen(control, lambda text: _tell("⏳ " + text, "yellow"))
 
     async def footer_pump() -> None:
         nonlocal want_footer_after_suspend
-        while not keys._stop.is_set():
+        while True:
             if (
                 want_footer_after_suspend
                 and _stream_suspend_depth == 0
-                and not keys._paused.is_set()
+                and not keys.paused
             ):
                 want_footer_after_suspend = False
                 if live is None:
@@ -760,7 +617,7 @@ async def print_stream(
             if (
                 live is not None
                 and keys.dirty
-                and not keys._paused.is_set()
+                and not keys.paused
                 and _stream_suspend_depth == 0
             ):
                 keys.dirty = False
@@ -814,11 +671,12 @@ async def print_stream(
                 continue
 
             if event.type == "thinking":
-                current_thinking += str(event.payload or "")
+                current_thinking += tags.feed(str(event.payload or ""))
                 if _stream_suspend_depth == 0:
                     ensure_live("thinking")
 
             elif event.type == "thinking_done":
+                current_thinking += tags.rest()
                 stop_live(finalize=True, keep_footer=_stream_suspend_depth == 0)
 
             elif event.type == "tool_args":
@@ -849,7 +707,10 @@ async def print_stream(
                 stop_live(finalize=True, keep_footer=False)
                 current_tool_args = ""
                 current_tool_name = "tool"
-                console.print(markup_escape(_format_tool_result(event.payload)), style="dim cyan")
+                if event.payload.get("name") in notices.BROKEN:
+                    _tell("⚠ " + notices.broken_step(event.payload.get("content")), "yellow")
+                else:
+                    console.print(markup_escape(_format_tool_result(event.payload)), style="dim cyan")
                 console.print()
                 if _stream_suspend_depth == 0:
                     ensure_live("footer")
@@ -866,10 +727,15 @@ async def print_stream(
 
             elif event.type == "cancelled":
                 stop_live(finalize=True, keep_footer=False)
-                console.print(
-                    "\n[yellow]⏹ Interrupted — partial result saved to memory.[/yellow]",
-                    markup=True,
-                )
+                if control:
+                    control.outcome = "cancelled"
+                _tell("\n⏹ " + t("keys.interrupted"), "yellow")
+
+            elif event.type == "ended":
+                stop_live(finalize=True, keep_footer=False)
+                if control:
+                    control.outcome = str((event.payload or {}).get("reason") or "empty")
+                _tell("⚠ " + notices.ended(event.payload), "yellow")
 
             elif event.type == "done":
                 stop_live(finalize=True, keep_footer=False)
@@ -902,14 +768,19 @@ async def print_stream(
                     f"{format_cache_stats_suffix(s)}"
                 )
                 if s.get("cancelled"):
-                    stats_str += "  |  ⏹ cancelled"
+                    stats_str += "  |  ⏹ " + t("view.stopped")
                 console.print(Text(stats_str, style="dim grey", justify="right"))
                 console.print()
 
 
             elif event.type == "error":
                 stop_live(finalize=True)
-                console.print(f"[red]Error: {event.payload}[/red]", markup=True)
+                if control:
+                    control.outcome = "error"
+                told, *more = notices.refused(event.payload, control.model_name if control else "")
+                _tell("✖ " + told, "red")
+                for line in more:
+                    _tell("  " + line, "dim")
                 full_content = full_content or str(event.payload or "")
 
     finally:
@@ -917,7 +788,10 @@ async def print_stream(
             _stream_suspend = None
             _stream_resume = None
             _stream_suspend_depth = 0
+        _live_keys = None
         keys.stop()
+        if control:
+            control.draft = keys.buffer  # what was not sent yet stays in the message line
         pump_task.cancel()
         try:
             await pump_task

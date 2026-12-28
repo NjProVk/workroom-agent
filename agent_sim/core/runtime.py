@@ -230,7 +230,7 @@ class ToolRuntimeMiddleware(AgentMiddleware):
                     call.get("id") for call in getattr(message, "tool_calls", None) or [] if call.get("id"))
             session_metrics.record_usage(message)
             from agent_sim.core.session_history import record_message
-            record_message(message)
+            record_message(message, planning=PLANNING.get() is not None)
             if message is not original:
                 return {"messages": [message]}
 

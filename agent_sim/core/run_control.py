@@ -16,7 +16,7 @@ from contextvars import ContextVar, copy_context
 class RunControl:
     """Signals between console input and model stream loops.
 
-    - cancel (Ctrl+P): stop current turn, keep partial memory
+    - cancel (Ctrl+P, Ctrl+C): stop current turn, keep partial memory
     - stop tool (Ctrl+K): cancel only the latest active call, continue the turn
     - inject (Enter): deliver steering like a tool result
     """
@@ -35,6 +35,13 @@ class RunControl:
     # Somebody wrote to the agent, and the message waits for its step to end: a call that only waits for what goes on
     # without it (task_wait, a pause) ends now, for nothing is cut off by that.
     message_waiting: bool = False
+    # Whether the mode reads messages while it works. Others wait for the answer to end (left_over).
+    takes_messages: bool = True
+    # What was typed while the agent worked and has not reached it: the draft, and messages sent after its last step.
+    draft: str = ""
+    left_over: list[str] = field(default_factory=list)
+    # How the last turn ended: "" with an answer, else "error", "cancelled", or the reason it has none (too_long, empty...).
+    outcome: str = ""
     ui_mode: str = "classic"
     runtime_command_handler: Callable[[str], str | None] | None = field(default=None, repr=False)
     # Told when a model request waits to be repeated (model_retry): the server's limit or trouble.
@@ -59,7 +66,8 @@ class RunControl:
         self.injected_count = 0
         self.message_waiting = False
         self.partial_content = ""
-        self.status_text = "Ctrl+K=stop tool · Ctrl+P=stop turn · Enter=inject"
+        self.outcome = ""
+        self.status_text = t("keys.hint")
 
     def finish(self) -> None:
         self.running = False
@@ -117,6 +125,15 @@ class RunControl:
             return self.request_tool_cancel(parts[1] if len(parts) > 1 else "Stopped by the user.")
         return None
 
+    def say(self, text: str) -> str:
+        """What was typed and sent while the agent works: a command is carried out, anything else is a message for the agent.
+        Returns the line that tells the person what became of it."""
+        response = self.handle_runtime_command(text)
+        if response is not None:
+            return response
+        self.push_inject(text)
+        return "↳ " + t("keys.added" if self.takes_messages and not self.cancelled else "keys.queued", text=text)
+
     def push_inject(self, text: str) -> None:
         """Called from keyboard thread — must be thread-safe."""
         text = (text or "").strip()
@@ -144,9 +161,13 @@ class RunControl:
         elif self.ctx_used > 0:
             parts.append(("class:toolbar-sep", "│"))
             parts.append(("class:toolbar-ctx", f" in {self.ctx_used:,} tok "))
+        if not self.running:
+            from agent_sim.core.project_path import shown_folder
+            parts.append(("class:toolbar-sep", "│"))
+            parts.append(("class:toolbar-hint", f" {shown_folder(60)} "))
         if self.running:
             parts.append(("class:toolbar-sep", "│"))
-            hint = self.status_text or "Ctrl+K stop tool · Ctrl+P stop turn · Enter inject"
+            hint = self.status_text or t("keys.hint")
             parts.append(("class:toolbar-hint", f" {hint} "))
             from agent_sim.core.observability import session_metrics
             if session_metrics.activity:

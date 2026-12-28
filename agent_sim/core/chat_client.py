@@ -279,6 +279,37 @@ def _one_system(messages: list) -> list:
             *(message for message in messages if not isinstance(message, SystemMessage))]
 
 
+def wait_for_silent_models() -> None:
+    """How long a stream may stay silent (a long prompt being read, thinking) before the step is given up: the library's own two
+    minutes cut off local servers. An app may set it first."""
+    from agent_sim.core.config import get_settings
+    os.environ.setdefault("LANGCHAIN_OPENAI_STREAM_CHUNK_TIMEOUT_S",
+                          str(max(0, int(getattr(get_settings(), "model_silence_timeout", 600) or 0))))
+
+
+def _told_of_when_refused(settings) -> None:
+    """The generation parameters the person set: one the server refuses is left out of the requests, and they hear of it
+    (_recover_without_field)."""
+    from agent_sim.core import sampling
+    refused_fields.ADDED.update(key for key in sampling.FIELDS if key in settings.model_fields_set and getattr(settings, key) is not None)
+
+
+def create_agent_model(model: str, extra_body: dict, *, own_sampling: bool = True, **more) -> ChatOpenAI:
+    """The client of the modes with tools. own_sampling: the generation parameters come from the engine's own settings; an app that
+    puts its own into each request turns it off."""
+    from agent_sim.core import sampling
+    from agent_sim.core.config import get_settings, llm_api_key, llm_base_url
+
+    wait_for_silent_models()
+    settings = get_settings()
+    fields = {**sampling.AGENT, "extra_body": extra_body}
+    if own_sampling:
+        fields = sampling.for_agent(settings, extra_body)
+        _told_of_when_refused(settings)
+    return ChatOpenAI(model=model, base_url=llm_base_url(), api_key=llm_api_key(host=settings.ollama_host), stream_usage=True,
+                      **fields, **more)
+
+
 def create_chat_model(model: str, use_think: bool = False):
     """Shared backend selection for chat/debug (agent has a vision subclass)."""
     from agent_sim.core.config import (
@@ -288,9 +319,8 @@ def create_chat_model(model: str, use_think: bool = False):
 
     settings = get_settings()
     fields = from_settings(settings)  # temperature and the rest from config.ini / AGENT_SIM_*
-    # How long a stream may stay silent (a long prompt being read, thinking); an app may set it first.
-    os.environ.setdefault("LANGCHAIN_OPENAI_STREAM_CHUNK_TIMEOUT_S",
-                          str(max(0, int(getattr(settings, "model_silence_timeout", 600) or 0))))
+    _told_of_when_refused(settings)
+    wait_for_silent_models()
     if get_api_provider() == "ollama":
         from langchain_ollama import ChatOllama
 

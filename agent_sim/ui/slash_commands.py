@@ -48,6 +48,9 @@ COMMANDS = {
 }
 
 
+SOME_FOLDER = "D:\\path\\to\\folder" if os.name == "nt" else "~/path/to/folder"
+
+
 def described() -> dict[str, str]:
     """Each command with its description in the current language."""
     return {command: t(key) for command, key in COMMANDS.items()}
@@ -70,14 +73,28 @@ def handle_slash(user_input: str, mode, mode_name: str, list_skills) -> bool:
     return True
 
 
+def only_between_answers(text: str) -> str | None:
+    """What a person is told whose command has come while the agent works and waits for its answer; None for a message (it may
+    well begin with a path)."""
+    command = text.strip().split(maxsplit=1)[0].lower() if text.strip() else ""
+    if command in COMMANDS or command in _HANDLERS or command in ("/exit", "/quit"):
+        return f"{t('system')} {t('cmd.afterAnswer', command=command)}"
+    return None
+
+
 def _set_project(args, mode, mode_name, list_skills):
-    from agent_sim.core import set_files_base_path
+    from agent_sim.core import get_files_base_path, set_files_base_path
+    args = args.strip().strip('"').strip("'")
     if not args:
-        say("project.which")
+        say("project.set", path=get_files_base_path())
+        say("project.which", example=SOME_FOLDER)
         return
     try:
         target = set_files_base_path(args)
-    except FileNotFoundError as error:
+    except FileNotFoundError:
+        say("permissions.noFolder", path=args)
+        return
+    except OSError as error:
         say("error", error=error)
         return
     say("project.set", path=target)
@@ -87,8 +104,9 @@ def _set_project(args, mode, mode_name, list_skills):
 
 
 def _write_allow(args, mode, mode_name, list_skills):
+    args = args.strip().strip('"').strip("'")
     if not args:
-        say("writeAllow.which")
+        say("writeAllow.which", example=SOME_FOLDER)
         return
     from agent_sim.core.write_allow import add_write_allow
     try:

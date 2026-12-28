@@ -40,11 +40,11 @@ def load_mcp_servers_config() -> dict[str, Any]:
         debug(f"mcp_servers.json not found: {path}")
         return {}
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
         debug(f"mcp_servers.json ok ({path})")
         return data
     except Exception as e:
-        print(f"[MCP] Failed to read {path}: {e}")
+        print("[MCP] " + t("mcp.unreadable", path=path, error=e))
         return {}
 
 
@@ -91,7 +91,7 @@ def filter_mcp_servers(
             if matched:
                 found.append(matched)
             else:
-                print(f"[MCP] unknown server (ignored): {item}")
+                print("[MCP] " + t("mcp.unknownHere", name=item))
         return found
 
     keep = names
@@ -406,10 +406,16 @@ def _prepare_mcp_servers(servers: dict[str, Any]) -> dict[str, Any]:
     project_file = str(get_runtime_project_file())
     prepared: dict[str, Any] = {}
 
+    from agent_sim.core.bundled_servers import completed
     for name, cfg in servers.items():
         if not isinstance(cfg, dict):
             continue
-        entry = dict(cfg)
+        whole = completed(name, cfg)
+        if whole is None:
+            from agent_sim.core.own_command import ROOT, typed
+            print("[MCP] " + t("mcp.noPackages", name=name, command=typed(ROOT / ("setup.bat" if os.name == "nt" else "setup.sh"))))
+            continue
+        entry = dict(whole)
         transport = str(entry.get("transport") or "stdio").lower()
         if transport == "stdio" or "command" in entry:
             entry.setdefault("transport", "stdio")
@@ -458,7 +464,7 @@ async def get_mcp_tools(
     t_all = time.perf_counter()
     config = load_mcp_servers_config()
     if not config:
-        print("[MCP] No servers in mcp_servers.json.")
+        print("[MCP] " + t("picker.noServers"))
         return []
 
     servers_dict = filter_mcp_servers(
@@ -467,10 +473,10 @@ async def get_mcp_tools(
         skipped=skipped,
     )
     if not servers_dict:
-        print("[MCP] No servers selected for this run.")
+        print("[MCP] " + t("mcp.noneChosen"))
         return []
 
-    print(f"[MCP] Starting {len(servers_dict)} server(s): {', '.join(servers_dict)}")
+    print("[MCP] " + t("mcp.starting", names=", ".join(servers_dict)))
     from agent_sim.mcp_client import known_tools
     from agent_sim.mcp_client.manager import PATIENCE, MCPManager
     from agent_sim import core
@@ -486,7 +492,7 @@ async def get_mcp_tools(
     await manager.start((PATIENCE if known else manager.timeout) if patience is None else patience, known)
     manager.finalize_initial_tools()
     tools = manager.tools()
-    print(f"[MCP] Done: {len(tools)} tools, {time.perf_counter() - t_all:.1f}s total")
+    print("[MCP] " + t("mcp.started", count=len(tools), seconds=f"{time.perf_counter() - t_all:.1f}"))
     # Control tools remain available even when every selected server failed.
     return [*tools, *manager.control_tools()]
 

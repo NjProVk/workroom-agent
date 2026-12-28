@@ -2,30 +2,16 @@
 the chat says what it means and where it is put right, with these words beside it."""
 from __future__ import annotations
 
-import re
+from agent_sim.core.model_retry import WEB_PAGE
+from agent_sim.core.refusals import kind_of
 
-from agent_sim.core.model_retry import EMPTY_STREAM, NO_MONEY, WEB_PAGE
-
-CODE = re.compile(r"\bError code: (\d{3})\b")
+KEYS = {"web_page": "modelNotAServer", "nothing": "modelNothingCame", "no_money": "modelNoMoney", "key": "modelKeyRefused",
+        "access": "modelAccessRefused", "model": "modelUnknown", "path": "modelWrongPath"}
 
 
 def key_of(text: str) -> str:
     """The words of the page for this error; "" when only the server's own say anything."""
-    found = CODE.search(text)
-    code = int(found[1]) if found else 0
-    if WEB_PAGE in text:
-        return "modelNotAServer"
-    if EMPTY_STREAM in text:
-        return "modelNothingCame"
-    if code == 402 or code in {403, 429} and NO_MONEY.search(text):
-        return "modelNoMoney"
-    if code == 401:
-        return "modelKeyRefused"
-    if code == 403:
-        return "modelAccessRefused"
-    if code == 404:
-        return "modelUnknown" if "model" in text[found.end():].lower() else "modelWrongPath"
-    return ""
+    return KEYS.get(kind_of(text), "")
 
 
 def block_of(text: str) -> dict:

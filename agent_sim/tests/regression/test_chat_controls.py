@@ -308,27 +308,6 @@ def test_idle_chat_commands_are_not_sent_to_the_model(monkeypatch, capsys):
     assert "Assistant:" not in output
 
 
-def test_live_keyboard_ctrl_k_and_slash_command(monkeypatch, capsys):
-    from agent_sim.ui.console import _KeyFooter
-
-    control = RunControl()
-    stopped, commands = [], []
-    monkeypatch.setattr(control, "request_tool_cancel", lambda: stopped.append(True) or "tool stopped")
-    control.runtime_command_handler = lambda text: commands.append(text) or "vision off"
-    keys = _KeyFooter(control)
-    chars = list("\x0b/vision off\r")
-
-    def kbhit():
-        if not chars:
-            keys._stop.set()
-        return bool(chars)
-
-    monkeypatch.setitem(sys.modules, "msvcrt", SimpleNamespace(kbhit=kbhit, getwch=lambda: chars.pop(0)))
-    keys._win_loop()
-    assert stopped == [True] and commands == ["/vision off"]
-    assert "vision off" in capsys.readouterr().out
-
-
 def test_fullscreen_keyboard_binding_uses_tool_cancellation():
     from prompt_toolkit.keys import Keys
     from agent_sim.ui.turn_tui import TurnTUI

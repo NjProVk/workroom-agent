@@ -24,7 +24,7 @@ import threading
 import time
 
 from PySide6.QtCore import QObject, QTimer, Signal
-from PySide6.QtWidgets import QFileDialog
+from .qt_parts import QFileDialog
 
 from agent_sim.core import folders
 from .services import connections, external_models, kept_file, library, strong_model, study, study_probe, study_roles as roles

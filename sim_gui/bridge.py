@@ -17,10 +17,9 @@ import threading
 import time
 import uuid
 
-from PySide6.QtCore import QObject, QProcess, QRunnable, QThreadPool, QTimer, Signal, Slot, QUrl
-from PySide6.QtGui import QDesktopServices, QGuiApplication, QImage
-from PySide6.QtWidgets import QApplication, QFileDialog
+from PySide6.QtCore import QCoreApplication, QObject, QProcess, QRunnable, QThreadPool, QTimer, Signal, Slot, QUrl
 
+from .qt_parts import QDesktopServices, QFileDialog, QGuiApplication, QImage
 from .engine.process import AgentProcess
 from .engine.subagent_questions import at_computer
 from .ready_engines import NEXT_SPARE, SPOKEN, ReadyEngines
@@ -1423,7 +1422,7 @@ class Bridge(QObject):
         def started(path):
             if not QProcess.startDetached(str(path), []):
                 raise ValueError("The installer did not start")
-            QTimer.singleShot(1500, QApplication.instance().quit)
+            QTimer.singleShot(1500, QCoreApplication.instance().quit)
             return {"started": True}
         self.background(identifier, lambda: app_updates.download(asset, folder), started)
 
@@ -4137,10 +4136,9 @@ class Bridge(QObject):
     def main_key(self, url):
         """The key for a server of the chats: the one saved with its connection, else the environment's or the engine's
         config.ini, each for the server it is for."""
-        from .services.settings import engine_key
-        ini = Path(self.settings.values["engine_path"]) / "config.ini"
+        from .services.settings import console_text, engine_key
         return self.settings.key_for(url) or self.settings.environment_key(url) or \
-            engine_key(ini.read_text(encoding="utf-8") if ini.is_file() else "", url)
+            engine_key(console_text(Path(self.settings.values["engine_path"]) / "config.ini"), url)
 
     def voice_values(self, args, prefix):
         """The settings of the voice, or those typed in Settings -> Voice and tried there before they are saved."""

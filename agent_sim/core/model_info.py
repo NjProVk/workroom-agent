@@ -22,6 +22,8 @@ class ModelInfo:
     n_ctx: int = 0
     n_params: int = 0
     raw: dict[str, Any] = field(default_factory=dict)
+    # What is wrong with the server already, by core/refusals.py: offline, key, access, model; "" when nothing is known to be.
+    problem: str = ""
     # Where n_ctx came from: "list" (the model list names the context), "train" (only the training
     # maximum there), "server" (the server's own /props, /slots or /models/<id>), "" (unknown).
     ctx_source: str = ""
@@ -106,6 +108,23 @@ def parse_model_info(payload: dict[str, Any], preferred_id: str | None = None) -
     )
 
 
+def _problem(error: Exception, host: str) -> str:
+    if isinstance(error, httpx.HTTPStatusError):
+        return {401: "key", 403: "access"}.get(error.response.status_code, "")
+    # A server on this computer that is not there: Windows says so by its silence. A far one may only be slow.
+    silent = isinstance(error, httpx.ConnectTimeout) and hosts.is_local(host)
+    return "offline" if isinstance(error, httpx.ConnectError) or silent else ""
+
+
+def _is_missing(payload: dict[str, Any], preferred: str) -> bool:
+    """Ollama lists every model it has. Other servers answer to any name with the one they hold, or list only some."""
+    names = [str(row.get("id") or row.get("name") or "") for row in payload.get("data") or payload.get("models") or [] if isinstance(row, dict)]
+    if not preferred or any(name == preferred or name.startswith(preferred + ":") for name in names):
+        return False
+    from agent_sim.core.config import get_api_provider
+    return get_api_provider() == "ollama"
+
+
 _ahead: dict[str, ModelInfo] = {}
 
 
@@ -152,6 +171,8 @@ def fetch_model_info(
             if not isinstance(payload, dict):
                 return ModelInfo(display_name=_short_name(str(preferred or "")))
             info = parse_model_info(payload, preferred)
+            if _is_missing(payload, str(preferred or "")):
+                info.problem, info.display_name = "model", str(preferred)
             if not info.display_name or info.display_name == "unknown":
                 info.display_name = _short_name(str(preferred or info.model_id))
             if getattr(settings, "context_auto", True) and info.ctx_source != "list":
@@ -163,10 +184,11 @@ def fetch_model_info(
                 if detected:
                     info.n_ctx, info.ctx_source = detected, "server"
             return info
-    except Exception:
+    except Exception as error:
         return ModelInfo(
             model_id=str(preferred or ""),
             display_name=_short_name(str(preferred or "unknown")),
+            problem=_problem(error, host),
         )
 
 

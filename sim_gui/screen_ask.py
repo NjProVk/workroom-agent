@@ -21,9 +21,9 @@ from urllib.parse import urlsplit
 import uuid
 
 from PySide6.QtCore import QBuffer, QObject, Qt, QTimer
-from PySide6.QtGui import QCursor, QGuiApplication
 
 from . import i18n
+from .qt_parts import QCursor, QGuiApplication
 from .services import external_models, providers
 
 ROOT = Path(__file__).resolve().parents[1]

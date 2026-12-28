@@ -44,6 +44,21 @@ A primeira pasta é a principal, onde começam os chats novos. Escolha outra pas
 
 Em um projeto git, novos chats podem trabalhar em uma branch própria (**Configurações → Agente → Onde os novos chats de um projeto git trabalham**). Você pode usar uma branch por chat ou uma branch compartilhada para os chats de um espaço de trabalho. A branch fica em uma pasta separada (um git worktree na pasta de dados do aplicativo). Assim, os chats paralelos ficam separados e a cópia de trabalho do projeto fica como você a deixou. A pasta deixa de fora os arquivos ignorados pelo git, como dependências e `.env`. O cabeçalho do chat mostra a branch. Pelo menu do chat, você pode mesclá-la ao projeto ou excluí-la junto com a pasta. Se houver um conflito de mesclagem, o projeto fica como estava. Esquemas e webhooks têm o mesmo controle para cada execução. Quando o chat é excluído permanentemente, a pasta dele também some, e com ela a branch, se não houver nela nada que não exista em outro lugar; o trabalho que não foi mesclado é citado antes, e você decide se ele fica no git.
 
+## O console, sem a janela
+
+`start-cli.bat` (`./start-cli.sh` no macOS e no Linux) inicia o mesmo agente no terminal atual. Nas versões prontas, é `workroom-cli.cmd`, `./workroom-agent --cli` ou `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`. Para um servidor ou uma máquina pequena, instale só o console: `setup.bat --console` (`./setup.sh --console`) ocupa cerca de 300 MB em vez de mais de um gigabyte e não precisa de área de trabalho.
+
+- **Configurações.** O servidor do modelo, o modelo e a chave ficam em `~/.agent_sim/config.ini`. Copie `agent_sim/config.ini.example` para lá: ele descreve cada linha. A janela tem configurações próprias, separadas destas. Um erro no arquivo é indicado com a linha e, se o servidor não responde, o console avisa ao iniciar.
+- **Pasta.** O console trabalha na pasta de onde foi iniciado. Ela aparece nas primeiras linhas e na linha abaixo da sua mensagem. `/set-project <pasta>` muda somente este console.
+- **Enquanto o agente trabalha.** `Ctrl+K` para a ferramenta em execução, `Ctrl+C` ou `Ctrl+P` para a resposta, o texto com `Enter` vai para o agente e `Esc` apaga o que você digitou. O que foi digitado antes de uma pergunta aparecer não responde a ela. Fica na linha da mensagem.
+- **Perguntas.** `y` permite uma vez, `n` recusa, `r` recusa com um motivo para o agente e `a` permite a ferramenta até você sair. `--write-allow <pasta>` e `--cmd-allow <comando>` permitem algo com antecedência.
+- **Sair.** `/exit`, `Ctrl+D` ou duas vezes `Ctrl+C` na linha da mensagem vazia. Se um comando ainda estiver em segundo plano, o console pergunta se deve pará-lo.
+- **Em um script.** `--single "mensagem"` executa uma mensagem, ou um arquivo de texto com ela, e termina. O código de saída é 0 se houve resposta, 1 se não houve, 130 se a resposta foi interrompida e 2 se uma opção ou configuração está errada. Ninguém pode responder a perguntas ali, então permita com antecedência o que o agente precisa.
+- **Servidores MCP.** `--mcp` conecta os servidores de `agent_sim/mcp_servers.json`. Os que vêm com o aplicativo só precisam do nome: `{"network": {}, "browser": {}}`.
+- **Outra visualização.** `/ui tui` separa a linha da mensagem da resposta, que então pode ser rolada.
+
+`--help` mostra todas as opções e `/help` todos os comandos, no seu idioma.
+
 ## Importar sessões do console
 
 **Importar sessão** abre uma lista pesquisável de sessões da versão de console. Não é preciso procurar os arquivos à parte. **Escolher arquivo…** aceita `conversation.json`, `history.jsonl`, um dump `/dump` ou uma exportação do Desktop.

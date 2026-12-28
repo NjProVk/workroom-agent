@@ -44,6 +44,21 @@ The first folder is the main folder and is where new chats start. To use a diffe
 
 In a git project, new chats can work on a branch of their own (**Settings → Agent → Where new chats in a git project work**): each chat on its own branch, or a workspace's chats on one shared branch. The branch lives in a separate folder (a git worktree in the app's data folder), so parallel chats never mix and the project's own working copy stays as you left it; files git ignores (dependencies, `.env`) are not in it. The chat's header shows the branch, and its menu merges the branch into the project (a conflict leaves the project as it was) or deletes it with its folder. Schemes and webhooks have the same switch for each run. When the chat is deleted for good, its folder goes too, and so does the branch unless it holds something that is nowhere else; work that was never merged is named first, and you choose whether it stays in git.
 
+## The console, without the window
+
+`start-cli.bat` (`./start-cli.sh` on macOS and Linux) starts the same agent in the terminal you are in. In the release builds it is `workroom-cli.cmd`, `./workroom-agent --cli`, or `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`. For a server or a small machine, install the console alone: `setup.bat --console` (`./setup.sh --console`) takes about 300 MB instead of more than a gigabyte and needs no desktop.
+
+- **Settings.** The model's server, the model and the key are in `~/.agent_sim/config.ini`. Copy `agent_sim/config.ini.example` there: it describes every line. The window keeps its settings apart from these. A mistake in the file is named with its line, and if the server does not answer, the console says so at the start.
+- **Folder.** The console works in the folder it was started from. The first lines and the line under your message show it. `/set-project <folder>` moves only this console.
+- **While the agent works.** `Ctrl+K` stops the running tool, `Ctrl+C` or `Ctrl+P` stops the answer, text and `Enter` go to the agent, `Esc` clears what you have typed. What you typed before a question appeared does not answer it. It stays in the message line.
+- **Questions.** `y` allows once, `n` refuses, `r` refuses with a reason for the agent, `a` allows the tool until you leave. `--write-allow <folder>` and `--cmd-allow <command>` allow something beforehand.
+- **Leaving.** `/exit`, `Ctrl+D`, or `Ctrl+C` twice in an empty message line. If a command is still running in the background, the console asks whether to stop it.
+- **In a script.** `--single "message"` carries out one message, or a text file with it, and ends. The exit code is 0 when the message was answered, 1 when it was not, 130 when the answer was stopped, and 2 when an option or a setting is wrong. Nobody can answer questions there, so allow what the agent needs beforehand.
+- **MCP servers.** `--mcp` connects the servers from `agent_sim/mcp_servers.json`. The ones that come with the app need only their name: `{"network": {}, "browser": {}}`.
+- **A second view.** `/ui tui` separates the message line from the answer, which you can then scroll.
+
+`--help` lists every option and `/help` every command. Both are in your language.
+
 ## Importing sessions from the console
 
 **Import session** lists searchable console sessions, so you can find them from the app. **Choose file…** accepts `conversation.json`, `history.jsonl`, a `/dump` dump, and a Desktop export.

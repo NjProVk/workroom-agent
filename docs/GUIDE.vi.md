@@ -44,6 +44,21 @@ Thư mục đầu tiên là thư mục chính, nơi cuộc trò chuyện mới b
 
 Trong dự án git, các cuộc trò chuyện mới có thể làm việc trên nhánh riêng (**Cài đặt → Tác nhân → Nơi cuộc trò chuyện mới làm việc trong dự án git**). Bạn có thể chọn một nhánh riêng cho mỗi cuộc trò chuyện hoặc một nhánh chung cho các cuộc trò chuyện trong cùng không gian làm việc. Nhánh nằm trong một thư mục riêng (một git worktree trong thư mục dữ liệu của ứng dụng), nên các cuộc trò chuyện chạy song song không lẫn công việc với nhau và bản sao làm việc của dự án giữ nguyên như lúc bạn để lại. Thư mục này không có các tệp bị git bỏ qua, chẳng hạn các phụ thuộc và `.env`. Tiêu đề cuộc trò chuyện hiển thị nhánh. Trong menu của cuộc trò chuyện, bạn có thể hợp nhất nhánh vào dự án hoặc xóa cả nhánh và thư mục của nó. Nếu xảy ra xung đột khi hợp nhất, dự án vẫn giữ nguyên trạng thái trước đó. Sơ đồ và webhook có cùng công tắc này cho từng lần chạy. Khi cuộc trò chuyện bị xóa vĩnh viễn, thư mục của nó cũng mất, và cả nhánh nữa nếu trên nhánh không có gì mà nơi khác không có; phần việc chưa hợp nhất được nêu trước và bạn quyết định có giữ nó trong git hay không.
 
+## Bảng điều khiển, không có cửa sổ
+
+`start-cli.bat` (`./start-cli.sh` trên macOS và Linux) khởi động cùng tác nhân đó trong terminal hiện tại. Trong các bản dựng sẵn, đó là `workroom-cli.cmd`, `./workroom-agent --cli` hoặc `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`. Với máy chủ hoặc máy nhỏ, hãy chỉ cài bảng điều khiển: `setup.bat --console` (`./setup.sh --console`) chiếm khoảng 300 MB thay vì hơn một gigabyte và không cần môi trường desktop.
+
+- **Cài đặt.** Máy chủ mô hình, mô hình và khóa nằm trong `~/.agent_sim/config.ini`. Hãy sao chép `agent_sim/config.ini.example` vào đó: tệp này mô tả từng dòng. Cửa sổ có cài đặt riêng, tách biệt với các cài đặt này. Lỗi trong tệp được nêu kèm số dòng, và nếu máy chủ không phản hồi, bảng điều khiển cho biết ngay khi khởi động.
+- **Thư mục.** Bảng điều khiển làm việc trong thư mục nơi nó được khởi động. Những dòng đầu và dòng dưới tin nhắn hiển thị thư mục này. `/set-project <thư mục>` chỉ chuyển bảng điều khiển này.
+- **Khi tác nhân đang làm việc.** `Ctrl+K` dừng công cụ đang chạy, `Ctrl+C` hoặc `Ctrl+P` dừng câu trả lời, văn bản kèm `Enter` được gửi cho tác nhân, `Esc` xóa phần đã gõ. Những gì gõ trước khi câu hỏi xuất hiện không trả lời câu hỏi đó. Chúng ở lại dòng tin nhắn.
+- **Câu hỏi.** `y` cho phép một lần, `n` từ chối, `r` từ chối kèm lý do cho tác nhân, `a` cho phép công cụ đến khi bạn thoát. `--write-allow <thư mục>` và `--cmd-allow <lệnh>` cho phép trước.
+- **Thoát.** `/exit`, `Ctrl+D` hoặc hai lần `Ctrl+C` ở dòng tin nhắn trống. Nếu còn lệnh chạy nền, bảng điều khiển hỏi có dừng nó không.
+- **Trong tập lệnh.** `--single "tin nhắn"` thực hiện một tin nhắn, hoặc tệp văn bản chứa nó, rồi kết thúc. Mã thoát là 0 khi có câu trả lời, 1 khi không có, 130 khi câu trả lời bị dừng và 2 khi tùy chọn hoặc cài đặt sai. Ở đó không ai trả lời được câu hỏi, nên hãy cho phép trước những gì tác nhân cần.
+- **Máy chủ MCP.** `--mcp` kết nối các máy chủ trong `agent_sim/mcp_servers.json`. Những máy chủ đi kèm ứng dụng chỉ cần tên: `{"network": {}, "browser": {}}`.
+- **Giao diện thứ hai.** `/ui tui` tách dòng tin nhắn khỏi câu trả lời, và bạn có thể cuộn câu trả lời.
+
+`--help` liệt kê mọi tùy chọn và `/help` mọi lệnh, bằng ngôn ngữ của bạn.
+
 ## Nhập phiên từ bảng điều khiển
 
 **Nhập phiên** mở danh sách phiên dòng lệnh có tìm kiếm. Bạn không cần tự tìm tệp. **Chọn tệp…** nhận `conversation.json`, `history.jsonl`, bản kết xuất `/dump` và bản xuất từ Desktop.

@@ -41,6 +41,10 @@ def menu(monkeypatch):
 
     monkeypatch.setattr(terminal, "input", read)
     monkeypatch.setattr(confirmation, "console", terminal)
+    # A person at the terminal, whose keys come from the list above.
+    monkeypatch.setattr(confirmation, "somebody_there", lambda: True)
+    monkeypatch.setattr(confirmation._Asked, "get_input", classmethod(
+        lambda cls, console, prompt, password, stream=None: console.input(prompt, password=password, stream=stream)))
     monkeypatch.setattr(classic, "suspend_stream_ui", suspend)
     monkeypatch.setattr(prompt_bridge, "_handler", None)
     monkeypatch.setattr(confirmation, "_session_allowed_tools", set())
@@ -105,6 +109,58 @@ def test_y_and_local_default_only_execute_once(menu, choice):
     assert action() == "ok"
     assert "declined" in action()
     assert calls == [True]
+
+
+def test_an_empty_line_of_a_script_is_no_consent(menu, monkeypatch):
+    answers, prompts = menu
+    monkeypatch.setattr(confirmation, "somebody_there", lambda: False)
+    calls = []
+
+    @confirmation.require_confirmation()
+    def action():
+        calls.append(True)
+        return "ok"
+
+    answers.extend(["", "y", EOFError()])
+    assert "declined" in action() and calls == []
+    assert action() == "ok"  # a script may say yes, in so many words
+    # Nobody was asked: the model is not told that the user refused.
+    result = action()
+    assert "nobody is at this console" in result and "declined" not in result and calls == [True]
+    assert "--write-allow" in confirmation.console.file.getvalue()
+
+
+def test_ctrl_c_on_a_question_stops_the_turn_and_ctrl_k_the_call(menu):
+    from agent_sim.core.run_control import RunControl, set_active_control
+    from agent_sim.core.tool_control import ToolCallControl, _current_tool_call
+
+    answers, _ = menu
+    control = RunControl()
+    loop = asyncio.new_event_loop()
+    call = ToolCallControl("id", "write_file", loop)
+    control.running = True
+    set_active_control(control)
+    token = _current_tool_call.set(call)
+    try:
+        answers.append(confirmation.ToolStopped())
+        assert not confirmation.confirm_action("Do it?")
+        assert call.stop_requested.is_set() and "Ctrl+K" in call.reason and not control.cancelled
+        call.stop_requested.clear()
+        answers.append(KeyboardInterrupt())
+        assert not confirmation.confirm_action("Do it?")
+        assert control.cancelled
+    finally:
+        _current_tool_call.reset(token)
+        set_active_control(None)
+        loop.close()
+
+
+def test_the_agents_question_is_shown_as_it_was_written(menu):
+    answers, _ = menu
+    answers.append("2")
+    assert confirmation.ask_text("Use [b] or [red]x[/red]?", ["the [a] one", "the [b] one"]) == "the [b] one"
+    shown = confirmation.console.file.getvalue()
+    assert "Use [b] or [red]x[/red]?" in shown and "2. the [b] one" in shown
 
 
 def test_existing_local_skip_if_is_preserved(menu):

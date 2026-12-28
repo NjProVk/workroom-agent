@@ -110,9 +110,9 @@ def test_actual_changes_checkpoint_creation_edit_and_rewind(project):
     assert len(get_file_history().snapshots) == 1
     assert file_tools.edit_file.invoke({"path": "new.txt", "old_string": "first", "new_string": "second"}).startswith("Updated new.txt")
     assert path.read_text() == "second"
-    assert "Restored 1" in get_file_history().rewind(1)
+    assert "file changes: 1" in get_file_history().rewind(1)
     assert path.read_text() == "first"
-    assert "Restored 1" in get_file_history().rewind(1)
+    assert "file changes: 1" in get_file_history().rewind(1)
     assert not path.exists()
 
 
@@ -123,10 +123,10 @@ def test_rewind_preflights_external_edits_and_multiple_versions(project):
     history.write(path, b"one")
     history.write(path, b"two")
     path.write_text("external edit", encoding="utf-8")
-    assert "refused" in history.rewind(2)
+    assert "left as it is" in history.rewind(2)
     assert path.read_text() == "external edit" and len(history.snapshots) == 2
     path.write_text("two", encoding="utf-8")
-    assert "Restored 2" in history.rewind(2)
+    assert "file changes: 2" in history.rewind(2)
     assert path.read_text() == "zero"
 
 

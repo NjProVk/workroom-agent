@@ -203,7 +203,8 @@ def test_plan_requires_human_approval_and_restores_mode(tmp_path, monkeypatch):
         state = plan_mode.get_plan_state()
         assert state.path.read_text().startswith("1. Update module")
         assert state.status == "pending_approval" and context.mode == "plan"
-        assert "approved by the user" in plan_mode.plan_command("approve")
+        assert "The plan is approved. Permission mode: acceptEdits." in plan_mode.plan_command("approve")
+        assert "No plan waits for approval." in plan_mode.plan_command("approve")
         assert context.mode == "acceptEdits"
 
 
