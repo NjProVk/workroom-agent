@@ -1,7 +1,13 @@
 """Shared by the app's tests (tests/) and the engine's (agent_sim/tests/)."""
 from __future__ import annotations
 
+import os
+
 import pytest
+
+# Whatever a test starts has to name a data folder of its own (sim_gui/console/place.py): without one it would be at work in the
+# chats of whoever runs the tests, and a console would come in to their app.
+os.environ["WORKROOM_TRIAL"] = "1"
 
 # set_files_base_path writes these straight into os.environ; each test starts without them.
 PROJECT_ENVIRONMENT = ("AGENT_SIM_PROJECT_FILE", "MCP_FILES_BASE_DIR", "AGENT_SIM_FILES_BASE_PATH")

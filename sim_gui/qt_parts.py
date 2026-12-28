@@ -2,12 +2,44 @@
 without a window (--server) does without them, for nobody is there to be shown a dialog. The names are None then."""
 from __future__ import annotations
 
+from .services.wrong import Wrong
+
 try:
     from PySide6.QtGui import QCursor, QDesktopServices, QGuiApplication, QImage
-    from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
+    from PySide6.QtWidgets import QApplication, QFileDialog as SystemDialog, QMessageBox
     MISSING = ""
 except ImportError as error:
-    QApplication = QCursor = QDesktopServices = QFileDialog = QGuiApplication = QImage = QMessageBox = None
+    QApplication = QCursor = QDesktopServices = SystemDialog = QGuiApplication = QImage = QMessageBox = None
     MISSING = str(error)
+
+
+class QFileDialog:
+    """The system's own dialogs, for whoever sits before this computer's screen. Who asks from elsewhere, a terminal at the other end of
+    an SSH line, names the path with the request (Bridge.serving), or is told that one is wanted: no window opens for them."""
+    given = None  # the paths that came with the request; None: a dialog may open
+
+    @classmethod
+    def path(cls, title, kind) -> str:
+        if not cls.given:
+            key = "pathWanted" if title else "pathWantedFolder" if kind == "folder" else "pathWantedFile"
+            raise Wrong(f"Name the path: {title or kind}", key, what=str(title), kind=kind)
+        return str(cls.given[0])
+
+    @classmethod
+    def getOpenFileName(cls, parent=None, title="", *more, **named):
+        return SystemDialog.getOpenFileName(parent, title, *more, **named) if cls.given is None else (cls.path(title, "file"), "")
+
+    @classmethod
+    def getOpenFileNames(cls, parent=None, title="", *more, **named):
+        return SystemDialog.getOpenFileNames(parent, title, *more, **named) if cls.given is None else (cls.path(title, "files") and [str(path) for path in cls.given], "")
+
+    @classmethod
+    def getSaveFileName(cls, parent=None, title="", *more, **named):
+        return SystemDialog.getSaveFileName(parent, title, *more, **named) if cls.given is None else (cls.path(title, "save"), "")
+
+    @classmethod
+    def getExistingDirectory(cls, parent=None, title="", *more, **named):
+        return SystemDialog.getExistingDirectory(parent, title, *more, **named) if cls.given is None else cls.path(title, "folder")
+
 
 __all__ = ["MISSING", "QApplication", "QCursor", "QDesktopServices", "QFileDialog", "QGuiApplication", "QImage", "QMessageBox"]

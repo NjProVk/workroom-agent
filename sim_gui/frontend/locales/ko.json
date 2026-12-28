@@ -6088,5 +6088,11 @@
   "layersTouched_ask": "묻기",
   "layersTouched_keep": "그대로 두기",
   "layersTouched_give_back": "줄 되돌리기",
-  "layerSame": "지금과 같은 문구입니다"
+  "layerSame": "지금과 같은 문구입니다",
+  "pathWanted": "경로를 입력하세요: {what}",
+  "pathWantedFile": "파일 경로를 입력하세요",
+  "pathWantedFolder": "폴더 경로를 입력하세요",
+  "consoleOpensNothing": "터미널에서는 열 수 없습니다: {what}",
+  "chatDeletedElsewhere": "다른 창이나 터미널에서 이 채팅을 삭제했습니다",
+  "consoleHoldsIt": "Workroom Agent가 터미널에서 작업 중이며, 창을 표시할 브라우저를 찾지 못했습니다. 에이전트가 작업을 마치면 창이 열립니다."
 }

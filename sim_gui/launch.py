@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # What a bare Debian or Ubuntu lacks for the window, by the library a start stops at.
 DESKTOP_PACKAGES = "libglib2.0-0 libegl1 libgl1 libxkbcommon0 libdbus-1-3 libfontconfig1 libxcb-cursor0"
 SERVER_PACKAGES = "libglib2.0-0"  # all that --server needs
-WITHOUT_A_SCREEN = ("--server", "--help", "-h", "--smoke-test")
+WITHOUT_A_SCREEN = ("--server", "--for-console", "--help", "-h", "--smoke-test")
 
 
 def console(arguments: list[str]) -> int:
@@ -62,7 +62,7 @@ def main(argv: list[str] | None = None) -> int:
     except ImportError as error:
         if ".so" not in str(error):
             raise
-        packages = SERVER_PACKAGES if "--server" in arguments else DESKTOP_PACKAGES
+        packages = SERVER_PACKAGES if {"--server", "--for-console"} & set(arguments) else DESKTOP_PACKAGES
         return say("start.noLibraries", error=error, command=f"sudo apt install {packages}", console=own("--cli"))
 
 

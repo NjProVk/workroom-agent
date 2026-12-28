@@ -34,6 +34,8 @@ from PySide6.QtWebSockets import QWebSocketServer
 from PySide6.QtWidgets import QApplication, QWidget
 
 from . import i18n
+from .console_door import Door, Stays
+from .one_app import ask_running_instance, single_instance  # noqa: F401
 from .services.browsers import BROWSERS, UNIX_BROWSERS, find_browser  # noqa: F401
 
 # Windows reads file types from the registry, where .svg may be missing or wrong: the logo must come
@@ -201,6 +203,11 @@ def save_window_state(directory: Path, value) -> dict | None:
         temporary.write_text(json.dumps(state), encoding="utf-8")
         temporary.replace(path)
     return state
+
+
+def blind() -> bool:
+    """Whether this process has no screen: it was started from an SSH line (launch.py), and the window opens on another one's."""
+    return QApplication.platformName() in {"offscreen", "minimal"}
 
 
 def screen_areas():
@@ -387,7 +394,9 @@ class WebHost(QObject):
         self.url = f"{self.origin}/index.html#ws={self.sockets.serverPort()}&token={self.token}"
         self.idle = QTimer(self)
         self.idle.setSingleShot(True)
-        self.idle.timeout.connect(QApplication.instance().quit)
+        self.idle.timeout.connect(self.nobody_came)
+        self.goes_on = lambda: False  # whether the app stays without its window: for a console (console_door.py)
+        self.around = {}  # what the window's program finds in its environment beside the app's own (one_app.py)
         self.tray = None
         self.executable, self.extra = "", ()
         self.switches = lambda: []  # the browser's, as Settings have them when a window opens
@@ -406,6 +415,14 @@ class WebHost(QObject):
         bridge.make_way = DialogOwner().make_way  # a window of its own: this one is hidden again
         # Commands from the tray reach the page when a window is open, else they wait for it.
         bridge.page_connected = lambda: self.client is not None
+
+    def nobody_came(self):
+        if not self.goes_on():
+            QApplication.instance().quit()
+
+    def is_open(self) -> bool:
+        """The window is there, or about to come (back)."""
+        return self.client is not None or self.idle.isActive()
 
     def send(self, channel, raw):
         if self.client is not None:
@@ -462,7 +479,7 @@ class WebHost(QObject):
         self.tray.message("Workroom Agent", self.tray.text("trayStillRunning"))
 
     def show_window(self):
-        """The window in front; opened again when it was closed (the app stayed in the tray)."""
+        """The window in front; opened again when it was closed (the app stayed in the tray, or for a console)."""
         if self.browser is not None and self.browser.poll() is None and focus_window(self.browser.pid, "Workroom Agent"):
             return
         if self.browser is None or self.browser.poll() is not None:
@@ -475,9 +492,10 @@ class WebHost(QObject):
         self.profile = self.directory / ("interface-profile-" + Path(executable).stem)
         # The window opens where and as large as it was left. The page reports it as it changes:
         # the browser's own memory of it is lost when its process ends before it writes it out.
-        size = window_flags(read_window_state(self.directory), screen_areas())
+        size = window_flags(read_window_state(self.directory), [] if blind() else screen_areas())
         prepare_profile(self.profile, self.origin)
         language = self.language()
+        around = {**self.around, **({"LANGUAGE": language} if language and os.name != "nt" else {})}
         self.browser = subprocess.Popen([
             executable, "--app=" + self.url, f"--user-data-dir={self.profile}", *size,
             "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync",
@@ -486,7 +504,7 @@ class WebHost(QObject):
             # Edge answers some ms* flags with a warning bar, so its extras are off through preferences.
             "--disable-features=Translate,TranslateUI,AutofillServerCommunication,MediaRouter", *SEAL_FLAGS,
             *UNIX_FLAGS, *([f"--lang={language}"] if language else []), *self.switches(), *extra],
-            env={**os.environ, "LANGUAGE": language} if language and os.name != "nt" else None)
+            env={**os.environ, **around} if around else None)
         from .engine.process import WINDOW_PIDS
         WINDOW_PIDS.add(self.browser.pid)  # the desktop tools must not act on the app's own window
         # A browser that never connects would otherwise leave Python running forever.
@@ -515,63 +533,10 @@ def focus_window(pid: int, title: str) -> bool:
     return True
 
 
-def single_instance(directory: Path, show, screen=lambda: None):
-    """A second start of the app shows this one's window instead of an "already open" box, or asks about the screen
-    (main.py --screen, the command a key of the system's own can start)."""
-    from PySide6.QtNetwork import QLocalServer
-    import hashlib
-    name = "AgentSim-" + hashlib.sha1(str(directory.resolve()).encode()).hexdigest()[:16]
-    server = QLocalServer()
-    QLocalServer.removeServer(name)
-    if not server.listen(name):
-        return None
-
-    def connected():
-        socket = server.nextPendingConnection()
-
-        def read():
-            asked = bytes(socket.readAll())
-            if asked.startswith(b"show"):
-                show()
-            elif asked.startswith(b"screen"):
-                screen()
-            # The new start keeps the line open until this: its request is never cut short.
-            socket.disconnectFromServer()
-
-        socket.readyRead.connect(read)
-        if socket.bytesAvailable():
-            read()  # it arrived before the signal was connected
-
-    server.newConnection.connect(connected)
-    return server
-
-
-def ask_running_instance(directory: Path, what=b"show") -> bool:
-    """Tell the app already running on this data folder to show its window, or to ask about the screen."""
-    from PySide6.QtNetwork import QLocalSocket
-    import hashlib
-    socket = QLocalSocket()
-    socket.connectToServer("AgentSim-" + hashlib.sha1(str(directory.resolve()).encode()).hexdigest()[:16])
-    if not socket.waitForConnected(1500):
-        return False
-    socket.write(what)
-    if not socket.waitForBytesWritten(1500):
-        return False
-    # The running app closes the line once it has read the request.
-    socket.waitForDisconnected(3000)
-    return True
-
-
 def run(settings, start, frontend, icon, executable, screen=False):
     """The window first: the browser needs as long to start as the app's own modules and chats
     (start(), which gives the bridge), so both happen at once."""
-    from .tray import Tray, logo_icon
-    icon_now = logo_icon(settings.values.get("app_logo") or "", icon)
-    QApplication.instance().setWindowIcon(icon_now)
-    host = WebHost(None, frontend, icon_now, resolved_theme(settings), settings.directory, settings.values.get("language") or "en",
-                   bool(settings.values.get("less_motion")))
-    host.switches = lambda: [] if settings.values["interface_gpu"] else ["--disable-gpu"]
-    host.language = lambda: browser_language(settings.values)
+    host = make_window(settings, frontend, icon)
     host.launch(executable)
     server = single_instance(settings.directory, host.show_window, lambda: host.bridge is not None and host.bridge.screen.begin())
     try:
@@ -579,10 +544,39 @@ def run(settings, start, frontend, icon, executable, screen=False):
     except BaseException:
         host.close()  # no window without an app behind it
         raise
+    door = Door(bridge, settings.directory)
+    host.goes_on = lambda: bool(door.lines)
+    dress_window(host, settings, bridge, icon)
+    stays = Stays(door, lambda: host.is_open() or host.tray.keeps_running(), QApplication.instance().quit)  # noqa: F841 - its timer
+    if screen:
+        QTimer.singleShot(0, bridge.screen.begin)
+    code = QApplication.instance().exec()
+    if server is not None:
+        server.close()
+    bridge.close()
+    host.close()
+    return code
+
+
+def make_window(settings, frontend, icon) -> WebHost:
+    from .tray import logo_icon
+    icon_now = logo_icon(settings.values.get("app_logo") or "", icon)
+    QApplication.instance().setWindowIcon(icon_now)
+    host = WebHost(None, frontend, icon_now, resolved_theme(settings), settings.directory, settings.values.get("language") or "en",
+                   bool(settings.values.get("less_motion")))
+    host.switches = lambda: [] if settings.values["interface_gpu"] else ["--disable-gpu"]
+    host.language = lambda: browser_language(settings.values)
+    return host
+
+
+def dress_window(host, settings, bridge, icon):
+    """The app's window gets the app: its tray icon, its notifications, its sign on the taskbar."""
+    from .tray import Tray
     host.attach(bridge)
     host.tray = Tray(bridge, host.show_window, QApplication.instance().quit, lambda: host.client is not None, icon)
     if host.tray.keeps_running():
         host.idle.stop()  # a closed window does not end the app
+    icon_now = QApplication.instance().windowIcon()
     host.brand = windows_brand(settings.directory, icon_now)
     bridge.screen.attach(host.tray)
     # The page's notifications go out through the tray, as the app's own.
@@ -600,14 +594,6 @@ def run(settings, start, frontend, icon, executable, screen=False):
                     host.brand_soon()  # the page fetches the new favicon too
 
     bridge.changed.connect(logo_changed)
-    if screen:
-        QTimer.singleShot(0, bridge.screen.begin)
-    code = QApplication.instance().exec()
-    if server is not None:
-        server.close()
-    bridge.close()
-    host.close()
-    return code
 
 
 def write_brand_files(directory: Path, icon: QIcon):

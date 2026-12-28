@@ -1,0 +1,370 @@
+"""A terminal finds the app by its data folder: the one at work, or one that is started without a window. It is this user's alone; it goes
+on when a terminal is cut off, gives a window to whoever opens the app meanwhile, and leaves by itself once nobody needs it."""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+from PySide6.QtCore import QCoreApplication, QStandardPaths, QTimer
+from PySide6.QtWidgets import QApplication
+import pytest
+
+from sim_gui.console import link, place
+from sim_gui.console.chats import Chats
+from sim_gui.console_door import Door, Stays
+from test_qt_bridge import bridge_with_chat, spin_until
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class Console:
+    """The console's end of the line, with the app in this very process: its answers come while Qt's events are let through."""
+    def __init__(self, app, folder):
+        self.app, self.chats, self.news, self.gone = app, Chats(), [], False
+        found = []
+        spin_until(app, lambda: found or found.append(link.connect(folder)) or found[0] is None and found.clear() or found, timeout=10)
+        self.link = link.Link(found[0])
+
+    def take(self):
+        self.app.processEvents()
+        while not self.link.inbox.empty():
+            kind, value = self.link.inbox.get()
+            if kind == "answer":
+                self.link.answered(value)
+            elif kind == "gone":
+                self.gone = True
+            else:
+                self.news.append(value)
+                assert self.chats.take(value) != "lost"
+
+    def until(self, there, timeout=10):
+        spin_until(self.app, lambda: (self.take(), there())[1], timeout)
+
+    def ask(self, method, **args):
+        got = []
+        self.link.ask(method, lambda result, refused: got.append((result, refused)), **args)
+        self.until(lambda: got)
+        if got[0][1]:
+            raise got[0][1]
+        return got[0][0]
+
+
+@pytest.fixture
+def desk(tmp_path):
+    app, bridge, session = bridge_with_chat(tmp_path)
+    door = Door(bridge, tmp_path / "data")
+    yield app, bridge, session, door
+    door.close()
+    bridge.close()
+
+
+# The place ------------------------------------------------------------------------------------------------------------
+def test_the_console_looks_where_the_app_keeps_its_data(monkeypatch):
+    monkeypatch.delenv("WORKROOM_TRIAL")
+    monkeypatch.delenv(place.VARIABLE, raising=False)
+    code = ("from PySide6.QtCore import QCoreApplication, QStandardPaths; QCoreApplication.setOrganizationName('AgentSim'); "
+            "QCoreApplication.setApplicationName('Agent Sim'); print(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation))")
+    asked = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, encoding="utf-8", timeout=60).stdout.strip()
+    assert Path(asked) == place.data_folder()
+    monkeypatch.setenv(place.VARIABLE, str(ROOT))
+    assert place.data_folder() == ROOT and place.data_folder(ROOT / "tests") == ROOT / "tests"
+
+
+def test_a_trial_cannot_forget_its_own_folder(monkeypatch):
+    """Every test and every trial start: without a folder of their own they would be at work in the user's chats."""
+    monkeypatch.delenv(place.VARIABLE, raising=False)
+    with pytest.raises(RuntimeError):
+        place.data_folder()
+    done = subprocess.run([sys.executable, str(ROOT / "main.py"), "--for-console"], capture_output=True, text=True, timeout=60)
+    assert done.returncode == 1 and place.VARIABLE in done.stderr
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows names its pipes apart from the files")
+def test_a_long_path_has_its_socket_elsewhere(tmp_path):
+    short, long = tmp_path / "a", tmp_path / ("b" * 120)
+    assert place.doors(Path("/home/oleh/.local/share/AgentSim/Agent Sim"))[0] == "/home/oleh/.local/share/AgentSim/Agent Sim/console.sock"
+    assert all(len(os.fsencode(one)) <= 100 for one in place.doors(short) + place.doors(long)) and len(place.doors(long)) == 1
+    assert place.doors(long) != place.doors(tmp_path / ("c" * 120))
+
+
+@pytest.mark.skipif(os.name == "nt", reason="The pipe's owner is asked there instead")
+def test_nobody_elses_socket_is_spoken_to(tmp_path, monkeypatch):
+    import socket
+    corner = tmp_path / "corner"
+    corner.mkdir(mode=0o777)
+    corner.chmod(0o777)
+    monkeypatch.setattr(place, "own_corner", lambda: corner)
+    folder = tmp_path / ("d" * 120)
+    folder.mkdir()
+    trap = socket.socket(socket.AF_UNIX)
+    trap.bind(place.doors(folder)[0])
+    trap.listen()
+    assert link.connect(folder) is None  # anybody may write in that corner
+    corner.chmod(0o700)
+    os.chmod(place.doors(folder)[0], 0o600)
+    assert link.connect(folder)
+    trap.close()
+
+
+# The line -------------------------------------------------------------------------------------------------------------
+def test_questions_and_news_go_over_the_line(desk, tmp_path):
+    app, bridge, session, door = desk
+    console, other = Console(app, tmp_path / "data"), Console(app, tmp_path / "data")
+    for one in (console, other):
+        assert [row["id"] for row in one.ask("bootstrap", incremental=True)["sessions"]] == [session["id"]]
+        one.chats.show(one.ask("get_session", id=session["id"]))
+    assert len(door.lines) == 2
+    session["status"] = "running"
+    for piece in range(60):
+        bridge.receive(session["id"], {"type": "content", "payload": f"слово {piece} \U0001f7e1 "})
+        if not piece % 7:
+            bridge.publish_dirty()
+    bridge.publish_dirty()
+    for one in (console, other):
+        one.until(lambda: one.chats.open["messages"][-1].get("blocks", [{}])[-1].get("text") == session["messages"][-1]["blocks"][-1]["text"])
+    with pytest.raises(link.Refused) as refused:
+        console.ask("choose_project")
+    assert refused.value.told["key"] == "pathWanted"
+    long = "длинное сообщение " * 14_000  # many pieces of the pipe in one line
+    assert console.ask("save_draft", id=session["id"], text=long[:250_000]) is True and bridge.store.drafts()[session["id"]]["text"] == long[:250_000]
+
+
+def test_a_line_that_breaks_stops_nothing(desk, tmp_path):
+    app, bridge, session, door = desk
+    console = Console(app, tmp_path / "data")
+    console.ask("get_session", id=session["id"])
+    session["status"] = "running"
+    console.link.line.close()
+    spin_until(app, lambda: not door.lines, timeout=10)
+    assert len(bridge.viewers) == 1 and session["status"] == "running" and bridge.at_work()
+    bridge.receive(session["id"], {"type": "content", "payload": "It goes on."})
+    again = Console(app, tmp_path / "data")
+    assert again.ask("get_session", id=session["id"])["messages"][-1]["blocks"][-1]["text"] == "It goes on."
+
+
+def test_what_is_no_request_is_answered_and_the_line_holds(desk, tmp_path):
+    app, _bridge, session, _door = desk
+    console = Console(app, tmp_path / "data")
+    for raw in (b"nonsense\n", b"\xff\xfe\n", b"[]\n", b"{}\n", b'{"id": 5}\n'):
+        console.link.outbox.put(raw)
+    assert console.ask("get_session", id=session["id"])["id"] == session["id"]
+
+
+def test_the_consoles_hear_that_the_app_goes(desk, tmp_path):
+    app, _bridge, _session, door = desk
+    console = Console(app, tmp_path / "data")
+    console.ask("active_sessions")
+    door.close("moved")
+    console.until(lambda: console.gone)
+    assert console.news[-1] == {"type": "app_gone", "payload": "moved"}
+
+
+def test_an_app_nobody_needs_goes_by_itself(desk, tmp_path):
+    app, _bridge, session, door = desk
+    left, window = [], [True]
+    stays = Stays(door, lambda: window[0], lambda: left.append(1), alone=0)
+    stays.timer.setInterval(20)
+
+    def goes(seconds=0.4):
+        until = time.monotonic() + seconds
+        while time.monotonic() < until and not left:
+            app.processEvents()
+            time.sleep(0.01)
+        return bool(left)
+    assert not goes()  # the window is open
+    console = Console(app, tmp_path / "data")
+    window[0] = False
+    assert not goes()  # a console is there
+    session["status"] = "running"
+    console.link.line.close()
+    spin_until(app, lambda: not door.lines, timeout=10)
+    assert not goes()  # a chat works, and its console may come back
+    session["status"] = "idle"
+    assert goes()
+
+
+# The window over it ---------------------------------------------------------------------------------------------------
+@pytest.fixture
+def host(tmp_path, monkeypatch):
+    """run_for_consoles in this process; the browser is never started."""
+    from sim_gui import console_host, web_host
+    from sim_gui.app import FRONTEND, app_icon
+    from sim_gui.bridge import Bridge
+    from sim_gui.services.settings import Settings
+    app = QApplication.instance() or QApplication([])
+    settings = Settings(tmp_path / "data")
+    settings.save({"default_project": str(tmp_path), "setup_done": True, "tray_enabled": False})
+    kept, launched = {}, []
+
+    def start():
+        kept["bridge"] = Bridge(settings)
+        return kept["bridge"]
+
+    def opened(self, executable, extra=()):
+        launched.append(executable)
+        self.browser = type("Browser", (), {"poll": lambda _self: None, "pid": 1, "terminate": lambda _self: None})()
+    monkeypatch.setattr(web_host.WebHost, "launch", opened)
+    monkeypatch.setattr(web_host, "focus_window", lambda *_args: False)
+
+    def go(steps, browser="chrome", blind=False, alone=0.3):
+        """steps(bridge): a generator; what it yields is waited for."""
+        monkeypatch.setattr(web_host, "blind", lambda: blind)
+        failures, run = [], []
+        timer = QTimer()
+
+        def on():
+            try:
+                run or run.append(steps(kept["bridge"]))
+                if not hasattr(on, "wanted") or on.wanted():
+                    on.wanted = next(run[0])
+                    on.since = time.monotonic()
+                assert time.monotonic() - on.since < 15, "waited in vain"
+            except StopIteration:
+                timer.stop()
+            except BaseException as error:
+                failures.append(error)
+                timer.stop()
+                app.quit()
+        timer.timeout.connect(on)
+        timer.start(10)
+        QTimer.singleShot(40_000, app.quit)
+        code = console_host.run_for_consoles(settings, start, FRONTEND, app_icon, lambda: browser, alone=alone)
+        if failures:
+            raise failures[0]
+        return code, launched, settings
+    return go
+
+
+def asks_for_a_window(folder, told):
+    """A second start of the app, in a process of its own."""
+    code = ("import sys; from pathlib import Path; from PySide6.QtCore import QCoreApplication; app = QCoreApplication([]); "
+            f"sys.path.insert(0, {str(ROOT)!r}); from sim_gui.one_app import ask_running_instance; print(ask_running_instance(Path({str(folder)!r})))")
+    child = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True, env={**os.environ, "DISPLAY": ":7"})
+
+    def ended(wait=None):
+        if wait:
+            child.wait(wait)
+        if child.poll() is None:
+            return False
+        told.append(child.stdout.read().strip())
+        return True
+    return ended
+
+
+def test_a_window_opens_over_the_chats_of_the_terminal(host, tmp_path):
+    told = []
+
+    def steps(bridge):
+        app = QCoreApplication.instance()
+        first = link.connect(tmp_path / "data")
+        yield lambda: len(bridge.viewers) == 2
+        yield asks_for_a_window(tmp_path / "data", told)
+        assert told == ["True"] and bridge.page_connected() is False and bridge.sessions == {}
+        first.close()
+        yield lambda: len(bridge.viewers) == 1
+        app.processEvents()
+    code, launched, _settings = host(steps)
+    assert code == 0 and launched == ["chrome"]  # the window never came, nobody else was there: the app has left
+
+
+@pytest.mark.parametrize("browser,blind", [("chrome", True), (None, False)])
+def test_an_app_that_can_open_no_window_leaves_its_place(host, tmp_path, browser, blind):
+    """Started from an SSH line it has no screen; then somebody opens the app at that computer."""
+    told, heard = [], []
+
+    def steps(_bridge):
+        console = link.Link(link.connect(tmp_path / "data"))
+        console.ask("active_sessions", lambda result, _refused: heard.append(result))
+        yield lambda: not console.inbox.empty()
+        steps.console, steps.asked = console, asks_for_a_window(tmp_path / "data", told)
+        yield lambda: False
+    assert host(steps, browser, blind)[:2] == (0, [])
+    assert steps.asked(20) and told == ["take"]
+    rows = []
+    while not rows or rows[-1][0] != "gone":
+        rows.append(steps.console.inbox.get(timeout=10))
+    assert ("news", {"type": "app_gone", "payload": "moved"}) in rows  # the console goes over to the one that takes its place
+
+
+def test_a_window_over_an_agent_at_work_opens_on_the_screen_of_who_asks(host, tmp_path):
+    told = []
+
+    def steps(bridge):
+        chat = bridge.store.create(str(tmp_path), {})
+        chat.update(title="At work", status="running")
+        bridge.sessions[chat["id"]] = chat
+        yield asks_for_a_window(tmp_path / "data", told)
+        chat["status"] = "idle"
+    code, launched, _settings = host(steps, blind=True)
+    assert told == ["True"] and launched == ["chrome"] and code == 0
+
+
+def test_a_busy_app_without_a_browser_says_so(host, tmp_path):
+    told = []
+
+    def steps(bridge):
+        chat = bridge.store.create(str(tmp_path), {})
+        chat.update(title="At work", status="running")
+        bridge.sessions[chat["id"]] = chat
+        yield asks_for_a_window(tmp_path / "data", told)
+        assert chat["status"] == "running"
+        chat["status"] = "idle"
+    assert host(steps, browser=None)[:2] == (0, []) and told == ["busy"]
+
+
+# A real start ---------------------------------------------------------------------------------------------------------
+def end(folder):
+    """The app of this folder, started by the check, and all it has started."""
+    import psutil
+    app = psutil.Process(int((folder / "desktop.lock").read_text(encoding="utf-8").splitlines()[0]))
+    for one in [*app.children(recursive=True), app]:
+        one.kill()
+    psutil.wait_procs([app], timeout=10)
+
+
+def test_a_console_starts_the_app_and_the_next_one_finds_it(tmp_path):
+    folder, starts = tmp_path / "data", []
+    folder.mkdir()
+    (folder / "settings.json").write_text(json.dumps({"default_project": str(tmp_path), "engine_ready": False}), encoding="utf-8")
+    first = link.Link(link.reach(folder, lambda: starts.append(1)))
+    second = link.Link(link.reach(folder, lambda: starts.append(2)))
+    assert starts == [1]
+    try:
+        assert first.wait("bootstrap", incremental=True)["version"] and second.wait("active_sessions") == 0
+        assert (folder / "desktop.lock").is_file()
+        # What it prints from here on is in the app's own log; the console read there only why it would not start.
+        assert (folder / "terminal-start.log").read_text(encoding="utf-8") == ""
+        with pytest.raises(link.Refused):
+            first.wait("get_session", id="nothing")
+    finally:
+        end(folder)
+    assert [kind for kind, _value in iter(lambda: first.inbox.get(timeout=10), ("gone", None))] == []
+
+
+def test_a_start_that_fails_says_why(tmp_path):
+    folder = tmp_path / "data"
+    folder.mkdir()
+    (folder / "settings.json").write_text("{ not json", encoding="utf-8")
+    with pytest.raises(link.NoApp) as failed:
+        link.reach(folder)
+    assert failed.value.why == "start" and "settings.json" in failed.value.words and "Traceback" not in failed.value.words
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Only there is the screen named by a variable")
+@pytest.mark.parametrize("names", [{"DISPLAY": ":97"}, {"DISPLAY": "localhost:10.0", "SSH_CONNECTION": "10.0.0.2 50000 10.0.0.1 22"}, {}])
+def test_a_screen_that_is_not_there_is_done_without(tmp_path, monkeypatch, names):
+    """The one of an old session in tmux, or the one an SSH line has brought: the app would end with it."""
+    for name in ("DISPLAY", "WAYLAND_DISPLAY", "QT_QPA_PLATFORM", "SSH_CONNECTION", "SSH_TTY"):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in names.items():
+        monkeypatch.setenv(name, value)
+    folder = tmp_path / "data"
+    line = link.Link(link.reach(folder))
+    try:
+        assert line.wait("active_sessions") == 0
+    finally:
+        end(folder)

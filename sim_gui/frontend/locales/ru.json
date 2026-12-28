@@ -6229,5 +6229,11 @@
   "layersTouched_ask": "Спросить",
   "layersTouched_keep": "Оставлять так",
   "layersTouched_give_back": "Возвращать строки",
-  "layerSame": "Это те же слова, что и сейчас"
+  "layerSame": "Это те же слова, что и сейчас",
+  "pathWanted": "Укажи путь: {what}",
+  "pathWantedFile": "Укажи путь к файлу",
+  "pathWantedFolder": "Укажи путь к папке",
+  "consoleOpensNothing": "Из терминала это не открыть: {what}",
+  "chatDeletedElsewhere": "Этот чат удалён из другого окна или терминала",
+  "consoleHoldsIt": "Workroom Agent работает в терминале, а браузера для окна не нашлось. Окно откроется, когда агент там закончит."
 }

@@ -6135,5 +6135,11 @@
   "layersTouched_ask": "پوچھیں",
   "layersTouched_keep": "ایسے ہی رہنے دیں",
   "layersTouched_give_back": "سطریں لوٹائیں",
-  "layerSame": "یہ وہی موجودہ الفاظ ہیں"
+  "layerSame": "یہ وہی موجودہ الفاظ ہیں",
+  "pathWanted": "راستہ لکھیں: {what}",
+  "pathWantedFile": "فائل کا راستہ لکھیں",
+  "pathWantedFolder": "فولڈر کا راستہ لکھیں",
+  "consoleOpensNothing": "ٹرمینل سے یہ نہیں کھولا جا سکتا: {what}",
+  "chatDeletedElsewhere": "یہ چیٹ کسی دوسری ونڈو یا ٹرمینل سے حذف کر دی گئی ہے",
+  "consoleHoldsIt": "Workroom Agent اس وقت ٹرمینل میں کام کر رہا ہے، اور اس کی ونڈو دکھانے کے لیے کوئی براؤزر نہیں ملا۔ وہاں ایجنٹ کا کام مکمل ہوتے ہی ونڈو کھل جائے گی۔"
 }

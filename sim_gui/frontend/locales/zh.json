@@ -6088,5 +6088,11 @@
   "layersTouched_ask": "询问",
   "layersTouched_keep": "保持现状",
   "layersTouched_give_back": "恢复这些行",
-  "layerSame": "措辞与现在相同"
+  "layerSame": "措辞与现在相同",
+  "pathWanted": "请输入路径：{what}",
+  "pathWantedFile": "请输入文件路径",
+  "pathWantedFolder": "请输入文件夹路径",
+  "consoleOpensNothing": "无法从终端打开：{what}",
+  "chatDeletedElsewhere": "此聊天已在其他窗口或终端中删除",
+  "consoleHoldsIt": "Workroom Agent 正在终端中工作，且未找到可显示窗口的浏览器。待智能体在那里完成后，窗口会打开。"
 }

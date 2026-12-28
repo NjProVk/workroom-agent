@@ -6229,5 +6229,11 @@
   "layersTouched_ask": "Pytaj",
   "layersTouched_keep": "Zostawiaj tak",
   "layersTouched_give_back": "Przywracaj wiersze",
-  "layerSame": "To te same słowa co teraz"
+  "layerSame": "To te same słowa co teraz",
+  "pathWanted": "Podaj ścieżkę: {what}",
+  "pathWantedFile": "Podaj ścieżkę do pliku",
+  "pathWantedFolder": "Podaj ścieżkę do folderu",
+  "consoleOpensNothing": "Z terminala nie da się tego otworzyć: {what}",
+  "chatDeletedElsewhere": "Ten czat został usunięty w innym oknie lub w terminalu",
+  "consoleHoldsIt": "Workroom Agent pracuje w terminalu, a nie znaleziono przeglądarki, która pokazałaby okno. Okno otworzy się, gdy agent tam skończy."
 }

@@ -6169,5 +6169,11 @@
   "layersTouched_ask": "Demander",
   "layersTouched_keep": "Laisser ainsi",
   "layersTouched_give_back": "Rétablir les lignes",
-  "layerSame": "Ce sont les mêmes mots qu’actuellement"
+  "layerSame": "Ce sont les mêmes mots qu’actuellement",
+  "pathWanted": "Indiquez le chemin : {what}",
+  "pathWantedFile": "Indiquez le chemin du fichier",
+  "pathWantedFolder": "Indiquez le chemin du dossier",
+  "consoleOpensNothing": "Impossible d’ouvrir ceci depuis le terminal : {what}",
+  "chatDeletedElsewhere": "Cette discussion a été supprimée depuis une autre fenêtre ou un terminal",
+  "consoleHoldsIt": "Workroom Agent travaille dans un terminal, et aucun navigateur n’a été trouvé pour afficher sa fenêtre. Elle s’ouvrira quand l’agent aura terminé."
 }

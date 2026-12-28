@@ -84,6 +84,8 @@ class Window(QMainWindow):
         self.tray = Tray(self.bridge, self.bring_back, self.quit_from_tray, lambda: self.isVisible(), app_icon())
         if not smoke_path:
             self.bridge.screen.attach(self.tray)
+            from .console_door import Door, Stays
+            Stays(Door(self.bridge, settings.directory), lambda: self.isVisible() or self.isMinimized() or self.tray.keeps_running(), self.quit_from_tray)
         self.channel.registerObject("desktop", self.bridge)
         self.page.setWebChannel(self.channel)
         self.setCentralWidget(self.view)
@@ -139,8 +141,8 @@ class Window(QMainWindow):
         self.close()
 
     def closeEvent(self, event):
-        if not self.quitting and self.tray.keeps_running():
-            # The app stays in the tray: agents and scheduled tasks go on.
+        if not self.quitting and (self.tray.keeps_running() or len(self.bridge.viewers) > 1):
+            # The app stays in the tray, or for the consoles that look at its chats: agents and scheduled tasks go on.
             event.ignore()
             self.hide()
             return

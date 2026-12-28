@@ -142,7 +142,7 @@ class LibraryHub(QObject):
     def action(self, args) -> dict:
         action = str(args.get("action") or "state")
         session = self.bridge.sessions.get(str(args.get("id") or ""))
-        folder = str(args.get("folder") or "") or self.home(session, self.values.get("default_project", ""))
+        folder = str(args.get("folder") or "") or self.home(session, self.bridge.new_folder())
         if action == "state":
             if self.enabled() and folder and Path(folder).is_dir():
                 self.bridge.run_task(lambda: self.renew(folder))

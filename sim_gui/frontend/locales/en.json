@@ -6066,5 +6066,11 @@
   "layersTouched_ask": "Ask",
   "layersTouched_keep": "Keep them so",
   "layersTouched_give_back": "Give the lines back",
-  "layerSame": "These are the words it has now"
+  "layerSame": "These are the words it has now",
+  "pathWanted": "Name the path: {what}",
+  "pathWantedFile": "Name the path to the file",
+  "pathWantedFolder": "Name the path to the folder",
+  "consoleOpensNothing": "A terminal cannot open this: {what}",
+  "chatDeletedElsewhere": "This chat was deleted from another window or a terminal",
+  "consoleHoldsIt": "Workroom Agent is at work in a terminal, and no browser was found to draw its window. The window opens once the agent is done there."
 }

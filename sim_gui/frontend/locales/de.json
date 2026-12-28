@@ -6135,5 +6135,11 @@
   "layersTouched_ask": "Fragen",
   "layersTouched_keep": "So lassen",
   "layersTouched_give_back": "Zeilen zurückgeben",
-  "layerSame": "Das sind dieselben Worte wie jetzt"
+  "layerSame": "Das sind dieselben Worte wie jetzt",
+  "pathWanted": "Geben Sie den Pfad an: {what}",
+  "pathWantedFile": "Geben Sie den Pfad zur Datei an",
+  "pathWantedFolder": "Geben Sie den Pfad zum Ordner an",
+  "consoleOpensNothing": "Aus dem Terminal lässt sich das nicht öffnen: {what}",
+  "chatDeletedElsewhere": "Dieser Chat wurde in einem anderen Fenster oder im Terminal gelöscht",
+  "consoleHoldsIt": "Workroom Agent arbeitet gerade in einem Terminal, und für das Fenster wurde kein Browser gefunden. Das Fenster öffnet sich, sobald der Agent dort fertig ist."
 }

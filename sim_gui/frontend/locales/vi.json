@@ -6088,5 +6088,11 @@
   "layersTouched_ask": "Hỏi",
   "layersTouched_keep": "Để như vậy",
   "layersTouched_give_back": "Trả lại các dòng",
-  "layerSame": "Đây vẫn là lời hiện tại"
+  "layerSame": "Đây vẫn là lời hiện tại",
+  "pathWanted": "Nhập đường dẫn: {what}",
+  "pathWantedFile": "Nhập đường dẫn đến tệp",
+  "pathWantedFolder": "Nhập đường dẫn đến thư mục",
+  "consoleOpensNothing": "Không thể mở mục này từ terminal: {what}",
+  "chatDeletedElsewhere": "Cuộc trò chuyện này đã bị xóa từ cửa sổ khác hoặc terminal",
+  "consoleHoldsIt": "Workroom Agent đang làm việc trong terminal và không tìm thấy trình duyệt để hiển thị cửa sổ. Cửa sổ sẽ mở khi tác tử làm xong ở đó."
 }
