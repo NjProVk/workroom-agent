@@ -1828,7 +1828,7 @@ code {
   color: var(--bg);
 }
 .send-button.stop:not(.hidden) + .send-button {
-  margin-inline-start: 0;
+  margin-inline-start: 3px; /* the two do the opposite of each other */
 }
 .composer-footer {
   display: flex;
