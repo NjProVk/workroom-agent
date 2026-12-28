@@ -1,7 +1,8 @@
 /* The page in a browser at the other end of an SSH line (`workroom serve`): the app works on a computer without a screen, and this one is another.
    So whoever comes in says the code that stands in the terminal, once; the clipboard, the links and the files to attach are this computer's; and
-   where the app would open a window of its system's to choose a file, the path there is written here instead. The last two hold for the app's own
-   window as well, when the app itself has no screen: it was started from an SSH line, and the window was opened at the computer since. */
+   where the app would open a window of its system's to choose a file, the path there is written here instead. The clipboard, the files and the paths
+   go this way in the app's own window as well, when the app itself has no screen: it was started from an SSH line, and the window was opened at the
+   computer since. */
 window.ServedPage = (() => {
   "use strict";
   const KEPT = "workroom-served", CHAT = "workroom-chat", CODE = /^([a-z0-9]{4})-?([a-z0-9]{4})$/i;
@@ -86,17 +87,18 @@ window.ServedPage = (() => {
       input.oncancel = () => done([]);
       input.click();
     });
+    const visit = async ({ url }) => { if (/^https?:/i.test(url)) window.open(url, "_blank", "noopener"); return true; };
     const own = {
       copy: async ({ text }) => { await navigator.clipboard.writeText(String(text ?? "")); return true; },
       copy_image: async ({ data }) => { await navigator.clipboard.write([new ClipboardItem({ "image/png": png(data) })]); return true; },
       paste: () => navigator.clipboard.readText(),
-      open_url: async ({ url }) => { if (/^https?:/i.test(url)) window.open(url, "_blank", "noopener"); return true; },
-      window_state: async () => true,
       attach: files,
+      ...(here && { open_url: visit, window_state: async () => true }), // the app's own window is on the same computer
     };
 
     // A path of the other computer ----------------------------------------------------------------------------------------
-    async function path({ kind = "file", what = "", start = "" }) {
+    /* wrong: what was not there under the path that was written before. */
+    async function path({ kind = "file", what = "", start = "", wrong = "" }) {
       const { t } = host, body = document.createElement("div"), many = kind === "files";
       body.className = "setting-field served-path";
       const field = document.createElement(many ? "textarea" : "input");
@@ -104,6 +106,7 @@ window.ServedPage = (() => {
       if (many) field.rows = 4;
       const label = Object.assign(document.createElement("label"), { htmlFor: field.id, textContent: t({ folder: "servedFolder", save: "servedSave", files: "servedFiles" }[kind] || "servedFile") });
       body.append(label, field);
+      if (wrong) body.append(Object.assign(document.createElement("small"), { className: "field-error", role: "alert", textContent: wrong }));
       field.addEventListener("keydown", (event) => {
         if (event.key !== "Enter" || many) return;
         event.preventDefault();
@@ -122,10 +125,18 @@ window.ServedPage = (() => {
         return await ask(method, args);
       } catch (error) {
         const what = String(error.wrong?.values?.what);
-        if (error.wrong?.key === "servedOpensNothing" && /^https?:/i.test(what)) return own.open_url({ url: what });
+        if (error.wrong?.key === "servedOpensNothing" && /^https?:/i.test(what)) return visit({ url: what });
         if (!String(error.wrong?.key).startsWith("pathWanted")) throw error;
-        const paths = await path(error.wrong.values || {});
-        return paths ? ask(method, args, paths) : null;
+        for (let about = error.wrong.values || {}; ;) {
+          const paths = await path(about);
+          if (!paths) return null;
+          try {
+            return await ask(method, args, paths);
+          } catch (refused) {
+            if (!["pathNoFile", "trayNoFolder"].includes(refused.wrong?.key)) throw refused;
+            about = { ...about, start: paths.join("\n"), wrong: refused.message };
+          }
+        }
       }
     }
 

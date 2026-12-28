@@ -11,7 +11,7 @@ import os
 from pathlib import Path
 import re
 import secrets
-import select
+import selectors
 import socket
 import threading
 import time
@@ -86,6 +86,7 @@ def handler(frontend, theme, favicon, media, language, still, inner: int):
 
     class Served(base):
         timeout = 30  # seconds for a request to be said
+        disable_nagle_algorithm = True  # an answer that is being written goes over a few letters at a time
 
         def from_the_app(self):
             """This page, by the address it was given; not a site that found the port, and no name that somebody has led here."""
@@ -103,19 +104,20 @@ def handler(frontend, theme, favicon, media, language, still, inner: int):
                 self.send_error(404)
                 return
             try:
-                with socket.create_connection(("127.0.0.1", inner), timeout=10) as inside:
+                with socket.create_connection(("127.0.0.1", inner), timeout=10) as inside, selectors.DefaultSelector() as ready:
                     inside.settimeout(None)
+                    inside.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, True)
                     self.connection.settimeout(None)
                     asked = "".join(f"{name}: {value}\r\n" for name, value in self.headers.items())
                     inside.sendall(self.raw_requestline + asked.encode("latin-1", "replace") + b"\r\n")
-                    pairs = {self.connection: inside, inside: self.connection}
+                    for one, other in ((self.connection, inside), (inside, self.connection)):
+                        ready.register(one, selectors.EVENT_READ, other)
                     while True:
-                        ready, _, _ = select.select(list(pairs), [], [])
-                        for one in ready:
-                            data = one.recv(1 << 16)
+                        for end, _events in ready.select():
+                            data = end.fileobj.recv(1 << 16)
                             if not data:
                                 return
-                            pairs[one].sendall(data)
+                            end.data.sendall(data)
             except (OSError, ValueError):
                 pass  # one of the two is gone
     return Served

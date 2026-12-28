@@ -132,6 +132,18 @@ def test_nobody_reaches_it_from_the_network(desk):
     assert served.pages.server_address[0] == "127.0.0.1" and served.sockets.serverAddress().toString() == "127.0.0.1"
 
 
+def test_a_server_without_a_desktop_shows_the_logo_too(desk):
+    """No picture of it can be made there, for want of the libraries: the drawing itself is given then."""
+    app, bridge, _session, _served = desk
+    from sim_gui.app import FRONTEND
+    bare = Served(bridge, FRONTEND, port=0, favicon=b"")
+    try:
+        status, body = get(app, bare.port, "/favicon.png")
+        assert status == 200 and body == (FRONTEND / "brand" / "logo.svg").read_bytes()
+    finally:
+        bare.close()
+
+
 def test_a_window_of_the_system_is_a_path_that_is_asked_for(desk, tmp_path):
     app, bridge, session, served = desk
     page = Page(app, served, code=served.state()["url"].rpartition("#")[2])
@@ -152,6 +164,23 @@ def test_a_window_of_the_system_is_a_path_that_is_asked_for(desk, tmp_path):
     # A folder would open on the other computer: where it is, is said; and a page of the web opens in this browser (served.js).
     refused = page.ask("open_url", url="https://example.com/doc")["wrong"]
     assert refused["key"] == "servedOpensNothing" and refused["values"] == {"what": "https://example.com/doc"}
+
+
+def test_a_path_is_taken_as_people_type_it(desk, tmp_path, monkeypatch):
+    """"~" is the home folder, and a name alone is in it: not in the folder the app happens to run in. One that leads nowhere is told of."""
+    app, _bridge, session, served = desk
+    home = tmp_path / "home"
+    (home / "notes").mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    page = Page(app, served, code=served.state()["url"].rpartition("#")[2])
+    start = page.ask("export", id=session["id"])["wrong"]["values"]["start"]
+    assert start.startswith(str(home)) and start.endswith(".md") and page.ask("open_text_file")["wrong"]["values"]["start"] == str(home)
+    for typed, there in (("~/notes/one.md", home / "notes" / "one.md"), ("two.md", home / "two.md")):
+        assert page.ask("export", paths=[typed], id=session["id"])["result"]["path"] == str(there) and there.is_file()
+    for method, typed, key, where in (("export", "~/gone/x.md", "trayNoFolder", home / "gone"), ("choose_project", "~/gone", "trayNoFolder", home / "gone"), ("open_text_file", "gone.json", "pathNoFile", home / "gone.json")):
+        assert page.ask(method, paths=[typed], id=session["id"])["wrong"] | {"values": None} == {"key": key, "values": None, "field": "", "row": None, "tab": ""}, method
+        assert page.ask(method, paths=[typed], id=session["id"])["wrong"]["values"] == {"path": str(where)}
 
 
 def test_a_window_over_an_app_without_a_screen_is_asked_for_paths_too(tmp_path, monkeypatch):

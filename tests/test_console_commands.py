@@ -40,7 +40,7 @@ def run(one, words):
 
 def test_every_command_has_a_name_an_act_and_words():
     assert {one.name for one in COMMANDS} == set(ACTS) and set(ALIASES.values()) <= set(BY_NAME) and not set(ALIASES) & set(BY_NAME)
-    for language in ("en", "ru"):
+    for language in i18n.names():
         words = Words(language)
         own = names(words)
         assert set(i18n.strings(language)["consoleCommands"]) == set(own) and len(set(own.values())) == len(own) and set(i18n.strings(language)["consoleAlso"]) <= set(own)

@@ -2,6 +2,8 @@
 without a window (--server) does without them, for nobody is there to be shown a dialog. The names are None then."""
 from __future__ import annotations
 
+from pathlib import Path
+
 from .services.wrong import Wrong
 
 try:
@@ -23,8 +25,19 @@ class QFileDialog:
         """start: where the dialog would begin, for whoever is asked in its place."""
         if not cls.given:
             key = "pathWanted" if title else "pathWantedFolder" if kind == "folder" else "pathWantedFile"
-            raise Wrong(f"Name the path: {title or kind}", key, what=str(title), kind=kind, start=str(start))
-        return str(cls.given[0])
+            raise Wrong(f"Name the path: {title or kind}", key, what=str(title), kind=kind, start=str(Path.home() / start))
+        return cls.typed(cls.given[0], kind)
+
+    @staticmethod
+    def typed(path, kind) -> str:
+        """The path as somebody types it: "~" is the home folder, and one that does not say where it begins begins there."""
+        full = Path.home() / Path(path).expanduser()
+        folder = {"folder": full, "save": full.parent}.get(kind)
+        if folder is None and not full.is_file():
+            raise Wrong(f"There is no such file: {full}", "pathNoFile", path=str(full))
+        if folder is not None and not folder.is_dir():
+            raise Wrong(f"There is no such folder: {folder}", "trayNoFolder", path=str(folder))
+        return str(full)
 
     @classmethod
     def getOpenFileName(cls, parent=None, title="", *more, **named):
@@ -32,7 +45,7 @@ class QFileDialog:
 
     @classmethod
     def getOpenFileNames(cls, parent=None, title="", *more, **named):
-        return SystemDialog.getOpenFileNames(parent, title, *more, **named) if cls.given is None else (cls.path(title, "files", *more[:1]) and [str(path) for path in cls.given], "")
+        return SystemDialog.getOpenFileNames(parent, title, *more, **named) if cls.given is None else (cls.path(title, "files", *more[:1]) and [cls.typed(path, "files") for path in cls.given], "")
 
     @classmethod
     def getSaveFileName(cls, parent=None, title="", *more, **named):

@@ -6653,5 +6653,6 @@
   "cliTakesNothing": "{command} takes no words after it. To send all of it as a message: {message}",
   "cliInsideOne": "{command} inside a conversation",
   "checkupNotAsked": "not checked: looking for new versions is switched off in the settings",
-  "consoleNoModelYet": "no model is chosen: {command}"
+  "consoleNoModelYet": "no model is chosen: {command}",
+  "pathNoFile": "There is no such file: {path}"
 }
