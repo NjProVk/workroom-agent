@@ -12,7 +12,7 @@ L’interface utilise directement le projet de console. Elle ne contient pas de 
 
 Une version publiée se lance comme n’importe quelle autre application. Sous Windows, ouvrez-la depuis le menu Démarrer ou avec `Workroom Agent.exe`. Sous macOS, ouvrez-la depuis le dossier Applications. Sous Linux, lancez l’AppImage ou `./workroom-agent`. Consultez le [README](../README.md#download) pour savoir quel fichier télécharger pour votre système.
 
-Si vous avez cloné le dépôt, exécutez **`setup.bat`** une seule fois (`./setup.sh` sous macOS et Linux), puis **`start.bat`** (`./start.sh`). Le moteur se trouve dans le dossier `agent_sim` du dépôt. Aucun autre téléchargement n’est nécessaire. Sous Windows, l’application s’ouvre dans une seule fenêtre, sans console, via `pythonw.exe`. La fenêtre de `start.bat` s’affiche un instant et se ferme. L’option **Paramètres → À propos → Créer le raccourci** crée des raccourcis sur le bureau et dans le menu Démarrer. Ils ouvrent directement la fenêtre de l’application. Lorsque l’application s’exécute sans console, toute sa sortie est écrite dans `agent-sim.log`, dans le dossier de données. Si le lancement échoue, la cause s’affiche dans une boîte de dialogue et dans `agent-sim-start-error.log`, à côté de `main.py`. Pour voir la sortie au fur et à mesure, lancez l’application avec **`start-console.bat`**.
+Si vous avez cloné le dépôt, exécutez **`setup.bat`** une seule fois (`./setup.sh` sous macOS et Linux), puis **`start.bat`** (`./start.sh`). Le moteur se trouve dans le dossier `agent_sim` du dépôt. Aucun autre téléchargement n’est nécessaire. Sous Windows, l’application s’ouvre dans une seule fenêtre, sans console, via `pythonw.exe`. La fenêtre de `start.bat` s’affiche un instant et se ferme. L’option **Paramètres → À propos → Créer le raccourci** crée des raccourcis sur le bureau et dans le menu Démarrer. Ils ouvrent directement la fenêtre de l’application. Dans un terminal, `workroom` ouvre les mêmes discussions sans la fenêtre (voir plus bas). Lorsque l’application s’exécute sans console, toute sa sortie est écrite dans `agent-sim.log`, dans le dossier de données. Si le lancement échoue, la cause s’affiche dans une boîte de dialogue et dans `agent-sim-start-error.log`, à côté de `main.py`. Pour voir la sortie au fur et à mesure, lancez l’application avec **`start-console.bat`**.
 
 Vous pouvez aussi lancer l’application depuis PowerShell dans le dossier du dépôt.
 
@@ -44,9 +44,37 @@ Le premier dossier est le dossier principal, où commencent les nouveaux chats. 
 
 Dans un projet git, les nouvelles discussions peuvent travailler sur leur propre branche (**Paramètres → Agent → Où travaillent les nouvelles discussions d’un projet git**). Tu peux choisir une branche par discussion ou une branche commune aux discussions d’un espace de travail. La branche se trouve dans un dossier à part (un git worktree dans le dossier de données de l’application). Les discussions en parallèle restent ainsi séparées et la copie de travail du projet reste telle que tu l’as laissée. Les fichiers ignorés par git, comme les dépendances et `.env`, sont absents de ce dossier. L’en-tête de la discussion affiche la branche. Son menu permet de fusionner la branche dans le projet ou de la supprimer avec son dossier. En cas de conflit de fusion, le projet reste tel quel. Les schémas et les webhooks disposent du même interrupteur pour chaque exécution. Quand le chat est supprimé définitivement, son dossier disparaît aussi, et la branche avec lui si elle ne contient rien qui n’existe nulle part ailleurs ; le travail jamais fusionné est signalé avant, et vous choisissez de le garder ou non dans git.
 
-## La console, sans la fenêtre
+## Les mêmes discussions dans un terminal
 
-`start-cli.bat` (`./start-cli.sh` sous macOS et Linux) lance le même agent dans le terminal actuel. Dans les versions prêtes à l’emploi, c’est `workroom-cli.cmd`, `./workroom-agent --cli` ou `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`. Pour un serveur ou une petite machine, installez la console seule : `setup.bat --console` (`./setup.sh --console`) occupe environ 300 Mo au lieu de plus d’un gigaoctet et se passe de bureau.
+`workroom` ouvre l’application dans le terminal où vous êtes, dans le dossier où vous êtes. C’est la même application sans sa fenêtre : les discussions, les modèles, les outils, les autorisations et la mémoire sont les mêmes. Une discussion commencée dans un terminal figure dans la liste de la fenêtre, et un message écrit dans l’un apparaît aussitôt dans l’autre.
+
+| Tapez | Ce qui vient |
+|---|---|
+| `workroom` | Une nouvelle discussion dans ce dossier |
+| `workroom "corrige le test qui échoue"` | La même chose avec un premier message. Ce qui arrive par un tube l’accompagne : `git diff \| workroom "relis ceci"` |
+| `workroom continue` | La dernière discussion de ce dossier |
+| `workroom chats` | Toutes les discussions. À celle qui vous attend, on répond directement dans la liste |
+| `workroom run "..."` | Une tâche pour un script |
+| `workroom check` | Ce qui ne va pas avec le modèle, la clé, le dossier ou le réseau, et quoi faire |
+| `workroom serve` | La fenêtre complète dans votre navigateur, depuis un serveur par SSH |
+| `workroom help` | Tout cela dans votre langue |
+
+- **D’où vient la commande.** L’installateur Windows la met dans le PATH ; `setup.bat`, `./setup.sh` et `./install-desktop-entry.sh` l’ajoutent aussi. Pour toute autre copie, appuyez sur **Paramètres → À propos → Ajouter au terminal** ; le même bouton la retire.
+- **Pendant que l’agent travaille.** `Esc` l’arrête. Ce que vous tapez et envoyez avec `Enter` va à l’agent dès que son étape se termine. `Shift+Tab` change les autorisations, `Ctrl+O` montre toute la conversation avec chaque étape dépliée, `Ctrl+G` mène à une discussion qui vous attend, puis en ramène.
+- **Commandes et réglages.** `/` ouvre les commandes, dans votre langue et en anglais : le modèle, les autorisations, ce que l’agent a modifié et comment l’annuler, la mémoire, les verrous, la file de tâches. Quelques mots trouvent une commande d’après ce qu’elle fait, ou n’importe quel réglage. Un réglage changé ici change aussi dans la fenêtre.
+- **Les questions.** Seul un chiffre répond. `Enter` ne choisit rien, et ce que vous tapiez à l’arrivée de la question reste dans votre message. Une commande est montrée en entier avant que vous ne l’autorisiez.
+- **Quitter.** `Ctrl+C` arrête la réponse ou efface ce qui est tapé, un second quitte ; `Ctrl+D` dans un champ vide aussi. Si l’agent travaille, vous choisissez s’il continue sans vous. `workroom continue` vous ramène, même après la coupure d’une liaison SSH.
+- **Votre environnement.** Les commandes d’une discussion voient l’environnement du terminal d’où elle est écrite : une venv activée, une `DATABASE_URL`. Il n’est gardé qu’en mémoire vive et n’est écrit nulle part.
+- **Sans la fenêtre.** Si l’application n’est pas ouverte, `workroom` la démarre en arrière-plan. Elle n’ouvre aucun port et s’en va d’elle-même une minute après le départ du dernier terminal, quand aucun agent ne travaille. Ouvrez l’application entre-temps, et sa fenêtre montre les mêmes discussions.
+- **Dans un script.** `workroom run` écrit la réponse sur stdout et ce qu’il fait sur stderr. `--allow edits` autorise d’avance les modifications des fichiers du dossier, `--allow "npm *"` les commandes de ce type, et `--allow all` tout ; ce que vos règles interdisent et que vos verrous ferment le reste. `--timeout 10m` fixe une limite, `--json` donne le résultat à un programme. Le code de sortie est 0 quand la tâche est faite, 1 quand le modèle a échoué, 2 quand il fallait une autorisation et que personne n’était là pour la donner, 3 quand le temps est écoulé, et 64 quand la commande est mal tapée.
+- **Windows PowerShell 5.1** lit la sortie des programmes dans un ancien encodage, et les lettres accentuées en sortent abîmées. Tapez `[Console]::OutputEncoding = [Text.Encoding]::UTF8` avant `workroom run`, ou prenez `--json`, qui y est en pur ASCII.
+- **Ligne par ligne.** `workroom --plain` ne dessine rien par-dessus ce qui est déjà écrit : pour un lecteur d’écran, ou un terminal qui ne sait pas faire plus.
+
+Pour un serveur ou une petite machine, installez le terminal seul : `./setup.sh --console` (`setup.bat --console`) occupe environ 750 Mo au lieu de 1,6 Go et n’a pas besoin d’un bureau.
+
+### La console simple
+
+Le moteur a aussi sa propre console. Elle se passe de Qt et fonctionne donc même sur les systèmes pour lesquels Qt n’a pas de paquets. `start-cli.bat` (`./start-cli.sh` sous macOS et Linux) la démarre. Dans les versions prêtes à l’emploi, c’est `workroom-cli.cmd`, `./workroom-agent --cli` ou `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`.
 
 - **Paramètres.** Le serveur du modèle, le modèle et la clé se trouvent dans `~/.agent_sim/config.ini`. Copiez-y `agent_sim/config.ini.example` : chaque ligne y est décrite. La fenêtre a ses propres paramètres, séparés de ceux-ci. Une erreur dans le fichier est indiquée avec sa ligne et, si le serveur ne répond pas, la console le dit au démarrage.
 - **Dossier.** La console travaille dans le dossier où elle a été lancée. Il figure dans les premières lignes et dans la ligne sous votre message. `/set-project <dossier>` ne déplace que cette console.

@@ -12,7 +12,7 @@ Die Oberfläche verwendet das Konsolenprojekt direkt. Sie enthält keine Kopie d
 
 Eine veröffentlichte Version starten Sie wie jede andere App. Unter Windows öffnen Sie sie über das Startmenü oder `Workroom Agent.exe`, unter macOS aus dem Ordner „Programme“. Unter Linux starten Sie das AppImage oder `./workroom-agent`. Welche Datei Sie für Ihr System herunterladen müssen, steht in der [README](../README.md#download).
 
-Wenn Sie das Repository geklont haben, führen Sie einmal **`setup.bat`** aus (unter macOS und Linux `./setup.sh`), danach **`start.bat`** (`./start.sh`). Die Engine liegt im Ordner `agent_sim` dieses Repositorys. Weitere Downloads sind daher nicht nötig. Unter Windows öffnet die App über `pythonw.exe` ein einzelnes Fenster ohne Konsole. Das Fenster von `start.bat` erscheint kurz und schließt sich. Mit **Einstellungen → Über die App → Verknüpfung erstellen** legen Sie Verknüpfungen auf dem Desktop und im Startmenü an, die das App-Fenster direkt öffnen. Beim Start ohne Konsole schreibt die App ihre gesamte Ausgabe in `agent-sim.log` im Datenordner. Wenn der Start fehlschlägt, steht der Grund in einem Meldungsfenster und in `agent-sim-start-error.log` neben `main.py`. Um die Ausgabe sofort zu sehen, starten Sie die App mit **`start-console.bat`**.
+Wenn Sie das Repository geklont haben, führen Sie einmal **`setup.bat`** aus (unter macOS und Linux `./setup.sh`), danach **`start.bat`** (`./start.sh`). Die Engine liegt im Ordner `agent_sim` dieses Repositorys. Weitere Downloads sind daher nicht nötig. Unter Windows öffnet die App über `pythonw.exe` ein einzelnes Fenster ohne Konsole. Das Fenster von `start.bat` erscheint kurz und schließt sich. Mit **Einstellungen → Über die App → Verknüpfung erstellen** legen Sie Verknüpfungen auf dem Desktop und im Startmenü an, die das App-Fenster direkt öffnen. Im Terminal öffnet `workroom` dieselben Chats ohne das Fenster (siehe unten). Beim Start ohne Konsole schreibt die App ihre gesamte Ausgabe in `agent-sim.log` im Datenordner. Wenn der Start fehlschlägt, steht der Grund in einem Meldungsfenster und in `agent-sim-start-error.log` neben `main.py`. Um die Ausgabe sofort zu sehen, starten Sie die App mit **`start-console.bat`**.
 
 Alternativ starten Sie die App in PowerShell aus dem Repository-Ordner.
 
@@ -44,9 +44,37 @@ Der erste Ordner ist der Hauptordner. Neue Chats beginnen dort. Einen anderen Or
 
 Neue Chats in einem git-Projekt können auf einem eigenen Branch arbeiten (**Einstellungen → Agent → Arbeitsort für neue Chats in einem git-Projekt**). Du kannst einen eigenen Branch pro Chat oder einen gemeinsamen Branch für die Chats eines Arbeitsbereichs wählen. Der Branch liegt in einem separaten Ordner (ein git worktree im Datenordner der App). So bleiben parallele Chats voneinander getrennt und die Arbeitskopie des Projekts bleibt so, wie du sie hinterlassen hast. Von git ignorierte Dateien wie Abhängigkeiten und `.env` fehlen in diesem Ordner. In der Kopfzeile des Chats steht der Branch. Über das Chatmenü kannst du ihn ins Projekt mergen oder mit seinem Ordner löschen. Bei einem Merge-Konflikt bleibt das Projekt unverändert. Für Abläufe und Webhooks gibt es denselben Schalter pro Lauf. Wird der Chat endgültig gelöscht, verschwindet auch sein Ordner und mit ihm der Branch, sofern er nichts enthält, was es sonst nirgends gibt. Nicht gemergte Arbeit nennt die App vorher, und Sie entscheiden, ob sie in Git bleibt.
 
-## Die Konsole ohne Fenster
+## Dieselben Chats im Terminal
 
-`start-cli.bat` (unter macOS und Linux `./start-cli.sh`) startet denselben Agenten im aktuellen Terminal. In den fertigen Paketen ist es `workroom-cli.cmd`, `./workroom-agent --cli` oder `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`. Für einen Server oder einen kleinen Rechner installieren Sie nur die Konsole: `setup.bat --console` (`./setup.sh --console`) belegt rund 300 MB statt über einem Gigabyte und braucht keinen Desktop.
+`workroom` öffnet die App im aktuellen Terminal und im aktuellen Ordner. Es ist dieselbe App ohne ihr Fenster: Chats, Modelle, Werkzeuge, Berechtigungen und Speicher sind dieselben. Ein im Terminal begonnener Chat steht in der Liste des Fensters, und eine hier geschriebene Nachricht erscheint sofort dort.
+
+| Eingabe | Was kommt |
+|---|---|
+| `workroom` | Ein neuer Chat in diesem Ordner |
+| `workroom "repariere den fehlgeschlagenen Test"` | Dasselbe mit der ersten Nachricht. Was hineingeleitet wird, geht mit: `git diff \| workroom "sieh dir das an"` |
+| `workroom continue` | Der letzte Chat dieses Ordners |
+| `workroom chats` | Alle Chats. Wer auf Sie wartet, bekommt die Antwort direkt in der Liste |
+| `workroom run "..."` | Eine Aufgabe für ein Skript |
+| `workroom check` | Was mit Modell, Schlüssel, Ordner oder Netz nicht stimmt und was zu tun ist |
+| `workroom serve` | Das vollständige Fenster in Ihrem Browser, von einem Server über SSH |
+| `workroom help` | All das in Ihrer Sprache |
+
+- **Woher der Befehl kommt.** Der Windows-Installer trägt ihn in den PATH ein, und auch `setup.bat`, `./setup.sh` und `./install-desktop-entry.sh` fügen ihn hinzu. Bei jeder anderen Kopie drücken Sie **Einstellungen → Über die App → Zum Terminal hinzufügen**; dieselbe Schaltfläche entfernt ihn wieder.
+- **Während der Agent arbeitet.** `Esc` hält ihn an. Was Sie tippen und mit `Enter` senden, geht an den Agenten, sobald sein Schritt endet. `Shift+Tab` ändert die Berechtigungen, `Ctrl+O` zeigt das ganze Gespräch mit allen Schritten aufgeklappt, `Ctrl+G` führt zu einem Chat, der auf Sie wartet, und zurück.
+- **Befehle und Einstellungen.** `/` öffnet die Befehle, in Ihrer Sprache und auf Englisch: das Modell, die Berechtigungen, was der Agent geändert hat und wie Sie es zurücknehmen, den Speicher, die Sperren, die Aufgabenwarteschlange. Ein paar Wörter finden einen Befehl nach dem, was er tut, oder jede Einstellung. Eine hier geänderte Einstellung ändert sich auch im Fenster.
+- **Fragen.** Nur eine Ziffer antwortet. `Enter` wählt nichts aus, und was Sie gerade tippten, als die Frage kam, bleibt in Ihrer Nachricht. Ein Befehl wird vollständig gezeigt, bevor Sie ihn erlauben.
+- **Verlassen.** `Ctrl+C` hält die Antwort an oder löscht das Getippte, ein zweites Mal beendet das Programm; ebenso `Ctrl+D` in einem leeren Nachrichtenfeld. Arbeitet der Agent gerade, entscheiden Sie, ob er ohne Sie weitermacht. `workroom continue` bringt Sie zurück, auch nach einer abgebrochenen SSH-Verbindung.
+- **Ihre Umgebung.** Die Befehle eines Chats sehen die Umgebung des Terminals, aus dem er geschrieben wird: eine aktivierte venv, eine `DATABASE_URL`. Sie bleibt nur im Arbeitsspeicher und wird nirgends aufgeschrieben.
+- **Ohne das Fenster.** Ist die App nicht offen, startet `workroom` sie im Hintergrund. Sie öffnet keinen Port und beendet sich selbst eine Minute, nachdem das letzte Terminal geschlossen ist und kein Agent mehr arbeitet. Öffnen Sie die App in dieser Zeit, steht ihr Fenster über denselben Chats.
+- **In einem Skript.** `workroom run` schreibt die Antwort nach stdout und was es tut nach stderr. `--allow edits` erlaubt vorab Änderungen an den Dateien des Ordners, `--allow "npm *"` Befehle dieser Art und `--allow all` alles; was Ihre Regeln verbieten und Ihre Sperren schließen, bleibt so. `--timeout 10m` setzt eine Grenze, `--json` gibt das Ergebnis an ein Programm. Der Exit-Code ist 0, wenn die Aufgabe erledigt ist, 1, wenn das Modell versagt hat, 2, wenn eine Erlaubnis nötig war und niemand sie geben konnte, 3, wenn die Zeit um war, und 64, wenn der Befehl falsch eingegeben wurde.
+- **Windows PowerShell 5.1** liest die Ausgabe von Programmen in einer alten Kodierung, und Umlaute kommen beschädigt an. Geben Sie vor `workroom run` `[Console]::OutputEncoding = [Text.Encoding]::UTF8` ein oder nehmen Sie `--json`, das dort reines ASCII ist.
+- **Zeile für Zeile.** `workroom --plain` zeichnet nichts über das schon Geschriebene: für einen Screenreader oder ein Terminal, das nicht mehr kann.
+
+Für einen Server oder einen kleinen Rechner installieren Sie nur das Terminal: `./setup.sh --console` (`setup.bat --console`) braucht etwa 750 MB statt 1,6 GB und keinen Desktop.
+
+### Die einfache Konsole
+
+Die Engine hat auch eine eigene Konsole. Sie braucht kein Qt und läuft deshalb auch auf Systemen, für die es keine Qt-Pakete gibt. `start-cli.bat` (`./start-cli.sh` unter macOS und Linux) startet sie. In den fertigen Paketen ist es `workroom-cli.cmd`, `./workroom-agent --cli` oder `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`.
 
 - **Einstellungen.** Modellserver, Modell und Schlüssel stehen in `~/.agent_sim/config.ini`. Kopieren Sie `agent_sim/config.ini.example` dorthin: Darin ist jede Zeile beschrieben. Das Fenster hat eigene, davon getrennte Einstellungen. Ein Fehler in der Datei wird mit seiner Zeile genannt, und wenn der Server nicht antwortet, sagt die Konsole das beim Start.
 - **Ordner.** Die Konsole arbeitet in dem Ordner, in dem sie gestartet wurde. Er steht in den ersten Zeilen und in der Zeile unter Ihrer Nachricht. `/set-project <Ordner>` verlegt nur diese Konsole.

@@ -96,6 +96,9 @@ same chats, models, tools, permissions and memory. A chat begun in a terminal st
 write in one shows up in the other at once. The agent asks before it changes anything, and only a digit answers: the
 words you are typing at that moment do not allow a command by accident.
 
+`/` opens the commands. A few words find one by what it does, or a setting: the settings are all there, and one changed in
+the terminal is changed in the window too.
+
 Over SSH it is no different. When the line breaks in the middle of a task, the agent goes on, and `workroom continue`
 brings you back to it. `workroom serve` shows the full window of a server in your own browser, and `workroom run "..."`
 does one task for a script: the answer goes to stdout, and the exit code says how it ended.

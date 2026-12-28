@@ -12,7 +12,7 @@ Giao diện dùng trực tiếp dự án dòng lệnh. Ứng dụng không sao c
 
 Bạn có thể khởi chạy bản phát hành như bất kỳ ứng dụng nào khác. Trên Windows, mở từ menu Start hoặc chạy `Workroom Agent.exe`. Trên macOS, mở từ thư mục Ứng dụng. Trên Linux, chạy tệp AppImage hoặc `./workroom-agent`. Xem [README](../README.md#download) để biết cần tải tệp nào cho từng hệ điều hành.
 
-Nếu đã nhân bản kho mã nguồn, hãy chạy **`setup.bat`** một lần (`./setup.sh` trên macOS và Linux), rồi chạy **`start.bat`** (`./start.sh`). Bộ máy nằm trong thư mục `agent_sim` của kho mã nguồn này, nên bạn không cần tải thêm gì. Trên Windows, ứng dụng mở một cửa sổ, không có bảng điều khiển, qua `pythonw.exe`. Cửa sổ `start.bat` hiện thoáng qua rồi đóng. Mục **Cài đặt → Giới thiệu → Tạo lối tắt** tạo lối tắt trên màn hình nền và trong menu Start. Các lối tắt này mở thẳng cửa sổ ứng dụng. Khi ứng dụng chạy không có bảng điều khiển, mọi đầu ra được ghi vào `agent-sim.log` trong thư mục dữ liệu. Nếu không khởi động được, lý do xuất hiện trong hộp thoại và trong `agent-sim-start-error.log` cạnh `main.py`. Để xem đầu ra ngay khi có, hãy khởi chạy ứng dụng bằng **`start-console.bat`**.
+Nếu đã nhân bản kho mã nguồn, hãy chạy **`setup.bat`** một lần (`./setup.sh` trên macOS và Linux), rồi chạy **`start.bat`** (`./start.sh`). Bộ máy nằm trong thư mục `agent_sim` của kho mã nguồn này, nên bạn không cần tải thêm gì. Trên Windows, ứng dụng mở một cửa sổ, không có bảng điều khiển, qua `pythonw.exe`. Cửa sổ `start.bat` hiện thoáng qua rồi đóng. Mục **Cài đặt → Giới thiệu → Tạo lối tắt** tạo lối tắt trên màn hình nền và trong menu Start. Các lối tắt này mở thẳng cửa sổ ứng dụng. Trong terminal, `workroom` mở cùng những cuộc trò chuyện đó mà không cần cửa sổ (xem bên dưới). Khi ứng dụng chạy không có bảng điều khiển, mọi đầu ra được ghi vào `agent-sim.log` trong thư mục dữ liệu. Nếu không khởi động được, lý do xuất hiện trong hộp thoại và trong `agent-sim-start-error.log` cạnh `main.py`. Để xem đầu ra ngay khi có, hãy khởi chạy ứng dụng bằng **`start-console.bat`**.
 
 Bạn cũng có thể chạy ứng dụng từ PowerShell trong thư mục kho mã nguồn.
 
@@ -44,9 +44,37 @@ Thư mục đầu tiên là thư mục chính, nơi cuộc trò chuyện mới b
 
 Trong dự án git, các cuộc trò chuyện mới có thể làm việc trên nhánh riêng (**Cài đặt → Tác nhân → Nơi cuộc trò chuyện mới làm việc trong dự án git**). Bạn có thể chọn một nhánh riêng cho mỗi cuộc trò chuyện hoặc một nhánh chung cho các cuộc trò chuyện trong cùng không gian làm việc. Nhánh nằm trong một thư mục riêng (một git worktree trong thư mục dữ liệu của ứng dụng), nên các cuộc trò chuyện chạy song song không lẫn công việc với nhau và bản sao làm việc của dự án giữ nguyên như lúc bạn để lại. Thư mục này không có các tệp bị git bỏ qua, chẳng hạn các phụ thuộc và `.env`. Tiêu đề cuộc trò chuyện hiển thị nhánh. Trong menu của cuộc trò chuyện, bạn có thể hợp nhất nhánh vào dự án hoặc xóa cả nhánh và thư mục của nó. Nếu xảy ra xung đột khi hợp nhất, dự án vẫn giữ nguyên trạng thái trước đó. Sơ đồ và webhook có cùng công tắc này cho từng lần chạy. Khi cuộc trò chuyện bị xóa vĩnh viễn, thư mục của nó cũng mất, và cả nhánh nữa nếu trên nhánh không có gì mà nơi khác không có; phần việc chưa hợp nhất được nêu trước và bạn quyết định có giữ nó trong git hay không.
 
-## Bảng điều khiển, không có cửa sổ
+## Cùng những cuộc trò chuyện đó trong terminal
 
-`start-cli.bat` (`./start-cli.sh` trên macOS và Linux) khởi động cùng tác nhân đó trong terminal hiện tại. Trong các bản dựng sẵn, đó là `workroom-cli.cmd`, `./workroom-agent --cli` hoặc `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`. Với máy chủ hoặc máy nhỏ, hãy chỉ cài bảng điều khiển: `setup.bat --console` (`./setup.sh --console`) chiếm khoảng 300 MB thay vì hơn một gigabyte và không cần môi trường desktop.
+`workroom` mở ứng dụng ngay trong terminal và thư mục bạn đang ở. Đây vẫn là ứng dụng đó, chỉ không có cửa sổ: các cuộc trò chuyện, mô hình, công cụ, quyền và bộ nhớ đều như nhau. Cuộc trò chuyện bắt đầu trong terminal có trong danh sách của cửa sổ, và tin nhắn viết ở nơi này hiện ngay ở nơi kia.
+
+| Gõ | Điều hiện ra |
+|---|---|
+| `workroom` | Cuộc trò chuyện mới trong thư mục này |
+| `workroom "sửa bài kiểm thử bị lỗi"` | Như trên, kèm tin nhắn đầu tiên. Nội dung đưa vào qua pipe đi cùng: `git diff \| workroom "xem giúp cái này"` |
+| `workroom continue` | Cuộc trò chuyện gần nhất của thư mục này |
+| `workroom chats` | Mọi cuộc trò chuyện. Cuộc nào đang chờ bạn có thể trả lời ngay trong danh sách |
+| `workroom run "..."` | Một việc cho tập lệnh |
+| `workroom check` | Mô hình, khóa, thư mục hay mạng đang có vấn đề gì, và phải làm gì |
+| `workroom serve` | Toàn bộ cửa sổ trong trình duyệt của bạn, từ máy chủ qua SSH |
+| `workroom help` | Tất cả những điều này bằng ngôn ngữ của bạn |
+
+- **Lệnh từ đâu mà có.** Bộ cài Windows đưa nó vào PATH; `setup.bat`, `./setup.sh` và `./install-desktop-entry.sh` cũng thêm nó. Với bản khác, nhấn **Cài đặt → Giới thiệu → Thêm vào terminal**; chính nút đó cũng gỡ nó ra.
+- **Khi tác nhân đang làm việc.** `Esc` dừng nó. Điều bạn gõ và gửi bằng `Enter` đến tác nhân ngay khi bước của nó kết thúc. `Shift+Tab` đổi quyền, `Ctrl+O` hiện cả cuộc trò chuyện với mọi bước mở ra, `Ctrl+G` đưa đến cuộc trò chuyện đang chờ bạn rồi quay lại.
+- **Lệnh và cài đặt.** `/` mở các lệnh, bằng ngôn ngữ của bạn và bằng tiếng Anh: mô hình, quyền, tác nhân đã thay đổi gì và cách hoàn tác, bộ nhớ, khóa, hàng đợi tác vụ. Vài từ là tìm được lệnh theo việc nó làm, hoặc bất kỳ cài đặt nào. Cài đặt đổi ở đây cũng đổi trong cửa sổ.
+- **Câu hỏi.** Chỉ một chữ số mới là câu trả lời. `Enter` không chọn gì, và điều bạn đang gõ khi câu hỏi đến vẫn ở trong tin nhắn. Lệnh được hiện đầy đủ trước khi bạn cho phép.
+- **Thoát ra.** `Ctrl+C` dừng câu trả lời hoặc xóa nội dung đang gõ, nhấn lần nữa thì thoát; `Ctrl+D` trong ô trống cũng vậy. Nếu tác nhân đang làm việc, bạn chọn nó có tiếp tục khi không có bạn hay không. `workroom continue` đưa bạn trở lại, kể cả sau khi đường SSH bị đứt.
+- **Môi trường của bạn.** Các lệnh của cuộc trò chuyện thấy môi trường của terminal nơi nó được viết: venv đã bật, `DATABASE_URL`. Môi trường này chỉ nằm trong bộ nhớ và không được ghi ra đâu cả.
+- **Không có cửa sổ.** Khi ứng dụng chưa mở, `workroom` khởi động nó ở nền. Nó không mở cổng nào và tự thoát một phút sau khi terminal cuối cùng đóng và không tác nhân nào làm việc. Nếu bạn mở ứng dụng trong lúc đó, cửa sổ của nó hiện đúng những cuộc trò chuyện ấy.
+- **Trong tập lệnh.** `workroom run` ghi câu trả lời ra stdout và những gì nó làm ra stderr. `--allow edits` cho phép trước việc sửa tệp trong thư mục, `--allow "npm *"` các lệnh loại đó, còn `--allow all` cho phép mọi thứ; điều quy tắc của bạn cấm và khóa của bạn đóng vẫn giữ nguyên. `--timeout 10m` đặt giới hạn, `--json` đưa kết quả cho chương trình. Mã thoát là 0 khi việc đã xong, 1 khi mô hình lỗi, 2 khi cần cho phép mà không có ai để cho, 3 khi hết giờ, và 64 khi lệnh gõ sai.
+- **Windows PowerShell 5.1** đọc đầu ra của chương trình bằng bảng mã cũ, nên chữ tiếng Việt có dấu bị hỏng. Gõ `[Console]::OutputEncoding = [Text.Encoding]::UTF8` trước `workroom run`, hoặc dùng `--json`, ở đó toàn ASCII.
+- **Từng dòng một.** `workroom --plain` không vẽ gì đè lên phần đã viết: dành cho trình đọc màn hình hoặc terminal không làm được hơn thế.
+
+Với máy chủ hoặc máy nhỏ, hãy chỉ cài terminal: `./setup.sh --console` (`setup.bat --console`) chiếm khoảng 750 MB thay vì 1,6 GB và không cần desktop.
+
+### Bảng điều khiển đơn giản
+
+Bộ máy cũng có bảng điều khiển riêng. Nó không cần Qt nên chạy được cả trên những hệ thống mà Qt không có gói. `start-cli.bat` (`./start-cli.sh` trên macOS và Linux) khởi động nó. Trong bản dựng sẵn, đó là `workroom-cli.cmd`, `./workroom-agent --cli` hoặc `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`.
 
 - **Cài đặt.** Máy chủ mô hình, mô hình và khóa nằm trong `~/.agent_sim/config.ini`. Hãy sao chép `agent_sim/config.ini.example` vào đó: tệp này mô tả từng dòng. Cửa sổ có cài đặt riêng, tách biệt với các cài đặt này. Lỗi trong tệp được nêu kèm số dòng, và nếu máy chủ không phản hồi, bảng điều khiển cho biết ngay khi khởi động.
 - **Thư mục.** Bảng điều khiển làm việc trong thư mục nơi nó được khởi động. Những dòng đầu và dòng dưới tin nhắn hiển thị thư mục này. `/set-project <thư mục>` chỉ chuyển bảng điều khiển này.

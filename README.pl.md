@@ -42,7 +42,8 @@ Mistral · Together AI · Fireworks · xAI — lub dowolny adres OpenAI-compatib
 - **Szybko na jednym GPU.** Agenci często zmuszają serwer modelu do ponownego czytania całej rozmowy. Workroom Agent utrzymuje ten sam początek promptu w kolejnych zapytaniach: etap planowania go współdzieli, lista narzędzi się nie zmienia, a historia przechowuje każdą wiadomość tak, jak przeczytał ją serwer. llama.cpp i Strata korzystają z pamięci podręcznej, a każda odpowiedź pokazuje, ile tokenów z niej pochodziło.
 - **99% z pamięci podręcznej, zmierzone na OpenRouter.** Sprawdzone 16 grudnia 2026 roku: z 617 mln tokenów wejściowych wysłanych jednego dnia 611 mln pochodziło z pamięci podręcznej, a tylko 6,13 mln przeczytano od nowa. Powód jest ten sam co w przypadku modeli lokalnych: historia przechowuje każdą wiadomość tak, jak przeczytał ją dostawca, a prompt systemowy się nie zmienia. Ponadto każdy czat wysyła do OpenRouter własny `session_id`, dzięki któremu zostaje u dostawcy, który ma jego pamięć podręczną. Claude oraz Qwen u Alibaby korzystają z pamięci podręcznej tylko wtedy, gdy prosi o to zapytanie; aplikacja prosi o to sama.
 - **99,4% z pamięci podręcznej, także w API samego Anthropic.** Zmierzone na Claude Fable 5.2 w ciągu godziny pracy 15 grudnia 2026 roku: z 32,6 mln tokenów wejściowych 32,4 mln (99,4%) przeczytano z pamięci podręcznej, 0,2 mln (0,6%) było nowych i zapisano je w niej dla następnego zapytania, a tylko 118 tokenów (0,0004%) przeczytano bez pamięci podręcznej. Aplikacja stawia znacznik pamięci podręcznej Claude na końcu każdego zapytania, więc następne znajduje tam wszystko, co było przed nim.
-- **Zgody i cofanie.** Edycje i polecenia mogą czekać na Twoją zgodę. Możesz przeglądać zmiany fragment po fragmencie, cofnąć całą turę (razem z tym, co zmieniły jej polecenia) i ustawić reguły dla każdego narzędzia: zezwalaj, pytaj lub odmawiaj.
+- **Zgody i cofanie.** Edycje i polecenia mogą czekać na Twoją zgodę. Możesz przeglądać zmiany fragment po fragmencie, cofnąć całą turę (razem z tym, co zmieniły jej polecenia) albo wyłączyć jedną prośbę i zachować wszystko, co było po niej. Reguły dla każdego narzędzia mówią, co jest dozwolone, o co pytać i czego odmówić.
+- **W oknie albo w terminalu.** `workroom` otwiera te same czaty w Twoim terminalu, także przez SSH, a `workroom run` wykonuje jedno zadanie dla skryptu. Czat zaczęty w jednym miejscu trwa dalej w drugim.
 - **Zamknięte znaczy zamknięte.** Pliki, foldery i całe projekty możesz zamknąć przed modelami AI. Hasło lub token ma nazwę, a model widzi nazwę, nigdy wartość ([docs/LOCKS.en.md](docs/LOCKS.en.md)).
 - **Także na innych Twoich komputerach, razem z ekranem.** Serwer przez SSH, laptop po porównaniu sześciu cyfr, telefon: agent wykonuje polecenia na jednym z nich albo od razu na całej grupie i przenosi pliki. Otwórz mu ekran komputera, a zobaczy go i będzie tam używał myszy i klawiatury, a na tamtym ekranie przez cały czas widać tabliczkę z przyciskiem zatrzymania.
 - **Do dopasowania.** Motywy, ikony, rozszerzenia z własnymi kartami i panelami oraz hooki przed wywołaniami narzędzi i po nich. Interfejs jest dostępny w 15 językach.
@@ -75,6 +76,16 @@ Zapisz każde połączenie pod nazwą: model na Twoim komputerze, OpenRouter, Cl
 Każdy czat ma własną powłokę (PowerShell w Windows, bash w Linuxie), nawet nowy czat przed pierwszą wiadomością. Uruchom polecenie, a agent zobaczy je z następną wiadomością. Jego polecenia trafiają do tej samej powłoki i możesz je obserwować na bieżąco.
 
 ![Uruchamiasz polecenie, a agent kontynuuje w tej samej konsoli](docs/media/console.webp)
+
+### Te same czaty w Twoim terminalu
+
+Wpisz `workroom` w folderze projektu albo `workroom "czego potrzebujesz"`. To ta sama aplikacja, tylko bez okna: te same czaty, modele, narzędzia, uprawnienia i pamięć. Czat zaczęty w terminalu jest też w oknie, a to, co piszesz w jednym, od razu widać w drugim. Zanim coś zmieni, agent pyta, a odpowiada tylko cyfra: słowa, które właśnie piszesz, nie pozwolą przypadkiem na polecenie.
+
+`/` otwiera polecenia. Kilka słów znajdzie właściwe po tym, co robi, albo ustawienie: są tam wszystkie, a zmienione w terminalu zmienia się też w oknie.
+
+Przez SSH jest tak samo. Gdy połączenie zerwie się w środku zadania, agent pracuje dalej, a `workroom continue` prowadzi z powrotem do niego. `workroom serve` pokazuje pełne okno serwera w Twojej przeglądarce, a `workroom run "..."` wykonuje jedno zadanie dla skryptu: odpowiedź trafia na stdout, a kod wyjścia mówi, jak się skończyło.
+
+![Prośba wpisana po poleceniu workroom; agent czyta, zmienia, pyta przed uruchomieniem testów i odpowiada. Potem ten sam czat w oknie i napisana tam wiadomość, która pojawia się w terminalu](docs/media/terminal.webp)
 
 ### Zapytaj o cokolwiek na ekranie
 
@@ -201,6 +212,14 @@ Każda tura zachowuje kopie plików, które zmieniła. Przejrzyj zmiany i przywr
 
 ![Pliki tury, różnice w pliku i cofnięta tura](docs/media/undo.webp)
 
+### Albo zamknij oko przy jednej prośbie
+
+Pod każdą odpowiedzią, która zmieniła pliki, stoi Twoja prośba z okiem. Zamknij je, a wiersze tej prośby znikną z kodu, podczas gdy wszystko, co było później, zostanie. Otwórz je, a wrócą. Nie potrzeba do tego modelu ani Gita, a Twoje własne zmiany z edytora pozostają nietknięte.
+
+Starą prośbę można też powiedzieć inaczej: agent zmienia tylko to, co zrobiła ta prośba, i nic późniejszego nie ginie. Jeśli opierają się na niej późniejsze, bo używają dodanej przez nią funkcji, aplikacja mówi, które i dlaczego, a Ty wybierasz: agent wyjmuje tylko tę albo znikają razem.
+
+![Trzy prośby dotyczące jednej strony. Druga zostaje wyłączona i ze strony znika tylko jej wiersz; wraca, a potem zostaje powiedziana inaczej](docs/media/layers.webp)
+
 ### Wszystkie zmiany na widoku
 
 Przeglądaj zmienione w danej turze pliki wiersz po wierszu, względem początku czatu lub Git. Zatwierdzaj edycje pojedynczo, fragmentami lub dla całej sesji.
@@ -238,16 +257,18 @@ Gotowe pakiety są na **[stronie wydań](https://github.com/NjProVk/workroom-age
 
 | System | Plik | Uruchomienie |
 |---|---|---|
-| Windows 10/11 | `WorkroomAgent-<version>-windows-x64-setup.exe` | Zainstaluj na swoim koncie bez praw administratora. Aplikacja pojawi się w menu Start i aktualizuje się w miejscu. |
+| Windows 10/11 | `WorkroomAgent-<version>-windows-x64-setup.exe` | Zainstaluj na swoim koncie bez praw administratora. Aplikacja pojawi się w menu Start, polecenie `workroom` w terminalach, a aktualizacje instalują się w miejscu. |
 | Windows bez instalacji | `WorkroomAgent-<version>-windows-x64-portable.zip` | Rozpakuj w dowolnym miejscu i uruchom `Workroom Agent.exe`. |
 | macOS 11+ (Apple silicon / Intel) | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | Przeciągnij *Workroom Agent* do folderu Programy. |
 | Linux x64 | `WorkroomAgent-<version>-linux-x64.AppImage` | Nadaj uprawnienie do wykonania przez `chmod +x` i uruchom. |
-| Linux x64, folder | `WorkroomAgent-<version>-linux-x64.tar.gz` | Rozpakuj i uruchom `./workroom-agent`. `./install-desktop-entry.sh` dodaje aplikację do menu. |
+| Linux x64, folder | `WorkroomAgent-<version>-linux-x64.tar.gz` | Rozpakuj i uruchom `./workroom-agent`. `./install-desktop-entry.sh` dodaje aplikację do menu, a `workroom` do terminala. |
 | Dowolny system, lekki pakiet | `WorkroomAgent-<version>-source.zip` | Około 7 MB. Wymaga Pythona 3.11+. Rozpakuj i w folderze `app/` z archiwum uruchom `setup`, a potem `start`. |
 
 Plik `SHA256SUMS.txt` obok pakietów zawiera sumy kontrolne wszystkich plików. Pakiety nie są jeszcze podpisane. Windows może wyświetlić komunikat *System Windows ochronił ten komputer* (**Więcej informacji → Uruchom mimo to**). W macOS przy pierwszym uruchomieniu kliknij aplikację prawym przyciskiem i wybierz **Otwórz**.
 
 Każdy plik ma też poświadczenie pochodzenia od GitHuba: `gh attestation verify <FILE> --repo NjProVk/workroom-agent` potwierdza, że zbudował go workflow wydań tego repozytorium.
+
+Polecenie `workroom` dla terminala dodaje instalator Windows; przy każdym innym pliku naciśnij **Ustawienia → O aplikacji → Dodaj do terminala**.
 
 **Potrzebujesz też** Google Chrome lub Microsoft Edge, ponieważ okno aplikacji otwiera się w jednej z tych przeglądarek. Jeśli nie ma żadnej z nich, aplikacja używa wbudowanego okna. Potrzebny jest też model: `llama-server` z [llama.cpp](https://github.com/ggml-org/llama.cpp), Ollama, LM Studio lub dowolne API zgodne z OpenAI.
 
@@ -289,20 +310,24 @@ Pliki wydań są budowane poleceniem `python packaging/build_bundle.py full` na 
 </details>
 
 <details>
-<summary><b>Konsola bez okna</b></summary>
+<summary><b>W terminalu, bez okna</b></summary>
 
-Ta sama instalacja może działać jako agent terminalowy. `--cli` uruchamia konsolę silnika w bieżącym terminalu, w folderze, z którego wydano polecenie. Qt się nie ładuje.
+`setup` dodaje polecenie `workroom` do Twoich terminali. Działa ono w folderze, w którym je wpiszesz:
 
-```powershell
-.\setup.bat --console           # sama konsola: 300 MB zamiast gigabajta, bez okna (./setup.sh --console)
-.\start-cli.bat                 # z klonu (./start-cli.sh na macOS i Linuxie)
-.\start-cli.bat --mode chat     # wszystkie argumenty trafiają do konsoli. --help wyświetla ich listę
-workroom-cli.cmd                # w pakietach Windows obok Workroom Agent.exe
+```sh
+workroom                            # nowy czat w tym folderze
+workroom "napraw test, który nie przechodzi"# ... z pierwszą wiadomością
+workroom continue                   # ostatni czat tego folderu
+workroom chats                      # wszystkie; czekającemu można odpowiedzieć od razu na liście
+workroom run "..." --allow "npm *"  # jedno zadanie dla skryptu, z kodem wyjścia
+workroom check                      # co jest nie tak z modelem, kluczem, folderem lub siecią
+workroom serve                      # pełne okno w przeglądarce, z serwera przez SSH
+workroom help
 ```
 
-W pakietach dla macOS i Linuxa uruchom aplikację z `--cli` (`./workroom-agent --cli` lub `Workroom Agent.app/Contents/MacOS/Workroom Agent --cli`). Konsola czyta dane połączenia z `agent_sim/config.ini` lub `~/.agent_sim/config.ini`. Aby utworzyć konfigurację, skopiuj `agent_sim/config.ini.example`. Przy gotowym pakiecie używaj `~/.agent_sim/config.ini`, ponieważ aktualizacja zastępuje folder aplikacji.
+Na serwerze albo małym komputerze zainstaluj sam terminal: `./setup.sh --console` (`setup.bat --console`) zajmuje około 750 MB zamiast 1,6 GB, bez okna i bez bibliotek pulpitu.
 
-W skryptach służy do tego `--single "wiadomość"`: konsola wykona jedną wiadomość i zakończy się kodem wyjścia. Klawisze, foldery i resztę opisuje [przewodnik](docs/GUIDE.pl.md).
+Silnik ma też własną prostą konsolę, która nie potrzebuje Qt i działa tam, gdzie nie ma jego pakietów: `start-cli.bat` (`./start-cli.sh`), `workroom-cli.cmd` w pakietach dla Windows oraz `--cli` po programie uruchamiającym w pakietach dla macOS i Linuxa. Ma własne ustawienia w `~/.agent_sim/config.ini`. Wszystko to jest w [przewodniku](docs/GUIDE.pl.md#te-same-czaty-w-terminalu).
 
 </details>
 
@@ -313,7 +338,7 @@ W skryptach służy do tego `--single "wiadomość"`: konsola wykona jedną wiad
 <summary><b>Czaty i obszary robocze</b></summary>
 
 - Obszary robocze z nazwą, co najmniej jednym folderem i czatami, wyświetlane w drzewie.
-- Wiele czatów naraz, każdy z własnym procesem silnika, uprawnieniami, pamięcią i połączeniami MCP.
+- Wiele czatów naraz, każdy z własnym procesem silnika, uprawnieniami, pamięcią i połączeniami MCP. Lista mówi, co dzieje się w każdym: agent pracuje, trzech podagentów jest zajętych, czat czeka na Twoją odpowiedź.
 - Nowy czat nazywa sam model, w pierwszym wierszu pierwszej odpowiedzi; nazwa nadana przez Ciebie nigdy nie jest ruszana.
 - Dwa czaty obok siebie, spis treści długiego czatu, zakładki, własne notatki i wyszukiwanie we wszystkich czatach z filtrami.
 - Edycja, usuwanie i ponowne wysyłanie wiadomości. Rozgałęzianie czatu od dowolnej wiadomości. Ponowne generowanie odpowiedzi z zachowaniem wcześniejszych wariantów.
@@ -344,6 +369,7 @@ W skryptach służy do tego `--single "wiadomość"`: konsola wykona jedną wiad
 - Serwery MCP, w tym dostęp do internetu (strony WWW jako oczyszczony tekst, API i DNS) oraz przeglądarka sterowana przez agenta. Możesz obserwować pracę przeglądarki i przejąć sterowanie.
 - Hooki uruchamiają Twoje skrypty przed wywołaniami narzędzi lub po nich, by sprawdzić lub odrzucić wywołanie, zmienić argumenty albo uruchomić linter.
 - Cofanie tury przywraca pliki zapisane przez agenta i te zmienione przez jego polecenia. Ukryte repozytorium Git każdego czatu przechowuje kopie. `.git` Twojego projektu pozostaje nietknięty.
+- Prośby wyłączane pojedynczo: oko pod odpowiedzią usuwa z plików wiersze jednej prośby i je przywraca, cokolwiek było później. Starą prośbę można przeformułować, a agent zmieni tylko jej wiersze.
 - Pamięć: notatki agenta, wspólne dla wszystkich czatów i osobne dla każdego projektu; każda mówi, skąd pochodzi, jak długo jest ważna i ile razy pomogła. Wiersz pod odpowiedzią wymienia te, z których skorzystała; instrukcje projektu są w `AGENTS.md`.
 - Pokaż raz: nagraj w panelu przeglądarki, co robisz na stronie, a aplikacja powtórzy to sama, bez modelu, po naciśnięciu przycisku, według harmonogramu lub dla czujki. Hasła nie są nagrywane, a przed płatnością, wysłaniem lub usunięciem aplikacja pyta.
 - Czujki: aplikacja pilnuje strony, kanału wiadomości, wartości, folderu, serwera lub polecenia, a gdy stanie się to, o co prosisz, daje znać Tobie albo zadanie agentowi ([docs/WATCHERS.en.md](docs/WATCHERS.en.md)).
@@ -414,6 +440,7 @@ W skryptach służy do tego `--single "wiadomość"`: konsola wykona jedną wiad
 - Wprowadzanie głosowe przez własny serwer rozpoznawania mowy (whisper.cpp lub zgodny z OpenAI).
 - Odpowiedzi czytane na głos głosami systemu albo przez własny serwer mowy; kod, linki i tabele są pomijane.
 - Skróty klawiszowe do wszystkich działań, paleta poleceń i ikona w zasobniku systemowym.
+- Własne klawisze: dowolne polecenie palety, ustawienie, czat, folder, link, schemat, zaplanowane zadanie albo Twój tekst. Zajęty klawisz mówi, przez co jest zajęty, i proponuje wolne w pobliżu.
 
 Każdą funkcję zmieniającą działanie agenta możesz wyłączyć w ustawieniach.
 

@@ -61,6 +61,7 @@ In a git project, new chats can work on a branch of their own (**Settings → Ag
 
 - **Where the command comes from.** The Windows installer puts it on your PATH, and `setup.bat`, `./setup.sh` and `./install-desktop-entry.sh` add it as well. For any other copy press **Settings → About → Add to the terminal**; the same button takes it away.
 - **While the agent works.** `Esc` stops it. What you type and send with `Enter` goes to the agent once its step ends. `Shift+Tab` changes the permissions, `Ctrl+O` shows the whole conversation with every step opened, `Ctrl+G` goes to a chat that waits for you and back.
+- **Commands and settings.** `/` opens the commands, in your language and in English: the model, the permissions, what the agent changed and how to take it back, the memory, the locks, the task queue. A few words find one by what it does, or any setting. A setting changed here is changed in the window too.
 - **Questions.** Only a digit answers. `Enter` chooses nothing, and what you were typing when the question came stays in your message. A command is shown whole before you allow it.
 - **Leaving.** `Ctrl+C` stops the answer or clears what is typed, and a second one leaves; so does `Ctrl+D` in an empty message field. If the agent is at work, you choose whether it goes on without you. `workroom continue` brings you back, also after an SSH line has broken.
 - **Your environment.** The commands of a chat see the environment of the terminal it was written from: an activated venv, a `DATABASE_URL`. It is kept in memory alone and never written down.

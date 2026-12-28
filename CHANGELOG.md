@@ -33,6 +33,10 @@ be switched off, or said anew, without losing what came after it. The main thing
   continue` takes the chat up where it is now.
 - Only a digit answers the agent's question there. The card shows the whole change or the whole command, Enter allows
   nothing, and what you were typing when the question came stays in the message.
+- `workroom chats` lists all chats with what goes on in each. One that waits for you is answered right in the list, and a word
+  is looked for in the names and in what was said.
+- `/` opens the commands there, in your language and in English: the model, the permissions, the changes and how to take them
+  back, the memory, the locks, the queue and the rest. A few words find a command by what it does, or any setting of the app.
 - `workroom run "..."` does one task for a script: the answer goes to stdout and the work to stderr, `--allow` names what
   it may do without asking, `--timeout` and `--json` do what they say, and the exit code tells how it ended.
 - `workroom --plain` writes line by line and draws nothing over: for a screen reader, or a terminal that can do no more.
