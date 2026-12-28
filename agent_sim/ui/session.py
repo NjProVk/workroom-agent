@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+import os
 import signal
+import sys
 import threading
 from typing import AsyncIterator
 
@@ -53,6 +55,69 @@ def ctrl_c_stops_the_turn(control: RunControl):
         signal.signal(signal.SIGINT, previous)
 
 
+@contextmanager
+def ends_with_the_terminal():
+    """The window of the terminal is closed, or the program is told to end: it ends as after Ctrl+C, and with it what the agent
+    has started. Without this such a command went on by itself."""
+    def told(number, frame):
+        if number != signal.SIGTERM:  # nobody reads here any more, and a word written would be an error
+            sys.stdout = sys.stderr = open(os.devnull, "w", encoding="utf-8")
+        raise SystemExit(128 + number)
+
+    before = {}
+    for name in ("SIGHUP", "SIGTERM"):
+        number = getattr(signal, name, None)
+        if number is not None and signal.getsignal(number) != signal.SIG_IGN:  # ignored: started with nohup
+            before[number] = signal.signal(number, told)
+    closed = _when_the_window_closes() if os.name == "nt" else None
+    try:
+        yield closed
+    finally:
+        for number, handler in before.items():
+            signal.signal(number, handler)
+
+
+def _when_the_window_closes():
+    """Windows gives a program whose console window is closed a few seconds, and tells it on a thread of its own."""
+    import ctypes
+    from agent_sim.core.background_tasks import background_tasks
+
+    @ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_uint)
+    def told(event):
+        if event in (2, 5, 6):  # closed, logged off, shut down
+            background_tasks.stop_all()
+        return 0
+
+    ctypes.windll.kernel32.SetConsoleCtrlHandler(told, 1)
+    return told  # kept by the caller for as long as Windows may call it
+
+
+class PlainLines:
+    """The message line where there is no terminal to draw one on: the messages of a script or a pipe, one in a line, and a
+    console whose output goes into a file."""
+
+    async def prompt_async(self, *_, default="", **__) -> str:
+        """Reads in the main thread: nothing else goes on between two messages of a script."""
+        if default:
+            print(t("console.you"), default)
+            return default
+        line = sys.stdin.buffer.readline() if sys.stdin is not None else b""
+        if not line:
+            raise EOFError
+        text = self._decoded(line).rstrip("\r\n")
+        print(t("console.you"), text)
+        return text
+
+    @staticmethod
+    def _decoded(line: bytes) -> str:
+        try:
+            return line.decode("utf-8-sig")
+        except UnicodeDecodeError:  # `echo` of Windows' cmd writes in the code page of its window
+            import locale
+            page = "oem" if os.name == "nt" else locale.getencoding()
+            return line.decode(page, errors="replace")
+
+
 async def run_turn(
     stream: AsyncIterator[StreamEvent],
     session: PromptSession,
@@ -68,18 +133,38 @@ async def run_turn(
 
                 return await TurnTUI(control).run_stream(stream)
             return await print_stream(stream, control=control, use_live=True)
+    except Exception:
+        control.outcome = "error"
+        raise
     finally:
         control.left_over = await control.drain_inject()  # sent after the agent's last step: nobody read them
         control.finish()
         set_active_control(None)
 
 
+def _screen():
+    """Where the message line is drawn: the terminal, also while the output goes into a file (| tee); False without one."""
+    from agent_sim.ui.live_keys import at_terminal, is_terminal
+    if not at_terminal():
+        return False
+    if is_terminal(sys.stdout):
+        return None  # prompt_toolkit's own choice
+    if os.name == "nt" or not is_terminal(sys.stderr):
+        return False
+    from prompt_toolkit.output import create_output
+    return create_output(always_prefer_tty=True)
+
+
 def build_idle_session(
     completer=None,
     extra_bindings: KeyBindings | None = None,
-) -> PromptSession:
+) -> PromptSession | PlainLines:
     from prompt_toolkit.auto_suggest import AutoSuggestFromHistory
     from prompt_toolkit.history import InMemoryHistory
+
+    screen = _screen()
+    if screen is False:
+        return PlainLines()
 
     kb = extra_bindings or KeyBindings()
 
@@ -115,4 +200,5 @@ def build_idle_session(
         reserve_space_for_menu=6,
         auto_suggest=AutoSuggestFromHistory(),
         history=InMemoryHistory(),
+        output=screen,
     )

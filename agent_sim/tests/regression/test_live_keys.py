@@ -1,5 +1,6 @@
 """The keyboard while the agent works (ui/live_keys.py): the same reader on every system."""
 from contextlib import contextmanager
+import os
 import time
 
 from prompt_toolkit.input import create_pipe_input
@@ -158,3 +159,21 @@ def test_without_a_terminal_nothing_is_read_and_nothing_waits():
     keys.settle()
     keys.pause(), keys.resume(), keys.stop()
     assert time.monotonic() - started < 0.2
+
+
+def test_the_empty_device_is_no_terminal():
+    """Windows' isatty() says that NUL is one: the console asked a question there and waited for good."""
+    with open(os.devnull, encoding="utf-8") as nothing:
+        assert not live_keys.is_terminal(nothing)
+    assert not live_keys.is_terminal(None) and not live_keys.is_terminal(nothing)  # closed
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows tells of a closed window in a way of its own")
+def test_a_closed_window_stops_what_was_started(monkeypatch):
+    from agent_sim.core.background_tasks import background_tasks
+    from agent_sim.ui.session import ends_with_the_terminal
+    stopped = []
+    monkeypatch.setattr(background_tasks, "stop_all", lambda: stopped.append(True))
+    with ends_with_the_terminal() as told:
+        assert told(0) == 0 and not stopped  # Ctrl+C goes its usual way
+        assert told(2) == 0 and stopped  # the window; Windows ends the program itself after this

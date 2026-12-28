@@ -161,7 +161,7 @@ def test_background_commands_end_with_their_engine():
     try:
         import threading
         task = BackgroundTask.__new__(BackgroundTask)
-        task.__dict__.update(process=process, done=threading.Event(), status="running", error="")
+        task.__dict__.update(id="t1", process=process, done=threading.Event(), status="running", error="")
         tasks.tasks["t1"] = task
         assert tasks.stop_all() == 1
         deadline = time.monotonic() + 10

@@ -136,13 +136,18 @@ class _Asked(Prompt):
 
     @classmethod
     def get_input(cls, console, prompt, password, stream=None):
-        if not (console.is_terminal and somebody_there()):
+        if not somebody_there():
             return console.input(prompt, password=password, stream=stream)
         from agent_sim.ui.live_keys import read_line
         return read_line(prompt, console)
 
 
 class _ActionPrompt(_Asked):
+    def on_validate_error(self, value, error):
+        """Rich itself says it in English only."""
+        key = "tui.typeAllow" if "a" in self.choices else "tui.type" if "r" in self.choices else ""
+        self.console.print(t(key) if key else " / ".join(self.choices), markup=False)
+
     def process_response(self, value: str) -> str:
         return super().process_response(normalize_answer(value))
 
@@ -258,6 +263,16 @@ def _confirm_action(message, title, default, is_allowed, allow_session, session_
         return ConfirmationDecision(False)
     except OSError as exc:
         return ConfirmationDecision(False, f"The confirmation could not be shown: {exc}", unasked=True)
+
+
+def ask_yes(question: str) -> bool:
+    """A yes or no of the console's own, between two turns; an empty line, Ctrl+C and Ctrl+D mean yes."""
+    with prompt_transaction():
+        _let_the_keyboard_rest()
+        try:
+            return _ActionPrompt.ask(question, choices=["y", "n"], default="y", console=console) != "n"
+        except (EOFError, KeyboardInterrupt, ToolStopped):
+            return True
 
 
 def ask_text(message: str, options=None) -> str:

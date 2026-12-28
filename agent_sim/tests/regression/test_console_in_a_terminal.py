@@ -8,9 +8,11 @@ import pytest
 if sys.platform == "win32":
     pytest.skip("A pseudo-terminal of its own needs Linux or macOS", allow_module_level=True)
 
-from agent_sim.tests.console_terminal import PLAN, Console, after, slowly
+from agent_sim.core.i18n import table
+from agent_sim.tests.console_terminal import PLAN, Console, after, refusal, slowly
 
 FILE = ("write_file", {"path": "hello.py", "content": "print('hello')\n"})
+LONG = ("run_command", {"cmd_command": "sleep 300", "run_in_background": True})
 
 
 def played(before=0.0):
@@ -21,6 +23,8 @@ def played(before=0.0):
             return "Done with it."
         if words.startswith("write"):
             return after(before, FILE)
+        if words.startswith("start"):
+            return LONG
         if words.startswith("long"):
             return slowly([f"word{number}" for number in range(1, 200)])
         if "wait for me" in words:  # the orchestrator puts its own words around the person's
@@ -47,7 +51,7 @@ def test_the_end_of_a_message_does_not_answer_the_question_that_came_up_under_it
     with Console(tmp_path, played(before=1.0)) as console:
         console.ready()
         console.send("write a file\r")
-        assert console.shows("Generated write_file") or console.shows("Write a file")
+        assert console.shows(table("en")["view.generated"].format(name="write_file"))  # the question comes right after this
         for letter in "and a test too":
             console.send(letter)
             time.sleep(0.05)
@@ -71,7 +75,7 @@ def test_the_answer_stops_and_the_console_goes_on(tmp_path, mode, key):
         time.sleep(2.0)
         started = time.monotonic()
         console.send(key)
-        assert console.shows("Stopping", since=before) and console.shows("Interrupted", since=before)
+        assert console.shows("Stopping", since=before) and console.shows("Stopped.", since=before)
         assert time.monotonic() - started < 5
         assert not console.ended()
 
@@ -83,7 +87,7 @@ def test_ctrl_c_on_a_question_answers_no_at_once(tmp_path):
         assert console.shows("Run it?")
         time.sleep(0.3)
         console.send("\x03")
-        assert console.shows("Interrupted", 5)
+        assert console.shows("Stopped.", 5)
         assert not console.ended() and not (console.work / "hello.py").exists()
 
 
@@ -127,7 +131,7 @@ def test_the_terminal_is_as_it_was_afterwards(tmp_path):
         console.send("\x03")
         time.sleep(0.05)
         console.send("\x03\x03")
-        console.shows("Interrupted")
+        console.shows("Stopped.")
         console.send("\x03")
         time.sleep(0.2)
         console.send("\x03")
@@ -158,3 +162,64 @@ def test_another_folder_in_one_console_moves_no_other(tmp_path):
             later.send("y\r")
             assert later.shows("Done with it.")
         assert (second / "hello.py").is_file() and not (third / "hello.py").exists()
+
+
+# Leaving --------------------------------------------------------------------------------------------------
+def alive(process) -> bool:
+    import psutil
+    try:
+        return process.is_running() and process.status() != psutil.STATUS_ZOMBIE
+    except psutil.Error:
+        return False
+
+
+def left_running(console):
+    """The agent has started a command that outlives its turn: the process of it."""
+    import psutil
+    console.ready()
+    console.send("start a server\r")
+    assert console.shows("Run it?")
+    time.sleep(0.9)
+    console.send("y\r")
+    assert console.shows("Done with it.")
+    time.sleep(0.5)
+    return next(child for child in psutil.Process(console.process.pid).children(recursive=True) if child.name() == "sleep")
+
+
+@pytest.mark.parametrize("answer,stays,told", [("\r", False, "Stopped."), ("n\r", True, "It goes on by itself.")])
+def test_a_command_left_running_is_asked_about_on_leaving(tmp_path, answer, stays, told):
+    with Console(tmp_path, played()) as console:
+        command = left_running(console)
+        try:
+            console.send("/exit\r")
+            assert console.shows("Still running in the background:") and console.shows("Stop it before leaving?")
+            assert str(command.pid) in console.text or str(command.ppid()) in console.text
+            time.sleep(0.9)  # what is typed before the question can be read answers nothing
+            console.send(answer)
+            assert console.shows(told) and console.exit_code() == 0
+            assert alive(command) is stays
+        finally:
+            if alive(command):
+                command.kill()
+
+
+def test_a_closed_terminal_ends_the_console_and_what_it_started(tmp_path):
+    import signal
+    with Console(tmp_path, played()) as console:
+        command = left_running(console)
+        console.process.send_signal(signal.SIGHUP)
+        assert console.exit_code() == 128 + signal.SIGHUP and not alive(command)
+
+
+@pytest.mark.parametrize("play,code", [(played(), 0), (lambda *_: refusal(401, "Invalid API key"), 1)])
+def test_one_message_ends_by_itself_in_a_terminal_too(tmp_path, play, code):
+    with Console(tmp_path, play, "--single", "hello") as console:
+        assert console.exit_code(40) == code
+
+
+def test_a_question_of_one_message_can_be_answered(tmp_path):
+    with Console(tmp_path, played(), "--single", "write a file") as console:
+        assert console.shows("Run it?")
+        time.sleep(0.9)
+        console.send("y\r")
+        assert console.exit_code(40) == 0 and (console.work / "hello.py").is_file()

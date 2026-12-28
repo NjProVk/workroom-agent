@@ -29,12 +29,24 @@ EDITS = {Keys.Left: "left", Keys.Right: "right", Keys.Home: "home", Keys.End: "e
 ENTER = (Keys.ControlM, Keys.ControlJ)
 
 
+def is_terminal(stream) -> bool:
+    """Whether the stream is a terminal. For Windows' NUL isatty() says so too: it is asked for its console there."""
+    try:
+        if stream is None or not stream.isatty():
+            return False
+        if sys.platform != "win32":
+            return True
+        import ctypes
+        import msvcrt
+        handle = ctypes.c_void_p(msvcrt.get_osfhandle(stream.fileno()))
+        return bool(ctypes.windll.kernel32.GetConsoleMode(handle, ctypes.byref(ctypes.c_uint32())))
+    except (AttributeError, ValueError, OSError):  # closed, or no real file
+        return False
+
+
 def at_terminal() -> bool:
     """Whether a person can answer here: a script, a pipe or a service cannot."""
-    try:
-        return sys.stdin is not None and sys.stdin.isatty()
-    except (ValueError, OSError):  # closed
-        return False
+    return is_terminal(sys.stdin)
 
 
 def _open():
@@ -60,7 +72,7 @@ def _waiting(source) -> bool:
 def _pasting(on: bool) -> None:
     """Text pasted while the agent works comes as one piece, not as a message for each of its lines."""
     screen = sys.__stdout__  # the terminal itself: the live answer puts a writer of its own in place of sys.stdout
-    if sys.platform == "win32" or screen is None or not screen.isatty():  # Windows' reader knows a paste by itself
+    if sys.platform == "win32" or not is_terminal(screen):  # Windows' reader knows a paste by itself
         return
     screen.write("\x1b[?2004h" if on else "\x1b[?2004l")
     screen.flush()
@@ -310,9 +322,15 @@ def read_line(prompt: Text, console) -> str:
     def _(event):
         event.app.exit(exception=ToolStopped)
 
+    from agent_sim.ui.session import _screen
+    screen = _screen()
+    if screen is False:  # Windows with its output in a file: a plain line, with the terminal as a plain line needs it
+        from prompt_toolkit.input import create_input
+        with create_input().cooked_mode():
+            return console.input(prompt)
     drawn = StringIO()
     Console(file=drawn, force_terminal=True, color_system=console.color_system or "standard", width=10_000).print(prompt, end="")
-    session = PromptSession(history=DummyHistory(), key_bindings=keys)
+    session = PromptSession(history=DummyHistory(), key_bindings=keys, output=screen)
     clear_typeahead(session.app.input)
     try:
         asyncio.get_running_loop()
