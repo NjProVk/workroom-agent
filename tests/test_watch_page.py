@@ -156,6 +156,38 @@ def test_the_list_and_one_watcher_with_its_journal(world, page):  # noqa: F811
     expect(rows).to_have_count(3)
 
 
+ORDER = """(node) => { const pieces = [], walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT), range = document.createRange();
+  for (let text; (text = walk.nextNode());) for (const found of text.data.matchAll(/89|500|₴/g)) {
+    range.setStart(text, found.index); range.setEnd(text, found.index + found[0].length); pieces.push([range.getBoundingClientRect().x, found[0]]); }
+  return pieces.sort((a, b) => a[0] - b[0]).map((piece) => piece[1]).join(' '); }"""
+
+
+@pytest.mark.parametrize("language", ["ar", "ur", "ru"])
+def test_a_price_reads_the_same_way_in_every_language(world, page, language):  # noqa: F811
+    """Among Arabic words the groups of a number and its currency would change places: "₴ 500 89"."""
+    flat, *_rest = sample(world)
+    world.hub.state(flat["id"])["last"] = "89 500 ₴"
+    world.there[FLAT] = Reading(text="89 500 ₴", number=89500, title="Двухкомнатная на Лесной")
+    page.evaluate("""(ids) => { const s = window.__fixture.session; s.messages.push({ id: 'a9', role: 'assistant', complete: true, watchers: ids, blocks: [{ type: 'content', text: 'Готово, слежу.' }] }); window.__fixture.emit(); }""", [flat["id"]])
+    link = world.show(language=language)
+    page.locator('[data-action="session"][data-id="fixture-session"]').click()
+    world.heard()
+    card = page.locator('[data-message="a9"] .watch-card dd').first
+    expect(card).to_contain_text("89")
+    assert card.evaluate(ORDER) == "89 500 ₴", "the agent's card"
+    link.click()
+    window = page.locator(".watchers-modal")
+    assert window.locator(".watch-seen strong").evaluate(ORDER) == "89 500 ₴", "written large"
+    assert window.locator(".watch-row .watch-now").first.evaluate(ORDER).startswith("89 500 ₴"), "in the list"
+    window.locator("#watch-new").click()
+    window.locator("#watch-kind-page").click()
+    window.locator("#watch-address").fill(FLAT)
+    window.locator("#watch-try").click()
+    found = window.locator(".watch-found strong")  # in the form, and beside it in the watcher as it will be
+    expect(found).to_have_count(2)
+    assert [node.evaluate(ORDER) for node in found.all()] == ["89 500 ₴"] * 2, "what the form found"
+
+
 def test_the_form_looks_first_and_starts_from_what_it_saw(world, page):  # noqa: F811
     world.bridge.shown.rows = [{"id": "a1", "name": "Счёт за месяц"}]
     world.show().click()

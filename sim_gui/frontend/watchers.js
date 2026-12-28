@@ -29,7 +29,8 @@ window.WatchersPage = (function watchersPage() {
     const find = (id) => (view.data?.watchers || []).find((row) => row.id === id);
     const mine = (id) => id.replace(/[^\w-]/g, "");
     const kindIcon = (kind) => icon(KINDS[kind] || "eye");
-    const value = (text) => (/^-?\d+(\.\d+)?$/.test(text || "") ? Number(text).toLocaleString(language(), { maximumFractionDigits: 10 }) : text || "");
+    // A piece of its own wherever it stands: among Arabic words the price "89 500 ₴" would be drawn "₴ 500 89".
+    const value = (text) => (text ? Way.apart(/^-?\d+(\.\d+)?$/.test(text) ? Number(text).toLocaleString(language(), { maximumFractionDigits: 10 }) : text) : "");
     /* The same for a watcher: of an address, whether it answered, not only how fast. */
     const saw = (row, last, down) => (row.source.kind === "alive" ? Way.dots(t(down ? "watchDown" : "watchUpNow"), last) : value(last));
     const button = (action, ic, label, more = "", quiet = "") => `<button class="btn${quiet}" data-action="${action}" ${more}>${icon(ic)}${escape(t(label))}</button>`;
@@ -364,7 +365,7 @@ window.WatchersPage = (function watchersPage() {
       const number = seen.number !== null && seen.number !== undefined && one.source.kind !== "feed", items = seen.items;
       const body = items ? (items.length ? `<ul>${items.slice(0, 5).map((item) => `<li><bdi>${escape(item.title)}</bdi></li>`).join("")}</ul>` + (seen.count > 5 ? `<small>${escape(filled("watchMore", { n: seen.count - 5 }))}</small>` : "") : `<p>${escape(t("watchNoneNow"))}</p>`)
         : seen.up !== null && seen.up !== undefined ? `<strong>${escape(Way.dots(t(seen.up ? "watchUpNow" : "watchDown"), seen.text))}</strong>`
-          : `<${number || seen.text.length < 60 ? "strong" : "p"}>${escape(value(seen.text).slice(0, 700))}</${number || seen.text.length < 60 ? "strong" : "p"}>`;
+          : `<${number || seen.text.length < 60 ? "strong" : "p"}>${escape(value(seen.text.slice(0, 700)))}</${number || seen.text.length < 60 ? "strong" : "p"}>`;
       const choices = seen.choices.length && !seen.source.path ? `<p>${escape(t("watchPick"))}</p><div class="watch-choices">${seen.choices.map((row) =>
         `<button type="button" data-action="watch-value" data-path="${escape(row.path)}"><code dir="ltr">${escape(row.path)}</code><span>${escape(value(row.value))}</span></button>`).join("")}</div>` : "";
       return `<div class="watch-found"><small>${escape(filled("watchFound", { title: seen.title || t("watchKind_" + one.source.kind) }))}</small>${choices || body}</div>`;
