@@ -34,10 +34,12 @@ def test_the_code_is_read():
     assert len(SAID) > 100 and any(key == "consoleWaits" and names == {"chats", "key"} for _file, key, names, _count, _line in SAID)
 
 
-@pytest.mark.parametrize("language", ["en", "ru"])
+@pytest.mark.parametrize("language", sorted(i18n.names()))
 def test_each_word_is_there_with_its_places(language):
     strings, wrong = i18n.strings(language), []
     for file, key, names, counted, line in SAID:
+        if key not in strings and language not in ("en", "ru"):
+            continue  # not translated yet: scripts/locales.py missing
         value = strings.get(key)
         if counted:
             if not isinstance(value, dict):
