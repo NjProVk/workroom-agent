@@ -112,6 +112,9 @@ def test_nothing_is_built_until_every_test_passed():
     assert jobs["tests"]["uses"] == "./.github/workflows/tests.yml" and jobs["tests"]["needs"] == "version"
     assert jobs["build"]["needs"] == "tests" and "needs.tests.result == 'success'" in jobs["build"]["if"]
     assert jobs["release"]["needs"] == "build"
+    # The builds can be tried without the tests, by hand alone: a tag has every test before it, and nothing else makes a release.
+    assert "!inputs.builds_only" in jobs["tests"]["if"] and "github.event_name == 'workflow_dispatch'" in jobs["build"]["if"]
+    assert "startsWith(github.ref, 'refs/tags/v')" in jobs["release"]["if"]
     steps = " ".join(str(step.get("run", "")) for step in jobs["release"]["steps"])
     assert "release.py notes" in steps and "--draft" in steps and "SHA256SUMS.txt" in steps
     tests = yaml.safe_load((ROOT / ".github/workflows/tests.yml").read_text(encoding="utf-8"))
