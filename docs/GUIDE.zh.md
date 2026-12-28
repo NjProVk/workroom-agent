@@ -70,7 +70,7 @@
 - **出现问题时**，输入 `workroom check`。它会检查应用、模型、密钥、这个文件夹、网络和命令本身，并用文字说明哪里有问题、该怎么办。它会向模型提一个简短的问题，在云端只需不到一美分。有东西坏了时，退出代码为 1。
 - **在脚本中。** `workroom run` 把回答写到 stdout，把它所做的事写到 stderr。`--allow edits` 预先允许修改文件夹中的文件，`--allow "npm *"` 允许这类命令，`--allow all` 允许一切；你的规则禁止的和锁关闭的仍然如此。`--timeout 10m` 设定时限，`--json` 把结果交给程序。退出码：任务完成为 0，模型失败为 1，需要权限却无人批准为 2，超时为 3，命令输入有误为 64。
 - **Windows PowerShell 5.1** 以旧编码读取程序输出，中文会变成乱码。请在 `workroom run` 之前输入 `[Console]::OutputEncoding = [Text.Encoding]::UTF8`，或者使用 `--json`，它在那里是纯 ASCII。
-- **语言**与应用相同；`WORKROOM_LANGUAGE=en` 只为这个终端设置另一种语言。阿拉伯语和乌尔都语只有在从右向左书写的终端（GNOME Terminal、Konsole、macOS 的 Terminal）中才能阅读，在其他终端中控制台使用英语。
+- **语言**与应用相同；`WORKROOM_LANGUAGE=en` 只为这个终端设置另一种语言。阿拉伯语和乌尔都语只有在从右向左书写的终端（GNOME Terminal、Konsole、macOS 的 Terminal）中才能阅读，在其他终端中控制台使用英语。并非所有终端都能正确连接印地语和孟加拉语的字母。
 - **逐行输出。** `workroom --plain` 不会在已写内容上重绘任何东西：适合屏幕阅读器，或功能有限的终端。
 
 在服务器或小型机器上，可以只安装终端：`./setup.sh --console`（`setup.bat --console`）约占 750 MB，而不是 1.6 GB，也不需要桌面环境。
