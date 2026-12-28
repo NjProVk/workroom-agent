@@ -234,11 +234,15 @@ def test_the_folder_and_the_open_chat_are_there_after_a_reload(drive, tmp_path):
 def test_the_window_over_an_app_without_a_screen(host, tmp_path, monkeypatch):  # noqa: F811
     """The app's own window, opened at the computer over an app that an SSH line has started: the path is written, and what is copied reaches the
     clipboard of the window's program."""
+    from sim_gui import web_host
     app, server, bridge = host
+    kept, opened = [], []
     monkeypatch.setattr(bridge, "blind", lambda: True)
+    monkeypatch.setattr(web_host, "save_window_state", lambda _folder, state: kept.append(state))
+    monkeypatch.setattr(bridge, "open_outside", lambda target: opened.append(target.toString()))
     bridge.settings.save({"language": "ru", "setup_done": True})
     chat = another(bridge, {"project": str(tmp_path)}, "Скидка")
-    chat["messages"].append({"id": "a", "role": "assistant", "complete": True, "blocks": [{"type": "content", "text": "Готово."}]})
+    chat["messages"].append({"id": "a", "role": "assistant", "complete": True, "blocks": [{"type": "content", "text": "Готово: https://example.com/doc"}]})
     finished, failures = threading.Event(), []
 
     def drive():
@@ -258,6 +262,10 @@ def test_the_window_over_an_app_without_a_screen(host, tmp_path, monkeypatch):  
                 expect(window.locator("#served-path")).to_be_visible()
                 window.locator('[data-confirm="no"]').click()  # thought better of it
                 expect(window.locator("#served-path")).to_have_count(0)
+                # A link opens in the browser of whoever sits there, by the app; and where the window stands is the app's to keep.
+                window.locator("#messages .message.assistant a").first.click()
+                window.wait_for_timeout(2500)
+                assert opened == ["https://example.com/doc"] and kept
                 assert window.evaluate("window.uiErrors") == []
                 browser.close()
         except BaseException as error:
