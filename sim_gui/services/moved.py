@@ -52,9 +52,9 @@ def chat(session, old, new) -> bool:
     return bool(keys)
 
 
-def places(data, old, more=()) -> set[str]:
-    """The folder, and those inside it that the app keeps something of: each has locks and a memory of its own."""
-    found = {str(old), *(str(path) for path in more)}
+def known(data) -> set[str]:
+    """The folders the app keeps locks or a memory of."""
+    found = set()
     for path in Path(data).glob("locks/*/locks.json"):
         try:
             found.add(str(json.loads(path.read_text(encoding="utf-8")).get("project") or ""))
@@ -65,47 +65,78 @@ def places(data, old, more=()) -> set[str]:
             found.add(path.read_text(encoding="utf-8").strip())
         except OSError:
             continue
-    return {path for path in found if path and within(path, old) is not None}
+    return found - {""}
+
+
+def places(data, old, more=()) -> set[str]:
+    """The folder, and those inside it that the app keeps something of: each has locks and a memory of its own."""
+    return {path for path in {str(old), *(str(path) for path in more)} | known(data) if path and within(path, old) is not None}
 
 
 def project_stores(data, old, new) -> None:
     """The locks, the memory and the library of the project. What the new place has already stays, and the old joins it."""
     data = Path(data)
-    _locks(data, old, new)
+    close(data, old, new, Path(old).is_dir())
     before, after = data / "projects" / notebook.project_mark(old), data / "projects" / notebook.project_mark(new)
     if (before / "notebook.sqlite3").exists():
         if (after / "notebook.sqlite3").exists():
-            notebook.Notebook(after).adopt(notebook.Notebook(before))
+            notebook.Notebook(after).adopt(notebook.Notebook(before), Path(old).name)
+            folders.remove(before)
         else:
             folders.remove(after)
             folders.carry(before, after)
             (after / "project.txt").write_text(str(new), encoding="utf-8")
     before, after = data / "library" / library.folder_key(old), data / "library" / library.folder_key(new)
-    if before.is_dir() and not (after.is_dir() and library.Shelf(after).docs()):
-        folders.remove(after)
-        folders.carry(before, after)
-        library.Shelf(after).moved(lambda source: carried(source, old, new))
+    if before.is_dir():
+        if after.is_dir() and library.Shelf(after).docs():
+            library.Shelf(after).adopt(library.Shelf(before), lambda source: carried(source, old, new))
+            folders.remove(before)
+        else:
+            folders.remove(after)
+            folders.carry(before, after)
+            library.Shelf(after).moved(lambda source: carried(source, old, new))
 
 
-def _locks(data, old, new):
-    before, after = data / "locks" / locks.project_key(old), data / "locks" / locks.project_key(new)
+def _stricter(one, other) -> dict:
+    """The same line in two lists."""
+    rows = [locks.clean_choice(one), locks.clean_choice(other)]
+    return {**one, "who": max((row["who"] for row in rows), key=locks.WHO.index), "programs": all(row["programs"] for row in rows),
+            "hide": any(row["hide"] for row in rows)}
+
+
+def _both(one, other) -> dict:
+    """Two lists of locks as one: what is closed by either is closed, as strictly as the stricter says."""
+    rules, lines = {row.get("rule"): row for row in one.get("rules") or []}, dict(one.get("file_rules") or {})
+    for row in other.get("rules") or []:
+        rules[row.get("rule")] = _stricter(rules[row.get("rule")], row) if row.get("rule") in rules else row
+    for line, row in (other.get("file_rules") or {}).items():
+        lines[line] = _stricter(lines[line], row) if line in lines else row
+    seen = {name: list(dict.fromkeys([*((one.get("seen") or {}).get(name) or []), *((other.get("seen") or {}).get(name) or [])]))
+            for name in {**(one.get("seen") or {}), **(other.get("seen") or {})}}
+    homes = [row for row in (one.get("home_lock") or {}, other.get("home_lock") or {}) if row.get("on")]
+    if len(homes) == 2:
+        homes = [{"on": True, "hosts": [host for host in homes[0].get("hosts") or [] if host in (homes[1].get("hosts") or [])]}]
+    return {**one, "rules": list(rules.values()), "file_rules": lines, "seen": seen, "others": bool(one.get("others", True) or other.get("others", True)),
+            "home_lock": homes[0] if homes else one.get("home_lock") or {},
+            **{name: list(dict.fromkeys([*(one.get(name) or []), *(other.get(name) or [])])) for name in ("closed_chats", "left")}}
+
+
+def close(data, old, new, stays=False) -> None:
+    """What is closed in the folder old is closed in new. stays: there is a folder in the old place too, and it is closed there."""
+    before, after = Path(data) / "locks" / locks.project_key(old), Path(data) / "locks" / locks.project_key(new)
     if not (before / "locks.json").exists():
         return
     kept = carried(json.loads((before / "locks.json").read_text(encoding="utf-8")), old, new)
-    if (after / "locks.json").exists():  # what is closed by either is closed
-        there = json.loads((after / "locks.json").read_text(encoding="utf-8"))
-        known = {row.get("rule") for row in there.get("rules") or []}
-        there["rules"] = [*(there.get("rules") or []), *(row for row in kept.get("rules") or [] if row.get("rule") not in known)]
-        there["file_rules"] = {**(kept.get("file_rules") or {}), **(there.get("file_rules") or {})}
-        there["seen"] = {**(kept.get("seen") or {}), **(there.get("seen") or {})}
-        there["closed_chats"] = list(dict.fromkeys([*(there.get("closed_chats") or []), *(kept.get("closed_chats") or [])]))
-        if (kept.get("home_lock") or {}).get("on") and not (there.get("home_lock") or {}).get("on"):
-            there["home_lock"] = kept["home_lock"]
-        kept = there
+    if (after / "locks.json").exists():
+        kept = _both(json.loads((after / "locks.json").read_text(encoding="utf-8")), kept)
+    elif stays:
+        after.mkdir(parents=True, exist_ok=True)
     else:
         folders.remove(after)
         folders.carry(before, after)
     atomic_json(after / "locks.json", {**kept, "project": str(new)})
+    if not stays:
+        folders.remove(before)
 
 
 def branches(chats) -> None:

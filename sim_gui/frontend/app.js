@@ -2640,25 +2640,27 @@
 
   /* The project's folder may have been renamed since, or its disk unplugged: the chat's head says so, with a way to show where it is. */
   function renderFolderChip() {
-    const chip = $("#folder-chip"), lost = state.folderGone?.id === state.current?.id && state.folderGone?.path;
+    const chip = $("#folder-chip"), lost = state.folderGone?.id === state.current?.id && state.folderGone;
     if (!lost && chip === document.activeElement) $("#prompt").focus();
     chip.hidden = !lost;
     if (!lost) return;
-    chip.title = t("folderGone").replace("{path}", () => lost);
-    setMarkup(chip, `${icon("folder")}<span>${escape(t("folderGoneChip"))}</span><b>${escape(t("folderGoneShow"))}</b>`);
+    chip.title = t(lost.taken ? "folderTaken" : lost.now ? "folderFound" : "folderGone").replace("{path}", () => Way.apart(lost.path)).replace("{now}", () => Way.apart(lost.now));
+    setMarkup(chip, `${icon("folder")}<span>${escape(t(lost.taken ? "folderTakenChip" : "folderGoneChip"))}</span>` +
+      `<b>${escape(lost.now ? t(lost.taken ? "folderTakenHere" : "folderGoneHere").replace("{name}", () => Way.apart(basename(lost.now))) : t("folderGoneShow"))}</b>`);
   }
   async function lookForFolder() {
     const session = state.current;
     if (!session || session.temporary) return;
-    const path = await rpc("folder_there", { id: session.id }).catch(() => "");
+    const lost = await rpc("folder_there", { id: session.id }).catch(() => null);
     if (state.current?.id !== session.id) return;
-    state.folderGone = path ? { id: session.id, path } : null;
+    state.folderGone = lost?.path ? { id: session.id, ...lost } : null;
     renderFolderChip();
   }
-  async function folderMoved() {
-    const lost = state.folderGone;
-    if (!lost) return;
-    const done = await rpc("folder_moved", { id: lost.id, title: t("folderMovedPick").replace("{name}", () => basename(lost.path)) });
+  /* found: the place the app sees it in; without one the user is asked where it is. */
+  async function folderMoved(found = "") {
+    const session = state.current, lost = state.folderGone?.id === session?.id ? state.folderGone : { id: session?.id, path: session?.worktree?.project || currentProject() };
+    if (!lost.id || !lost.path) return;
+    const done = await rpc("folder_moved", { id: lost.id, ...(found ? { folder: found } : { title: t("folderMovedPick").replace("{name}", () => basename(lost.path)) }) });
     if (!done) return;
     state.folderGone = null;
     const said = Way.text(t("folderGone").split("{path}")[0]); // what was said of the old place is so no longer
@@ -3277,6 +3279,7 @@
       let answer;
       try {
         answer = await engineRpc("send", request);
+        if (state.folderGone?.taken) lookForFolder(); // the user goes on with the folder that is there now
       } catch (error) {
         // Closed files attached for a cloud model: the user is asked once (locks.js).
         if (!/^lockedFiles: /.test(error.message)) throw error;
@@ -3495,7 +3498,8 @@
       `<button class="menu-item" data-action="project">${icon("folder-plus")}<span>${escape(t("chooseOtherFolder"))}</span></button>` +
       `<button class="menu-item ${temporary ? "selected" : ""}" data-action="use-temporary" title="${escape(t("temporaryFolderHelp"))}">${icon("clock")}<span>${escape(t("temporaryFolder"))}<small class="menu-help">${escape(t("temporaryFolderHelp"))}</small></span>${temporary ? icon("check") : ""}</button>` +
       (chat ? line + label(t("notesHere")) : "") +
-      (current ? `<button class="menu-item" data-action="reveal">${icon("arrow-up-right")}<span>${escape(t("openFolder"))}${chat ? `<small>${escape(isTemporary(current) ? t("temporaryFolder") : current)}</small>` : ""}</span></button>` : ""));
+      (current ? `<button class="menu-item" data-action="reveal">${icon("arrow-up-right")}<span>${escape(t("openFolder"))}${chat ? `<small>${escape(isTemporary(current) ? t("temporaryFolder") : current)}</small>` : ""}</span></button>` : "") +
+      (chat && !chat.temporary ? `<button class="menu-item" data-action="folder-moved">${icon("folder")}<span>${escape(t("folderMovedMenu"))}<small class="menu-help">${escape(t("folderMovedMenuHelp"))}</small></span></button>` : ""));
   }
 
   const modelMenu = (anchor) => connections.menu(anchor);
@@ -6571,7 +6575,8 @@
           await bulkAction("move", button.dataset.workspace);
           break;
         case "folder-moved":
-          await folderMoved();
+          closePopover();
+          await folderMoved(button.id === "folder-chip" ? state.folderGone?.now : "");
           break;
         case "bulk-trash":
           $("#modal-root").innerHTML = `<div class="modal-overlay"><section class="modal compact-modal" role="dialog" aria-modal="true"><header class="modal-header"><h2>${escape(t("bulkTrash"))}</h2><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></header><div class="compact-modal-body"><p>${escape([t("bulkTrashConfirm").replace("{count}", state.selected.size), shownPage.stopsWith([...state.selected])].filter(Boolean).join(" "))}</p></div><footer class="settings-footer"><span></span><div><button class="btn" data-action="close-modal">${escape(t("cancel"))}</button><button class="btn danger" data-action="bulk-trash-confirm">${escape(t("bulkTrash"))}</button></div></footer></section></div>`;

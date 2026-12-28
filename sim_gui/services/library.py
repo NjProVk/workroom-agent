@@ -14,6 +14,7 @@ wait on each other for long.
 from __future__ import annotations
 
 from array import array
+from contextlib import closing, contextmanager
 import hashlib
 import math
 import os
@@ -243,11 +244,14 @@ class Shelf:
         with self.open() as base:
             base.executescript(SCHEMA)
 
+    @contextmanager
     def open(self):
-        base = sqlite3.connect(self.db, timeout=30)
-        base.row_factory = sqlite3.Row
-        base.execute("pragma journal_mode=wal")
-        return base
+        """The library's database for one piece of work, and closed after it: a folder is not moved while a file in it is open."""
+        with closing(sqlite3.connect(self.db, timeout=30)) as base:
+            base.row_factory = sqlite3.Row
+            base.execute("pragma journal_mode=wal")
+            with base:
+                yield base
 
     # Documents -------------------------------------------------------------------------------
     def docs(self) -> list[dict]:

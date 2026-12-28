@@ -337,15 +337,21 @@ class Notebook:
         other.add(note)
         self.delete(note["title"])
 
-    def adopt(self, other):
+    def adopt(self, other, name=""):
         """All that another notebook of the same project has, its past too. Returns how many notes stay there, for their
-        titles are taken here."""
+        titles are taken here. name: such a note comes too, with this put to its title."""
         left = 0
         for note in other.all():
-            if self.get(note["title"]) is None:
+            mine = self.get(note["title"])
+            if mine is None:
                 other.move(note["title"], self)
-            else:
+            elif not name:
                 left += 1
+            else:
+                if mine["body"].strip() != note["body"].strip():
+                    titles = (f"{note['title']} ({name}{f', {number}' if number > 1 else ''})" for number in range(1, 1000))
+                    self.add({**note, "title": next(title for title in titles if self.get(title) is None)})
+                other.delete(note["title"])
         for row in other.past():
             with closing(self.connect()) as db, db:
                 db.execute(f"INSERT INTO past ({ALL}, reason, gone) VALUES ({', '.join('?' * (len(FIELDS) + 2))})",

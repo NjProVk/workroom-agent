@@ -5,6 +5,7 @@ from contextlib import closing
 import json
 import os
 from pathlib import Path
+import re
 
 import pytest
 
@@ -65,24 +66,29 @@ def desk(repo, tmp_path, monkeypatch):  # noqa: F811
     bridge.queue.tasks[:] = [{"id": "q1", "text": "later", "folder": old, "status": "waiting", "chat": "", "run": "", "created": 1.0}]
     bridge.store.keep_note({"id": "n1", "made": "2026-12-20", "text": "mine", "project": old, "everywhere": False})
     del shelf
+    bridge.look_at_places()
     spin_until(app, lambda: not bridge.tasks)
     os.rename(old, new)
     yield app, bridge, chats, old, new
     bridge.close()
 
 
-def test_a_chat_says_that_its_folder_is_not_there(desk):
+def test_a_chat_says_that_its_folder_is_not_there(desk, tmp_path):
     app, bridge, chats, old, new = desk
-    assert [ask(app, bridge, "folder_there", id=chat["id"])["result"] for chat in chats] == [old] * 3
+    assert [ask(app, bridge, "folder_there", id=chat["id"])["result"] for chat in chats] == [{"path": old, "now": new, "taken": False}] * 3
     with pytest.raises(ValueError) as refused:
         bridge.send_message({"id": chats[0]["id"], "text": "Hello"})
     assert refused.value.told["key"] == "folderGone" and refused.value.told["values"] == {"path": old}
     for method in ("files", "git_status", "terminal_open"):  # and no console in the home folder instead
         assert ask(app, bridge, method, id=chats[0]["id"], path="")["wrong"]["key"] == "folderGone"
     os.rename(new, old)
-    assert ask(app, bridge, "folder_there", id=chats[0]["id"])["result"] == ""
+    assert ask(app, bridge, "folder_there", id=chats[0]["id"])["result"] is None
     assert "where it was" in ask(app, bridge, "folder_moved", id=chats[0]["id"], folder=old)["error"]
     os.rename(old, new)
+    os.rename(Path(new).parent / "shop-2", tmp_path / "away")  # not beside its old place: the user is asked
+    (tmp_path / "away").rename(tmp_path / "data" / "away")
+    assert ask(app, bridge, "folder_there", id=chats[0]["id"])["result"] == {"path": old, "now": "", "taken": False}
+    (tmp_path / "data" / "away").rename(new)
 
 
 def test_all_that_was_bound_to_the_folder_goes_on_in_the_new_one(desk, tmp_path):
@@ -104,7 +110,68 @@ def test_all_that_was_bound_to_the_folder_goes_on_in_the_new_one(desk, tmp_path)
     # git finds the way to the chat's own branch, and back.
     root = chats[2]["worktree"]["root"]
     assert git(root, "status", "--porcelain") == "" and Path(git(root, "rev-parse", "--git-common-dir").strip()).resolve() == Path(new, ".git").resolve()
-    assert ask(app, bridge, "folder_there", id=chats[0]["id"])["result"] == ""
+    assert ask(app, bridge, "folder_there", id=chats[0]["id"])["result"] is None
+
+
+@pytest.mark.parametrize("how", ["first message", "chosen"])
+def test_a_chat_begun_in_the_renamed_folder_finds_all_of_it(desk, tmp_path, how):
+    """The usual way: nobody presses anything in the old chats, and a closed file was open under its new name."""
+    app, bridge, chats, old, new = desk
+    told = []
+    bridge.page_there = True
+    bridge.changed.connect(lambda raw: told.append(json.loads(raw)["payload"]) if json.loads(raw)["type"] == "toast" else None)
+    bridge.settings.values.update(worktree_mode="off", locks_enabled=True)
+    if how == "chosen":
+        bridge.request(json.dumps({"id": "f", "method": "use_folder", "args": {"folder": new}}))
+    else:
+        bridge.settings.values["default_project"] = new
+        chats.append(bridge.send_message({"text": "Hello"}))
+        assert chats[3]["project"] == new
+    assert bridge.lock_desk.check(new, {"path": str(Path(new, "app.py"))})["lock"]["rule"] == "/app.py"
+    assert [note["title"] for note in project_notebook(tmp_path / "data", new).all()] == ["Mugs"] and len(bridge.library.shelf(new).docs()) == 1
+    assert [chat["project"] for chat in chats[:2]] == [new, new] and bridge.settings.values["workspaces"][0]["folders"] == [new, str(tmp_path)]
+    assert len(told) == 1 and "(3)" in told[0] and new in told[0]
+    spin_until(app, lambda: not bridge.tasks)
+
+
+def test_while_a_chat_of_it_is_at_work_only_what_is_closed_comes_along(desk):
+    app, bridge, chats, old, new = desk
+    chats[0]["status"] = "running"
+    bridge.settings.values["locks_enabled"] = True
+    bridge.follow(new)
+    assert bridge.lock_desk.check(new, {"path": str(Path(new, "app.py"))})["lock"] and chats[1]["project"] == old
+    chats[0]["status"] = "idle"
+    bridge.follow(new)  # with the next chat all the rest
+    assert chats[1]["project"] == new
+    spin_until(app, lambda: not bridge.tasks)
+
+
+def test_another_folder_took_the_name(desk):
+    app, bridge, chats, old, new = desk
+    bridge.settings.values["locks_enabled"] = True
+    Path(old).mkdir()
+    Path(old, "app.py").write_text("another", encoding="utf-8")
+    there = lambda: ask(app, bridge, "folder_there", id=chats[0]["id"])["result"]  # noqa: E731
+    assert there() == {"path": old, "now": new, "taken": True}
+    bridge.look_at_places()  # what is closed is closed in both, whichever of them the project is in
+    spin_until(app, lambda: not bridge.tasks)
+    assert all(bridge.lock_desk.check(place, {"path": str(Path(place, "app.py"))})["lock"] for place in (old, new))
+    bridge.send_message({"id": chats[0]["id"], "text": "Go on here"})
+    assert there() is None and chats[0]["project"] == old
+    chats[0]["status"] = "idle"
+    bridge.stop_process(chats[0]["id"])
+
+
+def test_the_project_goes_to_another_folder_at_the_users_word_and_from_a_wrong_one_too(desk, tmp_path):
+    app, bridge, chats, old, new = desk
+    bridge.settings.values["locks_enabled"] = True
+    wrong = tmp_path / "Documents"
+    wrong.mkdir()
+    for place in (str(wrong), new):  # the folder it is in is there both times
+        assert ask(app, bridge, "folder_moved", id=chats[0]["id"], folder=place)["error"] is None
+        assert chats[0]["project"] == place and bridge.lock_desk.check(place, {"path": str(Path(place, "app.py"))})["lock"]
+    assert [note["title"] for note in project_notebook(tmp_path / "data", new).all()] == ["Mugs"] and len(bridge.library.shelf(new).docs()) == 1
+    assert "where it was" in ask(app, bridge, "folder_moved", id=chats[0]["id"], folder=new)["error"]
 
 
 def test_the_agent_hears_of_it_with_the_next_message(desk):
@@ -129,6 +196,33 @@ def test_what_the_new_place_has_already_is_joined(desk, tmp_path):
     closed = {row["rule"] for row in bridge.lock_desk.list(new).rules}
     assert {"/web", "/app.py"} <= closed
     assert sorted(note["title"] for note in project_notebook(tmp_path / "data", new).all()) == ["Mugs", "Plates"]
+
+
+def test_the_stricter_of_two_locks_holds_and_no_document_or_note_stays_behind(desk, tmp_path):
+    app, bridge, chats, old, new = desk
+    data = tmp_path / "data"
+    bridge.lock_desk.list(old).set_rules([{"rule": "/app.py", "who": "nobody", "hide": True, "programs": True}, {"rule": "/b", "who": "own"}])
+    bridge.lock_desk.list(new).set_rules([{"rule": "/app.py", "who": "own", "hide": False, "programs": False}, {"rule": "/b", "who": "ask"}])
+    for title, body in (("Mugs", "another"), ("Same", "one")):
+        for place in (old, new) if title == "Same" else (new,):
+            with closing(project_notebook(data, place).connect()) as base, base:
+                base.execute("INSERT INTO notes (title, body) VALUES (?, ?)", (title, body))
+    shelf = bridge.library.shelf(new)
+    Path(new, "new.md").write_text("Plates are sold by the dozen", encoding="utf-8")
+    shelf.add_file(Path(new, "new.md"))
+    read_all(shelf)
+    before = library.Shelf(data / "library" / library.folder_key(old))
+    before.save_vectors("e", [(row["id"], [0.5, 0.25]) for row in before.without_vectors("e")])
+    del shelf, before
+    ask(app, bridge, "folder_moved", id=chats[0]["id"], folder=new)
+    assert {row["rule"]: (row["who"], row["programs"], row["hide"]) for row in bridge.lock_desk.list(new).rules} == {
+        "/app.py": ("nobody", False, True), "/b": ("ask", True, False)}
+    assert {note["title"]: note["body"] for note in project_notebook(data, new).all()} == {
+        "Mugs": "another", "Mugs (shop)": "counted before delivery", "Same": "one"}
+    shelf = bridge.library.shelf(new)
+    assert {Path(row["source"]).name: row["status"] for row in shelf.docs()} == {"new.md": "ready", "app.py": "ready"} and shelf.stale() == []
+    assert [row["name"] for row in shelf.chunks(shelf.by_words("one"))] == ["app.py"] and [row["name"] for row in shelf.chunks(shelf.by_vector([1.0, 0.5], "e"))] == ["app.py"]
+    assert not (data / "library" / library.folder_key(old)).exists()
 
 
 def test_nothing_moves_when_the_locks_cannot(desk, tmp_path, monkeypatch):
@@ -182,8 +276,8 @@ from test_frontend import away, page  # noqa: F401,E402 (fixture)
 
 
 def test_the_chats_head_says_it_and_takes_the_new_place(page):  # noqa: F811
-    page.evaluate("""() => { window.__gone = 'F:/work/atlas'; window.__fixtureReply = (method, args) => method === 'folder_there' ? { result: window.__gone }
-      : method === 'folder_moved' ? (window.__gone = '', { result: { folder: 'F:/work/atlas-2', chats: 3, sessions: [window.__fixture.session] } }) : undefined; }""")
+    page.evaluate("""() => { window.__gone = { path: 'F:/work/atlas', now: '', taken: false }; window.__fixtureReply = (method, args) => method === 'folder_there' ? { result: window.__gone }
+      : method === 'folder_moved' ? (window.__gone = null, { result: { folder: 'F:/work/atlas-2', chats: 3, sessions: [window.__fixture.session] } }) : undefined; }""")
     page.locator('.session-row[data-id="fixture-session"]').click()
     chip = page.locator("#folder-chip")
     expect(chip).to_have_text("Папки проекта нет на местеОна теперь здесь…")
@@ -203,8 +297,43 @@ def test_the_chats_head_says_it_and_takes_the_new_place(page):  # noqa: F811
 
 
 def test_a_folder_that_came_back_is_seen_when_the_window_is(page):  # noqa: F811
-    page.evaluate("() => { window.__gone = 'F:/work/atlas'; window.__fixtureReply = (method) => method === 'folder_there' ? { result: window.__gone } : undefined; }")
+    page.evaluate("() => { window.__gone = { path: 'F:/work/atlas', now: '', taken: false }; window.__fixtureReply = (method) => method === 'folder_there' ? { result: window.__gone } : undefined; }")
     page.locator('.session-row[data-id="fixture-session"]').click()
     expect(page.locator("#folder-chip")).to_be_visible()
-    page.evaluate("() => { window.__gone = ''; window.dispatchEvent(new Event('focus')); }")
+    page.evaluate("() => { window.__gone = null; window.dispatchEvent(new Event('focus')); }")
     expect(page.locator("#folder-chip")).to_be_hidden()
+
+
+@pytest.mark.parametrize("taken, chip, title", [
+    (False, "Папки проекта нет на местеОна теперь «atlas-2»", "Папка проекта теперь здесь: F:/work/atlas-2. Нажми, и чаты, память, замки и настройки перейдут за ней."),
+    (True, "На месте проекта другая папкаПрежняя теперь «atlas-2»", "На месте папки проекта теперь другая: F:/work/atlas. Прежняя здесь: F:/work/atlas-2. "
+     "Нажми, и проект перейдёт туда, или пиши дальше, и он останется здесь.")])
+def test_a_place_the_app_sees_is_taken_with_one_press(page, taken, chip, title):  # noqa: F811
+    page.evaluate("""(taken) => { window.__fixtureReply = (method, args) => method === 'folder_there' ? { result: { path: 'F:/work/atlas', now: 'F:/work/atlas-2', taken } }
+      : method === 'folder_moved' ? { result: { folder: args.folder, chats: 3, sessions: [window.__fixture.session] } } : undefined; }""", taken)
+    page.locator('.session-row[data-id="fixture-session"]').click()
+    button = page.locator("#folder-chip")
+    plain = lambda text: re.sub("[\u2066-\u2069\u200e\u200f]", "", text)  # noqa: E731
+    expect(button).to_be_visible()
+    assert plain(button.inner_text()).replace("\n", "") == chip and plain(button.get_attribute("title")) == title
+    button.click()
+    expect(page.locator("#toasts")).to_contain_text("Проект теперь здесь: F:/work/atlas-2.")
+    assert page.evaluate("window.__fixture.calls.find((call) => call.method === 'folder_moved').args") == {"id": "fixture-session", "folder": "F:/work/atlas-2"}
+
+
+def test_who_writes_on_stays_with_the_folder_that_is_there(page):  # noqa: F811
+    page.evaluate("""() => { window.__taken = { path: 'F:/work/atlas', now: 'F:/work/atlas-2', taken: true };
+      window.__fixtureReply = (method) => method === 'folder_there' ? { result: window.__taken } : void (method === 'send' && (window.__taken = null)); }""")
+    page.locator('.session-row[data-id="fixture-session"]').click()
+    expect(page.locator("#folder-chip")).to_be_visible()
+    page.locator("#prompt").fill("Дальше")
+    page.keyboard.press("Enter")
+    expect(page.locator("#folder-chip")).to_be_hidden()
+
+
+def test_the_folders_own_menu_takes_the_project_elsewhere(page):  # noqa: F811
+    page.locator('.session-row[data-id="fixture-session"]').click()
+    page.evaluate("() => { window.__fixtureReply = (method) => method === 'folder_moved' ? { result: null } : undefined; }")
+    page.locator('[data-action="folder-menu"]').first.click()
+    page.locator("#popover").get_by_role("menuitem", name="Папку проекта перенесли…").click()
+    page.wait_for_function("window.__fixture.calls.some((call) => call.method === 'folder_moved' && call.args.title.startsWith('Где теперь папка «'))")

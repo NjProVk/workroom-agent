@@ -37,7 +37,7 @@ def desk(tmp_path, monkeypatch):
 def vectors(app, bridge, project, url):
     bridge.settings.save({"library_mode": "meaning", "library_embed_url": url, "library_embed_model": "e"})
     bridge.library.action({"action": "vectors", "folder": str(project)})
-    spin_until(app, lambda: not bridge.library.waiting, 20)
+    spin_until(app, lambda: not bridge.library.waiting and bridge.library.view(str(project))["vectors"]["left"] == 0, 20)
     return bridge.library.view(str(project))["vectors"]["left"]
 
 
@@ -101,7 +101,7 @@ def test_the_fallback_model_gets_a_list_of_its_own(desk):
     bridge.settings.save(OWN)
     session["options"]["library"] = {"docs": [{"name": "contract.md", "pages": 1}, {"name": "prices.md", "pages": 1}]}
     assert names() == ["contract.md", "prices.md"]
-    bridge.settings.save({"external_agents": [{"id": "far", "name": "Cloud", "host": CLOUD["ollama_host"], "model": "big"}], "fallback_model": "far"})
+    bridge.settings.save({"external_agents": [{"id": "far-one", "name": "Cloud", "host": CLOUD["ollama_host"], "model": "big"}], "fallback_model": "far-one"})
     bridge.fallback_chats.add(session["id"])
     assert names() == ["prices.md"]
 
