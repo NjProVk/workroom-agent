@@ -60,7 +60,7 @@ class Talk:
         self.lost = self.moved = False    # its line is gone; and it goes on in another process
         self.chats, self.settings, self.drafts = Chats(), {}, {}
         self.wanted, self.first = chat, text
-        self.story, self.field = Story(words, folder), Field()
+        self.story, self.field = self.new_story(folder), Field()
         self.asking: Asking | None = None  # the agent's question
         self.pick: Pick | None = None      # the console's own
         self.page = None                   # what stands on the other screen
@@ -105,10 +105,13 @@ class Talk:
 
     def end(self) -> None:
         self.screen.close()
-        for line in self.last_words:  # one that is longer than the window goes over by itself, and can be copied whole
-            self.terminal.write(self.look.paint(line, self.screen.columns) + "\r\n")
+        self.farewell()
         if self.link is not None:
             self.link.close()
+
+    def farewell(self) -> None:
+        for line in self.last_words:  # one that is longer than the window goes over by itself, and can be copied whole
+            self.terminal.write(self.look.paint(line, self.screen.columns) + "\r\n")
 
     def take(self) -> list:
         """All that has come; waits for the first of it, and a moment more when it is only the app that speaks."""
@@ -292,12 +295,15 @@ class Talk:
             if again:
                 self.chats.show(result)
                 return self.changed()
-            self.story = Story(self.words, result.get("project") or self.folder)
+            self.story = self.new_story(result.get("project") or self.folder)
             return self.unwrap(result, self.story.opens(result), lambda: self.shown(result))
         if not again:
             self.goes_on()
             self.wait(self.words("loading"))
         self.ask("get_session", opened, id=chat)
+
+    def new_story(self, folder: str) -> Story:
+        return Story(self.words, folder)
 
     def wait(self, words: str) -> None:
         self.busy, self.busy_since = words, self.clock()
@@ -339,7 +345,7 @@ class Talk:
         self.goes_on()
         self.keep_draft()
         self.chats.show(None)
-        self.asking, self.story = None, Story(self.words, self.folder)
+        self.asking, self.story = None, self.new_story(self.folder)
         self.rights = self.settings.get("permission_mode") or "default"
         self.head(self.words("consoleNewChat"), gap=True)
         self.where()

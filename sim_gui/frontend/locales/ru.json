@@ -6398,5 +6398,9 @@
   "consoleNoTerminal": "Здесь нет терминала, разговаривать негде. Одна задача для скрипта: {command}",
   "consoleGoesOnHere": "здесь агент продолжает работать",
   "consoleNoApp_qt": "Для workroom нужен Qt, а для этой системы его пакетов нет",
-  "consoleNoAppDo_qt": "Здесь работает простая консоль: {command}"
+  "consoleNoAppDo_qt": "Здесь работает простая консоль: {command}",
+  "plainWorks": "Агент работает. Ctrl+C остановит его",
+  "plainAnswerFirst": "Сначала ответь на вопрос. Твоё сообщение сохранено и уйдёт после этого",
+  "plainPress": "Напиши {digits} и нажми Enter",
+  "plainWrite": "Напиши ответ и нажми Enter"
 }

@@ -65,10 +65,10 @@ class Digits:
         self.early = None
         return "draft", [*([early] if early and key.name == "text" else []), key]
 
-    def press_words(self) -> str:
-        """"press 1, 2 or 3"."""
+    def digits(self) -> str:
+        """"1, 2 or 3"."""
         digits = DIGITS[:len(self.choices)]
-        return self.words("askPress", digits=f"{', '.join(digits[:-1])} {self.words('consoleOr')} {digits[-1]}" if len(digits) > 1 else digits)
+        return f"{', '.join(digits[:-1])} {self.words('consoleOr')} {digits[-1]}" if len(digits) > 1 else digits
 
     def sign(self, number: int) -> tuple:
         return ("✓", "g") if number == self.chosen else (DIGITS[number], "b" if self.chosen is None else "d")
@@ -377,7 +377,7 @@ class Asking(Digits):
             reason = self.question.get("purpose") == "deny_reason"
             skip = [] if self.choices else [t("askKeyNoReason") if reason else t("askKeySkip")]
             return hint([t("askKeySend") if reason else t("askKeyAnswer"), *skip, t("askKeyBack") if self.choices else t("askKeyBefore"), *([] if self.choices else [t("askKeyStop")])], room)
-        return hint([self.press_words(), *([t("askKeyScroll")] if self.end else []), t("askKeyBefore"), t("askKeyStop")], room)
+        return hint([t("askPress", digits=self.digits()), *([t("askKeyScroll")] if self.end else []), t("askKeyBefore"), t("askKeyStop")], room)
 
 
 class Pick(Digits):
@@ -402,7 +402,7 @@ class Pick(Digits):
         out = [cut_line([(self.title, "yb")], room), [], *([[("  ", ""), *line] for line in text] + [[]] if text else [])]
         for number, (label, note, _act) in enumerate(self.choices):
             out.append(cut_line([("  ", ""), self.sign(number), ("  ", ""), (label, ""), *([At(5 + longest + 4), (note, "d")] if note and 5 + longest + 14 <= room else [])], room))
-        out += [[], rule(room), hint([self.press_words(), self.words("askKeyEsc")], room)]
+        out += [[], rule(room), hint([self.words("askPress", digits=self.digits()), self.words("askKeyEsc")], room)]
         return out[-max(1, rows - 1):], None
 
 

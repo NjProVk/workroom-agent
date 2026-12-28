@@ -238,7 +238,7 @@ def test_esc_stops_it_before_a_person(task):
 # How it is typed -----------------------------------------------------------------------------------------------------------
 def test_the_words_of_the_command_line():
     assert read(["run", "Обнови зависимости", "--allow", "npm *", "--allow=git diff", "--timeout", "10m", "--json"]) == {
-        "command": "run", "words": ["Обнови зависимости"], "data": None, "allow": ["npm *", "git diff"], "timeout": "10m", "json": True}
+        "command": "run", "words": ["Обнови зависимости"], "data": None, "allow": ["npm *", "git diff"], "timeout": "10m", "json": True, "plain": False}
     assert read(["почини", "run"])["command"] == "" and read(["run", "--", "--allow"])["words"] == ["--allow"]
     assert read(["run", "--help"]) | {"data": None} == read(["help", "run"])
     for wrong, key in ((["run", "--allow"], "consoleNoValue"), (["почини", "--json"], "consoleNoSuch"), (["--continue"], "consoleNoSuch"), (["run", "--json=yes", "x"], "consoleNoSuch")):

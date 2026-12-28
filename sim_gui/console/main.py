@@ -17,7 +17,7 @@ from .words import Words, of_the_system
 
 # The commands, and the options each of them takes: with a value (True), or by themselves.
 COMMANDS = {"run": {"--allow": True, "--timeout": True, "--json": False}, "continue": {}, "help": {}}
-EVERYWHERE = {"--data-dir": True, "-h": False, "--help": False, "-V": False, "--version": False}
+EVERYWHERE = {"--data-dir": True, "--plain": False, "-h": False, "--help": False, "-V": False, "--version": False}
 MISUSED = 64  # the exit code of a command that was typed wrong: 1, 2 and 3 say how a task has ended
 
 
@@ -27,7 +27,7 @@ class Wrong(Exception):
 
 def read(arguments: list[str]) -> dict:
     """What is asked for: {"command", "words", "data", "allow", "timeout", "json"}."""
-    out, rest, plain = {"command": "", "words": [], "data": None, "allow": [], "timeout": "", "json": False}, list(arguments), False
+    out, rest, plain = {"command": "", "words": [], "data": None, "allow": [], "timeout": "", "json": False, "plain": False}, list(arguments), False
     while rest:
         one = rest.pop(0)
         name, given, value = one.partition("=")
@@ -55,8 +55,8 @@ def read(arguments: list[str]) -> dict:
             out["allow"].append(value)
         elif name == "--timeout":
             out["timeout"] = value
-        elif name == "--json":
-            out["json"] = True
+        elif name in ("--json", "--plain"):
+            out[name.lstrip("-")] = True
         elif name in ("-h", "--help"):
             out["words"], out["command"] = [out["command"]] if out["command"] else [], "help"
             return out
@@ -129,13 +129,17 @@ def begin(arguments: list[str] | None = None) -> int:
         terminal = tty.Terminal(inbox) if person else Nobody(inbox)
         tty.signals(inbox)
         return Run(terminal, words, str(folder), data, text, person=person, allow=asked["allow"], seconds=seconds_of(asked["timeout"]) if asked["timeout"] else 0, as_json=asked["json"], piped=given, **about).run()
-    from .talk import Talk
     if not tty.there():
         print(words("consoleNoTerminal", command='workroom run "..."'), file=sys.stderr)
         return MISUSED
-    terminal = tty.Terminal(inbox)
+    if (asked["plain"] or os.environ.get("TERM") == "dumb") and not given:
+        from . import plain
+        talk, terminal = plain.Plain, plain.Terminal(inbox)
+    else:
+        from .talk import Talk as talk
+        terminal = tty.Terminal(inbox)
     tty.signals(inbox)
-    return Talk(terminal, words, str(folder), data, chat="last" if asked["command"] == "continue" else "", text=text, piped=given, **about).run()
+    return talk(terminal, words, str(folder), data, chat="last" if asked["command"] == "continue" else "", text=text, piped=given, **about).run()
 
 
 if __name__ == "__main__":

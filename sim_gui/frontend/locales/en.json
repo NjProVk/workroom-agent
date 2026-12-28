@@ -6231,5 +6231,9 @@
   "consoleNoTerminal": "There is no terminal here to talk in. One task for a script: {command}",
   "consoleGoesOnHere": "the agent goes on here",
   "consoleNoApp_qt": "workroom needs Qt, and there are no packages of it for this system",
-  "consoleNoAppDo_qt": "The simple console works here: {command}"
+  "consoleNoAppDo_qt": "The simple console works here: {command}",
+  "plainWorks": "The agent is at work. Ctrl+C stops it",
+  "plainAnswerFirst": "Answer the question first. Your message is kept and goes after that",
+  "plainPress": "Type {digits} and press Enter",
+  "plainWrite": "Write the answer and press Enter"
 }
