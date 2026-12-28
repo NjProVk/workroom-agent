@@ -190,7 +190,7 @@ class ReadyEngines(QObject):
     # The engine of a chat not made yet ----------------------------------------------------------------
     def warm_draft(self, args) -> bool:
         bridge = self.bridge
-        project = bridge.settings.values.get("default_project", "")
+        project = bridge.new_folder()
         if bridge.settings.values.get("worktree_mode", "off") != "off":
             return False  # the chat's folder is a branch made with its first message
         if project and not Path(project).is_dir():
@@ -198,12 +198,12 @@ class ReadyEngines(QObject):
         draft = self.draft
         if draft is not None and draft["project"] == project and draft["process"] is not None:
             session = draft["session"]
-            session["workspace_id"] = "" if not project else bridge.settings.values["active_workspace"]
+            session["workspace_id"] = "" if not project else bridge.new_space()
             if bridge.same_engine(draft["options"], bridge.engine_options(session, args)):
                 return False
         self.drop_draft()
         session = {"id": uuid.uuid4().hex, "project": project or bridge.new_temporary_folder(), "messages": [], "stats": {}, "options": {},
-                   "status": "idle", "workspace_id": "" if not project else bridge.settings.values["active_workspace"],
+                   "status": "idle", "workspace_id": "" if not project else bridge.new_space(),
                    **({} if project else {"temporary": True})}
         options = bridge.engine_options(session, args)
         process = bridge.make_process(session, options)

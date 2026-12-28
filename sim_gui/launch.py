@@ -1,6 +1,7 @@
 """Where Workroom Agent starts: the window, or with --cli the engine's console without it.
 
     python main.py                  the window
+    python main.py --terminal       the app in this terminal (sim_gui/console): what the command workroom starts
     python main.py --cli            the engine's own console (agent_sim/main.py) in this terminal
     python main.py --cli --help     every other argument goes to the console: its modes, flags and commands
 
@@ -24,7 +25,7 @@ DESKTOP_PACKAGES = ("libglib2.0-0 libegl1 libgl1 libfontconfig1 libdbus-1-3 libg
 # alsa-utils: the library itself has another name on every second system.
 BUILT_IN_PACKAGES = "libnss3 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libxkbfile1 alsa-utils"
 OF_THE_BUILT_IN = re.compile(r"lib(?:nss|nspr|smime|plc|plds|xcomposite|xdamage|xrandr|xtst|xkbfile|asound)", re.I)
-WITHOUT_A_SCREEN = ("--server", "--help", "-h", "--smoke-test")
+WITHOUT_A_SCREEN = ("--server", "--for-console", "--help", "-h", "--smoke-test")
 
 
 def console(arguments: list[str]) -> int:
@@ -50,6 +51,9 @@ def console(arguments: list[str]) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     arguments = list(sys.argv[1:] if argv is None else argv)
+    if arguments[:1] == ["--terminal"]:
+        from sim_gui.console.main import main as terminal
+        return terminal(arguments[1:])
     if "--cli" in arguments:
         arguments.remove("--cli")
         return console(arguments)
@@ -68,7 +72,7 @@ def main(argv: list[str] | None = None) -> int:
     except ImportError as error:
         if ".so" not in str(error):
             raise
-        return no_libraries(error, "--server" in arguments)
+        return no_libraries(error, bool({"--server", "--for-console"} & set(arguments)))
 
 
 def no_libraries(error, server=False) -> int:
@@ -77,9 +81,10 @@ def no_libraries(error, server=False) -> int:
 
 
 @contextmanager
-def qt_ends_in_words():
+def qt_ends_in_words(code=0):
     """A screen may be named and not answer (DISPLAY left over from an old ssh -X), or a library of the X11 part of Qt may be missing.
-    Qt then ends the whole program by itself, with a word about reinstalling it: what is wrong is said here before that."""
+    Qt then ends the whole program by itself, with a word about reinstalling it: what is wrong is said here before that. code: only
+    this exit code is, to a console that will start the app once more without a screen."""
     if not sys.platform.startswith("linux"):
         yield
         return
@@ -90,6 +95,8 @@ def qt_ends_in_words():
         if kind != QtMsgType.QtFatalMsg:
             heard.append(text)
             return
+        if code:
+            os._exit(code)
         gone = next((line for line in heard if "connect to display" in line or "wl_display" in line), "")
         if gone:
             print(gone, file=sys.stderr)  # which screen it was

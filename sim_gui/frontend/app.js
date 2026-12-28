@@ -7741,6 +7741,11 @@
     if (event.type === "session_gone") {
       state.sessions = state.sessions.filter((row) => row.id !== event.payload);
       renderSidebar();
+      if (state.split?.id === event.payload) split.close();
+      if (state.current?.id === event.payload) {
+        newSession(false);
+        toast(t("chatDeletedElsewhere"));
+      }
       return;
     }
     if (event.type === "tools" || event.type === "probe" || event.type === "probe_error") {

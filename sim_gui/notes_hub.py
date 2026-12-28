@@ -24,7 +24,7 @@ class NotesHub:
 
     def home(self, session) -> str:
         """The project a chat's notes belong to: of a chat on a branch, the project itself."""
-        return self.bridge.lock_desk.home(session) if session else str(self.bridge.settings.values.get("default_project") or "")
+        return self.bridge.lock_desk.home(session) if session else str(self.bridge.new_folder() or "")
 
     def find(self, identifier) -> dict:
         note = next((row for row in self.bridge.store.notes() if row["id"] == identifier), None)

@@ -25,12 +25,14 @@ from .engine.subagent_questions import at_computer
 from .ready_engines import NEXT_SPARE, SPOKEN, ReadyEngines
 from .terminal_host import TerminalHost
 from .channel_hub import ChannelHub
-from .page_view import PageView, to_json
+from .console.surroundings import Terminals
+from .page_view import to_json
+from .viewers import OF_ONE, Asked, Viewer, of_the_viewer
 from . import lock_desk
 from .secret_desk import without_secrets
 from .webhooks import WebhookServer
 from .scheme_team import EVENTS as TEAM_EVENTS
-from .schemes import SchemeRunner
+from .schemes import GOING, SchemeRunner
 from agent_sim.core import agent_trash, folders, text_files
 from .services.programs import PROGRAM_TOOLS
 from .services.settings import DEFAULTS, Settings, atomic_json
@@ -42,7 +44,7 @@ from .services.changes import ChangeTracker
 from .services.browser import relay_request
 from .services import cli_import, external_models, goals, icons as icon_files, points as page_points, research, sampling, schedules, skills, themes, transfers, turns
 from .services import stats as chat_stats_service, turn_facts, voice
-from . import answer_checks, i18n
+from . import answer_checks, i18n, task_queue
 from .services import connections, kept_base, providers, settings_transfer, updates as app_updates
 from datetime import datetime
 from .services.mcp import NAME, bundled_servers, configured_servers, import_servers, names_of_own, server_config
@@ -256,6 +258,10 @@ SAVED_A_SECOND = 150_000
 UNDO_GRACE = 250
 
 
+# Of what a terminal allows beforehand (console/run.py): a rule about a tool, and no command.
+WHOLE_RULE = re.compile(r"mcp__\S+$|[a-z_]+\(.*\)$", re.S)
+
+
 class WorkRunning(Exception):
     """What the user asked for ends the chat's engine, and with it what the agent left running in the
     background: the page asks first (Bridge.end_work)."""
@@ -350,6 +356,9 @@ class Bridge(QObject):
         super().__init__(parent)
         self.settings = settings
         self.untold, self.page_there = [], False  # what the user is to hear once there is a page (tell)
+        self.terminals = Terminals()
+        self.page = Viewer(lambda channel, raw: (self.response if channel == "r" else self.changed).emit(raw))
+        self.viewers, self.viewer = [self.page], self.page  # who looks at the chats, and who of them is being served now
         self.store = Store(settings.directory)
         self.sessions = {s["id"]: s for s in self.store.list()}
         if self.store.mended:
@@ -396,8 +405,6 @@ class Bridge(QObject):
         # and how many slots the server has (0 until an engine has asked it).
         self.slots, self.slot_recent, self.llama_total = {}, [], 0
         self.llama_totals, self.slot_servers = {}, {}  # by server: chats may work with several (Settings -> Connection)
-        # Whether the app's window is in front, as the page last said (approvals to the phone wait).
-        self.window_focused = False
         # Scheduled tasks: only times after this start count (none is caught up), each task's last
         # run is kept in schedule-state.json, and a task for a busy chat waits for it to be free.
         self.schedule_since, self.schedule_seen = datetime.now(), None
@@ -469,7 +476,6 @@ class Bridge(QObject):
         self.retries = {}  # chat id -> automatic retries made since the last turn that went through
         self.aside = {}  # chat id -> the chat before its end was cut off, until the model is asked (set_aside)
         self.sent = {}  # chat id -> the chat before the message just sent, while that can be cancelled (hold_sent)
-        self.page_languages = None  # the languages whose words the page has; None: all of them
         self.undoing = {}  # chat id -> the cancelled message whose turn the engine is ending
         # OpenRouter's companies for a model, with their prices and quantization: model -> (when, list).
         # The chat's figures (an answer's precision, the next message's price) ask often; the list
@@ -495,25 +501,15 @@ class Bridge(QObject):
         self.servers_told = {}  # MCP server -> why it did not start, as a chat has been told
         self.process_options = {}
         self.dirty = set()
-        self.ui_dirty = set()
         self.tasks = set()
         self.configuration_revision = 0
         self.dialog_owner = None
         self.make_way = lambda: None  # the page in a window of another program: see web_host.DialogOwner
+        self.door = None  # where consoles come in, once the app has opened it (console_door.py)
         # Shows a notification as the app's own (the tray's notify); None: the page shows it.
         self.notifier = None
-        self.incremental = False
-        self.visible = None
-        self.published = {}
-        self.published_agents = {}
-        self.dirty_agents = {}
-        self.published_summaries = {}
-        self.published_catalogs = {}
-        self.published_parts = {}  # chat id -> what the page has of RARELY_CHANGED
-        self.page_view = PageView(self.lock_desk.secret_desk.cover)
-        self.published_timelines = {}  # chat id -> the turns of its timeline the page has
+        self.page.page_view.cover = self.lock_desk.secret_desk.cover
         self.asked = None  # the request being answered
-        self.split = None  # the chat shown beside the open one (split view)
         # Each chat's console (Settings -> Console), shared by the user and the chat's agent.
         self.terminal_host = TerminalHost(self)
         # Model servers the app starts itself (Settings -> Model servers); the ones marked so start with it.
@@ -552,6 +548,85 @@ class Bridge(QObject):
         # While a chat is on the fallback model, the main server is asked now and then.
         self.fallback_timer = QTimer(self)
         self.fallback_timer.timeout.connect(self.check_main_server)
+
+    # Who looks at the chats (sim_gui/viewers.py) ----------------------------------------------------
+    visible, split, incremental, page_languages, page_view = map(of_the_viewer, ("visible", "split", "incremental", "page_languages", "page_view"))
+    ui_dirty, dirty_agents, published, published_agents, published_summaries = map(of_the_viewer, (
+        "ui_dirty", "dirty_agents", "published", "published_agents", "published_summaries"))
+    published_catalogs, published_parts, published_timelines = map(of_the_viewer, ("published_catalogs", "published_parts", "published_timelines"))
+
+    def join(self, send, full=lambda: False) -> Viewer:
+        """Somebody else looks at the chats from now on: a console. send and full as Viewer has them."""
+        viewer = Viewer(send, self.lock_desk.secret_desk.cover, full)
+        self.viewers.append(viewer)
+        return viewer
+
+    def leave(self, viewer):
+        viewer.send = lambda channel, raw: None  # an answer may still be on its way to them
+        if viewer in self.viewers:
+            self.viewers.remove(viewer)
+        self.forget_terminals()
+
+    def forget_terminals(self):
+        """The environments no console and no engine has any more."""
+        self.terminals.keep([*(viewer.terminal for viewer in self.viewers), *(options.get("terminal") for options in self.process_options.values())])
+
+    def terminal_of(self, session, args) -> str:
+        """The environment the chat's engine works in, by its name: that of the terminal the message is written in. An engine that is there takes
+        what comes from elsewhere as it is, and goes on as it is while something it left running needs it."""
+        engine = self.process_options.get(session["id"]) if session else None
+        if engine is not None and (not self.viewer.terminal or args.get("automatic") or args.get("scheduled") or self.running_work(session)):
+            return engine.get("terminal") or ""
+        return self.viewer.terminal or (self.terminals.of_chat(session["id"], session.get("parent_id")) if session else "")
+
+    @contextmanager
+    def serving(self, viewer, paths=None):
+        """What is done meanwhile is done for this one. paths: those that came with their request, in place of the system's dialogs."""
+        held, given = self.viewer, QFileDialog.given
+        self.viewer, QFileDialog.given = viewer, None if viewer is self.page and paths is None else paths or []
+        try:
+            yield
+        finally:
+            self.viewer, QFileDialog.given = held, given
+
+    @property
+    def window_focused(self) -> bool:
+        """Whether somebody is in front of the app, as the page and the consoles last said (approvals to the phone wait)."""
+        return any(viewer.focused for viewer in self.viewers)
+
+    @window_focused.setter
+    def window_focused(self, focused):
+        self.viewer.focused = focused
+
+    def new_folder(self) -> str:
+        """Where a new chat begins: the folder a console was opened in, or the one chosen in the window; "": none."""
+        return self.settings.values.get("default_project", "") if self.viewer.folder is None else self.viewer.folder
+
+    def own_folder(self, folder) -> str:
+        """A console works in the folder it was opened in, whatever is chosen in the window; and that choice stays the window's."""
+        if not Path(folder).is_dir():
+            raise ValueError("Choose an existing project folder first")
+        self.follow(folder)
+        self.viewer.folder = folder
+        return folder
+
+    def new_space(self) -> str:
+        """The workspace it begins in."""
+        if self.viewer.folder is None:
+            return self.settings.values["active_workspace"]
+        return (self.workspace_of(project=self.viewer.folder) or {}).get("id") or ""
+
+    def looked_at(self, identifier) -> bool:
+        return any(identifier in (viewer.visible, viewer.split) for viewer in self.viewers)
+
+    def anew(self, identifier):
+        """Everybody gets the chat whole with its next news: something changed in it that they have already."""
+        for viewer in self.viewers:
+            viewer.anew(identifier)
+
+    def agent_news(self, identifier, agent):
+        for viewer in self.viewers:
+            viewer.dirty_agents.setdefault(identifier, set()).add(agent)
 
     def tell(self, text, stay=True, good=False):
         """Said once there is a page to hear it. stay: until the user closes it. good: it is no trouble."""
@@ -719,7 +794,6 @@ class Bridge(QObject):
         """Drop a chat from memory and from every cache the page is fed from."""
         self.sessions.pop(sid, None)
         self.dirty.discard(sid)
-        self.ui_dirty.discard(sid)
         self.last_diagnostics.pop(sid, None)
         self.pending_background.pop(sid, None)
         self.agents_awaited.discard(sid)
@@ -736,11 +810,10 @@ class Bridge(QObject):
         self.queue.chat_gone(sid)
         if sid in self.slot_recent:
             self.slot_recent.remove(sid)
-        for cache in (self.published, self.published_agents, self.dirty_agents,
-                      self.published_summaries, self.published_catalogs, self.published_parts):
-            cache.pop(sid, None)
-        if self.visible == sid:
-            self.visible = None
+        for viewer in self.viewers:
+            viewer.forget(sid)
+            if viewer is not self.viewer:  # who asked for it has the list in the answer
+                viewer.send("c", to_json({"type": "session_gone", "payload": sid}))
 
     def trash_session(self, session):
         """Delete from the list, not for good: the chat and its engine folder wait in the trash."""
@@ -860,13 +933,21 @@ class Bridge(QObject):
 
     def dialog_parent(self):
         """The window a dialog of the system's belongs to. Whoever asks is about to open one."""
+        if QFileDialog.given is not None:
+            return None  # none will open (qt_parts.py)
         self.under_way(self.asked)
         return self.dialog_owner() if self.dialog_owner else self.parent()
 
     def open_outside(self, target):
         """A folder or a link in the system's own program, in front of the app's window."""
+        self.for_the_screen(target.toString() if isinstance(target, QUrl) else target)
         self.make_way()
         QDesktopServices.openUrl(target if isinstance(target, QUrl) else QUrl.fromLocalFile(str(target)))
+
+    def for_the_screen(self, what):
+        """Whoever asks from a terminal may be at the other end of an SSH line: nothing is opened on this computer's screen for them."""
+        if self.viewer is not self.page:
+            raise Wrong(f"A terminal opens nothing on the screen: {what}", "consoleOpensNothing", what=str(what))
 
     def open_own(self, action, value) -> str:
         """What the user has set up to be opened or started with one press: an item of the tray's menu, a key of their
@@ -889,13 +970,17 @@ class Bridge(QObject):
 
     def reveal(self, path):
         """A file shown selected in the system's file manager; where that cannot be, its folder."""
+        self.for_the_screen(path)
         self.make_way()
         if not workspace.reveal(path):
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(path.parent)))
 
     def under_way(self, identifier):
         """The page gives a request half a minute. This one waits for the user, or for long work: its answer will come."""
-        if identifier is not None:
+        if isinstance(identifier, Asked):
+            with self.serving(identifier.viewer):
+                self.notify("under_way", {"id": identifier.number})
+        elif identifier is not None:
             self.notify("under_way", {"id": identifier})
 
     def render_interval(self):
@@ -992,7 +1077,7 @@ class Bridge(QObject):
             if agent.get("status") == "running":
                 apply_event(agent, {"type": "turn_finished"})
                 agent["status"] = "interrupted"
-                self.dirty_agents.setdefault(session["id"], set()).add(agent["id"])
+                self.agent_news(session["id"], agent["id"])
         note = ("[The app started your engine again (the user changed the model, a setting or an earlier message). What you had "
                 "left running in the background was stopped and has no result: " + "; ".join(work) + ". Start it again if it is still needed.]")
         session["pending_note"] = "\n\n".join(part for part in (session.get("pending_note"), note) if part)
@@ -1253,6 +1338,8 @@ class Bridge(QObject):
     def question_to_user(self, session, payload):
         """An approval or the agent's question for the user: the tray, the channels, Telegram."""
         identifier = session["id"]
+        if self.runs_alone(identifier):
+            return  # it is answered or given up at once
         self.attention(session, "question" if payload.get("kind") == "text" else "approval", payload)
         if payload.get("kind") == "text" and self.settings.telegram_answers_ready() and not at_computer(payload):
             self.ask_by_telegram(session, payload)  # the message to reply to is the notification
@@ -1719,9 +1806,12 @@ class Bridge(QObject):
     def chat_rules(self, session) -> dict:
         """The permission rules of one chat: those of Settings, or a scheme's block's own, and what it inherited."""
         own, inherited = session.get("overrides") or {}, session.get("inherited") or {}
-        return {key: list(dict.fromkeys([*(own.get(key, self.settings.values[key]) if key in OVERRIDABLE else self.settings.values[key]),
-                                         *(inherited.get(key.removeprefix("permission_")) or [])]))
-                for key in ("permission_allow", "permission_ask", "permission_deny")}
+        rules = {key: list(dict.fromkeys([*(own.get(key, self.settings.values[key]) if key in OVERRIDABLE else self.settings.values[key]),
+                                          *(inherited.get(key.removeprefix("permission_")) or [])]))
+                 for key in ("permission_allow", "permission_ask", "permission_deny")}
+        for one in session.get("permits") or []:  # a command's pattern, or a rule as Settings have it
+            rules["permission_allow"] += [one] if WHOLE_RULE.match(one) else [f"run_command({pattern})" for pattern in dict.fromkeys((one, one.removesuffix(" *")))]
+        return rules
 
     def child_status(self, parent, payload):
         child = self.sessions.get(str(payload.get("session_id", "")).strip())
@@ -1749,10 +1839,10 @@ class Bridge(QObject):
         takes seconds, on a slow disk minutes. What makes it, for a thread of its own (begin_chat takes what it returns); None
         when this chat needs none."""
         values = self.settings.values
-        mode, project = values.get("worktree_mode", "off"), values.get("default_project", "")
+        mode, project = values.get("worktree_mode", "off"), self.new_folder()
         if args.get("id") or mode == "off" or not project or not Path(project).is_dir():
             return None
-        made = {"chat": uuid.uuid4().hex, "project": project, "workspace": values["active_workspace"], "seen": self.visible}
+        made = {"chat": uuid.uuid4().hex, "project": project, "workspace": self.new_space(), "seen": self.visible}
         return lambda: {**made, "branch": self.make_worktree(project, mode, made["chat"], made["workspace"])}
 
     def drop_branch(self, branch):
@@ -1963,32 +2053,39 @@ class Bridge(QObject):
         language = self.settings.values.get("language") or "en"
         if self.page_languages is not None and language not in self.page_languages:
             self.page_languages.add(language)
-            self.changed.emit(json.dumps({"type": "words", "payload": {"language": language, "words": i18n.strings(language)}}, ensure_ascii=False))
+            self.viewer.send("c", json.dumps({"type": "words", "payload": {"language": language, "words": i18n.strings(language)}}, ensure_ascii=False))
 
     def notify(self, kind, payload):
-        self.tell_words()
-        self.changed.emit(to_json({"type": kind, "payload": self.page_view.chat(payload) if kind == "session" else payload}))
+        """News for everybody, or for the one who is being served when they were worked out for them (OF_ONE)."""
+        raw = to_json({"type": kind, "payload": self.page_view.chat(payload) if kind == "session" else payload})
+        for viewer in [self.viewer] if kind in OF_ONE else list(self.viewers):
+            with self.serving(viewer):
+                self.tell_words()
+                viewer.send("c", raw)
 
     @Slot(str, object)
     def program_heard(self, chat, refusal):
         self.program_hub.hear(chat, refusal)
 
     def reply(self, identifier, result=None, error=None):
-        self.tell_words()
-        answer = {"id": identifier, "result": self.page_view.shown(result, self.sessions), "error": error}
-        if told := getattr(error, "told", None):
-            answer["wrong"] = told  # the page's own sentence for it, and where to show it
-        self.response.emit(to_json(answer))
+        viewer, number = (identifier.viewer, identifier.number) if isinstance(identifier, Asked) else (self.page, identifier)
+        with self.serving(viewer):
+            self.tell_words()
+            answer = {"id": number, "result": self.page_view.shown(result, self.sessions), "error": error}
+            if told := getattr(error, "told", None):
+                answer["wrong"] = told  # the page's own sentence for it, and where to show it
+            viewer.send("r", to_json(answer))
 
     def background(self, identifier, function, on_success=None):
-        task = Task(function)
+        task, viewer = Task(function), self.viewer
         self.tasks.add(task)
 
         def completed(value, error):
             self.tasks.discard(task)
             if error is None and on_success is not None:
                 try:
-                    replacement = on_success(value)
+                    with self.serving(viewer):
+                        replacement = on_success(value)
                     value = value if replacement is None else replacement
                 except Exception as exc:
                     value, error = None, said(exc)
@@ -2015,10 +2112,10 @@ class Bridge(QObject):
 
     def mark(self, session, immediate=False, full=None):
         self.dirty.add(session["id"])
-        self.ui_dirty.add(session["id"])
+        for viewer in self.viewers:
+            viewer.ui_dirty.add(session["id"])
         if immediate if full is None else full:
-            self.published.pop(session["id"], None)
-            self.published_agents.pop(session["id"], None)
+            self.anew(session["id"])
         if immediate:
             self.publish_dirty()
             self.flush()
@@ -2092,6 +2189,13 @@ class Bridge(QObject):
         return {"timeline_turns": changed, "timeline_ids": list(turns)}
 
     def publish_dirty(self, full=False):
+        for viewer in list(self.viewers):
+            if viewer.ui_dirty and not viewer.full():
+                with self.serving(viewer):
+                    self.publish(full)
+
+    def publish(self, full=False):
+        """The chats' news for the one who is being served."""
         empty = {"id": "", "count": 0, "watch": set(), "seen": [], "blocks": {}}
         for identifier in list(self.ui_dirty):
             session = self.sessions.get(identifier)
@@ -2160,10 +2264,22 @@ class Bridge(QObject):
 
     @Slot(str)
     def request(self, raw):
+        """What the page asks for."""
+        self.serve(self.page, raw)
+
+    def serve(self, viewer, raw):
+        """A request of the page's or a console's, answered to whoever asked."""
         identifier = None
         try:
             message = json.loads(raw)
-            identifier, method, args = message["id"], message["method"], message.get("args", {})
+            identifier = message["id"] if viewer is self.page else Asked(viewer, message["id"])
+            with self.serving(viewer, message.get("paths")):
+                self.handle(identifier, message["method"], message.get("args", {}))
+        except Exception as exc:  # the answer itself could not be given
+            self.reply(identifier, error=said(exc))
+
+    def handle(self, identifier, method, args):
+        try:
             self.asked = identifier
             if method in ENGINE_ENDS:
                 args.setdefault("background", "ask")
@@ -2172,9 +2288,10 @@ class Bridge(QObject):
                 self.page_view.opens()
                 own = args.get("own_language") is True
                 self.page_languages = {"en", self.settings.values.get("language") or "en"} if own else None
-                self.reply(identifier, {"settings": self.settings.public(), "sessions": self.summaries(), "drafts": self.store.drafts(),
-                                        "translations": self.settings.page_translations() if own else self.settings.translations(), "version": VERSION, "layout": self.layout(),
-                                        "defaults": self.settings.defaults(), "commands": self.take_page_queue(), "began": BEGAN})
+                page = {"translations": self.settings.page_translations() if own else self.settings.translations(), "commands": self.take_page_queue()} \
+                    if self.viewer is self.page else {}  # a console reads the words from their files itself (console/words.py)
+                self.reply(identifier, {"settings": self.settings.public(), "sessions": self.summaries(), "drafts": self.store.drafts(), "version": VERSION,
+                                        "layout": self.layout(), "defaults": self.settings.defaults(), "began": BEGAN, **page})
                 self.ready.page_ready()
                 self.page_there = True
                 QTimer.singleShot(1500, self, self.say_untold)  # once it is drawn
@@ -2254,7 +2371,7 @@ class Bridge(QObject):
                 row, folder = dict(args.get("row") or {}), self.lock_project(args) or str(Path.home())
                 self.background(identifier, lambda: user_hooks.try_out(row, folder, str(args.get("tool") or "")))
             elif method == "instructions":
-                project = self.session(args["id"])["project"] if args.get("id") else self.settings.values["default_project"]
+                project = self.session(args["id"])["project"] if args.get("id") else self.new_folder()
                 if not project or not Path(project).is_dir():
                     raise ValueError("Choose a project folder first")
                 if "text" in args:
@@ -2386,6 +2503,11 @@ class Bridge(QObject):
                 self.reply(identifier, True)
             elif method == "warm":
                 self.reply(identifier, self.ready.warm(args))
+            elif method == "chat_states":
+                wanted = args.get("ids")
+                self.reply(identifier, {sid: self.phone.state_of(self.sessions[sid]) for sid in (self.sessions if wanted is None else wanted) if sid in self.sessions})
+            elif method == "chat_glance":
+                self.reply(identifier, self.chat_glance(args))
             elif method == "model_place":
                 self.reply(identifier, self.model_place(args))
             elif method == "cancel":
@@ -2630,6 +2752,8 @@ class Bridge(QObject):
                 self.background(identifier, lambda: self.lock_desk.only_added(session, turns.diff(write)))
             elif method == "deny_always":
                 self.reply(identifier, self.deny_always(args))
+            elif method == "allow_here":
+                self.reply(identifier, self.allow_here(args))
             elif method == "make_shortcut":
                 self.reply(identifier, {"paths": self.make_shortcut()})
             elif method == "terminal_command":
@@ -2672,21 +2796,35 @@ class Bridge(QObject):
                 keys = {"mcp_overrides", "workspaces", "active_workspace", "default_project", "new_address"}
                 how = args.get("new_address") if args.get("new_address") in {"new", "change"} else "match"
                 self.reply(identifier, self.update_configuration({k: v for k, v in args.items() if k not in keys}, how))
+            elif method == "terminal":  # a console's environment, for the engines of the chats it writes in. It is kept in no file and told to nobody
+                if self.viewer is self.page:
+                    raise ValueError("Only a terminal has one")
+                self.viewer.terminal = self.terminals.take(args.get("values"))
+                self.reply(identifier, True)
             elif method == "use_temporary":
                 # No project: the next chat gets a temporary folder of its own when it starts.
-                self.reply(identifier, self.update_configuration({"default_project": "", "active_workspace": ""}))
+                if self.viewer is not self.page:
+                    self.viewer.folder = ""
+                    self.reply(identifier, {"folder": ""})
+                else:
+                    self.reply(identifier, self.update_configuration({"default_project": "", "active_workspace": ""}))
             elif method == "folder_there":
                 self.folder_there(identifier, args)
             elif method == "folder_moved":
                 self.folder_moved(identifier, args)
             elif method == "use_folder":
                 project = str(Path(args["folder"]).resolve(strict=True))
-                space = self.workspace_of(project=project)
-                self.reply(identifier, self.update_configuration({"default_project": project,
-                                                                  "active_workspace": space["id"] if space else ""}))
+                if self.viewer is not self.page:
+                    self.reply(identifier, {"folder": self.own_folder(project)})
+                else:
+                    space = self.workspace_of(project=project)
+                    self.reply(identifier, self.update_configuration({"default_project": project,
+                                                                      "active_workspace": space["id"] if space else ""}))
             elif method == "choose_project":
                 path = QFileDialog.getExistingDirectory(self.dialog_parent(), args.get("title", "Project folder"), self.settings.values.get("default_project") or str(Path.home()))
-                if path:
+                if path and self.viewer is not self.page:
+                    self.own_folder(path)
+                elif path:
                     self.follow(path)
                     space = self.workspace_of(project=path)
                     self.settings.save({"default_project": path, "active_workspace": space["id"] if space else ""})
@@ -2746,7 +2884,7 @@ class Bridge(QObject):
                     self.checks.skip(str(args.get("id") or ""))
                     self.reply(identifier, True)
                 else:
-                    self.reply(identifier, self.checks.view(session, str(args.get("folder") or self.settings.values.get("default_project") or "")))
+                    self.reply(identifier, self.checks.view(session, str(args.get("folder") or self.new_folder() or "")))
             elif method == "library":
                 # A project's library: its documents, files picked in the system's dialog or dropped on the page.
                 action = args.get("action")
@@ -2821,7 +2959,7 @@ class Bridge(QObject):
                 self.background(identifier, lambda: workspace.existing(project, paths))
             elif method in {"files", "read_file", "diff", "git_status"}:
                 project = self.session(args["id"])["project"] if args.get("id") else args["project"]
-                if not args.get("id") and str(Path(project).resolve()) != str(Path(self.settings.values["default_project"]).resolve()):
+                if not args.get("id") and str(Path(project).resolve()) != str(Path(self.new_folder()).resolve()):
                     raise ValueError("Choose this project using the folder selector first")
                 # Settings -> Locks: a closed file or folder is marked in the list.
                 functions = {"files": lambda project, path: self.lock_desk.mark_files(project, workspace.list_directory(project, path)), "read_file": workspace.read_file, "diff": workspace.diff_file}
@@ -2934,8 +3072,8 @@ class Bridge(QObject):
                 self.stop_background(self.session(args["id"]), str(args.get("task_id", "")))
                 self.reply(identifier, True)
             elif method == "window_focus":
-                self.window_focused = bool(args.get("focused"))
-                if self.window_focused:
+                self.window_focused = focused = bool(args.get("focused"))
+                if focused:
                     self.layers.opened(self.sessions.get(self.visible))
                 self.reply(identifier, True)
             elif method == "desktop_notify":
@@ -3121,6 +3259,8 @@ class Bridge(QObject):
         if not current.get("model_profile") and current.get("model") != (row["values"] if row else values).get("model"):
             # The companies on OpenRouter were chosen among those that serve the model in Settings.
             current.update(openrouter_order=[], openrouter_fallbacks=True)
+        if terminal := self.terminal_of(session, args):
+            current["terminal"] = terminal
         return current
 
     def place_options(self, current, session):
@@ -3154,6 +3294,15 @@ class Bridge(QObject):
         # The agent is told it works in a throwaway folder, not in a user's project.
         current["temporary_project"] = bool(session.get("temporary"))
         return self.lock_desk.place(self.program_hub.place(current, session), session)
+
+    def chat_glance(self, args) -> dict:
+        """What stands last in a chat, for a list of chats (console/chat_list.py): it is not opened by that, and stays as new as it was."""
+        session = self.session(args["id"])
+        blocks = [self.viewer.page_view.whole(session, block) for block in task_queue.last_answer(session).get("blocks") or [] if block.get("type") in {"content", "error"}]
+        asked = next((row for row in reversed(session["messages"]) if row["role"] in {"user", "steering"} and not row.get("automatic")), {})
+        said = [str(block.get("text") or "") for block in blocks if block["type"] == "content" and str(block.get("text") or "").strip()]
+        return {"id": session["id"], "project": session["project"], "question": session.get("question"), "answer": said[-1][:2000] if said else "",
+                "error": str(blocks[-1].get("text") or "")[:400] if blocks and blocks[-1]["type"] == "error" else "", "asked": str(asked.get("text") or "")[:600]}
 
     def model_place(self, args) -> dict:
         """Whether the model the next message goes to is the user's own, by the locks' rule: for the page to say it."""
@@ -3202,7 +3351,7 @@ class Bridge(QObject):
         """Where the chat works, and whether that is an empty folder of its own in Temp: a new chat gets one when no project is
         chosen. draft: the engine that waits for this chat has made it already."""
         if session is None:
-            chosen = self.settings.values.get("default_project", "")
+            chosen = self.new_folder()
             return chosen or (draft["session"]["project"] if draft else temporary_folder()), not chosen
         if session.get("temporary"):
             Path(session["project"]).mkdir(parents=True, exist_ok=True)  # the system may have cleared Temp since
@@ -3229,7 +3378,7 @@ class Bridge(QObject):
         made: with its branch, which was made ahead (branch_first)."""
         if not temporary:
             self.follow(project)
-        space = made["workspace"] if made else "" if temporary else self.settings.values["active_workspace"]
+        space = made["workspace"] if made else "" if temporary else self.new_space()
         mode = self.settings.values.get("worktree_mode", "off")
         fresh = made["chat"] if made else draft["session"]["id"] if draft else uuid.uuid4().hex  # its engine may wait for it already
         branch = made["branch"] if made else self.make_worktree(project, mode, fresh, space) if mode != "off" and not temporary else None
@@ -3243,6 +3392,8 @@ class Bridge(QObject):
         session["workspace_id"] = space
         if temporary:
             session["temporary"] = True
+        if (run := args.get("run")) and self.viewer is not self.page:  # one task of a terminal's, with what it may do unasked
+            session["permits"] = [one for one in (str(one).strip()[:300] for one in (run.get("allow") or [])[:100]) if one]
         self.sessions[session["id"]] = session
         return session
 
@@ -3253,7 +3404,7 @@ class Bridge(QObject):
         finally:
             if made and made["chat"] not in self.sessions:
                 self.drop_branch(made["branch"])
-        if args.get("lean") and session["id"] == args.get("id") and session["id"] in self.published:
+        if args.get("lean") and session["id"] == args.get("id") and session["id"] in self.published and not self.viewer.full():
             # The page has the chat; what is new in it went ahead of this answer.
             session = {**{key: value for key, value in session.items() if key not in STREAM_EXCLUDED},
                        "options": session["options"], "lean": True}
@@ -3296,7 +3447,7 @@ class Bridge(QObject):
                 self.publish_dirty()  # what the last answer still had to tell: the news below are of the new message alone
         if session is not None:
             self.back_to_project(session)
-        draft = self.ready.waiting_draft(self.settings.values.get("default_project", "")) if session is None and made is None else None
+        draft = self.ready.waiting_draft(self.new_folder()) if session is None and made is None else None
         project, temporary = (made["project"], False) if made else self.chat_folder(session, draft)
         if not Path(project).is_dir():
             if session is not None:
@@ -3350,6 +3501,8 @@ class Bridge(QObject):
         if not args.get("automatic") and not args.get("scheduled") and not args.get("split") and \
                 (not made or self.visible == made["seen"]):  # another chat may have been opened while its branch was made
             self.visible = session["id"]
+        if args.get("run") and self.viewer is not self.page:
+            self.viewer.run, self.viewer.alone = session["id"], bool(args["run"].get("alone"))
         session.pop("connection_gone", None)
         self.settings.connection_works(current.get("connection"))
         if args.get("connection") and args.get("connection") == current.get("connection"):
@@ -3852,6 +4005,22 @@ class Bridge(QObject):
             process.write({"type": "answer", "id": question["id"], "value": "n"})
         return {"rule": rule}
 
+    def allow_here(self, args):
+        """"Allow such until the end of the chat" on a command's card: this program with any arguments, or this very command where no pattern
+        can hold for it, in this chat alone (chat_rules), and a yes to what the card asks. Which ones they are the engine says (allow_patterns,
+        same_command), not whoever answers."""
+        session = self.session(args["id"])
+        question, process = session.get("question") or {}, self.processes.get(session["id"])
+        call = question.get("call") or {}
+        patterns = call.get("allow") or ([call["same"]] if call.get("same") else [])
+        if question.get("id") != args.get("question_id") or not patterns or process is None:
+            raise ValueError("This question is no longer active")
+        session["permits"] = list(dict.fromkeys([*(session.get("permits") or []), *patterns]))
+        self.push_permissions()
+        process.write({"type": "answer", "id": question["id"], "value": "y"})
+        self.mark(session)
+        return {"permits": session["permits"]}
+
     # /goal: the chat works toward a condition, turn after turn ----------------------------------
     def goal_action(self, args):
         """The goal bar's buttons and /goal without a condition: status, clear, resume."""
@@ -4214,8 +4383,8 @@ class Bridge(QObject):
     def lock_project(self, args) -> str:
         """The open chat's project, or the one chosen for a new chat."""
         session = self.session(args["id"]) if args.get("id") else None
-        project = self.lock_desk.home(session) if session else str(args.get("project") or self.settings.values.get("default_project") or "")
-        if session is None and project and str(Path(project).resolve()) != str(Path(self.settings.values.get("default_project") or ".").resolve()):
+        project = self.lock_desk.home(session) if session else str(args.get("project") or self.new_folder() or "")
+        if session is None and project and str(Path(project).resolve()) != str(Path(self.new_folder() or ".").resolve()):
             raise ValueError("Choose this project using the folder selector first")
         return project if project and Path(project).is_dir() else ""
 
@@ -4234,16 +4403,16 @@ class Bridge(QObject):
         self.background(identifier, lambda: desk.call(method, args, project), tell)
 
     def show_anew(self):
-        """The chats on the page once more: what is covered in their steps has changed."""
-        for identifier in {self.visible, self.split} & set(self.sessions):
+        """The open chats once more: what is covered in their steps has changed."""
+        for identifier in {one for viewer in self.viewers for one in (viewer.visible, viewer.split)} & set(self.sessions):
             self.mark(self.sessions[identifier], True)
 
     def lock_request(self, identifier, method, args):
         """Settings -> Locks, a file's menu and the marks of the panels: for the open chat's project, or
         the one chosen for a new chat."""
         session = self.session(args["id"]) if args.get("id") else None
-        project = self.lock_desk.home(session) if session else str(args.get("project") or self.settings.values.get("default_project") or "")
-        if session is None and project and str(Path(project).resolve()) != str(Path(self.settings.values.get("default_project") or ".").resolve()):
+        project = self.lock_desk.home(session) if session else str(args.get("project") or self.new_folder() or "")
+        if session is None and project and str(Path(project).resolve()) != str(Path(self.new_folder() or ".").resolve()):
             raise ValueError("Choose this project using the folder selector first")
         if method == "locks_switch":
             self.lock_setting("locks_enabled", bool(args.get("on")))
@@ -4412,6 +4581,13 @@ class Bridge(QObject):
                 counts["running"] += 1
         return counts
 
+    def at_work(self) -> bool:
+        """Whether something goes on that would be lost with the app: a chat or what it left running, a project's check, a turn that
+        will be tried again, the queue, a scheme, an action shown once, the download of a model."""
+        return any(self.activity_counts().values()) or bool(self.checks.running or self.shown.runs or self.pending_background or self.pending_steering) \
+            or any(row.get("retry") for row in self.sessions.values()) or self.queue.run["state"] == "running" \
+            or any(run["status"] in GOING for run in self.schemes.runs.values()) or (self.own_model.job() or {}).get("state") == "running"
+
     def set_bookmark(self, args):
         """A message the user wants to find again; the list is in "Bookmarks"."""
         session = self.session(args["id"])
@@ -4494,7 +4670,7 @@ class Bridge(QObject):
         if own is None:
             raise ValueError("No such command; your commands are in Settings -> Commands")
         session = self.sessions.get(str(args.get("id") or ""))
-        project = session["project"] if session else self.settings.values.get("default_project", "")
+        project = session["project"] if session else self.new_folder()
         return {"name": own[0]["name"], "text": commands.expand(own[0], own[1], self.command_context(args, project))}
 
     def set_pin(self, args):
@@ -5052,7 +5228,7 @@ class Bridge(QObject):
                                         "search_keys": research.service_keys(self.settings.values["research_services"]),
                                         "render_key": self.settings.web_render_key(),
                                         **self.program_hub.secrets(options, session), **self.lock_desk.secrets(options, session)},
-                               spare=self.ready.take_spare, after=after)
+                               spare=self.ready.take_spare, after=after, terminal=self.terminals.of(options.get("terminal")))
         self.ready.prepare(NEXT_SPARE)  # the next chat's, once this one is up
         return process
 
@@ -5065,6 +5241,7 @@ class Bridge(QObject):
         (session.get("stats") or {}).pop("mcp_wait", None)  # what an engine before it waited for
         self.undoing.pop(session["id"], None)
         self.process_options[session["id"]] = dict(options)
+        self.terminals.chats[session["id"]] = options.get("terminal") or ""
         process.event.connect(lambda event, sid=session["id"], proc=process:
                               self.receive(sid, event) if self.processes.get(sid) is proc else None)
         process.exited.connect(lambda sid=session["id"], proc=process: self.process_exited(sid, proc))
@@ -5509,8 +5686,11 @@ class Bridge(QObject):
         self.mark(session, True)
 
     def unattended(self, sid) -> bool:
-        """A chat nobody watches: a webhook's run, or a block of a scheme run without the user."""
-        return sid in self.webhooks.runs or self.schemes.unattended(sid)
+        """A chat nobody watches: a webhook's run, a block of a scheme run without the user, or a script's task."""
+        return sid in self.webhooks.runs or self.schemes.unattended(sid) or self.runs_alone(sid)
+
+    def runs_alone(self, sid) -> bool:
+        return any(viewer.run == sid and viewer.alone for viewer in self.viewers)
 
     def expire_approval(self, sid, question_id):
         """Nobody approved in time, in a run nobody watches: the action is denied and the run goes on;
@@ -5837,12 +6017,12 @@ class Bridge(QObject):
             self.note_window(session)
             continued = next((row for row in reversed(session["messages"]) if row.get("continued")), None)
             if continued is not None and mend_continuation(continued):
-                self.published.pop(identifier, None)  # text the page already has changed: it takes the chat whole
+                self.anew(identifier)
             # What the agent added for the user at the answer's end (a suggested next message, a
             # choice): taken out of the text, kept on the answer (Settings -> Agent).
             answer = session["messages"][-1] if session["messages"] and session["messages"][-1]["role"] == "assistant" else None
             if answer is not None and answer_extras.apply(answer):
-                self.published.pop(identifier, None)
+                self.anew(identifier)
         if event["type"] in {"turn_finished", "worker_exit"} and session["messages"] and session["messages"][-1]["role"] == "assistant":
             self.tell_facts(session, session["messages"][-1])
         if event["type"] == "turn_finished":
@@ -5885,7 +6065,7 @@ class Bridge(QObject):
         if event["type"] == "subagent_status":
             self.layers.agent_began(session, event["payload"])
         if event["type"] in {"subagent_status", "subagent_event"}:
-            self.dirty_agents.setdefault(identifier, set()).add(event["payload"]["id"])
+            self.agent_news(identifier, event["payload"]["id"])
         if event["type"] == "tool_catalog" and isinstance(event.get("payload"), dict):
             self.remember_tools(event["payload"])
         if event["type"] in {"tool_catalog", "telemetry"} and session["status"] == "running":
@@ -5967,7 +6147,7 @@ class Bridge(QObject):
         self.see_points_again(session)
         self.attention(session, "finished")
         # A new answer in a chat the user is not looking at: a dot in the list until it is opened.
-        if identifier not in {self.visible, self.split} and not self.screen.shows(session) and self.settings.values.get("mark_unread", True):
+        if not self.looked_at(identifier) and not self.screen.shows(session) and self.settings.values.get("mark_unread", True):
             session["unread"] = True
         if self.agents_go_on(session):
             self.agents_awaited.add(identifier)
@@ -5993,6 +6173,10 @@ class Bridge(QObject):
             self.schemes.finished(identifier)
         self.queue.chat_finished(identifier)
         self.watchers.steps.chat_finished(identifier)
+        for viewer in self.viewers:
+            if viewer.run == identifier:
+                viewer.run = None
+                QTimer.singleShot(0, self, lambda viewer=viewer: viewer.send("c", to_json({"type": "run_done", "payload": {"id": identifier, "failed": failed}})))
 
     def agents_gone(self, identifier):
         """A subagent that was stopped starts no turn: nobody is left waiting for its report."""
@@ -6040,6 +6224,7 @@ class Bridge(QObject):
         if self.processes.get(identifier) is process:
             self.processes.pop(identifier, None)
             self.process_options.pop(identifier, None)
+            self.forget_terminals()
         process.deleteLater()
 
     def export_session(self, rpc, session):
@@ -6190,6 +6375,8 @@ class Bridge(QObject):
 
     def close(self):
         from sim_gui.services.proxy_relay import RELAY
+        if self.door is not None:
+            self.door.close()  # first of all: the engines take their time to end, and the consoles say at once what happens
         for sid in list(self.aside):
             self.put_back(self.sessions[sid])
         RELAY.close()

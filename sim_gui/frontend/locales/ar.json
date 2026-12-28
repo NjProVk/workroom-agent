@@ -6332,5 +6332,11 @@
   "layersTouched_ask": "السؤال",
   "layersTouched_keep": "تركها هكذا",
   "layersTouched_give_back": "إعادة الأسطر",
-  "layerSame": "هذه هي الكلمات الحالية نفسها"
+  "layerSame": "هذه هي الكلمات الحالية نفسها",
+  "pathWanted": "اكتب المسار: {what}",
+  "pathWantedFile": "اكتب مسار الملف",
+  "pathWantedFolder": "اكتب مسار المجلد",
+  "consoleOpensNothing": "لا يمكن فتح هذا من الطرفية: {what}",
+  "chatDeletedElsewhere": "حُذفت هذه المحادثة من نافذة أخرى أو من الطرفية",
+  "consoleHoldsIt": "يعمل Workroom Agent الآن في الطرفية، ولم يُعثر على متصفح لعرض نافذته. ستُفتح النافذة عندما ينتهي الوكيل من عمله هناك."
 }

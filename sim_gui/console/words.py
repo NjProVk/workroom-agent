@@ -1,0 +1,111 @@
+"""The words of the interface in a terminal: the same files the window reads (frontend/locales), the same numbers and times."""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+import math
+import os
+
+from sim_gui import i18n
+
+SPACED = {"ru", "uk", "pl", "fr"}  # 1 240: a thin space no line is broken at; elsewhere a point or a comma
+POINT_THOUSANDS = {"de", "es", "pt", "vi"}
+NO_BREAK = "\u00a0"
+
+
+def of_the_system() -> str:
+    """The language of this computer, for the words before the app has said its own."""
+    named = next((os.environ[name] for name in ("LC_ALL", "LC_MESSAGES", "LANG") if os.environ.get(name)), "")
+    if not named and os.name == "nt":
+        import ctypes
+        buffer = ctypes.create_unicode_buffer(85)
+        if ctypes.windll.kernel32.GetUserDefaultLocaleName(buffer, 85):
+            named = buffer.value
+    code = named.split(".")[0].replace("_", "-").split("-")[0].lower()
+    return code if (i18n.FOLDER / f"{code}.json").is_file() else "en"
+
+
+class Words:
+    def __init__(self, language: str = "en"):
+        self.language = language or "en"
+
+    def __call__(self, key: str, /, **values) -> str:
+        told = i18n.text(self.language, key)
+        for name, value in values.items():
+            told = told.replace("{" + name + "}", str(value))
+        return told
+
+    def has(self, key: str) -> bool:
+        return isinstance(i18n.strings("en").get(key), str)
+
+    def count(self, key: str, number: int, shown: str = "") -> str:
+        """"3 files": the number with its word, as shown says it or whole."""
+        return i18n.count(self.language, key, number).replace(str(number), shown or self.number(number), 1)
+
+    def also(self, table: str, text: str) -> str:
+        """An English sentence of the code in the reader's language (the locales' "errors")."""
+        return i18n.phrase(self.language, text, table)
+
+    def said(self, refused) -> str:
+        """Why the app said no (link.Refused): its own sentence for it, or the words of the error."""
+        told = refused.told
+        if told.get("key"):
+            return self(told["key"], **told.get("values", {}))
+        return self.also("errors", str(refused))
+
+    # Numbers and times ------------------------------------------------------------------------------------------------
+    def number(self, value, digits: int = 0) -> str:
+        text = f"{float(value):,.{digits}f}"
+        if digits and "." in text:
+            text = text.rstrip("0").rstrip(".")
+        whole, point, part = text.partition(".")
+        if self.language in SPACED:
+            return whole.replace(",", NO_BREAK) + (point and "," + part)
+        if self.language in POINT_THOUSANDS:
+            return whole.replace(",", ".") + (point and "," + part)
+        return text
+
+    def short(self, value) -> str:
+        """2100 -> 2,1K"""
+        for size, sign in ((1e6, "M"), (1e3, "K")):
+            if value >= size:
+                return self.number(math.floor(value / size * 10) / 10, 1) + sign
+        return self.number(value)
+
+    def tokens(self, value) -> str:
+        return self.count("watchTokens", int(value or 0), self.short(int(value or 0)))
+
+    def took(self, seconds) -> str:
+        """How long something took: 0,8 с; 18 с; 2 мин 5 с."""
+        seconds = float(seconds or 0)
+        if 0 < seconds < 1:
+            return f"{self.number(max(seconds, 0.1), 1)}{NO_BREAK}{self('seconds')}"
+        seconds = round(seconds)
+        if seconds < 60:
+            return f"{seconds}{NO_BREAK}{self('seconds')}"
+        minutes, seconds = divmod(seconds, 60)
+        if minutes < 60:
+            return f"{minutes}{NO_BREAK}{self('timeMinutes')}" + (f" {seconds}{NO_BREAK}{self('seconds')}" if seconds else "")
+        hours, minutes = divmod(minutes, 60)
+        return f"{hours}{NO_BREAK}{self('timeHours')}" + (f" {minutes}{NO_BREAK}{self('timeMinutes')}" if minutes else "")
+
+    def since(self, moment: str, now: datetime | None = None) -> str:
+        """When it was, as short as it is still plain: just now, 5 min, 3 h, yesterday, 26 Dec."""
+        try:
+            then = datetime.fromisoformat(moment)
+        except (TypeError, ValueError):
+            return ""
+        now = now or datetime.now(timezone.utc)
+        then = then if then.tzinfo else then.replace(tzinfo=timezone.utc)
+        minutes = (now - then).total_seconds() / 60
+        days = (now.astimezone().date() - then.astimezone().date()).days
+        if minutes < 1:
+            return self("consoleNow")
+        if minutes < 60:
+            return f"{int(minutes)}{NO_BREAK}{self('timeMinutes')}"
+        if days < 1:
+            return f"{int(minutes // 60)}{NO_BREAK}{self('timeHours')}"
+        if days == 1:
+            return self("yesterday").lower()
+        local = then.astimezone()
+        day = self("consoleDay", day=local.day, month=self("consoleMonths").split()[local.month - 1]).replace(" ", NO_BREAK)
+        return day if local.year == now.astimezone().year else f"{day}{NO_BREAK}{local.year}"

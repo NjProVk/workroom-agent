@@ -380,7 +380,7 @@ def require_confirmation(
         @wraps(func)
         def wrapper(*args: Any, **kwargs: Any) -> Any:
             import inspect
-            from agent_sim.core.permissions import check_tool_permission, get_permission_context, is_call_granted
+            from agent_sim.core.permissions import allowing, check_tool_permission, get_permission_context, is_call_granted
             sig = inspect.signature(func)
             bound = sig.bind(*args, **kwargs)
             bound.apply_defaults()
@@ -402,6 +402,8 @@ def require_confirmation(
             def allowed_here():
                 if permission.behavior == "ask" and permission.explicit:
                     return False
+                if allowing(get_permission_context().allow_rules, tool_name, ctx) and check_tool_permission(tool_name, ctx).behavior == "allow":
+                    return True  # by a rule that came while this one waited: "until the end of the chat" on the card before it
                 with _permission_lock:
                     return (func, fingerprint) in _session_scoped_calls if destructive else allowed()
 
@@ -439,8 +441,13 @@ def require_confirmation(
                 msg = msg.replace("{" + k + "}", _fmt(k, v))
 
             options = {"session_scope": t("confirm.scopeCall")} if destructive else {}
-            decision = confirm_action(msg, title=text_of(title), is_allowed=allowed_here,
-                                      allow_session=allow_here, **options)
+            token = QUESTION_EXTRA.set({**(QUESTION_EXTRA.get() or {}), "same_call": True}) if destructive else None  # its "a" is worth little
+            try:
+                decision = confirm_action(msg, title=text_of(title), is_allowed=allowed_here,
+                                          allow_session=allow_here, **options)
+            finally:
+                if token is not None:
+                    QUESTION_EXTRA.reset(token)
             if not decision:
                 return denial_message(decision, deny_result)
             return func(*args, **kwargs)

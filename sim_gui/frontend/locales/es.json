@@ -6178,5 +6178,11 @@
   "layersTouched_ask": "Preguntar",
   "layersTouched_keep": "Dejarlas así",
   "layersTouched_give_back": "Devolver las líneas",
-  "layerSame": "Son las mismas palabras que ahora"
+  "layerSame": "Son las mismas palabras que ahora",
+  "pathWanted": "Indica la ruta: {what}",
+  "pathWantedFile": "Indica la ruta del archivo",
+  "pathWantedFolder": "Indica la ruta de la carpeta",
+  "consoleOpensNothing": "Desde la terminal no se puede abrir: {what}",
+  "chatDeletedElsewhere": "Este chat se eliminó desde otra ventana o desde la terminal",
+  "consoleHoldsIt": "Workroom Agent está trabajando en una terminal y no se encontró un navegador para mostrar su ventana. La ventana se abrirá cuando el agente termine allí."
 }

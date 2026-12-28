@@ -6144,5 +6144,11 @@
   "layersTouched_ask": "জিজ্ঞেস করুন",
   "layersTouched_keep": "এভাবেই রাখুন",
   "layersTouched_give_back": "লাইনগুলো ফিরিয়ে দিন",
-  "layerSame": "এগুলো এখনকার কথাই"
+  "layerSame": "এগুলো এখনকার কথাই",
+  "pathWanted": "পাথ লিখুন: {what}",
+  "pathWantedFile": "ফাইলের পাথ লিখুন",
+  "pathWantedFolder": "ফোল্ডারের পাথ লিখুন",
+  "consoleOpensNothing": "টার্মিনাল থেকে এটি খোলা যায় না: {what}",
+  "chatDeletedElsewhere": "এই চ্যাটটি অন্য উইন্ডো বা টার্মিনাল থেকে মুছে ফেলা হয়েছে",
+  "consoleHoldsIt": "Workroom Agent একটি টার্মিনালে কাজ করছে, আর এর উইন্ডো দেখানোর মতো কোনো ব্রাউজার পাওয়া যায়নি। সেখানে এজেন্টের কাজ শেষ হলে উইন্ডো খুলবে।"
 }

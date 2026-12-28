@@ -1005,8 +1005,10 @@ class Worker:
             # The command as it will run, uncut, for the card's own line.
             command = call_command({"args": known.get("args") or {}})
             if command and call["name"] in ("run_command", "terminal_run"):
-                from agent_sim.core.command_split import deny_prefixes
-                call["deny"] = deny_prefixes(command)  # what "Deny always" offers
+                from agent_sim.core.command_split import allow_patterns, deny_prefixes
+                from agent_sim.core.permissions import same_command
+                # What "Deny always" and "until the end of the chat" offer; where no pattern can hold, that is this very command alone.
+                call["deny"], call["allow"], call["same"] = deny_prefixes(command), allow_patterns(command), same_command(known.get("args") or {})
         # The engine's own card of a tool with no card of its own: drawn from the call itself.
         asked_call = ({"name": known.get("name") or current.name, "args": known.get("args") or {}}
                       if call is not None and extra.get("purpose") == "tool_permission" else None)
@@ -1065,6 +1067,9 @@ class Worker:
 
     async def initialize(self, command):
         emit("status", {"startup": "Loading engine configuration"})
+        if command.get("terminal"):  # the chat is written in a terminal: the agent works in that one's environment
+            from agent_sim.core.child_env import as_in_a_terminal
+            as_in_a_terminal(command["terminal"])
         os.environ.update(command.get("environment") or {})
         options = command["options"]
         self.options = options

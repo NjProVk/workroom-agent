@@ -6144,5 +6144,11 @@
   "layersTouched_ask": "पूछें",
   "layersTouched_keep": "ऐसे ही रहने दें",
   "layersTouched_give_back": "पंक्तियाँ लौटाएँ",
-  "layerSame": "ये अभी वाले ही शब्द हैं"
+  "layerSame": "ये अभी वाले ही शब्द हैं",
+  "pathWanted": "पाथ बताएँ: {what}",
+  "pathWantedFile": "फ़ाइल का पाथ बताएँ",
+  "pathWantedFolder": "फ़ोल्डर का पाथ बताएँ",
+  "consoleOpensNothing": "टर्मिनल से इसे खोला नहीं जा सकता: {what}",
+  "chatDeletedElsewhere": "यह चैट किसी दूसरी विंडो या टर्मिनल से हटा दी गई है",
+  "consoleHoldsIt": "Workroom Agent अभी टर्मिनल में काम कर रहा है, और उसकी विंडो दिखाने के लिए कोई ब्राउज़र नहीं मिला। वहाँ एजेंट का काम पूरा होते ही विंडो खुल जाएगी।"
 }

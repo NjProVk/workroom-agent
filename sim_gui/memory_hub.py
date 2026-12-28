@@ -47,7 +47,7 @@ class MemoryHub:
     # Where the notes are ------------------------------------------------------------------------------------
     def home(self, session):
         """The project a chat's notes belong to: of a chat on a branch, the project itself."""
-        return self.bridge.lock_desk.home(session) if session else str(self.values.get("default_project") or "")
+        return self.bridge.lock_desk.home(session) if session else str(self.bridge.new_folder() or "")
 
     def books(self, session):
         """The shared notes, the open project's, and those of projects whose folder is gone ("other:…")."""
