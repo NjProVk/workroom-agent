@@ -57,7 +57,7 @@ def test_adding_the_first_one(page):  # noqa: F811
     assert (sent["name"], sent["value"], sent["kind"], sent["source"], sent["secret"]) == ("PIN сервера", "1234", "password", "kept", "")
     assert page.locator('#secret-value').input_value() == "" and page.locator('#secret-name').input_value() == ""
     page.locator('[data-action="secret-save"]').click()
-    expect(page.locator('.toast')).to_contain_text("Дай имя")
+    expect(page.locator('.field-wrong')).to_contain_text("Дай имя")
 
 
 def test_the_list(page):  # noqa: F811

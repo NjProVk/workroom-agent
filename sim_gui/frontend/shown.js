@@ -303,8 +303,7 @@ window.ShownPage = { create(host) {
       case "shown-save": {
         gather();
         if (!view.draft.name.trim()) {
-          toast(t("shownNameFirst"), true);
-          $("#shown-name").focus();
+          FieldWrong.show($("#shown-name"), t("shownNameFirst"));
           break;
         }
         const { action: saved } = await call("save", { row: view.draft });

@@ -1344,7 +1344,7 @@ window.SchemesPage = (function schemesPage() {
           return true;
         case "scheme-run": {
           const task = document.getElementById("scheme-task").value.trim();
-          if (!task) { toast(t("schemeTaskNeeded"), true); document.getElementById("scheme-task").focus(); return true; }
+          if (!task) { FieldWrong.show(document.getElementById("scheme-task"), t("schemeTaskNeeded")); return true; }
           if (view.dirty) {
             const result = await rpc("scheme_save", view.scheme).catch((error) => { toast(error.message, true); return null; });
             if (!result) return true;

@@ -13,6 +13,7 @@ from playwright.sync_api import expect  # noqa: E402
 from test_agents_in_the_list_page import CHANGE, ROWS, places as rows_places, row  # noqa: E402
 from test_frontend import launch, page  # noqa: F401,E402 (page: fixture)
 from test_interface_additions import setting  # noqa: E402
+from test_settings_hurry import reply  # noqa: E402
 
 FRONTEND = Path(__file__).resolve().parents[1] / "sim_gui" / "frontend"
 SEEN = 1100  # ms: another thing is seen to have come
@@ -313,6 +314,55 @@ def test_the_buttons_of_a_prompt_stay_where_they_are(page):  # noqa: F811
     page.mouse.click(x, y)
     expect(card.locator('[data-action="prompt-home"]')).not_to_have_class(pinned)
     expect(page.locator("#prompt-editor")).to_have_count(0)
+
+
+WINDOWS = {"settings": '[data-action="settings"]', "tasks": "#tasks-link", "library": "#library-link", "notes": '[data-action="bookmarks-open"]', "memory": '[data-action="notebook"]'}
+COVERED = """() => { const told = document.querySelector('#toasts').getBoundingClientRect(), window_ = [...document.querySelectorAll('.modal')].pop();
+  const over = (one, other) => one.left < other.right - 1 && one.right > other.left + 1 && one.top < other.bottom - 1 && one.bottom > other.top + 1;
+  return [...window_.querySelectorAll('button, input, select, textarea, summary, a[href], [data-action]')].filter((node) => { let box = node.getBoundingClientRect();
+    for (let around = node.parentElement; around && window_.contains(around); around = around.parentElement) // what is scrolled out of sight is not covered
+      if (getComputedStyle(around).overflowY !== 'visible') { const edge = around.getBoundingClientRect(); box = new DOMRect(box.left, Math.max(box.top, edge.top), box.width, Math.min(box.bottom, edge.bottom) - Math.max(box.top, edge.top)); }
+    return node.getClientRects().length && box.height > 0 && over(told, box); }).map((node) => node.outerHTML.slice(0, 90)); }"""
+
+
+@pytest.mark.parametrize("size", [(1820, 960), (1280, 800), (1000, 620)])
+@pytest.mark.parametrize("language", ["ru", "de", "ar"])
+def test_a_message_lies_over_no_button_of_the_window_it_speaks_about(page, size, language):  # noqa: F811
+    """Where a window fills the screen it stands in the free middle of its head: the page that it is about goes by under
+    everything else, with the button that is to be pressed again."""
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    setting(page, language=language, task_board=True, project_library=True)
+    for name, link in WINDOWS.items():
+        page.evaluate("(link) => document.querySelector(link).click()", link)
+        expect(page.locator(".modal").last).to_be_visible()
+        for words in ("Не похоже на JSON темы: Unexpected token", "Не удалось сохранить: файл занят другой программой, закрой её и попробуй ещё раз"):
+            page.evaluate("(words) => window.__fixture.send('toast', words)", words)
+            expect(page.locator("#toasts .toast")).to_have_count(1)
+            page.wait_for_timeout(60)
+            assert page.evaluate(COVERED) == [], (name, words)
+            box = page.locator("#toasts .toast").bounding_box()
+            assert box["x"] >= 0 and box["y"] >= 0 and box["x"] + box["width"] <= size[0] and box["y"] + box["height"] <= size[1]
+            page.locator("#toasts .toast-close").click()
+        page.keyboard.press("Escape")
+        expect(page.locator(".modal")).to_have_count(0)
+
+
+def test_a_themes_mistake_is_said_at_its_field(page):  # noqa: F811
+    page.locator('[data-action="settings"]').first.click()
+    page.locator('#settings-nav-tabs [data-tab="appearance"]').click()
+    field = page.locator("#theme-paste")
+    field.fill('{"name": ')
+    page.locator('[data-action="theme-import"]').click()
+    expect(page.locator(".field-wrong")).to_contain_text("Не похоже на JSON темы")
+    expect(field).to_be_focused()
+    expect(page.locator("#toasts .toast")).to_have_count(0)
+    # So is what the app refuses in it.
+    reply(page, "return method === 'theme_check' ? { error: 'accent: write a colour as #1f883d' } : null;")
+    field.fill('{"name": "Моя", "colors": {"accent": "оранжевый"}}')
+    expect(page.locator(".field-wrong")).to_have_count(0)
+    page.locator('[data-action="theme-import"]').click()
+    expect(page.locator(".field-wrong")).to_have_text("accent: write a colour as #1f883d")
+    expect(page.locator("#toasts .toast")).to_have_count(0)
 
 
 def test_a_link_pressed_twice_presses_nothing_on_the_page_it_opens(page):  # noqa: F811

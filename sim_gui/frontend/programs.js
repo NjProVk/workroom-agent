@@ -592,7 +592,7 @@ window.ProgramsPage = (function programsPage() {
             break;
           case "bounty-machine-add": {
             const name = view.machine.trim();
-            if (!/^[\p{L}\p{N}_.-]{1,40}$/u.test(name)) { toast(t("bountyError_programBadMachine"), true); document.getElementById("bounty-machine")?.focus(); break; }
+            if (!/^[\p{L}\p{N}_.-]{1,40}$/u.test(name)) { FieldWrong.show(document.getElementById("bounty-machine"), t("bountyError_programBadMachine")); break; }
             if (!draft.machines.some((one) => one.name.toLowerCase() === name.toLowerCase())) draft.machines.push({ id: "", name });
             view.machine = "";
             draw("bounty-machine");

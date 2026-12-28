@@ -220,7 +220,7 @@ def test_a_computer_nearby_is_added_by_its_digits(tab):
     label = request.locator("#devices-label-r1")
     label.fill("Дом")
     label.press("Enter")
-    expect(tab.locator("#toasts")).to_contain_text("Метка состоит из латинских букв")
+    expect(request.locator(".field-wrong")).to_contain_text("Метка состоит из латинских букв")
     label.fill("home")
     # Something else is heard meanwhile: what is typed stays, and so does the place in it.
     tab.hub.others = ["claude-code"]

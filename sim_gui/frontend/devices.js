@@ -204,9 +204,9 @@ window.DevicesPage = (function devicesPage() {
     function addLabel(node) {
       const text = node.value.trim().toLowerCase().replace(/[^\p{L}\p{N}_-]+/gu, "-").replace(/^-+|-+$/g, "");
       if (!text) return;
+      if (!/^[a-z0-9_-]{1,32}$/.test(text)) return void FieldWrong.show(node, t("devicesLabelWrong"));
       const rows = labelsOf(node.dataset.labelFor);
       node.value = view.typed[node.dataset.labelFor] = "";
-      if (!/^[a-z0-9_-]{1,32}$/.test(text)) { toast(t("devicesLabelWrong"), true); return; }
       if (!rows.includes(text)) rows.push(text);
       draw(node.id);
     }
