@@ -9,7 +9,7 @@ import asyncio
 from pathlib import Path
 import platform
 
-from PySide6.QtWidgets import QFileDialog
+from .qt_parts import QFileDialog
 
 from .program_hub import ChatsBusy, spot
 from .schemes import GOING

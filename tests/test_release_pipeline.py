@@ -26,7 +26,7 @@ def test_the_version_lives_in_one_place():
     from sim_gui.bridge import VERSION
     from sim_gui.version import VERSION as SOURCE
     assert VERSION == SOURCE == tool().current()
-    assert 'dynamic = ["version"]' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert 'dynamic = ["version", "dependencies"]' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert '"CFBundleShortVersionString": VERSION' in (ROOT / "sim_gui/services/shortcut.py").read_text(encoding="utf-8")
 
 

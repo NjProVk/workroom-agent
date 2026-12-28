@@ -4,13 +4,12 @@ import json
 import os
 from pathlib import Path
 import re
-import sys
 from urllib.parse import urlsplit
 
-from .wrong import Wrong
+# The servers that come with the app are the engine's console's too, and described there.
+from agent_sim.core.bundled_servers import BUNDLED, bundled_servers
 
-# The MCP servers that come with the app (scripts/vendor_mcp.py copies them in at pinned versions).
-BUNDLED = Path(__file__).resolve().parents[2] / "mcp-servers"
+from .wrong import Wrong
 
 NAME = re.compile(r"[A-Za-z0-9_.-]{1,100}\Z")
 ANY_TOOL = "*"
@@ -80,40 +79,6 @@ def import_servers(text):
         transport = {"http": "streamable_http", "streamable-http": "streamable_http"}.get(transport, transport)
         result[name] = server_config({**config, "transport": transport})
     return result
-
-
-def bundled_servers(folder=BUNDLED, python=None):
-    """The MCP servers that come with the app in Settings -> MCP servers.
-    Each runs with a packages folder of its own (setup and the release builds fill it; desktop-pilot
-    needs version 2 of the MCP SDK while the engine's client needs version 1); without that folder
-    a server is not offered. network gives the agent the internet (HTTP, DNS, a connection check);
-    browser drives the installed Chrome or Edge and shows in the browser tab; desktop-pilot runs
-    on Windows and Linux."""
-    python = python or sys.executable
-    folder = Path(folder)
-    servers = {}
-    network = folder / "network"
-    packages = network / "packages"
-    if (network / "server.py").is_file() and (packages / "curl_cffi").is_dir() and (packages / "bs4").is_dir():
-        servers["network"] = {"transport": "stdio", "command": python, "args": [str(network / "server.py")],
-                              "env": {"PYTHONPATH": str(packages), "PYTHONNOUSERSITE": "1"}}
-    pilot = folder / "desktop-pilot"
-    packages = pilot / "packages"
-    supported = sys.platform == "win32" or sys.platform.startswith("linux")
-    if supported and (packages / "mcp").is_dir() and (pilot / "src" / "desktop_pilot").is_dir():
-        # -P: the folder it runs in (the user's project) never goes first on the module path, so a
-        # file there named like one of its modules cannot run in its place.
-        safe = ["-P"] if sys.version_info >= (3, 11) else []
-        servers["desktop-pilot"] = {"transport": "stdio", "command": python, "args": [*safe, "-m", "desktop_pilot"],
-                                    "env": {"PYTHONPATH": os.pathsep.join([str(packages), str(pilot / "src")]),
-                                            "PYTHONNOUSERSITE": "1"}}
-    browser = folder / "browser"
-    packages = browser / "packages"
-    if (browser / "server.py").is_file() and (packages / "curl_cffi").is_dir():
-        servers["browser"] = {"transport": "stdio", "command": python, "args": [str(browser / "server.py")],
-                              "env": {"PYTHONPATH": os.pathsep.join([str(packages), str(browser)]),
-                                      "PYTHONNOUSERSITE": "1"}}
-    return servers
 
 
 def network_env(options, key="", program=None):
@@ -247,7 +212,8 @@ def configured_servers(engine, overrides, bundled=None):
         inherited = {}
     servers = dict(bundled_servers() if bundled is None else bundled)
     if isinstance(inherited, dict):
-        servers.update({k: v for k, v in inherited.items() if isinstance(v, dict)})
+        # {"network": {}} there names the app's own server, which stands here already.
+        servers.update({k: v for k, v in inherited.items() if isinstance(v, dict) and (v or k not in servers)})
     for name, config in overrides.items():
         if config is None:
             servers.pop(name, None)

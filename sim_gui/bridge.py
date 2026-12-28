@@ -17,10 +17,9 @@ import threading
 import time
 import uuid
 
-from PySide6.QtCore import QObject, QProcess, QRunnable, QThreadPool, QTimer, Signal, Slot, QUrl
-from PySide6.QtGui import QDesktopServices, QGuiApplication, QImage
-from PySide6.QtWidgets import QApplication, QFileDialog
+from PySide6.QtCore import QCoreApplication, QObject, QProcess, QRunnable, QThreadPool, QTimer, Signal, Slot, QUrl
 
+from .qt_parts import QDesktopServices, QFileDialog, QGuiApplication, QImage
 from .engine.process import AgentProcess
 from .engine.subagent_questions import at_computer
 from .ready_engines import NEXT_SPARE, SPOKEN, ReadyEngines
@@ -1423,7 +1422,7 @@ class Bridge(QObject):
         def started(path):
             if not QProcess.startDetached(str(path), []):
                 raise ValueError("The installer did not start")
-            QTimer.singleShot(1500, QApplication.instance().quit)
+            QTimer.singleShot(1500, QCoreApplication.instance().quit)
             return {"started": True}
         self.background(identifier, lambda: app_updates.download(asset, folder), started)
 

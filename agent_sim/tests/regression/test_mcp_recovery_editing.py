@@ -406,13 +406,16 @@ def test_examples_and_broken_envelopes_remain_text(text):
     ("alpha beta\x1b[H\x1b[3;5~\r", " beta"),
     ("alpha beta\x1b[127;5u\r", "alpha "),
 ])
-def test_actual_keyboard_word_delete_and_undo(interface, keys, expected):
+def test_actual_keyboard_word_delete_and_undo(interface, keys, expected, monkeypatch):
     from prompt_toolkit.application import Application, create_app_session
     from prompt_toolkit.input import create_pipe_input
     from prompt_toolkit.output import DummyOutput
+    from agent_sim.ui import session as sessions
     from agent_sim.ui.session import build_idle_session
     from agent_sim.ui.turn_tui import TurnTUI
     from agent_sim.core.run_control import RunControl
+
+    monkeypatch.setattr(sessions, "_screen", lambda: None)  # a terminal, played by the pipe
 
     async def run():
         with create_pipe_input() as pipe, create_app_session(input=pipe, output=DummyOutput()):

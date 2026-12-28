@@ -7,10 +7,10 @@ from pathlib import Path
 import sys
 
 from PySide6 import __version_info__
-from PySide6.QtCore import Qt, QStandardPaths, QLockFile
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtCore import QCoreApplication, Qt, QStandardPaths, QLockFile
 
 from . import i18n
+from .qt_parts import MISSING, QApplication, QMessageBox
 from .services.settings import Settings
 
 FRONTEND = Path(__file__).parent / "frontend"
@@ -42,7 +42,8 @@ def run_server(app, settings):
     from PySide6.QtCore import QTimer
 
     from .bridge import Bridge
-    app.setQuitOnLastWindowClosed(False)
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(line_buffering=True)  # a service's journal shows the addresses now, not when it ends
     bridge = Bridge(settings)
     bridge.webhooks.apply(force=True)
     server = bridge.webhooks
@@ -135,23 +136,31 @@ def main():
             raise RuntimeError("PySide6 6.10.3+ is required. Run setup.bat, then start.bat.")
         print("PySide6 6.10.3+ is required. Run setup.bat, then start.bat.", file=sys.stderr)
         return 1
-    from .web_host import find_browser, run as run_in_browser
-    browser = None if args.qt_window or args.smoke_test or args.server else find_browser(args.browser)
+    if MISSING and not args.server:
+        raise ImportError(MISSING)  # launch.py says it in words
+    browser = None
+    if not (args.qt_window or args.smoke_test or args.server):
+        from .web_host import find_browser, run as run_in_browser
+        browser = find_browser(args.browser)
     if browser is None and not args.server:
         configure_renderer("auto" if os.environ.get("AGENT_SIM_GPU") == "1" else "software")
         # Qt WebEngine must be loaded before QApplication exists.
         from . import qt_window  # noqa: F401
     # The data folder keeps the earlier name (AgentSim/Agent Sim), so chats and settings stay where they are.
-    QApplication.setOrganizationName("AgentSim")
-    QApplication.setApplicationName("Agent Sim")
-    QApplication.setApplicationDisplayName("Workroom Agent")
+    QCoreApplication.setOrganizationName("AgentSim")
+    QCoreApplication.setApplicationName("Agent Sim")
     if not args.server:
+        QApplication.setApplicationDisplayName("Workroom Agent")
         # Windows: the taskbar and notifications know the app by its own id (win_identity.py);
         # it has to be set before the first window or tray icon.
         from .win_identity import use_app_id
         use_app_id()
-    app = QApplication(sys.argv[:1])
-    app.setWindowIcon(app_icon())
+    if MISSING:  # a server without the libraries of a desktop
+        app = QCoreApplication(sys.argv[:1])
+    else:
+        app = QApplication(sys.argv[:1])
+        app.setQuitOnLastWindowClosed(not args.server)
+        app.setWindowIcon(app_icon())
     directory = args.data_dir or Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation))
     directory.mkdir(parents=True, exist_ok=True)
     log_output(directory)

@@ -1,8 +1,18 @@
 #!/bin/sh
 # macOS and Linux: a .venv with the app's and the engine's dependencies (setup.bat on Windows).
+#   ./setup.sh             the window and the console
+#   ./setup.sh --console   the console alone, for a server or a small machine: 300 MB instead of 1.6 GB, and no window
 # Needs Python 3.11 or newer: on a Mac, `brew install python@3.12` or python.org's installer.
 set -e
 cd "$(dirname "$0")"
+console=""
+for word in "$@"; do
+  case "$word" in
+    --console) console=1 ;;
+    -h|--help) sed -n '2,5s/^# \{0,1\}//p' setup.sh; exit 0 ;;
+    *) echo "setup.sh does not know $word. ./setup.sh installs everything, ./setup.sh --console the console alone." >&2; exit 2 ;;
+  esac
+done
 PYTHON="${PYTHON:-}"
 if [ -z "$PYTHON" ]; then
   for candidate in python3.13 python3.12 python3.11 python3; do
@@ -16,14 +26,26 @@ if [ -z "$PYTHON" ]; then
   echo "Python 3.11 or newer was not found. On a Mac: brew install python@3.12" >&2
   exit 1
 fi
-[ -x .venv/bin/python ] || "$PYTHON" -m venv .venv
+# A .venv begun on a system without its python3-venv has no pip: it is finished here.
+.venv/bin/python -m pip --version >/dev/null 2>&1 || "$PYTHON" -m venv .venv
 .venv/bin/python -m pip install --upgrade pip >/dev/null
-.venv/bin/python -m pip install -r requirements.txt -r requirements-engine.txt
+if [ -z "$console" ] && ! .venv/bin/python -m pip install -r requirements.txt -r requirements-engine.txt; then
+  # Qt has no packages for an older or a rarer Linux (glibc before 2.34, on ARM before 2.39, Alpine). The console's are there.
+  echo
+  echo "The window's packages could not be installed (the reason is above). Installing the console alone."
+  console=1
+fi
+if [ -n "$console" ]; then
+  .venv/bin/python -m pip install -r agent_sim/requirements.txt
+fi
 # The MCP servers that come with the app run on packages of their own (scripts/vendor_mcp.py):
 # network, browser and machine-pilot everywhere, desktop-pilot on Linux (it does not run on macOS).
 # pip would compare them with the app's own packages and say "ERROR" where nothing is wrong.
-servers="network browser machine-pilot"
-if [ "$(uname)" = "Linux" ]; then servers="$servers desktop-pilot"; fi
+servers="network"
+if [ -z "$console" ]; then
+  servers="network browser machine-pilot"
+  if [ "$(uname)" = "Linux" ]; then servers="$servers desktop-pilot"; fi
+fi
 for server in $servers; do
   .venv/bin/python -m pip install --upgrade --no-warn-conflicts --target "mcp-servers/$server/packages" \
     -r "mcp-servers/$server/requirements.txt" || echo "$server's packages were not installed; the app works without it."
@@ -36,6 +58,10 @@ if [ -d .git ]; then
   git config core.hooksPath .githooks 2>/dev/null || true
 fi
 echo
+if [ -n "$console" ]; then
+  echo "Ready. Run ./start-cli.sh (the console). ./setup.sh adds the window later."
+  exit 0
+fi
 echo "Ready. Run ./start.sh (the window) or ./start-cli.sh (the console without it)"
 if [ "$(uname)" = "Darwin" ]; then
   echo "Settings -> About -> Create shortcut puts Workroom Agent in your Applications folder."
