@@ -191,6 +191,13 @@ def test_the_package_locks_match_the_requirements():
             assert str(Path.home()).replace("\\", "/").lower() not in text.replace("\\", "/").lower()
 
 
+def test_a_version_has_to_be_out_for_some_days_before_a_build_takes_it():
+    from datetime import datetime, timezone
+    lock = build_bundle().lock_module()
+    now = datetime(2026, 12, 28, 22, 0, tzinfo=timezone.utc)
+    assert lock.until(False, now) == ["--exclude-newer", "2026-12-25T22:00:00Z"] and lock.until(True, now) == []
+
+
 def test_a_lock_made_from_other_requirements_stops_the_build(monkeypatch):
     bundle = build_bundle()
     lock = bundle.lock_module()
