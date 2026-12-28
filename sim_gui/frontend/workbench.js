@@ -154,8 +154,22 @@ window.Workbench = (function workbench() {
     async function keepProfile(name, id) {
       const changed = unsavedSettings();
       if (changed && !await saveSettings()) return;
-      await applySettings(() => rpc("profile_save", { name, ...(id ? { id } : {}) }));
-      if (!id) host.used("profile-new-name");
+      // Taken by the press and not by the answer to it: Esc right after it has nothing to ask about.
+      const field = id ? null : $("#profile-new-name");
+      if (field) {
+        host.used(field.id);
+        field.value = "";
+      }
+      try {
+        await applySettings(() => rpc("profile_save", { name, ...(id ? { id } : {}) }));
+      } catch (error) {
+        const again = $("#profile-new-name");
+        if (field && again && !again.value) {
+          again.value = name;
+          again.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        throw error;
+      }
       renderSettings();
       toast(t(changed ? "profileSavedChanged" : "profileSaved").replace("{name}", () => name));
     }

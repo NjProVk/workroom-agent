@@ -83,6 +83,28 @@ def test_a_profile_waits_for_what_cannot_be_saved_and_keeps_its_name(page):  # n
     expect(page.locator("#profile-new-name")).to_have_value("Для дома")
 
 
+def test_a_profiles_name_is_taken_by_the_press_that_saves_it(page):  # noqa: F811
+    """On a slow computer the answer comes later than Esc, and there is nothing left to ask about."""
+    page.locator('[data-action="settings"]').first.click()
+    go(page, "profiles")
+    reply(page, "if (method === 'profile_save') return { delay: 400 };")
+    page.locator("#profile-new-name").fill("Облако")
+    page.locator('[data-action="profile-save"]').click()
+    expect(page.locator("#profile-new-name")).to_have_value("")
+    page.keyboard.press("Escape")
+    expect(page.locator(WINDOW)).to_have_count(0)
+    expect(page.locator("#profile-chip")).to_contain_text("Облако")
+    # What could not be saved stands in its field again.
+    page.locator('[data-action="settings"]').first.click()
+    go(page, "profiles")
+    reply(page, "if (method === 'profile_save') return { error: 'The disk is full' };")
+    page.locator("#profile-new-name").fill("Свой сервер")
+    page.locator('[data-action="profile-save"]').click()
+    expect(page.locator("#profile-new-name")).to_have_value("Свой сервер")
+    page.keyboard.press("Escape")
+    expect(page.locator(ASKED)).to_be_visible()
+
+
 def test_renaming_and_deleting_a_profile_leave_the_other_pages_alone(page):  # noqa: F811
     put(page, settings_profiles=[{"id": "p1", "name": "Work", "saved": 1795000000}, {"id": "p2", "name": "Old", "saved": 1795000000}])
     open_tab(page, "agent")

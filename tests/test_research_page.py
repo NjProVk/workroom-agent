@@ -141,12 +141,14 @@ def test_the_mode_menu_picks_the_research_profile(page):  # noqa: F811
     # Research off: no profile to pick, but its line is there, and the switch stays under the hand.
     row, rows = page.locator('#popover [data-action="research-profile-menu"]'), page.locator('#popover .menu-item')
     expect(row).to_be_disabled()
-    places = [one.bounding_box() for one in rows.all()]
-    x, y = places[1]["x"] + places[1]["width"] / 2, places[1]["y"] + places[1]["height"] - 6
+    def places():  # to a pixel: the fonts of another system part by a quarter of one
+        return [{side: round(value) for side, value in one.bounding_box().items()} for one in rows.all()]
+    began = places()
+    x, y = began[1]["x"] + began[1]["width"] / 2, began[1]["y"] + began[1]["height"] - 6
     for on in (True, False, True):
         page.mouse.click(x, y)
         expect(page.locator('#popover [data-action="toggle-research"]')).to_have_attribute("aria-checked", str(on).lower())
-        assert [one.bounding_box() for one in rows.all()] == places
+        assert all(abs(one[side] - was[side]) <= 1 for one, was in zip(places(), began, strict=True) for side in was)
     expect(row).to_be_enabled()
     row.click()
     picks = page.locator('#popover [data-action="research-profile-pick"]')

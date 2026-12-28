@@ -7,7 +7,7 @@ import re
 
 import pytest
 
-from test_frontend import page  # noqa: F401 (fixture)
+from test_frontend import away, page  # noqa: F401 (fixture)
 from playwright.sync_api import expect
 from test_program_hub import app, program  # noqa: F401 (fixture)
 from test_program_page import ask  # noqa: F401 (fixture)
@@ -308,6 +308,7 @@ def test_a_ready_scheme_is_made_in_the_programs_folder_and_opened(window):
 def test_the_other_ready_schemes_are_whole(window, kind, blocks, rounds):
     root = open_bounty(window)
     root.locator('[data-action="bounty-edit"]').click()
+    away(window)
     root.locator(f'[data-action="bounty-ready"][data-kind="{kind}"]').click()
     expect(window.locator('.schemes-modal')).to_be_visible()
     (scheme,) = window.app.schemes.rows()

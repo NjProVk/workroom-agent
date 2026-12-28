@@ -113,6 +113,26 @@ def test_what_the_persons_own_wheel_brings_was_aimed_at(bare):
     assert len(bare.done()) == 2 and bare.done()[1] != "press:0"
 
 
+def test_what_the_persons_own_search_brings_was_aimed_at(bare):
+    """What was typed brought another row under the hand that rests, and it is the one looked for."""
+    if bare.finger:
+        pytest.skip("a finger does not rest")
+    bare.evaluate("""() => { const all = (query) => show(['shop', 'blog', 'site'].filter((row) => row.includes(query)).map((row) => `<button data-action="open" data-id="${row}">${row}</button>`));
+      document.body.insertAdjacentHTML('beforeend', '<input type="search" id="find"><input id="other">');
+      for (const field of ['find', 'other']) document.getElementById(field).addEventListener('input', (event) => all(event.target.value)); all(''); }""")
+    bare.mouse.move(60, 20)
+    bare.locator("#find").press_sequentially("bl")
+    bare.wait_for_timeout(120)
+    bare.mouse.click(61, 20)
+    assert bare.done() == ["open:blog"]
+    # Another field is no search: what changes meanwhile was not looked for.
+    bare.wait_for_timeout(SEEN)
+    bare.locator("#other").press_sequentially("si")
+    bare.wait_for_timeout(120)
+    bare.mouse.click(60, 20)
+    assert bare.done() == ["open:blog"]
+
+
 def test_a_field_takes_the_cursor_and_a_window_is_not_closed_by_the_press_that_opened_it(bare):
     bare.evaluate("""() => { draw = (data) => { if (data.action === 'write') show(['<textarea></textarea>']);
         if (data.action === 'open') document.body.insertAdjacentHTML('beforeend', '<div class="modal-overlay"></div>'); };
