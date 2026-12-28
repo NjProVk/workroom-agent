@@ -391,6 +391,7 @@ Skróty zmienisz w **Ustawienia → Skróty klawiszowe**. Domyślnie:
 
 - `Enter` wysyła wiadomość lub uzupełnienie bieżącego zadania.
 - `Shift+Enter` wstawia nowy wiersz.
+- `Ctrl+Enter` też wysyła, niezależnie od klawisza wybranego w ustawieniach.
 - `Ctrl+N` tworzy nową sesję w bieżącym obszarze.
 - `Ctrl+K` przeszukuje sesje i ich zawartość.
 - `Ctrl+B` ukrywa lub pokazuje pasek boczny.

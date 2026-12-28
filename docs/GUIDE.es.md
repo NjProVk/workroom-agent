@@ -391,6 +391,7 @@ Cambia los atajos en **Configuración → Atajos de teclado**. Por defecto:
 
 - `Enter` envía un mensaje o una aclaración de la tarea.
 - `Shift+Enter` añade una línea.
+- `Ctrl+Enter` también envía, sea cual sea la tecla elegida en la configuración.
 - `Ctrl+N` crea una sesión en el espacio actual.
 - `Ctrl+K` busca en las sesiones y su contenido.
 - `Ctrl+B` oculta o muestra la barra lateral.

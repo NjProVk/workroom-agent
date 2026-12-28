@@ -391,6 +391,7 @@ Change shortcuts in **Settings → Keyboard shortcuts**. Defaults:
 
 - `Enter` sends the message or a clarification for the current task.
 - `Shift+Enter` inserts a new line.
+- `Ctrl+Enter` sends as well, whichever key you chose for sending.
 - `Ctrl+N` starts a new session in the current workspace.
 - `Ctrl+K` searches sessions and their contents.
 - `Ctrl+B` hides or shows the sidebar.

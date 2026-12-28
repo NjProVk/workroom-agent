@@ -391,6 +391,7 @@ Thẻ phê duyệt và các nội dung khác do lõi tạo (câu hỏi, thông b
 
 - `Enter` — gửi tin nhắn hoặc nội dung làm rõ cho nhiệm vụ hiện tại.
 - `Shift+Enter` — xuống dòng mới.
+- `Ctrl+Enter` cũng gửi, dù phím gửi trong cài đặt là phím nào.
 - `Ctrl+N` — tạo phiên mới trong không gian làm việc hiện tại.
 - `Ctrl+K` — tìm kiếm theo các phiên và nội dung bên trong.
 - `Ctrl+B` — ẩn/hiện thanh bên.

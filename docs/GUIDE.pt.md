@@ -391,6 +391,7 @@ Altere os atalhos em **Configurações → Atalhos de teclado**. Por padrão:
 
 - `Enter` envia a mensagem ou um esclarecimento para a tarefa atual.
 - `Shift+Enter` insere uma linha.
+- `Ctrl+Enter` também envia, seja qual for a tecla escolhida nas configurações.
 - `Ctrl+N` abre uma sessão no espaço atual.
 - `Ctrl+K` busca nas sessões e no conteúdo.
 - `Ctrl+B` oculta ou mostra a barra lateral.
