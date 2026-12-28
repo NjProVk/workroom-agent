@@ -6,6 +6,7 @@ playwright = pytest.importorskip("playwright.sync_api")
 from playwright.sync_api import expect  # noqa: E402
 
 from test_frontend import page  # noqa: F401,E402 (fixture)
+from test_secrets_page import filled as a_secret  # noqa: E402
 
 
 def last(page, method):  # noqa: F811
@@ -53,16 +54,24 @@ def test_a_workspace_is_saved_with_enter_and_a_letter_being_composed_is_not_the_
 
 
 @pytest.mark.parametrize("tab, opener, field, value, button", [
-    ("commands", "command-new", "#command-name", "report", "command-done"),
-    ("prompts", "prompt-new", "#prompt-name", "Кратко", "prompt-done"),
-    ("proxies", "proxy-add", "#proxy-paste", "http://127.0.0.1:8080", "proxy-save"),
-    ("webhooks", "webhook-add", "#hook-name", "Сборка", "webhook-save")])
+    ("commands", '[data-action="command-new"]', "#command-name", "report", "command-done"),
+    ("prompts", '[data-action="prompt-new"]', "#prompt-name", "Кратко", "prompt-done"),
+    ("proxies", '[data-action="proxy-add"]', "#proxy-paste", "http://127.0.0.1:8080", "proxy-save"),
+    ("webhooks", '[data-action="webhook-add"]', "#hook-name", "Сборка", "webhook-save"),
+    ("servers", '[data-action="server-new"]', "#server-name", "Быстрый", "server-done"),
+    ("mcp", "#mcp-config-editor > summary", "#mcp-name", "github", "mcp-save"),
+    ("notifications", '[data-action="channel-add"]', "#channel-name", "Рабочий чат", "channel-save"),
+    ("locks", '[data-action="secret-edit"]', ".secret-row.editing #secret-name", "пароль склада", "secret-save")])
 def test_a_form_of_settings_is_done_with_enter(page, tab, opener, field, value, button):  # noqa: F811
+    if tab == "locks":
+        a_secret(page)
     page.keyboard.press("Control+Comma")
     page.locator(f'[data-action="settings-tab"][data-tab="{tab}"]').click()
-    page.locator(f'[data-action="{opener}"]').first.click()
+    if tab == "locks":
+        page.locator("#locks-tab-secrets").click()
+    page.locator(opener).first.click()
     page.locator(field).fill(value)
-    # What its button does: the form is done, or it says what is still missing.
+    # What its button does, once: the form is done, or it says what is still missing.
     page.evaluate("() => { window.pressed = []; document.addEventListener('click', (event) => window.pressed.push(event.target.closest('[data-action]')?.dataset.action), true); }")
     page.locator(field).press("Enter")
     assert page.evaluate("window.pressed") == [button]
