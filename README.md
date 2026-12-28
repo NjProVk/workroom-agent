@@ -436,7 +436,8 @@ for the light archive); `.github/workflows/release.yml` builds them all on a ver
 <details>
 <summary><b>In a terminal, without the window</b></summary>
 
-`setup` adds the command `workroom` to your terminals. It works in the folder you type it in:
+`setup` adds the command `workroom` to your terminals. The first time it asks which model to work with; after that it works
+in the folder you type it in:
 
 ```sh
 workroom                            # a new chat in this folder

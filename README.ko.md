@@ -312,7 +312,7 @@ Mac의 **설정 → 정보 → 바로가기 만들기**는 *Workroom Agent.app*�
 <details>
 <summary><b>터미널에서, 창 없이</b></summary>
 
-`setup`은 터미널에 `workroom` 명령을 추가합니다. 명령을 입력한 폴더에서 작업합니다:
+`setup`은 터미널에 `workroom` 명령을 추가합니다. 처음에는 어떤 모델로 작업할지 묻고, 그다음부터는 명령을 입력한 폴더에서 작업합니다:
 
 ```sh
 workroom                            # 이 폴더에서 새 채팅

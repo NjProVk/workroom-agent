@@ -312,7 +312,7 @@ Os arquivos de distribuição são gerados em cada sistema com `python packaging
 <details>
 <summary><b>Em um terminal, sem a janela</b></summary>
 
-`setup` adiciona o comando `workroom` aos seus terminais. Ele trabalha na pasta em que você o digita:
+`setup` adiciona o comando `workroom` aos seus terminais. Na primeira vez ele pergunta com qual modelo trabalhar; depois disso, trabalha na pasta em que você o digita:
 
 ```sh
 workroom                            # um chat novo nesta pasta

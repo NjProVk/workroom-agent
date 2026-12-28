@@ -312,7 +312,7 @@ Pliki wydań są budowane poleceniem `python packaging/build_bundle.py full` na 
 <details>
 <summary><b>W terminalu, bez okna</b></summary>
 
-`setup` dodaje polecenie `workroom` do Twoich terminali. Działa ono w folderze, w którym je wpiszesz:
+`setup` dodaje do terminali polecenie `workroom`. Za pierwszym razem pyta, z jakim modelem pracować, a potem działa w folderze, w którym je wpiszesz:
 
 ```sh
 workroom                            # nowy czat w tym folderze

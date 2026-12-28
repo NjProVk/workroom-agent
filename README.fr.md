@@ -312,7 +312,7 @@ Les fichiers de publication sont créés par `python packaging/build_bundle.py f
 <details>
 <summary><b>Dans un terminal, sans la fenêtre</b></summary>
 
-`setup` ajoute la commande `workroom` à vos terminaux. Elle travaille dans le dossier où vous la tapez :
+`setup` ajoute la commande `workroom` à vos terminaux. La première fois, elle demande avec quel modèle travailler ; ensuite, elle travaille dans le dossier où vous la tapez :
 
 ```sh
 workroom                            # une nouvelle discussion dans ce dossier

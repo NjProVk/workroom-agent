@@ -312,7 +312,7 @@ Die Release-Dateien werden auf jedem System mit `python packaging/build_bundle.p
 <details>
 <summary><b>Im Terminal, ohne das Fenster</b></summary>
 
-`setup` fügt Ihren Terminals den Befehl `workroom` hinzu. Er arbeitet in dem Ordner, in dem Sie ihn eingeben:
+`setup` fügt Ihren Terminals den Befehl `workroom` hinzu. Beim ersten Mal fragt er, mit welchem Modell Sie arbeiten möchten; danach arbeitet er in dem Ordner, in dem Sie ihn eingeben:
 
 ```sh
 workroom                            # ein neuer Chat in diesem Ordner
