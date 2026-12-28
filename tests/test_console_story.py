@@ -164,6 +164,17 @@ def test_what_a_model_that_failed_says_is_what_why_and_what_to_do():
     assert "✗ Модель не ответила\n  Something broke\n  Проверь модель" in out
 
 
+def test_what_the_app_did_by_itself_is_no_turn_of_the_agents():
+    question = {"id": "u", "role": "user", "text": "Почини"}
+    back = {"type": "notice", "key": "turnReverted", "text": "x", "detail": "cart.py"}
+    assert told(Story(RU), chat(question, answer(back))).split("\n") == ["› Почини", "", "· Откат хода: файлы возвращены. cart.py"]
+    # The engine marks its own lines in each language; a person needs no such mark.
+    for mark in ("[System]", "[Система]", "[Hệ thống]"):
+        out = told(Story(RU), chat({"id": "u", "role": "user", "text": "/compact"}, answer(tool("compact_context", "≈25350"), {"type": "notice", "text": f"{mark} Контекст сжат: ~25350 → ~10989 токенов."}, elapsed=1.8)))
+        assert out.endswith("· Контекст сжат: ~25350 → ~10989 токенов.") and "Готово" not in out and mark not in out
+    assert "Готово" in told(Story(RU), chat(question, answer(back, text("Вернул.")))) and "Оборвано" in told(Story(RU), chat(question, answer(back, interrupted=True)))
+
+
 GAVE_UP = {"type": "notice", "key": "modelRetryGaveUp", "group": "model-retry", "text": "x", "detail": "OpenAIConnectionError: Connection error.", "params": {"attempts": 3}}
 BROKEN = {"type": "error", "text": "Planning failed: Connection error."}
 

@@ -27,6 +27,8 @@ TROUBLE = ("retry", "mcpServer", "contextToo", "model", "step", "hook", "connect
 
 
 TAIL = 200  # signs of a text by which its place is found again
+OF_THE_APP = {"compact_context"}  # steps that are the app's own work, and no turn of the agent's
+FROM_THE_ENGINE = re.compile(r"^\[[^\]\d\s]+(?: [^\]\d\s]+)?\]\s+")  # "[System] ", as the engine marks its lines in each language (agent_sim/locales)
 CLASS = re.compile(r"^(?:Planning failed: )?(?:[\w.]*(?:Error|Exception): )*(?=\S)")  # what Python calls it
 
 
@@ -230,7 +232,7 @@ class Story:
         key, detail = str(block.get("key") or ""), in_words(clean(block.get("detail")).strip())
         if key == AGAIN and (tries := TRIES.match(detail)):
             return wrap([(self.words("consoleRetried", attempt=tries[1], attempts=tries[2]), "")], room, [("!", "y"), (" ", "")], [("  ", "")])
-        text = self.words(key, **(block.get("params") or {})) if key and self.words.has(key) else clean(block.get("text"))
+        text = self.words(key, **(block.get("params") or {})) if key and self.words.has(key) else FROM_THE_ENGINE.sub("", clean(block.get("text")).strip())
         bad = key.startswith(TROUBLE)
         said = [(" ".join(text.split()), "" if bad else "d")] + ([(". " if text[-1:] not in ".!?:" else " ", "d"), (one_line(detail, 300), "d")] if key and detail else [])
         return wrap(said, room, [("!" if bad else "·", "y" if bad else "d"), (" ", "")], [("  ", "")])
@@ -278,8 +280,11 @@ class Story:
         return [self.piece("user", lines)]
 
     def ended(self, message: dict) -> list:
-        """Under an answer: how long it took and what it cost, and what the app itself knows of it that is no good news."""
+        """Under an answer: how long it took and what it cost, and what the app itself knows of it that is no good news. Nothing under what the app
+        did by itself: files put back, the conversation compacted."""
         t, out, usage = self.words, [], message.get("usage") or {}
+        if not message.get("cancelled") and not message.get("interrupted") and (blocks := message.get("blocks") or []) and all(block.get("type") == "notice" or block.get("name") in OF_THE_APP for block in blocks):
+            return []
         if facts := message.get("facts"):
             told = turn_facts.said(facts, t.language)
             if told["level"] != "ok":

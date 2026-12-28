@@ -73,7 +73,7 @@ def test_a_missing_library_is_named_with_the_command_for_it(told):
 def test_a_screen_that_does_not_answer_is_told_of_and_stops_no_server(tmp_path, words):
     """Qt itself ended the whole program there: "Reinstalling the application may fix this problem", exit code 134."""
     kept = {name: value for name, value in os.environ.items() if name not in SCREENS and not name.startswith("AGENT_SIM")}
-    environment = {**kept, "HOME": str(tmp_path), "PYTHONUTF8": "1", "AGENT_SIM_LANGUAGE": "en", "XDG_RUNTIME_DIR": str(tmp_path),
+    environment = {**kept, "HOME": str(tmp_path), "USERPROFILE": str(tmp_path), "PYTHONUTF8": "1", "AGENT_SIM_LANGUAGE": "en", "XDG_RUNTIME_DIR": str(tmp_path),
                    "WAYLAND_DISPLAY": "gone-9", **({} if words else {"QT_QPA_PLATFORM": "wayland"})}
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))

@@ -6356,10 +6356,10 @@
   "consoleModeAsk": "How to work?",
   "consoleModeWhen": "It counts from the next message, in the other chats too.",
   "consoleModeSet": "Mode: {mode}. It counts from the next message.",
-  "consoleMode_agent": "reads, edits and runs by itself",
-  "consoleMode_chat": "only talks, no tools",
-  "consoleMode_orchestrator": "shares the task among subagents",
-  "consoleMode_debug": "looks for the cause of an error step by step",
+  "consoleMode_agent": "changes files and runs commands by itself",
+  "consoleMode_chat": "only answers, without tools",
+  "consoleMode_orchestrator": "splits the task into parts and checks each one",
+  "consoleMode_debug": "a chat that also shows the model's raw answers",
   "consoleRightsAsk": "What does the agent ask about?",
   "consoleNothingToRevert": "The last answers changed no files.",
   "consoleRevertAsk": "Put the files back as they were before the last answer that changed them?",
@@ -6485,7 +6485,7 @@
     "branch": "copy fork",
     "export": "save file download markdown html",
     "plan": "planning",
-    "rights": "permission permissions not ask without asking approve approval full access",
+    "rights": "ask not ask allow permission permissions approve approval without asking full access",
     "changes": "changed files diff did",
     "revert": "undo back rollback",
     "goal": "until condition",
@@ -6511,5 +6511,7 @@
     "exit": "leave close"
   },
   "consoleSaveTitle": "Save the conversation",
-  "consoleAnswersAnew": "answers anew"
+  "consoleAnswersAnew": "answers anew",
+  "plainNoCommand": "There is no command {name}. Close to it: {near}",
+  "plainList": "Type the number of a row, a word to look for, or a key by its name (enter, del, ctrl+n, <, >). An empty line closes the list."
 }

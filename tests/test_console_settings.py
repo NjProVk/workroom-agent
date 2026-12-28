@@ -115,7 +115,7 @@ def test_a_number_is_typed_and_a_wrong_one_is_refused(desk):
 
 def test_what_the_server_decides_by_itself(desk):
     one = desk(at="temperature", settings={"sampling": {"top_p": 0.9}})
-    assert one.shows("как решит сервер")
+    assert one.shows("как решит сервер") and not one.shows("‹")  # the arrows turn nothing here
     one.press("\r", *"0,7", "\r")
     assert one.wanted("save_settings") == [{"sampling": {"top_p": 0.9, "temperature": 0.7}}]
     one.answer("save_settings", {**one.talk.settings, "sampling": {"top_p": 0.9, "temperature": 0.7}})

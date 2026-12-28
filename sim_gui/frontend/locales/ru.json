@@ -6523,10 +6523,10 @@
   "consoleModeAsk": "Как работать?",
   "consoleModeWhen": "Действует со следующего сообщения, в других чатах тоже.",
   "consoleModeSet": "Режим: {mode}. Действует со следующего сообщения.",
-  "consoleMode_agent": "сам читает, правит и запускает",
-  "consoleMode_chat": "только разговор, без инструментов",
-  "consoleMode_orchestrator": "делит задачу между субагентами",
-  "consoleMode_debug": "ищет причину ошибки шаг за шагом",
+  "consoleMode_agent": "сам меняет файлы и запускает команды",
+  "consoleMode_chat": "только отвечает, без инструментов",
+  "consoleMode_orchestrator": "делит задачу на части и проверяет каждую",
+  "consoleMode_debug": "чат, который показывает и сырые ответы модели",
   "consoleRightsAsk": "О чём агент спрашивает?",
   "consoleNothingToRevert": "В последних ответах файлы не менялись.",
   "consoleRevertAsk": "Вернуть файлы, как были до последнего ответа с правками?",
@@ -6678,5 +6678,7 @@
     "exit": "выйти закрыть"
   },
   "consoleSaveTitle": "Сохранить разговор",
-  "consoleAnswersAnew": "отвечает заново"
+  "consoleAnswersAnew": "отвечает заново",
+  "plainNoCommand": "Нет команды {name}. Похожие: {near}",
+  "plainList": "Напиши номер строки, слово для поиска или клавишу словом (enter, del, ctrl+n, <, >). Пустая строка закроет список."
 }

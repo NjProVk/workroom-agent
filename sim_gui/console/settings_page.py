@@ -125,7 +125,7 @@ class Settings(Listing):
         words, style = self.said(one, self.value(one))
         off = one.needs and not self.on(one.needs)
         free = room - self.names - 3 - (width(mark) + 3 if self.changed(one) else 0)
-        turns = row.key == self.at and one.kind not in ("text", "long", "secret", "window")
+        turns = row.key == self.at and one.kind not in ("text", "long", "secret", "window", "sampling")
         words = cut(words, max(6, free - 4 if turns else free))
         return [name, At(self.names + 3), *([("‹ ", "")] if turns else []), (words, "d" if off else style), *([(" ›", "")] if turns else []),
                 *([At(room - width(mark)), (mark, "y")] if self.changed(one) else [])]

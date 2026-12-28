@@ -22,6 +22,8 @@ ALONG = re.compile(r"(?:WORKROOM|AGENT_SIM|QT|LC|SSH|XDG|COVERAGE)_|(?:LANG|LANG
 OF_THE_WINDOW = re.compile(r"(?:PWD|OLDPWD|SHLVL|_|COLUMNS|LINES|WINDOWID|PROMPT|TERM_SESSION_ID|ITERM_SESSION_ID|WT_SESSION|WT_PROFILE_ID|TMUX|TMUX_PANE|STY|WINDOW|SSH_TTY|SSH_CLIENT|SSH_CONNECTION"
                            r"|XDG_SESSION_ID|KITTY_WINDOW_ID|KITTY_PID|ALACRITTY_WINDOW_ID|ALACRITTY_SOCKET|WEZTERM_PANE|KONSOLE_DBUS_\w+|KONSOLE_VERSION|GNOME_TERMINAL_SCREEN|INVOCATION_ID|JOURNAL_STREAM"
                            r"|ZELLIJ_PANE_ID|SECURITYSESSIONID|SHELL_SESSION_ID)$", re.I)
+# Whose home it is: a trial run (WORKROOM_TRIAL) has one of its own, and reads and writes nothing in that of whoever is logged in.
+HOME = re.compile(r"(?:HOME|USERPROFILE)$", re.I)
 MOST = 4_000_000  # characters of one environment
 
 
@@ -44,7 +46,8 @@ def without_a_venv(environment) -> dict[str, str]:
 def for_the_app(environment=None) -> dict[str, str]:
     """The environment to start the app with: that of the user's login, as if it was opened from the desktop."""
     now = dict(os.environ if environment is None else environment)
-    return without_a_venv({**(of_the_login() or now), **{name: value for name, value in now.items() if ALONG.match(name)}})
+    trial = bool(now.get("WORKROOM_TRIAL"))
+    return without_a_venv({**(of_the_login() or now), **{name: value for name, value in now.items() if ALONG.match(name) or trial and HOME.match(name)}})
 
 
 def of_the_login() -> dict[str, str] | None:

@@ -49,6 +49,66 @@ def plain(monkeypatch):
     return lambda **about: Plainly(monkeypatch, **about)
 
 
+def test_a_list_and_its_keys_by_their_names(plain):
+    rows = [{"id": name, "title": f"Чат {name}", "project": "/srv/shop", "status": "idle", "updated": "2026-12-28T10:00:00+00:00", "asks": False, "agents_running": 0} for name in "abc"]
+    one = plain(sessions=rows)
+    one.line("/чаты")
+    one.answer("chat_states", {name: "done" for name in "abc"})
+    one.answer("chat_glance", {"question": None, "answer": "Готово.", "asked": "", "error": ""})
+    assert "Последнее в «Чат a»\n  Готово." in one.said and "Чаты\n  shop\n›  1  Чат a  готово" in one.said and "   3  Чат c  готово" in one.said and "Del в корзину" in one.said and "\x1b" not in one.said
+    one.line("2")
+    one.answer("chat_glance", {"question": None, "answer": "И это.", "asked": "", "error": ""})
+    assert "›  2  Чат b" in one.said and one.said.count("Чаты\n") == 2
+    one.line("ctrl+r")
+    one.line("Возвраты")
+    assert one.wanted("session_action") == [{"id": "b", "action": "rename", "title": "Возвраты"}]
+    one.answer("session_action", [])
+    one.line("чат c")
+    one.answer("chat_glance", {"question": None, "answer": "И то.", "asked": "", "error": ""})
+    assert one.said.count("Чаты, найти: чат c") == 1
+    one.line("enter")
+    assert one.wanted("get_session") == [{"id": "c"}] and one.talk.page is None
+
+
+def test_the_list_a_program_was_started_for(plain):
+    from sim_gui.console.chat_list import ChatList
+    one = plain(sessions=[{"id": "a", "title": "Чат a", "project": "/srv/shop", "status": "idle", "updated": "2026-12-28T10:00:00+00:00"}], listing=lambda talk: ChatList(talk, alone=True))
+    one.answer("chat_states", {"a": "done"})
+    one.answer("chat_glance", {"question": None, "answer": "Готово.", "asked": "", "error": ""})
+    assert "›  1  Чат a  готово" in one.said
+    one.line("")
+    assert one.talk.over
+
+
+def test_a_setting_line_by_line(plain):
+    one = plain(settings={"composer_history": True}, defaults={"composer_history": True})
+    one.line("/settings стрелка вверх")
+    assert "Стрелка вверх возвращает" in one.said
+    one.line(">")
+    one.wait(1)
+    assert one.wanted("save_settings") == [{"composer_history": False}]
+    one.answer("save_settings", {**one.talk.settings, "composer_history": False})
+    assert "изменено" in one.said.split("\n›")[-2]
+    one.line("")
+    assert one.talk.page is None and one.said.endswith("\n› ")
+
+
+def test_other_commands_line_by_line(plain):
+    one = plain()
+    one.line("/помощь")
+    assert "/модель" in one.said and "сменить модель этого чата" in one.said and one.talk.page is None and one.said.endswith("\n› ")
+    one.line("/режим")
+    assert "Как работать?" in one.said and "Напиши 1, 2, 3 или 4 и нажми Enter" in one.said
+    one.line("2")
+    assert one.wanted("save_settings") == [{"mode": "chat"}]
+    one.answer("save_settings", {**one.talk.settings, "mode": "chat"})
+    assert one.said.endswith("\n✓ Режим: Чат. Действует со следующего сообщения.\n\n› ")
+    one.line("/модел")
+    assert "Нет команды /модел. Похожие: /модель" in one.said and one.wanted("send") == []
+    one.line("/etc/hosts не читается")
+    assert one.wanted("send")[-1]["text"] == "/etc/hosts не читается"
+
+
 def test_a_conversation_line_by_line(plain):
     one = plain()
     assert one.said.endswith("\n› ") and "shop, ветка main" in one.said

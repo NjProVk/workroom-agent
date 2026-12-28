@@ -58,6 +58,30 @@ def test_the_app_started_from_a_terminal_has_the_environment_of_a_login(monkeypa
         assert "SHOP" not in given and "DATABASE_URL" not in given and str(tmp_path / "bin") not in given["PATH"]
 
 
+def test_a_trial_run_keeps_out_of_the_home_of_whoever_runs_it(monkeypatch, tmp_path, engine_data_in_tmp):
+    """The login's home is the user's real one, with their skills and what they allowed: the app a check starts goes by the check's own."""
+    monkeypatch.setattr(surroundings, "of_the_login", lambda: {"PATH": "/usr/bin", "HOME": "/home/olena", "USERPROFILE": "C:\\Users\\olena"})
+    given = {"PATH": "/usr/bin", "HOME": str(tmp_path), "USERPROFILE": str(tmp_path), "AGENT_SIM_HOME": str(engine_data_in_tmp)}
+    assert surroundings.for_the_app(given)["HOME"] == "/home/olena"
+    started = surroundings.for_the_app({**given, "WORKROOM_TRIAL": "1"})
+    assert started["HOME"] == started["USERPROFILE"] == str(tmp_path) and started["WORKROOM_TRIAL"] == "1"
+
+
+def test_the_users_skills_and_permits_are_not_a_trial_runs(monkeypatch, tmp_path, engine_data_in_tmp):
+    import subprocess
+
+    from agent_sim.core import paths
+    from agent_sim.core.skills import registry
+    from sim_gui.services import skills
+    monkeypatch.setattr(paths.Path, "home", classmethod(lambda _cls: tmp_path))
+    assert skills.user_dir() == registry.get_user_skills_dir() == engine_data_in_tmp / "skills" and paths.of_the_user() == engine_data_in_tmp
+    code = "from agent_sim.core.skills import registry; from agent_sim.core import paths; print(registry.get_user_skills_dir()); print(paths.mcp_known_dir()); print(paths.mcp_tool_prints_file()); print(paths.mcp_allow_list_file())"
+    said = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60).stdout.split("\n")[:4]
+    assert all(os.path.normcase(line).startswith(os.path.normcase(str(engine_data_in_tmp))) for line in said) and len(said) == 4
+    monkeypatch.delenv("WORKROOM_TRIAL")
+    assert skills.user_dir() == registry.get_user_skills_dir() == tmp_path / ".agent_sim" / "skills"  # any other time they are where they were
+
+
 # Which chat has which ------------------------------------------------------------------------------------------------------------
 @pytest.fixture
 def desk(tmp_path, monkeypatch):

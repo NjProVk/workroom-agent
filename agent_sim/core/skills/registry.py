@@ -3,14 +3,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from agent_sim.core.paths import ENGINE_DIR
+from agent_sim.core.paths import ENGINE_DIR, user_skills_dir
 from agent_sim.core.skills.loader import discover_skills_in_dir, load_skill_from_dir
 from agent_sim.core.skills.models import Skill
 
 # Skill folders shipped with or installed into the engine: agent_sim/skills/. The code lives in
 # agent_sim/core/skills/, so that folder holds only skills (and is not in git).
 _PACKAGE_SKILLS_DIR = ENGINE_DIR / "skills"
-_USER_SKILLS_DIR = Path.home() / ".agent_sim" / "skills"
 
 _CACHE: dict[str, Skill] | None = None
 
@@ -22,7 +21,7 @@ def get_project_skills_dir() -> Path:
 
 def get_user_skills_dir() -> Path:
     """User-global skills directory (~/.agent_sim/skills/)."""
-    return _USER_SKILLS_DIR
+    return user_skills_dir()
 
 
 def get_extra_skills_dir() -> Path | None:
