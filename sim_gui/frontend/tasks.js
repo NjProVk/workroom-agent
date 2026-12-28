@@ -250,11 +250,11 @@ window.TasksPage = (function tasksPage() {
       if (card.phase === "tool") return Way.dots(toolTitle(card.tool), card.target);
       return t("boardPhase_" + (card.phase || "starting"));
     }
-    /* The cards that wait. None slides under a hand that is over them: the one that was answered stays in its place, with
-       what was said, until the hand goes away, and what is new comes last. */
+    /* The cards that wait. None slides under a hand that is over them, or under the focus: the one that was answered stays in
+       its place, with what was said, until the hand goes away, and what is new comes last. */
     function waiting(rows) {
       const now = new Map(rows.map((row) => [row.question.id, row]));
-      const still = Aim.holds('[data-column="waiting"]', draw) || performance.now() - view.said < STAYS;
+      const still = Aim.holds('[data-column="waiting"]', draw) || !!$('[data-column="waiting"] :focus-visible') || performance.now() - view.said < STAYS;
       const known = view.asked.map((row) => now.get(row.question.id) || row);
       const all = [...known, ...rows.filter((row) => !known.some((one) => one.question.id === row.question.id))];
       const open = ({ question }) => now.has(question.id);
