@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import sys
 
+from agent_sim.core.own_command import own_image
 from sim_gui.services.updates import bundle
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -31,8 +32,8 @@ class Taken(ValueError):
 
 def program() -> Path | None:
     """What starts the console of this copy. None: there is nothing to give a name to (a package of pip's has its own command)."""
-    if image := os.environ.get("APPIMAGE"):
-        return Path(image)  # called by the name of a link to it, it opens in the terminal (AppRun, packaging/build_bundle.py)
+    if image := own_image():
+        return image  # called by the name of a link to it, it opens in the terminal (AppRun, packaging/build_bundle.py)
     if any(place in ROOT.as_posix() for place in FOR_NOW):
         return None
     folder = (ROOT if bundle().get("kind") == "source" else ROOT.parent) / "bin"

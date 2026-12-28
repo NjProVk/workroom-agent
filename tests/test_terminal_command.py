@@ -151,6 +151,12 @@ def test_the_appimage_is_linked_to_itself(copy, home, tmp_path, monkeypatch):
     assert command.add()["on"] and os.readlink(home / ".local" / "bin" / "workroom") == str(image)
 
 
+def test_the_appimage_of_an_editor_around_the_terminal_is_not_ours(copy, tmp_path, monkeypatch):
+    monkeypatch.setenv("APPIMAGE", str(tmp_path / "Editor.AppImage"))
+    monkeypatch.setenv("APPDIR", str(tmp_path / ".mount_Editor"))
+    assert command.program() == copy / "bin" / ("workroom.cmd" if os.name == "nt" else "workroom")
+
+
 # Which program it is -------------------------------------------------------------------------------------
 def test_a_build_has_it_beside_the_app_and_a_checkout_inside(copy, tmp_path, monkeypatch):
     name = "workroom.cmd" if os.name == "nt" else "workroom"
