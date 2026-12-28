@@ -2891,6 +2891,8 @@
   "portRefused": "Không dùng được địa chỉ {address}: {detail}",
   "schemeDeleteWorks": "Sơ đồ đang chạy. Xóa nó cũng dừng lần chạy này; các cuộc trò chuyện của lần chạy vẫn còn trong danh sách.",
   "schemeStopDelete": "Dừng và xóa",
+  "launchTaken": "Một chương trình khác đang trả lời tại địa chỉ này. Hãy dừng nó hoặc đặt cổng khác cho máy chủ.",
+  "launchTakenBy": "Một chương trình khác đang trả lời tại địa chỉ này: {name}. Hãy dừng nó hoặc đặt cổng khác cho máy chủ.",
   "trayAdd": "Thêm mục",
   "trayNewItem": "Mục mới",
   "trayRemove": "Xóa mục",

@@ -2891,6 +2891,8 @@
   "portRefused": "주소 {address}을(를) 사용할 수 없습니다: {detail}",
   "schemeDeleteWorks": "지금 실행 중입니다. 삭제하면 실행도 중지되며, 실행의 채팅은 목록에 남습니다.",
   "schemeStopDelete": "중지하고 삭제",
+  "launchTaken": "이 주소에서 이미 다른 프로그램이 응답하고 있습니다. 그 프로그램을 중지하거나 서버에 다른 포트를 지정하세요.",
+  "launchTakenBy": "이 주소에서 이미 다른 프로그램이 응답하고 있습니다: {name}. 그 프로그램을 중지하거나 서버에 다른 포트를 지정하세요.",
   "trayAdd": "항목 추가",
   "trayNewItem": "새 항목",
   "trayRemove": "항목 제거",

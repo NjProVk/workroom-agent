@@ -2925,6 +2925,8 @@
   "portRefused": "Não é possível usar o endereço {address}: {detail}",
   "schemeDeleteWorks": "Ele está em execução agora. Ao excluí-lo, a execução também para; os chats dela continuam na lista.",
   "schemeStopDelete": "Parar e excluir",
+  "launchTaken": "Outro programa já responde neste endereço. Pare-o ou dê outra porta ao servidor.",
+  "launchTakenBy": "Outro programa já responde neste endereço: {name}. Pare-o ou dê outra porta ao servidor.",
   "trayAdd": "Adicionar item",
   "trayNewItem": "Novo item",
   "trayRemove": "Remover item",

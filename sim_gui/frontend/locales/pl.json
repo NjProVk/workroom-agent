@@ -2951,6 +2951,8 @@
   "portRefused": "Nie można użyć adresu {address}: {detail}",
   "schemeDeleteWorks": "Teraz działa. Razem z nim zatrzyma się to uruchomienie, a jego czaty zostaną na liście.",
   "schemeStopDelete": "Zatrzymaj i usuń",
+  "launchTaken": "Pod tym adresem odpowiada już inny program. Zatrzymaj go albo daj serwerowi inny port.",
+  "launchTakenBy": "Pod tym adresem odpowiada już inny program: {name}. Zatrzymaj go albo daj serwerowi inny port.",
   "trayAdd": "Dodaj pozycję",
   "trayNewItem": "Nowa pozycja",
   "trayRemove": "Usuń pozycję",

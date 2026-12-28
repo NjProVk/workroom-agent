@@ -18,6 +18,7 @@ from someone else's file would run here.
 """
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 import re
@@ -45,6 +46,7 @@ READY_WAIT = 900  # seconds a server may take to load its model before the app s
 RETURNED_WAIT = 60  # seconds a server that returned at once has to start answering
 READY_COMMAND_WAIT = 1800  # seconds the command after the start may take (it may load a model)
 LOG_TAIL = 60000
+MEMORY = "running.json"  # beside the servers' output
 ENV_LINE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)=(.*)")
 # family, build: Strata's own name for a model; catalog: the model of an engine's list it came from.
 FIELDS = ("program", "model", "vision", "images", "port", "context", "gpu", "slots", "extra", "preset", "family", "build", "catalog")
@@ -162,6 +164,80 @@ def listens(url: str) -> bool:
         return False
 
 
+def holders(url: str) -> dict[int, str]:
+    """The programs of this computer that listen at an address: the number of each and its name (0 and "" of one the system
+    does not name). {}: nobody does."""
+    import psutil
+    found = {}
+    try:
+        address = urllib.parse.urlsplit(url)
+        port = address.port or (443 if address.scheme == "https" else 80)
+        if address.hostname not in {"127.0.0.1", "localhost", "::1", "0.0.0.0"}:
+            return {}
+        for row in psutil.net_connections(kind="tcp"):
+            if row.status == psutil.CONN_LISTEN and row.laddr and row.laddr.port == port:
+                found[row.pid or 0] = psutil.Process(row.pid).name() if row.pid else ""
+    except (psutil.Error, OSError, ValueError):
+        pass
+    return found
+
+
+def family(process) -> set[int]:
+    """The numbers of a process and of all it started."""
+    import psutil
+    try:
+        return {process.pid, *(child.pid for child in psutil.Process(process.pid).children(recursive=True))}
+    except psutil.Error:
+        return {process.pid}
+
+
+class Left:
+    """A server that an earlier start of the app left at work, seen as subprocess.Popen shows its own: by its number and the
+    moment it began, for a number goes to another program once its owner has ended."""
+
+    def __init__(self, pid, began):
+        self.pid, self.began = pid, began
+
+    def there(self):
+        import psutil
+        try:
+            process = psutil.Process(self.pid)
+            alive = abs(process.create_time() - self.began) < 1 and process.status() != psutil.STATUS_ZOMBIE
+            return process if alive else None
+        except (psutil.Error, TypeError, ValueError):
+            return None
+
+    def poll(self):
+        return None if self.there() else -1  # with what it ended nobody has told
+
+    def wait(self, timeout=None):
+        until = time.time() + (timeout or 0)
+        while self.poll() is None:
+            if timeout is not None and time.time() > until:
+                raise subprocess.TimeoutExpired("", timeout)
+            time.sleep(0.05)
+
+    def kill(self):
+        if process := self.there():
+            process.kill()
+
+    def end(self):
+        """Asked to end, with all it started; what has not in a while is ended."""
+        import psutil
+        if process := self.there():
+            every = [*process.children(recursive=True), process]
+            for one in every:
+                try:
+                    one.terminate()
+                except psutil.Error:
+                    pass
+            for one in psutil.wait_procs(every, timeout=8)[1]:
+                try:
+                    one.kill()
+                except psutil.Error:
+                    pass
+
+
 def quiet() -> dict:
     """No console window of its own, and a group of its own to stop it with all it started."""
     if os.name == "nt":
@@ -174,7 +250,9 @@ def stop_tree(process) -> None:
     if process.poll() is not None:
         return
     try:
-        if os.name == "nt":
+        if isinstance(process, Left) and os.name != "nt":
+            process.end()
+        elif os.name == "nt":
             subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], capture_output=True, timeout=20, **quiet())
         else:
             import signal
@@ -252,6 +330,8 @@ class Runner:
                 return {"state": "stopped"}
             return {"state": row["state"], "since": row["since"], **({"code": row["code"]} if row.get("code") is not None else {}),
                     **({"warning": row["warning"]} if row.get("warning") else {}),
+                    **({"warning": "taken", "taken_by": ", ".join(sorted(filter(None, set(row["taken"].values()))))}
+                       if row.get("taken") and row["state"] in ("starting", "failed") else {}),
                     **({"pid": row["process"].pid} if row["state"] in ("starting", "ready") and row["process"].poll() is None else {})}
 
     def start(self, profile) -> dict:
@@ -264,6 +344,8 @@ class Runner:
                 # Marked failed (it never answered at its address) yet still running: stopped before
                 # a new one starts, or it would hold the port and the video memory with nothing to stop it.
                 stop_tree(old["process"])
+            # Whoever answers at the address by now is not this server.
+            taken = holders(profile["url"])
             self.folder.mkdir(parents=True, exist_ok=True)
             log = open(self.log_path(identifier), "wb")
             cwd = profile.get("cwd") or None
@@ -278,12 +360,72 @@ class Runner:
                 raise ValueError(f"The command could not be started: {error}") from error
             row = {"process": process, "state": "starting", "since": time.time(), "code": None, "ended": None, "url": profile["url"],
                    "stop_command": profile.get("stop_command") or "", "keep": bool(profile.get("keep")), "log": log,
-                   "ready_command": profile.get("ready_command") or "", "warning": "",
+                   "ready_command": profile.get("ready_command") or "", "warning": "", "taken": taken,
                    "cwd": cwd, "env": environment(profile)}
             self.running[identifier] = row
+            self.remember()
         threading.Thread(target=self.watch, args=(identifier, row), daemon=True).start()
         self.changed()
         return self.state(identifier)
+
+    def remember(self):
+        """The servers at work, for the next start of the app: the ones it leaves, and all of them should it be killed."""
+        import psutil
+        from .settings import atomic_json
+        rows = {}
+        for identifier, row in self.running.items():
+            process = row["process"]
+            began = getattr(process, "began", None)
+            try:
+                began = began or psutil.Process(process.pid).create_time()
+            except psutil.Error:
+                pass
+            if row["state"] in ("starting", "ready"):
+                rows[identifier] = {"pid": process.pid, "began": began, **{key: row[key] for key in ("state", "since", "url")}}
+        try:
+            atomic_json(self.folder / MEMORY, rows)
+        except OSError:
+            pass  # only the next start knows less
+
+    def recall(self, profiles):
+        """The servers of these profiles that an earlier start of the app left at work: watched and stopped as its own."""
+        try:
+            told = json.loads((self.folder / MEMORY).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        for profile in profiles:
+            row = told.get(profile["id"]) if isinstance(told, dict) else None
+            if not isinstance(row, dict) or profile["id"] in self.running:
+                continue
+            process, was = Left(row.get("pid"), row.get("began")), row.get("state")
+            alive = process.poll() is None
+            # One that went on in the background when its launcher had returned is known by its address alone.
+            if not alive and not (profile.get("stop_command") and was == "ready"):
+                continue
+            row = {"process": process, "state": "ready" if alive and was == "ready" else "starting", "since": row.get("since") or time.time(),
+                   "code": None, "ended": None, "url": str(row.get("url") or profile["url"]), "stop_command": profile.get("stop_command") or "",
+                   "keep": bool(profile.get("keep")), "log": None, "ready_command": "", "warning": "", "taken": {},
+                   "cwd": profile.get("cwd") or None, "env": environment(profile)}
+            with self.lock:
+                self.running[profile["id"]] = row
+            threading.Thread(target=self.watch if alive else self.look, args=(profile["id"], row), daemon=True).start()
+        with self.lock:
+            self.remember()
+
+    def look(self, identifier, row):
+        """Whether the server that has no process of its own is still there; if not, there is nothing to tell of it."""
+        there = answers(row["url"])
+        with self.lock:
+            if self.running.get(identifier) is not row:
+                return
+            if there:
+                row["state"] = "ready"
+            else:
+                del self.running[identifier]
+            self.remember()
+        self.changed()
+        if there:
+            self.watch(identifier, row)
 
     def watch(self, identifier, row):
         """Until the server answers, ends, or is stopped; then until it ends."""
@@ -293,7 +435,8 @@ class Runner:
                 if self.running.get(identifier) is not row:
                     return  # stopped, or started anew
             code = row["process"].poll()
-            there = row["state"] == "starting" and answers(row["url"])
+            there = row["state"] == "starting" and not (code or 0) and answers(row["url"]) and (
+                not row["taken"] or code == 0 or not family(row["process"]).isdisjoint(holders(row["url"])))
             with self.lock:
                 if self.running.get(identifier) is not row:
                     return
@@ -311,9 +454,13 @@ class Runner:
                     row.update(state="failed", code=code)
                 elif code is not None and row["state"] == "ready" and not answers(row["url"]):
                     row.update(state="exited", code=code)
+                if isinstance(row["process"], Left):
+                    row["code"] = None
                 elif code is None and row["state"] == "starting" and time.time() > deadline:
                     row["state"] = "failed"
                 changed, state = row["state"] != before, row["state"]
+                if changed:
+                    self.remember()
             if changed:
                 self.changed()
             if changed and state == "ready" and row["ready_command"]:
@@ -347,13 +494,16 @@ class Runner:
     @staticmethod
     def close_log(row):
         try:
-            row["log"].close()
+            if row["log"]:
+                row["log"].close()
         except OSError:
             pass
 
     def stop(self, identifier: str) -> dict:
         with self.lock:
             row = self.running.pop(identifier, None)
+            if row is not None:
+                self.remember()
         if row is None:
             return {"state": "stopped"}
         if row["stop_command"]:
@@ -385,4 +535,7 @@ class Runner:
             self.stop(identifier)
         for row in kept:
             self.close_log(row)
+        with self.lock:
+            self.remember()
+            self.running = {}  # they are the next start's now (recall)
         self.changed = lambda: None

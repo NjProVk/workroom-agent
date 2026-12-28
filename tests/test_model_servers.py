@@ -4,13 +4,16 @@ from __future__ import annotations
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 import re
 import socket
 import subprocess
 import sys
 import threading
 import time
+import urllib.request
 
+import psutil
 import pytest
 
 from sim_gui.services import model_servers, settings_transfer
@@ -129,10 +132,21 @@ def test_a_command_runs_once_the_server_answers_and_its_failure_is_marked(tmp_pa
             self.send_response(200)
             self.end_headers()
             self.wfile.write(b"{}")
-    background = ThreadingHTTPServer(("127.0.0.1", 0), Quiet)
-    threading.Thread(target=background.serve_forever, daemon=True).start()
+    port, answering = free_port(), []
     runner = model_servers.Runner(tmp_path / "servers")
-    url = f"http://127.0.0.1:{background.server_port}/v1"
+    url = f"http://127.0.0.1:{port}/v1"
+
+    def begin(**values):
+        """The server and, a moment after it, what answers for it at the address."""
+        runner.start(profile(command=serve, url=url, **values))
+        answering.append(ThreadingHTTPServer(("127.0.0.1", port), Quiet))
+        threading.Thread(target=answering[-1].serve_forever, daemon=True).start()
+
+    def over():
+        while answering:
+            server = answering.pop()
+            server.shutdown()
+            server.server_close()
     serve = f'{PYTHON} -c "import time; print(\'serving\', flush=True); time.sleep(60)"'
 
     def settled(identifier, word):
@@ -142,13 +156,13 @@ def test_a_command_runs_once_the_server_answers_and_its_failure_is_marked(tmp_pa
         return runner.log(identifier)
     try:
         # Loading a model into a server that starts without one: the command's words join the output.
-        runner.start(profile(command=serve, url=url, ready_command=f'{PYTHON} -c "print(\'model loaded\')"'))
+        begin(ready_command=f'{PYTHON} -c "print(\'model loaded\')"')
         assert wait_state(runner, "srv-one", {"ready", "failed"})["state"] == "ready"
         assert "model loaded" in settled("srv-one", "model loaded") and "serving" in runner.log("srv-one")
         assert "warning" not in runner.state("srv-one")
         # A command that fails leaves the server running, with a mark on it.
-        runner.start(profile("srv-two", command=serve, url=url,
-                             ready_command=f'{PYTHON} -c "import sys; print(\'no such model\'); sys.exit(3)"'))
+        over()
+        begin(identifier="srv-two", ready_command=f'{PYTHON} -c "import sys; print(\'no such model\'); sys.exit(3)"')
         assert wait_state(runner, "srv-two", {"ready", "failed"})["state"] == "ready"
         assert "no such model" in settled("srv-two", "no such model")
         deadline = time.time() + 10
@@ -157,7 +171,7 @@ def test_a_command_runs_once_the_server_answers_and_its_failure_is_marked(tmp_pa
         assert runner.state("srv-two") | {"since": 0, "pid": 0} == {"state": "ready", "warning": "ready_command", "since": 0, "pid": 0}
     finally:
         runner.close()
-        background.shutdown()
+        over()
 
 
 def test_the_vision_file_of_a_model_is_found_beside_it(tmp_path):
@@ -202,6 +216,154 @@ def test_closing_the_app_stops_what_it_started_unless_told_to_leave_it(tmp_path)
     finally:
         if kept is not None:
             model_servers.stop_tree(kept)
+
+
+# A model's server that takes its port alone and says which model it has.
+ALONE = """import http.server, sys
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_GET(self): self.send_response(200); self.end_headers(); self.wfile.write(sys.argv[2].encode())
+class S(http.server.ThreadingHTTPServer): allow_reuse_address = False
+S(('127.0.0.1', int(sys.argv[1])), H).serve_forever()
+"""
+
+
+@pytest.fixture
+def alone(tmp_path):
+    """profile(word, port): a server of that kind; whatever is left of them ends with the check."""
+    script, runners = tmp_path / "alone.py", []
+    script.write_text(ALONE, encoding="utf-8")
+
+    def made(port, word="first", **values):
+        return profile(command=f'{PYTHON} "{script}" {port} {word}', url=f"http://127.0.0.1:{port}", **values)
+
+    def runner():
+        runners.append(model_servers.Runner(tmp_path / "servers"))
+        return runners[-1]
+    yield made, runner
+    for one in runners:
+        one.running = {}
+    for process in psutil.process_iter(["cmdline"]):
+        if str(script) in (process.info["cmdline"] or []):
+            process.kill()
+
+
+def said(port):
+    return urllib.request.urlopen(f"http://127.0.0.1:{port}", timeout=3).read().decode()
+
+
+@pytest.mark.parametrize("closed", [True, False])
+def test_a_server_left_to_work_is_known_when_the_app_starts_again(alone, closed):
+    """The card said "stopped" of a server that answered and held the video memory, and the app had no Stop for it. The same
+    of one an app that was killed left behind (closed: False)."""
+    made, app = alone
+    port = free_port()
+    row = made(port, keep=closed)
+    first = app()
+    first.start(row)
+    pid = wait_state(first, "srv-one", {"ready"})["pid"]
+    since = first.state("srv-one")["since"]
+    if closed:
+        first.close()
+    second = app()
+    assert second.state("srv-one") == {"state": "stopped"}
+    second.recall([profile("srv-two"), row])
+    assert wait_state(second, "srv-one", {"ready"}) == {"state": "ready", "since": since, "pid": pid}
+    assert second.state("srv-two")["state"] == "stopped"
+    assert second.start(row)["pid"] == pid  # there is one already
+    second.stop("srv-one")
+    assert not model_servers.answers(row["url"], timeout=1)
+    third = app()
+    third.recall([row])
+    assert third.state("srv-one") == {"state": "stopped"} and not third.running
+
+
+def test_a_server_that_ended_meanwhile_and_another_program_with_its_number_are_not_taken_for_it(alone):
+    made, app = alone
+    row = made(free_port(), keep=True)
+    first = app()
+    first.start(row)
+    wait_state(first, "srv-one", {"ready"})
+    process = first.running["srv-one"]["process"]
+    first.close()
+    model_servers.stop_tree(process)
+    file = first.folder / "running.json"
+    told = json.loads(file.read_text(encoding="utf-8"))
+    second = app()
+    second.recall([row])
+    assert not second.running
+    # Its number belongs to another program by now: this check's own.
+    told["srv-one"]["pid"] = os.getpid()
+    file.write_text(json.dumps(told), encoding="utf-8")
+    third = app()
+    third.recall([row])
+    assert not third.running
+    for broken in ("", "[]", '{"srv-one": 5}', '{"srv-one": {"pid": "x"}}'):
+        file.write_text(broken, encoding="utf-8")
+        third.recall([row])
+        assert not third.running
+
+
+def test_a_server_seen_again_that_ends_says_so(alone):
+    made, app = alone
+    row = made(free_port(), keep=True)
+    first = app()
+    first.start(row)
+    wait_state(first, "srv-one", {"ready"})
+    process = first.running["srv-one"]["process"]
+    first.close()
+    second = app()
+    second.recall([row])
+    wait_state(second, "srv-one", {"ready"})
+    model_servers.stop_tree(process)
+    assert "code" not in wait_state(second, "srv-one", {"exited"})  # nobody has told with which
+
+
+def test_another_programs_answer_is_not_the_servers_own(alone):
+    """A second server, for another model, fell at once: the port was taken. The card said "ready", and the chats went on
+    talking to the old one."""
+    made, app = alone
+    port = free_port()
+    stranger, runner = app(), app()
+    stranger.folder = stranger.folder / "elsewhere"
+    stranger.start(made(port, "old"))
+    wait_state(stranger, "srv-one", {"ready"})
+    told = runner.start(made(port, "new"))
+    assert told["warning"] == "taken" and "python" in told["taken_by"].lower()
+    state = wait_state(runner, "srv-one", {"ready", "failed"})
+    assert state["state"] == "failed" and state["code"] and state["warning"] == "taken" and said(port) == "old"
+    # While one that is still loading its model, for minutes, is not ready either.
+    runner.start(profile(command=f'{PYTHON} -c "import time; time.sleep(60)"', url=f"http://127.0.0.1:{port}"))
+    time.sleep(2.5)
+    assert runner.state("srv-one")["state"] == "starting" and runner.state("srv-one")["warning"] == "taken"
+    # And once the other one has gone, the server that takes its place is its own.
+    stranger.stop("srv-one")
+    runner.stop("srv-one")
+    runner.start(made(port, "new"))
+    assert "warning" not in wait_state(runner, "srv-one", {"ready"}) and said(port) == "new"
+
+
+def test_the_app_starts_with_the_servers_it_left(tmp_path, alone):
+    from PySide6.QtCore import QCoreApplication
+    from sim_gui.bridge import Bridge
+    QCoreApplication.instance() or QCoreApplication([])
+    made, app = alone
+    row = made(free_port(), keep=True, autostart=True)
+    settings = Settings(tmp_path / "data")
+    settings.values["model_servers"] = model_servers.clean([row])
+    settings.keep()
+    first = app()
+    first.folder = tmp_path / "data" / "servers"
+    first.start(row)
+    pid = wait_state(first, "srv-one", {"ready"})["pid"]
+    first.close()
+    bridge = Bridge(Settings(tmp_path / "data"))
+    try:
+        assert [(one["state"], one.get("pid")) for one in bridge.servers_view(False)["servers"]] == [("ready", pid)]
+        bridge.servers.stop("srv-one")
+        assert not model_servers.answers(row["url"], timeout=1)
+    finally:
+        bridge.close()
 
 
 def test_graphics_memory_is_read_where_the_system_can_say(monkeypatch):
@@ -388,6 +550,22 @@ def test_a_server_is_made_started_looked_at_and_used_from_its_page(page):  # noq
     page.locator('.server-card [data-action="server-delete"]').click()
     page.locator('.settings-confirm [data-confirm="yes"]').click()
     expect(page.locator('.server-card')).to_have_count(0)
+
+
+def test_a_card_says_who_else_answers_at_its_address(page):  # noqa: F811
+    row = {"id": "srv-one", "name": "Qwen", "engine": "llamacpp", "engine_name": "llama.cpp", "url": "http://127.0.0.1:8080/v1", "fields": {}, "command": "llama-server"}
+    page.evaluate("(row) => { window.__fixture.servers = [row]; }", {**row, "state": "failed", "code": 1, "warning": "taken", "taken_by": "llama-server.exe"})
+    page.locator('[data-action="settings"]').click()
+    page.locator('[data-action="settings-tab"][data-tab="servers"]').click()
+    card = page.locator(".server-card")
+    expect(card.locator("[data-server-state]")).to_have_text("не запустился · 1")
+    expect(card.locator(".server-taken")).to_have_text("По этому адресу уже отвечает другая программа: llama-server.exe. Останови её или дай серверу другой порт.")
+    expect(card.locator("[data-server-warning]")).to_have_count(0)
+    for state, said in (("starting", 1), ("ready", 0)):
+        page.evaluate("(row) => window.__fixture.send('servers', { servers: [row] })", {**row, "state": state, **({"warning": "taken", "taken_by": ""} if said else {})})
+        expect(card).to_have_attribute("data-state", state)
+        expect(card.locator(".server-taken")).to_have_count(said)
+    assert page.evaluate("window.uiErrors") == []
 
 
 def test_the_command_can_be_written_by_hand_and_a_missing_vision_file_is_said(page):  # noqa: F811

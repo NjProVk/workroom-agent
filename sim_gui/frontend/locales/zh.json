@@ -2891,6 +2891,8 @@
   "portRefused": "无法使用地址 {address}：{detail}",
   "schemeDeleteWorks": "它正在运行。删除后运行也会停止，其聊天仍保留在列表中。",
   "schemeStopDelete": "停止并删除",
+  "launchTaken": "此地址已有其他程序在响应。请停止它，或为服务器换一个端口。",
+  "launchTakenBy": "此地址已有其他程序在响应：{name}。请停止它，或为服务器换一个端口。",
   "trayAdd": "添加菜单项",
   "trayNewItem": "新菜单项",
   "trayRemove": "移除菜单项",

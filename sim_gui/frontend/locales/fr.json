@@ -2925,6 +2925,8 @@
   "portRefused": "L’adresse {address} ne peut pas être utilisée : {detail}",
   "schemeDeleteWorks": "Il est en cours. Sa suppression arrête aussi l’exécution ; ses chats restent dans la liste.",
   "schemeStopDelete": "Arrêter et supprimer",
+  "launchTaken": "Un autre programme répond déjà à cette adresse. Arrêtez-le ou donnez un autre port au serveur.",
+  "launchTakenBy": "Un autre programme répond déjà à cette adresse : {name}. Arrêtez-le ou donnez un autre port au serveur.",
   "trayAdd": "Ajouter un élément",
   "trayNewItem": "Nouvel élément",
   "trayRemove": "Supprimer l’élément",

@@ -2911,6 +2911,8 @@
   "portRefused": "Die Adresse {address} kann nicht verwendet werden: {detail}",
   "schemeDeleteWorks": "Er läuft gerade. Mit ihm wird auch dieser Lauf gestoppt; die Chats des Laufs bleiben in der Liste.",
   "schemeStopDelete": "Stoppen und löschen",
+  "launchTaken": "Unter dieser Adresse antwortet bereits ein anderes Programm. Beenden Sie es oder geben Sie dem Server einen anderen Port.",
+  "launchTakenBy": "Unter dieser Adresse antwortet bereits ein anderes Programm: {name}. Beenden Sie es oder geben Sie dem Server einen anderen Port.",
   "trayAdd": "Eintrag hinzufügen",
   "trayNewItem": "Neuer Eintrag",
   "trayRemove": "Eintrag entfernen",
