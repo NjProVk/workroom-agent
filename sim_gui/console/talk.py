@@ -18,6 +18,7 @@ import base64
 from . import tty
 from .asking import TOO_SOON, Asking, Hand, Pick, rule
 from .chats import Chats
+from .commands import Menu
 from .field import Field
 from .keys import Key, Keys
 from .link import Link, NoApp, Refused, reach
@@ -58,7 +59,7 @@ class Talk:
         self.link: Link | None = None     # the line to the app, once it is found or has started
         self.known = False                # whether the app has told of its chats and settings
         self.lost = self.moved = False    # its line is gone; and it goes on in another process
-        self.chats, self.settings, self.drafts = Chats(), {}, {}
+        self.chats, self.settings, self.defaults, self.drafts = Chats(), {}, {}, {}
         self.wanted, self.first, self.listing = chat, text, listing
         self.story, self.field = self.new_story(folder), Field()
         self.asking: Asking | None = None  # the agent's question
@@ -66,6 +67,9 @@ class Talk:
         self.page = None                   # what stands on the other screen
         self.reason = False                # the user chose to refuse with a reason, and is asked for it next
         self.rights, self.model, self.own = "", "", None
+        self.connection, self.chosen = "", ""   # for a chat that has not begun: the saved connection and the model the user picked
+        self.files = []                    # what goes with the next message: [{"name", "data"}]
+        self.menu = Menu(self)             # the commands, while one is being typed
         self.told = None                   # (style, words, until): what the app has to say, over the field
         self.busy, self.busy_since = "", 0.0  # what is waited for besides the agent
         self.leaving = 0.0                 # when Ctrl+C was pressed, and may be followed by another
@@ -192,15 +196,16 @@ class Talk:
                 self.inbox.put(("unreachable", error if isinstance(error, NoApp) else NoApp("start", str(error))))
         threading.Thread(target=look, name="workroom-reach", daemon=True).start()
 
-    def ask(self, method: str, then=None, **args) -> None:
-        """A request. A refusal is told over the field, unless then(result, refused) is there to take it."""
+    def ask(self, method: str, then=None, paths=None, **args) -> None:
+        """A request. A refusal is told over the field, unless then(result, refused) is there to take it. paths: what a window of the system would
+        have been asked for (link.Link.ask)."""
         def answered(result, refused):
             if then is not None:
                 then(result, refused)
             elif refused:
                 self.refuse(refused)
         if self.link is not None:
-            self.link.ask(method, answered, **args)
+            self.link.ask(method, answered, paths=paths, **args)
 
     def refuse(self, refused: Refused) -> None:
         self.say(self.words.said(refused), "r")
@@ -219,7 +224,7 @@ class Talk:
     def began(self, result, refused) -> None:
         if refused:
             return self.refuse(refused)
-        self.settings, self.drafts = result["settings"], result.get("drafts") or {}
+        self.settings, self.defaults, self.drafts = result["settings"], result.get("defaults") or {}, result.get("drafts") or {}
         self.words.language = self.settings.get("language") or self.words.language
         self.chats.rows = {row["id"]: row for row in result["sessions"]}
         self.rights = self.rights or self.settings.get("permission_mode") or "default"
@@ -290,6 +295,8 @@ class Talk:
         chat = self.chats.open
         self.screen.print(*self.story.go_on(chat))
         self.rights = (chat.get("options") or {}).get("permission_mode") or self.rights
+        if self.known and self.model_of(chat) != self.model:  # it was changed in the window, or on another terminal
+            self.where()
         question = chat.get("question")
         if (question or {}).get("id") != (self.asking.question["id"] if self.asking else None):
             self.asking = Asking(self.words, question, chat.get("project") or self.folder, self.clock(), self.hand, wanted=self.reason and question.get("purpose") == "deny_reason") if question else None
@@ -377,11 +384,14 @@ class Talk:
     def where(self) -> None:
         """The model the next message goes to, and whether it is the user's own."""
         chat = self.chats.open or {}
-        self.model = str((chat.get("picked") or {}).get("model") or (chat.get("options") or {}).get("model") or self.settings.get("model") or "")
+        self.model = self.model_of(chat)
 
         def told(result, refused):
             self.own = None if refused else bool(result.get("own"))
-        self.ask("model_place", told, model=self.model, **({"id": chat["id"]} if chat else {}))
+        self.ask("model_place", told, model=self.model, **({"id": chat["id"]} if chat else {"connection": self.connection} if self.connection else {}))
+
+    def model_of(self, chat: dict) -> str:
+        return str((chat.get("picked") or {}).get("model") or (chat.get("options") or {}).get("model") or not chat and self.chosen or self.settings.get("model") or "")
 
     def waiting(self) -> list[dict]:
         """The other chats that wait for the user, the one that does the longest first."""
@@ -407,26 +417,42 @@ class Talk:
         if not self.working():
             self.wait(self.words("waitSending"))
         self.told, self.sent, self.warm = None, text, ""
-        led, self.input = self.input or b"", b""
-        files = {"files": [{"name": PIPED, "data": base64.b64encode(led).decode("ascii")}]} if led.strip() else {}
-        self.ask("send", sent, **{"text": text, "background": "ask", **({"id": chat["id"]} if chat else {"permission_mode": self.rights}), **files, **more})
+        led, self.input, given, self.files = self.input or b"", b"", self.files, []
+        given = [*([{"name": PIPED, "data": base64.b64encode(led).decode("ascii")}] if led.strip() else []), *given]
+        start = {"permission_mode": self.rights, **({"model": self.chosen, "connection": self.connection} if self.chosen else {})}
+        self.ask("send", sent, **{"text": text, "background": "ask", **({"id": chat["id"]} if chat else start), **({"files": given} if given else {}), **more})
+
+    def told_again(self, method: str, **args) -> None:
+        """The last answer goes on after a stop, or is written anew."""
+        def begun(result, refused):
+            self.busy = ""
+            if refused:
+                return self.refuse(refused)
+            if isinstance(result, dict) and result.get("ask") == "background":
+                return self.ask_about_work(result, "", lambda how: self.told_again(method, **{**args, "background": how}))
+            if isinstance(result, dict) and "messages" in result:
+                self.chats.show(result)
+                self.changed()
+            return None
+        self.wait(self.words("waitSending"))
+        self.ask(method, begun, **{"id": self.chats.open["id"], "background": "ask", **args})
 
     def give_back(self, text: str) -> None:
         if text and not self.field.text:
             self.field.put(text)
 
-    def ask_about_work(self, result: dict, text: str) -> None:
-        """The message needs the chat's engine started anew, and the agent has left something running in it."""
-        t = self.words
+    def ask_about_work(self, result: dict, text: str, again=None) -> None:
+        """The message needs the chat's engine started anew, and the agent has left something running in it. again(how): what is done then."""
+        t, again = self.words, again or (lambda how: self.send(text, background=how))
         stay = [(t("backgroundAskStay", model=one_line(result["model"]).split("/")[-1]) if result.get("model") and result["model"] != self.model else t("backgroundAskSame"), "",
-                 lambda: self.send(text, background="stay"))] if result.get("stay") else []
+                 lambda: again("stay"))] if result.get("stay") else []
         self.pick = Pick(t, t("backgroundAsk"), t("backgroundAskText", list=", ".join(one_line(one, 60) for one in result.get("running") or [])),
-                         [(t("backgroundAskStop"), "", lambda: self.send(text, background="stop")), *stay, (t("cancel"), "", lambda: self.give_back(text))], lambda: self.give_back(text),
+                         [(t("backgroundAskStop"), "", lambda: again("stop")), *stay, (t("cancel"), "", lambda: self.give_back(text))], lambda: self.give_back(text),
                          self.clock(), self.hand)
 
     def keep_draft(self) -> None:
         """What is written and not sent waits in this chat, for this terminal and for the window."""
-        name, text = self.chats.open["id"] if self.chats.open else "new:" + self.folder, self.field.text
+        name, text = self.chats.open["id"] if self.chats.open else "new:" + self.folder, "" if self.menu.on() else self.field.text
         if text.strip() or (self.drafts.get(name) or {}).get("text"):
             self.drafts[name] = {"text": text}
             self.ask("save_draft", lambda *_: None, id=name, text=text)
@@ -491,8 +517,49 @@ class Talk:
                 self.edit(one)
         return None
 
+    def choose_from(self, title: str, text: str, choices: list) -> None:
+        """A question of the console's own, to something the user has just asked for."""
+        self.pick = Pick(self.words, title, text, choices)
+
+    # The commands ----------------------------------------------------------------------------------------------------------------
+    def command(self, name: str, rest: str = "", **about) -> None:
+        from .acts import ACTS
+        ACTS[name](self, rest, **about)
+
+    def own_command(self, name: str, text: str, row: dict | None) -> None:
+        """A command of the user's own (row), or a skill: the app puts its words in place of its name."""
+        def filled(result, refused):
+            return self.refuse(refused) if refused else self.field.put(result["text"])
+        if row and row.get("action") == "insert":
+            return self.ask("command_expand", filled, text=text, **({"id": self.chats.open["id"]} if self.chats.open else {}))
+        if row and row.get("action") == "chat":
+            self.new_chat()
+        return self.send(text)
+
+    def pick_model(self, connection: str, model: str) -> None:
+        """For the open chat, or for the one the next message begins."""
+        def picked(result, refused):
+            if refused:
+                return self.refuse(refused)
+            self.chats.open["picked"] = result
+            self.where()
+            return self.say(self.words("consoleModelSet", model=one_line(model)), "g")
+        if self.chats.open and connection:
+            return self.ask("pick_model", picked, id=self.chats.open["id"], connection=connection, model=model)
+        self.connection, self.chosen = connection, model
+        self.where()
+        return self.say(self.words("consoleModelSet", model=one_line(model)), "g")
+
+    def lend(self, work) -> None:
+        """The terminal is another program's for a while."""
+        self.screen.leave()
+        self.screen.rest()
+        tty.lend(self.terminal, work)
+
     def write(self, key: Key) -> None:
         name = key.name
+        if self.menu.on() and self.menu.press(key):
+            return None
         if name == "ctrl-n":
             return self.new_chat() if self.known else None
         if name == "ctrl-d" and not self.field.text:
@@ -506,7 +573,7 @@ class Talk:
             return self.take_back(mine)
         if self.edit(key) == "send":
             return self.enter()
-        if name in ("text", "paste") and self.known and not self.working() and self.warm != (chat := (self.chats.open or {}).get("id") or "new"):
+        if name in ("text", "paste") and self.known and not self.working() and not self.menu.on() and self.warm != (chat := (self.chats.open or {}).get("id") or "new"):
             self.warm = chat  # the engine starts while the message is being written
             self.ask("warm", lambda *_: None, **({"id": chat} if self.chats.open else {}))
         return None
@@ -762,7 +829,8 @@ class Talk:
         out.append(rule(room, self.words, above))
         cursor = len(out) + place[0], place[1] + 2
         out += [[("› " if not number and not above else "  ", "g"), *line] for number, line in enumerate(lines)]
-        return [*out, rule(room, self.words, below, True), self.bottom(room)], cursor
+        out.append(rule(room, self.words, below, True))
+        return [*out, *(self.menu.lines(room, max(3, rows - 6)) if self.menu.on() else [self.bottom(room)])], cursor
 
     def tasks(self, room: int) -> list:
         """The agent's list: on one line where it fits, else how many are done and those that are not."""
@@ -795,6 +863,8 @@ class Talk:
             out.append([("· ", "d"), (self.words("consoleWillSendInput"), "d")])
         elif self.input:
             out.append([("  + " + PIPED + ", " + self.words.count("layerLines", len(self.input.splitlines())), "d")])
+        if self.files:
+            out.append(cut_line([("  + " + ", ".join(one_line(one["name"], 60) for one in self.files), "d")], room))
         if self.leaving:
             return [*out, [("! ", "y"), (self.words("consoleAgain"), "")]]
         if self.lost:

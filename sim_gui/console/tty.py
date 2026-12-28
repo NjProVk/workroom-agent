@@ -186,6 +186,19 @@ def signals(inbox) -> None:
             signal.signal(getattr(signal, name), act)
 
 
+def lend(terminal: Terminal, work) -> None:
+    """The terminal is another program's (an editor) until that ends: its keys are not read here, and its Ctrl+C is not ours."""
+    terminal.leave()
+    if terminal.thread is not None:
+        terminal.thread.join(2)
+    was = signal.signal(signal.SIGINT, lambda *_: None)
+    try:
+        work()
+    finally:
+        signal.signal(signal.SIGINT, was)
+        terminal.enter()
+
+
 def stop_for_a_while(terminal: Terminal) -> None:
     """Ctrl+Z, for a shell with jobs: the program stands still until fg, and the terminal is the shell's meanwhile."""
     terminal.leave()

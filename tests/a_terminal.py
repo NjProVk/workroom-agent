@@ -25,6 +25,7 @@ class Terminal:
         self.columns, self.rows, self.reflows, self.keeps, self.marked = columns, rows, reflows, keeps, (0, 0)
         self.above, self.lines, self.x, self.y = [], [Row() for _ in range(rows)], 0, 0
         self.waits = False  # the cursor stands behind the last column: the next sign begins a line
+        self.copies = False  # whether what is written into the clipboard is the user's wish
         self.style, self.other, self.modes, self.titles, self.shown = "", None, {"?25": True}, [], 0
 
     # What the program prints ------------------------------------------------------------------------------------------
@@ -82,7 +83,7 @@ class Terminal:
 
     def order(self, private, numbers, between, kind, system, short):
         if system is not None:
-            assert system[:2] == "2;" or system[:3] in ("11;", "10;"), f"the terminal is told {system!r}"
+            assert system[:2] == "2;" or system[:3] in ("11;", "10;") or system[:5] == "52;c;" and self.copies, f"the terminal is told {system!r}"
             self.titles += [system[2:]] if system[:2] == "2;" else []
             return
         if short:

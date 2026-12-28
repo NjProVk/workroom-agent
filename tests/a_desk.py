@@ -48,15 +48,15 @@ class Terminal:
 
 class Desk:
     """The app's side of a talk."""
-    def __init__(self, monkeypatch, columns=90, rows=30, sessions=(), settings=None, make=None, drafts=None, version="1", **about):
-        self.now, self.requests = 1000.0, []
+    def __init__(self, monkeypatch, columns=90, rows=30, sessions=(), settings=None, make=None, drafts=None, version="1", defaults=None, **about):
+        self.now, self.requests, self.paths = 1000.0, [], {}
         monkeypatch.setattr(Talk, "reach", lambda talk: None)
         monkeypatch.setattr(talk_module, "Link", lambda line, inbox: line)
         self.terminal = Terminal(columns, rows)
-        self.talk = (make or Talk)(self.terminal, Words("ru"), "/srv/shop", None, **{"branch": "main", "clock": lambda: self.now, "environment": {"TERM": "xterm-256color"}, **about})
+        self.talk = (make or Talk)(self.terminal, Words("ru"), about.pop("folder", "/srv/shop"), None, **{"branch": "main", "clock": lambda: self.now, "environment": {"TERM": "xterm-256color"}, **about})
         self.talk.begin()
         self.talk.heard("reached", self)
-        self.answer("bootstrap", {"settings": {**SETTINGS, **(settings or {})}, "sessions": list(sessions), "drafts": drafts or {}, "version": version, "defaults": {}})
+        self.answer("bootstrap", {"settings": {**SETTINGS, **(settings or {})}, "sessions": list(sessions), "drafts": drafts or {}, "version": version, "defaults": defaults or {}})
         if not about.get("chat"):
             self.answer("model_place", {"own": True})
         self.draw()
@@ -64,6 +64,8 @@ class Desk:
     # As the link ------------------------------------------------------------------------------------
     def ask(self, method, then=None, paths=None, **args):
         self.requests.append((method, args, then))
+        if paths is not None:
+            self.paths[method] = list(paths)
 
     def close(self):
         pass

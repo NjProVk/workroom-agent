@@ -80,6 +80,26 @@ def read_all(shelf, **more):
     return {row["name"]: row for row in shelf.docs()}
 
 
+def test_a_new_library_is_opened_by_several_at_once(tmp_path):
+    """The window asks what is in it while a file is being added: SQLite said "database is locked" then."""
+    wrong = []
+
+    def look(root, start):
+        start.wait()
+        try:
+            library.Shelf(root).docs()
+        except Exception as error:
+            wrong.append(repr(error))
+    for number in range(60):
+        start = threading.Barrier(4)
+        threads = [threading.Thread(target=look, args=(tmp_path / str(number), start)) for _ in range(4)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+    assert wrong == []
+
+
 def test_documents_become_passages_that_keep_their_page_and_heading(tmp_path):
     shelf = library.Shelf(tmp_path / "shelf")
     (tmp_path / "rules.md").write_text(RULES, encoding="utf-8")
