@@ -366,6 +366,42 @@ def test_a_chat_does_not_leave_from_under_the_hand(chats):
     assert chats.evaluate(ORDER)[:2] == ["new", "6"]
 
 
+@pytest.mark.parametrize("moves", [True, False])
+def test_a_new_chat_is_seen_though_the_pointer_was_left_over_the_list(chats, moves):
+    """A chat was opened there and is read for minutes: one that a schedule begins is not kept from its owner. A hand that
+    goes on moving over the list is still choosing."""
+    before = chats.evaluate(ORDER)
+    x, y = middle(row(chats, "2"))
+    chats.mouse.move(x, y)
+    chats.evaluate(LIVES, "new")
+    assert chats.evaluate(ORDER) == before
+    for step in range(13):
+        if moves:
+            chats.mouse.move(x + step % 2 * 3, y)
+        chats.wait_for_timeout(500)
+    assert (chats.evaluate(ORDER) == before) is moves
+    if not moves:
+        assert chats.evaluate(ORDER)[0] == "new"
+        # And later ones come at once: the hand is still there and does nothing.
+        chats.evaluate(LIVES, "newer")
+        assert chats.evaluate(ORDER)[:2] == ["newer", "new"]
+
+
+def test_a_press_as_the_list_settles_opens_no_other_chat(chats):
+    """The rows move under the pointer that lay there: what has come under it takes no press for its first second."""
+    x, y = middle(row(chats, "2"))
+    chats.mouse.move(x, y)
+    chats.evaluate(LIVES, "new")
+    chats.wait_for_function("document.querySelector('.session-row').dataset.id === 'new'", timeout=9000)
+    chats.wait_for_timeout(150)
+    chats.mouse.click(x, y)
+    chats.wait_for_timeout(200)
+    assert not [one for one in chats.evaluate("window.__fixture.calls") if one["method"] == "get_session"]
+    chats.wait_for_timeout(SEEN)
+    chats.mouse.click(x, y)
+    chats.wait_for_function("window.__fixture.calls.some((row) => row.method === 'get_session')")
+
+
 def test_the_list_settles_when_the_hands_are_on_the_keys(chats):
     """A pointer left lying over it while a message is written aims at nothing. Of a hand that holds Ctrl for a press that is not said."""
     before = chats.evaluate(ORDER)
@@ -379,15 +415,13 @@ def test_the_list_settles_when_the_hands_are_on_the_keys(chats):
     assert chats.evaluate(ORDER)[0] == "6"
 
 
-def test_the_list_stays_under_the_keyboard_too(chats):
-    before = chats.evaluate(ORDER)
+def test_the_keyboard_goes_along_with_its_row(chats):
+    """It needs no order that stands still: Enter opens the chat that has the focus, wherever it has gone."""
     chats.keyboard.press("Tab")
     row(chats, "2").focus()
-    chats.evaluate(LIVES, "6")
-    assert chats.evaluate(ORDER) == before
+    chats.evaluate(LIVES, "new")
+    assert chats.evaluate(ORDER)[0] == "new"
     expect(row(chats, "2")).to_be_focused()
-    chats.locator("#prompt").focus()
-    assert chats.evaluate(ORDER)[0] == "6"
 
 
 @pytest.mark.parametrize("width", [1820, 1000])
@@ -405,6 +439,10 @@ def test_the_bar_of_chosen_chats_moves_no_row(chats, width):
     expect(chats.locator(".sidebar-section-title")).to_be_hidden()
     bar, title = chats.locator("#bulk-bar").bounding_box(), chats.locator(".sidebar-section-title").bounding_box()
     assert title["y"] - 1 <= bar["y"] <= title["y"] + 4 and bar["y"] + bar["height"] <= before[0][1] + 1
+    # Chosen again, it has its buttons again; the number is seen whole beside them, and all of it is inside.
+    inside = """(node) => [...node.children, node.querySelector('b')].filter((one) => one.getClientRects().length).every((one) => { const [own, around] = [one, one.localName === 'b' ? one.parentElement : node].map((each) => each.getBoundingClientRect());
+      return own.left >= around.left - .5 && own.right <= around.right + .5; })"""
+    assert chats.locator("#bulk-bar").evaluate(inside)
 
 
 def open_chat(page):  # noqa: F811
