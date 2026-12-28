@@ -377,3 +377,37 @@ def test_a_subagents_row_that_stays_on_top_stands_apart_too(page):  # noqa: F811
     assert row.evaluate("node => getComputedStyle(node).boxShadow") != "none"
     page.evaluate(scroll, -40)
     expect(row).not_to_have_class(re.compile(r"\bstuck\b"))
+
+
+def test_what_is_folded_away_does_not_hold_the_chat_at_its_old_height(page):  # noqa: F811
+    """A long answer scrolls by itself. The browser kept it asleep when its call was folded, and the chat with it, as high as
+    it was then: once the chat had been short for a moment, it went no further than that height, and the wheel threw it back.
+    Seen on a screen at 150%, where the browser gives every list that scrolls a layer of its own."""
+    page.context.new_cdp_session(page).send("Emulation.setDeviceMetricsOverride", {"width": 1400, "height": 1200, "deviceScaleFactor": 1.5, "mobile": False})
+    page.locator('[data-action="session"][data-id="fixture-session"]').click()
+    page.evaluate("""() => { const session = window.__fixture.session, message = session.messages.at(-1);
+      session.messages = session.messages.slice(-2); session.status = 'running'; message.complete = false;
+      message.blocks = Array.from({length: 9}, (_, i) => ({type: 'tool', name: 'read_file', args: {path: 'f' + i}, state: 'done', result: 'line\\n'.repeat(60), call_id: 'c' + i}));
+      window.__fixture.emit(); }""")
+    page.wait_for_selector("#messages .tool-sequence")
+    page.evaluate("() => { const group = document.querySelector('#messages .tool-sequence'); if (!group.open) group.querySelector('summary').click(); }")
+    page.wait_for_function("() => document.querySelectorAll('#messages .tool-block').length === 9")
+    # Which list the browser took was a matter of luck: several times over.
+    told = page.evaluate("""async () => {
+      const list = document.querySelector('#conversation-scroll'), calls = [...document.querySelectorAll('#messages .tool-block')], told = [];
+      const wait = (ms) => new Promise((done) => setTimeout(done, ms)), room = () => list.scrollHeight - list.clientHeight;
+      const press = async (...which) => { for (const one of which) { calls[one].querySelector('summary').click(); await wait(90); } };
+      for (let n = 0; n < 6; n++) {
+        const short = room();
+        await press(n);
+        const old = room();
+        await press(n, n + 1, n + 2);
+        list.scrollTo({ top: 0, behavior: 'instant' });
+        list.scrollTo({ top: room(), behavior: 'smooth' });
+        for (let spent = 0; spent < 1500 && room() - list.scrollTop > 1.5; spent += 50) await wait(50);
+        told.push([short, old > 0, room() > old, room() - list.scrollTop < 2]);
+        await press(n + 1, n + 2);
+      }
+      return told;
+    }""")
+    assert told == [[0, True, True, True]] * 6

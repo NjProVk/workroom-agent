@@ -2178,6 +2178,12 @@ code {
 summary::-webkit-details-marker {
   display: none;
 }
+/* What is folded away has no layout. The browser would keep it asleep, and with a part that scrolls by itself (a long
+   answer, a field) also the list around it as high as it was then: that list, once short and grown again, scrolled no
+   further than its old height, and the wheel threw it back there. */
+details:not([open])::details-content {
+  display: none;
+}
 .thought-block summary svg,
 .tool-block summary svg {
   width: 14px;
