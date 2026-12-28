@@ -424,7 +424,7 @@ class EnvLine(Scene):
         refused = stage.wait(page.locator("#messages .lock-notice", has_text="closed to AI"), within=2.5)
         stage.caption(".env is closed to every model: it cannot look inside")
         stage.focus(refused.last, zoom=1.6)
-        add = stage.wait('#question [data-action="answer"][data-value="y"]')
+        add = stage.question()
         stage.pause(300)
         stage.caption("It may add a line. You see it whole, the secret by its name")
         stage.focus("#question", zoom=1.6)
