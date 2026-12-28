@@ -13,7 +13,7 @@ from agent_sim.core.vision import create_view_image_tool
 from agent_sim.core.config import build_chat_extra_body, llm_api_key, llm_base_url
 
 from agent_sim.core import StreamEvent, get_settings
-from agent_sim.core.run_control import RunControl, apply_user_steering, format_user_steering, get_active_control
+from agent_sim.core.run_control import RunControl, apply_user_steering, format_user_steering, get_active_control, until_stopped
 from agent_sim.models.base import load_prompt_from_model_dir
 from agent_sim.tools import get_agent_tools
 
@@ -239,7 +239,7 @@ class DeveloperAgent:
 
             async def _guarded_stream():
                 try:
-                    async for event in stream:
+                    async for event in until_stopped(stream, control):
                         yield event
                 except Exception as e:
                     from agent_sim.core.tool_errors import is_fatal_tool_error
@@ -416,6 +416,7 @@ class DeveloperAgent:
                 final_content += content_buffer
                 content_buffer = ""
 
+            cancelled = cancelled or bool(control and control.cancel.is_set())  # stopped while the model was silent
             if cancelled or not restart:
                 break
 

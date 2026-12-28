@@ -8,7 +8,7 @@ from langchain_core.messages import AIMessageChunk
 
 from agent_sim.models.base import BaseModel, load_prompt_from_model_dir
 from agent_sim.core import StreamEvent, get_settings
-from agent_sim.core.model_retry import words
+from agent_sim.core.plain_answer import plain_answer
 
 _MODEL_DIR = Path(__file__).resolve().parent
 
@@ -34,22 +34,11 @@ class DebugModel(BaseModel):
 
     async def stream(self, user_message: str) -> AsyncIterator[StreamEvent]:
         self.memory.add_user(user_message)
-        messages = self.memory.get_messages_for_llm()
-        full_content = ""
-        try:
-            async for chunk in self._llm.astream(messages):
-                if hasattr(chunk, "content") and chunk.content:
-                    full_content += chunk.content
-                    yield StreamEvent(type="content", payload=chunk.content)
-                yield StreamEvent(
-                    type="thinking",
-                    payload=json.dumps(self._chunk_to_debug_info(chunk), ensure_ascii=False, default=str),
-                )
-            if full_content:
-                self.memory.add_assistant(full_content)
-            yield StreamEvent(type="done", payload=full_content)
-        except Exception as e:
-            yield StreamEvent(type="error", payload=words(e))
+        def raw(chunk):
+            return json.dumps(self._chunk_to_debug_info(chunk), ensure_ascii=False, default=str)
+
+        async for event in plain_answer(self, self.memory.get_messages_for_llm(), raw):
+            yield event
 
 
 MODEL_CLASS = DebugModel

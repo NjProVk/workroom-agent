@@ -70,6 +70,15 @@ def handle_slash(user_input: str, mode, mode_name: str, list_skills) -> bool:
     return True
 
 
+def only_between_answers(text: str) -> str | None:
+    """What a person is told whose command has come while the agent works and waits for its answer; None for a message (it may
+    well begin with a path)."""
+    command = text.strip().split(maxsplit=1)[0].lower() if text.strip() else ""
+    if command in COMMANDS or command in _HANDLERS or command in ("/exit", "/quit"):
+        return f"{t('system')} {t('cmd.afterAnswer', command=command)}"
+    return None
+
+
 def _set_project(args, mode, mode_name, list_skills):
     from agent_sim.core import set_files_base_path
     if not args:

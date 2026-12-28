@@ -200,7 +200,8 @@ def test_tui_prompt_uses_input_pane_and_restores_draft():
         ui = TurnTUI(RunControl())
         ui.input_buffer.text = "draft text"
         question = asyncio.create_task(ui._ask("confirm", "Proceed?", False))
-        await asyncio.sleep(0)
+        while ui._pending_prompt is None:
+            await asyncio.sleep(0)
         ui.input_buffer.text = "y"
         ui.kb.get_bindings_for_keys((Keys.ControlM,))[0].handler(None)
         assert await question is True

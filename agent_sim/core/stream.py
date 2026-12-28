@@ -10,6 +10,7 @@ StreamEventType = Literal[
     "tool_result",
     "content",
     "done",
+    "ended",  # the turn ended without the answer it should have: {"reason": empty, content_filter, length, too_long}
     "error",
     "stats",
     "status",

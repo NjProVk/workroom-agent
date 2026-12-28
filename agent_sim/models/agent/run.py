@@ -17,6 +17,7 @@ from agent_sim.core import StreamEvent, get_settings, build_chat_extra_body, llm
 from agent_sim.core.config import llm_base_url
 from agent_sim.core.model_retry import words
 from agent_sim.core.subagents import too_long
+from agent_sim.core.plain_answer import ENDED_NOTES, INTERRUPTED, how_ended
 from agent_sim.core.llm_stream import (
     extract_prompt_cache_tokens,
     extract_tokens,
@@ -32,23 +33,6 @@ from agent_sim.rag import RAGManager
 from agent_sim.tools import get_agent_tools, get_planning_tools
 
 _MODEL_DIR = Path(__file__).resolve().parent
-
-
-# What the history keeps of a turn that ended without the answer it should have (the reader is told in
-# their own language).
-ENDED_NOTES = {
-    "empty": "[The answer is empty: the model wrote no text.]",
-    "content_filter": "[No answer: the model server's content filter withheld it.]",
-    "length": "[The answer was cut off at the model's output limit.]",
-    "too_long": "[No answer: the conversation is longer than the model's context.]",
-}
-HOW_ENDED = {"length": "length", "max_tokens": "length", "content_filter": "content_filter", "safety": "content_filter",
-             "refusal": "content_filter"}
-
-
-def _how_ended(message) -> str:
-    metadata = getattr(message, "response_metadata", None) or {}
-    return HOW_ENDED.get(str(metadata.get("finish_reason") or metadata.get("stop_reason") or "").lower(), "")
 
 
 async def _no_plan():
@@ -643,7 +627,7 @@ class AgentModel(BaseModel):
             final = f"The plan of this turn:\n{plan_snip}"
         notes = [final] if final else []
         if cancelled:
-            notes.append("[Interrupted by user — partial results kept in memory.]")
+            notes.append(INTERRUPTED)
         if error:
             notes.append(f"[Error: {error}]")
         if ended:
@@ -930,7 +914,7 @@ class AgentModel(BaseModel):
                             msg, metadata = event_data
                             if not isinstance(msg, AIMessage):
                                 continue  # what the graph itself adds is not the model's answer
-                            ended = _how_ended(msg) or ended
+                            ended = how_ended(msg) or ended
 
                             if usage.add(msg) and control:
                                 control.update_stats(in_tok=usage.input)

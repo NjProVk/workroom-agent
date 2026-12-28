@@ -10,7 +10,7 @@ from langgraph.graph import END, START, StateGraph
 
 from agent_sim.core import StreamEvent, fetch_model_info, get_settings
 from agent_sim.core.model_retry import words
-from agent_sim.core.run_control import RunControl, format_user_steering, get_active_control
+from agent_sim.core.run_control import RunControl, format_user_steering, get_active_control, until_stopped
 from agent_sim.models.base import BaseModel
 from agent_sim.models.orchestrator.developer.agent import DeveloperAgent
 from agent_sim.models.orchestrator.enhancer.agent import EnhancerAgent
@@ -429,14 +429,12 @@ class OrchestratorModel(BaseModel):
             if control and control.cancel.is_set():
                 cancelled = True
             else:
-                async for ev in self._enhancer.enhance_stream(
+                async for ev in until_stopped(self._enhancer.enhance_stream(
                     user_request=runtime_state.get("user_request", ""),
                     chat_context=runtime_state.get("chat_context", ""),
-                ):
-                    if control and control.cancel.is_set():
-                        cancelled = True
-                        break
+                ), control):
                     yield ev
+                cancelled = bool(control and control.cancel.is_set())
                 if not cancelled:
                     runtime_state["spec"] = self._enhancer.last_result
                 yield StreamEvent(type="thinking_done", payload="")
@@ -460,11 +458,9 @@ class OrchestratorModel(BaseModel):
             elif not cancelled:
                 yield StreamEvent(type="thinking", payload="[planner] Decomposing into tasks…\n")
                 spec = runtime_state.get("spec", "") or runtime_state.get("user_request", "")
-                async for ev in self._planner.plan_stream(spec=spec):
-                    if control and control.cancel.is_set():
-                        cancelled = True
-                        break
+                async for ev in until_stopped(self._planner.plan_stream(spec=spec), control):
                     yield ev
+                cancelled = bool(control and control.cancel.is_set())
                 if not cancelled:
                     tasks = list(self._planner.last_result)
                     if not tasks:
@@ -506,17 +502,15 @@ class OrchestratorModel(BaseModel):
                 yield StreamEvent(type="thinking", payload="[reviewer] Checking task result…\n")
                 task = tasks[idx]
                 retry_count = int(runtime_state.get("retry_count", 0) or 0)
-                async for ev in self._reviewer.review_stream(
+                async for ev in until_stopped(self._reviewer.review_stream(
                     spec=str(runtime_state.get("spec", "") or ""),
                     task=task,
                     developer_result=str(runtime_state.get("current_task_result", "") or ""),
                     retry_count=retry_count,
-                ):
-                    if control and control.cancel.is_set():
-                        cancelled = True
-                        break
+                ), control):
                     yield ev
-                if cancelled:
+                if control and control.cancel.is_set():
+                    cancelled = True
                     break
 
                 review = self._reviewer.last_result

@@ -5,7 +5,6 @@ from agent_sim.core.i18n import t
 
 import re
 import asyncio
-import sys
 import threading
 import time
 from contextlib import contextmanager
@@ -23,14 +22,16 @@ from agent_sim.core.llm_stream import format_cache_stats_suffix
 from agent_sim.core.run_control import RunControl
 from agent_sim.core.debug import ignored as _ignored
 from agent_sim.core.vocabulary import encoding
+from agent_sim.ui.live_keys import LiveKeys
 
 console = Console()
 cl100k_base = encoding()
 
 # Active stream UI hooks — ask_user / Confirm must suspend Live + key thread
-# or panels get half-erased and msvcrt steals Prompt.ask input.
+# or panels get half-erased and the key thread takes what is typed as the answer.
 _stream_suspend: Callable[[], None] | None = None
 _stream_resume: Callable[[], None] | None = None
+_live_keys: LiveKeys | None = None  # the keyboard of the turn in progress
 _stream_suspend_depth = 0
 _stream_suspend_lock = threading.Lock()
 
@@ -61,6 +62,23 @@ def suspend_stream_ui() -> Iterator[None]:
                 resume()
             except Exception as error:
                 _ignored("ui/console.py:62", error)
+
+
+def question_shown(over: Callable[[], bool] = lambda: False) -> None:
+    """A question is on the screen now: it may be answered once the keyboard rests (LiveKeys.settle). over: the question is
+    not waited for any more."""
+    keys = _live_keys
+    if keys is not None:
+        keys.settle(over)
+        return
+    # Asked between two turns (on leaving): what was typed before it is nobody's message.
+    keys = LiveKeys(RunControl())
+    keys.start()
+    try:
+        keys.settle(over)
+    finally:
+        keys.stop()
+
 
 _THINK_BLOCK = re.compile(r"<think>[\s\S]*?</think>", re.IGNORECASE)
 _THINK_OPEN = re.compile(r"<think>", re.IGNORECASE)
@@ -344,173 +362,6 @@ def _format_tool_result(payload: dict) -> str:
     return f"[Tool result: {name}]\n{content}"
 
 
-class _KeyFooter:
-    """Thread-safe key capture rendered inside Rich Live footer."""
-
-    def __init__(self, control: RunControl | None):
-        from prompt_toolkit.buffer import Buffer
-        self.control = control
-        self.lock = threading.Lock()
-        self._editor = Buffer()
-        self._stop = threading.Event()
-        self._paused = threading.Event()
-        self._thread: threading.Thread | None = None
-        self.dirty = False
-
-    @property
-    def buffer(self):
-        return self._editor.text
-
-    @buffer.setter
-    def buffer(self, value):
-        from prompt_toolkit.document import Document
-        self._editor.document = Document(value, len(value))
-
-    def _edit_key(self, key):
-        from agent_sim.ui.editing import delete_word
-        with self.lock:
-            editor = self._editor
-            if key == "undo":
-                editor.undo()
-            elif key == "redo":
-                editor.redo()
-            elif key in ("left", "right", "word-left", "word-right", "home", "end"):
-                if key == "home":
-                    editor.cursor_position = 0
-                elif key == "end":
-                    editor.cursor_position = len(editor.text)
-                elif key == "word-left":
-                    editor.cursor_position += editor.document.find_start_of_previous_word() or -editor.cursor_position
-                elif key == "word-right":
-                    editor.cursor_position += editor.document.find_next_word_ending() or len(editor.text) - editor.cursor_position
-                else:
-                    editor.cursor_position = max(0, min(len(editor.text), editor.cursor_position + (1 if key == "right" else -1)))
-            else:
-                editor.save_to_undo_stack()
-                if key == "backspace":
-                    editor.delete_before_cursor(1)
-                elif key == "delete":
-                    editor.delete(1)
-                elif key in ("word-backspace", "word-delete"):
-                    delete_word(editor, backward=key == "word-backspace")
-                elif key == "clear":
-                    editor.text = ""
-                else:
-                    editor.insert_text(key)
-            self.dirty = True
-
-    def start(self) -> None:
-        if sys.platform != "win32" or self.control is None:
-            return
-        self._stop.clear()
-        self._paused.clear()
-        self._thread = threading.Thread(target=self._win_loop, name="live-keys", daemon=True)
-        self._thread.start()
-
-    def stop(self) -> None:
-        self._paused.clear()
-        self._stop.set()
-        if self._thread is not None:
-            self._thread.join(timeout=0.5)
-            self._thread = None
-
-    def pause(self) -> None:
-        """Release console input so Prompt.ask / Confirm can read stdin."""
-        self._paused.set()
-
-    def resume(self) -> None:
-        self._paused.clear()
-
-    def footer_text(self, tps: float = 0.0) -> Text:
-        with self.lock:
-            pos = self._editor.cursor_position
-            typed = self.buffer[:pos] + "▋" + self.buffer[pos:]
-        model = ""
-        ctx = ""
-        if self.control:
-            model = self.control.model_name or ""
-            if self.control.ctx_limit > 0:
-                pct = self.control.ctx_percent() or 0.0
-                ctx = f"  ctx {self.control.ctx_used:,}/{self.control.ctx_limit:,} ({pct:.1f}%)"
-        left = f"› {typed}"
-        right = "Ctrl+K=stop tool  ·  Ctrl+P=stop turn  ·  Enter=inject"
-        if model:
-            right = f"{model}{ctx}  ·  {right}"
-        if tps > 0:
-            right = f"{tps:.1f} t/s  ·  {right}"
-        return Text.assemble(
-            (left, "bold yellow"),
-            ("\n", ""),
-            (right, "dim"),
-        )
-
-    def _win_loop(self) -> None:
-        import msvcrt
-
-        while not self._stop.is_set():
-            try:
-                if self._paused.is_set():
-                    time.sleep(0.05)
-                    continue
-                if not msvcrt.kbhit():
-                    time.sleep(0.03)
-                    continue
-                ch = msvcrt.getwch()
-
-                if ch == "\x0b":  # Ctrl+K: only the most recently started active tool
-                    if self.control:
-                        print("\n" + self.control.request_tool_cancel(), flush=True)
-                    with self.lock:
-                        self.dirty = True
-                    continue
-
-                # Ctrl+P → stop current turn (NOT Ctrl+C — that kills the whole process)
-                if ch == "\x10":
-                    if self.control:
-                        self.control.request_cancel()
-                        print("\n⏹ Stop requested (Ctrl+P)…", flush=True)
-                    with self.lock:
-                        self.dirty = True
-                    continue
-
-                # Esc → only clear inject draft, never cancel
-                if ch == "\x1b":
-                    self._edit_key("clear")
-                    continue
-
-                if ch in ("\x00", "\xe0"):
-                    scan = msvcrt.getwch()
-                    key = {"K": "left", "M": "right", "G": "home", "O": "end", "S": "delete",
-                           "\x73": "word-left", "\x74": "word-right", "\x93": "word-delete"}.get(scan)
-                    if key:
-                        self._edit_key(key)
-                    continue
-
-                if ch in ("\r", "\n"):
-                    with self.lock:
-                        text = self.buffer.strip()
-                        self._editor.reset()
-                        self.dirty = True
-                    if text and self.control:
-                        response = self.control.handle_runtime_command(text)
-                        if response is not None:
-                            print("\n" + response, flush=True)
-                        else:
-                            self.control.push_inject(text)
-                            print(f"\n↳ injected → AI: {text}", flush=True)
-                    continue
-
-                if ch in ("\x08", "\x7f", "\x17", "\x1a", "\x19"):
-                    self._edit_key({"\x08": "backspace", "\x7f": "word-backspace", "\x17": "word-backspace",
-                                    "\x1a": "undo", "\x19": "redo"}[ch])
-                    continue
-
-                if ch.isprintable():
-                    self._edit_key(ch)
-            except Exception:
-                time.sleep(0.05)
-
-
 def _window_text(text: str, max_lines: int = 14) -> str:
     """Keep Live body short so the › footer is never ellipsis-cropped."""
     lines = text.splitlines() or [""]
@@ -558,7 +409,7 @@ async def print_stream(
     control: RunControl | None = None,
     use_live: bool = True,
 ) -> str:
-    global _stream_suspend, _stream_resume, _stream_suspend_depth
+    global _stream_suspend, _stream_resume, _stream_suspend_depth, _live_keys
 
     full_content = ""
     current_block = ""
@@ -574,7 +425,7 @@ async def print_stream(
     current_tps = 0.0
     want_footer_after_suspend = False
 
-    keys = _KeyFooter(control)
+    keys = LiveKeys(control)
     keys.start()
     live_transient = False
 
@@ -740,16 +591,15 @@ async def print_stream(
 
     _stream_suspend = suspend_ui
     _stream_resume = resume_ui
-
-    import asyncio
+    _live_keys = keys
 
     async def footer_pump() -> None:
         nonlocal want_footer_after_suspend
-        while not keys._stop.is_set():
+        while True:
             if (
                 want_footer_after_suspend
                 and _stream_suspend_depth == 0
-                and not keys._paused.is_set()
+                and not keys.paused
             ):
                 want_footer_after_suspend = False
                 if live is None:
@@ -760,7 +610,7 @@ async def print_stream(
             if (
                 live is not None
                 and keys.dirty
-                and not keys._paused.is_set()
+                and not keys.paused
                 and _stream_suspend_depth == 0
             ):
                 keys.dirty = False
@@ -917,7 +767,10 @@ async def print_stream(
             _stream_suspend = None
             _stream_resume = None
             _stream_suspend_depth = 0
+        _live_keys = None
         keys.stop()
+        if control:
+            control.draft = keys.buffer  # what was not sent yet stays in the message line
         pump_task.cancel()
         try:
             await pump_task

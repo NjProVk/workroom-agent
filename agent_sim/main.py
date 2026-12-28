@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from prompt_toolkit.completion import Completer, Completion
@@ -265,6 +266,9 @@ class SlashCommandCompleter(Completer):
                 )
 
 
+LEAVE_AGAIN = 2.0  # seconds in which a second Ctrl+C on an empty line leaves
+
+
 async def run_loop(
     mode_name: str,
     use_rag: bool,
@@ -319,8 +323,14 @@ async def run_loop(
         control.ui_mode = get_settings().ui_mode
         control._ui_initialized = True
     from agent_sim.core.chat_commands import handle_chat_control
+    from agent_sim.ui.slash_commands import only_between_answers
 
-    control.runtime_command_handler = lambda text: handle_chat_control(text, mode, control)
+    def runtime_command(text):
+        response = handle_chat_control(text, mode, control)
+        return only_between_answers(text) if response is None and control.running else response
+
+    control.runtime_command_handler = runtime_command
+    control.takes_messages = mode_name not in ("chat", "debug")
     from agent_sim.core.hooks import dispatch
     dispatch("session_start", {"mode": mode_name, "model": model or "default"})
     with debug_span("fetch_model_info"):
@@ -358,7 +368,7 @@ async def run_loop(
     )
     print(
         "Type a message and Enter.\n"
-        "During generation: Ctrl+K=stop tool · Ctrl+P=stop turn · Enter=inject · Esc=clear draft.\n"
+        + t("keys.hint") + "\n"
         "/help for commands.\n"
     )
 
@@ -394,17 +404,31 @@ async def run_loop(
         await _handle_user_text(single_message)
         return mode, control
 
+    draft, waiting, asked_to_leave = "", [], 0.0
     while True:
-        try:
-            prompt_text = HTML("<b><ansicyan>You:</ansicyan></b> ")
-            user_input = await session.prompt_async(
-                prompt_text,
-                bottom_toolbar=control.toolbar_parts,
-            )
-            user_input = user_input.strip()
-        except (EOFError, KeyboardInterrupt):
-            print("\nBye.")
-            break
+        if waiting:  # sent after the agent's last step: it goes now, as it would have then
+            user_input, waiting = "\n\n".join(waiting), []
+            print(f"\nYou: {user_input}")
+        else:
+            try:
+                prompt_text = HTML("<b><ansicyan>You:</ansicyan></b> ")
+                user_input = await session.prompt_async(
+                    prompt_text,
+                    bottom_toolbar=control.toolbar_parts,
+                    default=draft,
+                )
+                user_input, draft = user_input.strip(), ""
+            except EOFError:
+                print("\nBye.")
+                break
+            except KeyboardInterrupt:
+                draft, now = "", time.monotonic()
+                if now - asked_to_leave < LEAVE_AGAIN:
+                    print("Bye.")
+                    break
+                asked_to_leave = now
+                print(t("keys.leaveAgain"))
+                continue
 
         if not user_input:
             continue
@@ -412,6 +436,10 @@ async def run_loop(
         keep = await _handle_user_text(user_input)
         if not keep:
             break
+        draft, control.draft = control.draft, ""
+        waiting, control.left_over = control.left_over, []
+        if control.outcome:  # stopped or failed: what was written waits for the person's Enter
+            draft, waiting = "\n\n".join([*waiting, *([draft] if draft else [])]), []
 
     return mode, control
 
