@@ -162,10 +162,18 @@ def test_tasks_one_after_another(desk):
 
 
 def test_watchers_rest_and_watch_again(desk):
+    from sim_gui import i18n
+    from sim_gui.services import watchers
+    from sim_gui.watch_words import Words as Said
     one = desk("/дозорные")
-    row = {"id": "w", "name": "Сайт", "said": ["Каждые 5 мин", "сайт отвечает"], "paused": False, "state": {"trouble": None, "why": ""}}
+    kept = watchers.clean({"name": "Новые счета", "source": {"kind": "folder", "folder": "/srv/bills", "mask": "*.txt"}, "match": "any", "when": [{"is": "new"}], "do": [{"do": "app"}], "every": 60})
+    settings = type("Settings", (), {"values": {"language": "ru"}, "text": lambda _self, key: i18n.text("ru", key)})()
+    said = Said(type("Bridge", (), {"settings": settings})()).all(kept)  # as the app says it (watch_hub.py)
+    row = {**kept, "id": "w", "said": said, "paused": False, "state": {"trouble": None, "why": "", "started": True, "last": "march.txt"}}
     one.answer("watchers", {"watchers": [row]})
-    assert one.shows("Сайт   смотрит") and one.shows("Каждые 5 мин; сайт отвечает")
+    assert one.shows("Новые счета   смотрит") and any(line.endswith("Папка, раз в минуту") for line in one.lines)
+    assert one.shows("/srv/bills (*.txt)") and one.shows("Скажу, когда появится новое. Сейчас: march.txt") and one.shows("Сделать: Сообщить в приложении")
+    assert not any(sign in line for line in one.lines for sign in "[]{}")
     one.press("\r")
     assert one.wanted("watchers")[-1] == {"action": "pause", "id": "w"}
     one.answer("watchers", {"watchers": [{**row, "paused": True}]})
