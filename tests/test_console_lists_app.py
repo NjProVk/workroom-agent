@@ -56,11 +56,11 @@ class Over:
         return got[0][0]
 
     def opens(self, command):
-        self.talk.page = None
+        self.talk.page = self.talk.pick = None
         self.talk.field.put(command)
         self.talk.heard("keys", "\r")
         self.settle()
-        assert self.talk.page is not None, command
+        assert self.talk.page is not None or self.talk.pick is not None, command
         return "\n".join(line.replace("\u00a0", " ") for line in self.terminal.glass.seen())
 
 
