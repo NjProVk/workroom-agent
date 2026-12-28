@@ -315,4 +315,7 @@ def test_each_way_of_installing_has_its_own_command(tmp_path, monkeypatch):
     if os.name != "nt":
         (tmp_path / "W.AppImage").write_text("", encoding="utf-8")
         monkeypatch.setenv("APPIMAGE", str(tmp_path / "W.AppImage"))
+        monkeypatch.setenv("APPDIR", str(root.parent))  # an image says both, and our files lie on its disk
         assert own_command.own_command("--help") == f"{tmp_path}/W.AppImage --cli --help"
+        monkeypatch.setenv("APPDIR", str(tmp_path / "editor"))  # a terminal inside an editor that is an image itself: its words, not ours
+        assert own_command.own_command("") == quoted(built) + " --cli"
