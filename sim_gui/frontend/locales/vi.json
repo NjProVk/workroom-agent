@@ -6376,7 +6376,7 @@
   "consoleModeAsk": "Làm việc thế nào?",
   "consoleModeWhen": "Có tác dụng từ tin nhắn sau, cả ở các cuộc trò chuyện khác.",
   "consoleModeSet": "Chế độ: {mode}. Có tác dụng từ tin nhắn sau.",
-  "consoleMode_agent": "tự đọc, sửa và chạy",
+  "consoleMode_agent": "tự sửa tệp và chạy lệnh",
   "consoleMode_chat": "chỉ trả lời, không dùng công cụ",
   "consoleMode_orchestrator": "chia nhiệm vụ và kiểm tra từng phần",
   "consoleMode_debug": "cuộc trò chuyện hiện cả câu trả lời thô của mô hình",
@@ -6531,5 +6531,7 @@
     "exit": "đóng rời khỏi"
   },
   "consoleSaveTitle": "Lưu cuộc trò chuyện",
-  "consoleAnswersAnew": "trả lời lại"
+  "consoleAnswersAnew": "trả lời lại",
+  "plainNoCommand": "Không có lệnh {name}. Gần giống: {near}",
+  "plainList": "Nhập số của dòng, từ cần tìm hoặc tên phím (enter, del, ctrl+n, <, >). Dòng trống đóng danh sách."
 }

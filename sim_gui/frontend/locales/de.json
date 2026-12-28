@@ -6425,7 +6425,7 @@
   "consoleModeAsk": "Wie soll gearbeitet werden?",
   "consoleModeWhen": "Gilt ab der nächsten Nachricht, auch in den anderen Chats.",
   "consoleModeSet": "Modus: {mode}. Gilt ab der nächsten Nachricht.",
-  "consoleMode_agent": "liest, ändert und startet selbst",
+  "consoleMode_agent": "ändert Dateien und startet Befehle selbst",
   "consoleMode_chat": "antwortet nur, ohne Werkzeuge",
   "consoleMode_orchestrator": "teilt die Aufgabe auf und prüft jeden Teil",
   "consoleMode_debug": "ein Chat, der auch die Rohantworten des Modells zeigt",
@@ -6580,5 +6580,7 @@
     "exit": "verlassen schließen"
   },
   "consoleSaveTitle": "Das Gespräch speichern",
-  "consoleAnswersAnew": "antwortet neu"
+  "consoleAnswersAnew": "antwortet neu",
+  "plainNoCommand": "Den Befehl {name} gibt es nicht. Ähnlich: {near}",
+  "plainList": "Geben Sie die Nummer einer Zeile, ein Suchwort oder eine Taste mit ihrem Namen ein (enter, del, ctrl+n, <, >). Eine leere Zeile schließt die Liste."
 }

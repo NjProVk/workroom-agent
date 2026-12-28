@@ -6425,7 +6425,7 @@
   "consoleModeAsk": "काम कैसे हो?",
   "consoleModeWhen": "अगले संदेश से लागू, दूसरी चैट में भी।",
   "consoleModeSet": "मोड: {mode}। अगले संदेश से लागू।",
-  "consoleMode_agent": "ख़ुद पढ़ता, बदलता और चलाता है",
+  "consoleMode_agent": "ख़ुद फ़ाइलें बदलता और कमांड चलाता है",
   "consoleMode_chat": "सिर्फ़ जवाब देती है, टूल के बिना",
   "consoleMode_orchestrator": "काम बाँटता है और हर हिस्सा जाँचता है",
   "consoleMode_debug": "ऐसी चैट जो मॉडल के मूल जवाब भी दिखाती है",
@@ -6580,5 +6580,7 @@
     "exit": "बंद करें निकलें"
   },
   "consoleSaveTitle": "बातचीत सहेजें",
-  "consoleAnswersAnew": "नए सिरे से जवाब"
+  "consoleAnswersAnew": "नए सिरे से जवाब",
+  "plainNoCommand": "{name} नाम का कोई कमांड नहीं है। मिलते-जुलते: {near}",
+  "plainList": "पंक्ति की संख्या, खोजने का शब्द या कुंजी का नाम लिखें (enter, del, ctrl+n, <, >)। ख़ाली पंक्ति सूची बंद करती है।"
 }

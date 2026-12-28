@@ -6459,7 +6459,7 @@
   "consoleModeAsk": "Comment travailler ?",
   "consoleModeWhen": "Vaut dès le prochain message, dans les autres discussions aussi.",
   "consoleModeSet": "Mode : {mode}. Vaut dès le prochain message.",
-  "consoleMode_agent": "lit, modifie et exécute seul",
+  "consoleMode_agent": "modifie les fichiers et lance les commandes de lui-même",
   "consoleMode_chat": "répond seulement, sans outils",
   "consoleMode_orchestrator": "découpe la tâche et vérifie chaque partie",
   "consoleMode_debug": "une discussion qui montre aussi les réponses brutes du modèle",
@@ -6614,5 +6614,7 @@
     "exit": "sortir fermer"
   },
   "consoleSaveTitle": "Enregistrer la discussion",
-  "consoleAnswersAnew": "répond de nouveau"
+  "consoleAnswersAnew": "répond de nouveau",
+  "plainNoCommand": "La commande {name} n’existe pas. Proches : {near}",
+  "plainList": "Tapez le numéro d’une ligne, un mot à chercher ou une touche par son nom (enter, del, ctrl+n, <, >). Une ligne vide ferme la liste."
 }

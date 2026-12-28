@@ -6523,7 +6523,7 @@
   "consoleModeAsk": "Jak pracować?",
   "consoleModeWhen": "Obowiązuje od następnej wiadomości, w innych czatach też.",
   "consoleModeSet": "Tryb: {mode}. Obowiązuje od następnej wiadomości.",
-  "consoleMode_agent": "sam czyta, edytuje i uruchamia",
+  "consoleMode_agent": "sam zmienia pliki i uruchamia polecenia",
   "consoleMode_chat": "tylko odpowiada, bez narzędzi",
   "consoleMode_orchestrator": "dzieli zadanie i sprawdza każdą część",
   "consoleMode_debug": "czat, który pokazuje też surowe odpowiedzi modelu",
@@ -6678,5 +6678,7 @@
     "exit": "zamknij wyjdź opuść"
   },
   "consoleSaveTitle": "Zapisz rozmowę",
-  "consoleAnswersAnew": "odpowiada od nowa"
+  "consoleAnswersAnew": "odpowiada od nowa",
+  "plainNoCommand": "Nie ma polecenia {name}. Podobne: {near}",
+  "plainList": "Wpisz numer wiersza, szukane słowo albo nazwę klawisza (enter, del, ctrl+n, <, >). Pusty wiersz zamyka listę."
 }

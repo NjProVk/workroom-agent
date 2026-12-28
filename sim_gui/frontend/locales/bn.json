@@ -6425,7 +6425,7 @@
   "consoleModeAsk": "কীভাবে কাজ হবে?",
   "consoleModeWhen": "পরের বার্তা থেকে কার্যকর, অন্য চ্যাটেও।",
   "consoleModeSet": "মোড: {mode}। পরের বার্তা থেকে কার্যকর।",
-  "consoleMode_agent": "নিজেই পড়ে, বদলায় ও চালায়",
+  "consoleMode_agent": "নিজেই ফাইল বদলায় ও কমান্ড চালায়",
   "consoleMode_chat": "শুধু উত্তর দেয়, টুল ছাড়া",
   "consoleMode_orchestrator": "কাজ ভাগ করে প্রতিটি অংশ যাচাই করে",
   "consoleMode_debug": "এমন চ্যাট, যা মডেলের মূল উত্তরও দেখায়",
@@ -6580,5 +6580,7 @@
     "exit": "বেরিয়ে যান বন্ধ"
   },
   "consoleSaveTitle": "কথোপকথন সংরক্ষণ করুন",
-  "consoleAnswersAnew": "নতুন করে উত্তর দেয়"
+  "consoleAnswersAnew": "নতুন করে উত্তর দেয়",
+  "plainNoCommand": "{name} নামে কোনো কমান্ড নেই। কাছাকাছি: {near}",
+  "plainList": "সারির নম্বর, খোঁজার শব্দ বা কী-এর নাম লিখুন (enter, del, ctrl+n, <, >)। খালি লাইন তালিকা বন্ধ করে।"
 }

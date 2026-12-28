@@ -6376,7 +6376,7 @@
   "consoleModeAsk": "어떻게 작업할까요?",
   "consoleModeWhen": "다음 메시지부터 적용되며 다른 채팅에도 적용됩니다.",
   "consoleModeSet": "모드: {mode}. 다음 메시지부터 적용됩니다.",
-  "consoleMode_agent": "직접 읽고, 편집하고, 실행합니다",
+  "consoleMode_agent": "직접 파일을 바꾸고 명령을 실행합니다",
   "consoleMode_chat": "도구 없이 답변만 합니다",
   "consoleMode_orchestrator": "작업을 나누고 부분마다 확인합니다",
   "consoleMode_debug": "모델의 원본 답변도 보여 주는 채팅",
@@ -6531,5 +6531,7 @@
     "exit": "나가기 닫기"
   },
   "consoleSaveTitle": "대화 저장",
-  "consoleAnswersAnew": "다시 답합니다"
+  "consoleAnswersAnew": "다시 답합니다",
+  "plainNoCommand": "{name} 명령이 없습니다. 비슷한 명령: {near}",
+  "plainList": "줄 번호, 찾을 단어 또는 키 이름을 입력하세요 (enter, del, ctrl+n, <, >). 빈 줄을 입력하면 목록이 닫힙니다."
 }

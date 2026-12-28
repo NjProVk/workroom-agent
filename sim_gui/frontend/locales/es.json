@@ -6459,7 +6459,7 @@
   "consoleModeAsk": "¿Cómo trabajar?",
   "consoleModeWhen": "Vale desde el próximo mensaje, también en los demás chats.",
   "consoleModeSet": "Modo: {mode}. Vale desde el próximo mensaje.",
-  "consoleMode_agent": "lee, edita y ejecuta por su cuenta",
+  "consoleMode_agent": "cambia archivos y ejecuta comandos por su cuenta",
   "consoleMode_chat": "solo responde, sin herramientas",
   "consoleMode_orchestrator": "divide la tarea y comprueba cada parte",
   "consoleMode_debug": "un chat que muestra también las respuestas sin procesar del modelo",
@@ -6614,5 +6614,7 @@
     "exit": "cerrar dejar"
   },
   "consoleSaveTitle": "Guardar la conversación",
-  "consoleAnswersAnew": "responde de nuevo"
+  "consoleAnswersAnew": "responde de nuevo",
+  "plainNoCommand": "No existe el comando {name}. Parecidos: {near}",
+  "plainList": "Escribe el número de una línea, una palabra para buscar o una tecla por su nombre (enter, del, ctrl+n, <, >). Una línea vacía cierra la lista."
 }

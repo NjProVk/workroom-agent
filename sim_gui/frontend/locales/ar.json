@@ -6621,7 +6621,7 @@
   "consoleModeAsk": "كيف يكون العمل؟",
   "consoleModeWhen": "يسري من الرسالة التالية، وفي المحادثات الأخرى أيضًا.",
   "consoleModeSet": "الوضع: {mode}. يسري من الرسالة التالية.",
-  "consoleMode_agent": "يقرأ ويعدّل ويشغّل بنفسه",
+  "consoleMode_agent": "يغيّر الملفات ويشغّل الأوامر بنفسه",
   "consoleMode_chat": "يجيب فقط، دون أدوات",
   "consoleMode_orchestrator": "يقسم المهمة ويتحقق من كل جزء",
   "consoleMode_debug": "محادثة تعرض أيضًا ردود النموذج الخام",
@@ -6776,5 +6776,7 @@
     "exit": "إغلاق مغادرة"
   },
   "consoleSaveTitle": "حفظ المحادثة",
-  "consoleAnswersAnew": "يجيب من جديد"
+  "consoleAnswersAnew": "يجيب من جديد",
+  "plainNoCommand": "لا يوجد أمر {name}. أوامر قريبة منه: {near}",
+  "plainList": "اكتب رقم سطر أو كلمة للبحث أو اسم مفتاح ‎(enter, del, ctrl+n, <, >)‎. السطر الفارغ يغلق القائمة."
 }

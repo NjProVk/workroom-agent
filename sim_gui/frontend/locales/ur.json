@@ -6425,7 +6425,7 @@
   "consoleModeAsk": "کام کیسے ہو؟",
   "consoleModeWhen": "اگلے پیغام سے لاگو، دوسری چیٹس میں بھی۔",
   "consoleModeSet": "موڈ: {mode}۔ اگلے پیغام سے لاگو۔",
-  "consoleMode_agent": "خود پڑھتا، بدلتا اور چلاتا ہے",
+  "consoleMode_agent": "خود فائلیں بدلتا اور کمانڈز چلاتا ہے",
   "consoleMode_chat": "صرف جواب دیتی ہے، ٹولز کے بغیر",
   "consoleMode_orchestrator": "کام بانٹتا ہے اور ہر حصہ جانچتا ہے",
   "consoleMode_debug": "ایسی چیٹ جو ماڈل کے خام جواب بھی دکھاتی ہے",
@@ -6580,5 +6580,7 @@
     "exit": "بند کریں نکلیں"
   },
   "consoleSaveTitle": "گفتگو محفوظ کریں",
-  "consoleAnswersAnew": "نئے سرے سے جواب"
+  "consoleAnswersAnew": "نئے سرے سے جواب",
+  "plainNoCommand": "{name} نام کی کوئی کمانڈ نہیں۔ ملتی جلتی: {near}",
+  "plainList": "سطر کا نمبر، تلاش کا لفظ یا کلید کا نام لکھیں ‎(enter, del, ctrl+n, <, >)‎۔ خالی سطر فہرست بند کرتی ہے۔"
 }

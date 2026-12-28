@@ -6376,7 +6376,7 @@
   "consoleModeAsk": "以什么方式工作？",
   "consoleModeWhen": "从下一条消息起生效，其他聊天也一样。",
   "consoleModeSet": "模式：{mode}。从下一条消息起生效。",
-  "consoleMode_agent": "自己阅读、编辑和运行",
+  "consoleMode_agent": "自己修改文件、运行命令",
   "consoleMode_chat": "只回答，不使用工具",
   "consoleMode_orchestrator": "拆分任务，并逐一检查",
   "consoleMode_debug": "同时显示模型原始回答的聊天",
@@ -6531,5 +6531,7 @@
     "exit": "离开 关闭"
   },
   "consoleSaveTitle": "保存对话",
-  "consoleAnswersAnew": "重新回答"
+  "consoleAnswersAnew": "重新回答",
+  "plainNoCommand": "没有命令 {name}。相近的命令：{near}",
+  "plainList": "输入行号、要查找的词或按键名称（enter、del、ctrl+n、<、>）。空行会关闭列表。"
 }
