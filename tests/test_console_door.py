@@ -316,6 +316,66 @@ def test_a_busy_app_without_a_browser_says_so(host, tmp_path):
     assert host(steps, browser=None)[:2] == (0, []) and told == ["busy"]
 
 
+# How it is started ----------------------------------------------------------------------------------------------------
+@pytest.fixture
+def started(monkeypatch, tmp_path):
+    """What begin() would run, and where."""
+    ran = []
+    monkeypatch.setattr(link.subprocess, "Popen", lambda command, **about: ran.append((command, about)))
+    for name in ("APPIMAGE", "APPDIR"):
+        monkeypatch.delenv(name, raising=False)
+
+    def begin(**environment):
+        for name, value in environment.items():
+            monkeypatch.setenv(name, value)
+        link.begin(tmp_path / "data")
+        return ran[-1]
+    return begin
+
+
+def test_the_app_is_started_by_the_same_python_and_as_the_console_was(started, monkeypatch, tmp_path):
+    after = [str(ROOT / "main.py"), "--for-console", "--data-dir", str(tmp_path / "data")]
+    command, _about = started()
+    assert Path(command[0]).stem.lower().startswith("python") and command[1:] == after
+
+    class Flags:
+        ignore_environment, no_user_site = 1, 1
+    monkeypatch.setattr(link.sys, "flags", Flags)  # python -E -s main.py: a build that keeps to its own packages
+    assert started()[0][1:] == ["-E", "-s", *after]
+
+
+def test_an_image_starts_itself_for_its_disk_goes_with_the_console(started, tmp_path):
+    image = tmp_path / "Workroom Agent.AppImage"
+    image.write_bytes(b"")
+    command, about = started(APPIMAGE=str(image), APPDIR=str(ROOT.parent))
+    assert command == [str(image), "--for-console", "--data-dir", str(tmp_path / "data")]
+    assert not Path(about["cwd"]).is_relative_to(ROOT)  # else the disk could not go
+
+
+def test_an_image_of_another_program_is_not_started(started, tmp_path):
+    """An editor that is an AppImage leaves its variables to the terminal it has inside."""
+    image = tmp_path / "Editor.AppImage"
+    image.write_bytes(b"")
+    assert started(APPIMAGE=str(image), APPDIR=str(tmp_path / "mount"))[0][-4:-3] == [str(ROOT / "main.py")]
+
+
+def test_where_qt_has_no_packages_the_simple_console_is_named(tmp_path, monkeypatch, capsys):
+    from sim_gui.console import main
+    monkeypatch.setattr(link.importlib.util, "find_spec", lambda name: None)
+    monkeypatch.setattr(link, "begin", lambda *_: pytest.fail("the app cannot start here"))
+    with pytest.raises(link.NoApp) as failed:
+        link.reach(tmp_path / "data")
+    assert failed.value.why == "qt"
+    monkeypatch.setenv(place.VARIABLE, str(tmp_path / "data"))
+    monkeypatch.setattr("sim_gui.console.tty.person", lambda piped: False)
+    monkeypatch.setattr("sim_gui.console.tty.signals", lambda inbox: None)
+    assert main.main(["run", "почини"]) == 1
+    told = capsys.readouterr().err
+    from sim_gui.launch import own
+    assert "Qt" in told and own("--cli") in told
+    assert "Traceback" not in told and "ModuleNotFound" not in told
+
+
 # A real start ---------------------------------------------------------------------------------------------------------
 def end(folder):
     """The app of this folder, started by the check, and all it has started."""

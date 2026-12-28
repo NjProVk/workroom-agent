@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import sys
 
+ROOT = Path(__file__).resolve().parents[2]
 VARIABLE = "WORKROOM_DATA_DIR"
 LONGEST = 100  # bytes of a socket's path: the system takes 107, on macOS 103
 
@@ -37,6 +38,17 @@ def data_folder(given=None) -> Path:
     else:
         home = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
     return home / "AgentSim" / "Agent Sim"
+
+
+def own_image() -> Path | None:
+    """The AppImage this program runs from. A terminal inside of another program that is one (an editor) has that one's variables: ours are
+    those of the disk our own files lie on."""
+    image, disk = os.environ.get("APPIMAGE"), os.environ.get("APPDIR")
+    if not image or not Path(image).is_file():
+        return None
+    if disk:
+        return Path(image) if ROOT.is_relative_to(Path(disk).resolve()) else None
+    return Path(image) if "workroom" in Path(image).name.lower() else None
 
 
 def doors(folder: Path) -> list[str]:

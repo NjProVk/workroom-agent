@@ -103,8 +103,8 @@ class Talk:
 
     def end(self) -> None:
         self.screen.close()
-        for line in self.last_words:
-            self.terminal.write(self.look.paint(cut_line(line, self.screen.columns), self.screen.columns) + "\r\n")
+        for line in self.last_words:  # one that is longer than the window goes over by itself, and can be copied whole
+            self.terminal.write(self.look.paint(line, self.screen.columns) + "\r\n")
         if self.link is not None:
             self.link.close()
 
@@ -841,4 +841,8 @@ def same_folder(one, other) -> bool:
 def no_app(words: Words, why: NoApp) -> list:
     """The app did not come: what happened, why, and what to do."""
     said = [line for line in str(why.words or "").splitlines() if line.strip()] if why.why == "start" or why.words != why.why else []
-    return [[("✗ ", "r"), (words("consoleNoApp_" + why.why), "")], *([("  " + one_line(line, 160), "d")] for line in said[-6:]), [("  " + words("consoleNoAppDo_" + why.why, command=command("check")), "")]]
+    do = command("check")
+    if why.why == "qt":
+        from sim_gui.launch import own
+        do = own("--cli")
+    return [[("✗ ", "r"), (words("consoleNoApp_" + why.why), "")], *([("  " + one_line(line, 160), "d")] for line in said[-6:]), [("  " + words("consoleNoAppDo_" + why.why, command=do), "")]]

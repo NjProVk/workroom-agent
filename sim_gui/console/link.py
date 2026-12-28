@@ -5,6 +5,7 @@ keys of the terminal go too, so whoever draws takes one thing after another and 
 """
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -25,7 +26,7 @@ TAKEN, NO_SCREEN = 3, 4  # app.py: another app has the data folder; the screen t
 
 class NoApp(Exception):
     """The app cannot be reached. why: "old" (one of an earlier version is at work, and knows nothing of terminals), "start" (it did not
-    start: words has what it said) or "slow"."""
+    start: words has what it said), "slow", or "qt" (it cannot run here: the system has no packages of Qt)."""
     def __init__(self, why, words=""):
         super().__init__(words or why)
         self.why, self.words = why, words
@@ -66,16 +67,26 @@ def connect(folder: Path):
     return None
 
 
+def start_command(folder: Path) -> list[str]:
+    """How the app is started without a window."""
+    after = ["--for-console", "--data-dir", str(folder)]
+    if image := place.own_image():
+        return [str(image), *after]  # the disk this program runs from goes when it ends; the app gets one of its own
+    python = Path(sys.executable)
+    if os.name == "nt" and (quiet := python.with_name("pythonw.exe")).is_file():
+        python = quiet
+    # As this program was started itself: a PYTHONHOME of the terminal's would end the app before its first line.
+    alone = [flag for flag, on in (("-E", sys.flags.ignore_environment), ("-s", sys.flags.no_user_site)) if on]
+    return [str(python), *alone, str(ROOT / "main.py"), *after]
+
+
 def begin(folder: Path, blind: bool = False):
     """The app started without a window, on its own: it goes on when this terminal is closed or its SSH line breaks. blind: without the
     screen this terminal names (DISPLAY), which may be gone or somebody else's."""
     folder.mkdir(parents=True, exist_ok=True)
-    python = Path(sys.executable)
-    if os.name == "nt" and (quiet := python.with_name("pythonw.exe")).is_file():
-        python = quiet
-    command = [str(python), str(ROOT / "main.py"), "--for-console", "--data-dir", str(folder)]
+    command = start_command(folder)
     with open(folder / "terminal-start.log", "wb") as said:
-        about = {"stdin": subprocess.DEVNULL, "stdout": said, "stderr": said, "cwd": str(ROOT),
+        about = {"stdin": subprocess.DEVNULL, "stdout": said, "stderr": said, "cwd": str(folder if place.own_image() else ROOT),
                  "env": {**for_the_app(), **({"QT_QPA_PLATFORM": "offscreen"} if blind else {})}}
         if os.name != "nt":
             return subprocess.Popen(command, start_new_session=True, **about)
@@ -92,6 +103,8 @@ def reach(folder: Path, starting=lambda: None, seconds: float = START, start: bo
         return line
     if not start:
         return None
+    if not place.own_image() and importlib.util.find_spec("PySide6") is None:
+        raise NoApp("qt")
     starting()
     app, until, blind = begin(folder), time.monotonic() + seconds, os.name == "nt" or bool(os.environ.get("QT_QPA_PLATFORM"))
     while time.monotonic() < until:

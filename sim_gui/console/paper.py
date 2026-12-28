@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 
 from .screen import Look
-from .text import At, cut_line
+from .text import At
 
 WIDE = 100  # cells of a line in a file
 
@@ -29,7 +29,8 @@ class Paper:
                 self.write(self.painted(flat(line)) + "\n")
 
     def painted(self, line) -> str:
-        return self.look.paint(cut_line(line, self.columns), self.columns) if self.look.depth else "".join(words for words, _style in cut_line(line, self.columns))
+        """Whole, however long it is: a command that is named can be copied from here."""
+        return self.look.paint(line, self.columns) if self.look.depth else "".join(words for words, _style in line)
 
     def draw(self, lines, cursor=None) -> None:
         pass

@@ -6396,5 +6396,7 @@
   "consoleWillSendInput": "уйдёт, как только дочитаю, что идёт из трубы",
   "consoleBack": "Ctrl+G назад: {name}",
   "consoleNoTerminal": "Здесь нет терминала, разговаривать негде. Одна задача для скрипта: {command}",
-  "consoleGoesOnHere": "здесь агент продолжает работать"
+  "consoleGoesOnHere": "здесь агент продолжает работать",
+  "consoleNoApp_qt": "Для workroom нужен Qt, а для этой системы его пакетов нет",
+  "consoleNoAppDo_qt": "Здесь работает простая консоль: {command}"
 }

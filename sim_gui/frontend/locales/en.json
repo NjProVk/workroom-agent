@@ -6229,5 +6229,7 @@
   "consoleWillSendInput": "goes as soon as what is piped in has been read",
   "consoleBack": "Ctrl+G back to “{name}”",
   "consoleNoTerminal": "There is no terminal here to talk in. One task for a script: {command}",
-  "consoleGoesOnHere": "the agent goes on here"
+  "consoleGoesOnHere": "the agent goes on here",
+  "consoleNoApp_qt": "workroom needs Qt, and there are no packages of it for this system",
+  "consoleNoAppDo_qt": "The simple console works here: {command}"
 }
