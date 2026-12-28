@@ -113,29 +113,54 @@ def test_an_address_hides_no_closed_file(chat):
         chat.start_turn()
 
 
-def test_a_project_on_a_network_disk_is_looked_at(world, monkeypatch):  # noqa: F811
-    """Z: leads to a shared folder. The user works there, so the files in it are asked about as any others."""
+@pytest.fixture
+def nas(world, monkeypatch):  # noqa: F811
+    r"""Z: leads to \\nas\work, played by a folder of this computer: the answer to every question about the share."""
     share = str(world.tmp / "nas")
     Path(share, "shop").mkdir(parents=True)
-    Path(share, "shop", "site.pem").write_text("key", encoding="utf-8")
-    network, disk = r"\\nas\work", share
+    Path(share, "docs").mkdir()
+    for name in ("shop/site.pem", "docs/keys.txt", "docs/open.txt"):
+        Path(share, name).write_text("key", encoding="utf-8")
+    network = r"\\nas\work"
 
     def through(plain):
         def look(path, *args, **kwargs):
             text = str(path).replace("/", "\\") if isinstance(path, (str, os.PathLike)) else ""
-            return plain(disk + text[len(network):] if text.lower().startswith(network) else path, *args, **kwargs)
+            own = next((text[len(start):] for start in (network, "z:") if text.lower().startswith(start)), None)
+            return plain(path if own is None else share + own, *args, **kwargs)
         return look
     monkeypatch.setattr(os, "stat", through(os.stat))
     monkeypatch.setattr(os, "scandir", through(os.scandir))
     for name in SAYS_NO:
         monkeypatch.setattr(ntpath, name, through(getattr(ntpath, name)))
     plain = os.path.realpath
-    monkeypatch.setattr(os.path, "realpath", lambda path, **more: str(path) if str(path).lower().startswith(network) else plain(path, **more))
+
+    def leads(path, **more):
+        text = str(path).replace("/", "\\")
+        return network + text[2:] if text.lower().startswith("z:") else text if text.lower().startswith("\\\\") else plain(path, **more)
+    monkeypatch.setattr(os.path, "realpath", leads)
     monkeypatch.setattr(locks, "SHARES", set())
-    project = Path(network + r"\shop")
+    return network
+
+
+def test_a_project_on_a_network_disk_is_looked_at(world, nas):  # noqa: F811
+    """The user works there, so the files in it are asked about as any others."""
+    project = Path(nas + r"\shop")
     assert locks.foreign(project)
-    one = locks.LockList(world.data, project)
+    one = locks.LockList(world.data, "Z:/shop")
     one.set_rules([{"rule": "*.pem", "who": "nobody"}])
-    assert not locks.foreign(project) and locks.foreign(r"\\other\work\shop")
+    assert one.home == project and not locks.foreign(project) and locks.foreign(r"\\other\work\shop")
     assert one.of(project / "site.pem") is not None and [path.name for path in one.files()] == ["site.pem"]
     assert locks.there(project / "site.pem") and not locks.there(project / "none.pem") and locks.is_folder(project)
+
+
+def test_a_file_the_user_closed_on_a_network_disk_is_looked_at(world, nas):  # noqa: F811
+    """No project lies there, but a lock names a file there: a command that takes its folder whole is stopped as well."""
+    locks.LockList(world.data, world.shop).set_rules([{"rule": "Z:/docs/keys.txt", "who": "nobody"}])
+    guard = world.chat(world.shop)
+    assert not locks.foreign(nas + r"\docs\open.txt")
+    assert said(guard, "run_command", cmd_command="type Z:\\docs\\keys.txt") == "deny"
+    guard.start_turn()
+    assert said(guard, "run_command", cmd_command="Select-String key Z:\\docs\\*") == "deny"
+    guard.start_turn()
+    assert said(guard, "run_command", cmd_command="type Z:\\docs\\open.txt") == "goes"

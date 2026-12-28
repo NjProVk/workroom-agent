@@ -160,7 +160,7 @@ def absolute(rule: str) -> str:
     return rule[1:] if rule.startswith("//") else ""
 
 
-SHARES = set()  # the shared folders of other computers the user's own projects lie in (a network disk, Z:)
+SHARES = set()  # the shared folders of other computers (a network disk, Z:) with a project of the user's, or a file they closed
 
 
 def elsewhere(path) -> bool:
@@ -169,7 +169,7 @@ def elsewhere(path) -> bool:
 
 
 def foreign(path) -> bool:
-    """A path on another computer where no project of the user's lies: what a tool was given, or the rest of an address
+    """A path on another computer where nothing of the user's is known to lie: what a tool was given, or the rest of an address
     (https://site/page). It is not looked at, or that computer is offered the login, and one that says nothing holds
     the call for up to 21 seconds a look. Only its name counts."""
     return elsewhere(path) and fold(PureWindowsPath(path).drive).replace("/", "\\") not in SHARES
@@ -271,7 +271,6 @@ class LockList:
     def __init__(self, data, home, roots=(), others=True):
         self.data, self.home = Path(data), Path(os.path.realpath(home))
         self.roots = list(dict.fromkeys([self.home, *(Path(os.path.realpath(root)) for root in roots)]))
-        SHARES.update(fold(root.drive) for root in self.roots if elsewhere(root))
         self.folder = self.data / "locks" / project_key(self.home)
         self.path = self.folder / "locks.json"
         self.others, self.broken = others, False
@@ -301,6 +300,11 @@ class LockList:
             except (OSError, ValueError, AttributeError, TypeError):
                 self.broken = True
             self.stamp = self.stamp_now()
+            self.known_shares()
+
+    def known_shares(self):
+        places = [*map(str, self.roots), *(os.path.realpath(whole) for row in self.rules if (whole := absolute(row["rule"])))] if NT else []
+        SHARES.update(fold(PureWindowsPath(place).drive).replace("/", "\\") for place in places if elsewhere(place))
 
     def stamp_now(self):
         try:
@@ -333,6 +337,7 @@ class LockList:
         with self.lock:
             self.rules = [clean_rule(row) for row in rows]
             self.save()
+            self.known_shares()
             self.known.clear()
             self.walked_at = 0.0
 

@@ -19,7 +19,7 @@ import os
 from pathlib import Path
 import re
 
-from sim_gui.services.locks import covered, fold, is_folder, plain, real, there
+from sim_gui.services.locks import covered, elsewhere, fold, foreign, is_folder, plain, real, there
 
 # Commands that say a file is there, how large it is, or name it without opening it.
 LOOKING = {"ls", "dir", "gci", "get-childitem", "stat", "test", "[", "[[", "test-path", "get-item", "gi", "realpath", "readlink", "basename",
@@ -304,6 +304,9 @@ class CommandReader:
     def pattern(self, word: str, places, code: bool):
         """The closed files a pattern of the line takes in: cat .e*, type *.pem, open(glob('*env')[0])."""
         text = fold(plain(word)).replace("\\", "/")
+        if text[1:3] == ":/":  # a network disk (Z:) is known by the shared folder it leads to
+            disk = os.path.realpath(text[:3])
+            text = fold(disk).replace("\\", "/").rstrip("/") + text[2:] if elsewhere(disk) and not foreign(disk) else text
         if set(text) <= set("*./?") and code and "/" not in text:
             return  # a pattern of code or of a multiplication, not of files
         text = re.sub(r"\[\^", "[!", text)
