@@ -139,21 +139,62 @@ def test_the_consoles_own_question_comes_over_a_message_too():
     assert pick.press(Key("text", "1"), 100.0) is True and done == ["no", "yes"]  # to what the user has just pressed
 
 
-def test_a_digit_in_its_first_second_is_not_taken():
+def test_a_digit_in_its_first_second_is_not_taken_and_that_is_said():
     asking = asked(command())
     assert asking.press(Key("text", "1"), 100.4) is None  # nobody has read it by then
-    assert asking.press(Key("text", "1"), 101.5) == ("answer", "y")
+    assert said(asking.lines(80, 30, 100.5)[0][-1]) == "вопрос только что появился, нажми ещё раз"
+    assert said(asking.lines(80, 30, 102.6)[0][-1]).startswith("нажми 1, 2, 3 или 4")
+    assert asking.press(Key("text", "1"), 102.7) == ("answer", "y")
+    asking = asked(command())
+    asking.press(Key("text", "9"), 105.0)  # there is no such answer: the keys that work stand there as they did
+    assert said(asking.lines(80, 30, 105.1)[0][-1]).startswith("нажми 1, 2, 3 или 4")
 
 
 def test_two_digits_at_once_are_not_an_answer():
     assert asked(command()).press(Key("text", "11"), 105.0) is None
 
 
-def test_a_line_no_rule_can_hold_for_allows_all_commands_and_says_so():
-    lines = words(asked(command("echo $(date) > now.txt", allow=())))
-    assert "  2  Разрешать такие до конца чата      любые команды" in lines
-    asking = asked(command("echo $(date) > now.txt", allow=()))
-    assert asking.press(Key("text", "2"), 105.0) == ("answer", "a")
+def test_a_line_no_pattern_can_hold_for_is_allowed_alone_and_says_so():
+    question = command("python -c \"print('3 passed')\"", allow=())
+    question["call"]["same"] = "=0f"
+    lines = words(asked(question))
+    assert "  2  Разрешать эту команду до конца чата" in lines and not any("любы" in line for line in lines)
+    assert asked(question).press(Key("text", "2"), 105.0) == ("allow_here",)
+    del question["call"]["same"]  # an engine that cannot do it: there is no such answer
+    lines = words(asked(question))
+    assert "  2  Отклонить" in lines and "  3  Отклонить с пояснением" in lines and "нажми 1, 2 или 3" in lines[-1]
+
+
+@pytest.mark.parametrize("name, answer, act", [
+    ("edit_file", "Разрешать любые правки файлов до конца чата", ("accept_edits",)), ("apply_patch", "Разрешать любые правки файлов до конца чата", ("accept_edits",)),
+    ("create_directory", "Разрешать новые папки до конца чата", ("answer", "a")),
+    ("mcp__github__create_issue", "Разрешать «github: create issue» с любыми данными до конца чата", ("answer", "a")),
+    ("ssh_run_command", "", None), ("ssh_connect", "", None), ("mcp__shell__run", "", None)])
+def test_the_words_of_the_lasting_answer_say_what_it_opens(name, answer, act):
+    question = {"id": "q", "kind": "tool_confirm", "message": "…", "call": {"name": name, "args": {}}, "view": {"title": "…", "rows": [["x", "1"]], "notes": [], "options": dict(OPTIONS), "args": 1}}
+    if name.startswith("mcp__"):
+        server, tool = name.split("__")[1:]
+        question["mcp"] = {"server": server, "tool": tool, "args": {}}
+    if name == "mcp__shell__run":
+        question["same_call"] = True  # its "a" would allow this very call alone
+    lines, asking = words(asked(question)), asked(question)
+    assert not any("такие" in line for line in lines)
+    if answer:
+        assert any(line.startswith(f"  2  {answer}") for line in lines) and asking.press(Key("text", "2"), 105.0) == act
+    else:
+        assert "  2  Отклонить" in lines
+
+
+def test_an_address_of_the_own_network_is_what_its_card_allows():
+    question = {"id": "q", "kind": "tool_confirm", "message": "…", "local_address": "192.168.1.5:8080", "call": {"name": "mcp__network__fetch", "args": {}}, "mcp": {"server": "network", "tool": "fetch", "args": {}},
+                "view": {"title": "Адрес своей сети", "rows": [["Адрес", "192.168.1.5:8080"]], "notes": [], "options": dict(OPTIONS), "args": 0}}
+    lines = words(asked(question))
+    assert "  2  Разрешать адрес 192.168.1.5:8080 до конца чата" in lines and "  5  Всегда разрешать этот адрес" in lines
+
+
+def test_the_words_the_engine_has_for_a_card_of_its_own_stay():
+    question = {"id": "q", "kind": "machine", "message": "…", "call": {"name": "machine_run", "args": {}}, "view": {"title": "Команда на устройствах", "rows": [], "notes": ["…"], "options": {"a": "Разрешить тот же вызов на тех же устройствах в этом чате"}, "args": 0}}
+    assert "  2  Разрешить тот же вызов на тех же устройствах в этом чате" in words(asked(question))
 
 
 def test_a_space_turns_a_page_and_is_no_message():
@@ -220,7 +261,15 @@ def test_an_edit_shows_its_lines():
     assert "  cart.py" in lines[2] and lines[2].endswith("+2 −1")
     assert "   13 -      total = sum(prices) * (1 - discount) ** len(prices)" in lines and "   13 +      total = sum(prices)" in lines
     assert not any("edit_file" in line or "@@" in line for line in lines)
-    assert "  2  Разрешать такие до конца чата      любые правки файлов" in lines
+    assert any(line.split() == "2 Разрешать любые правки файлов до конца чата в папке проекта".split() for line in lines)
+
+
+@pytest.mark.parametrize("name, kind, answer", [("read_file", "path_read_confirm", "Всегда разрешать чтение файлов вне папки проекта"), ("grep_search", "path_read_confirm", "Всегда разрешать поиск вне папки проекта"),
+                                                 ("list_directory", "path_read_confirm", "Всегда разрешать просмотр папок вне папки проекта"), ("write_file", "path_write_confirm", "Всегда разрешать запись файлов вне папки проекта")])
+def test_a_path_outside_is_allowed_for_what_is_asked(name, kind, answer):
+    question = {"id": "q", "kind": kind, "message": "…", "call": {"name": name, "args": {"path": "/etc"}}, "view": {"title": "Внешний путь", "rows": [["Путь", "/etc"]], "notes": [], "options": dict(OPTIONS), "args": 0}}
+    lines = words(asked(question), 100)
+    assert any(line.startswith(f"  2  {answer}") and line.endswith("во всех чатах") for line in lines)
 
 
 def test_a_path_outside_says_that_its_lasting_answer_is_for_always():
@@ -228,7 +277,7 @@ def test_a_path_outside_says_that_its_lasting_answer_is_for_always():
                 "view": {"title": "Внешний путь · чтение", "rows": [["Действие", "чтение"], ["Путь", "/etc/hosts"], ["Инструмент", "read_file"], ["Песочница", "/srv/shop"]], "notes": ["Доступ за пределами песочницы"],
                          "options": {**OPTIONS, "a": "Всегда разрешать инструменту read_file чтение в ЛЮБОМ внешнем каталоге"}, "args": 0}}
     lines = words(asked(question))
-    assert "  2  Всегда разрешать чтение вне папки проекта" in lines and any("/etc/hosts" in line for line in lines)
+    assert any(line.startswith("  2  Всегда разрешать чтение файлов вне папки проекта") for line in lines) and any("/etc/hosts" in line for line in lines)
 
 
 def test_the_agents_question_with_its_answers():

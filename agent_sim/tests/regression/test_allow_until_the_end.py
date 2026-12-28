@@ -4,7 +4,7 @@ import os
 import pytest
 
 from agent_sim.core.command_split import allow_patterns
-from agent_sim.core.permissions import PermissionContext, check_tool_permission, isolated_permissions
+from agent_sim.core.permissions import PermissionContext, check_tool_permission, isolated_permissions, same_command
 
 
 def rules(*patterns):
@@ -54,6 +54,26 @@ def test_signs_of_a_pattern_in_a_command_are_only_signs():
 @pytest.mark.parametrize("command", ["pytest > report.txt", "echo $(cat key)", "echo `id`", "for x in a b; do echo $x; done", "cat <<EOF\nx\nEOF", "echo \"a; b\"", "", "rm " + "x" * 300])
 def test_no_rule_is_offered_where_none_can_hold(command):
     assert allow_patterns(command) == []
+
+
+def test_a_line_no_pattern_can_hold_for_is_allowed_word_for_word_and_nothing_else_is():
+    """python -c "print('3 passed')": its brackets make no pattern possible. Allowed until the end of the chat it is this very command, and the
+    script after it is asked about."""
+    line = "python -c \"print('3 passed')\""
+    rule = [f"run_command({same_command({'cmd_command': line})})"]
+
+    def may(command, name="run_command", **more):
+        with isolated_permissions(PermissionContext(allow_rules=rule)):
+            return check_tool_permission(name, {"cmd_command": command, **more}).behavior == "allow"
+    assert may(line) and may(line + "\n") and may(line, description="said otherwise", timeout=5)
+    with isolated_permissions(PermissionContext(allow_rules=rule)):
+        assert check_tool_permission("terminal_run", {"command": line}).behavior == "allow"  # the chat's console runs the same
+    for other in ("python - <<'EOF'\nprint(1)\nEOF", "python -c \"print('4 passed')\"", line + " ", line + " && rm -rf build", "cd .. && " + line, line.upper(), ""):
+        assert may(other) is (other.strip() == line), other
+    assert not may(line, cwd="..") and not may(line, env={"PATH": "/tmp/evil"})  # in another folder it is another command
+    assert not may(line, name="ssh_run_command")
+    with isolated_permissions(PermissionContext(allow_rules=rule, deny_rules=["run_command(python*)"])):
+        assert check_tool_permission("run_command", {"cmd_command": line}).behavior == "deny"
 
 
 def test_every_part_of_a_line_needs_a_rule_of_its_own():

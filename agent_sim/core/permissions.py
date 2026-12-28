@@ -11,6 +11,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from fnmatch import fnmatchcase, translate
 from functools import lru_cache, wraps
+import hashlib
 import json
 import os
 from pathlib import Path, PureWindowsPath
@@ -530,6 +531,13 @@ def _path_allowed(path, pattern: str) -> bool:
         return False
 
 
+def same_command(arguments: dict[str, Any]) -> str:
+    """A command as it stands, with its folder and its environment, for a rule that allows it and no other: run_command(=…). It is for a line
+    that no pattern can hold for (allow_segments): one with brackets, a substitution, a redirect into a file."""
+    told = [str(arguments.get("cmd_command", arguments.get("command", ""))).strip(), str(arguments.get("cwd") or "").strip(), arguments.get("env") or {}]
+    return "=" + hashlib.sha256(json.dumps(told, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8", "surrogatepass")).hexdigest()
+
+
 def rule_matches(rule: str, name: str, arguments: dict[str, Any], *, for_allow: bool = False, look: _Look | None = None) -> bool:
     tool, pattern = _split_rule(rule)
     if not for_allow and pattern is not None and name != "run_command" and _same_kind(tool, name):
@@ -558,6 +566,8 @@ def rule_matches(rule: str, name: str, arguments: dict[str, Any], *, for_allow: 
     if pattern is None:
         return True
     if name in _COMMAND_TOOLS:
+        if for_allow and pattern.startswith("="):
+            return pattern == same_command(arguments)
         command = str(arguments.get("cmd_command", arguments.get("command", ""))).strip()
         # A command-prefix allow rule is not a shell parser: what it does not read is no implicit consent.
         segments = allow_segments(command) if for_allow else [s.strip() for s in re.split(r"[;|&\r\n]+", command) if s.strip()]

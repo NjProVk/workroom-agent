@@ -185,10 +185,12 @@ class Run(Talk):
         t, asking = self.words, Asking(self.words, question, (self.chats.open or {}).get("project") or self.folder, self.clock())
         what, name, body = asking.about() or asking.title(), str(asking.call.get("name") or ""), asking.body(WIDEST - 2)
         mcp = question.get("mcp") or {}
+        never = ""
         if asking.kind != "tool_confirm" and not asking.kind == "confirm":
             allow = []  # a lock, a secret, a place outside of the folder: that is a person's to say
         elif name in ("run_command", "terminal_run"):
-            allow = [str(one) for one in asking.call.get("allow") or []] or ["all"]
+            allow = [str(one) for one in asking.call.get("allow") or []]
+            never = "" if allow else t("runNoPattern")  # brackets, a redirect: no pattern holds for it, and what opens everything is called so
         elif name in EDITS or name == "create_directory":
             allow = ["edits"]
         else:
@@ -197,7 +199,9 @@ class Run(Talk):
         out = [[], [("! ", "y"), (t("runNeeds", what=what), "")], *([("  ", ""), *line] for line in body[:40])]
         if allow:
             out += wrap([(t("runAllowSo", option=" ".join(f'--allow "{exact(one)}"' if one not in ("all", "edits") else f"--allow {one}" for one in allow)), "")], WIDEST, [("  ", "")], [("  ", "")])
-        out.append([("  " + t("runGoOn" if allow else "runGoOnOnly", command=command("continue")), "")])
+        if never:
+            out += wrap([(never, "")], WIDEST, [("  ", "")], [("  ", "")])
+        out.append([("  " + t("runGoOn" if allow or never else "runGoOnOnly", command=command("continue")), "")])
         self.screen.print(lambda room: out)
         self.stop_with(WANTED)
 

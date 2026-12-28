@@ -3990,11 +3990,13 @@ class Bridge(QObject):
         return {"rule": rule}
 
     def allow_here(self, args):
-        """"Allow such until the end of the chat" on a command's card: this program with any arguments, in this chat alone (chat_rules), and
-        a yes to what the card asks. Which ones they are the engine says (allow_patterns), not whoever answers."""
+        """"Allow such until the end of the chat" on a command's card: this program with any arguments, or this very command where no pattern
+        can hold for it, in this chat alone (chat_rules), and a yes to what the card asks. Which ones they are the engine says (allow_patterns,
+        same_command), not whoever answers."""
         session = self.session(args["id"])
         question, process = session.get("question") or {}, self.processes.get(session["id"])
-        patterns = (question.get("call") or {}).get("allow")
+        call = question.get("call") or {}
+        patterns = call.get("allow") or ([call["same"]] if call.get("same") else [])
         if question.get("id") != args.get("question_id") or not patterns or process is None:
             raise ValueError("This question is no longer active")
         session["permits"] = list(dict.fromkeys([*(session.get("permits") or []), *patterns]))

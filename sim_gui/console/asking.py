@@ -20,7 +20,11 @@ READ = 1.0  # seconds in which nobody can have read it
 WRITES = {"text", "paste", "alt-enter", "shift-enter", "backspace", "ctrl-backspace", "alt-backspace", "ctrl-w", "ctrl-u"}  # the message, while the question stands
 CUT = re.compile(r"\n… \(\+(\d+)\)\Z")  # turn_support.question_view: a very long command
 DIGITS = "1234567890"
-OUTSIDE = {"path_read_confirm": "askAlwaysRead", "path_write_confirm": "askAlwaysWrite"}
+TOO_SOON = 2.0  # seconds it is said that a digit came before the question could be read
+# A place outside of the project's folder is allowed for ever, in every chat, and for the tool that asks alone.
+OUTSIDE = {"read_file": "askAlwaysRead", "get_file_stats": "askAlwaysRead", "file_diff": "askAlwaysRead", "view_image": "askAlwaysRead", "list_directory": "askAlwaysList", "grep_search": "askAlwaysSearch",
+           "find_files": "askAlwaysSearch", "write_file": "askAlwaysWrite", "edit_file": "askAlwaysEdit", "multi_edit": "askAlwaysEdit", "apply_patch": "askAlwaysEdit"}
+OUT = {"path_read_confirm", "path_write_confirm"}
 
 
 class Hand:
@@ -48,6 +52,7 @@ class Digits:
         self.choices = []    # [(the answer's words, what stands beside them, what it does)], by their digits
         self.chosen = None   # the one that was taken: the app has it
         self.early = None    # a digit that answered nothing, and when: with words after it, it was their beginning
+        self.hurried = 0.0   # when a digit came before anybody could have read the question
         self.draft = ""      # the message that waits meanwhile
 
     def taken(self, key: Key, now: float) -> int | tuple | None:
@@ -61,6 +66,7 @@ class Digits:
                 self.chosen, self.early = number, None
                 return number
             self.early = key, now
+            self.hurried = now if 0 <= number < len(self.choices) and self.chosen is None else self.hurried
             return None
         self.early = None
         return "draft", [*([early] if early and key.name == "text" else []), key]
@@ -115,8 +121,8 @@ class Asking(Digits):
         if self.kind == "secret_use":
             return rows(("y", "secretPut"), ("a", "secretAlways" if question.get("keep") else ""), ("n", "lockRefuse"))
         out = rows(("y", "talkSend" if question.get("purpose") == "chat_talk" else "approve"))
-        if (self.kind == "tool_confirm" or options.get("a")) and not question.get("same_call"):
-            out.append(self.lasting(options))
+        if lasting := self.lasting(options) if not question.get("same_call") else None:
+            out.append(lasting)
         # To refuse is always the next digit after those that allow, and what holds for ever stands last: a digit pressed by habit on another
         # card never allows more than was meant.
         out += rows(("n", "denyAction"), ("r", "denyReason"))
@@ -128,19 +134,26 @@ class Asking(Digits):
             out.append((t("devicesTrustHere"), "", ("answer", "t")))
         return out
 
-    def lasting(self, options) -> tuple:
-        """Until the end of the chat, and of what exactly."""
-        t, name = self.words, str(self.call.get("name") or "")
-        if self.kind in OUTSIDE:
-            return t(OUTSIDE[self.kind]), "", ("answer", "a")
+    def lasting(self, options) -> tuple | None:
+        """The answer that holds longer than this once: its words say what it opens, neither less nor more. None: there is none. "Any command"
+        is never offered here: that is the mode of rights, where it is seen all the time."""
+        t, name, mcp = self.words, str(self.call.get("name") or ""), self.question.get("mcp") or {}
+        said = one_line(options.get("a"))  # the engine's own words
+        if self.kind in OUT:
+            return (t(OUTSIDE[name]) if name in OUTSIDE else said[:1].upper() + said[1:], t("askEveryChat"), ("answer", "a")) if name in OUTSIDE or said else None
         if self.kind != "tool_confirm" or self.question.get("purpose") in ("mcp_change", "chat_talk"):
-            return one_line(options.get("a")) or t("allowSession"), "", ("answer", "a")
+            return (said[:1].upper() + said[1:], "", ("answer", "a")) if said else None
+        if address := one_line(self.question.get("local_address")):
+            return t("askAllowAddress", address=address), "", ("answer", "a")
         if name in ("run_command", "terminal_run"):
-            allow = self.call.get("allow")
-            return t("askAllowSuch"), exact(", ".join(allow)).replace("\n", " ") if allow else t("askAnyCommand"), ("allow_here",) if allow else ("answer", "a")
+            if allow := self.call.get("allow"):
+                return t("askAllowSuch"), exact(", ".join(allow)).replace("\n", " "), ("allow_here",)
+            return (t("askAllowThis"), "", ("allow_here",)) if self.call.get("same") else None
         if name in EDITS:
-            return t("askAllowSuch"), t("askAnyEdits"), ("accept_edits",)
-        return t("askAllowSuch"), self.tool(), ("answer", "a")
+            return t("askAllowEdits"), t("askInProject"), ("accept_edits",)
+        if name == "create_directory":
+            return t("askAllowFolders"), "", ("answer", "a")
+        return (t("askAllowTool", tool=self.tool()), "", ("answer", "a")) if mcp.get("tool") else None
 
     @staticmethod
     def review(accepted) -> str:
@@ -282,13 +295,13 @@ class Asking(Digits):
             return t("hunkTitle")
         if purpose == "mcp_change" and question.get("mcp"):
             return t("mcpChanged", name=self.tool())
-        plain = self.kind in ("tool_confirm", "confirm", *OUTSIDE) and not question.get("plan")
+        plain = self.kind in ("tool_confirm", "confirm", *OUT) and not question.get("plan")
         return t("askTitle") if plain or not self.view.get("title") else one_line(self.view["title"])
 
     def about(self) -> str:
         """At the right edge: what kind of thing it is, and who asks."""
         t, name = self.words, str(self.call.get("name") or "")
-        key = "askOutside" if self.kind in OUTSIDE else {"run_command": "askCommand", "terminal_run": "askCommand", "write_file": "askWrite", "delete_file": "askDelete",
+        key = "askOutside" if self.kind in OUT else {"run_command": "askCommand", "terminal_run": "askCommand", "write_file": "askWrite", "delete_file": "askDelete",
                                                          "create_directory": "askFolderNew"}.get(name) or ("askEdit" if name in EDITS else "")
         parts = [t(key) if key else self.tool() if self.question.get("mcp") or self.kind in ("tool_confirm", "confirm") and name and not self.question.get("plan") else ""]
         if agent := one_line(self.question.get("subagent_name")):
@@ -373,6 +386,8 @@ class Asking(Digits):
         t = self.words
         if self.chosen is not None:
             return hint([t("askSent")], room)
+        if self.hurried and self.now - self.hurried < TOO_SOON:
+            return cut_line([(t("askTooSoon"), "y")], room)
         if self.field is not None:
             reason = self.question.get("purpose") == "deny_reason"
             skip = [] if self.choices else [t("askKeyNoReason") if reason else t("askKeySkip")]

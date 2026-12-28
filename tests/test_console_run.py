@@ -95,7 +95,6 @@ def test_a_permission_nobody_can_give_ends_the_task(task):
 
 @pytest.mark.parametrize("question, option", [
     ({**COMMAND, "call": {**COMMAND["call"], "name": "edit_file", "args": {"path": "cart.py"}}}, "--allow edits"),
-    ({**COMMAND, "call": {**COMMAND["call"], "allow": []}}, "--allow all"),
     ({**COMMAND, "call": {"name": "mcp__github__create_issue", "args": {}}, "mcp": {"server": "github", "tool": "create_issue"}}, '--allow "mcp__github__create_issue"'),
     ({**COMMAND, "call": {"name": "delete_file", "args": {"path": "a"}}}, '--allow "delete_file(*)"'),
     ({**COMMAND, "kind": "lock"}, "")])
@@ -105,6 +104,13 @@ def test_how_to_allow_it_beforehand(task, question, option):
     one.chat(status="waiting", question=question)
     assert (f"Разреши заранее: {option}" if option else "Продолжи сам: workroom continue") in one.err.getvalue()
     assert option or "--allow" not in one.err.getvalue()
+
+
+def test_a_command_no_pattern_holds_for_is_told_as_it_is(task):
+    one = task()
+    one.answer("send", CHAT)
+    one.chat(status="waiting", question={**COMMAND, "call": {**COMMAND["call"], "allow": [], "same": "=0f"}})
+    assert "Заранее такую команду не описать" in one.told and "--allow all" in one.told and "ни о чём не спрашивая" in one.told and "workroom continue" in one.told
 
 
 def test_a_question_of_the_agents_waits_for_nobody(task):

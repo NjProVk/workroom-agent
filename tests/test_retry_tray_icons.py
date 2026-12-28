@@ -346,6 +346,11 @@ def test_allowed_until_the_end_of_the_chat_holds_in_that_chat_alone(tmp_path):
         bridge.receive(session["id"], {"type": "question", "payload": {"id": "p", "kind": "tool_confirm", "message": "Run?", "call": {"name": "write_file", "args": {"path": "a"}}}})
         with pytest.raises(ValueError):
             bridge.allow_here({"id": session["id"], "question_id": "p"})
+        bridge.receive(session["id"], {"type": "question_resolved", "payload": {"id": "p"}})
+        # A line no pattern holds for: this very command alone.
+        bridge.receive(session["id"], {"type": "question", "payload": {"id": "s", "kind": "tool_confirm", "message": "Run?", "call": {"name": "run_command", "args": {}, "allow": [], "same": "=0f"}}})
+        bridge.allow_here({"id": session["id"], "question_id": "s"})
+        assert bridge.chat_rules(session)["permission_allow"] == [*rules, "run_command(=0f)"]
     finally:
         bridge.close()
 

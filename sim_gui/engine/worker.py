@@ -1002,7 +1002,9 @@ class Worker:
             command = call_command({"args": known.get("args") or {}})
             if command and call["name"] in ("run_command", "terminal_run"):
                 from agent_sim.core.command_split import allow_patterns, deny_prefixes
-                call["deny"], call["allow"] = deny_prefixes(command), allow_patterns(command)  # what "Deny always" and "until the end of the chat" offer
+                from agent_sim.core.permissions import same_command
+                # What "Deny always" and "until the end of the chat" offer; where no pattern can hold, that is this very command alone.
+                call["deny"], call["allow"], call["same"] = deny_prefixes(command), allow_patterns(command), same_command(known.get("args") or {})
         # The engine's own card of a tool with no card of its own: drawn from the call itself.
         asked_call = ({"name": known.get("name") or current.name, "args": known.get("args") or {}}
                       if call is not None and extra.get("purpose") == "tool_permission" else None)

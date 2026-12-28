@@ -16,7 +16,7 @@ import time
 import base64
 
 from . import tty
-from .asking import Asking, Hand, Pick, rule
+from .asking import TOO_SOON, Asking, Hand, Pick, rule
 from .chats import Chats
 from .field import Field
 from .keys import Key, Keys
@@ -144,6 +144,8 @@ class Talk:
             times.append(now + FRAME)
         if self.asking and self.asking.question.get("deadline"):
             times.append(now + 0.5)
+        if self.asking and now - self.asking.hurried < TOO_SOON:
+            times.append(self.asking.hurried + TOO_SOON)
         return min(times) if times else None
 
     def heard(self, kind: str, value) -> None:
