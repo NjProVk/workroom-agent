@@ -10,6 +10,7 @@ import pytest
 playwright = pytest.importorskip("playwright.sync_api")
 from playwright.sync_api import expect  # noqa: E402
 
+from test_agents_in_the_list_page import CHANGE, ROWS, places as rows_places, row  # noqa: E402
 from test_frontend import launch, page  # noqa: F401,E402 (page: fixture)
 from test_interface_additions import setting  # noqa: E402
 
@@ -335,6 +336,58 @@ def test_a_link_pressed_twice_presses_nothing_on_the_page_it_opens(page):  # noq
     page.wait_for_timeout(SEEN)
     page.mouse.click(x, y)
     expect(switch).to_be_checked()
+
+
+ORDER = "() => [...document.querySelectorAll('.session-row')].map((one) => one.dataset.id)"
+LIVES = "(id) => { const f = window.__fixture; f.send('session_summary', { id, title: 'Разговор ' + id, project: 'C:/projects/shop', status: 'running', updated: new Date().toISOString(), created: new Date().toISOString() }); }"
+
+
+@pytest.fixture
+def chats(page):  # noqa: F811
+    page.evaluate(ROWS, [{"id": str(number), "title": f"Разговор {number}"} for number in range(1, 7)])
+    expect(page.locator(".session-row")).to_have_count(7)
+    rows_places(page)  # drawn, with the sizes the rows really have
+    return page
+
+
+def test_a_chat_does_not_leave_from_under_the_hand(chats):
+    """Another one begins to work, and one more is born: what goes on is told where they stand, and they go up when the hand has gone."""
+    before = chats.evaluate(ORDER)
+    x, y = middle(row(chats, "2"))
+    chats.mouse.move(x, y)
+    chats.evaluate(LIVES, "6")
+    chats.evaluate(LIVES, "new")
+    expect(row(chats, "6").locator(".row-running")).to_be_visible()
+    assert chats.evaluate(ORDER) == before
+    chats.mouse.click(x, y)
+    chats.wait_for_function("window.__fixture.calls.some((row) => row.method === 'get_session')")
+    assert [one["args"]["id"] for one in chats.evaluate("window.__fixture.calls") if one["method"] == "get_session"][-1] == "2"
+    chats.mouse.move(900, 500)
+    assert chats.evaluate(ORDER)[:2] == ["new", "6"]
+
+
+def test_the_list_settles_when_the_hands_are_on_the_keys(chats):
+    """A pointer left lying over it while a message is written aims at nothing. Of a hand that holds Ctrl for a press that is not said."""
+    before = chats.evaluate(ORDER)
+    chats.mouse.move(*middle(row(chats, "2")))
+    chats.evaluate(LIVES, "6")
+    chats.keyboard.down("Control")
+    chats.keyboard.up("Control")
+    assert chats.evaluate(ORDER) == before
+    chats.locator("#prompt").focus()
+    chats.keyboard.press("a")
+    assert chats.evaluate(ORDER)[0] == "6"
+
+
+def test_the_list_stays_under_the_keyboard_too(chats):
+    before = chats.evaluate(ORDER)
+    chats.keyboard.press("Tab")
+    row(chats, "2").focus()
+    chats.evaluate(LIVES, "6")
+    assert chats.evaluate(ORDER) == before
+    expect(row(chats, "2")).to_be_focused()
+    chats.locator("#prompt").focus()
+    assert chats.evaluate(ORDER)[0] == "6"
 
 
 def open_chat(page):  # noqa: F811

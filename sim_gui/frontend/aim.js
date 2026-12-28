@@ -66,21 +66,39 @@ window.Aim = (function aim() {
     event.stopImmediatePropagation();
   }
 
-  /* A list keeps its places while a hand is over it or the keyboard is in it: true then, and settle() is called once it is left. */
+  /* A list keeps its places while a hand is over it or the keyboard is in it: true then, and settle() is called once it is
+     left. A pointer that was left lying there while its owner types elsewhere aims at nothing. */
   const kept = new Map(); // selector -> settle
-  function holds(selector, settle) {
+  let typing = false;
+  function held(selector, over) {
     const list = document.querySelector(selector);
-    const here = !!list && ((!!at && list.contains(document.elementFromPoint(at.x, at.y))) || !!list.querySelector(":focus-visible"));
+    return !!list && ((!!at && !typing && over(list)) || !!list.querySelector(":focus-visible"));
+  }
+  function holds(selector, settle) {
+    const here = held(selector, (list) => list.matches(":hover")); // asked at every drawing: nothing is measured for it
     if (here) kept.set(selector, settle);
     else kept.delete(selector);
     return here;
   }
-  const left = () => { for (const [selector, settle] of [...kept]) if (!holds(selector, settle)) settle(); };
+  function left() {
+    for (const [selector, settle] of [...kept]) {
+      // Drawn anew this moment, it is not known yet as the one the pointer is over.
+      if (held(selector, (list) => list.contains(document.elementFromPoint(at.x, at.y)))) continue;
+      kept.delete(selector);
+      settle();
+    }
+  }
 
   const listen = (name, work, passive = true) => window.addEventListener(name, work, { capture: true, passive });
   listen("pointermove", (event) => {
     if (event.pointerType === "touch" || (at && near(event, at, STILL))) return;
+    typing = false;
     take(event);
+    left();
+  });
+  listen("keydown", ({ key }) => {
+    if (typing || ["Control", "Shift", "Alt", "Meta"].includes(key)) return; // held for a press: Ctrl and a click
+    typing = true;
     left();
   });
   // With the pointer at rest this is the page moving under it: the browser tells of it without being asked.
@@ -97,6 +115,7 @@ window.Aim = (function aim() {
   window.addEventListener("focus", () => { at = null; });
 
   listen("pointerdown", (event) => {
+    typing = false;
     nowhere = event.isPrimary && event.button === 0 && misses(event);
     if (nowhere) drop(event);
     else take(event);
