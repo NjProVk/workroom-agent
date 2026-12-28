@@ -12,7 +12,7 @@ import threading
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
-COLUMNS, ROWS = 88, 25
+COLUMNS, ROWS = 88, 21
 COLOURS = {"default": "#d7dee8", "black": "#0b1017", "red": "#f0787a", "green": "#4fd1a1", "brown": "#e8b95c", "yellow": "#e8b95c", "blue": "#78a8f0",
            "magenta": "#c497e8", "cyan": "#6cc9d8", "white": "#d7dee8", "brightblack": "#7c8896"}
 STYLE = """
