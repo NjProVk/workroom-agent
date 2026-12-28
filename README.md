@@ -43,7 +43,7 @@ the clip short ([scripts/demo](scripts/demo)).</sub>
 - **Fast on one GPU.** Agents often make the model server read the whole conversation again. Workroom Agent keeps the start of the prompt the same from request to request: the planning step shares it, the tool list does not change, and the history keeps each message as the server read it. llama.cpp and Strata reuse their cache, and each answer shows how many tokens came from it.
 - **99% from the cache, measured on OpenRouter.** Checked on 16 December 2026: of the 617M input tokens sent in one day, 611M came from the cache and only 6.13M were read anew. The reason is the same as with local models: the history keeps each message as the provider read it, and the system prompt stays the same. Each chat also sends OpenRouter a `session_id` of its own, which keeps the chat with the provider that holds its cache. Claude, and Qwen served by Alibaba, cache only when the request asks for it; the app asks by itself.
 - **99.4% from the cache on Anthropic's own API too.** Measured with Claude Fable 5.2 in an hour of work on 15 December 2026: of 32.6M input tokens, 32.4M (99.4%) were read from the cache, 0.2M (0.6%) were new and were written into it for the next request, and only 118 tokens (0.0004%) were read without the cache. The app marks the end of each request for Claude's cache, so the next one finds everything before it there.
-- **Approvals and undo.** Edits and commands can wait for your approval. You can review changes hunk by hunk, undo a whole turn (including what its commands changed) and set rules per tool: allow, ask or deny.
+- **Approvals and undo.** Edits and commands can wait for your approval. You can review changes hunk by hunk, undo a whole turn (including what its commands changed), or switch off a single request and keep everything you asked for after it. Rules per tool say what is allowed, asked about or denied.
 - **Closed means closed.** Files, folders and whole projects can be closed to AI models. A password or a token has a name, and the model sees the name, never the value ([docs/LOCKS.en.md](docs/LOCKS.en.md)).
 - **Your other computers too, screens included.** A server over SSH, a laptop after six digits are compared, a phone: the agent runs commands on one of them or on a whole group at once and moves files. Open a computer's screen to it, and it sees that screen and uses its mouse and keyboard, while a sign with a stop button stands there.
 - **Customizable.** Themes, icons, extensions with their own tabs and panels, and hooks before and after tool calls. The interface is translated into 15 languages.
@@ -292,6 +292,18 @@ two clicks — later turns included, and the agent is told the files are as they
 
 ![A turn's files, its diff, and the turn reverted](docs/media/undo.webp)
 
+### Or close the eye on one request
+
+Under every answer that changed files stands your request, with an eye. Close it, and the lines of that request
+leave the code, while everything you asked for since stays. Open it, and they are back. Neither needs a model or
+Git, and what you changed yourself in an editor is left alone.
+
+An old request can be said in other words, too: the agent changes only what that request made, and nothing after
+it is lost. When later requests are built on one, because they use a function it added, the app says which and
+why, and you choose: the agent takes out only this one, or they go together.
+
+![Three requests to one page. The second is switched off and only its line leaves the page; it comes back, and then it is said in other words](docs/media/layers.webp)
+
 ### Every change in front of you
 
 Files changed in a turn, line by line, against the start of the chat or against Git. Approve edits one by
@@ -431,7 +443,8 @@ folders and the rest are in [the guide](docs/GUIDE.en.md#the-console-without-the
 <summary><b>Chats and workspaces</b></summary>
 
 - Workspaces: a name, one or more folders and their chats, shown as a tree.
-- Many chats at once, each with its own engine process, permissions, memory and MCP connections.
+- Many chats at once, each with its own engine process, permissions, memory and MCP connections. The list says
+  what goes on in each: the agent works, three subagents are busy, it waits for your answer.
 - The model names a new chat itself, in the first line of its first answer; a name of your own is never touched.
 - Two chats side by side; an outline of a long chat; bookmarks and notes of your own; search across every chat with filters.
 - Edit, delete or resend a message; branch a new chat from any message; write an answer again and keep
@@ -474,6 +487,9 @@ folders and the rest are in [the guide](docs/GUIDE.en.md#the-console-without-the
 - Hooks: your scripts before or after tool calls — check, refuse, change arguments, run a linter.
 - Undo a turn: files the agent wrote and files its console commands changed (a hidden Git repository
   per chat keeps the copies; your project's own `.git` is never touched).
+- Requests that can be switched off one by one: an eye under the answer takes the lines of one request out of the
+  files and brings them back, whatever came after it. An old request can be reworded, and the agent changes only
+  its own lines.
 - Memory: the notes the agent keeps across all chats and for each project, each with where it came from,
   how long it holds and how often it was of use. A line under an answer names the ones it drew on; project
   instructions are in `AGENTS.md`.
@@ -597,6 +613,8 @@ folders and the rest are in [the guide](docs/GUIDE.en.md#the-console-without-the
 - Answers read aloud with the system's voices or a speech server of your own; code, links and tables
   are skipped.
 - Keyboard shortcuts for everything, a command palette, a tray icon.
+- Keys of your own: any command of the palette, a setting, a chat, a folder, a link, a scheme, a scheduled task or
+  a text of yours. A key that is taken says by what and offers free ones nearby.
 
 Each feature that changes how the agent works can be switched off in Settings.
 
