@@ -4,7 +4,7 @@ Research).
 A document (PDF, Word, text, Markdown, a web page) is read into passages that keep their page and
 their heading, so an answer can say where each thing stands. The passages are kept in one SQLite
 file per project, outside the project, with a full-text index over them; a copy of each file is
-kept beside it. The search is by words (no model needed), by meaning (vectors from an embeddings
+kept beside it, and by it is seen that the file was written since (differs). The search is by words (no model needed), by meaning (vectors from an embeddings
 address the user names), or both joined.
 
 This module is one library on disk and nothing else: no windows, no threads of its own. Every call
@@ -16,6 +16,7 @@ from __future__ import annotations
 from array import array
 import hashlib
 import math
+import os
 from pathlib import Path
 import re
 import shutil
@@ -51,6 +52,14 @@ class Unreadable(ValueError):
 
     def __init__(self, code: str, detail: str = ""):
         super().__init__(code + (":" + detail if detail else ""))
+
+
+class Known(ValueError):
+    """The document is in the library already: which one it is."""
+
+    def __init__(self, text: str, doc: str):
+        super().__init__(text)
+        self.doc = doc
 
 
 def folder_key(project: str) -> str:
@@ -271,13 +280,57 @@ class Shelf:
         row = {"id": uuid.uuid4().hex[:12], "name": source.name[:200], "kind": kind, "source": str(source.resolve()), "size": size,
                "refresh": ""}
         copy = self.copy_path(row)
-        shutil.copyfile(source, copy)
+        self.bring(source, copy)
         try:
             return self.insert(row)
         except Exception:
             # Already in the library, or the library is full: the copy just made is not kept.
             copy.unlink(missing_ok=True)
             raise
+
+    @staticmethod
+    def bring(source, copy):
+        """The copy bears the time of the file it was made of."""
+        there = os.stat(source)
+        shutil.copyfile(source, copy)
+        os.utime(copy, ns=(there.st_atime_ns, there.st_mtime_ns))
+
+    def differs(self, row, settled=0.0) -> bool:
+        """The file was written since it was read (settled: that many seconds ago or more, not this very moment). One that is gone
+        is as it was read; one that was dropped on the page has no place on the disk."""
+        if row["kind"] == "url" or str(row["source"]).startswith("upload:"):
+            return False
+        try:
+            there, copy = os.stat(row["source"]), os.stat(self.copy_path(row))
+        except OSError:
+            return False
+        if 0 <= time.time() - there.st_mtime < settled or row["status"] == "failed" and there.st_mtime <= (row["updated"] or 0):
+            return False
+        return there.st_size != copy.st_size or there.st_mtime_ns > copy.st_mtime_ns
+
+    def stale(self, settled=0.0) -> list[dict]:
+        """What is to be read: files written since they were, and what the app was closed over."""
+        return [row for row in self.docs() if row["status"] in {"queued", "parsing"} or self.differs(row, settled)]
+
+    def take(self, row, again=False) -> bool:
+        """The file as it is now in place of the copy it was read from. False: there is nothing new in it, or it is not to be had
+        now (another program holds it), and what was read stays."""
+        if str(row["source"]).startswith("upload:") or not again and not self.differs(row):
+            return False
+        copy = self.copy_path(row)
+        part = copy.with_name(copy.name + ".new")
+        try:
+            size = os.stat(row["source"]).st_size
+            if size > FILE_LIMIT:
+                raise ValueError(f"{row['name']} is larger than {FILE_LIMIT // 2 ** 20} MB")
+            self.bring(row["source"], part)
+            new = hashlib.sha1(part.read_bytes()).hexdigest() != row["hash"]
+            os.replace(part, copy)
+        except OSError:
+            part.unlink(missing_ok=True)
+            return False
+        self.set(row["id"], size=size)
+        return new
 
     def add_url(self, url: str, refresh: str = "") -> dict:
         url = str(url or "").strip()
@@ -291,8 +344,8 @@ class Shelf:
         with self.open() as base:
             if base.execute("select count(*) from docs").fetchone()[0] >= DOCS_LIMIT:
                 raise ValueError(f"At most {DOCS_LIMIT} documents in one library")
-            if base.execute("select 1 from docs where source = ?", (row["source"],)).fetchone():
-                raise ValueError(f"{row['name']} is in the library already")
+            if there := base.execute("select id from docs where source = ?", (row["source"],)).fetchone():
+                raise Known(f"{row['name']} is in the library already", there["id"])
             now = time.time()
             base.execute("insert into docs values (?, ?, ?, ?, ?, 0, 0, 'queued', 0, '', ?, ?, ?, '')",
                          (row["id"], row["name"], row["kind"], row["source"], row["size"], now, now, row["refresh"]))
@@ -332,11 +385,18 @@ class Shelf:
                 and row["status"] in {"ready", "failed"} and now - (row["updated"] or 0) >= REFRESH[row["refresh"]]]
 
     # Reading a document into passages ---------------------------------------------------------
-    def read(self, identifier, fetch=None, stopped=None, changed=None):
-        """Read the document into passages. fetch(url) -> (bytes, content type) brings a web page;
-        stopped() ends the reading early; changed() is called as the progress moves."""
+    def read(self, identifier, fetch=None, stopped=None, changed=None, again=False):
+        """Read the document into passages, a file as it is now: nothing is done for one that has the words it was read with, unless
+        again. fetch(url) -> (bytes, content type) brings a web page; stopped() ends the reading early; changed() is called as the
+        progress moves. The passages of before are there until the new ones are."""
         row = self.doc(identifier)
         if row is None:
+            return
+        try:
+            new = row["kind"] != "url" and self.take(row, again)
+        except ValueError as exc:
+            return self.set(identifier, status="failed", progress=0.0, error=str(exc), updated=time.time())
+        if row["kind"] != "url" and not new and not again and row["status"] == "ready":
             return
         self.set(identifier, status="parsing", progress=0.0, error="")
         if changed:

@@ -784,6 +784,11 @@ class DesktopTools:
                 return None, "Error: " + str(reply["error"])
             return reply, ""
 
+        def late(reply):
+            """Files that changed on the disk a moment ago and take long to read."""
+            names = [str(name) for name in reply.get("late") or []]
+            return [f"Changed since, and still being read again: {', '.join(names)}. What stands here from them is their earlier text."] if names else []
+
         def where(row):
             return " · ".join(part for part in (str(row.get("document") or ""), f"page {row['page']}" if row.get("page") else "",
                                                 str(row.get("heading") or "")) if part)
@@ -803,12 +808,12 @@ class DesktopTools:
                 return error
             rows = reply.get("passages") or []
             if not rows:
-                return ("Nothing in the library matches these words. Try other words, the document's own language, "
-                        "or library_list to see which documents there are.")
+                return "\n\n".join(["Nothing in the library matches these words. Try other words, the document's own language, "
+                                    "or library_list to see which documents there are.", *late(reply)])
             parts = [f'Library search "{reply.get("query", query)}": {len(rows)} passages from {reply.get("documents", 1)} documents.']
             parts += [f"[{row['n']}] {where(row)}\n{row['text']}" for row in rows]
             parts.append("Cite what you use as [n] right after the fact, with these numbers.")
-            return "\n\n".join(parts)
+            return "\n\n".join(parts + late(reply))
 
         def library_read(document: str, page: int = 1) -> str:
             """A whole page of a library document, for when a passage is cut short or you need what
@@ -816,7 +821,7 @@ class DesktopTools:
             reply, error = ask("library_read", {"document": str(document)[:300], "page": page})
             if reply is None:
                 return error
-            return f"{reply['name']} · page {reply['page']} of {reply.get('pages') or '?'}\n\n{reply['text']}"
+            return "\n\n".join([f"{reply['name']} · page {reply['page']} of {reply.get('pages') or '?'}", reply["text"], *late(reply)])
 
         def library_list() -> str:
             """The documents in this project's library, with their pages and whether each is ready to

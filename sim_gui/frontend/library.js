@@ -158,7 +158,7 @@ window.ProjectLibrary = (function projectLibrary() {
         `<div class="library-main"><strong title="${escape(doc.kind === "url" ? doc.source : doc.name)}">${escape(doc.name)}</strong><small title="${escape(status(doc))}">${escape(status(doc))}</small>` +
         (doc.status === "parsing" ? `<div class="board-bar"><i style="width:${Math.round((doc.progress || 0) * 100)}%"></i></div>` : "") + `</div>` +
         (doc.kind === "url" ? `<select data-library-refresh="${escape(doc.id)}" aria-label="${escape(t("libraryRefresh"))}">${REFRESH.map((value) => option(value, doc.refresh)).join("")}</select>` : "") +
-        (doc.status === "failed" || doc.kind === "url" && doc.status === "ready"
+        (doc.status === "failed" || doc.status === "ready" && !String(doc.source).startsWith("upload:") // dropped on the page: it has no place on the disk
           ? `<button class="icon-button small" data-action="library-retry" data-doc="${escape(doc.id)}" title="${escape(t("libraryAgain"))}" aria-label="${escape(t("libraryAgain"))}">${icon("refresh")}</button>` : "") +
         (doc.status === "ready" ? `<span class="library-ok" aria-hidden="true">${icon("check")}</span>` : doc.status === "failed" ? "" : `<span class="spinner"></span>`) +
         `<button class="icon-button small" data-action="library-remove" data-doc="${escape(doc.id)}" data-name="${escape(doc.name)}" title="${escape(t("promptDelete"))}" aria-label="${escape(t("promptDelete"))}">${icon("trash")}</button></div>`).join("")

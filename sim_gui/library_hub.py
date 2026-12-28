@@ -3,8 +3,8 @@ one library on disk).
 
 Each project folder has its own library in the app's data folder (library/<name-and-mark>/), so
 nothing is added to the project and a chat on a branch of it reads the same documents. Documents
-are read one at a time on a thread of their own; the page follows the reading by events. The
-agent searches through the app (library_search and the tools beside it ask here), so the key of an
+are read one at a time on a thread of their own; the page follows the reading by events. A file that
+was written since is read again: before a search, when the window opens and now and then. The agent searches through the app (library_search and the tools beside it ask here), so the key of an
 embeddings address never reaches the engine; what a search returned is numbered through the turn
 and kept on the answer, where the page shows the passages the answer cites.
 """
@@ -25,6 +25,8 @@ RESULTS = 8
 QUOTE = 220
 BATCH = 16  # passages sent to the embeddings address at once
 REFRESH_TICK = 600
+FILES_TICK = 30
+PATIENCE = 8  # seconds a search waits for files that are being read again; a book goes on being read without it
 
 
 def origin(url: str) -> str:
@@ -46,7 +48,10 @@ class LibraryHub(QObject):
         self.starting = threading.Lock()  # held while the reading thread is started, or decides to end
         self.closing = threading.Event()
         self.errors: dict[str, str] = {}  # project folder -> why its vectors could not be made
-        self.last_refresh = 0.0
+        self.waiting: set[tuple[str, str]] = set()  # (project folder, document) to be read, or being read
+        self.used: set[str] = set()  # project folders whose library somebody asked for since the start
+        self.looking = False
+        self.last_refresh = self.last_look = 0.0
         self.moved.connect(self.tell)
 
     @property
@@ -91,6 +96,7 @@ class LibraryHub(QObject):
         key = library.folder_key(folder)
         if key not in self.shelves:
             self.shelves[key] = library.Shelf(self.bridge.settings.directory / "library" / key)
+            self.used.add(str(Path(folder).resolve()))
         return self.shelves[key]
 
     # What the page sees and asks ---------------------------------------------------------------
@@ -116,6 +122,8 @@ class LibraryHub(QObject):
         session = self.bridge.sessions.get(str(args.get("id") or ""))
         folder = str(args.get("folder") or "") or self.home(session, self.values.get("default_project", ""))
         if action == "state":
+            if self.enabled() and folder and Path(folder).is_dir():
+                self.bridge.run_task(lambda: self.renew(folder))
             return self.view(folder)
         if not self.enabled():
             raise ValueError("The project library is switched off in Settings -> Research")
@@ -133,6 +141,11 @@ class LibraryHub(QObject):
                 for file in files:
                     try:
                         self.read_later(folder, shelf.add_file(file)["id"])
+                    except library.Known as known:  # added again: because it is another one now
+                        if shelf.differs(shelf.doc(known.doc)):
+                            self.read_later(folder, known.doc)
+                        else:
+                            skipped.append(str(known))
                     except ValueError as exc:
                         skipped.append(str(exc))
         elif action == "upload":
@@ -157,7 +170,7 @@ class LibraryHub(QObject):
         elif action == "retry":
             if shelf.doc(str(args.get("doc") or "")) is None:
                 raise ValueError("This document is no longer in the library")
-            self.read_later(folder, str(args.get("doc")))
+            self.read_later(folder, str(args.get("doc")), again=True)
         elif action == "refresh":
             shelf.set(str(args.get("doc") or ""), refresh=args.get("refresh") if args.get("refresh") in library.REFRESH else "")
         elif action == "vectors":
@@ -168,9 +181,25 @@ class LibraryHub(QObject):
         return {**self.view(folder), "skipped": skipped}
 
     # Reading, one document at a time -----------------------------------------------------------
-    def read_later(self, folder: str, doc: str):
+    def renew(self, folder: str, settled=0.0, patience=0.0) -> list[str]:
+        """Files written since they were read are read again, and what the app was closed over. One that is closed to the agent now
+        stays as it was read. patience: seconds to wait for it. Returns the names of those still being read. From any thread."""
+        shelf, folder = self.shelf(folder), str(Path(folder).resolve())
+        rows = [row for row in shelf.stale(settled)
+                if row["kind"] == "url" or not self.bridge.lock_desk.check(folder, {"path": row["source"]}).get("lock")]
+        for row in rows:
+            self.read_later(folder, row["id"])
+        until = time.monotonic() + patience
+        while (late := [row["name"] for row in rows if (folder, row["id"]) in self.waiting]) and time.monotonic() < until and not self.closing.is_set():
+            time.sleep(0.05)
+        return late
+
+    def read_later(self, folder: str, doc: str, again=False):
         with self.starting:
-            self.jobs.put((folder, doc))
+            if doc and (folder, doc) in self.waiting and not again:
+                return
+            self.waiting.add((folder, doc))
+            self.jobs.put((folder, doc, again))
             if self.thread is None:
                 self.thread = threading.Thread(target=self.work, daemon=True, name="library")
                 self.thread.start()
@@ -191,7 +220,7 @@ class LibraryHub(QObject):
     def work(self):
         while True:
             try:
-                folder, doc = self.jobs.get(timeout=2)
+                folder, doc, again = self.jobs.get(timeout=2)
             except queue.Empty:
                 # Nothing left: the thread ends, unless a document came this very moment.
                 with self.starting:
@@ -212,11 +241,13 @@ class LibraryHub(QObject):
                         last[0] = time.time()
                         self.moved.emit(folder)
                 if doc:
-                    shelf.read(doc, fetch=self.fetch, stopped=self.closing.is_set, changed=changed)
+                    shelf.read(doc, fetch=self.fetch, stopped=self.closing.is_set, changed=changed, again=again)
+                self.waiting.discard((folder, doc))
                 self.moved.emit(folder)
                 self.vectors(folder, shelf)
             except Exception as exc:
                 print("Library: " + str(exc))
+            self.waiting.discard((folder, doc))
             self.moved.emit(folder)
 
     def vectors(self, folder: str, shelf):
@@ -242,7 +273,15 @@ class LibraryHub(QObject):
                 self.moved.emit(folder)
 
     def tick(self):
-        """Now and then: web pages whose time has come are fetched again."""
+        """Now and then: files written since they were read are read again, and web pages whose time has come fetched."""
+        if self.enabled() and not self.looking and time.monotonic() - self.last_look >= FILES_TICK:
+            self.looking, self.last_look = True, time.monotonic()  # one look at a time: a disk of the network may answer late
+
+            def looked(_value, error):
+                self.looking = False
+                if error:
+                    print("Library: " + error)
+            self.bridge.run_task(lambda: [self.renew(folder, settled=2) for folder in list(self.used) if Path(folder).is_dir()], looked)
         if not self.enabled() or time.time() - self.last_refresh < REFRESH_TICK:
             return
         self.last_refresh = time.time()
@@ -260,7 +299,9 @@ class LibraryHub(QObject):
         self.closing.set()
 
     # Search ------------------------------------------------------------------------------------
-    def search(self, folder: str, query: str, limit=RESULTS) -> list[dict]:
+    def search(self, folder: str, query: str, limit=RESULTS, patience=PATIENCE) -> list[dict]:
+        if patience:
+            self.renew(folder, patience=patience)
         shelf = self.shelf(folder)
         limit = max(1, min(20, int(limit or RESULTS)))
         mode, embedder = self.mode(), self.embedder()
@@ -289,7 +330,9 @@ class LibraryHub(QObject):
             return None
         if not (self.bridge.settings.directory / "library" / library.folder_key(folder)).is_dir():
             return {"docs": []}
-        rows = [{"name": row["name"], "pages": row["pages"]} for row in self.shelf(folder).docs() if row["status"] == "ready"]
+        # One that is being read again is there meanwhile as it was.
+        rows = [{"name": row["name"], "pages": row["pages"]} for row in self.shelf(folder).docs()
+                if row["status"] == "ready" or row["chunks"] and row["status"] != "failed"]
         return {"docs": rows[:NAMED], **({"more": [row["name"] for row in rows[NAMED:]]} if len(rows) >= NAMED else {})}
 
     def listed(self, session) -> dict | None:
@@ -335,12 +378,16 @@ class LibraryHub(QObject):
         if kind == "library_list":
             answer({"documents": [{"name": row["name"], "pages": row["pages"], "status": row["status"]} for row in shelf.docs()]})
         elif kind == "library_read":
-            page = shelf.page(str(payload.get("document") or ""), int(payload.get("page") or 1))
-            answer(page if page and page["text"] else {"error": "No such document or page; library_list names the documents and their pages."})
+            def page():
+                late = self.renew(folder, patience=PATIENCE)
+                found = shelf.page(str(payload.get("document") or ""), int(payload.get("page") or 1))
+                return {**found, "late": late} if found and found["text"] else \
+                    {"error": "No such document or page; library_list names the documents and their pages."}
+            self.bridge.run_task(page, answer)
         else:
             query, limit = str(payload.get("query") or "").strip()[:500], payload.get("limit")
-            self.bridge.run_task(lambda: self.search(folder, query, limit),
-                                 lambda rows, error: answer(self.numbered(session, query, rows or []) if error is None else None, error))
+            self.bridge.run_task(lambda: (self.renew(folder, patience=PATIENCE), self.search(folder, query, limit, patience=0)),
+                                 lambda found, error: answer({**self.numbered(session, query, found[1]), "late": found[0]} if error is None else None, error))
 
     def numbered(self, session, query, rows) -> dict:
         """The passages with numbers that hold through the whole turn, kept on the answer being
