@@ -493,6 +493,7 @@ def test_a_chat_that_wrote_can_be_answered_though_nobody_else_sees_it(desk):
     desk.calls(desk.site, action="send", chat=game["id"], text="Which port?", reply=True)
     look = desk.calls(game, "g1", action="look", chat=desk.site["id"][:8], text="8080")
     assert look["to"] == desk.site["id"] and look["answers"]
+    assert look["card"]["rows"][0][1].endswith(" · Temporary folder")  # the user reads the card, not the disk
 
 
 def test_calls_made_at_once_keep_their_own_words(desk):

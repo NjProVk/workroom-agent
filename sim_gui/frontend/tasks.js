@@ -94,7 +94,9 @@ window.TasksPage = (function tasksPage() {
     }
 
     // The queue ---------------------------------------------------------------------------------
-    const meta = (task) => Way.dots(task.project || t("queueNoProject"), task.model || t("queueSameModel"),
+    // Without a project a chat works in a folder the app makes for it.
+    const where = (project) => (project ? host.folderName(project) : t("temporaryFolder"));
+    const meta = (task) => Way.dots(where(task.project), task.model || t("queueSameModel"),
       task.permission_mode ? t(MODE_LABELS[task.permission_mode]) : "");
 
     function badge(task) {
@@ -173,7 +175,7 @@ window.TasksPage = (function tasksPage() {
       view.drawn["queue-form"] = null;
       $("#queue-form").innerHTML = `<div class="queue-form"><label class="sr-only" for="queue-text">${escape(t("queueText"))}</label>` +
         `<textarea id="queue-text" rows="3" placeholder="${escape(t("queueTextHolder"))}" spellcheck="false">${escape(form.text || "")}</textarea>` +
-        `<div class="queue-form-row"><label><span>${escape(t("queueFolder"))}</span><select id="queue-folder">${option("", t("queueNoProject"), form.folder)}` +
+        `<div class="queue-form-row"><label><span>${escape(t("queueFolder"))}</span><select id="queue-folder">${option("", t("temporaryFolder"), form.folder)}` +
         folders().map((folder) => option(folder, basename(folder) + " — " + folder, form.folder)).join("") + option("…", t("chooseOtherFolder"), form.folder) + `</select></label>` +
         `<label><span>${escape(t("model"))}</span><select id="queue-model">${option("", t("queueSameModel"), form.model)}${models.map((model) => option(model, model, form.model)).join("")}</select></label>` + host.lost(form) +
         `<label><span>${escape(t("permissions"))}</span><select id="queue-mode">${MODES.map((mode) => option(mode, mode ? t(MODE_LABELS[mode]) : t("queueSameMode"), form.permission_mode)).join("")}</select></label></div>` +
@@ -256,9 +258,6 @@ window.TasksPage = (function tasksPage() {
     }
 
     // The board ---------------------------------------------------------------------------------
-    function where(card) {
-      return Way.dots(card.project || t("queueNoProject"), card.branch);
-    }
     function doing(card) {
       if (card.phase === "tool") return Way.dots(toolTitle(card.tool), card.target);
       return t("boardPhase_" + (card.phase || "starting"));
@@ -303,7 +302,7 @@ window.TasksPage = (function tasksPage() {
       return `<article class="board-card${column === "waiting" ? " ask" : ""}${row.unread ? " unread" : ""}${row.gone ? " gone" : ""}" ${row.gone ? "" : 'data-action="tasks-open" '}data-id="${escape(row.id)}" tabindex="0"${
         // From the keyboard too the next card's button does not come under the hand.
         column === "waiting" ? ` data-then="${escape(`.board-card[data-id="${CSS.escape(row.id)}"]`)}"` : ""}>` +
-        `<strong>${escape(row.title || t("untitled"))}</strong><small>${escape(where(row))}</small>${body}</article>`;
+        `<strong>${escape(row.title || t("untitled"))}</strong><small>${escape(Way.dots(where(row.project), row.branch))}</small>${body}</article>`;
     }
     function drawBoard() {
       const data = { ...view.board, waiting: waiting(view.board.waiting) };

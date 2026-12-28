@@ -24,7 +24,7 @@ window.DesktopControls = (function desktopControls() {
   };
   return { KEYS, HANDS, create(host) {
     const { state, rpc, t, escape, icon, plural, fileSize, closeModal, renderSettings, captureSettings, newSession, showSession, ask, engineRpc,
-      toast, saveDraft, selectSession, renderSidebar, renderProject, basename, dateLabel, setPrompt, closePopover,
+      toast, saveDraft, selectSession, renderSidebar, renderProject, basename, folderName, dateLabel, setPrompt, closePopover,
       formatNumber, refreshDetails, updateSummary, afterPress } = host;
     const $ = selector => document.querySelector(selector);
     const field = (id, label, value = "", multiline = false, extra = "") => {
@@ -68,12 +68,12 @@ window.DesktopControls = (function desktopControls() {
     async function trashDialog(view = null) {
       trashView = view || await rpc("trash");
       const chats = trashView.chats.map(row =>
-        `<div class="trash-row"><span>${icon("chat")}</span><span class="trash-title"><strong>${escape(row.title || t("untitled"))}</strong><small>${escape(Way.dots(basename(row.project), `${t("trashDeleted")} ${inlineDate(row.deleted)}`, plural("messagesCount", row.messages)))}</small></span>` +
+        `<div class="trash-row"><span>${icon("chat")}</span><span class="trash-title"><strong>${escape(row.title || t("untitled"))}</strong><small>${escape(Way.dots(folderName(row.project), `${t("trashDeleted")} ${inlineDate(row.deleted)}`, plural("messagesCount", row.messages)))}</small></span>` +
         `${button("trash-restore", "trashRestore", attr("id", row.id))}${button("trash-purge", "trashDeleteForever", attr("id", row.id), "danger")}</div>`).join("");
       const backups = trashView.backups.map(row => {
         const found = backupFound.get(row.name);
         const list = !found ? "" : found.length
-          ? found.map(chat => `<div class="trash-row"><span>${icon("chat")}</span><span class="trash-title"><strong>${escape(chat.title || t("untitled"))}</strong><small>${escape(Way.dots(basename(chat.project), dateLabel(chat.updated), plural("messagesCount", chat.messages)))}</small></span>${button("backup-restore", "trashRestore", attr("name", row.name) + " " + attr("id", chat.id))}</div>`).join("")
+          ? found.map(chat => `<div class="trash-row"><span>${icon("chat")}</span><span class="trash-title"><strong>${escape(chat.title || t("untitled"))}</strong><small>${escape(Way.dots(folderName(chat.project), dateLabel(chat.updated), plural("messagesCount", chat.messages)))}</small></span>${button("backup-restore", "trashRestore", attr("name", row.name) + " " + attr("id", chat.id))}</div>`).join("")
           : `<p class="settings-description">${escape(t("backupsNothing"))}</p>`;
         return `<div class="backup-row"><div class="backup-head">${icon("archive")}<strong>${escape(row.date)}</strong><small>${escape(fileSize(row.size))}</small>${button("backup-show", "backupsShow", attr("name", row.name))}</div>${list}</div>`;
       }).join("");
