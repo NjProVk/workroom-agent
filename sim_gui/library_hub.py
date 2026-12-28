@@ -125,11 +125,12 @@ class LibraryHub(QObject):
             return {"enabled": self.enabled(), "folder": "", "docs": [], "stats": {"docs": 0, "pages": 0, "chunks": 0}, "mode": self.mode(),
                     "vectors": None, "error": ""}
         shelf = self.shelf(folder)
-        embedder = self.embedder()
+        # The documents before the count: they are read on another thread, and one that is ready here has all its passages counted there.
+        docs, embedder = shelf.docs(), self.embedder()
         left = shelf.vectors_left(embedder[1], self.closed_to_vectors(folder, embedder)) if embedder else 0
         closed = self.closed(folder, self.values)
         return {"enabled": self.enabled(), "folder": str(Path(folder).resolve()), "stats": shelf.stats(),
-                "docs": [{**row, "closed": True} if row["id"] in closed else row for row in shelf.docs()],
+                "docs": [{**row, "closed": True} if row["id"] in closed else row for row in docs],
                 "mode": self.mode(), "vectors": {"model": embedder[1], "left": left} if embedder else None,
                 "error": self.errors.get(str(Path(folder).resolve()), "")}
 

@@ -185,6 +185,30 @@ def wait_ready(app, bridge, folder, count):
     return bridge.library.view(folder)
 
 
+def test_a_document_told_as_ready_is_in_the_count_of_missing_vectors(tmp_path, monkeypatch):
+    """The reader has a thread of its own, and may be done with a document in the middle of the view: whatever comes first there."""
+    project = tmp_path / "shop"
+    project.mkdir()
+    (project / "rules.md").write_text(RULES, encoding="utf-8")
+    _app, bridge, _session = bridge_with_chat(project, {"project_library": True, "library_mode": "both", "library_embed_url": "http://127.0.0.1:9/v1",
+                                                        "library_embed_model": "tiny-embed", "ollama_host": "http://127.0.0.1:1/v1"})
+    try:
+        shelf = bridge.library.shelf(str(project))
+        added = shelf.add_file(project / "rules.md")["id"]
+        for name in ("vectors_left", "docs"):
+            def then_it_is_read(*args, asked=getattr(shelf, name)):
+                answer = asked(*args)
+                monkeypatch.undo()
+                shelf.read(added)
+                return answer
+            monkeypatch.setattr(shelf, name, then_it_is_read)
+        view = bridge.library.view(str(project))
+        assert view["vectors"]["left"] > 0 or [row["status"] for row in view["docs"]] != ["ready"]
+        assert bridge.library.view(str(project))["vectors"]["left"] > 0
+    finally:
+        bridge.close()
+
+
 def test_the_app_reads_documents_one_by_one_and_searches_by_meaning_too(tmp_path, embeddings):
     project = tmp_path / "shop"
     (project / "docs").mkdir(parents=True)
