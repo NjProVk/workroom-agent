@@ -1738,8 +1738,9 @@ class Bridge(QObject):
             return delta, None
         count = len(blocks)
         if previous and previous["id"] == tail["id"] and previous["count"] <= count:
-            # Only the newest block and still-running tools can change.
-            candidates = sorted(previous["watch"] | set(range(max(0, previous["count"] - 1), count)))
+            # Only the newest block and still-running tools can change, and a block that another has taken the place of.
+            replaced = {index for index, (was, block) in enumerate(zip(previous["seen"], blocks)) if was is not block}
+            candidates = sorted(previous["watch"] | replaced | set(range(max(0, previous["count"] - 1), count)))
             changed = []
             for index in candidates:
                 block, old = blocks[index], previous["blocks"].get(index)
@@ -1760,7 +1761,7 @@ class Bridge(QObject):
             candidates = range(count)
         watch = {index for index in candidates if blocks[index].get("state") == "running"}
         keep = watch | ({count - 1} if count else set())
-        return delta, {"id": tail["id"], "count": count, "watch": watch,
+        return delta, {"id": tail["id"], "count": count, "watch": watch, "seen": list(blocks),
                        "blocks": {index: dict(blocks[index]) for index in keep}}
 
     def agent_deltas(self, session):
@@ -1792,7 +1793,7 @@ class Bridge(QObject):
         return {"timeline_turns": changed, "timeline_ids": list(turns)}
 
     def publish_dirty(self, full=False):
-        empty = {"id": "", "count": 0, "watch": set(), "blocks": {}}
+        empty = {"id": "", "count": 0, "watch": set(), "seen": [], "blocks": {}}
         for identifier in list(self.ui_dirty):
             session = self.sessions.get(identifier)
             if session is None:
@@ -1902,7 +1903,7 @@ class Bridge(QObject):
                     self.dirty.add(session["id"])  # opened: the new answer has been seen
                 self.screen.opened(session)
                 self.ui_dirty.discard(session["id"])
-                self.published[session["id"]] = self.tail_delta(session, None)[1] or {"id": "", "count": 0, "watch": set(), "blocks": {}}
+                self.published[session["id"]] = self.tail_delta(session, None)[1] or {"id": "", "count": 0, "watch": set(), "seen": [], "blocks": {}}
                 self.published_agents[session["id"]] = {key: self.tail_delta(agent, None)[1]
                                                         for key, agent in (session.get("subagents") or {}).items()}
                 self.published_catalogs[session["id"]] = session.get("tool_catalog")

@@ -9,6 +9,7 @@ from langchain_core.tools import BaseTool
 from langgraph.graph import END, START, StateGraph
 
 from agent_sim.core import StreamEvent, fetch_model_info, get_settings
+from agent_sim.core.model_retry import words
 from agent_sim.core.run_control import RunControl, format_user_steering, get_active_control
 from agent_sim.models.base import BaseModel
 from agent_sim.models.orchestrator.developer.agent import DeveloperAgent
@@ -584,7 +585,7 @@ class OrchestratorModel(BaseModel):
                 partial = self._compose_final_response(runtime_state)
             if partial:
                 self.memory.add_assistant(partial + f"\n\n[Stopped with error: {exc}]")
-            yield StreamEvent(type="error", payload=str(exc))
+            yield StreamEvent(type="error", payload=words(exc))
         finally:
             self._live_control = None
 

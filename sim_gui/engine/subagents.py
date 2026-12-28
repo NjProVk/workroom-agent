@@ -442,7 +442,8 @@ def observe(manager, emit, outputs, permission_mode="inherit", can_ask=False, la
             emit("subagent_status", {**info, "status": "cancelled"})
             raise
         except Exception as exc:
-            emit("subagent_event", {"id": identifier, "event": {"type": "error", "payload": str(exc)}})
+            from agent_sim.core.model_retry import words
+            emit("subagent_event", {"id": identifier, "event": {"type": "error", "payload": words(exc)}})
             emit("subagent_status", {**info, "status": "error"})
             raise
         finally:

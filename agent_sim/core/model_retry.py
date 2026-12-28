@@ -48,15 +48,29 @@ def final(exc: BaseException) -> bool:
     return no_money(exc) or _status(exc) in FINAL_CODES
 
 
-def held_back(exc: BaseException | None) -> bool:
-    """The host program itself did not let the request go (Workroom Agent's locks): its error is marked
-    "final", and the client's library has wrapped it into one of its own about the connection."""
+# What answers is no model server: a page of a router or of a network's sign-in, an address without its /v1.
+WEB_PAGE = "answers with a web page, not as a model server"
+EMPTY_STREAM = "No generations found in stream"  # LangChain: the answer had nothing a model says
+
+
+def _final_cause(exc: BaseException | None) -> BaseException | None:
     seen = 0
     while exc is not None and seen < 10:
         if getattr(exc, "final", False) is True:
-            return True
+            return exc
         exc, seen = exc.__cause__ or exc.__context__, seen + 1
-    return False
+    return None
+
+
+def held_back(exc: BaseException | None) -> bool:
+    """The host program itself did not let the request go (Workroom Agent's locks), or knows that asking again is of no use: its
+    error is marked "final", and the client's library has wrapped it into one of its own about the connection."""
+    return _final_cause(exc) is not None
+
+
+def words(exc: BaseException) -> str:
+    """What went wrong: of an error marked final its own words, not the library's "Connection error."."""
+    return str(_final_cause(exc) or exc)
 
 
 def reason_of(exc: BaseException) -> str | None:

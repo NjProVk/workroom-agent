@@ -14,6 +14,8 @@ import threading
 import time
 import uuid
 
+from . import refusals
+
 
 def now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -487,7 +489,7 @@ def apply_event(session: dict, event: dict) -> None:
         block["state"] = "error" if failed else "done"
     elif kind == "error":
         messages[-1]["interrupted"] = True
-        blocks.append({"type": "error", "text": str(payload)})
+        blocks.append(refusals.block_of(str(payload)))
     elif kind == "notice":
         if isinstance(payload, dict):
             # A notice in the reader's language (key) with the raw detail beside it, and numbers
@@ -505,6 +507,8 @@ def apply_event(session: dict, event: dict) -> None:
             # One of a group (each try of a waiting request) takes the place of the one before it.
             if block.get("group") and blocks and blocks[-1].get("type") == "notice" and blocks[-1].get("group") == block["group"]:
                 blocks[-1] = block
+            elif block["key"] in refusals.BROKEN:
+                refusals.begin_again(blocks, block)
             elif payload.get("before") and blocks and blocks[-1]["type"] in {"content", "thinking"}:
                 # About the call whose words are still coming in: over them, not in their middle.
                 blocks.insert(len(blocks) - 1, block)

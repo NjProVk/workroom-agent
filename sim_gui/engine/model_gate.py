@@ -735,6 +735,21 @@ class Redirected(ConnectionError):
     final = True
 
 
+class NotAModel(ConnectionError):
+    """A web page came where a model's answer was expected: a router, a network's sign-in, an address without its /v1. final:
+    it was asked nine times over, and the chat said "No generations found in stream"."""
+    final = True
+
+
+def page_instead(request, response) -> bool:
+    return response.status_code == 200 and to_a_model(request) and response.headers.get("content-type", "").lower().startswith("text/html")
+
+
+def not_a_model(request) -> NotAModel:
+    from agent_sim.core.model_retry import WEB_PAGE
+    return NotAModel(f"{request.url.copy_with(query=None, fragment=None, username=None, password=None)} {WEB_PAGE}")
+
+
 REDIRECTED = {"told": lambda detail: None}  # the chat hears where its words did not go
 
 
@@ -808,6 +823,9 @@ def patch(httpx, gate, *, claude_cache=True, rejected=None):
                 break
             response.close()
             response = plain_sync(self, following, *args, **kwargs)
+        if page_instead(target, response):
+            response.close()
+            raise not_a_model(target)
         if target is not request and response.status_code == 400:
             response.read()
             retry = claude_messages.retry_for_binding(httpx, target, response, rejected)
@@ -837,6 +855,9 @@ def patch(httpx, gate, *, claude_cache=True, rejected=None):
                 break
             await response.aclose()
             response = await plain_async(self, following, *args, **kwargs)
+        if page_instead(target, response):
+            await response.aclose()
+            raise not_a_model(target)
         if target is not request and response.status_code == 400:
             await response.aread()
             retry = claude_messages.retry_for_binding(httpx, target, response, rejected)

@@ -46,8 +46,7 @@ def test_the_page_gets_the_rewritten_line_whole():
     session = chat()
     apply_event(session, {"type": "notice", "payload": retry_notice({"reason": "rate_limit", "wait": 5, "attempt": 1, "attempts": 4, "detail": "429"})})
     message = session["messages"][-1]
-    previous = {"id": message.get("id"), "count": len(message["blocks"]), "watch": set(),
-                "blocks": {index: dict(block) for index, block in enumerate(message["blocks"])}}
+    previous = Bridge.tail_delta(session, None)[1]
     apply_event(session, {"type": "notice", "payload": retry_notice({"reason": "rate_limit", "wait": 10, "attempt": 2, "attempts": 4, "detail": "429"})})
     delta, _ = Bridge.tail_delta(session, previous)
     # The same text with other numbers: not an "append" of nothing, the block itself.

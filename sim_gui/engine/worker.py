@@ -2098,7 +2098,8 @@ class Worker:
                 emit("cancelled", "")
         except Exception as exc:
             failed = True
-            emit("error", str(exc))
+            from agent_sim.core.model_retry import words
+            emit("error", words(exc))
             traceback.print_exc(file=sys.stderr)
         finally:
             cancel_wait.cancel()

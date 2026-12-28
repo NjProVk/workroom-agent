@@ -15,6 +15,7 @@ from langchain_core.tools import BaseTool, StructuredTool
 from agent_sim.models.base import BaseModel, load_prompt_from_model_dir
 from agent_sim.core import StreamEvent, get_settings, build_chat_extra_body, llm_api_key, is_openrouter_host
 from agent_sim.core.config import llm_base_url
+from agent_sim.core.model_retry import words
 from agent_sim.core.subagents import too_long
 from agent_sim.core.llm_stream import (
     extract_prompt_cache_tokens,
@@ -836,7 +837,7 @@ class AgentModel(BaseModel):
                     self.memory.add_assistant(self._compose_memory_summary("", ended="too_long"))
                     yield StreamEvent(type="ended", payload={"reason": "too_long", "limit": self._ctx_limit, "detail": str(e)})
                     return
-                err = f"Planning failed: {e}"
+                err = f"Planning failed: {words(e)}"
                 self.memory.add_assistant(self._compose_memory_summary("", error=err))
                 yield StreamEvent(type="error", payload=err)
                 return
@@ -1082,10 +1083,10 @@ class AgentModel(BaseModel):
                     tool_args_acc.clear()
                     continue
                 if recover_exc is not None and not cancelled:
-                    from agent_sim.core.model_retry import apause, gave_up, reason_of
+                    from agent_sim.core.model_retry import EMPTY_STREAM, apause, gave_up, reason_of
                     # The request was repeated already, after pauses (model_retry): starting
                     # the step again would only repeat all of that.
-                    if tool_error_restarts >= 8 or gave_up(recover_exc):
+                    if tool_error_restarts >= (1 if EMPTY_STREAM in str(recover_exc) else 8) or gave_up(recover_exc):
                         raise recover_exc
                     if reason_of(recover_exc):
                         # Busy, or the connection was lost, with a part of the answer out: the usual
@@ -1164,10 +1165,10 @@ class AgentModel(BaseModel):
                 plan=plan,
                 tool_trace=turn_tool_trace,
                 cancelled=cancelled,
-                error=str(e),
+                error=words(e),
             )
             self.memory.add_assistant(note)
-            yield StreamEvent(type="error", payload=str(e))
+            yield StreamEvent(type="error", payload=words(e))
 
     def _limit_event(self, control) -> StreamEvent:
         if control:

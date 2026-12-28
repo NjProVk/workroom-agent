@@ -367,7 +367,7 @@ window.Transcript = (() => {
         });
         return foldable(node);
       }
-      if (block.type === "thinking") {
+      if (block.type === "thinking" || block.type === "cut") {
         const node = build(
           "details",
           "thought-block",
@@ -655,10 +655,10 @@ window.Transcript = (() => {
         );
         options.tick?.(view.summary);
         if (node.open) fillStep(view);
-      } else if (block.type === "thinking") {
-        const title = node.querySelector("summary span");
-        if (title.textContent !== t("thinking"))
-          title.textContent = t("thinking");
+      } else if (block.type === "thinking" || block.type === "cut") {
+        const title = node.querySelector("summary span"), name = t(block.type === "cut" ? "cutAnswer" : "thinking");
+        if (title.textContent !== name)
+          title.textContent = name;
         if (node.open) fillStep(view);
       } else if (block.type === "content") {
         if (
@@ -773,7 +773,7 @@ window.Transcript = (() => {
           const last = result.at(-1);
           if (last?.type === "talk" && last.blocks[0].block.talk.chat === block.talk.chat) last.blocks.push({ block, index });
           else result.push({ key: `talk-${index}`, type: "talk", blocks: [{ block, index }] });
-        } else if (["tool", "thinking"].includes(block.type)) {
+        } else if (["tool", "thinking", "cut"].includes(block.type)) {
           if (!sequence) {
             sequence = {
               key: `sequence-${index}`,
@@ -853,6 +853,7 @@ window.Transcript = (() => {
        compacted there; a server that did not start is one step from its settings. */
     function noticeAct(message, block, context) {
       if (block.key === "mcpServerFailed") return ["settings", "mcpSetUp", "mcp"];
+      if (block.type === "error" && /^model[A-Z]/.test(block.key || "")) return ["settings", "openConnection", "provider"];
       const newest = () => message.blocks.findLast((row) => row.key === block.key) === block;
       if (block.key === "retryScheduled" && context.retry === message.id && newest()) return ["retry-cancel", "retryCancel"];
       if (block.key === "contextTooLong" && context.editable && context.continuation === message.id && newest()) return ["compact-chat", "paletteCompact"];
@@ -893,7 +894,7 @@ window.Transcript = (() => {
         const times = timed.length ? timeMarkup(Math.min(...timed.map((block) => block.started)), ended) : "";
         markup(
           node.firstElementChild,
-          `<span class="sequence-icons">${(tools.length ? tools.slice(0, 3).map((item) => icon(toolIcon(item.block.name))) : [icon("activity")]).join("")}</span><span class="sequence-label">${tools.length ? escape(toolCount(tools.length)) : escape(t("thinking"))}</span>${latest ? `<span class="sequence-latest">${escape(toolTitle(latest.name))}</span>` : ""}${times}<span class="sequence-status">${running ? `<span class="spinner" data-anim="${tools.some((item) => item.block.state === "running") ? "tool" : "thinking"}"></span>`
+          `<span class="sequence-icons">${(tools.length ? tools.slice(0, 3).map((item) => icon(toolIcon(item.block.name))) : [icon("activity")]).join("")}</span><span class="sequence-label">${escape(tools.length ? toolCount(tools.length) : t(group.blocks.every((item) => item.block.type === "cut") ? "cutAnswer" : "thinking"))}</span>${latest ? `<span class="sequence-latest">${escape(toolTitle(latest.name))}</span>` : ""}${times}<span class="sequence-status">${running ? `<span class="spinner" data-anim="${tools.some((item) => item.block.state === "running") ? "tool" : "thinking"}"></span>`
             // Finished: how its calls went (all through, some failed or stopped, or none through).
             : outcome(tools.map((item) => item.block.state))}</span>${icon("chevron-down")}`,
         );

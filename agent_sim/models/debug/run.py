@@ -8,6 +8,7 @@ from langchain_core.messages import AIMessageChunk
 
 from agent_sim.models.base import BaseModel, load_prompt_from_model_dir
 from agent_sim.core import StreamEvent, get_settings
+from agent_sim.core.model_retry import words
 
 _MODEL_DIR = Path(__file__).resolve().parent
 
@@ -48,7 +49,7 @@ class DebugModel(BaseModel):
                 self.memory.add_assistant(full_content)
             yield StreamEvent(type="done", payload=full_content)
         except Exception as e:
-            yield StreamEvent(type="error", payload=str(e))
+            yield StreamEvent(type="error", payload=words(e))
 
 
 MODEL_CLASS = DebugModel
