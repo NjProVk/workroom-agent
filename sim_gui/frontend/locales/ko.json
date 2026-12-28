@@ -2829,6 +2829,8 @@
   "stepBrokenTimes": "답변이 {count}번 끊겼고, 그때마다 단계를 처음부터 다시 시작했습니다",
   "cutAnswer": "중간에 끊긴 답변의 앞부분",
   "costNextFirst": "첫 답변 후에 표시됩니다",
+  "portTaken": "포트 {port}은(는) 이미 사용 중입니다. 다른 포트 번호를 선택하세요",
+  "portRefused": "주소 {address}을(를) 사용할 수 없습니다: {detail}",
   "trayAdd": "항목 추가",
   "trayNewItem": "새 항목",
   "trayRemove": "항목 제거",

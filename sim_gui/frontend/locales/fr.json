@@ -2862,6 +2862,8 @@
   "stepBrokenTimes": "La réponse s’est interrompue {count} fois, l’étape a repris à chaque fois",
   "cutAnswer": "Début d’une réponse interrompue",
   "costNextFirst": "visible après la première réponse",
+  "portTaken": "Le port {port} est déjà pris. Choisissez un autre numéro de port",
+  "portRefused": "L’adresse {address} ne peut pas être utilisée : {detail}",
   "trayAdd": "Ajouter un élément",
   "trayNewItem": "Nouvel élément",
   "trayRemove": "Supprimer l’élément",

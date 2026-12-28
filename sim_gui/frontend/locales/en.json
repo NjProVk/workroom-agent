@@ -2779,6 +2779,8 @@
   "stepBrokenTimes": "The answer broke off {count} times, and the step was begun again each time",
   "cutAnswer": "Beginning of an answer that broke off",
   "costNextFirst": "shown after the first answer",
+  "portTaken": "Port {port} is already taken. Choose another port number",
+  "portRefused": "The address {address} cannot be used: {detail}",
   "trayAdd": "Add an item",
   "trayNewItem": "New item",
   "trayRemove": "Remove the item",

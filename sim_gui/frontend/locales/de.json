@@ -2848,6 +2848,8 @@
   "stepBrokenTimes": "Die Antwort brach {count}-mal ab, der Schritt begann jedes Mal neu",
   "cutAnswer": "Anfang einer abgebrochenen Antwort",
   "costNextFirst": "erscheint nach der ersten Antwort",
+  "portTaken": "Port {port} ist bereits belegt. Wählen Sie eine andere Portnummer",
+  "portRefused": "Die Adresse {address} kann nicht verwendet werden: {detail}",
   "trayAdd": "Eintrag hinzufügen",
   "trayNewItem": "Neuer Eintrag",
   "trayRemove": "Eintrag entfernen",

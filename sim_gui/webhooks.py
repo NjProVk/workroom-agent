@@ -25,13 +25,13 @@ import subprocess
 import threading
 import time
 from datetime import datetime
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from PySide6.QtCore import QObject, Signal
 
-from .services import connections
+from .services import connections, own_port
 from .services.secrets import forget_key, protect, unprotect
 from .services.workspace import SAFE_GIT
 from .services.wrong import Wrong
@@ -135,8 +135,7 @@ class WebhookServer(QObject):
         super().__init__()
         self.bridge = bridge
         self.httpd = None
-        self.thread = None
-        self.error = ""
+        self.trouble = None  # why it does not listen: an OSError
         self.box_lock = threading.Lock()  # a call taken up by the window, or given up by its caller
         self.runs: dict[str, dict] = {}
         self.history: dict[str, dict] = {}
@@ -149,21 +148,24 @@ class WebhookServer(QObject):
     # The server ----------------------------------------------------------------------------
     def apply(self, force=False):
         """Start, stop or move the server as Settings say (force: the server mode's --server)."""
-        values = self.settings.values
-        wanted = bool(values.get("webhooks_enabled") or force)
-        place = (str(values.get("webhooks_host") or "127.0.0.1"), int(values.get("webhooks_port") or 8787))
+        wanted, place = bool(self.settings.values.get("webhooks_enabled") or force), self.place()
         if self.httpd is not None and (not wanted or self.httpd.server_address[:2] != place):
             self.stop()
-        if wanted and self.httpd is None:
+        if not wanted:
+            self.trouble = None
+        elif self.httpd is None:
             try:
-                self.httpd = ThreadingHTTPServer(place, handler_for(self))
-                self.httpd.daemon_threads = True
-                self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True, name="webhooks")
-                self.thread.start()
-                self.error = ""
+                self.httpd, self.trouble = own_port.serve(place, handler_for(self), "webhooks"), None
             except OSError as exc:
-                self.httpd, self.error = None, f"Cannot listen on {place[0]}:{place[1]}: {exc}"
+                self.trouble = exc
                 print("Webhooks: " + self.error)
+
+    def place(self) -> tuple[str, int]:
+        return str(self.settings.values.get("webhooks_host") or "127.0.0.1"), int(self.settings.values.get("webhooks_port") or 8787)
+
+    @property
+    def error(self) -> str:
+        return own_port.refused(self.trouble, self.place(), self.settings.values.get("language")) if self.trouble else ""
 
     def stop(self):
         if self.httpd is not None:

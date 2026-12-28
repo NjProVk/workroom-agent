@@ -2886,6 +2886,8 @@
   "stepBrokenTimes": "Odpowiedź się urywała, krok za każdym razem zaczynał się od nowa. Razy: {count}",
   "cutAnswer": "Początek urwanej odpowiedzi",
   "costNextFirst": "pojawi się po pierwszej odpowiedzi",
+  "portTaken": "Port {port} jest już zajęty. Wybierz inny numer portu",
+  "portRefused": "Nie można użyć adresu {address}: {detail}",
   "trayAdd": "Dodaj pozycję",
   "trayNewItem": "Nowa pozycja",
   "trayRemove": "Usuń pozycję",
