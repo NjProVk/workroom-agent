@@ -124,7 +124,7 @@ def begin(arguments: list[str] | None = None) -> int:
         return 0
     if asked["command"] == "help":
         from .help import told
-        print(told(words, asked["words"][0] if asked["words"] else ""))
+        print(told(words, asked["words"][0] if asked["words"] else "", os.get_terminal_size(sys.stdout.fileno()).columns if sys.stdout.isatty() else 0))
         return 0
     from . import piped, tty
     inbox, folder = queue.SimpleQueue(), Path(os.path.realpath(os.getcwd()))
