@@ -15,7 +15,7 @@ def ago(minutes):
 
 
 def chat(name, title, minutes, project="/srv/shop", **more):
-    return {"id": name, "title": title, "project": project, "status": "idle", "updated": ago(minutes), "asks": False, "agents_running": 0, **more}
+    return {"id": name, "title": title, "project": project, "status": "idle", "ago": minutes, "updated": ago(minutes), "asks": False, "agents_running": 0, **more}
 
 
 CHATS = [chat("d", "Черновик статьи о скидках", 60 * 24 * 9, "/srv/blog"), chat("m", "Перенос заказов в новую базу", 60 * 30), chat("s", "Скидка в корзине", 0, status="running", agents_running=2),
@@ -26,6 +26,7 @@ STATES = {"d": "done", "m": "done", "s": "working", "r": "waiting", "old": "stop
 @pytest.fixture
 def chats(monkeypatch):
     def begin(query="", rows=CHATS, columns=80, height=24, **about):
+        rows = [{**row, "updated": ago(row["ago"])} for row in rows]  # by the clock of now: this file was read long ago, when hundreds go before it
         one = Desk(monkeypatch, columns=columns, rows=height, sessions=rows, listing=lambda talk: ChatList(talk, query, alone=True), **about)
         one.answer("chat_states", STATES)
         return one

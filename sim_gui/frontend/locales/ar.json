@@ -6811,7 +6811,7 @@
   "checkupCommandOther": "تجد الطرفية باسم workroom برنامجًا آخر: {path}",
   "checkupCommandLine": "لا تبحث الطرفية بعد عن workroom في المجلد الصحيح. اكتب هذا مرة واحدة وافتح طرفية جديدة:",
   "checkupCommandOn": "يُعثر على workroom في أي مجلد",
-  "checkupCommandOff": "لم يُضف workroom إلى الطرفية بعد. لإضافته: الإعدادات → حول التطبيق، في النافذة أو على الصفحة",
+  "checkupCommandOff": "لم يُضف workroom إلى الطرفية بعد. لإضافته: الإعدادات ← حول التطبيق، في النافذة أو على الصفحة",
   "checkupAgain": "بعد إصلاح ذلك تحقق مرة أخرى: {command}",
   "checkupDo_model": "تحقق من النموذج وعنوانه: اكتب workroom ثم /نموذج",
   "checkupDo_consoleOffline": "شغّله أو اختر نموذجًا آخر: اكتب workroom ثم /نموذج",

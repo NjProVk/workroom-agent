@@ -6615,7 +6615,7 @@
   "checkupCommandOther": "workroom نام سے ٹرمینل کو کوئی اور پروگرام ملتا ہے: {path}",
   "checkupCommandLine": "ٹرمینل ابھی workroom کو صحیح فولڈر میں تلاش نہیں کرتا۔ یہ ایک بار لکھیں اور نیا ٹرمینل کھولیں:",
   "checkupCommandOn": "workroom ہر فولڈر میں ملتی ہے",
-  "checkupCommandOff": "workroom ابھی ٹرمینل میں شامل نہیں۔ شامل کرنے کے لیے: ترتیبات → ایپ کے بارے میں، ونڈو میں یا صفحے پر",
+  "checkupCommandOff": "workroom ابھی ٹرمینل میں شامل نہیں۔ شامل کرنے کے لیے: ترتیبات ← ایپ کے بارے میں، ونڈو میں یا صفحے پر",
   "checkupAgain": "ٹھیک کرنے کے بعد دوبارہ جانچیں: {command}",
   "checkupDo_model": "ماڈل اور اس کا پتا دیکھیں: workroom لکھیں، پھر /ماڈل",
   "checkupDo_consoleOffline": "اسے چلائیں یا دوسرا ماڈل چنیں: workroom لکھیں، پھر /ماڈل",
