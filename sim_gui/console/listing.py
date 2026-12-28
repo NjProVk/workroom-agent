@@ -72,7 +72,7 @@ class Listing:
         """The rows for what is searched for, those of one heading together. anew: the best of them is chosen."""
         query, before = self.find.text, [one.key for one in self.shown]
         if query.strip():
-            self.finder = self.finder or Finder(self.rows, lambda one: one.told, self.words("consoleSmallWords"))
+            self.finder = self.finder or Finder(self.rows, lambda one: one.told, self.words.minor())
             found = self.finder.pick(query)
             order = {group: number for number, group in reversed(list(enumerate(dict.fromkeys(one.group for one in found))))}
             self.shown = sorted(found, key=lambda one: order[one.group])

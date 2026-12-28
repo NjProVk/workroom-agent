@@ -39,8 +39,9 @@ class Finder:
         if not query.strip():
             return list(self.rows)
         found = self.found(query)
-        if not found and (rest := [word for word in query.split() if bounded(plain(word)).strip() not in self.minor]) and len(rest) < len(query.split()):
-            found = self.found(" ".join(rest))
+        if max(found.values(), default=0) < 2 and (rest := [word for word in query.split() if bounded(plain(word)).strip() not in self.minor]) and len(rest) < len(query.split()):
+            better = self.found(" ".join(rest))  # nothing is called so, but without its small words something may be: "do not ask"
+            found = better if max(better.values(), default=0) > max(found.values(), default=0) else found
         least = 2 if named and max(found.values(), default=0) > 1 else 1
         return [self.rows[number] for number in sorted(found, key=lambda number: (-found[number], number)) if found[number] >= least]
 

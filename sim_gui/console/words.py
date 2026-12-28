@@ -34,6 +34,10 @@ class Words:
             told = told.replace("{" + name + "}", str(value))
         return told
 
+    def minor(self) -> str:
+        """The small words that say nothing by themselves, for a search: in this language and in English, which is typed in every one."""
+        return " ".join(i18n.text(language, "consoleSmallWords") for language in dict.fromkeys((self.language, "en")))
+
     def has(self, key: str) -> bool:
         return isinstance(i18n.strings("en").get(key), str)
 

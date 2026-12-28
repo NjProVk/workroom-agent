@@ -107,12 +107,12 @@ class Menu:
             rows += [Row(("own", one["name"]), "", (one["name"], one_line(one.get("description") or one.get("text"), 120), ""), one) for one in own]
             rows += [Row(("skill", one["name"]), "", (one["name"], "", one_line(one.get("description"), 300)), one) for one in self.skills or [] if not one.get("overridden") and one["name"] not in {row["name"] for row in own}]
             rows += [Row(("setting", one.key), "", (f"{one.group}, {one.told[0]}", one.told[1], one.told[2]), (settings, one)) for one in settings.rows if not isinstance(one.key, tuple)]
-            self.finder, self.of = Finder(rows, lambda one: one.told, t("consoleSmallWords")), of
+            self.finder, self.of = Finder(rows, lambda one: one.told, t.minor()), of
         return self.finder
 
     def command(self, name: str) -> Row:
         t, own = self.words, names(self.words)[name]
-        also = (i18n.strings(t.language).get("consoleAlso") or {}).get(name, "")
+        also = " ".join((i18n.strings(language).get("consoleAlso") or {}).get(name, "") for language in dict.fromkeys((t.language, "en")))
         return Row(("command", name), "", (f"{own} {name}", f"{also} {' '.join(alias for alias, meaning in ALIASES.items() if meaning == name)}", t("consoleCmd_" + name)))
 
     # On the screen ---------------------------------------------------------------------------------------------------------------

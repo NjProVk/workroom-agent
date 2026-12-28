@@ -62,7 +62,7 @@ def test_the_menu_of_the_mockup(desk):
     assert one.talk.field.text == "" and one.shows("/ команды")
 
 
-@pytest.mark.parametrize("words, first", [("/подешевле", "/модель"), ("/чтоб не спрашивал", "/права"), ("/хочу найти", "/найти"), ("/undo", "/откатить"), ("/quit", "/выход"), ("/revert", "/откатить"), ("/сколько потрачено", "/расходы")])
+@pytest.mark.parametrize("words, first", [("/do not ask", "/права"), ("/permission", "/права"), ("/подешевле", "/модель"), ("/чтоб не спрашивал", "/права"), ("/хочу найти", "/найти"), ("/undo", "/откатить"), ("/quit", "/выход"), ("/revert", "/откатить"), ("/сколько потрачено", "/расходы")])
 def test_what_is_wanted_is_found_in_a_persons_words(desk, words, first):
     assert typed(desk(), words)[0] == first
 
