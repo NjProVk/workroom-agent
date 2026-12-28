@@ -72,9 +72,10 @@ def static_handler(root: Path, theme: str, favicon, media=None, language: str = 
                 self.send_error(404)
                 return
             name = unquote(self.path.partition("?")[0]).removeprefix("/") or "index.html"
-            if name == "favicon.png":
-                self.reply(favicon["png"] if isinstance(favicon, dict) else favicon, "image/png")
+            if name == "favicon.png" and (picture := favicon["png"] if isinstance(favicon, dict) else favicon):
+                self.reply(picture, "image/png")
                 return
+            name = "brand/logo.svg" if name == "favicon.png" else name  # no picture could be made of it (served_page.py)
             if name.startswith("media/"):
                 found = media(name.split("/")[1]) if media is not None else None
                 if found is None:

@@ -587,8 +587,9 @@ class Bridge(QObject):
                 from .app import FRONTEND
                 try:
                     from .app import app_icon
+                    from .tray import logo_icon
                     from .web_host import icon_png
-                    icon = icon_png(app_icon())
+                    icon = icon_png(logo_icon(self.settings.values.get("app_logo") or "", app_icon()))
                 except ImportError:  # a server without the libraries of a desktop
                     icon = b""
                 self.served = Served(self, FRONTEND, favicon=icon)

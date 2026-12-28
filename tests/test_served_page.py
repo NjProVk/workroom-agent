@@ -132,6 +132,18 @@ def test_nobody_reaches_it_from_the_network(desk):
     assert served.pages.server_address[0] == "127.0.0.1" and served.sockets.serverAddress().toString() == "127.0.0.1"
 
 
+def test_a_server_without_a_desktop_shows_the_logo_too(desk):
+    """No picture of it can be made there, for want of the libraries: the drawing itself is given then."""
+    app, bridge, _session, _served = desk
+    from sim_gui.app import FRONTEND
+    bare = Served(bridge, FRONTEND, port=0, favicon=b"")
+    try:
+        status, body = get(app, bare.port, "/favicon.png")
+        assert status == 200 and body == (FRONTEND / "brand" / "logo.svg").read_bytes()
+    finally:
+        bare.close()
+
+
 def test_a_window_of_the_system_is_a_path_that_is_asked_for(desk, tmp_path):
     app, bridge, session, served = desk
     page = Page(app, served, code=served.state()["url"].rpartition("#")[2])
