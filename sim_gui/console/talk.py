@@ -175,7 +175,7 @@ class Talk:
         elif kind == "reached":
             self.reached(value)
         elif kind == "unreachable":
-            self.over, self.code, self.last_words = True, 1, no_app(self.words, value)
+            self.over, self.code, self.last_words = True, 1, no_app(self.words, value, self.typed)
         elif kind == "gone":
             self.gone()
         elif kind == "piped":
@@ -295,10 +295,15 @@ class Talk:
             text, self.first = self.first, ""
             self.send(text)
 
+    @property
+    def typed(self) -> str:
+        """The command that brings back what is here: the chat, or this folder's new one, with what is being written."""
+        return "continue" if self.chats.open or self.wanted == "last" else "chats" if self.listing is not None else ""
+
     def make_way(self) -> None:
         """A newer version takes the app's place, and this program holds files of it: it ends, and what is written here waits in the chat."""
         self.keep_draft()
-        self.over, self.last_words = True, [[], [("· ", "d"), (self.words("consoleUpdating", command=command("continue")), "")]]
+        self.over, self.last_words = True, [[], [("· ", "d"), (self.words("consoleUpdating", command=command(self.typed)), "")]]
 
     def gone(self) -> None:
         """The app has ended, or its line broke. What is being written stays."""
@@ -1023,10 +1028,10 @@ def same_folder(one, other) -> bool:
     return bool(one and other) and os.path.normcase(os.path.realpath(str(one))) == os.path.normcase(os.path.realpath(str(other)))
 
 
-def no_app(words: Words, why: NoApp) -> list:
-    """The app did not come: what happened, why, and what to do."""
+def no_app(words: Words, why: NoApp, typed: str = "") -> list:
+    """The app did not come: what happened, why, and what to do. typed: the command that was wanted, for when it is worth typing again."""
     said = [line for line in str(why.words or "").splitlines() if line.strip()] if why.why == "start" or why.words != why.why else []
-    do = command("continue" if why.why == "update" else "check")
+    do = command(typed if why.why == "update" else "check")
     if why.why == "qt":
         from sim_gui.launch import own
         do = own("--cli")

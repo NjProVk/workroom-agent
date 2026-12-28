@@ -5,8 +5,10 @@ import re
 
 import pytest
 
-from a_desk import ASKED, CHAT, COMMAND, Desk, answer, step
+from a_desk import ASKED, CHAT, COMMAND, Desk, Terminal, answer, step
 from sim_gui.console.link import NoApp, Refused
+from sim_gui.console.talk import Talk
+from sim_gui.console.words import Words
 from sim_gui.version import VERSION
 
 
@@ -120,6 +122,24 @@ def test_an_app_of_another_version_makes_room_or_is_told_of(desk):
     one = desk(version="0.1.0")
     one.answer("step_aside", refused=Refused("Unknown request"))
     assert one.shows("Работает версия 0.1.0") and one.talk.known
+
+
+def test_what_to_type_once_the_app_is_updated(desk, monkeypatch, capsys):
+    """What is being written waits where it was written: in the chat, or in this folder's new one."""
+    def told(one):
+        return "".join(words for line in one.talk.last_words for words, _style in line)
+    new, begun_one = desk(), begun(desk)
+    for one, wanted in ((new, "Когда закончит, набери workroom"), (begun_one, "Когда закончит, набери workroom continue")):
+        one.press("не дописано")
+        one.news("app_gone", "update")
+        assert one.talk.over and one.talk.code == 0 and told(one).endswith(wanted)
+    for about, wanted in (({}, "набери workroom"), ({"chat": "last"}, "набери workroom continue")):
+        one = type("Begun", (), {"talk": Talk(Terminal(90, 30), Words("ru"), "/srv/shop", None, **about)})()
+        one.talk.heard("unreachable", NoApp("update"))
+        assert one.talk.over and one.talk.code == 1 and told(one).endswith(wanted)
+    from sim_gui.console import once
+    monkeypatch.setattr(once, "reach", lambda data: (_ for _ in ()).throw(NoApp("update")))
+    assert once.chats(None, Words("ru"), "/srv/shop", "") == 1 and capsys.readouterr().err.rstrip().endswith("набери workroom chats")
 
 
 # The screen of the mock-up ---------------------------------------------------------------------------------------------------

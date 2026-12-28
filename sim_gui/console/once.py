@@ -51,9 +51,9 @@ def asked(data, words: Words, folder: str, act, report=None) -> int:
         from .talk import no_app
         if report is not None:
             from .check import app_is_not_there
-            app_is_not_there(report(), no_app(words, error))
+            app_is_not_there(report(), no_app(words, error, "check"))
             return 1
-        for line in no_app(words, error):
+        for line in no_app(words, error, "chats"):
             print("".join(text for text, _style in line), file=sys.stderr)
         return 1
     try:

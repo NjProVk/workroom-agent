@@ -151,8 +151,12 @@ class Run(Talk):
     def refuse(self, refused) -> None:
         self.fail(self.words.said(refused))
 
+    @property
+    def typed(self) -> str:
+        return "continue" if self.chats.open else "run"
+
     def make_way(self) -> None:
-        self.fail(self.words("consoleUpdating", command="workroom continue"))
+        self.fail(self.words("consoleUpdating", command=command(self.typed)))
 
     def news(self, event: dict) -> None:
         kind, payload = event.get("type"), event.get("payload")

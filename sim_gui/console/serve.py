@@ -66,7 +66,7 @@ class Serve:
             line = reach(self.data)
         except NoApp as error:
             from .talk import no_app
-            self.finish(no_app(self.words, error), 1)
+            self.finish(no_app(self.words, error, "serve"), 1)
             return False
         self.link = Link(line, self.inbox)
         try:
