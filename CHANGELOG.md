@@ -29,8 +29,99 @@ All notable changes to Workroom Agent are listed here. The format follows
 - Two new commands for them: "Previous chat" goes there and back between two chats, and "The chat that waits for you" goes
   first to one that asks for your permission, then to one with a new answer.
 
+### Changed
+
+- A press lands on what you aimed at, or on nothing. When another button comes under a pointer that rests (a row is gone, a
+  page has changed), it takes no press for its first second, and a question in a chat or on the phone takes no answer before
+  it can be read. "Next" ten times in a row and a switch pressed twice work as before. A double click could allow a command
+  of another chat that nobody had read, delete a second row, switch another device off, or let webhooks in.
+- While the agent works, the button that stops it is always there, beside the one that sends, and says what it does and by
+  which key: "Stop · Ctrl+P". With a word in the message box there was nothing to stop the agent with. Enter in an empty box
+  no longer stops it.
+- Nothing runs away from the pointer. What you open in a chat grows down from the line you pressed; the list of chats keeps
+  its order while the mouse moves over it; choosing chats, a switch in Settings, "+" and "−" of the interface's scale, a
+  device, a proxy, and the words you take in a lesson leave everything else where it was.
+- What is typed in a window is thrown away only at your word, whether you press Esc, the cross or beside it: a chat's name
+  and description, a new workspace, a task of the queue, a project's check, the task of a scheme's run, a page for the
+  library, a key in the first setup, a pasted theme.
+- The folder button of an open chat says "New chat in another folder", and what stands in the message box goes along into the
+  new chat. The chat and the text used to be gone.
+- When a project's folder was renamed or moved, its chats say so at the top, with a button to show where it is now. They go
+  on there together with the project's locks, memory, library, queue, schedules, webhooks, schemes, checks and programs, and
+  the agent hears of the new place. Such chats could only be read.
+- A chat on a branch of its own that is deleted for good takes its working copy of the project along, and the branch too
+  unless some of its work is nowhere else. Work that was never merged is named first, and you choose whether it stays in Git.
+  Every such chat left its copy on the disk for ever.
+- A damaged database of chats no longer keeps the app from opening: what can be read of it goes on, the rest comes from the
+  last daily copy, the damaged file is put aside, and the app says how much was saved. The agent's memory and your studies
+  have daily copies now too.
+- The project library follows its files: one that changed is read again before the agent searches in it. The agent went on
+  answering from the old text. A document whose file a lock has closed since is given to no model the lock keeps out.
+- When the model's server refuses (a wrong key, no money left, an unknown model, a wrong address, a web page instead of a
+  model), the chat says which in your language, with a button to the connection, after one request instead of nine.
+- When the app behind the window is gone, a bar over the window says so and what to do, and a message sent then comes back
+  into its box at once. If only the connection was cut, the window finds the app again by itself.
+- "Use for chats" of a model server that does not run asks whether to start it, and says when the chats work with it. A
+  server left to work when the app closes is known at the next start, with its "Stop".
+- A chat put in the archive says so, with "Bring back" beside it, and an archived chat that is open says it at the top.
+- The palette, the search of Settings and the list for a key of your own find things by what people call them, in all 15
+  languages: "dark" finds the theme, "updates" the About page, "hotkeys" the shortcuts, "API key" the connection.
+- Enter in a one-line field saves in a small window and finishes a form of Settings. The keyboard keeps its place when a list
+  or a card is drawn anew: Enter on the eye under an answer works every time, and after an answered question you type into
+  the message box.
+- A question asked by a second press (undo a turn, remove a skill, close the agent's browser) stands on the button in words.
+  Deleting or overwriting a settings profile, and taking off a lock, ask in a window.
+- Messages of the app cover no buttons: in a window that fills the screen they stand in the free middle of its head. What is
+  wrong with a theme, a lock, a secret or a device's label is said under the field.
+- On the phone "Changes" and "Stop" keep their places, and the page of changes shows the files of the last turn first: those
+  that "Revert this turn" puts back.
+- Fields for a time, a date and a number are written the way of the app's language (23:05 and 27.12.2026 in a Ukrainian
+  window), not the browser's.
+
 ### Fixed
 
+- A chat no longer goes back to its middle when you scroll down. After a call with a long answer had been opened and folded,
+  the list went no further than the height it had then, on screens at 150% and above most often.
+- A file in another encoding (cp1251, cp866, cp1252 and others) keeps it, and its line ends, when the agent edits it. The
+  agent's words became question marks there, and it said that all was done.
+- The window with a project's instructions opens a long file whole, saves it whole and in its own encoding, and does not
+  write over what the agent added meanwhile. It cut the file at its limit and saved the rest away.
+- "Merge its branch into the project" no longer throws away a merge, a rebase or a cherry-pick of your own that is not
+  finished.
+- "Delete forever" deletes: the copies of the project's files a chat kept for reverting, with the keys in `.env`, stayed on
+  the disk.
+- What the agent deletes no longer stays inside the project, where Git could take a deleted key. Reverting the turn brings it
+  back, very large folders too.
+- "Revert this turn" covers repositories inside the project and the workspace's other folders, and says before you press what
+  it cannot bring back.
+- A chat deleted while one of its files was open comes back from the trash whole. It came back without half of its folder.
+- The queue, the watchers, the actions, the courses and what chats agreed on survive a file that another program holds while
+  the app starts. They came up empty, and the next change wrote that over them.
+- Deleting a folder is no longer a way around a lock on a file in it.
+- A scheduled task that you switch on, or give another time, starts at its next hour and not at once for the one that has
+  passed. One that waits for a busy chat does not start if it was switched off meanwhile.
+- Webhooks, schemes and the queue wait for the subagents of the chat they started. A webhook closed the engine under them,
+  and the next block of a scheme began without what they had found.
+- Stopping a scheme while a block is starting no longer leaves its chat "starting" for ever, and deleting a scheme stops its
+  run, which went on unseen.
+- The window no longer stands still while a copy of a large project is made for a chat's own branch, or while a deleted model
+  server is being stopped.
+- The phone page and the webhooks take their port alone. When another program answers there, Settings say that the port is
+  taken; they said that all worked.
+- A chat without a project is called "Temporary folder" everywhere, and a new chat beside it gets a folder of its own. The
+  app kept the folder of the first one as the project of all later chats; those are put right at the next start.
+- A new chat's browser opens in a temporary folder too.
+- A double click on "Send" sends the message once. It took it back at once.
+- Words typed right after another folder was chosen are kept.
+- In the list of tasks the ring turns only while the agent works.
+- First setup: what the server answered to "Check the connection" stands under the button and is brought into view.
+- A plan made before the work is no longer counted as a tool call.
+- A price that a watcher follows is read the right way round in Arabic and Urdu.
+- A chat that has just begun on a branch of its own has "Merge its branch" in the list's menu at once, not only after a
+  restart.
+- The bar of chosen chats and the answers the agent offers no longer come back empty.
+- A console command that changes nothing no longer waits for Git: 0.04 instead of 0.3 seconds in a project of five thousand
+  files.
 - `.env` and other small files that Git ignores are copied before a console command too. A `git clean -fdx` by the agent, or
   the example copied over `.env`, took the only copy of your keys, and "Revert this turn" said that nothing had changed.
 - The agent no longer writes a whole file over what you, another chat, or a subagent changed in it since it was read. It is
@@ -43,9 +134,8 @@ All notable changes to Workroom Agent are listed here. The format follows
   before console commands.
 - In a large project the first console command of a chat no longer waits long for the copies: 24 seconds became 6 in a project
   of ten thousand files.
-- "Revert this turn" brings back the files the agent deleted with its own tool. They stayed in the trash, and a turn in which
-  the agent made a file for a check and put it away could not be reverted at all. Such a file is no longer counted among the
-  turn's changes either.
+- "Revert this turn" brings back the files the agent deleted with its own tool, and works for a turn in which the agent made a
+  file for a check and put it away. Such a file is no longer counted among the turn's changes either.
 - Closing the app while only subagents work asks first, as it does for a working chat. It closed at once, and their work was lost.
 - The card that asks about a change of a file shows all of it, in one scroll. It showed the first 320 characters, cut inside a
   line, and you approved the rest unseen. A main agent that answers for its subagents judged by the same 320 characters.
@@ -53,8 +143,6 @@ All notable changes to Workroom Agent are listed here. The format follows
   chat looked free there.
 - When the app goes away in the middle, subagents left at work by a main agent that had answered are marked as interrupted. They
   counted as working for ever, and such a chat could not be deleted.
-- "Files changed" no longer counts the files the agent deleted: they lie in its trash inside the project, and a file made for
-  a check and put away was counted from there.
 - A shortcut held down does its work once, and the browser under the app gets nothing of it. Ctrl+P held a little longer opened
   the print window over the app, and a held Enter left empty lines in the message box.
 - The command palette marks one line, the one Enter runs. The line under the mouse looked chosen as well.
