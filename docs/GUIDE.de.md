@@ -46,7 +46,7 @@ Neue Chats in einem git-Projekt können auf einem eigenen Branch arbeiten (**Ein
 
 ## Dieselben Chats im Terminal
 
-`workroom` öffnet die App im aktuellen Terminal und im aktuellen Ordner. Es ist dieselbe App ohne ihr Fenster: Chats, Modelle, Werkzeuge, Berechtigungen und Speicher sind dieselben. Ein im Terminal begonnener Chat steht in der Liste des Fensters, und eine hier geschriebene Nachricht erscheint sofort dort.
+`workroom` öffnet die App im aktuellen Terminal und im aktuellen Ordner. Es ist dieselbe App ohne ihr Fenster: Chats, Modelle, Werkzeuge, Berechtigungen und Gedächtnis sind dieselben. Ein im Terminal begonnener Chat steht in der Liste des Fensters, und eine hier geschriebene Nachricht erscheint sofort dort.
 
 | Eingabe | Was kommt |
 |---|---|
@@ -61,7 +61,7 @@ Neue Chats in einem git-Projekt können auf einem eigenen Branch arbeiten (**Ein
 
 - **Woher der Befehl kommt.** Der Windows-Installer trägt ihn in den PATH ein, und auch `setup.bat`, `./setup.sh` und `./install-desktop-entry.sh` fügen ihn hinzu. Bei jeder anderen Kopie drücken Sie **Einstellungen → Über die App → Zum Terminal hinzufügen**; dieselbe Schaltfläche entfernt ihn wieder.
 - **Während der Agent arbeitet.** `Esc` hält ihn an. Was Sie tippen und mit `Enter` senden, geht an den Agenten, sobald sein Schritt endet. `Shift+Tab` ändert die Berechtigungen, `Ctrl+O` zeigt das ganze Gespräch mit allen Schritten aufgeklappt, `Ctrl+G` führt zu einem Chat, der auf Sie wartet, und zurück.
-- **Befehle und Einstellungen.** `/` öffnet die Befehle, in Ihrer Sprache und auf Englisch: das Modell, die Berechtigungen, was der Agent geändert hat und wie Sie es zurücknehmen, den Speicher, die Sperren, die Aufgabenwarteschlange. Ein paar Wörter finden einen Befehl nach dem, was er tut, oder jede Einstellung. Eine hier geänderte Einstellung ändert sich auch im Fenster.
+- **Befehle und Einstellungen.** `/` öffnet die Befehle, in Ihrer Sprache und auf Englisch: das Modell, die Berechtigungen, was der Agent geändert hat und wie Sie es zurücknehmen, das Gedächtnis, die Sperren, die Aufgabenwarteschlange. Ein paar Wörter finden einen Befehl nach dem, was er tut, oder jede Einstellung. Eine hier geänderte Einstellung ändert sich auch im Fenster.
 - **Fragen.** Nur eine Ziffer antwortet. `Enter` wählt nichts aus, und was Sie gerade tippten, als die Frage kam, bleibt in Ihrer Nachricht. Ein Befehl wird vollständig gezeigt, bevor Sie ihn erlauben.
 - **Verlassen.** `Ctrl+C` hält die Antwort an oder löscht das Getippte, ein zweites Mal beendet das Programm; ebenso `Ctrl+D` in einem leeren Nachrichtenfeld. Arbeitet der Agent gerade, entscheiden Sie, ob er ohne Sie weitermacht. `workroom continue` bringt Sie zurück, auch nach einer abgebrochenen SSH-Verbindung.
 - **Ihre Umgebung.** Die Befehle eines Chats sehen die Umgebung des Terminals, aus dem er geschrieben wird: eine aktivierte venv, eine `DATABASE_URL`. Sie bleibt nur im Arbeitsspeicher und wird nirgends aufgeschrieben.

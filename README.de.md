@@ -79,7 +79,7 @@ Jeder Chat hat eine eigene Shell (PowerShell unter Windows, bash unter Linux), a
 
 ### Dieselben Chats in Ihrem Terminal
 
-Geben Sie im Ordner eines Projekts `workroom` ein oder `workroom "was Sie möchten"`. Es ist dieselbe App ohne ihr Fenster: dieselben Chats, Modelle, Werkzeuge, Berechtigungen und derselbe Speicher. Ein im Terminal begonnener Chat steht auch im Fenster, und was Sie hier schreiben, erscheint sofort dort. Der Agent fragt, bevor er etwas ändert, und nur eine Ziffer antwortet: Die Wörter, die Sie gerade tippen, erlauben nicht versehentlich einen Befehl.
+Geben Sie im Ordner eines Projekts `workroom` ein oder `workroom "was Sie möchten"`. Es ist dieselbe App ohne ihr Fenster: dieselben Chats, Modelle, Werkzeuge, Berechtigungen und dasselbe Gedächtnis. Ein im Terminal begonnener Chat steht auch im Fenster, und was Sie hier schreiben, erscheint sofort dort. Der Agent fragt, bevor er etwas ändert, und nur eine Ziffer antwortet: Die Wörter, die Sie gerade tippen, erlauben nicht versehentlich einen Befehl.
 
 `/` öffnet die Befehle. Ein paar Wörter finden einen nach dem, was er tut, oder eine Einstellung: Die Einstellungen sind alle da, und was Sie im Terminal ändern, ändert sich auch im Fenster.
 
