@@ -13,6 +13,7 @@ from .listing import Listing
 from .paper import WIDE, Paper
 from .story import Story
 from .talk import Talk
+from .text import wrap
 
 
 class Terminal:
@@ -164,8 +165,13 @@ class Plain(Talk):
         out += [[("  " + "   ".join([key for key in page.keys(one) if not key[:1].isdigit()]), "")]]
         if page.told:
             out.append([({"r": "✗ ", "g": "✓ ", "y": "! "}.get(page.told[0], "· ") + page.told[1], "")])
+        out += wrap([(t("plainList"), "")], room, [("  ", "")], [("  ", "")])
         self.screen.print(lambda _room: out)
-        self.terminal.write("  " + t("plainList") + "\n› ")
+        self.terminal.write("› ")
+
+    def began(self, result, refused) -> None:
+        super().began(result, refused)
+        self.unread = self.page is not None
 
     def new_story(self, folder: str) -> Story:
         return Typed(self.words, folder)
@@ -183,6 +189,9 @@ class Plain(Talk):
         now = self.clock()
         self.leaving = 0.0 if self.leaving and now - self.leaving >= 3 else self.leaving
         if self.told and self.told is not self.said:
+            if self.state == "message":  # the line for the next one stands there already: it is begun anew under the news
+                self.terminal.write("\n")
+                self.state = ""
             self.screen.print(lambda room: [[({"r": "✗ ", "g": "✓ ", "y": "! "}.get(self.told[0], "· "), ""), (self.told[1], "")]])
             self.said = self.told
         if (wakes := getattr(self.page, "wakes", None)) and now >= wakes:

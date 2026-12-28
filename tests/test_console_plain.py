@@ -70,6 +70,16 @@ def test_a_list_and_its_keys_by_their_names(plain):
     assert one.wanted("get_session") == [{"id": "c"}] and one.talk.page is None
 
 
+def test_the_list_a_program_was_started_for(plain):
+    from sim_gui.console.chat_list import ChatList
+    one = plain(sessions=[{"id": "a", "title": "Чат a", "project": "/srv/shop", "status": "idle", "updated": "2026-12-28T10:00:00+00:00"}], listing=lambda talk: ChatList(talk, alone=True))
+    one.answer("chat_states", {"a": "done"})
+    one.answer("chat_glance", {"question": None, "answer": "Готово.", "asked": "", "error": ""})
+    assert "›  1  Чат a  готово" in one.said
+    one.line("")
+    assert one.talk.over
+
+
 def test_a_setting_line_by_line(plain):
     one = plain(settings={"composer_history": True}, defaults={"composer_history": True})
     one.line("/settings стрелка вверх")
@@ -92,6 +102,7 @@ def test_other_commands_line_by_line(plain):
     one.line("2")
     assert one.wanted("save_settings") == [{"mode": "chat"}]
     one.answer("save_settings", {**one.talk.settings, "mode": "chat"})
+    assert one.said.endswith("\n✓ Режим: Чат. Действует со следующего сообщения.\n\n› ")
     one.line("/модел")
     assert "Нет команды /модел. Похожие: /модель" in one.said and one.wanted("send") == []
     one.line("/etc/hosts не читается")
