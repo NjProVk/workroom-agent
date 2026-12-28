@@ -209,7 +209,7 @@ class TeamRunner:
                        "blocks": {block["id"]: {"chat": "", "request": "", "queue": [], "failed": False}
                                   for block in scheme["blocks"]}}
         self.runner.note(run, "schemeStarted", scheme["name"])
-        self.deliver(run, leader, f'[Scheme "{scheme["name"]}" · you lead the team]\n<task>\n{run["task"]}\n</task>')
+        self.to_leader(run, f'[Scheme "{scheme["name"]}" · you lead the team]\n<task>\n{run["task"]}\n</task>')
 
     def system(self, run: dict, block: dict) -> str:
         """The block's own words, then its team's rules (cut from its own words, never from the rules)."""
@@ -254,8 +254,8 @@ class TeamRunner:
         self.runner.by_chat[session["id"]] = run["id"]
         return session["id"]
 
-    def deliver(self, run: dict, block: dict, text: str):
-        """A turn of the block with this message (the block is free)."""
+    def deliver(self, run: dict, block: dict, text: str) -> str:
+        """A turn of the block with this message (the block is free); why it could not be begun, or ""."""
         chat = self.chat_of(run, block)
         run["visits"][block["id"]] = run["visits"].get(block["id"], 0) + 1
         scheme = run["scheme"]
@@ -264,9 +264,16 @@ class TeamRunner:
                                       "scheduled": "scheme " + scheme["name"], "model": block["model"] or None,
                                       "permission_mode": block["permission_mode"] or scheme["permission_mode"]})
         except Exception as exc:
-            self.runner.note(run, "schemeTeamFailed", f"{block['name']}: {exc}"[:300])
-            return False
-        return True
+            why = f"{block['name']}: {exc}"[:300]
+            self.runner.note(run, "schemeTeamFailed", why)
+            return why
+        return ""
+
+    def to_leader(self, run: dict, text: str, answer: str = ""):
+        """A turn of the leader. When it cannot be begun nobody is left to go on, so the run ends (answer: with what there is)."""
+        why = self.deliver(run, self.runner.block(run, run["team"]["leader"]), text)
+        if why:
+            self.runner.finish(run, "failed", answer or self.runner.answer_of(self.leader_chat(run)), why)
 
     def busy(self, chat: str) -> bool:
         return bool(chat) and (self.bridge.sessions.get(chat) or {}).get("status") in BUSY
@@ -369,7 +376,7 @@ class TeamRunner:
                     f"Your answer at the end of this turn goes back to {sender}.")
             request["status"] = "working"
             slot["request"] = request["id"]
-            if not self.deliver(run, block, text):
+            if self.deliver(run, block, text):
                 slot["request"] = ""
                 request["status"] = "answered"
                 self.reply(request["caller_chat"], request["reply"], {"error": f"{block['name']} could not start."})
@@ -471,16 +478,15 @@ class TeamRunner:
         self.later(run, block, failed)
 
     def later(self, run: dict, block: dict | None, failed: bool):
-        """After a turn: the block takes its next message, the cost is weighed, a quiet team settled.
+        """After a turn: the cost is weighed, the block takes its next message, a quiet team is settled.
         After an engine is gone (failed), only once the app has forgotten it: a message sent now would
         go to the process that just exited."""
         def go():
-            if run["status"] not in ACTIVE:
+            if run["status"] not in ACTIVE or self.over_budget(run):
                 return
             if block is not None:
                 self.next_message(run, block)
-            if not self.over_budget(run):
-                self.settle(run)
+            self.settle(run)
         if failed:
             QTimer.singleShot(0, go)
         else:
@@ -535,11 +541,19 @@ class TeamRunner:
     def checks(self, run: dict, answer: str):
         """The leader called the task done: the Finish card's checks, then done, or back to the leader."""
         def failed(row):
+            # Work sent back is a turn like any other: it costs, and a check that never passes would go on for ever.
+            if self.over_budget(run):
+                return
+            team, limit = run["team"], run["scheme"]["max_turns"]
+            if team["turns"] >= limit:
+                self.runner.finish(run, "failed", answer, f"check failed: {row['step']} · limit of {limit} turns")
+                return
+            team["turns"] += 1
             text = (f'[Scheme "{run["scheme"]["name"]}"] finish_scheme was accepted, but the check `{row["step"]}` '
                     "failed. Fix what it shows (ask your team), then call finish_scheme again.\n\n"
                     + str(row.get("output") or "")[-6000:])
             self.runner.note(run, "schemeCheckFailed", f"{row['step']} → {self.name(run, run['team']['leader'])}")
-            self.deliver(run, self.runner.block(run, run["team"]["leader"]), text)
+            self.to_leader(run, text, answer)
         self.runner.run_checks(run, lambda: self.runner.finish(run, "done", answer), failed)
 
     def quiet(self, run: dict) -> bool:
@@ -560,9 +574,8 @@ class TeamRunner:
             return
         if team["leader_end"] != "user" and not team["reminded"]:
             team["reminded"] = True
-            self.deliver(run, self.runner.block(run, team["leader"]),
-                         f'[Scheme "{run["scheme"]["name"]}"] The scheme is not finished and nobody in the team is '
-                         "working now. Call finish_scheme with the final answer if the task is done, or keep working.")
+            self.to_leader(run, f'[Scheme "{run["scheme"]["name"]}"] The scheme is not finished and nobody in the team is '
+                                "working now. Call finish_scheme with the final answer if the task is done, or keep working.")
             return
         if run["scheme"].get("unattended") or (run.get("origin") or {}).get("hook"):
             self.runner.finish(run, "failed", self.runner.answer_of(self.leader_chat(run)),

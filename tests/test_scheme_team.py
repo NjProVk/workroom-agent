@@ -213,7 +213,78 @@ def test_only_finish_scheme_ends_a_team_run_and_failed_checks_go_to_the_leader(t
     turn(bridge, lead, "Finishing.")
     from PySide6.QtCore import QCoreApplication
     spin_until(QCoreApplication.instance(), lambda: "check `exit 1` failed" in bridge.processes[lead].outbox[-1]["text"])
-    assert run["status"] == "running" and run["team"]["turns"] == 1
+    assert run["status"] == "running" and run["team"]["turns"] == 2  # to Dev, and back to the leader
+
+
+def turn_that_cost(bridge, chat, text, **spent):
+    bridge.receive(chat, {"type": "content", "payload": text})
+    if spent:
+        bridge.receive(chat, {"type": "turn_usage", "payload": {"read": 10, "written": 5, "calls": 1, **spent}})
+    bridge.receive(chat, {"type": "turn_finished"})
+
+
+def finish(bridge, run, answer="The page is ready", **spent):
+    """The leader calls the task done, and its turn ends."""
+    lead = run["team"]["blocks"]["lead"]["chat"]
+    bridge.receive(lead, {"type": "team_finish", "payload": {"id": "f1", "answer": answer}})
+    turn_that_cost(bridge, lead, "Finishing.", **spent)
+    from PySide6.QtCore import QCoreApplication
+    spin_until(QCoreApplication.instance(), lambda: run["status"] not in ("checking",) and run.get("checks"))
+    return lead
+
+
+def test_a_failed_check_brings_no_turn_past_the_cost(team_run):
+    written, run, bridge = team_run(checks=["exit 1"], cost_limit=0.5, close_engines=False)
+    lead = run["team"]["blocks"]["lead"]["chat"]
+    before = len(bridge.processes[lead].outbox)
+    finish(bridge, run, cost=0.7)
+    assert run["status"] == "stopped" and "cost limit" in run["reason"]
+    assert len(bridge.processes[lead].outbox) == before
+
+
+def test_a_check_that_never_passes_ends_with_the_turns(team_run):
+    written, run, bridge = team_run(checks=["exit 1"], max_turns=2, close_engines=False)
+    for _ in range(2):
+        run["checks"] = None
+        finish(bridge, run)
+        assert run["status"] == "running"
+    run["checks"] = None
+    finish(bridge, run)
+    assert run["status"] == "failed" and "exit 1" in run["reason"] and "2" in run["reason"] and run["result"] == "The page is ready"
+
+
+def test_a_waiting_message_is_not_begun_past_the_cost(team_run):
+    written, run, bridge = team_run(cost_limit=0.5, close_engines=False)
+    lead = run["team"]["blocks"]["lead"]["chat"]
+    ask(bridge, lead, "a1", "Dev", "One")
+    ask(bridge, lead, "a2", "Dev", "Two")
+    dev = run["team"]["blocks"]["dev"]["chat"]
+    before = len(bridge.processes[dev].outbox)
+    turn_that_cost(bridge, dev, "The first is done", cost=0.7)
+    assert run["status"] == "stopped" and "cost limit" in run["reason"] and len(bridge.processes[dev].outbox) == before
+
+
+@pytest.mark.parametrize("when", ["start", "reminder", "check"])
+def test_a_leader_that_cannot_be_written_to_ends_the_run(team_run, monkeypatch, when):
+    """The model's server is gone, the folder is no longer there: nobody is left to go on, and the run says so."""
+    from sim_gui.bridge import Bridge
+    send = Bridge.send_message
+
+    def refuse(self, args):
+        if str(args.get("scheduled") or "").startswith("scheme"):
+            raise ValueError("The connection of this chat is no longer in Settings")
+        return send(self, args)
+    if when == "start":
+        monkeypatch.setattr(Bridge, "send_message", refuse)
+    written, run, bridge = team_run(checks=["exit 1"] if when == "check" else None)
+    if when != "start":
+        monkeypatch.setattr(Bridge, "send_message", refuse)
+    if when == "reminder":
+        turn(bridge, run["team"]["blocks"]["lead"]["chat"], "I think we are done.")
+    if when == "check":
+        finish(bridge, run)
+    assert run["status"] == "failed" and "no longer in Settings" in run["reason"] and run["reason"].startswith("Lead")
+    assert run["finished"] and not run["current_block"]
 
 
 def test_a_finished_team_run_is_done_with_the_leaders_answer(team_run):
