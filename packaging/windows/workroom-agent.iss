@@ -1,4 +1,4 @@
-; Workroom Agent for Windows: a per-user installer (no administrator rights asked).
+﻿; Workroom Agent for Windows: a per-user installer (no administrator rights asked).
 ; Built by packaging/build_bundle.py, which passes the defines below:
 ;   ISCC /DAppVersion=0.4.0 /DSource=<built folder> /DOutDir=<dist> /DOutName=<file name> /DIcon=<icon.ico> workroom-agent.iss
 ; Chats, settings and keys live in the app's data folder, not here: updating or uninstalling keeps them.
@@ -34,6 +34,8 @@ RestartApplications=no
 ; Each install writes a fresh uninstall log: the previous version's files are removed before it
 ; ([InstallDelete]), and the logs of versions up to 0.7.0 asked to delete the whole install folder.
 UninstallLogMode=overwrite
+; The command workroom goes on the user's PATH ([Tasks] terminal).
+ChangesEnvironment=yes
 ; A folder that holds other files is refused on the folder page ([Code] NextButtonClick); an empty
 ; one needs no question.
 DirExistsWarning=no
@@ -50,9 +52,22 @@ Name: "pt"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "terminal"; Description: "{cm:TerminalCommand}"; GroupDescription: "{cm:Terminal}"
 
 [CustomMessages]
 FolderHoldsOtherFiles=This folder already holds other files. Choose an empty or new folder for {#AppName}.
+Terminal=Terminal:
+TerminalCommand=Add the command &workroom: the same chats in any terminal
+ru.Terminal=Терминал:
+ru.TerminalCommand=Добавить команду &workroom: те же чаты в любом терминале
+uk.Terminal=Термінал:
+uk.TerminalCommand=Додати команду &workroom: ті самі чати в будь-якому терміналі
+de.TerminalCommand=Befehl &workroom hinzufügen: dieselben Chats in jedem Terminal
+es.TerminalCommand=Añadir el comando &workroom: los mismos chats en cualquier terminal
+fr.Terminal=Terminal :
+fr.TerminalCommand=Ajouter la commande &workroom : les mêmes discussions dans n’importe quel terminal
+pl.TerminalCommand=Dodaj polecenie &workroom: te same czaty w każdym terminalu
+pt.TerminalCommand=Adicionar o comando &workroom: as mesmas conversas em qualquer terminal
 
 [InstallDelete]
 ; The previous version's files go first, so nothing of it lingers beside the new one: only in the
@@ -64,8 +79,8 @@ Type: filesandordirs; Name: "{app}\app"; Check: InstalledHereBefore
 Source: "{#Source}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\{#AppName}"; Filename: "{app}\runtime\python\pythonw.exe"; Parameters: """{app}\app\main.py"""; WorkingDir: "{app}"; IconFilename: "{app}\icon.ico"; AppUserModelID: "WorkroomAgent"
-Name: "{autodesktop}\{#AppName}"; Filename: "{app}\runtime\python\pythonw.exe"; Parameters: """{app}\app\main.py"""; WorkingDir: "{app}"; IconFilename: "{app}\icon.ico"; AppUserModelID: "WorkroomAgent"; Tasks: desktopicon
+Name: "{autoprograms}\{#AppName}"; Filename: "{app}\runtime\python\pythonw.exe"; Parameters: "-E -s ""{app}\app\main.py"""; WorkingDir: "{app}"; IconFilename: "{app}\icon.ico"; AppUserModelID: "WorkroomAgent"
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\runtime\python\pythonw.exe"; Parameters: "-E -s ""{app}\app\main.py"""; WorkingDir: "{app}"; IconFilename: "{app}\icon.ico"; AppUserModelID: "WorkroomAgent"; Tasks: desktopicon
 
 [Registry]
 ; The name and logo Windows shows on the app's notifications (sim_gui/win_identity.py writes the
@@ -74,13 +89,19 @@ Root: HKCU; Subkey: "Software\Classes\AppUserModelId\WorkroomAgent"; ValueType: 
 Root: HKCU; Subkey: "Software\Classes\AppUserModelId\WorkroomAgent"; ValueType: string; ValueName: "IconUri"; ValueData: "{app}\icon.png"
 
 [Run]
-Filename: "{app}\runtime\python\pythonw.exe"; Parameters: """{app}\app\main.py"""; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+; sim_gui/services/terminal_command.py writes the user's PATH, and takes its own folder off it again on uninstall.
+Filename: "{app}\runtime\python\pythonw.exe"; Parameters: "-E -s -m sim_gui.services.terminal_command add"; WorkingDir: "{app}\app"; Flags: runhidden; Tasks: terminal
+Filename: "{app}\runtime\python\pythonw.exe"; Parameters: "-E -s ""{app}\app\main.py"""; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+
+[UninstallRun]
+Filename: "{app}\runtime\python\pythonw.exe"; Parameters: "-E -s -m sim_gui.services.terminal_command remove"; WorkingDir: "{app}\app"; Flags: runhidden; RunOnceId: "TerminalCommand"
 
 [UninstallDelete]
 ; What Python wrote beside the app (its caches) is in the two folders the app owns; the data folder
 ; stays. Never the whole install folder: it could be one the user keeps other things in.
 Type: filesandordirs; Name: "{app}\app"
 Type: filesandordirs; Name: "{app}\runtime"
+Type: dirifempty; Name: "{app}\bin"
 Type: dirifempty; Name: "{app}"
 
 [Code]

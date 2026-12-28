@@ -14,8 +14,8 @@ Each holds a relocatable Python (python-build-standalone, pinned below with its 
 app's and the engine's packages and those of the MCP servers that come with it (exactly the
 versions packaging/locks/ names, each file checked against its sha256: packaging/lock.py), the app
 and the engine's public code (app/ and app/agent_sim/, as in a checkout), and is started once
-(packaging/smoke.py) before it is packed. The console
-without the window is the same build started with --cli (workroom-cli.cmd on Windows).
+(packaging/smoke.py) before it is packed. bin/ holds the command workroom, the app in a terminal (on Windows a
+program of its own, packaging/windows/terminal.c); --cli starts the engine's plain console (workroom-cli.cmd on Windows).
 SHA256SUMS.txt lists every file made.
 
 The light archive (WorkroomAgent-<v>-source.zip) is the app and the engine's public code with the
@@ -70,7 +70,10 @@ APP_DIRS = ("sim_gui", "themes", "mcp-servers")
 APP_DOCS = re.compile(r"^docs/(?!GUIDE\.)[^/]+\.en\.md$")
 APP_FILES = ("main.py", "README.md", "LICENSE", "NOTICE", "requirements.txt", "requirements-engine.txt")
 SOURCE_EXTRA = ("setup.bat", "setup.sh", "start.bat", "start.sh", "start-console.bat", "start-cli.bat", "start-cli.sh",
-                "pyproject.toml")
+                "requirements-terminal.txt", "bin", "pyproject.toml")
+# A build's own Python starts so: PYTHONHOME, PYTHONPATH and the packages of whatever Python the user has besides are not for it
+# (sim_gui/own_packages.py keeps them from the engines too).
+ALONE = "-E -s"
 ENGINE_DIRS = ("core", "locales", "mcp_client", "models", "rag", "tools", "ui")
 ENGINE_FILES = ("__init__.py", "embed.py", "main.py", "auto_index.py", "requirements.txt", "requirements-rag.txt",
                 "config.ini.example",
@@ -374,7 +377,7 @@ def zip_folder(folder: Path, out: Path, top: str):
             if not path.is_file():
                 continue
             name = f"{top}/{path.relative_to(folder).as_posix()}"
-            if path.suffix == ".sh":
+            if path.suffix == ".sh" or path.relative_to(folder).as_posix().endswith("bin/workroom"):
                 # Unpacked on macOS or Linux, ./setup.sh and ./start.sh must run, wherever the archive
                 # was made: the bit is set here (Windows keeps none) and marked as a Unix one, which
                 # unzip and the Finder honour.
@@ -403,6 +406,14 @@ def tool(name: str, *candidates: str) -> str | None:
 
 
 # Per system ------------------------------------------------------------------------------------
+def put_command(root: Path, name: str):
+    """bin/: the command workroom, alone in its folder, which goes on the user's PATH as it is
+    (sim_gui/services/terminal_command.py)."""
+    (root / "bin").mkdir(exist_ok=True)
+    shutil.copy2(GUI / "bin" / name, root / "bin" / name)
+    (root / "bin" / name).chmod(0o755)
+
+
 def windows(stage: Path, out: Path, icons: dict, made: list):
     v, root = version(), stage / SLUG
     shutil.copy2(icons["ico"], root / "icon.ico")
@@ -419,13 +430,20 @@ def windows(stage: Path, out: Path, icons: dict, made: list):
         subprocess.run([compiler, "/nologo", "/O2", "launcher.c", "launcher.res", f"/Fe:{NAME}.exe", "/link", "/SUBSYSTEM:WINDOWS",
                         "user32.lib", "shell32.lib"], cwd=build, check=True)
         shutil.copy2(build / f"{NAME}.exe", root / f"{NAME}.exe")
+        step("Building workroom.exe")
+        shutil.copy2(PACKAGING / "windows" / "terminal.c", build / "terminal.c")
+        subprocess.run([compiler, "/nologo", "/O2", "terminal.c", "launcher.res", "/Fe:workroom.exe"], cwd=build, check=True)
+        (root / "bin").mkdir(exist_ok=True)
+        shutil.copy2(build / "workroom.exe", root / "bin" / "workroom.exe")
     else:
         # No compiler here: a script starts it (a console flashes for a moment).
-        (root / f"{NAME}.cmd").write_text('@echo off\r\nstart "" "%~dp0runtime\\python\\pythonw.exe" "%~dp0app\\main.py" %*\r\n',
+        (root / f"{NAME}.cmd").write_text(f'@echo off\r\nstart "" "%~dp0runtime\\python\\pythonw.exe" {ALONE} "%~dp0app\\main.py" %*\r\n',
                                           encoding="ascii")
+        put_command(root, "workroom.cmd")
     # The engine's console without the window, in the terminal it is started from.
-    (root / "workroom-cli.cmd").write_text('@echo off\r\n"%~dp0runtime\\python\\python.exe" "%~dp0app\\main.py" --cli %*\r\n',
+    (root / "workroom-cli.cmd").write_text(f'@echo off\r\n"%~dp0runtime\\python\\python.exe" {ALONE} "%~dp0app\\main.py" --cli %*\r\n',
                                            encoding="ascii")
+    command_works(root)
     bundle_marker(root / "app", "portable", "windows-x64")
     portable = out / f"{SLUG}-{v}-windows-x64-portable.zip"
     step(f"Packing {portable.name}")
@@ -443,8 +461,20 @@ def windows(stage: Path, out: Path, icons: dict, made: list):
     made.append(out / f"{name}.exe")
 
 
+def command_works(root: Path):
+    """The command workroom starts this build, from another folder and past what the user's own Python has."""
+    program = next(root / "bin" / name for name in ("workroom.exe", "workroom.cmd", "workroom") if (root / "bin" / name).is_file())
+    step(f"Starting {program.name}")
+    said = subprocess.run([str(program), "--version"], cwd=root.parent, capture_output=True, text=True, timeout=120,
+                          env={**os.environ, "PYTHONHOME": str(root / "nowhere"), "PYTHONDONTWRITEBYTECODE": "1"})
+    if said.returncode != 0 or version() not in said.stdout:
+        raise SystemExit(f"{program.name} --version does not name this build: {said.returncode} {said.stdout} {said.stderr}")
+
+
 def macos(stage: Path, out: Path, icons: dict, made: list, where: str):
     v, root = version(), stage / SLUG
+    put_command(root, "workroom")
+    command_works(root)
     bundle = stage / "dmg" / f"{NAME}.app"
     contents = bundle / "Contents"
     (contents / "MacOS").mkdir(parents=True)
@@ -454,7 +484,7 @@ def macos(stage: Path, out: Path, icons: dict, made: list, where: str):
     launcher = contents / "MacOS" / NAME
     launcher.write_text('#!/bin/sh\n# Workroom Agent: the app with the Python inside this bundle.\n'
                         'HERE="$(cd "$(dirname "$0")/../Resources" && pwd)"\n'
-                        'exec "$HERE/runtime/python/bin/python3" "$HERE/app/main.py" "$@"\n', encoding="utf-8")
+                        f'exec "$HERE/runtime/python/bin/python3" {ALONE} "$HERE/app/main.py" "$@"\n', encoding="utf-8")
     launcher.chmod(0o755)
     icon_file = ""
     if tool("iconutil"):
@@ -485,23 +515,37 @@ def macos(stage: Path, out: Path, icons: dict, made: list, where: str):
     made.append(image)
 
 
+# Called by the name workroom, by a link to the AppImage, it opens in the terminal. The name goes from the environment: zsh takes
+# ARGV0 for the name of every program it starts, and the agent's commands inherit it.
+APPRUN = f"""#!/bin/sh
+HERE="$(dirname "$(readlink -f "$0")")"
+case "${{ARGV0##*/}}" in workroom) set -- --terminal "$@" ;; esac
+unset ARGV0
+exec "$HERE/runtime/python/bin/python3" {ALONE} "$HERE/app/main.py" "$@"
+"""
+
+
 def linux(stage: Path, out: Path, icons: dict, made: list):
     v, root = version(), stage / SLUG
+    put_command(root, "workroom")
+    command_works(root)
     shutil.copy2(icons["png"], root / "workroom-agent.png")
     start = root / "workroom-agent"
     start.write_text('#!/bin/sh\n# Workroom Agent: the app with the Python beside it.\n'
                      'HERE="$(dirname "$(readlink -f "$0")")"\n'
-                     'exec "$HERE/runtime/python/bin/python3" "$HERE/app/main.py" "$@"\n', encoding="utf-8")
+                     f'exec "$HERE/runtime/python/bin/python3" {ALONE} "$HERE/app/main.py" "$@"\n', encoding="utf-8")
     start.chmod(0o755)
     desktop = ("[Desktop Entry]\nType=Application\nName=Workroom Agent\nComment=A desktop workspace for AI agents on your own models\n"
                "Exec={exec}\nIcon={icon}\nCategories=Development;\nTerminal=false\nStartupWMClass=workroom-agent\n")
     install = root / "install-desktop-entry.sh"
-    install.write_text('#!/bin/sh\n# Adds Workroom Agent to the applications menu (for this user), from where this folder is.\n'
+    install.write_text('#!/bin/sh\n# Adds Workroom Agent to the applications menu and the command workroom to the terminal (for this\n'
+                       '# user), from where this folder is.\n'
                        'HERE="$(dirname "$(readlink -f "$0")")"\n'
                        'mkdir -p "$HOME/.local/share/applications"\n'
                        "cat > \"$HOME/.local/share/applications/workroom-agent.desktop\" <<EOF\n"
                        + desktop.format(exec='"$HERE/workroom-agent"', icon="$HERE/workroom-agent.png") +
-                       'EOF\necho "Workroom Agent is in the applications menu."\n', encoding="utf-8")
+                       'EOF\necho "Workroom Agent is in the applications menu."\n'
+                       f'cd "$HERE/app" && "$HERE/runtime/python/bin/python3" {ALONE} -m sim_gui.services.terminal_command add\n', encoding="utf-8")
     install.chmod(0o755)
     bundle_marker(root / "app", "portable", "linux-x64")
     archive = out / f"{SLUG}-{v}-linux-x64.tar.gz"
@@ -516,8 +560,7 @@ def linux(stage: Path, out: Path, icons: dict, made: list):
     shutil.copytree(root, appdir, symlinks=True)
     bundle_marker(appdir / "app", "appimage", "linux-x64")
     run = appdir / "AppRun"
-    run.write_text('#!/bin/sh\nHERE="$(dirname "$(readlink -f "$0")")"\n'
-                   'exec "$HERE/runtime/python/bin/python3" "$HERE/app/main.py" "$@"\n', encoding="utf-8")
+    run.write_text(APPRUN, encoding="utf-8")
     run.chmod(0o755)
     (appdir / "workroom-agent.desktop").write_text(desktop.format(exec="workroom-agent", icon="workroom-agent"), encoding="utf-8")
     image = out / f"{SLUG}-{v}-linux-x64.AppImage"
@@ -550,6 +593,7 @@ def full(args) -> list[Path]:
     site = next(runtime.rglob("site-packages"))
     step(f"Left out of Qt what the app never loads: {prune_qt(site) / 1e6:.0f} MB")
     compile_bytecode(python, site, root)
+    bundle_marker(root / "app", "portable", where)  # it tells the app that this Python is its own; each kind below writes its name
     smoke(python, root)
     # What the smoke test and pip left beside the sources (caches of this machine's paths).
     for cache in (root / "app").rglob("__pycache__"):
@@ -586,7 +630,8 @@ def source(args) -> list[Path]:
         "Windows:        cd app   then  setup.bat   then  start.bat\n"
         "macOS / Linux:  cd app   then  ./setup.sh  then  ./start.sh\n\n"
         "setup installs the app's and the engine's packages into app/.venv (internet needed once).\n"
-        "The console without the window: start-cli.bat / ./start-cli.sh (the same as main.py --cli).\n",
+        "In a terminal: app/bin/workroom, typed in the folder of your project. Without the window at all, for a\n"
+        "server: setup.bat --console / ./setup.sh --console.\n",
         encoding="utf-8")
     out = args.out / f"{SLUG}-{v}-source.zip"
     step(f"Packing {out.name}")

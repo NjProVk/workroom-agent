@@ -9,8 +9,11 @@ while [ -L "$program" ]; do  # a link in ~/.local/bin leads here; macOS before 1
   esac
 done
 home="$(cd "$(dirname "$program")/.." && pwd -P)"
+# -E: PYTHONHOME and PYTHONPATH of your terminal are for your programs; the agent's commands get them all the same.
+if [ -x "$home/runtime/python/bin/python3" ]; then  # a build, with its own Python
+  exec "$home/runtime/python/bin/python3" -E -s "$home/app/main.py" --terminal "$@"
+fi
 for python in "$home/.venv/bin/python" "$home/.venv/Scripts/python.exe" "${VIRTUAL_ENV:-$home/.venv}/bin/python"; do
-  # -E: PYTHONHOME and PYTHONPATH of your terminal are for your programs; the agent's commands get them all the same.
   [ -x "$python" ] && exec "$python" -E "$home/main.py" --terminal "$@"
 done
 echo "Run $home/setup.sh first ($home/setup.sh --console: without the window)." >&2

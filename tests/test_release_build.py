@@ -231,7 +231,7 @@ def test_the_installer_deletes_only_its_own_folders():
     sections = dict(re.findall(r"(?ms)^\[(\w+)\]\r?\n(.*?)(?=^\[|\Z)", script))
     uninstall = [line for line in sections["UninstallDelete"].splitlines() if line.startswith("Type:")]
     assert uninstall == ['Type: filesandordirs; Name: "{app}\\app"', 'Type: filesandordirs; Name: "{app}\\runtime"',
-                         'Type: dirifempty; Name: "{app}"']
+                         'Type: dirifempty; Name: "{app}\\bin"', 'Type: dirifempty; Name: "{app}"']
     install = [line for line in sections["InstallDelete"].splitlines() if line.startswith("Type:")]
     assert len(install) == 2 and all(line.endswith("; Check: InstalledHereBefore") for line in install)
     assert "UninstallLogMode=overwrite" in sections["Setup"]
@@ -240,6 +240,43 @@ def test_the_installer_deletes_only_its_own_folders():
     assert f"Uninstall\\{{{app_id}}}_is1'" in code
     assert "function InstalledHereBefore: Boolean;" in code and "function NextButtonClick(CurPageID: Integer): Boolean;" in code
     assert "FolderHoldsOtherFiles=" in sections["CustomMessages"]
+
+
+def test_the_installer_puts_the_command_on_the_path_and_takes_it_off_again():
+    script = (ROOT / "packaging" / "windows" / "workroom-agent.iss").read_text(encoding="utf-8-sig")
+    sections = dict(re.findall(r"(?ms)^\[(\w+)\]\r?\n(.*?)(?=^\[|\Z)", script))
+    module = (ROOT / "sim_gui" / "services" / "terminal_command.py").read_text(encoding="utf-8")
+    assert '"add": add, "remove": remove' in module
+    [add] = [line for line in sections["Run"].splitlines() if line.startswith("Filename:") and "terminal_command" in line]
+    [remove] = [line for line in sections["UninstallRun"].splitlines() if line.startswith("Filename:") and "terminal_command" in line]
+    assert "sim_gui.services.terminal_command add" in add and add.endswith("Tasks: terminal") and "terminal_command remove" in remove
+    assert 'WorkingDir: "{app}\\app"' in add and 'WorkingDir: "{app}\\app"' in remove
+    # Asked in the installer's language, each of them.
+    for language in re.findall(r'^Name: "(\w+)"', sections["Languages"], re.M):
+        assert language == "en" or f"\n{language}.TerminalCommand=" in sections["CustomMessages"]
+
+
+def test_the_light_archive_has_the_command_and_it_runs_where_it_is_unpacked(tmp_path):
+    bundle = build_bundle()
+    app = tmp_path / "source" / "app"
+    bundle.put_app(app, bundle.SOURCE_EXTRA)
+    assert {"workroom", "workroom.cmd"} == {path.name for path in (app / "bin").iterdir()} and (app / "requirements-terminal.txt").is_file()
+    bundle.zip_folder(app.parent, tmp_path / "light.zip", "WorkroomAgent")
+    with zipfile.ZipFile(tmp_path / "light.zip") as archive:
+        modes = {name: archive.getinfo(f"WorkroomAgent/app/{name}").external_attr >> 16 & 0o777 for name in ("bin/workroom", "setup.sh")}
+    assert modes == {"bin/workroom": 0o755, "setup.sh": 0o755}
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a shell script")
+@pytest.mark.parametrize("called, words", [("/home/me/.local/bin/workroom", ["--terminal", "fix it"]), ("./WorkroomAgent-0.12.0-linux-x64.AppImage", ["fix it"]), (None, ["fix it"])])
+def test_the_appimage_opens_in_the_terminal_when_called_by_the_commands_name(tmp_path, called, words):
+    write(tmp_path / "AppRun", build_bundle().APPRUN)
+    write(tmp_path / "runtime" / "python" / "bin" / "python3", '#!/bin/sh\nfor one in "$@" "ARGV0=${ARGV0-none}"; do printf "%s|" "$one"; done\n')
+    for name in ("AppRun", "runtime/python/bin/python3"):
+        (tmp_path / name).chmod(0o755)
+    environment = {**{name: value for name, value in os.environ.items() if name != "ARGV0"}, **({"ARGV0": called} if called else {})}
+    done = subprocess.run([str(tmp_path / "AppRun"), "fix it"], env=environment, capture_output=True, text=True, timeout=30)
+    assert done.stdout.split("|")[:-1] == ["-E", "-s", f"{tmp_path}/app/main.py", *words, "ARGV0=none"], done.stderr
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="cmd.exe looks in the current folder first")

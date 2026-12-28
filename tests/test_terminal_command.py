@@ -180,11 +180,22 @@ def test_the_setup_scripts_hear_it_in_words(monkeypatch, capsys):
 TELLS = "import json, os, sys\nprint(json.dumps([sys.argv[1:], os.getcwd(), sys.flags.ignore_environment, os.environ.get('PYTHONPATH')]))\nsys.exit(7)\n"
 
 
-@pytest.fixture
-def started(copy, tmp_path):
+@pytest.fixture(params=["checkout", "build"])
+def started(request, copy, tmp_path):
     """The program of bin/ with an environment of its own and a main.py that tells what it got."""
-    (copy / "main.py").write_text(TELLS, encoding="utf-8")
+    build = request.param == "build"
     subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(copy / ".venv")], check=True, timeout=120)
+    if build:  # its Python lies in runtime/python, and the app in app/
+        if os.name == "nt":
+            (copy / "runtime" / "python").mkdir(parents=True)
+            shutil.copy2(copy / ".venv" / "Scripts" / "python.exe", copy / "runtime" / "python" / "python.exe")
+            shutil.copy2(copy / ".venv" / "pyvenv.cfg", copy / "runtime" / "python" / "pyvenv.cfg")
+            shutil.rmtree(copy / ".venv")
+        else:
+            (copy / "runtime").mkdir()
+            (copy / ".venv").rename(copy / "runtime" / "python")
+        (copy / "app").mkdir()
+    (copy / "app" if build else copy).joinpath("main.py").write_text(TELLS, encoding="utf-8")
     project = tmp_path / "my project"
     project.mkdir()
 
