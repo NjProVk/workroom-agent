@@ -2632,6 +2632,8 @@ class Bridge(QObject):
                 self.reply(identifier, self.deny_always(args))
             elif method == "make_shortcut":
                 self.reply(identifier, {"paths": self.make_shortcut()})
+            elif method == "terminal_command":
+                self.background(identifier, lambda: self.terminal_command(args.get("what")))
             elif method == "open_svg":
                 path, _ = QFileDialog.getOpenFileName(self.dialog_parent(), "SVG", str(Path.home()), "SVG (*.svg)")
                 if not path:
@@ -4021,6 +4023,15 @@ class Bridge(QObject):
             return shortcut.make_mac_app(logo, folders[0] if folders else None)
         icon = shortcut.save_icon(logo, self.settings.directory / "agent-sim.ico")
         return shortcut.make(icon, folders)
+
+    @staticmethod
+    def terminal_command(what) -> dict:
+        """Settings -> About: the command workroom among the programs of the user's terminals."""
+        from sim_gui.services import terminal_command as command
+        try:
+            return {"add": command.add, "remove": command.remove}.get(what, command.state)()
+        except command.Taken as taken:
+            raise Wrong(str(taken), "terminalCommandTaken", path=taken.path) from None
 
     # Network trouble: try again, then the fallback model ----------------------------------------
     def fallback_profile(self):

@@ -65,9 +65,9 @@ uk.TerminalCommand=Додати команду &workroom: ті самі чати
 de.TerminalCommand=Befehl &workroom hinzufügen: dieselben Chats in jedem Terminal
 es.TerminalCommand=Añadir el comando &workroom: los mismos chats en cualquier terminal
 fr.Terminal=Terminal :
-fr.TerminalCommand=Ajouter la commande &workroom : les mêmes discussions dans n’importe quel terminal
+fr.TerminalCommand=Ajouter la commande &workroom : les mêmes chats dans n’importe quel terminal
 pl.TerminalCommand=Dodaj polecenie &workroom: te same czaty w każdym terminalu
-pt.TerminalCommand=Adicionar o comando &workroom: as mesmas conversas em qualquer terminal
+pt.TerminalCommand=Adicionar o comando &workroom: os mesmos chats em qualquer terminal
 
 [InstallDelete]
 ; The previous version's files go first, so nothing of it lingers beside the new one: only in the

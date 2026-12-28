@@ -116,7 +116,7 @@
     pinned_tabs: [],
     changes_open_in_tab: false,
     mcp_background: false,
-    can_make_shortcut: true,
+    can_make_shortcut: true, has_terminal_command: true,
     subagents_background: true,
     subagents_messages: true,
     openrouter_sort: "",
@@ -822,6 +822,12 @@
           settings.default_project = "F:/work/new-project";
           result = settings.default_project;
           break;
+        case "terminal_command": {  // Settings -> About: a list in memory, as services/terminal_command.py answers
+          const command = window.__fixtureCommand ||= { can: true, on: false, other: "", line: "" };
+          if (args.what !== "state") command.on = args.what === "add";
+          result = { ...command, line: command.on ? command.line : "" };
+          break;
+        }
         case "update_check":
           result = { available: true, version: "0.5.0", current: "0.3.0", page: "https://github.com/NjProVk/workroom-agent/releases/tag/v0.5.0",
             notes: "", install: false, manual: true };
