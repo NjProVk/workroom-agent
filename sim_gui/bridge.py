@@ -25,6 +25,7 @@ from .engine.subagent_questions import at_computer
 from .ready_engines import NEXT_SPARE, SPOKEN, ReadyEngines
 from .terminal_host import TerminalHost
 from .channel_hub import ChannelHub
+from .console import place as console_place
 from .console.surroundings import Terminals
 from .page_view import to_json
 from .viewers import OF_ONE, Asked, Viewer, of_the_viewer
@@ -1507,11 +1508,20 @@ class Bridge(QObject):
         folder = self.settings.directory / "updates"
 
         def started(path):
-            if not QProcess.startDetached(str(path), []):
+            begun, number = QProcess.startDetached(str(path), [])
+            if not begun:
                 raise ValueError("The installer did not start")
-            QTimer.singleShot(1500, QCoreApplication.instance().quit)
+            console_place.is_being_updated(self.settings.directory, number)
+            if self.door is not None:
+                self.door.let_go(lambda: self.quit_app())
+            else:
+                QTimer.singleShot(1500, lambda: self.quit_app())
             return {"started": True}
         self.background(identifier, lambda: app_updates.download(asset, folder), started)
+
+    @staticmethod
+    def quit_app():
+        QCoreApplication.instance().quit()
 
     def profile_action(self, method, args):
         """Settings -> Profiles. Applying one is a change of settings like any other: chats take it

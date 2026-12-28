@@ -9,8 +9,10 @@ import json
 import os
 from pathlib import Path
 import sys
+import time
 
 VARIABLE = "WORKROOM_DATA_DIR"
+INSTALLING, LONGEST_INSTALLED = Path("updates") / "installing", 3600  # the number of the installer at work, and the seconds that is believed
 LONGEST = 100  # bytes of a socket's path: the system takes 107, on macOS 103
 
 
@@ -61,6 +63,39 @@ def is_own(path: Path) -> bool:
         return False
     import stat
     return about.st_uid == os.getuid() and not stat.S_ISLNK(about.st_mode) and not about.st_mode & 0o077
+
+
+def is_being_updated(folder: Path, installer: int) -> None:
+    """The app has started its installer (Bridge.install_update) and goes: until that has ended no console starts the old app again."""
+    (folder / INSTALLING).parent.mkdir(parents=True, exist_ok=True)
+    (folder / INSTALLING).write_text(str(installer), encoding="utf-8")
+
+
+def updating(folder: Path) -> bool:
+    try:
+        about = folder / INSTALLING
+        return time.time() - about.stat().st_mtime < LONGEST_INSTALLED and alive(int(about.read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return False
+
+
+def alive(number: int) -> bool:
+    if os.name != "nt":
+        try:
+            os.kill(number, 0)
+            return True
+        except OSError as error:
+            return isinstance(error, PermissionError)  # another user's
+    import ctypes
+    kernel = ctypes.WinDLL("kernel32")
+    kernel.OpenProcess.restype = ctypes.c_void_p
+    process = kernel.OpenProcess(0x00100000, False, number)  # SYNCHRONIZE
+    if not process:
+        return False
+    try:
+        return kernel.WaitForSingleObject(ctypes.c_void_p(process), 0) != 0  # 0: it has ended, and only its number is still there
+    finally:
+        kernel.CloseHandle(ctypes.c_void_p(process))
 
 
 def language_of(folder: Path) -> str:

@@ -47,6 +47,7 @@ PIPED = "input.txt"  # what is led in, as the agent and the chat have it
 
 class Talk:
     steers = True  # there is a message field, and what is written in it while the agent works goes to the agent
+    draws = True   # what is on the screen can be drawn over
 
     def __init__(self, terminal, words: Words, folder: str, data, chat: str = "", text: str = "", piped: str = "", branch: str = "", listing=None, clock=time.time, environment=os.environ):
         """data: the data folder of the app. chat: the one to open ("": a new one; "last": the last one of this folder). text: a message to
@@ -252,6 +253,11 @@ class Talk:
             text, self.first = self.first, ""
             self.send(text)
 
+    def make_way(self) -> None:
+        """A newer version takes the app's place, and this program holds files of it: it ends, and what is written here waits in the chat."""
+        self.keep_draft()
+        self.over, self.last_words = True, [[], [("· ", "d"), (self.words("consoleUpdating", command=command("continue")), "")]]
+
     def gone(self) -> None:
         """The app has ended, or its line broke. What is being written stays."""
         self.link, self.known, self.asking, self.pick, self.busy = None, False, None, None, ""
@@ -263,6 +269,8 @@ class Talk:
 
     def news(self, event: dict) -> None:
         kind, payload, was = event.get("type"), event.get("payload"), self.chats.open
+        if kind == "app_gone" and payload == "update":
+            return self.make_way()
         if kind == "app_gone":
             self.moved = payload == "moved"
             return
@@ -975,7 +983,7 @@ def same_folder(one, other) -> bool:
 def no_app(words: Words, why: NoApp) -> list:
     """The app did not come: what happened, why, and what to do."""
     said = [line for line in str(why.words or "").splitlines() if line.strip()] if why.why == "start" or why.words != why.why else []
-    do = command("check")
+    do = command("continue" if why.why == "update" else "check")
     if why.why == "qt":
         from sim_gui.launch import own
         do = own("--cli")

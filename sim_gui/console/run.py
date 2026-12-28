@@ -147,8 +147,13 @@ class Run(Talk):
     def refuse(self, refused) -> None:
         self.fail(self.words.said(refused))
 
+    def make_way(self) -> None:
+        self.fail(self.words("consoleUpdating", command="workroom continue"))
+
     def news(self, event: dict) -> None:
         kind, payload = event.get("type"), event.get("payload")
+        if kind == "app_gone" and payload == "update":
+            return self.make_way()
         if kind == "run_done" and self.chats.open and payload["id"] == self.chats.open["id"]:
             self.ask("get_session", self.finished, id=payload["id"])
         elif kind == "session_gone" and self.chats.open and payload == self.chats.open["id"]:

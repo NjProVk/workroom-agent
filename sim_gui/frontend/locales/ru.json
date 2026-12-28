@@ -6680,5 +6680,8 @@
   "consoleSaveTitle": "Сохранить разговор",
   "consoleAnswersAnew": "отвечает заново",
   "plainNoCommand": "Нет команды {name}. Похожие: {near}",
-  "plainList": "Напиши номер строки, слово для поиска или клавишу словом (enter, del, ctrl+n, <, >). Пустая строка закроет список."
+  "plainList": "Напиши номер строки, слово для поиска или клавишу словом (enter, del, ctrl+n, <, >). Пустая строка закроет список.",
+  "consoleUpdating": "Приложение обновляется. Когда закончит, набери {command}",
+  "consoleNoApp_update": "Приложение обновляется",
+  "consoleNoAppDo_update": "Когда закончит, набери {command}"
 }

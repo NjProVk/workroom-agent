@@ -107,6 +107,8 @@ def reach(folder: Path, starting=lambda: None, seconds: float = START, start: bo
         return line
     if not start:
         return None
+    if place.updating(folder):
+        raise NoApp("update")
     if not own_image() and importlib.util.find_spec("PySide6") is None:
         raise NoApp("qt")
     starting()

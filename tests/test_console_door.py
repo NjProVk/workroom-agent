@@ -187,6 +187,114 @@ def test_an_app_nobody_needs_goes_by_itself(desk, tmp_path):
     assert goes()
 
 
+# The app is replaced by a newer one --------------------------------------------------------------------------------------
+class Played:
+    """A whole console, on a thread of its own, over a real line to the app in this process: its terminal is played."""
+    def __init__(self, folder, make=None, **about):
+        import threading
+
+        from a_desk import Terminal
+        from sim_gui.console.talk import Talk
+        from sim_gui.console.words import Words
+        self.terminal, self.code = Terminal(90, 30), None
+        self.talk = (make or Talk)(self.terminal, Words("ru"), str(folder.parent), folder, **about)
+        self.thread = threading.Thread(target=self.run, daemon=True)
+        self.thread.start()
+
+    def run(self):
+        self.code = self.talk.run()
+
+    def press(self, signs):
+        self.terminal.inbox.put(("keys", (signs, time.time())))
+
+    def over(self):
+        return not self.thread.is_alive()
+
+
+@pytest.fixture
+def installer(desk, monkeypatch):
+    """The app is about to update itself: what it downloads is played, and so is what it starts and that it goes."""
+    from sim_gui import bridge as bridge_module
+    app, bridge, _session, door = desk
+    started, left = [], []
+    monkeypatch.setattr(bridge, "update_release", {"tag": "v9"}, raising=False)
+    monkeypatch.setattr(bridge_module.app_updates, "installer_for", lambda release: {"name": "setup.exe"})
+    monkeypatch.setattr(bridge_module.app_updates, "download", lambda asset, folder: folder / "setup.exe")
+    monkeypatch.setattr(bridge_module.QProcess, "startDetached", staticmethod(lambda path, words: started.append((path, len(door.lines))) or (True, os.getpid())))
+    monkeypatch.setattr(bridge, "quit_app", lambda: left.append(len(door.lines)), raising=False)
+    return started, left
+
+
+def test_the_consoles_end_before_the_app_goes_to_be_replaced(desk, installer, tmp_path):
+    """Their programs hold the files that are to be replaced, and Enter would bring the old app back in the middle of it."""
+    app, bridge, session, _door = desk
+    started, left = installer
+    console, window = Played(tmp_path / "data", chat=session["id"]), Console(app, tmp_path / "data")
+    spin_until(app, lambda: console.talk.known and console.talk.chats.open, timeout=20)
+    console.press("не дописано")
+    spin_until(app, lambda: console.talk.field.text == "не дописано", timeout=20)
+    window.link.ask("update_install", lambda *_: None)
+    window.until(lambda: {"type": "app_gone", "payload": "update"} in window.news)
+    assert started == [(str(tmp_path / "data" / "updates" / "setup.exe"), 2)]
+    window.link.close()
+    spin_until(app, lambda: left, timeout=20)
+    assert left == [0] and console.over() and console.code == 0  # it had left by then
+    assert any("The app is being updated. When it is done, type workroom continue" in line for line in console.terminal.glass.seen())
+    assert console.terminal.glass.modes["?25"] and bridge.store.drafts()[session["id"]]["text"] == "не дописано"
+    # Until the installer has ended nothing brings the old app back.
+    assert place.updating(tmp_path / "data")
+    with pytest.raises(link.NoApp) as none:
+        link.reach(tmp_path / "data")
+    assert none.value.why == "update"
+
+
+def test_a_task_of_a_script_ends_with_the_app(desk, installer, tmp_path, monkeypatch):
+    import io
+
+    from sim_gui.console import run
+    from sim_gui.engine.process import AgentProcess
+    app, bridge, _session, _door = desk
+    monkeypatch.setattr(AgentProcess, "start", lambda self: None)
+    said = io.StringIO()
+
+    class Task(run.Run):
+        def __init__(self, terminal, *given, **about):
+            super().__init__(run_terminal(terminal.inbox, said), *given, text="Почини", **about)
+    task = Played(tmp_path / "data", make=Task)
+    spin_until(app, lambda: task.talk.chats.open, timeout=20)
+    bridge.install_update("0")
+    spin_until(app, lambda: installer[1] and task.over(), timeout=20)
+    assert task.code == run.FAILED and "The app is being updated. When it is done, type workroom continue" in said.getvalue()
+
+
+def run_terminal(inbox, out):
+    from sim_gui.console.paper import Nobody
+    return Nobody(inbox, out)
+
+
+def test_an_installer_that_does_not_start_leaves_all_as_it_is(desk, installer, tmp_path, monkeypatch):
+    from sim_gui import bridge as bridge_module
+    app, _bridge, _session, door = desk
+    _started, left = installer
+    monkeypatch.setattr(bridge_module.QProcess, "startDetached", staticmethod(lambda path, words: (False, -1)))
+    console = Console(app, tmp_path / "data")
+    with pytest.raises(link.Refused):
+        console.ask("update_install")
+    assert len(door.lines) == 1 and left == [] and not place.updating(tmp_path / "data")
+    assert console.ask("active_sessions") is not None
+
+
+def test_an_installer_that_has_ended_holds_nobody_up(tmp_path):
+    folder = tmp_path / "data"
+    assert not place.updating(folder)
+    gone = subprocess.Popen([sys.executable, "-c", ""])
+    gone.wait()
+    place.is_being_updated(folder, gone.pid)
+    assert not place.updating(folder)
+    place.is_being_updated(folder, os.getpid())
+    assert place.updating(folder)
+
+
 # The window over it ---------------------------------------------------------------------------------------------------
 @pytest.fixture
 def host(tmp_path, monkeypatch):

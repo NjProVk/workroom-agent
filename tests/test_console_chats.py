@@ -49,7 +49,7 @@ def test_the_list_of_the_mockup(chats):
     assert said[2:4] == ["  shop", " › Отчёт за декабрь               ждёт твоего ответа                       5 мин"]
     assert said[4] == "   Скидка в корзине               работает, 2 субагента                   сейчас"
     assert [line[:33].rstrip() for line in said[5:8]] == ["   Перенос заказов в новую базу", "  blog", "   Черновик статьи о скидках"]
-    assert said[9:14] == ["  Последнее в «Отчёт за декабрь»", "  Возвраты считать в месяце покупки?", "  1  В месяце покупки", "  2  В месяце возврата", "  3  Ответить своими словами"]
+    assert said[9:14] == ["  Последнее в «Отчёт за декабрь»", "  Возвраты считать в месяце покупки?", "    1  В месяце покупки", "    2  В месяце возврата", "    3  Ответить своими словами"]
     assert said[23] == "Enter открыть   1-4 ответить отсюда   Ctrl+N новый   Ctrl+R назвать    Esc назад" and not one.shows("Старое")
     assert (one.terminal.glass.x, one.terminal.glass.y) == (14, 0)
 
@@ -60,13 +60,42 @@ def test_a_question_is_answered_from_the_list(chats):
     assert one.wanted("answer") == [] and one.talk.page.find.text == "1"  # its words are not here yet: what is typed is searched for
     one.press("\x7f")
     glance(one, question=ASKED)
-    one.press("1")
-    assert one.wanted("answer") == [] and one.shows("вопрос только что появился")
     one.wait(1.2)
     one.press("2")
+    assert one.wanted("answer") == [] and one.shows("  › 2  В месяце возврата") and one.lines[23].startswith("Enter ответить  ")
+    one.press("\r")
     assert one.wanted("answer") == [{"id": "r", "question_id": "q", "value": "В месяце возврата"}] and one.shows("✓ Ответ у агента")
-    one.press("1")
-    assert len(one.wanted("answer")) == 1 and one.talk.page.find.text == ""
+    one.press("\x7f", "1")
+    assert len(one.wanted("answer")) == 1
+
+
+def test_a_year_is_searched_for_and_answers_nothing(chats):
+    one = chats()
+    glance(one, question=ASKED)
+    one.wait(2)
+    one.press(*"2026")
+    assert one.wanted("answer") == [] and one.talk.page.find.text == "2026" and one.talk.page.picked is None
+    # A digit alone is taken back: by Esc, by Backspace, by going to another chat.
+    for key in ("\x1b", "\x7f", "\x1b[B"):
+        one = chats()
+        glance(one, question=ASKED)
+        one.wait(2)
+        one.press("2", key)
+        one.wait(0.1)
+        assert one.talk.page.picked is None and one.talk.page is not None and one.wanted("answer") == [] and one.talk.page.find.text == ""
+    one.press("\x1b[A", "7")  # there is no such answer
+    assert one.talk.page.find.text == "7"
+
+
+def test_a_question_that_came_after_the_digit_is_not_answered_by_enter(chats):
+    one = chats()
+    glance(one, question=ASKED)
+    one.wait(2)
+    one.press("2")
+    one.news("session_summary", chat("r", "Отчёт за декабрь", 0, status="waiting", asks=True))
+    glance(one, question={**ASKED, "id": "other", "message": "Удалить базу?"})
+    one.press("\r")
+    assert one.wanted("answer") == []
 
 
 def test_a_command_is_allowed_only_when_all_of_it_is_seen(chats):
@@ -74,7 +103,7 @@ def test_a_command_is_allowed_only_when_all_of_it_is_seen(chats):
     glance(one, question=COMMAND)
     assert one.shows("Агент просит разрешение") and one.shows("npm publish") and one.shows("1  Разрешить")
     one.wait(1.2)
-    one.press("1")
+    one.press("1", "\r")
     assert one.wanted("answer") == [{"id": "r", "question_id": "q", "value": "y"}]
     # A long one is not: it is opened, and read there.
     one = chats()
@@ -103,12 +132,12 @@ def test_words_of_ones_own_and_a_reason_are_written_in_the_chat(chats):
     one = chats()
     glance(one, question=COMMAND)
     one.wait(1.2)
-    one.press("4")
+    one.press("4", "\r")
     assert one.wanted("answer") == [{"id": "r", "question_id": "q", "value": "r"}] and one.wanted("get_session")[-1] == {"id": "r"} and one.talk.reason
     one = chats()
     glance(one, question=ASKED)
     one.wait(1.2)
-    one.press("3")
+    one.press("3", "\r")
     assert one.wanted("answer") == [] and one.wanted("get_session")[-1] == {"id": "r"}
     one.answer("get_session", {**CHAT, "id": "r", "title": "Отчёт за декабрь", "status": "waiting", "question": ASKED})
     assert one.talk.page is None and one.shows("Вопрос агента")
