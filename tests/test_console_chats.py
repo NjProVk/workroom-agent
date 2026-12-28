@@ -86,6 +86,19 @@ def test_a_command_is_allowed_only_when_all_of_it_is_seen(chats):
     assert one.wanted("answer") == [] and one.talk.page.find.text == "1"
 
 
+def test_the_card_of_an_edit_ends_where_the_list_ends(chats):
+    edit = {"id": "q", "kind": "tool_confirm", "message": "…", "call": {"name": "edit_file", "args": {"path": "cart.py"}},
+            "view": {"rows": [["path", "cart.py"]], "diff": ["@@ -13,1 +13,2 @@", "-    total = sum(prices) * (1 - discount) ** len(prices)", "+    total = sum(prices)", "+    total -= total * discount"],
+                     "options": {"y": "", "a": "", "n": "", "r": ""}, "args": 0}}
+    for columns, height in ((90, 30), (70, 24)):
+        one = chats(columns=columns, height=height)
+        glance(one, question=edit)
+        lines = [line for line in one.lines if line.strip()]
+        title, file = (next(line for line in lines if words in line) for words in ("Агент просит разрешение", "  cart.py"))
+        assert title.endswith("правка файла") and file.endswith("+2 −1") and len(title) == len(file) == columns
+        assert one.lines[next(number for number, line in enumerate(one.lines) if "1  Разрешить" in line) - 1] == ""
+
+
 def test_words_of_ones_own_and_a_reason_are_written_in_the_chat(chats):
     one = chats()
     glance(one, question=COMMAND)

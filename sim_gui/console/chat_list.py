@@ -181,15 +181,17 @@ class ChatList(Listing):
         if not self.card or self.card[0] != one.key or self.card[1].question["id"] != question["id"]:
             self.card = (one.key, Asking(t, question, glance.get("project") or self.talk.folder, self.talk.clock()), False)
         card = self.card[1]
-        above, body, foot, _cursor = card.parts(room + 2, 1, 1000)
-        lines = [*(head if card.kind == "text" else above[:1]), *above[1:], *body, *foot[:-2]]
-        whole = bool(card.choices) and len(lines) <= most
+        # The card has a margin of two cells, which the list has already: it is made that much wider, and moved over it.
+        above, body, foot, _cursor = ([[At(piece.column - 2) if isinstance(piece, At) else piece for piece in (line[1:] if line and line[0] == ("  ", "") else line)] for line in part] if isinstance(part, list) else part
+                                      for part in card.parts(room + 2, 1, 1000))
+        about, foot, answers = [*(head if card.kind == "text" else above[:1]), *above[1:], *body], foot[:-2], len(card.choices)
+        whole = bool(answers) and len(about) + len(foot) <= most
         self.card = one.key, card, whole
-        if whole:
-            card.seen_at(self.talk.clock())
-            return [line[1:] if line and line[0] == ("  ", "") else line for line in lines]
-        lines = [*(head if card.kind == "text" else above[:1]), *above[1:], *body]
-        return [line[1:] if line and line[0] == ("  ", "") else line for line in lines[:most - 1]] + [[(t("consoleOpenToAnswer"), "y")]]
+        if not whole:
+            return [*about[:most - 1], [(t("consoleOpenToAnswer"), "y")]]
+        card.seen_at(self.talk.clock())
+        gap = [[]] if card.kind != "text" and len(about) + len(foot) < most else []
+        return [*about, *foot[:-answers], *gap, *foot[-answers:]]
 
     @property
     def nothing(self) -> str:
