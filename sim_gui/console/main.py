@@ -1,7 +1,8 @@
-"""workroom: Workroom Agent in a terminal. The first words after the name say what is wanted; anything else is a message.
+"""workroom: Workroom Agent in a terminal. The first word after the name says what is wanted; anything else is a message.
 
     workroom                    a new chat in this folder
     workroom "fix the tests"    ... and its first message
+    workroom run "..."          one task for a script: the answer goes to stdout, and the exit code says how it ended
     workroom continue           the last chat of this folder
 """
 from __future__ import annotations
@@ -14,16 +15,19 @@ import sys
 from . import place
 from .words import Words, of_the_system
 
-COMMANDS = ("continue",)
+# The commands, and the options each of them takes: with a value (True), or by themselves.
+COMMANDS = {"run": {"--allow": True, "--timeout": True, "--json": False}, "continue": {}, "help": {}}
+EVERYWHERE = {"--data-dir": True, "-h": False, "--help": False, "-V": False, "--version": False}
+MISUSED = 64  # the exit code of a command that was typed wrong: 1, 2 and 3 say how a task has ended
 
 
 class Wrong(Exception):
-    """The words after the name mean nothing: (a key of the locales, its values)."""
+    """What was typed means nothing: (a key of the locales, its values)."""
 
 
 def read(arguments: list[str]) -> dict:
-    """What is asked for: {"command", "words", "data", "folder", ...}."""
-    out, rest, plain = {"command": "", "words": [], "data": None}, list(arguments), False
+    """What is asked for: {"command", "words", "data", "allow", "timeout", "json"}."""
+    out, rest, plain = {"command": "", "words": [], "data": None, "allow": [], "timeout": "", "json": False}, list(arguments), False
     while rest:
         one = rest.pop(0)
         name, given, value = one.partition("=")
@@ -32,44 +36,79 @@ def read(arguments: list[str]) -> dict:
                 out["command"] = one
             else:
                 out["words"].append(one)
-        elif one == "--":
+            continue
+        if one == "--":
             plain = True
-        elif name == "--data-dir":
-            if not given and not rest:
+            continue
+        takes = {**EVERYWHERE, **COMMANDS.get(out["command"], {})}
+        if name not in takes:
+            raise Wrong("consoleNoSuch", {"name": name, "command": meant(name)})
+        if takes[name] and not given:
+            if not rest:
                 raise Wrong("consoleNoValue", {"name": name})
-            out["data"] = value if given else rest.pop(0)
-        elif one in ("-h", "--help"):
-            out["command"] = "help"
-        elif one in ("-V", "--version"):
-            out["command"] = "version"
+            value = rest.pop(0)
+        elif given and not takes[name]:
+            raise Wrong("consoleNoSuch", {"name": one, "command": meant(name)})
+        if name == "--data-dir":
+            out["data"] = value
+        elif name == "--allow":
+            out["allow"].append(value)
+        elif name == "--timeout":
+            out["timeout"] = value
+        elif name == "--json":
+            out["json"] = True
+        elif name in ("-h", "--help"):
+            out["words"], out["command"] = [out["command"]] if out["command"] else [], "help"
+            return out
         else:
-            raise Wrong("consoleNoSuch", {"name": one})
+            out["command"] = "version"
     return out
+
+
+def meant(name: str) -> str:
+    """What was probably wanted: --continue is a word here, and --allow belongs to run."""
+    bare = name.lstrip("-")
+    if bare in COMMANDS:
+        return f"workroom {bare}"
+    return next((f'workroom {command} "..." {name}' for command, options in COMMANDS.items() if name in options), "workroom help")
 
 
 def main(arguments: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
-    words = Words(of_the_system())
+    words, arguments = Words(of_the_system()), sys.argv[1:] if arguments is None else arguments
     try:
-        asked = read(sys.argv[1:] if arguments is None else arguments)
+        given = next((after for one, after in zip(arguments, arguments[1:]) if one == "--data-dir"), None)
+        words.language = place.language_of(place.data_folder(given)) or words.language  # what is typed wrong is told in the app's language too
+        asked = read(arguments)
         data = place.data_folder(asked["data"])
-        words.language = place.language_of(data) or words.language
+        if asked["timeout"]:
+            from .run import seconds_of
+            if not seconds_of(asked["timeout"]):
+                raise Wrong("runBadTime", {"value": asked["timeout"]})
     except Wrong as error:
         print(words(error.args[0], **error.args[1]), file=sys.stderr)
-        return 2
+        return MISUSED
     if asked["command"] == "version":
         from sim_gui.version import VERSION
         print(f"Workroom Agent {VERSION}")
         return 0
-    from . import tty
+    from . import piped, tty
+    inbox, folder = queue.SimpleQueue(), Path(os.path.realpath(os.getcwd()))
+    text, given = " ".join(asked["words"]), piped.kind()
+    about = {"branch": place.branch_of(folder)}
+    if asked["command"] == "run":
+        from .paper import Nobody
+        from .run import Run, seconds_of
+        person = tty.person(given)
+        terminal = tty.Terminal(inbox) if person else Nobody(inbox)
+        tty.signals(inbox)
+        return Run(terminal, words, str(folder), data, text, person=person, allow=asked["allow"], seconds=seconds_of(asked["timeout"]) if asked["timeout"] else 0, as_json=asked["json"], piped=given, **about).run()
     from .talk import Talk
-    inbox = queue.SimpleQueue()
     terminal = tty.Terminal(inbox)
     tty.signals(inbox)
-    folder = Path(os.path.realpath(os.getcwd()))
-    return Talk(terminal, words, str(folder), data, chat="last" if asked["command"] == "continue" else "", text=" ".join(asked["words"]), branch=place.branch_of(folder)).run()
+    return Talk(terminal, words, str(folder), data, chat="last" if asked["command"] == "continue" else "", text=text, **about).run()
 
 
 if __name__ == "__main__":

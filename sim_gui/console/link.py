@@ -130,8 +130,9 @@ class Link:
     def __init__(self, line, inbox=None):
         self.line, self.inbox, self.outbox = line, inbox or queue.SimpleQueue(), queue.SimpleQueue()
         self.number, self.then = 0, {}
-        for work in (self.listen, self.speak):
-            threading.Thread(target=work, name="workroom-line", daemon=True).start()
+        self.mouth = threading.Thread(target=self.speak, name="workroom-line", daemon=True)
+        self.mouth.start()
+        threading.Thread(target=self.listen, name="workroom-line", daemon=True).start()
 
     # On threads of their own ------------------------------------------------------------------------
     def listen(self) -> None:
@@ -202,5 +203,6 @@ class Link:
     def close(self) -> None:
         """What was asked last still goes out."""
         self.outbox.put(None)
-        time.sleep(0.02)
+        self.mouth.join(3)
+        time.sleep(0.02)  # the other side takes it before it hears that the line is over
         self.line.close()

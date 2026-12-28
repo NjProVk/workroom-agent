@@ -22,6 +22,8 @@ class Viewer:
         self.focused = False        # whether they are in front, as they last said: approvals to the phone wait then
         self.folder = None          # where their next new chat begins: a console's own folder; None: the one chosen in the window
         self.terminal = ""          # a console's: the name of its environment (console/surroundings.py, Terminals)
+        self.run = None             # the chat of its one task (console/run.py): they are told when that is done
+        self.alone = False          # ... and nobody sits there to answer the agent
         self.incremental = False
         self.page_languages = None  # the languages whose words the page has; None: all of them
         self.page_view = PageView(cover)

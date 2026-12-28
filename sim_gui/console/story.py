@@ -182,13 +182,15 @@ class Story:
         t, key = self.words, str(block.get("key") or "")
         detail = one_line(block.get("detail") if key else block.get("text"), 400)
         what = t(key) if key and t.has(key) else t("consoleModelFailed")
-        advice = next((name for name in (f"consoleDo_{key}", "consoleDo_model") if t.has(name)), "")
         out = wrap([(what, "")], room, [("✗", "r"), (" ", "")], [("  ", "")])
         if detail:
             out += wrap([(detail, "d")], room, [("  ", "")], [("  ", "")])
-        if advice:
-            out += wrap([(t(advice), "")], room, [("  ", "")], [("  ", "")])
+        if advice := self.advice(key):
+            out += wrap([(advice, "")], room, [("  ", "")], [("  ", "")])
         return out
+
+    def advice(self, key: str) -> str:
+        return self.words(next(name for name in (f"consoleDo_{key}", "consoleDo_model") if self.words.has(name)))
 
     def check(self, block: dict, room: int) -> list:
         text = self.words(block["key"], **(block.get("params") or {})) if block.get("key") and self.words.has(block["key"]) else clean(block.get("text"))

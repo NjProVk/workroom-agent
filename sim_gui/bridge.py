@@ -258,6 +258,10 @@ SAVED_A_SECOND = 150_000
 UNDO_GRACE = 250
 
 
+# Of what a terminal allows beforehand (console/run.py): a rule about a tool, and no command.
+WHOLE_RULE = re.compile(r"mcp__\S+$|[a-z_]+\(.*\)$", re.S)
+
+
 class WorkRunning(Exception):
     """What the user asked for ends the chat's engine, and with it what the agent left running in the
     background: the page asks first (Bridge.end_work)."""
@@ -1334,6 +1338,8 @@ class Bridge(QObject):
     def question_to_user(self, session, payload):
         """An approval or the agent's question for the user: the tray, the channels, Telegram."""
         identifier = session["id"]
+        if self.runs_alone(identifier):
+            return  # it is answered or given up at once
         self.attention(session, "question" if payload.get("kind") == "text" else "approval", payload)
         if payload.get("kind") == "text" and self.settings.telegram_answers_ready() and not at_computer(payload):
             self.ask_by_telegram(session, payload)  # the message to reply to is the notification
@@ -1803,7 +1809,8 @@ class Bridge(QObject):
         rules = {key: list(dict.fromkeys([*(own.get(key, self.settings.values[key]) if key in OVERRIDABLE else self.settings.values[key]),
                                           *(inherited.get(key.removeprefix("permission_")) or [])]))
                  for key in ("permission_allow", "permission_ask", "permission_deny")}
-        rules["permission_allow"] += [f"run_command({pattern})" for one in session.get("permits") or [] for pattern in dict.fromkeys((one, one.removesuffix(" *")))]
+        for one in session.get("permits") or []:  # a command's pattern, or a rule as Settings have it
+            rules["permission_allow"] += [one] if WHOLE_RULE.match(one) else [f"run_command({pattern})" for pattern in dict.fromkeys((one, one.removesuffix(" *")))]
         return rules
 
     def child_status(self, parent, payload):
@@ -3369,6 +3376,8 @@ class Bridge(QObject):
         session["workspace_id"] = space
         if temporary:
             session["temporary"] = True
+        if (run := args.get("run")) and self.viewer is not self.page:  # one task of a terminal's, with what it may do unasked
+            session["permits"] = [one for one in (str(one).strip()[:300] for one in (run.get("allow") or [])[:100]) if one]
         self.sessions[session["id"]] = session
         return session
 
@@ -3476,6 +3485,8 @@ class Bridge(QObject):
         if not args.get("automatic") and not args.get("scheduled") and not args.get("split") and \
                 (not made or self.visible == made["seen"]):  # another chat may have been opened while its branch was made
             self.visible = session["id"]
+        if args.get("run") and self.viewer is not self.page:
+            self.viewer.run, self.viewer.alone = session["id"], bool(args["run"].get("alone"))
         session.pop("connection_gone", None)
         self.settings.connection_works(current.get("connection"))
         if args.get("connection") and args.get("connection") == current.get("connection"):
@@ -5648,8 +5659,11 @@ class Bridge(QObject):
         self.mark(session, True)
 
     def unattended(self, sid) -> bool:
-        """A chat nobody watches: a webhook's run, or a block of a scheme run without the user."""
-        return sid in self.webhooks.runs or self.schemes.unattended(sid)
+        """A chat nobody watches: a webhook's run, a block of a scheme run without the user, or a script's task."""
+        return sid in self.webhooks.runs or self.schemes.unattended(sid) or self.runs_alone(sid)
+
+    def runs_alone(self, sid) -> bool:
+        return any(viewer.run == sid and viewer.alone for viewer in self.viewers)
 
     def expire_approval(self, sid, question_id):
         """Nobody approved in time, in a run nobody watches: the action is denied and the run goes on;
@@ -6132,6 +6146,10 @@ class Bridge(QObject):
             self.schemes.finished(identifier)
         self.queue.chat_finished(identifier)
         self.watchers.steps.chat_finished(identifier)
+        for viewer in self.viewers:
+            if viewer.run == identifier:
+                viewer.run = None
+                QTimer.singleShot(0, self, lambda viewer=viewer: viewer.send("c", to_json({"type": "run_done", "payload": {"id": identifier, "failed": failed}})))
 
     def agents_gone(self, identifier):
         """A subagent that was stopped starts no turn: nobody is left waiting for its report."""

@@ -39,6 +39,8 @@ AT_WORK = {"running", "starting", "waiting"}
 
 
 class Talk:
+    steers = True  # there is a message field, and what is written in it while the agent works goes to the agent
+
     def __init__(self, terminal, words: Words, folder: str, data, chat: str = "", text: str = "", branch: str = "", clock=time.time, environment=os.environ):
         """data: the data folder of the app. chat: the one to open ("": a new one; "last": the last one of this folder). text: a message to
         begin with."""
@@ -730,7 +732,7 @@ class Talk:
             left.append((", " + t.tokens(stats["out_tok"]), ""))
         if quiet := self.quiet(now):
             left.append((", " + t("subagentSilent", seconds=quiet), "y"))
-        right = next((keys for keys in (t("consoleKeyStop") + "   " + t("consoleKeySteer"), t("consoleKeyStop")) if wide(left) + 2 + width(keys) <= room), "")
+        right = next((keys for keys in ([t("consoleKeyStop") + "   " + t("consoleKeySteer")] if self.steers else []) + [t("consoleKeyStop")] if wide(left) + 2 + width(keys) <= room), "")
         return [row(left, [(right, "d")], room)]
 
     def answer_now(self) -> dict:

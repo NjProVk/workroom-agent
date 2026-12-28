@@ -142,6 +142,25 @@ class Windows:
         self.enter, self.leave, self.read, self.write, self.size = (getattr(self.console, name) for name in ("enter", "leave", "read", "write", "size"))
 
 
+def person(piped: str) -> bool:
+    """Whether somebody sits before the program and may be asked: its messages go to a terminal, and its input is one too or comes from
+    another command of the line (piped: piped.kind). Not on a build server, and not for a program that was sent into the background: the
+    terminal is another's then, and the system stops who takes it."""
+    if os.environ.get("CI") or not (sys.stderr and sys.stderr.isatty()) or not piped and not (sys.stdin and sys.stdin.isatty()):
+        return False
+    try:
+        if os.name == "nt":
+            Windows()
+            return True
+        terminal = os.open("/dev/tty", os.O_RDWR | os.O_NOCTTY)
+        try:
+            return os.tcgetpgrp(terminal) == os.getpgrp()
+        finally:
+            os.close(terminal)
+    except (OSError, ImportError):
+        return False
+
+
 def there() -> bool:
     """Whether somebody sits at a terminal: what is asked can be answered, and what is drawn is seen."""
     if not (sys.stdout and sys.stdout.isatty()):
