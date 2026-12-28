@@ -76,19 +76,17 @@ window.OwnKeys = (() => {
 
     /* What can be chosen: the lines of the palette, before them what is wanted most, after them the things by their names. */
     function choices(query) {
-      const words = query.toLowerCase().split(/\s+/).filter(Boolean), commands = host.commands(true);
-      const line = (one) => ({ id: "command:" + one.id, icon: one.icon, label: one.name || one.label, help: one.help || "", side: t("ownKeyCommand") });
+      const commands = host.commands(true);
+      const line = (one) => ({ id: "command:" + one.id, icon: one.icon, label: one.name || one.label, help: one.help || "", side: t("ownKeyCommand"), also: one.also });
       const rows = [...commands.filter((one) => one.often).map(line),
         ...Object.entries(SPECIAL).filter(([action]) => !things[action] || things[action]().length).map(([action, [glyph, label]]) => ({ id: action + ":", icon: glyph, label: t(label), help: "", side: "" }))];
-      if (words.length) {
+      if (query.trim()) {
         rows.push(...commands.filter((one) => !one.often).map(line));
-        for (const one of host.settingsRows()) if (placeOf(one)) rows.push({ id: "setting:" + placeOf(one), icon: "settings", label: one.label, help: whereIs(one), side: t("ownKeySetting") });
+        for (const one of host.settingsRows()) if (placeOf(one)) rows.push({ id: "setting:" + placeOf(one), icon: "settings", label: one.label, help: whereIs(one), side: t("ownKeySetting"), also: one.also });
         for (const [action, all] of Object.entries(things))
           rows.push(...all().map(([id, name]) => ({ id: `${action}:${id}`, icon: SPECIAL[action][0], label: name || t("untitled"), help: t(SPECIAL[action][1]), side: "" })));
       }
-      const every = (text) => words.every((word) => text.toLowerCase().includes(word));
-      const found = rows.filter((one) => every(`${one.label} ${one.help} ${one.side}`)), named = found.filter((one) => every(one.label));
-      return [...named, ...found.filter((one) => !named.includes(one))].slice(0, 60);
+      return Finder.pick(query, rows, (one) => [one.label, one.also, `${one.help} ${one.side}`]).slice(0, 60);
     }
     function options() {
       const rows = choices(form.query), begun = !!form.query.trim(), group = (key) => (begun ? "" : `<div class="own-key-group" role="presentation">${escape(t(key))}</div>`);

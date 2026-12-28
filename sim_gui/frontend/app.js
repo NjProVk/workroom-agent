@@ -4182,7 +4182,7 @@
      says: what has changed, when a key did it and nothing else tells. aside: it has a key of its own and no place in the palette. */
   function appCommands(every = false) {
     const chat = state.current, busy = isRunning(), planned = chatMode().planning_enabled !== false, key = (name) => controls.shortcutOf(name);
-    const line = (id, icon, label, run, more = {}) => ({ id, icon, label, hint: "", run, group: "", ...more });
+    const line = (id, icon, label, run, more = {}) => ({ id, icon, label, hint: "", run, group: "", also: calledAlso(id), ...more });
     return [
       line("new", "plus", t("newSession"), () => startChat(), { hint: key("new") }),
       line("search", "search", t("searchSessions"), () => searchModal(), { hint: key("search") }),
@@ -4239,7 +4239,7 @@
   function paletteCommands() {
     const rows = appCommands().map((row) => ({ ...row, own: "command:" + row.id }));
     for (const row of settingsRows())
-      rows.push({ icon: "settings", label: row.label, hint: Way.dots(t(row.tab), row.section), group: t("settings"), run: () => openSetting(row),
+      rows.push({ icon: "settings", label: row.label, hint: Way.dots(t(row.tab), row.section), group: t("settings"), also: row.also, more: `${row.help} ${row.more}`, run: () => openSetting(row),
         own: ownKeys.placeOf(row) && "setting:" + ownKeys.placeOf(row) });
     return rows;
   }
@@ -4259,8 +4259,7 @@
   }
   function renderPalette(query) {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-    paletteShown = paletteRows.map((row, index) => ({ ...row, index }))
-      .filter((row) => words.every((word) => [row.label, row.hint, row.group, row.note].join(" ").toLowerCase().includes(word)))
+    paletteShown = Finder.pick(query, paletteRows.map((row, index) => ({ ...row, index })), (row) => [row.label, row.also, [row.hint, row.group, row.note, row.help, row.more].join(" ")])
       // Actions before settings while nothing is typed.
       .slice(0, words.length ? 60 : 40);
     paletteIndex = 0;
@@ -5178,14 +5177,14 @@
   // These stood on the Experimental page: whoever looks for them by its name finds them.
   const MOVED = new Set(["turn_facts", "suggest_next", "answer_choices", "answer_checks", "compact_through_cache", "script_guard", "outside_frame", "rule_of_two",
     "secret_mask", "locks_strict", "web_render", "project_library", "own_model_tools", "strong_help", "phone_page", "task_queue", "task_board", "scheme_team_mode"]);
-  // Other words people look for these by; the results never show them.
-  const ALSO = { screen_key: "searchAlsoScreen", global_notebook: "searchAlsoNotebook", project_notebook: "searchAlsoNotebook", show_once: "searchAlsoShown",
-    strong_help: "searchAlsoStrong", watchers: "searchAlsoWatchers", study: "searchAlsoStudy" };
+  /* Other words people look for a setting, a page or a command by (finder.js); the results never show them. */
+  const calledAlso = (name) => t("searchAlso")?.[name] || "";
   let settingsIndex = null;
   const settingsQuery = () => ($("#settings-search")?.value || "").trim();
   function buildSettingsIndex() {
     // The page of the keys asks for the index as it is drawn: it is given what there is so far, not an index begun anew.
-    const rows = settingsIndex = [];
+    const rows = settingsIndex = [], texts = (nodes) => [...nodes].map((node) => node.textContent.trim()).join(" ");
+    const setting = ".setting-field, .setting-toggle, .param-row";
     for (const [group, tabs] of SETTINGS_GROUPS)
       for (const [tab] of shownTabs(tabs)) {
         const box = document.createElement("template");
@@ -5194,10 +5193,12 @@
         } catch {
           continue;
         }
-        rows.push({ tab, group, key: "", label: t(tab), help: box.content.querySelector(".settings-description")?.textContent.trim() || "" });
+        const whole = { tab, group, key: "", label: t(tab), help: box.content.querySelector(".settings-description")?.textContent.trim() || "", also: calledAlso(tab) };
+        rows.push(whole);
         // A setting under a heading of its page ("Loop guard") is found by that heading too.
         let section = "";
-        for (const node of box.content.querySelectorAll(".settings-subheading, .settings-fold > summary, .setting-field, .setting-toggle, .param-row")) {
+        const headings = new Set();
+        for (const node of box.content.querySelectorAll(`.settings-subheading, .settings-fold > summary, ${setting}`)) {
           if (node.closest(".own-key-form")) continue; // a form that happens to be open is no setting
           if (node.matches(".settings-subheading, summary")) {
             section = node.textContent.trim();
@@ -5205,14 +5206,18 @@
           }
           const label = (node.querySelector("[data-label], .param-info strong")?.textContent || "").trim();
           if (!label) continue;
-          rows.push({ tab, group, label, section, help: (node.querySelector("[data-help], .param-info small")?.textContent || "").trim(),
-            key: node.querySelector("[data-setting]")?.dataset.setting || node.querySelector("[data-feature-switch]")?.dataset.featureSwitch ||
-              node.querySelector("[data-setting-now]")?.dataset.settingNow || node.dataset.param || "" });
+          const key = node.querySelector("[data-setting]")?.dataset.setting || node.querySelector("[data-feature-switch]")?.dataset.featureSwitch ||
+            node.querySelector("[data-setting-now]")?.dataset.settingNow || node.dataset.param || "";
+          headings.add(section);
+          rows.push({ tab, group, label, section, key, help: (node.querySelector("[data-help], .param-info small")?.textContent || "").trim(),
+            also: calledAlso(key) + (MOVED.has(key) ? " " + t("experimental") : ""), more: texts(node.querySelectorAll("option")) });
         }
+        // The page itself is found by what stands on it and belongs to no setting: other headings, buttons, the app's version.
+        whole.more = texts([...box.content.querySelectorAll("h3, h4, strong, summary, button, .about-version")]
+          .filter((node) => !node.closest(setting) && !headings.has(node.textContent.trim())));
       }
     // No setting any more: how a scheme works is chosen in the scheme itself.
-    rows.push({ tab: "schemes", group: "", key: "scheme_team_mode", label: t("schemeTeamTitle"), help: t("schemeTeamHelp") });
-    for (const row of rows) row.also = [MOVED.has(row.key) && t("experimental"), ALSO[row.key] && t(ALSO[row.key])].filter(Boolean).join(" ");
+    rows.push({ tab: "schemes", group: "", key: "scheme_team_mode", label: t("schemeTeamTitle"), help: t("schemeTeamHelp"), also: t("experimental"), more: "" });
     return rows;
   }
   function renderSettingsSearch() {
@@ -5223,10 +5228,8 @@
     }
     settingsIndex ||= buildSettingsIndex();
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-    const hits = settingsIndex.filter((row) => {
-      const text = [row.label, row.help, row.section, t(row.tab), row.group ? t("settingsGroup_" + row.group) : "", row.key, row.also].join(" ").toLowerCase();
-      return words.every((word) => text.includes(word));
-    }).slice(0, 80);
+    const hits = Finder.pick(query, settingsIndex, (row) => [row.label, row.also,
+      [row.help, row.section, t(row.tab), row.group ? t("settingsGroup_" + row.group) : "", row.key, row.more].join(" ")]).slice(0, 80);
     $$("#settings-nav-tabs button").forEach((button) => { button.classList.remove("active"); button.setAttribute("aria-selected", false); });
     InlineSelect.close();
     $("#settings-main").innerHTML = `<h3>${escape(t("settingsSearchResults"))}</h3>` + (hits.length
@@ -5258,7 +5261,9 @@
     void node.offsetWidth;
     node.classList.add("setting-flash");
     setTimeout(() => node.classList.remove("setting-flash"), 2400);
-    node.querySelector("input:not([type=hidden]), select, textarea, button")?.focus({ preventScroll: true });
+    // Its field, not the button that puts it back: one more Enter would press that.
+    [...node.querySelectorAll("input:not([type=hidden]), select, textarea, button")]
+      .find((one) => one.getClientRects().length && !one.matches("[aria-hidden=true]") && !one.closest(".setting-changed"))?.focus({ preventScroll: true });
   }
 
   const CLAUDE_URL = "https://api.anthropic.com/v1", OPENROUTER_URL = "https://openrouter.ai/api/v1";
@@ -7587,6 +7592,7 @@
 
   /* Settings changed elsewhere, or by one press: everything on the page that follows them. */
   function settingsCame(settings) {
+    settingsIndex = null; // its words may be another language's now
     const icons = JSON.stringify([state.settings.custom_icons, state.settings.app_logo]);
     takeSettings(settings);
     followSettings();
