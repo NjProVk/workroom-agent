@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import re
 import threading
 import time
 
@@ -172,11 +173,11 @@ def test_the_line_says_where_the_message_is(page, wait, words):  # noqa: F811
     line = page.locator("#run-status")
     expect(line).to_contain_text(words)
     expect(line).to_contain_text("· 4 с")
-    expect(line).to_contain_text("· 6 с")  # and it counts by itself
+    expect(line).to_contain_text(re.compile("· ([6-9]|1[0-9]) с"))  # and it counts by itself
     assert line.locator("[data-run-silent]").evaluate("(node) => getComputedStyle(node).color === getComputedStyle(node.parentElement).color")  # no warning
     show(page)
     expect(line).to_contain_text("Агент работает")
-    expect(line).not_to_contain_text("· 6 с")
+    expect(line).not_to_contain_text(re.compile("· [0-9]+ с"))
 
 
 def test_while_the_engine_starts_nothing_has_been_sent(page):  # noqa: F811

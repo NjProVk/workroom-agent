@@ -140,6 +140,17 @@ def test_what_leads_back_to_the_agent_leaves_the_focus_in_the_message_field(page
     expect(field).to_be_focused()
 
 
+def test_a_model_is_chosen_by_its_name_and_the_next_enter_sends(page):  # noqa: F811
+    open_chat(page)
+    page.locator("#prompt").fill("Ещё раз")
+    page.locator("#model-button").click()
+    page.locator("#model-search").fill("local-coder")
+    page.locator("#model-search").press("Enter")
+    page.wait_for_timeout(300)
+    page.locator("#prompt").press("Enter")
+    page.wait_for_function("() => window.__fixture.calls.some((call) => call.method === 'send' && call.args.text === 'Ещё раз')", timeout=5000)
+
+
 def test_enter_pressed_twice_on_a_button_does_not_send_what_is_half_written(page):  # noqa: F811
     """The answer takes its card away and the focus goes to the message field: the second press of the same Enter, or the
     key held down, is not for it."""

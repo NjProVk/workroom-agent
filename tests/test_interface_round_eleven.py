@@ -106,7 +106,7 @@ def test_openrouter_shows_who_serves_the_model_and_the_choice_is_saved(page):  #
     search = page.locator('[data-pp-search]')
     search.fill("bad tag!")
     search.press("Enter")
-    expect(page.locator('.toast').last).to_contain_text('латинские буквы')
+    expect(page.locator('.field-wrong')).to_contain_text('латинские буквы')
     search.fill("Groq")
     page.locator('[data-pp-add="groq"]').click()
     expect(page.locator('[data-pp-chip]')).to_have_count(3)

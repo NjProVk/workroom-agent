@@ -243,9 +243,12 @@ def alone(tmp_path):
     yield made, runner
     for one in runners:
         one.running = {}
-    for process in psutil.process_iter(["cmdline"]):
-        if str(script) in (process.info["cmdline"] or []):
-            process.kill()
+    for process in psutil.process_iter():
+        try:
+            if str(script) in process.cmdline():
+                process.kill()
+        except (psutil.Error, OSError):  # one of the system's that says nothing of itself
+            continue
 
 
 def said(port):

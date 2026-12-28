@@ -113,12 +113,14 @@ say(text) {
     else regain(); // put away with its card or its panel
   }));
   document.addEventListener("pointerdown", () => { kept = null; under.disconnect(); }, true);
-  // Enter pressed twice on a button, or held down: that is not for the message field, which has just been given the focus.
-  let entered = 0; // when Enter was last pressed anywhere else
+  // Enter pressed twice on a button, or held down: that is not for the message field, which has just been given the focus. Who
+  // chose a model by its name and presses Enter again means to send.
+  let entered = 0, twice = 0; // when Enter was last pressed anywhere else, and how long another one is the same press
+  document.addEventListener("pointerdown", () => { entered = 0; }, true);
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Enter") entered = 0;
-    else if (event.target !== prompt) entered = event.timeStamp;
-    else if (entered && (event.repeat || event.timeStamp - entered < Aim.WAIT)) {
+    else if (event.target !== prompt) [entered, twice] = [event.timeStamp, event.target.matches("input, textarea") ? 250 : Aim.WAIT];
+    else if (entered && (event.repeat || event.timeStamp - entered < twice)) {
       event.preventDefault();
       event.stopImmediatePropagation();
     } else entered = 0;

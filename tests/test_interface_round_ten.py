@@ -164,7 +164,7 @@ def test_cancel_in_the_trash_question_keeps_the_trash_open(page):  # noqa: F811
     trash.locator('[data-action="trash-purge"]').click()
     question.locator('[data-confirm="yes"]').click()
     expect(trash).to_be_visible()
-    assert calls(page, "trash_purge") == [{"id": "gone"}]
+    assert calls(page, "trash_purge") == [{"id": "gone", "work": "keep"}]
 
 
 def test_typed_text_is_not_thrown_away_by_esc(page):  # noqa: F811
