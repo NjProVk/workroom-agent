@@ -4,7 +4,7 @@
    window as well, when the app itself has no screen: it was started from an SSH line, and the window was opened at the computer since. */
 window.ServedPage = (() => {
   "use strict";
-  const KEPT = "workroom-served", CODE = /^([a-z0-9]{4})-?([a-z0-9]{4})$/i;
+  const KEPT = "workroom-served", CHAT = "workroom-chat", CODE = /^([a-z0-9]{4})-?([a-z0-9]{4})$/i;
   const here = /^https?:$/.test(location.protocol) && !new URLSearchParams(location.hash.slice(1)).has("ws");
   // The page's policy lets it speak to 127.0.0.1 by that name alone.
   if (here && location.hostname === "localhost") location.replace(location.href.replace("//localhost", "//127.0.0.1"));
@@ -128,7 +128,12 @@ window.ServedPage = (() => {
         return paths ? ask(method, args, paths) : null;
       }
     }
-    return { enter, take };
+
+    // The chat that is open in this tab, for when it is loaded again.
+    const keep = () => window.agentSimReady && sessionStorage.setItem(CHAT, host.open());
+    if (here) for (const going of ["pagehide", "visibilitychange"]) window.addEventListener(going, keep);
+    const left = (chats) => (here && chats.some(({ id }) => id === sessionStorage.getItem(CHAT)) ? sessionStorage.getItem(CHAT) : "");
+    return { enter, take, left };
   }
   return { here, create };
 })();

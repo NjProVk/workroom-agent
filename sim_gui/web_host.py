@@ -31,7 +31,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 from . import i18n
 from .console_door import Door, Stays
 from .one_app import ask_running_instance, single_instance  # noqa: F401
-from .page_server import PageServer, first_paint, static_handler  # noqa: F401
+from .page_server import SHUNNED, PageServer, first_paint, static_handler  # noqa: F401
 from .services.browsers import BROWSERS, UNIX_BROWSERS, find_browser  # noqa: F401
 
 RECONNECT_GRACE_MS = 4000
@@ -262,8 +262,10 @@ class WebHost(QObject):
         self.closing = False
         self.directory = directory
         self.sockets = QWebSocketServer("AgentSim", QWebSocketServer.SslMode.NonSecureMode, self)
-        if not self.sockets.listen(QHostAddress.SpecialAddress.LocalHost, 0):
-            raise OSError("Cannot open the local interface socket")
+        while not self.sockets.isListening() or self.sockets.serverPort() in SHUNNED:
+            self.sockets.close()
+            if not self.sockets.listen(QHostAddress.SpecialAddress.LocalHost, 0):
+                raise OSError("Cannot open the local interface socket")
         self.sockets.newConnection.connect(self.accept)
         self.favicon = {"png": icon_png(icon)}
         self.pages = PageServer(("127.0.0.1", 0), static_handler(frontend, theme, self.favicon,

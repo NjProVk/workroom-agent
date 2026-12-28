@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+from pathlib import Path
 import re
 import secrets
 import select
@@ -29,6 +30,12 @@ LIFE, TRIES = 600, 10         # seconds a code lets somebody in, and wrong ones 
 AWAY = 12 * 3600              # seconds a browser may be gone and still come back
 OWN_HOST = re.compile(r"(?:127\.0\.0\.1|localhost):\d{1,5}")  # whatever port the line begins at on the other computer
 PLENTY = 8_000_000            # bytes on their way to a browser that does not take them: the chats' news wait
+
+
+def no_project(folder: str) -> bool:
+    """The home folder, what it lies in, the root of a disk: a terminal opens there, and nobody has an agent work on all of it."""
+    path, home = (Path(os.path.realpath(one)) for one in (folder, Path.home()))
+    return path == path.parent or path in (home, *home.parents)
 
 
 class Doorkeeper:
@@ -120,7 +127,9 @@ class Visitor(QObject):
         super().__init__(served)
         self.served, self.page, self.word = served, page, word
         self.viewer = served.bridge.join(self.send, full=lambda: page.bytesToWrite() > PLENTY)
-        self.viewer.draws_page = True
+        self.viewer.draws_page, self.viewer.terminal = True, served.terminal
+        self.viewer.folder, self.viewer.space = served.chosen.get(word, (served.folder, None))
+        self.viewer.chose = lambda: served.chosen.update({word: (self.viewer.folder, self.viewer.space)})
         page.setOutgoingFrameSize(64 * 1024 * 1024)
         page.textMessageReceived.connect(lambda raw: served.bridge.serve(self.viewer, raw))
         page.disconnected.connect(self.gone)
@@ -143,6 +152,8 @@ class Served(QObject):
     def __init__(self, bridge, frontend, port: int = PORT, favicon: bytes = b""):
         super().__init__(bridge)
         self.bridge, self.visitors, self.door = bridge, [], Doorkeeper()
+        self.folder, self.terminal = None, ""  # where new chats begin, None: as in the window; the environment of their engines (viewers.py)
+        self.chosen = {}                       # {the word of a browser: the folder and the workspace chosen in it}, for when it is reloaded
         self.sockets = QWebSocketServer("Workroom", QWebSocketServer.SslMode.NonSecureMode, self)
         if not self.sockets.listen(QHostAddress.SpecialAddress.LocalHost, 0):
             raise OSError(self.sockets.errorString())

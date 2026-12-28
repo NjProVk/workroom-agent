@@ -8,6 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import mimetypes
 from pathlib import Path
 import re
+import socket
 from urllib.parse import unquote
 
 from . import i18n
@@ -25,10 +26,23 @@ SEALED = {**SANDBOXED, "Connection-Allowlist": "()"}
 FRAMES = {"visual.html": SEALED, "extension.html": SEALED, "preview.html": SANDBOXED}
 
 
+# Browsers open nothing at these ports, where servers of other kinds are at home. A random one is among them now and then on a Windows that gives them
+# out from 1024 up.
+SHUNNED = frozenset({1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080})
+
+
 class PageServer(ThreadingHTTPServer):
     """The page asks for some fifty files over several connections at once. While the app is busy
     they wait in the system's queue, whose usual length (5) would have the rest refused."""
     request_queue_size = 128
+
+    def server_bind(self):
+        wanted = self.server_address
+        super().server_bind()
+        while not wanted[1] and self.server_port in SHUNNED:
+            self.socket.close()
+            self.socket, self.server_address = socket.socket(self.address_family, self.socket_type), wanted
+            super().server_bind()
 
 
 def first_paint(page: bytes, theme: str, language: str = "en", still: bool = False) -> bytes:

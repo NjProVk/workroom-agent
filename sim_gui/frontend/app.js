@@ -1557,7 +1557,8 @@
   const experimental = ExperimentalSettings.create({ state, t, escape, features });
   // A piece of the screen selected in any program: its key, who looks at it, a screenshot for a message.
   const screenAsk = ScreenAsk.create({ state, rpc, t, escape, icon, toast, field, changedMark, popover, closePopover: () => closePopover(),
-    addImages, keyName: controls.keyName, keyTaken: controls.keyTaken, renderSettings: settingsRedraw });
+    addImages, keyName: controls.keyName, keyTaken: controls.keyTaken, renderSettings: settingsRedraw,
+    elsewhere: () => ServedPage.here || state.screenless, attach: () => clickAction("attach") });
   const openRouter = OpenRouterSettings.create({ state, t, escape, icon, field, toggle, changedMark, captureSettings, picker: providerPicker, whatIf });
   const ownCommands = OwnCommands.create({ state, t, escape, icon, renderSettings });
   // Keys of the user's own: in Settings, in the palette, and the press itself (own_keys.js).
@@ -7944,7 +7945,8 @@
     Icons.hydrate();
     applyTheme();
     translateStatic();
-    document.documentElement.dataset.ready = "";  // the page takes the place of the starting screen (.first-look)
+    const left = served.left(state.sessions), show = () => { document.documentElement.dataset.ready = ""; };
+    if (!left) show();  // the page takes the place of the starting screen (.first-look)
     state.layout = initial.layout || {};
     for (const name of ["browser", "changes", "terminal", "study"]) state[name + "Tab"] = !!state.layout.tabs?.[name];
     state.defaults = initial.defaults || {};
@@ -7952,6 +7954,11 @@
     renderConversation();
     renderPinned();
     shownPage.load();
+    if (left) {
+      await selectSession(left).catch(() => {});
+      show();
+      $("#prompt").focus();
+    }
     window.agentSimReady = true;
     reportFocus();
     // A fresh install: language, a model and a folder before anything else.
@@ -8069,7 +8076,7 @@
   window.addEventListener("beforeunload", reportWindow);
 
   // In a browser far away (`workroom serve`): served.js knows how it comes in, and what is that browser's own.
-  served = ServedPage.create({ t, ask, attach: (files) => addDropped(files), lost: () => connectionGone("servedLost"),
+  served = ServedPage.create({ t, ask, open: () => state.current?.id || "", attach: (files) => addDropped(files), lost: () => connectionGone("servedLost"),
     back: () => connectionBack().catch((error) => toast(error.message, true)) });
   const host = new URLSearchParams(location.hash.slice(1));
   if (ServedPage.here) served.enter().then(boot).catch((error) => toast(error.message || "Connection failed", true));

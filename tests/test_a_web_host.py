@@ -61,6 +61,29 @@ def fetch(server, path):
         return response.read(), response.headers
 
 
+def test_no_port_is_taken_that_browsers_shun(monkeypatch, tmp_path):
+    """Windows may give ports out from 1024 up, and at some of those a browser opens no page: it would say so in place of the app."""
+    from sim_gui import page_server, web_host
+    assert {2049, 6000, 10080} <= page_server.SHUNNED
+
+    class First(list):
+        """In place of those ports: the first that is asked about, whichever it is."""
+        def __contains__(self, port):
+            self.append(port)
+            return len(self) == 1
+    pages, sockets = First(), First()
+    monkeypatch.setattr(page_server, "SHUNNED", pages)
+    monkeypatch.setattr(web_host, "SHUNNED", sockets)
+    QApplication.instance() or QApplication([])
+    pixmap = QPixmap(16, 16)
+    pixmap.fill()
+    server = WebHost(None, FRONTEND, QIcon(pixmap), "dark", tmp_path)
+    try:
+        assert len(pages) == len(sockets) == 2 and server.pages.server_port == pages[1] and server.sockets.serverPort() == sockets[1] and server.sockets.isListening()
+    finally:
+        server.close()
+
+
 def test_static_pages_stay_inside_the_frontend(host):
     _app, server, _bridge = host
     body, _ = fetch(server, "/index.html")

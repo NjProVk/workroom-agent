@@ -143,6 +143,12 @@ def test_a_window_of_the_system_is_a_path_that_is_asked_for(desk, tmp_path):
     assert page.ask("choose_project")["wrong"]["values"]["kind"] == "folder"
     assert page.ask("choose_project", paths=[str(folder)])["result"] == str(folder) and bridge.settings.values["default_project"] == str(folder)
     assert "error" in page.ask("terminal", values={}) and "error" in page.ask("serve_page", action="open")
+    # Neither a picture of that computer's screen nor a message of its tray is any good here.
+    for action in ("pick", "answer"):
+        assert page.ask("screen", action=action)["wrong"]["key"] == "servedOpensNothing"
+    told = []
+    bridge.notifier = lambda *said: told.append(said) or True
+    assert page.ask("desktop_notify", title="Готово", body="")["result"] == {"shown": False} and told == []  # the browser says it itself then
     # A folder would open on the other computer: where it is, is said; and a page of the web opens in this browser (served.js).
     refused = page.ask("open_url", url="https://example.com/doc")["wrong"]
     assert refused["key"] == "servedOpensNothing" and refused["values"] == {"what": "https://example.com/doc"}
@@ -165,6 +171,10 @@ def test_a_window_over_an_app_without_a_screen_is_asked_for_paths_too(tmp_path, 
     monkeypatch.setattr(bridge_module.shutil, "which", lambda name: "/usr/bin/" + name)
     monkeypatch.setattr(bridge_module.subprocess, "Popen", lambda command, env=None, **_about: started.append((command, env["DISPLAY"])))
     assert window.ask("open_url", url="https://example.com/doc")["result"] is True and started == [(["/usr/bin/xdg-open", "https://example.com/doc"], ":1")]
+    # A file is shown by its folder: the file manager that would show it selected is asked over a bus this process is not on.
+    monkeypatch.setattr(bridge_module.workspace, "reveal", lambda path: pytest.fail("asked for a file manager"))
+    bridge.reveal(tmp_path / "talk.md")
+    assert started[-1] == (["/usr/bin/xdg-open", str(tmp_path)], ":1")
     monkeypatch.setattr(bridge_module.shutil, "which", lambda name: None)
     assert window.ask("open_url", url="https://example.com/doc")["wrong"]["key"] == "servedOpensNothing"
     bridge.close()
@@ -180,6 +190,56 @@ def test_another_port_when_the_usual_one_is_taken(tmp_path):
         served = Served(bridge, FRONTEND, port=port)
         assert port < served.port < port + 30
         served.close()
+    bridge.close()
+
+
+# The folder it was typed in -------------------------------------------------------------------------------------------------------------
+def test_a_new_chat_begins_in_the_folder_serve_was_typed_in(tmp_path, monkeypatch):
+    """As with every other command; and what is chosen there is that page's own: a window open at the computer keeps its folder."""
+    from test_viewers import Page as Window
+    app, bridge, _session = bridge_with_chat(tmp_path)
+    before = str(tmp_path)
+    shop, other, home = tmp_path / "shop", tmp_path / "other", tmp_path / "home"
+    for folder in (shop, other, home):
+        folder.mkdir()
+    monkeypatch.setattr("pathlib.Path.home", lambda: home)
+    bridge.settings.save({"default_project": before, "workspaces": [{"id": "w", "name": "Магазин", "folders": [str(shop), str(other)]}]})
+    window, console = Window(bridge), Looks(bridge)
+    console.ask("terminal", values={"VIRTUAL_ENV": "/srv/venv"})
+    console.ask("serve_page", action="open", folder=str(shop))
+
+    def come(**asked):
+        page = Page(app, bridge.served, **(asked or {"code": bridge.served.door.current()}))
+        page.word = json.loads(page.heard.pop(0)[1:])["word"]
+        page.settings = page.ask("bootstrap", incremental=True, own_language=True)["result"]["settings"]
+        return page
+    page = come()
+    assert page.settings["default_project"] == str(shop) and page.settings["active_workspace"] == "w"
+    assert bridge.served.visitors[0].viewer.terminal == console.viewer.terminal != ""  # its engines have what that terminal has
+    assert page.ask("choose_project")["wrong"]["values"]["start"] == str(shop)
+    # Another one, a workspace put aside, none at all: each time the page is told of its own, and nobody else is.
+    window.news.clear()
+    chosen = page.ask("use_folder", folder=str(other))["result"]
+    assert chosen["default_project"] == str(other) and chosen["active_workspace"] == "w"
+    assert page.ask("workspace", action="select", id="")["result"]["active_workspace"] == ""
+    assert page.ask("workspace", action="select", id="w", folder=str(shop))["result"]["default_project"] == str(shop)
+    assert page.ask("use_temporary")["result"]["default_project"] == ""
+    assert page.ask("choose_project", paths=[str(other)])["result"] == str(other)
+    assert bridge.settings.values["default_project"] == before and {row["payload"]["default_project"] for row in window.news} <= {before}
+    # What is a setting is for everybody, and comes to the page with its own folder in it.
+    page.heard.clear()
+    window.news.clear()
+    assert page.ask("save_settings", theme="dark")["result"]["default_project"] == str(other)
+    told = [json.loads(raw[1:])["payload"] for raw in page.heard if raw[0] == "c" and '"settings"' in raw[:40]]
+    assert [row["default_project"] for row in told] == [str(other)] and [row["payload"]["default_project"] for row in window.news if row["type"] == "settings"] == [before]
+    # A reload keeps it, another browser begins where the command was typed.
+    page.socket.close()
+    spin_until(app, lambda: not bridge.served.visitors, timeout=20)
+    assert come(word=page.word).settings["default_project"] == str(other) and come().settings["default_project"] == str(shop)
+    # Nobody works on the whole of a home folder or a disk: there it is what the app itself has chosen.
+    for nowhere in (home, home.parent, home.anchor):
+        console.ask("serve_page", action="open", folder=str(nowhere))
+        assert come().settings["default_project"] == before
     bridge.close()
 
 

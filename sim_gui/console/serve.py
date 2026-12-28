@@ -34,9 +34,10 @@ def way_here(environment=os.environ) -> tuple[str, str]:
 
 
 class Serve:
-    def __init__(self, terminal, words: Words, data, person: bool, clock=time.time, environment=os.environ):
+    def __init__(self, terminal, words: Words, data, person: bool, folder: str = "", clock=time.time, environment=os.environ):
         """person: somebody sits before it, and what changes can be drawn over; else each change is a line more (the journal of a service)."""
         self.terminal, self.words, self.data, self.person, self.clock, self.environment = terminal, words, data, person, clock, environment
+        self.folder = folder  # where the page's new chats begin
         self.inbox = terminal.inbox
         self.look = Look(colours(environment) if person else 0)
         self.screen = Screen(terminal.write, terminal.size, self.look) if person else Paper(lambda text: (sys.stdout.write(text), sys.stdout.flush()))
@@ -66,14 +67,14 @@ class Serve:
             line = reach(self.data)
         except NoApp as error:
             from .talk import no_app
-            self.finish(no_app(self.words, error), 1)
+            self.finish(no_app(self.words, error, "serve"), 1)
             return False
         self.link = Link(line, self.inbox)
         try:
             begun = self.link.wait("bootstrap", incremental=True)
             self.words.follow(begun["settings"])
             self.link.wait("terminal", values=of_this_terminal(self.environment))
-            self.state = self.link.wait("serve_page", action="open")
+            self.state = self.link.wait("serve_page", action="open", folder=self.folder)
         except (Refused, ConnectionError, TimeoutError) as error:
             self.finish([[("✗ ", "r"), (self.words("serveNoPage"), "")], [("  " + str(error), "d")]], 1)
             return False
@@ -191,9 +192,9 @@ class Serve:
         return [*out, []]
 
 
-def run(inbox, words: Words, data) -> int:
+def run(inbox, words: Words, data, folder: str) -> int:
     from . import tty
     person = tty.there() and os.environ.get("TERM") != "dumb"
     terminal = tty.Terminal(inbox) if person else Nobody(inbox)
     tty.signals(inbox)
-    return Serve(terminal, words, data, person).run()
+    return Serve(terminal, words, data, person, folder).run()
