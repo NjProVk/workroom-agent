@@ -162,6 +162,15 @@ def middle(node):
     return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
 
 
+def still(node):
+    """Its middle once it stands: a window goes back to its place after the hand has left it."""
+    was = None
+    while (now := middle(node)) != was:
+        was = now
+        node.page.wait_for_timeout(120)
+    return now
+
+
 @pytest.fixture
 def board(page):  # noqa: F811
     """The board with two chats that wait. The one that is answered no longer waits, as in the app."""
@@ -310,7 +319,7 @@ def test_the_first_setup_keeps_its_size_buttons_under_the_pointer(page):  # noqa
     for key, step, last in (("ui_scale", 10, "160%"), ("font_size", 1, "21")):
         button = page.locator(f'.setup-modal [data-action="setup-size"][data-key="{key}"][data-step="{step}"]')
         button.scroll_into_view_if_needed()
-        x, y = middle(button)
+        x, y = still(button)
         for _press in range(6):
             page.mouse.click(x, y)
             assert page.evaluate(UNDER, [x, y, "setup-size", key, str(step)])
