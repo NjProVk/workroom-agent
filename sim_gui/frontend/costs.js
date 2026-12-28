@@ -144,6 +144,7 @@ window.ChatCosts = (function chatCosts() {
         cold: { low: cold(range.low), high: cold(range.high) },
         cached: warmRow(range.low) == null ? null : { low: warmRow(range.low), high: warmRow(range.high) },
         warm,
+        begun: answers.length > 0, // before its first answer nothing is known of what goes with a message, nor is any of it cached
         free: range.high.prompt === 0 && range.high.completion === 0,
         provider: range.low === range.high ? range.low.name : "",
       };

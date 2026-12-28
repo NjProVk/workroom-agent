@@ -3779,6 +3779,8 @@
     if (next?.free) {
       nextValue = t("costFree");
       nextNote = "";
+    } else if (next && !next.begun) {
+      nextNote = t("costNextFirst");
     } else if (next) {
       const cold = costs.span(next.cold);
       if (next.cached && next.warm) {

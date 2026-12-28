@@ -2851,6 +2851,7 @@
   "keptFile_held": "{what}: outro programa está segurando o arquivo. O conteúdo aparecerá assim que ele o soltar; até lá nada é sobrescrito.",
   "keptFile_restored": "{what}: o arquivo estava danificado. A cópia anterior à última alteração foi recuperada, e essa alteração pode ter se perdido. O arquivo danificado fica guardado ao lado.",
   "keptFile_lost": "{what}: o arquivo está danificado e não há cópia. Ele fica na pasta de dados, e a lista começa vazia.",
+  "costNextFirst": "aparece depois da primeira resposta",
   "trayAdd": "Adicionar item",
   "trayNewItem": "Novo item",
   "trayRemove": "Remover item",

@@ -2875,6 +2875,7 @@
   "keptFile_held": "{what}: plik trzyma inny program. Jego zawartość pojawi się, gdy tylko go zwolni; do tego czasu nic nie jest nadpisywane.",
   "keptFile_restored": "{what}: plik był uszkodzony. Przywrócono kopię sprzed ostatniej zmiany, ta zmiana mogła przepaść. Uszkodzony plik leży obok.",
   "keptFile_lost": "{what}: plik jest uszkodzony, a kopii nie ma. Leży w folderze danych, a lista zaczyna się pusta.",
+  "costNextFirst": "pojawi się po pierwszej odpowiedzi",
   "trayAdd": "Dodaj pozycję",
   "trayNewItem": "Nowa pozycja",
   "trayRemove": "Usuń pozycję",

@@ -2220,19 +2220,15 @@ class Bridge(QObject):
                 if not self.settings.values.get("use_mcp") or not self.settings.values.get("mcp_enabled"):
                     raise ValueError("Enable MCP and select browser in Settings")
                 session = self.session(args["id"]) if args.get("id") else None
-                project = session["project"] if session else self.settings.values.get("default_project", "")
-                if not project or not Path(project).is_dir():
+                project, temporary = self.chat_folder(session)
+                if not Path(project).is_dir():
                     raise ValueError("Choose a project folder first")
                 if not session:
-                    session = self.store.create(project, self.settings.public())
-                    session["workspace_id"] = self.settings.values["active_workspace"]
+                    session = self.begin_chat(args, project, temporary)
                     # Until the first message says what the chat is about (services/chat_titles.py).
-                    session.update(title="Browser · " + Path(project).name, title_by="words")
-                    if args.get("mode"):
-                        session["mode"] = self.chat_mode(args["mode"])
+                    session.update(title=f"{self.settings.text('browser')} · {self.settings.text('temporaryFolder') if temporary else Path(project).name}", title_by="words")
                     if args.get("connection"):  # chosen on the new chat's page, as its first message would have it
                         session["picked"] = {"connection": args["connection"], "model": str(args.get("model") or "")}
-                    self.sessions[session["id"]] = session
                     self.visible = session["id"]  # the page opens it
                 self.open_browser(session, args)
                 self.reply(identifier, session)
@@ -2889,6 +2885,34 @@ class Bridge(QObject):
             self.start_process(session, options)
         self.mark(session, True)
 
+    def chat_folder(self, session, draft=None) -> tuple[str, bool]:
+        """Where the chat works, and whether that is an empty folder of its own in Temp: a new chat gets one when no project is
+        chosen. draft: the engine that waits for this chat has made it already."""
+        if session is None:
+            chosen = self.settings.values.get("default_project", "")
+            return chosen or (draft["session"]["project"] if draft else temporary_folder()), not chosen
+        if session.get("temporary"):
+            Path(session["project"]).mkdir(parents=True, exist_ok=True)  # the system may have cleared Temp since
+        return session["project"], bool(session.get("temporary"))
+
+    def begin_chat(self, args, project, temporary, draft=None) -> dict:
+        """A new chat in this folder, as its page has it chosen (args): for its first message, or for the browser before it."""
+        space = "" if temporary else self.settings.values["active_workspace"]
+        # A git project's new chat may work on a branch of its own (Settings -> Agent).
+        mode = self.settings.values.get("worktree_mode", "off")
+        fresh = draft["session"]["id"] if draft else uuid.uuid4().hex  # its engine may wait for it already
+        branch = self.make_worktree(project, mode, fresh, space) if mode != "off" and not temporary and worktrees.top(project) else None
+        session = self.store.create(branch["path"] if branch else project, self.settings.public(), fresh)
+        if args.get("mode"):
+            session["mode"] = self.chat_mode(args["mode"])
+        if branch:
+            session["worktree"] = branch
+        session["workspace_id"] = space
+        if temporary:
+            session["temporary"] = True
+        self.sessions[session["id"]] = session
+        return session
+
     def send_message(self, args, again=None):
         """again: pictures, files and marks of a message sent before, by the chat's copies of them (sent_with)."""
         text = str(args.get("text", "")).strip()
@@ -2924,15 +2948,9 @@ class Bridge(QObject):
         if session is not None and session.get("worktree") and not Path(session["project"]).is_dir():
             # Its branch was deleted (from another chat on it): the chat works in the project again.
             session["project"] = session.pop("worktree")["project"]
-        project = session["project"] if session else self.settings.values.get("default_project", "")
-        temporary = bool(session.get("temporary")) if session else not project
-        draft = self.ready.waiting_draft(project) if session is None else None
-        if temporary and session is None:
-            # No folder chosen: the chat gets an empty folder of its own in Temp.
-            project = draft["session"]["project"] if draft else temporary_folder()
-        elif temporary and not Path(project).is_dir():
-            Path(project).mkdir(parents=True, exist_ok=True)  # the system cleared Temp since
-        if not project or not Path(project).is_dir():
+        draft = self.ready.waiting_draft(self.settings.values.get("default_project", "")) if session is None else None
+        project, temporary = self.chat_folder(session, draft)
+        if not Path(project).is_dir():
             raise ValueError("Choose an existing project folder first")
         if session is not None:
             self.its_connection({"connection": (session.get("overrides") or {}).get("connection"), "model": args.get("model") or (session.get("options") or {}).get("model") or "?"})
@@ -2971,21 +2989,8 @@ class Bridge(QObject):
             if self.needs_restart({**engine, "permission_mode": current.get("permission_mode")}, hears):
                 self.end_work(session, args, engine)
         if session is None:
-            space = "" if temporary else self.settings.values["active_workspace"]
-            # A git project's new chat may work on a branch of its own (Settings -> Agent).
-            mode = self.settings.values.get("worktree_mode", "off")
-            draft = self.ready.take_draft() if draft and mode == "off" else None
-            fresh = draft["session"]["id"] if draft else uuid.uuid4().hex  # its engine may wait for it already
-            branch = self.make_worktree(project, mode, fresh, space) if mode != "off" and not temporary and worktrees.top(project) else None
-            session = self.store.create(branch["path"] if branch else project, self.settings.public(), fresh)
-            if args.get("mode"):
-                session["mode"] = self.chat_mode(args["mode"])
-            if branch:
-                session["worktree"] = branch
-            session["workspace_id"] = space
-            if temporary:
-                session["temporary"] = True
-            self.sessions[session["id"]] = session
+            draft = self.ready.take_draft() if draft else None
+            session = self.begin_chat(args, project, temporary, draft)
             # Made for this message: taking the message back may take the chat with it.
             self.fresh_sessions.add(session["id"])
             if draft:

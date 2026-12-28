@@ -2818,6 +2818,7 @@
   "keptFile_held": "{what}：文件被其他程序占用。对方释放后其中的内容就会出现，在此之前不会覆盖任何内容。",
   "keptFile_restored": "{what}：文件已损坏。已恢复最后一次更改之前的副本，那次更改可能丢失。损坏的文件保留在旁边。",
   "keptFile_lost": "{what}：文件已损坏，且没有副本。它保留在数据文件夹中，列表从空开始。",
+  "costNextFirst": "首次回答后显示",
   "trayAdd": "添加菜单项",
   "trayNewItem": "新菜单项",
   "trayRemove": "移除菜单项",

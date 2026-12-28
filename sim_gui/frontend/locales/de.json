@@ -2837,6 +2837,7 @@
   "keptFile_held": "{what}: Ein anderes Programm hält die Datei fest. Ihr Inhalt erscheint, sobald es sie freigibt; bis dahin wird nichts überschrieben.",
   "keptFile_restored": "{what}: Die Datei war beschädigt. Die Kopie von vor der letzten Änderung wurde zurückgeholt, diese Änderung kann fehlen. Die beschädigte Datei liegt daneben.",
   "keptFile_lost": "{what}: Die Datei ist beschädigt, und es gibt keine Kopie. Sie bleibt im Datenordner, die Liste beginnt leer.",
+  "costNextFirst": "erscheint nach der ersten Antwort",
   "trayAdd": "Eintrag hinzufügen",
   "trayNewItem": "Neuer Eintrag",
   "trayRemove": "Eintrag entfernen",

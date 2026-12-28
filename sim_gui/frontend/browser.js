@@ -387,6 +387,7 @@ window.BrowserPanel = {
       InlineSelect.attach(root.querySelector(".browser-tabs"));
       each("mount");
       root.querySelector(".browser-navigation").append(closeButton); // last of all: beside the address it looked like clearing it
+      if (!session()?.id) status(""); // a chat that has not begun: nobody is asked for a picture yet
       controls();
       root.addEventListener("click", async (event) => {
         const button = event.target.closest("[data-browser]");
