@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import re
+import shlex
 from shutil import which
 import sys
 
@@ -23,13 +25,43 @@ def _start() -> tuple[Path | None, str]:
     return next((way for way in ways if way[0].is_file()), (None, ""))
 
 
-def _quoted(path) -> str:
-    return f'"{path}"' if " " in str(path) else str(path)
+def quoted(path) -> str:
+    if os.name != "nt":
+        return shlex.quote(str(path))
+    return f'"{path}"' if re.search(r"[^\w\\/:.~+-]", str(path)) else str(path)
+
+
+def in_powershell() -> bool:
+    """Whether the console was started from PowerShell. A name in quotes is no command there until an & stands before it, and the
+    Windows builds are installed into a folder with a space."""
+    if os.name != "nt":
+        return False
+    try:
+        import psutil
+    except ImportError:
+        return False
+    try:
+        for parent in psutil.Process().parents():
+            name = Path(parent.name()).stem.lower()
+            if name.startswith(("powershell", "pwsh")):
+                return True
+            # Between the shell and this program: the launcher of a .venv, and the cmd that runs our .cmd or .bat.
+            if not (name.startswith("python") or name == "cmd" and "/c" in [part.lower() for part in parent.cmdline()]):
+                return False
+    except (OSError, psutil.Error):
+        pass
+    return False
+
+
+def typed(program, words: str = "") -> str:
+    """This program with these words, as the reader can type it where they are."""
+    name = quoted(program)
+    return f"{'& ' if name.startswith(chr(34)) and in_powershell() else ''}{name} {words}".rstrip()
 
 
 def own_pip(words: str) -> str:
     """pip of the Python this runs on. A bare `pip` is another one's, and Debian's refuses to install anything."""
-    return f"{_quoted(sys.executable)} -m pip {words}"
+    return typed(sys.executable, f"-m pip {words}")
 
 
 def own_name() -> str:
@@ -42,12 +74,11 @@ def own_name() -> str:
 def own_command(arguments: str = "") -> str:
     """The whole command line, with these arguments."""
     script, words = _start()
-    if script is None:
-        main = ROOT / "main.py"
-        if not main.is_file() and which("workroom-agent"):  # installed with pip
-            started = "workroom-agent --cli"
-        else:
-            started = f"{_quoted(sys.executable)} " + (f"{_quoted(main)} --cli" if main.is_file() else _quoted(ROOT / "agent_sim" / "main.py"))
-    else:
-        started = _quoted(script) + words
-    return f"{started} {arguments}".rstrip()
+    if script is not None:
+        return typed(script, f"{words} {arguments}".strip())
+    main = ROOT / "main.py"
+    if main.is_file():
+        return typed(sys.executable, f"{quoted(main)} --cli {arguments}")
+    if which("workroom-agent"):  # installed with pip
+        return f"workroom-agent --cli {arguments}".rstrip()
+    return typed(sys.executable, f"{quoted(ROOT / 'agent_sim' / 'main.py')} {arguments}")

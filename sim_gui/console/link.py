@@ -19,7 +19,7 @@ from . import place
 
 ROOT = Path(__file__).resolve().parents[2]
 START = 120  # seconds a start may take on a computer just turned on
-TAKEN = 3    # app.py: another app has the data folder
+TAKEN, NO_SCREEN = 3, 4  # app.py: another app has the data folder; the screen that is named does not answer
 
 
 class NoApp(Exception):
@@ -97,7 +97,7 @@ def reach(folder: Path, starting=lambda: None, seconds: float = START, start: bo
         if line := connect(folder):
             return line
         if app.poll() is not None:
-            if app.returncode < 0 and not blind:  # Qt ends the program where it cannot reach the screen
+            if app.returncode == NO_SCREEN and not blind:
                 app, blind = begin(folder, blind=True), True
                 continue
             if app.returncode != TAKEN:

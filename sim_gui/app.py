@@ -16,7 +16,8 @@ from .services.browsers import find_browser
 from .services.settings import Settings
 
 FRONTEND = Path(__file__).parent / "frontend"
-TAKEN = 3  # the exit code of an app started for a terminal when another one has the data folder
+# The exit codes of an app started for a terminal (console/link.py): another one has the data folder; the screen that is named does not answer.
+TAKEN, NO_SCREEN = 3, 4
 
 
 def configure_renderer(backend="software"):
@@ -138,12 +139,12 @@ def main():
     parser.add_argument("--cli", action="store_true",
                         help="The engine's console in this terminal instead of the window (main.py --cli --help: its options)")
     args = parser.parse_args()
-    here = os.environ.get
-    if (args.server or args.for_console) and sys.platform.startswith("linux"):
-        if not (here("DISPLAY") or here("WAYLAND_DISPLAY")):
-            os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")  # a server has no screen
-        elif args.for_console and (here("SSH_CONNECTION") or here("SSH_TTY")):
-            os.environ["QT_QPA_PLATFORM"] = "offscreen"  # the screen an SSH line brings along (ssh -X) goes with it, and the app would too
+    screen, far = (any(os.environ.get(name) for name in names) for names in (("DISPLAY", "WAYLAND_DISPLAY"), ("SSH_CONNECTION", "SSH_TTY")))
+    # A server needs no screen, and one that is named may be long gone. The one an SSH line brings along (ssh -X) goes with it, and an app
+    # that was started for a console would go too.
+    screenless = sys.platform.startswith("linux") and "QT_QPA_PLATFORM" not in os.environ and (args.server or args.for_console and (far or not screen))
+    if screenless:
+        os.environ["QT_QPA_PLATFORM"] = "offscreen"
     elif args.for_console and sys.platform == "darwin":
         os.environ["QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM"] = "1"  # no icon in the Dock for an app without a window
     if __version_info__ < (6, 10, 3):
@@ -173,9 +174,13 @@ def main():
     if MISSING:  # a server without the libraries of a desktop
         app = QCoreApplication(sys.argv[:1])
     else:
-        app = QApplication(sys.argv[:1])
+        from .launch import qt_ends_in_words
+        with qt_ends_in_words(NO_SCREEN if args.for_console else 0):
+            app = QApplication(sys.argv[:1])
         app.setQuitOnLastWindowClosed(not args.server and not args.for_console)
         app.setWindowIcon(app_icon())
+    if screenless and screen:
+        del os.environ["QT_QPA_PLATFORM"]  # what the agents start may show itself there
     directory = args.data_dir or named_folder() or Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation))
     directory.mkdir(parents=True, exist_ok=True)
     log_output(directory)

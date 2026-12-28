@@ -87,8 +87,9 @@ All notable changes to Workroom Agent are listed here. The format follows
 - The console says at the start which folder it works in, and when nothing is set up yet or the model's server does not answer,
   what to write and in which file. `/set-project` moves the console it is typed in and no other.
 - Ctrl+C in the console stops the answer and no longer closes the program; in the message line it clears what is typed, and a
-  second one leaves. What you wrote while the agent worked stays in the message line. On leaving, the console asks about a
-  command the agent left running in the background, which used to go on unseen.
+  second one leaves. What you wrote while the agent worked stays in the message line, and an answer cut off by the end of the
+  program stays in the saved conversation. On leaving, the console asks about a command the agent left running in the background,
+  which used to go on unseen.
 - The console and its `--help` speak the 15 languages of the app throughout.
 - The MCP servers that come with the app connect to the console by their name alone: `{"network": {}}`.
 
@@ -173,8 +174,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 - A mistake in `config.ini` is named with its line and with what may stand there. It was a long Python error. Files saved by
   Notepad or PowerShell, addresses without `http://` and lists with commas are read. Such a file no longer keeps the window from
   opening, and a mistake in it stops no chat there.
-- `--server` runs without the libraries of a desktop, and a start where there is no screen names the console and `--server`
-  instead of ending in an error.
+- `--server` runs without the libraries of a desktop, and a start where there is no screen, or one that does not answer, names the
+  console and `--server` instead of ending in an error. A library the window lacks is named with the packages that bring it.
 - When the model's server refuses while the agent plans, the turn ends with the reason. The server's error could become the plan.
 - The console asks for the plan with the same beginning as for the work, so a server with a cache reads the chat once for a
   message, not twice.

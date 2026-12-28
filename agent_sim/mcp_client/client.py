@@ -412,8 +412,8 @@ def _prepare_mcp_servers(servers: dict[str, Any]) -> dict[str, Any]:
             continue
         whole = completed(name, cfg)
         if whole is None:
-            from agent_sim.core.own_command import ROOT
-            print("[MCP] " + t("mcp.noPackages", name=name, command=ROOT / ("setup.bat" if os.name == "nt" else "setup.sh")))
+            from agent_sim.core.own_command import ROOT, typed
+            print("[MCP] " + t("mcp.noPackages", name=name, command=typed(ROOT / ("setup.bat" if os.name == "nt" else "setup.sh"))))
             continue
         entry = dict(whole)
         transport = str(entry.get("transport") or "stdio").lower()
