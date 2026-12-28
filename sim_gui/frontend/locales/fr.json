@@ -2864,6 +2864,8 @@
   "costNextFirst": "visible après la première réponse",
   "portTaken": "Le port {port} est déjà pris. Choisissez un autre numéro de port",
   "portRefused": "L’adresse {address} ne peut pas être utilisée : {detail}",
+  "schemeDeleteWorks": "Il est en cours. Sa suppression arrête aussi l’exécution ; ses chats restent dans la liste.",
+  "schemeStopDelete": "Arrêter et supprimer",
   "trayAdd": "Ajouter un élément",
   "trayNewItem": "Nouvel élément",
   "trayRemove": "Supprimer l’élément",

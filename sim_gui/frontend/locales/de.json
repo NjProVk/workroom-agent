@@ -2850,6 +2850,8 @@
   "costNextFirst": "erscheint nach der ersten Antwort",
   "portTaken": "Port {port} ist bereits belegt. Wählen Sie eine andere Portnummer",
   "portRefused": "Die Adresse {address} kann nicht verwendet werden: {detail}",
+  "schemeDeleteWorks": "Er läuft gerade. Mit ihm wird auch dieser Lauf gestoppt; die Chats des Laufs bleiben in der Liste.",
+  "schemeStopDelete": "Stoppen und löschen",
   "trayAdd": "Eintrag hinzufügen",
   "trayNewItem": "Neuer Eintrag",
   "trayRemove": "Eintrag entfernen",

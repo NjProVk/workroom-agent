@@ -187,6 +187,50 @@ def test_links_follow_their_conditions_and_the_step_limit_holds(tmp_path, no_eng
         bridge.close()
 
 
+PAIR = {"name": "Mend and check", "blocks": [{"id": "a", "name": "Mender", "start": True}, {"id": "b", "name": "Checker"}],
+        "links": [{"from": "a", "to": "b", "kind": "always"}]}
+
+
+@pytest.mark.parametrize("state", ["starting", "running", "waiting"])
+@pytest.mark.parametrize("engines", [True, False])
+def test_a_stopped_run_leaves_no_chat_at_work(tmp_path, no_engine, state, engines):
+    """Stopped in the seconds in which the next block's engine rises, the run left its chat "starting" for ever: nobody told it
+    of the end, and it could not even be deleted."""
+    app, bridge, _session = bridge_with_chat(tmp_path)
+    try:
+        saved = bridge.schemes.save({**PAIR, "project": str(tmp_path), "close_engines": engines})
+        run = bridge.schemes.runs[bridge.schemes.start(saved["id"], "Mend the cart")["run"]]
+        turn(bridge, run["chats"]["a"], handoff(confident=True, output="Mended."))
+        chat = bridge.sessions[run["chats"]["b"]]
+        assert chat["status"] == "starting"
+        chat["status"] = state
+        bridge.schemes.stop(run["id"])
+        assert run["status"] == "stopped" and chat["status"] == "idle" and chat["id"] not in bridge.processes
+        bridge.request(json.dumps({"id": "d", "method": "session_action", "args": {"id": chat["id"], "action": "delete"}}))
+        assert chat["id"] not in bridge.sessions
+    finally:
+        bridge.close()
+
+
+def test_a_deleted_scheme_works_no_more(tmp_path, no_engine):
+    """Its runs went on, block after block, and the window had no Stop for them any more."""
+    app, bridge, _session = bridge_with_chat(tmp_path)
+    try:
+        saved = bridge.schemes.save({**PAIR, "project": str(tmp_path)})
+        other = bridge.schemes.save({**PAIR, "name": "Another", "project": str(tmp_path)})
+        going, left = (bridge.schemes.runs[bridge.schemes.start(one["id"], "Mend the cart")["run"]] for one in (saved, other))
+        refused = []
+        bridge.schemes.waiting += [(saved["id"], "From outside", {"failed": refused.append}), (other["id"], "Waits on", None)]
+        view = bridge.schemes.delete(saved["id"])
+        assert going["status"] == "stopped" and left["status"] == "running"
+        assert [row["name"] for row in view["schemes"]] == ["Another"] and all(bridge.sessions[one]["status"] == "idle" for one in going["chats"].values())
+        assert refused == ["This scheme no longer exists"] and [row[1] for row in bridge.schemes.waiting] == ["Waits on"]
+        turn(bridge, going["chats"]["a"], handoff(confident=True, output="Mended."))
+        assert "b" not in going["chats"]  # and a late answer starts nothing
+    finally:
+        bridge.close()
+
+
 def test_a_block_runs_with_its_own_model_generation_mcp_and_subagents(tmp_path, no_engine, monkeypatch):
     from sim_gui.services.secrets import protect
     started = {}
@@ -818,6 +862,18 @@ def test_a_run_started_elsewhere_shows_in_the_open_window():
             }""")
             expect(canvas.locator(".scheme-block.running")).to_have_count(1)
             expect(page.locator("#scheme-runs .scheme-live")).to_contain_text("The parser crashed on the server")
+            # Deleting it now says that it works, and that the run ends with it; a scheme at rest is only asked about.
+            delete, asked = page.locator('[data-action="scheme-delete"]'), page.locator(".settings-confirm")
+            delete.click()
+            expect(asked).to_contain_text("Сейчас она работает")
+            expect(asked.locator("button", has_text="Остановить и удалить")).to_be_visible()
+            page.keyboard.press("Escape")
+            page.evaluate("() => { const view = window.__fixture.schemes; view.runs[0].finished = 2; view.runs[0].status = 'done'; window.__fixture.send('schemes', JSON.parse(JSON.stringify(view))); }")
+            expect(page.locator("#scheme-runs .scheme-live")).to_have_count(0)
+            delete.click()
+            expect(asked).not_to_contain_text("Сейчас она работает")
+            expect(asked.locator("button", has_text="Удалить")).to_be_visible()
+            page.keyboard.press("Escape")
             # With the window closed, the event changes nothing.
             page.keyboard.press("Escape")
             page.evaluate("window.__fixture.send('schemes', JSON.parse(JSON.stringify(window.__fixture.schemes)))")

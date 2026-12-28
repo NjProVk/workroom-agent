@@ -2831,6 +2831,8 @@
   "costNextFirst": "sẽ hiện sau câu trả lời đầu tiên",
   "portTaken": "Cổng {port} đã được dùng. Hãy chọn số cổng khác",
   "portRefused": "Không dùng được địa chỉ {address}: {detail}",
+  "schemeDeleteWorks": "Sơ đồ đang chạy. Xóa nó cũng dừng lần chạy này; các cuộc trò chuyện của lần chạy vẫn còn trong danh sách.",
+  "schemeStopDelete": "Dừng và xóa",
   "trayAdd": "Thêm mục",
   "trayNewItem": "Mục mới",
   "trayRemove": "Xóa mục",

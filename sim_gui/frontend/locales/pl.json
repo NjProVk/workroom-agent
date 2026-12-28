@@ -2888,6 +2888,8 @@
   "costNextFirst": "pojawi się po pierwszej odpowiedzi",
   "portTaken": "Port {port} jest już zajęty. Wybierz inny numer portu",
   "portRefused": "Nie można użyć adresu {address}: {detail}",
+  "schemeDeleteWorks": "Teraz działa. Razem z nim zatrzyma się to uruchomienie, a jego czaty zostaną na liście.",
+  "schemeStopDelete": "Zatrzymaj i usuń",
   "trayAdd": "Dodaj pozycję",
   "trayNewItem": "Nowa pozycja",
   "trayRemove": "Usuń pozycję",

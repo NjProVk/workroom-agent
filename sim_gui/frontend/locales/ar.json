@@ -2926,6 +2926,8 @@
   "costNextFirst": "يظهر بعد أول إجابة",
   "portTaken": "المنفذ {port} مستخدم بالفعل. اختر رقم منفذ آخر",
   "portRefused": "لا يمكن استخدام العنوان {address}: {detail}",
+  "schemeDeleteWorks": "يعمل الآن. حذفه يوقف التشغيل أيضًا، وتبقى محادثاته في القائمة.",
+  "schemeStopDelete": "إيقاف وحذف",
   "trayAdd": "إضافة عنصر",
   "trayNewItem": "عنصر جديد",
   "trayRemove": "إزالة العنصر",

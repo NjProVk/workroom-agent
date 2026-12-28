@@ -2781,6 +2781,8 @@
   "costNextFirst": "shown after the first answer",
   "portTaken": "Port {port} is already taken. Choose another port number",
   "portRefused": "The address {address} cannot be used: {detail}",
+  "schemeDeleteWorks": "It is working now. Deleting it stops the run; the run's chats stay in the list.",
+  "schemeStopDelete": "Stop and delete",
   "trayAdd": "Add an item",
   "trayNewItem": "New item",
   "trayRemove": "Remove the item",

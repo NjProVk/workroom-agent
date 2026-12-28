@@ -2864,6 +2864,8 @@
   "costNextFirst": "aparece depois da primeira resposta",
   "portTaken": "A porta {port} já está em uso. Escolha outro número de porta",
   "portRefused": "Não é possível usar o endereço {address}: {detail}",
+  "schemeDeleteWorks": "Ele está em execução agora. Ao excluí-lo, a execução também para; os chats dela continuam na lista.",
+  "schemeStopDelete": "Parar e excluir",
   "trayAdd": "Adicionar item",
   "trayNewItem": "Novo item",
   "trayRemove": "Remover item",

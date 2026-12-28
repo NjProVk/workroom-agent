@@ -611,17 +611,12 @@ class TeamRunner:
         run["status"] = "running"  # finish() ends only a run that goes on
         self.runner.finish(run, "stopped", self.runner.answer_of(self.leader_chat(run)) if self.leader_chat(run) else "",
                            reason)
-        from .services.store import apply_event
         for chat in busy:
             process = self.bridge.processes.get(chat)
             if process is not None:
                 process.stop_turn()  # its engine stays (the Finish card keeps engines): the turn ends by itself
-                continue
-            # Its engine went with the run: the chat ends its turn here, or it would say "working" for ever.
-            session = self.bridge.sessions.get(chat)
-            if session is not None:
-                apply_event(session, {"type": "worker_exit", "payload": None})
-                self.bridge.mark(session, True)
+            else:
+                self.runner.let_go(chat)
 
     # Helpers ----------------------------------------------------------------------------------------
     def helper_of(self, run: dict, chat: str) -> dict | None:

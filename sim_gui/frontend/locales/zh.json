@@ -2831,6 +2831,8 @@
   "costNextFirst": "首次回答后显示",
   "portTaken": "端口 {port} 已被占用。请选择其他端口号",
   "portRefused": "无法使用地址 {address}：{detail}",
+  "schemeDeleteWorks": "它正在运行。删除后运行也会停止，其聊天仍保留在列表中。",
+  "schemeStopDelete": "停止并删除",
   "trayAdd": "添加菜单项",
   "trayNewItem": "新菜单项",
   "trayRemove": "移除菜单项",
