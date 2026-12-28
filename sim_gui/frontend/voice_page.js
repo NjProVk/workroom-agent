@@ -35,7 +35,7 @@ window.VoicePage = (function voicePage() {
         more("voice-start", "voiceStartTitle", `<p class="settings-description">${escape(t("voiceStartHelp"))}</p><pre class="webhook-code">whisper-server -m ggml-small.bin --port 8178</pre>`) +
         toggle("voice_enabled", "voiceEnabled", "voiceEnabledHelp") +
         field("voice_api", "voiceApi", "voiceApiHelp", [["whispercpp", t("voiceApi_whispercpp")], ["openai", t("voiceApi_openai")]]) +
-        field("voice_url", "voiceUrl", "voiceUrlHelp") +
+        field("voice_url", "voiceUrl", "voiceUrlHelp").replace("{address}", HEARS[draft.voice_api] || HEARS.whispercpp) +
         (openai ? field("voice_model", "voiceModel", "voiceModelHelp") : "") +
         field("voice_language", "voiceLanguage", "", languages(draft.voice_language)) +
         toggle("voice_auto_send", "voiceAutoSend", "voiceAutoSendHelp") +

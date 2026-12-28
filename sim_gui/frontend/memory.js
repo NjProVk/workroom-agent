@@ -36,8 +36,9 @@ window.MemoryPage = (function memoryPage() {
     /* Where a note comes from, as markup: its chat (a way to it, while it is there), its project, its day. */
     function origin(note, link = true) {
       const chat = note.chat && (note.chat.title || t("untitled"));
+      // A link and no button: a button goes to the next line whole, and leaves "from the chat «" behind.
       const said = !chat ? { user: escape(t("memoryOwn")), file: escape(t("memoryLoaded")) }[note.author]
-        : escape(t("memoryFromChat")).replace("{title}", () => (link && note.chat.id ? `<button type="button" class="link-button" data-action="memory-chat" data-id="${escape(note.chat.id)}">${escape(chat)}</button>` : escape(chat)));
+        : escape(t("memoryFromChat")).replace("{title}", () => (link && note.chat.id ? `<a href="#" class="link-button" data-action="memory-chat" data-id="${escape(note.chat.id)}">${escape(chat)}</a>` : escape(chat)));
       return Way.dots(said, note.project && escape(place(note.project)), escape(day(note.updated)));
     }
     const data = (note) => `data-scope="${escape(note.scope)}" data-title="${escape(note.title)}"`;
@@ -152,7 +153,7 @@ window.MemoryPage = (function memoryPage() {
         (view.tab === "all" ? `<span class="memory-mark">${escape(note.scope === "global" ? t("memoryEverywhere") : place(lost(note) ? view.data.others.find((other) => other.scope === note.scope).name : view.data.project))}</span>` : "") +
         (note.used ? `<span class="memory-mark">${escape(counted("memoryUsed", "memoryTimes", note.used))}</span>` : "") +
         (hidden ? `<span class="memory-mark">${escape(filled("memoryNotIn", { names: hidden }))}</span>` : "") + `</div>` +
-        `<div class="memory-foot">${button("memory-old", "memoryOld", data(note))}<span></span>${small("memory-edit", "edit", "messageEdit", data(note))}${small("memory-menu", "more", "memoryActions", data(note) + ' aria-haspopup="menu"')}</div></article>`;
+        `<div class="memory-foot">${button("memory-old", "memoryOld", data(note))}<span></span>${small("memory-edit", "edit", "noteEdit", data(note))}${small("memory-menu", "more", "memoryActions", data(note) + ' aria-haspopup="menu"')}</div></article>`;
     }
     function pastCard(note) {
       const left = Math.max(1, Math.ceil(view.data.days - (Date.now() - new Date(note.gone.replace(" ", "T") + "Z")) / 86400000));

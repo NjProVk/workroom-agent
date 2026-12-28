@@ -83,7 +83,7 @@ window.Extensions = (function extensions() {
           if (message.role === "assistant") {
             const text = (message.blocks || []).filter((block) => block.type === "content").map((block) => block.text).join("\n\n");
             for (const block of message.blocks || [])
-              if (block.type === "tool") tools.push({ name: block.name, state: block.state || "done" });
+              if (Transcript.isCall(block)) tools.push({ name: block.name, state: block.state || "done" });
             messages.push({ role: "assistant", text: text.slice(0, TEXT_LIMIT) });
           } else messages.push({ role: message.automatic ? "automatic" : message.role, text: String(message.text || "").slice(0, TEXT_LIMIT) });
         }

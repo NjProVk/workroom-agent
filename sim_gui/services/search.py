@@ -46,7 +46,12 @@ def _pieces(message, errors_only=False):
             yield "error", "", str(block.get("text") or "")
 
 
-def _snippet(text, folded, words):
+def _snippet(text, folded, words, kind=""):
+    if kind == "assistant":
+        # An answer is found by anything in it and shown as it is read, without the marks Markdown puts in it.
+        read = bare(text)
+        if all(word in read.casefold() for word in words):
+            text, folded = read, read.casefold()
     start = min(folded.find(word) for word in words) if words else 0
     left, right = max(0, start - SNIPPET_BEFORE), min(len(text), start + SNIPPET_AFTER)
     piece = re.sub(r"\s+", " ", text[left:right]).strip()
@@ -137,7 +142,7 @@ def search(sessions, query: str, limit: int = 80, filters: dict | None = None) -
                             "project": session.get("project") or "", "updated": session.get("updated") or "",
                             "archived": bool(session.get("archived")), "message_id": message.get("id") or "",
                             "agent_id": agent_id, "agent_name": agent_name, "kind": kind, "tool": tool,
-                            "at": message.get("at") or "", "snippet": _snippet(text, folded, words)})
+                            "at": message.get("at") or "", "snippet": _snippet(text, folded, words, kind)})
         chats += bool(found)
         if len(results) >= limit and more:
             break

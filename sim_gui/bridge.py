@@ -1615,7 +1615,7 @@ class Bridge(QObject):
         return {"title": child["title"], "status": child["status"], "folder": child["project"],
                 "waiting_for_user": bool(child.get("question")),
                 "latest_answer": "\n\n".join(block["text"] for block in blocks if block["type"] == "content")[-8000:],
-                "tool_calls_in_latest_answer": sum(block["type"] == "tool" for block in blocks)}
+                "tool_calls_in_latest_answer": sum(block["type"] == "tool" and block.get("name") not in transfers.SHOWN_STEPS for block in blocks)}
 
     def extra_folders(self, session):
         """Every folder of the chat's workspace is reachable; one of them is the working directory.

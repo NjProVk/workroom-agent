@@ -3815,7 +3815,7 @@
   function toolCallCount() {
     let count = 0;
     for (const message of state.current?.messages || [])
-      for (const block of message.blocks || []) if (block.type === "tool") count++;
+      for (const block of message.blocks || []) if (Transcript.isCall(block)) count++;
     return count;
   }
 
