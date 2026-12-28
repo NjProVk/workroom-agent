@@ -12,7 +12,7 @@ from sim_gui.services import external_models, schedules  # noqa: E402
 from sim_gui.services.mcp_rename import Rename  # noqa: E402
 from sim_gui.services.settings import clean_hooks  # noqa: E402
 from sim_gui.services.wrong import said  # noqa: E402
-from test_frontend import page, preload  # noqa: F401,E402 (fixture)
+from test_frontend import away, page, preload  # noqa: F401,E402 (fixture)
 from test_rules_bridge import RENAMED_HOOKS, RENAMED_RULES  # noqa: E402
 
 
@@ -504,6 +504,7 @@ def test_a_servers_form_put_aside_loses_nothing(page):  # noqa: F811
     expect(form).to_have_attribute("open", "")
     expect(command).to_have_value("mine")
     # Another one's asks first.
+    away(page)
     pencil("filesystem").click()
     page.locator('.settings-confirm [data-confirm="no"]').click()
     expect(command).to_have_value("mine")

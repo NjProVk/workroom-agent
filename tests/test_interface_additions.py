@@ -169,7 +169,7 @@ def test_answers_offered_by_the_agent_are_one_click_away(page):  # noqa: F811
     assert call == {"id": "fixture-session", "question_id": "q-opt", "value": "SQLite"}
     page.evaluate("""() => { const s = window.__fixture.session; s.status = 'waiting';
       s.question = { id: 'q-two', kind: 'text', message: 'Ещё?', options: ['Да', 'Нет'] }; window.__fixture.emit(); }""")
-    expect(page.locator('#question .question-option')).to_have_count(2)
+    expect(page.locator('#question[data-id="q-two"] .question-option:enabled')).to_have_count(2)  # there to be read first
     page.locator('body').click(position={"x": 700, "y": 200})
     page.keyboard.press('1')
     call = page.evaluate("window.__fixture.calls.filter(c => c.method === 'answer').at(-1).args")

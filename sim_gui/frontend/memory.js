@@ -350,10 +350,11 @@ window.MemoryPage = (function memoryPage() {
         case "memory-menu": view.menu = node; noteMenu(node, note); return true;
         case "memory-other-day": dayMenu(anchor(), note); return true;
         case "memory-set": await act("term", { ...ref, until: given.until }); return true;
-        case "memory-old":
-          await act("retire", ref);
-          toast(t("memoryRetired"));
+        case "memory-old": {
+          const { past } = await act("retire", ref), row = past.filter((one) => one.scope === ref.scope && one.title === ref.title).sort((one, other) => other.id - one.id)[0];
+          toast(t("memoryRetired"), false, "memory", row ? [{ words: t("memoryBack"), run: () => act("restore", { scope: row.scope, past: row.id }) }] : []);
           return true;
+        }
         case "memory-yes":
           view.cards = view.cards.slice(1);
           await act("confirm", ref);

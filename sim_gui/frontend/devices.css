@@ -39,11 +39,12 @@
 .online .device-mark i { background: var(--green); }
 .ready .device-mark i, .connecting .device-mark i, .off .device-mark i { display: none; }
 .trouble .device-mark i { background: var(--danger); }
-.device-row { align-items: center; padding: 11px 14px; gap: 12px; }
-.device-row .channel-main { gap: 2px 7px; }
+/* The mark and the buttons belong to the first lines: what is said under them comes and goes without moving a switch. */
+.device-row { padding: 11px 14px; gap: 12px; }
+.device-row .channel-main { min-height: 36px; align-content: center; gap: 2px 7px; }
 .device-row .channel-main > strong { font-size: calc(13px * var(--text-scale, 1)); font-weight: 600; overflow-wrap: anywhere; }
 .device-row .channel-main small { font-size: calc(11.5px * var(--text-scale, 1)); line-height: 1.5; }
-.device-row .channel-buttons { align-items: center; }
+.device-row .channel-buttons { min-height: 36px; }
 .devices .channel-badge.open { border-color: color-mix(in srgb, var(--warn) 45%, transparent); color: var(--warn); }
 .device-state em { display: inline-flex; align-items: center; gap: 5px; vertical-align: top; }
 .device-state em svg { width: 13px; height: 13px; }

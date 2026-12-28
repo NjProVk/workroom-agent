@@ -3029,6 +3029,7 @@ details:not([open])::details-content {
   font-family: var(--font-ui);
 }
 .modal {
+  transition: translate 0.16s; /* back to its place (UiZoom.press) */
   background: var(--bg);
   border: 1px solid var(--line);
   border-radius: 16px;
@@ -3138,6 +3139,7 @@ body.settings-resizing {
 .settings-main {
   flex: 1;
   overflow: auto;
+  scrollbar-gutter: stable; /* a page that has just grown longer does not move aside */
   padding: 25px 30px;
 }
 /* However wide the window is, a switch stays near its words and a line near enough to read. */
@@ -7158,6 +7160,15 @@ td.pp-pick {
 .mode-toggle > svg {
   margin-top: 1px;
 }
+.mode-toggle small {
+  display: grid;
+}
+.mode-toggle small > span {
+  grid-area: 1 / 1;
+}
+.mode-toggle small > [aria-hidden="true"] {
+  visibility: hidden;
+}
 /* The switch drawn as Settings draws its own. */
 .mode-switch {
   flex: none;
@@ -7357,10 +7368,6 @@ body.dropping .composer {
   overflow: auto;
   white-space: pre-wrap;
   font-size: calc(10.5px * var(--text-scale, 1));
-}
-.icon-button.armed {
-  color: var(--danger);
-  border-color: var(--danger);
 }
 .skill-report .btn {
   margin-inline-start: 8px;
@@ -7685,10 +7692,6 @@ body.dropping .composer {
 }
 .browser-panel.watching .browser-image {
   cursor: default;
-}
-.browser-navigation .icon-button.armed {
-  color: var(--danger);
-  border-color: var(--danger);
 }
 
 /* A message waiting to leave: the button takes it back, the ring shows the time left. */
@@ -8608,8 +8611,19 @@ mark,
 .setting-field .setting-changed {
   margin-block: -3px;
 }
+/* In the line of the name, and its place is kept when there is nothing to mark: a switch does not move from its own press. */
+.setting-toggle strong:has(+ .setting-changed) {
+  display: inline;
+}
 .setting-toggle .setting-changed {
-  margin: 0 0 4px;
+  margin-block: -3px;
+}
+.setting-toggle .setting-changed[hidden] {
+  display: inline-flex;
+  visibility: hidden;
+}
+.setting-toggle .setting-changed + small {
+  margin-top: 4px;
 }
 .setting-changed em {
   font-style: normal;
@@ -8654,14 +8668,16 @@ mark,
   margin-top: 12px;
 }
 
-/* Several chats chosen in the sidebar. */
+/* Several chats chosen in the sidebar. The bar takes the place of the list's heading: no chat moves from under the pointer. */
+.sidebar-section-title:has(+ .bulk-bar:not(.hidden)) {
+  visibility: hidden;
+}
 .bulk-bar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
-  margin: 0 8px 6px;
-  padding-block: 5px;
+  height: 34px; /* the heading with what is under it */
+  margin: -34px 8px 0;
   padding-inline: 10px 6px;
   border: 1px solid var(--accent);
   border-radius: 8px;
@@ -8685,7 +8701,6 @@ mark,
 /* A narrow sidebar: the count and its buttons in one row (two rows left room for two chats). */
 @container sidebar (max-width: 250px) {
   .bulk-bar {
-    flex-wrap: nowrap;
     padding-inline-start: 8px;
   }
   .bulk-bar .icon-button.small {
@@ -10076,8 +10091,33 @@ svg.custom-icon {
   color: var(--ink);
   background: var(--hover);
 }
-button.armed {
-  color: var(--danger, #c0392b);
+/* A button that asks to be pressed again (sure in app.js), in words that stand on it, quiet until they can have been read.
+   A small one keeps its place, at the end of its row, and the words lie over what stands before it. */
+button.armed > span {
+  color: var(--danger);
+}
+button.armed[aria-disabled="true"] {
+  cursor: default;
+}
+button.armed[aria-disabled="true"] > span {
+  color: color-mix(in srgb, var(--danger) 45%, var(--card));
+}
+.icon-button.armed {
+  position: relative;
+  z-index: 1;
+}
+.icon-button.armed > span {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  display: flex;
+  align-items: center;
+  padding-inline: 10px;
+  border: 1px solid;
+  border-radius: 7px;
+  background: var(--card);
+  font-size: calc(11.5px * var(--text-scale, 1));
+  white-space: nowrap;
 }
 
 /* The user's hooks (hooks.js): when, for which tools, what to run. */
@@ -14048,6 +14088,23 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
 }
 .board-card.ask {
   border-color: color-mix(in srgb, var(--warn) 55%, var(--line));
+}
+/* Answered, or no longer waiting: it only keeps its place. */
+.board-card.gone {
+  border-color: var(--line);
+  cursor: default;
+}
+.board-card.gone > :not(.board-buttons) {
+  opacity: 0.55;
+}
+.board-buttons .board-said {
+  padding-inline: 0;
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+  text-align: start;
+  white-space: normal;
+  pointer-events: none;
 }
 .board-card.unread > strong::after {
   content: "";

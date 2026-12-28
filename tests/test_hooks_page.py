@@ -10,7 +10,7 @@ from sim_gui.engine import user_hooks
 playwright = pytest.importorskip("playwright.sync_api")
 from playwright.sync_api import expect  # noqa: E402
 
-from test_frontend import page, preload  # noqa: F401,E402 (fixture)
+from test_frontend import away, page, preload  # noqa: F401,E402 (fixture)
 
 
 def hooks(page):  # noqa: F811
@@ -38,6 +38,7 @@ def test_the_tools_are_chosen_from_the_list(page):  # noqa: F811
     expect(page.locator('.hook-tools label:visible')).to_have_count(1)
     page.locator('[data-name-of="mcp__browser__browser_click"]').check()
     find.fill("")
+    away(page)
     page.locator('[data-name-of="write_file"]').check()
     expect(page.locator('.hook-chip')).to_have_text(["browser_clickbrowser", "write_file"])  # a server's tool says whose it is
     page.locator('[data-action="hook-drop"][data-name="mcp__browser__browser_click"]').click()

@@ -167,7 +167,7 @@ window.Workbench = (function workbench() {
           `<button class="btn" data-action="profile-apply" data-id="${escape(row.id)}">${escape(t("profileApply"))}</button>` +
           `<button class="icon-button small" data-action="profile-overwrite" data-id="${escape(row.id)}" data-name="${escape(row.name)}" title="${escape(t("profileOverwrite"))}" aria-label="${escape(t("profileOverwrite"))}">${icon("refresh")}</button>` +
           `<button class="icon-button small" data-action="profile-rename" data-id="${escape(row.id)}" data-name="${escape(row.name)}" title="${escape(t("profileRename"))}" aria-label="${escape(t("profileRename"))}">${icon("edit")}</button>` +
-          `<button class="icon-button small" data-action="profile-delete" data-id="${escape(row.id)}" title="${escape(t("profileDelete"))}" aria-label="${escape(t("profileDelete"))}">${icon("trash")}</button></div>`;
+          `<button class="icon-button small" data-action="profile-delete" data-id="${escape(row.id)}" data-name="${escape(row.name)}" title="${escape(t("profileDelete"))}" aria-label="${escape(t("profileDelete"))}">${icon("trash")}</button></div>`;
       }).join("");
       return `<p class="settings-description">${escape(t("profilesDescription"))}</p>` +
         toggle("profiles_switcher", "profilesSwitcher", "profilesSwitcherHelp") +
@@ -189,6 +189,7 @@ window.Workbench = (function workbench() {
       Transcript.markup(chip, `${icon("layers")}<span>${escape(active ? active.name : t("profileNone"))}</span>${active?.changed ? "<b>*</b>" : ""}`);
       chip.title = active?.changed ? t("profileChangedHint") : t("profileSwitch");
     }
+    const gone = (question, name, yes) => ask({ title: t(question).replace("{name}", () => name), text: t("profileGoneText"), yes });
     async function applyProfile(id) {
       await applySettings(() => rpc("profile_apply", { id }));
       const row = profiles().find((item) => item.id === id);
@@ -267,13 +268,7 @@ window.Workbench = (function workbench() {
           return true;
         }
         case "profile-overwrite":
-          if (button.dataset.armed !== "1") {
-            button.dataset.armed = "1";
-            button.classList.add("armed");
-            button.title = t("profileOverwriteConfirm");
-            return true;
-          }
-          await keepProfile(data.name, data.id);
+          if (await gone("profileOverwriteAsk", data.name, t("profileOverwrite"))) await keepProfile(data.name, data.id);
           return true;
         case "profile-rename": {
           const row = button.closest(".profile-row");
@@ -300,12 +295,7 @@ window.Workbench = (function workbench() {
           return true;
         }
         case "profile-delete":
-          if (button.dataset.armed !== "1") {
-            button.dataset.armed = "1";
-            button.classList.add("armed");
-            button.title = t("profileDeleteConfirm");
-            return true;
-          }
+          if (!await gone("profileDeleteAsk", data.name, t("profileDelete"))) return true;
           await applySettings(() => rpc("profile_delete", { id: data.id }));
           renderSettings();
           return true;

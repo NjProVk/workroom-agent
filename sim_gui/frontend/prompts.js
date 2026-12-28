@@ -80,9 +80,9 @@ window.PromptLibrary = (function promptLibrary() {
       return `<div class="prompt-card"><span class="prompt-card-icon">${icon(row.icon || "quote")}</span>` +
         `<div class="prompt-card-body"><strong>${escape(row.name)}${badges}</strong><small>${escape(row.description || row.text.slice(0, 140))}</small></div>` +
         `<span class="inline-actions">` +
+        (row.edited ? action("prompt-reset", "refresh", "promptReset") : "") + // comes with the first change: the others stay where they are
         (row.kind === "task" ? action("prompt-home", "pin", row.home ? "promptHomeOff" : "promptHomeOn", row.home ? "on" : "") : "") +
         action("prompt-edit", "edit", "promptEdit") +
-        (row.edited ? action("prompt-reset", "refresh", "promptReset") : "") +
         action("prompt-delete", row.builtin ? "eye-off" : "trash", row.builtin ? "promptHide" : "promptDelete") +
         `</span></div>`;
     }

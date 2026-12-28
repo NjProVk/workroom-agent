@@ -8,6 +8,23 @@
 window.UiZoom = {
   get: () => parseFloat(document.documentElement.style.zoom) || 1,
   page: (screen) => screen / window.UiZoom.get(),
+  /* A press that makes everything larger or smaller, the window it is made in too: that window moves so that the button stays
+     under the pointer, for as long as the pointer stays on its row. button(): which one it is, should the press draw it anew. */
+  press(event, button, change) {
+    if (!event.detail) return change(); // a key: there is no pointer to keep it under
+    const { clientX, clientY } = event, was = button().getBoundingClientRect();
+    change();
+    button().scrollIntoView({ block: "nearest" });
+    const dialog = button().closest(".modal"), now = button().getBoundingClientRect(), [x, y] = dialog._moved || [0, 0];
+    // The point of the button that was pressed: it may have another size.
+    const away = (at, from, size, to, other) => this.page(at - to - (at - from) / size * other);
+    dialog._moved = [x + away(clientX, was.left, was.width, now.left, now.width), y + away(clientY, was.top, was.height, now.top, now.height)];
+    Object.assign(dialog.style, { transition: "none", translate: `${dialog._moved[0]}px ${dialog._moved[1]}px` });
+    button().parentElement.onpointerleave = () => {
+      dialog._moved = null;
+      Object.assign(dialog.style, { transition: "", translate: "" });
+    };
+  },
 };
 
 window.WindowFrame = (function windowFrame() {

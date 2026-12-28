@@ -1,6 +1,7 @@
 """Notes on the page (notes.js): the buttons at a selected text, the menu, the window of bookmarks and notes, with the app's own
 code behind them."""
 import json
+import re
 
 import pytest
 
@@ -175,14 +176,34 @@ def test_a_deleted_note_can_be_had_back(desk, page):  # noqa: F811
     desk.open()
     texts = page.locator(CARD + " .note-text")
     expect(texts).to_have_text(["Третья", "Вторая", "Первая"])
-    page.locator(CARD).nth(1).locator('[data-action="note-remove"]').click()
-    expect(texts).to_have_text(["Третья", "Первая"])
+    cards, gone = page.locator(CARD), re.compile(r"\bgone\b")
+    places = [card.bounding_box() for card in cards.all()]
+    # Pressed twice and once more in one place: one note is gone, and it keeps its place, to be had back.
+    remove = cards.nth(0).locator('[data-action="note-remove"]').bounding_box()
+    x, y = remove["x"] + remove["width"] / 2, remove["y"] + remove["height"] / 2
+    page.mouse.dblclick(x, y)
+    page.wait_for_timeout(600)
+    page.mouse.click(x, y)
     expect(page.locator(".notes-kinds .active")).to_have_text("Заметки 2")
-    page.locator(TOAST).get_by_role("button", name="Вернуть").click()
+    expect(cards.nth(0)).to_have_class(gone)
+    assert [text for text, _ in desk.kept()] == ["Вторая", "Первая"] and [card.bounding_box() for card in cards.all()] == places
+    # Each of several, not the last one alone.
+    cards.nth(1).locator('[data-action="note-remove"]').click()
+    expect(page.locator(".notes-kinds .active")).to_have_text("Заметки 1")
+    for number in (0, 1):
+        cards.nth(number).get_by_role("button", name="Вернуть").click()
+        expect(cards.nth(number)).not_to_have_class(gone)
     expect(texts).to_have_text(["Третья", "Вторая", "Первая"])
+    assert [text for text, _ in desk.kept()] == ["Третья", "Вторая", "Первая"]
+    # From the keyboard the focus goes to the way back, and not to the next one's "Delete".
+    cards.nth(1).locator('[data-action="note-remove"]').focus()
+    page.keyboard.press("Enter")
+    expect(cards.nth(1).get_by_role("button", name="Вернуть")).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(cards.nth(1)).not_to_have_class(gone)
     # With the window closed as well.
-    page.locator(CARD).nth(0).locator('[data-action="note-remove"]').click()
-    expect(texts).to_have_count(2)
+    cards.nth(0).locator('[data-action="note-remove"]').click()
+    expect(cards.nth(0)).to_have_class(gone)
     page.keyboard.press("Escape")
     expect(page.locator(WINDOW)).to_have_count(0)
     page.locator(TOAST).get_by_role("button", name="Вернуть").click()

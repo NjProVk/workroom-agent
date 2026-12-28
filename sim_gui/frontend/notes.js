@@ -9,6 +9,7 @@ window.NotesPage = { create(host) {
   const view = { kind: "", scope: "", data: null, marks: [], shown: 0, turn: 0 };
   let edited = new Map(); // a note being changed -> what is typed for it so far
   let whole = new Set();  // long ones the user opened
+  let gone = new Map();   // deleted since the window shows this list: each keeps its place, to be had back
   const isOpen = () => !!$(".notes-modal");
   const chat = () => state.current?.id || "";
   const noteOf = (id) => view.data?.notes.find((note) => note.id === id);
@@ -35,7 +36,7 @@ window.NotesPage = { create(host) {
     if (!data) return;
     const has = { notes: data.total, bookmarks: data.bookmarks };
     view.kind = kind || (has[view.kind] ? view.kind : has.notes || !has.bookmarks ? "notes" : "bookmarks");
-    [edited, whole] = [new Map(), new Set()];
+    [edited, whole, gone] = [new Map(), new Set(), new Map()];
     $("#modal-root").innerHTML = `<div class="modal-overlay"><section class="modal notes-modal" role="dialog" aria-modal="true" aria-labelledby="notes-title">` +
       `<header class="modal-header"><h2 id="notes-title">${escape(t("notesTitle"))}</h2><button class="icon-button" data-action="close-modal" title="${escape(t("close"))}" aria-label="${escape(t("close"))}">${icon("close")}</button></header>` +
       `<div class="notes-bar"><div class="notes-kinds" role="group" aria-label="${escape(t("notesTitle"))}"></div><div class="notes-scope" role="group" aria-label="${escape(t("notesWhere"))}"></div></div>` +
@@ -71,7 +72,8 @@ window.NotesPage = { create(host) {
       (data.project ? choice("notes-scope", "project", scope === "project", `<span>${escape(filled("memoryProject", { name: data.project }))}</span>`) : "") +
       choice("notes-scope", "all", scope === "all", escape(t("notesAll")));
     $(".notes-new").hidden = kind !== "notes";
-    list.innerHTML = kind === "notes" ? data.notes.map(card).join("") + (data.total > data.notes.length ? `<button class="btn notes-more" data-action="notes-more">${escape(filled("notesMore", { n: data.total - data.notes.length }))}</button>` : "") ||
+    const notes = [...data.notes, ...gone.values()].sort((one, other) => (one.made < other.made ? 1 : -1)); // the newest first, as the app has them
+    list.innerHTML = kind === "notes" ? notes.map(card).join("") + (data.total > data.notes.length ? `<button class="btn notes-more" data-action="notes-more">${escape(filled("notesMore", { n: data.total - data.notes.length }))}</button>` : "") ||
       `<p class="notes-empty">${escape(t("notesEmpty"))}</p>`
       : view.marks.map(mark).join("") || `<p class="notes-empty">${escape(t("bookmarksEmpty"))}</p>`;
     // Only what does not fit is folded: how much that is, the drawn text says.
@@ -92,6 +94,10 @@ window.NotesPage = { create(host) {
     if (edited.has(note.id))
       return `<form class="note-card note-form" ${at} data-then="${escape(`[data-action="note-edit"][data-note="${note.id}"]`)}"><textarea rows="3" maxlength="20000" dir="auto" aria-label="${escape(t("promptEdit"))}">${escape(edited.get(note.id))}</textarea>` +
         `<div class="note-foot"><div class="note-tools"><button type="button" class="btn small" data-action="note-edit-cancel" ${at}>${escape(t("cancel"))}</button><button class="btn small primary" type="submit">${escape(t("save"))}</button></div></div></form>`;
+    const text = `<p class="note-text${whole.has(note.id) ? " whole" : ""}" id="note-of-${escape(note.id)}" dir="auto">${escape(note.text)}</p>`;
+    if (gone.has(note.id))
+      return `<article class="note-card gone" ${at} style="min-height: ${note.height}px">${text}<div class="note-foot"><span class="note-from">${icon("trash")}<span>${escape(t("noteRemoved"))}</span></span>` +
+        `<div class="note-tools"><button type="button" class="btn small" data-action="note-back" ${at} ${heard(t("noteBack"))}>${escape(t("noteBack"))}</button></div></div></article>`;
     const words = (name, more = "") => `<span class="note-of" dir="auto">${escape(name)}</span>${more ? `<span>${escape(more)}</span>` : ""}${when ? `<span class="note-when">${escape(when)}</span>` : ""}`;
     const from = !note.chat ? `<span class="note-from">${icon("edit")}${words(t("noteOwn"))}</span>`
       : note.chat.id ? `<button type="button" class="note-from" data-action="note-chat" ${at} title="${escape(t("noteChat"))}" aria-describedby="note-of-${escape(note.id)}">${icon("chat")}${words(note.chat.title || t("untitled"))}${icon("arrow-up-right")}</button>`
@@ -99,7 +105,7 @@ window.NotesPage = { create(host) {
     const place = note.everywhere ? t("noteEverywhere") : filled("noteOnly", { name: note.project });
     const where = !note.project ? "" : `<button type="button" class="note-where${note.everywhere ? " all" : ""}" data-action="note-everywhere" ${at} title="${escape(note.everywhere ? filled("noteHide", { name: note.project }) : t("noteShow"))}" ${heard(place)}>` +
       `${icon(note.everywhere ? "globe" : "folder")}<span>${escape(place)}</span></button>`;
-    return `<article class="note-card" ${at}><p class="note-text${whole.has(note.id) ? " whole" : ""}" id="note-of-${escape(note.id)}" dir="auto">${escape(note.text)}</p><div class="note-foot">${from}<div class="note-tools">${where}` +
+    return `<article class="note-card" ${at} data-then="${escape(`[data-action="note-back"][data-note="${note.id}"]`)}">${text}<div class="note-foot">${from}<div class="note-tools">${where}` +
       `<button type="button" class="btn small" data-action="note-use" ${at} ${heard(t("noteUse"))}>${icon("quote")}${escape(t("noteUse"))}</button>` +
       `${small("note-copy", "copy", t("menuCopy"))}${small("note-edit", "edit", t("promptEdit"))}${small("note-remove", "trash", t("promptDelete"))}</div></div></article>`;
   }
@@ -154,6 +160,12 @@ window.NotesPage = { create(host) {
       { words: t("noteOpen"), run: () => open({ kind: "notes", scope: "project" }) }]);
   }
 
+  async function back(id) {
+    const told = await call("back", { note: id });
+    if (!told) return;
+    gone.delete(id);
+    if (isOpen()) await take(told);
+  }
   async function handle(action, data) {
     const note = noteOf(data.note);
     switch (action) {
@@ -162,6 +174,7 @@ window.NotesPage = { create(host) {
       case "notes-kind": view.kind = data.name; await take(view.data); break;
       case "notes-scope": {
         Object.assign(view, { scope: data.name, shown: 0 });
+        gone = new Map();
         const told = await call("list");
         if (told) await take(told);
         break;
@@ -195,12 +208,14 @@ window.NotesPage = { create(host) {
       }
       case "note-edit-cancel": cancel(data.note); break;
       case "note-remove": {
-        const told = await call("remove", { note: data.note });
+        const height = $(`.note-card[data-note="${CSS.escape(data.note)}"]`)?.offsetHeight, told = note && await call("remove", { note: note.id });
         if (!told) break;
+        gone.set(note.id, { ...note, height }); // as high as it was: nothing under it moves
         await take(told);
-        toast(t("noteRemoved"), false, "note", [{ words: t("noteBack"), run: async () => { const back = await call("back", { note: data.note }); if (back && isOpen()) await take(back); } }]);
+        toast(t("noteRemoved"), false, "note", [{ words: t("noteBack"), run: () => back(note.id) }]); // with the window closed as well
         break;
       }
+      case "note-back": await back(data.note); break;
       default: return false;
     }
     return true;

@@ -56,8 +56,18 @@ def test_the_page_is_empty_until_it_is_switched_on(page):  # noqa: F811
     page.locator('#lock-new').fill('!x')
     page.locator('[data-action="lock-add"]').click()
     expect(page.locator('#toasts')).to_contain_text('без ! и #')
+    # To open a file to models is asked about, and a double click opens none of the next ones.
+    box = root.locator('[data-action="lock-remove"]').first.bounding_box()
+    page.mouse.dblclick(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    question = page.locator('.settings-confirm')
+    expect(question).to_contain_text('Открыть /deploy/id_rsa/ для ИИ?')
+    expect(question).to_contain_text('облачные тоже')
+    question.get_by_role('button', name='Отмена').click()
+    expect(root.locator('tbody tr')).to_have_count(3)
     root.locator('[data-action="lock-remove"]').first.click()
+    question.get_by_role('button', name='Открыть').click()
     expect(root.locator('tbody tr')).to_have_count(2)
+    expect(page.locator('#toasts')).to_contain_text('Открыто для ИИ: /deploy/id_rsa/')
 
 
 def test_the_page_with_a_list(page):  # noqa: F811

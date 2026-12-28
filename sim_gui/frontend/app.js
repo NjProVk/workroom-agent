@@ -612,7 +612,7 @@
     const total = variants.length + 1, current = Math.min(total - 1, message.variant_index ?? variants.length);
     const live = context.continuation === message.id && context.editable;
     const button = (to, label, ic) =>
-      `<button class="variant-step" data-action="variant" data-id="${escape(message.id)}" data-index="${to}" ${live && to >= 0 && to < total ? "" : "disabled"} title="${escape(t(label))}" aria-label="${escape(t(label))}">${icon(ic)}</button>`;
+      `<button class="variant-step" data-action="variant" data-id="${escape(message.id)}" data-to="${to}" ${live && to >= 0 && to < total ? "" : "disabled"} title="${escape(t(label))}" aria-label="${escape(t(label))}">${icon(ic)}</button>`;
     return `<span class="variant-switch" title="${escape(t(live ? "variantsHelp" : "variantsOld"))}">${button(current - 1, "variantPrevious", "arrow-left")}` +
       `<span>${current + 1}/${total}</span>${button(current + 1, "variantNext", "arrow-right")}</span>`;
   }
@@ -1710,6 +1710,7 @@
       showSession(session);
     },
     error: (exc) => toast(exc.message || String(exc), true),
+    sure,
     shared: browserDriver,
   };
   /* A tab of the browser, the changes or the console stays where it was opened until the user closes it: in every chat,
@@ -2322,19 +2323,38 @@
     follow.follow();
   }
 
-  /* The question a click on its card answers: the one the card shows. The second click of a double
-     click must not answer the next card, which appeared under the pointer unseen: a click on another
-     card right after an answer is let go. A key (1-9, Enter on a button) is not such a click (its
-     event counts no clicks): it answers the card in view. */
-  let lastAnswer = { at: -1e9, question: "" };
-  function clickedQuestion(button, event) {
-    const card = button.closest("#question");
-    const question = state.current?.question;
-    if (!card || !question || card.dataset.id !== question.id) return null;
-    const pointer = !event || event.detail > 0;
-    if (pointer && question.id !== lastAnswer.question && performance.now() - lastAnswer.at < 600) return null;
-    lastAnswer = { at: performance.now(), question: question.id };
-    return question;
+  /* The question a press on its card answers: the one the card shows. */
+  function pressedQuestion(button) {
+    const card = button.closest("#question"), question = state.current?.question;
+    return card && question && card.dataset.id === question.id ? question : null;
+  }
+  /* A button that asks to be pressed again, in words that stand on it: true for the press that agrees. For a second it takes
+     none: that would be the end of a double click, by someone who has read nothing. */
+  function sure(button, words, help = "") {
+    if (button.ariaDisabled) return false;
+    if (button._asked) {
+      button._asked();
+      return true;
+    }
+    const { innerHTML, title, ariaLabel } = button;
+    Object.assign(button, { innerHTML: `<span>${escape(words)}</span>`, title: help, ariaLabel: null, ariaDisabled: "true" });
+    button.classList.add("armed");
+    setTimeout(() => { button.ariaDisabled = null; }, Aim.WAIT);
+    const over = setTimeout(() => button._asked(), 5000);
+    button._asked = () => {
+      clearTimeout(over);
+      Object.assign(button, { innerHTML, title, ariaLabel, _asked: null });
+      button.classList.remove("armed");
+    };
+    return false;
+  }
+  /* What is asked is there to be read: for its first second a card that has come takes no answer, from the mouse or a key.
+     Who writes into it has read it. */
+  function unread(card) {
+    const buttons = [...card.querySelectorAll("button:enabled")];
+    for (const button of buttons) button.disabled = true;
+    card.oninput = () => { for (const button of buttons) button.disabled = false; };
+    setTimeout(card.oninput, Aim.WAIT);
   }
 
   function renderQuestion() {
@@ -2350,6 +2370,10 @@
     }
     if (target.dataset.id === question.id) return;
     target.dataset.id = question.id;
+    drawQuestion(target, question);
+    unread(target);
+  }
+  function drawQuestion(target, question) {
     if (question.kind === "hunks") {
       renderHunks(target, question);
       return;
@@ -2596,7 +2620,7 @@
   const follow = Tail.of(scroller, { main: true, skip: () => !$("#welcome").classList.contains("hidden") });
   let outlining = 0;
   const growth = new ResizeObserver(() => {
-    follow.follow();
+    follow.grown();
     // Messages that come near the view get their real heights: the marks beside the scrollbar follow.
     clearTimeout(outlining);
     outlining = setTimeout(workbench.renderOutline, 250);
@@ -3298,18 +3322,19 @@
      the next message); the system prompt opens its own list, with the way back here. */
   function modeMenu(anchor = $("#mode-button")) {
     const mode = modeState();
+    // Both of its texts have their room, whichever is shown: the rows around it stay where they are.
     const toggle = (action, name, label, help, on) =>
       `<button class="menu-item mode-toggle" data-action="${action}" role="menuitemcheckbox" aria-checked="${on}">` +
-      `${icon(name)}<span>${escape(label)}<small>${escape(help)}</small></span><i class="mode-switch${on ? " on" : ""}" aria-hidden="true"></i></button>`;
+      `${icon(name)}<span>${escape(label)}<small>${[on, !on].map((of, other) => `<span${other ? ' aria-hidden="true"' : ""}>${escape(t(help + (of ? "OnHelp" : "OffHelp")))}</span>`).join("")}</small></span>` +
+      `<i class="mode-switch${on ? " on" : ""}" aria-hidden="true"></i></button>`;
     popover(anchor, `<div class="mode-menu"><div class="menu-label">${escape(t("modeMenu"))}</div>` +
       (mode.agent
-        ? toggle("toggle-planning", "plan", t("planningOn"), t(mode.plans ? "planningOnHelp" : "planningOffHelp"), mode.plans) +
-          toggle("toggle-research", "globe", t("researchShort"), t(mode.researching ? "researchOnHelp" : "researchOffHelp"), mode.researching) +
-          // What the research is for: the profile, chosen here or in Settings -> Deep research.
-          (mode.researching
-            ? `<button class="menu-item mode-prompts mode-profile" data-action="research-profile-menu">${icon("layers")}` +
-              `<span>${escape(t("researchProfile"))}<small>${escape(research.title(research.active({ ...state.settings, ...chatMode() })))}</small></span>${icon("chevron-right")}</button>`
-            : "") +
+        ? toggle("toggle-planning", "plan", t("planningOn"), "planning", mode.plans) +
+          toggle("toggle-research", "globe", t("researchShort"), "research", mode.researching) +
+          // What the research is for: the profile, chosen here or in Settings -> Deep research. Its line is there either way, and
+          // the switch above it stays under the hand.
+          `<button class="menu-item mode-prompts mode-profile" data-action="research-profile-menu"${mode.researching ? "" : " disabled"}>${icon("layers")}` +
+          `<span>${escape(t("researchProfile"))}<small>${escape(research.title(research.active({ ...state.settings, ...chatMode() })))}</small></span>${icon("chevron-right")}</button>` +
           `<div class="menu-separator"></div>`
         : "") +
       `<button class="menu-item mode-prompts" data-action="prompt-menu">${icon("quote")}` +
@@ -6120,7 +6145,7 @@
           await workbench.handle(action, button.dataset, button) || await split.handle(action, button.dataset) ||
           await terminalPage.handle(action) || await statsPage.handle(action, button.dataset) ||
           await channelsPage.handle(action, button.dataset) || await webhooksPage.handle(action, button.dataset) || await hooksPage.handle(action, button.dataset) || await proxiesPage.handle(action, button.dataset) || await devicesPage.handle(action, button.dataset) || await locksPage.handle(action, button.dataset) ||
-          await programsPage.handle(action, button.dataset) || await programChat.handle(action, button.dataset, button) || await findings.handle(action, button.dataset, button) || await schemesPage.handle(action, button.dataset) || await setup.handle(action, button.dataset)) return;
+          await programsPage.handle(action, button.dataset) || await programChat.handle(action, button.dataset, button) || await findings.handle(action, button.dataset, button) || await schemesPage.handle(action, button.dataset) || await setup.handle(action, button.dataset, event)) return;
       switch (action) {
         case "show-activity":
           openPanel("activity");
@@ -6296,7 +6321,7 @@
           renderConversation();
           break;
         case "allow-local-always": {
-          const question = clickedQuestion(button, event);
+          const question = pressedQuestion(button);
           if (!question?.local_address) break;
           await rpc("allow_local_address", { address: question.local_address });
           // For this chat at once ("a"); the list in Settings is for every chat from now on.
@@ -6305,7 +6330,7 @@
           break;
         }
         case "allow-always": {
-          const question = clickedQuestion(button, event);
+          const question = pressedQuestion(button);
           if (!question) break;
           await rpc("mcp_allow", { server: question.mcp.server, tool: question.mcp.tool,
             args: button.dataset.scope === "call" ? question.mcp.args : null });
@@ -6461,15 +6486,8 @@
           break;
         }
         case "turn-revert":
-          // A second press confirms: the files of this turn and every later one are put back.
-          if (button.dataset.armed !== "1") {
-            const before = button.innerHTML;
-            button.dataset.armed = "1";
-            button.textContent = t("turnRevertConfirm");
-            setTimeout(() => { if (button.isConnected) { delete button.dataset.armed; button.innerHTML = before; } }, 5000);
-            break;
-          }
-          {
+          // The files of this turn and every later one are put back.
+          if (sure(button, t("turnRevertConfirm"))) {
             const result = await engineRpc("turn_revert", { id: state.current.id, message_id: button.dataset.message });
             if (!result) break;
             closeModal();
@@ -6656,6 +6674,7 @@
           renderSidebar();
           break;
         case "send":
+          if (event.detail > 1) break; // a double click has sent it: its end takes nothing back
           await send();
           break;
         case "withdraw":
@@ -6774,7 +6793,7 @@
           break;
         }
         case "answer": {
-          const question = clickedQuestion(button, event);
+          const question = pressedQuestion(button);
           if (!question) break;
           const value =
             button.dataset.value === "text"
@@ -6793,7 +6812,7 @@
           showSession(await engineRpc("regenerate", { id: state.current.id, model: state.model, permission_mode: state.permission }));
           break;
         case "variant":
-          showSession(await engineRpc("variant", { id: state.current.id, message_id: button.dataset.id, index: Number(button.dataset.index) }));
+          showSession(await engineRpc("variant", { id: state.current.id, message_id: button.dataset.id, index: Number(button.dataset.to) }));
           break;
         case "hunks-apply":
           await answerHunks([...document.querySelectorAll("#question [data-hunk-check]")]
@@ -6895,7 +6914,7 @@
           closeModal();
           break;
         case "size-step":
-          sizeStep(button.dataset.key, Number(button.dataset.step));
+          UiZoom.press(event, () => button, () => sizeStep(button.dataset.key, Number(button.dataset.step)));
           break;
         case "settings-keep":
           $(".settings-confirm")?.remove();
@@ -7076,18 +7095,7 @@
           await rpc("skill_open", { path: button.dataset.path, folder: !!button.dataset.folder, ...skillPlace() });
           break;
         case "skill-remove":
-          // A second click confirms, so the settings window stays open.
-          if (button.dataset.armed !== "1") {
-            button.dataset.armed = "1";
-            button.classList.add("armed");
-            button.title = t("skillRemoveConfirm");
-            setTimeout(() => {
-              delete button.dataset.armed;
-              button.classList.remove("armed");
-              button.title = t("skillRemove");
-            }, 4000);
-            break;
-          }
+          if (!sure(button, t("skillRemoveConfirm"))) break;
           state.catalog.skills = (await rpc("skill_remove", { path: button.dataset.path, ...skillPlace() })).skills;
           renderSkills();
           skillReport(`${escape(t("skillRemoved"))}: <b>${escape(button.dataset.name)}</b>. ${escape(t("skillNextMessage"))}`);

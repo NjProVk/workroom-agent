@@ -244,7 +244,7 @@ window.SetupWizard = (function setupWizard() {
         if (!skipped) toast(t("setupDone"));
       } catch (error) { toast(error.message, true); }
     }
-    async function handle(action, data) {
+    async function handle(action, data, event) {
       if (!action.startsWith("setup-") && !action.startsWith("update-")) return false;
       switch (action) {
         case "setup-open": host.closeModal(); await open(true); break;
@@ -253,10 +253,12 @@ window.SetupWizard = (function setupWizard() {
         case "setup-size": {
           const size = SIZES[data.key];
           const value = Math.min(size.high, Math.max(size.low, (Number(state.settings[data.key]) || size.normal) + Number(data.step)));
-          use({ [data.key]: value });
-          draw();
-          // The window's scale changed under it: the sizes stay in view.
-          document.querySelector(".setup-size")?.scrollIntoView({ block: "nearest" });
+          UiZoom.press(event, () => document.querySelector(`[data-action="setup-size"][data-key="${data.key}"][data-step="${data.step}"]`), () => {
+            use({ [data.key]: value });
+            draw();
+            // The window's scale changed under it: the sizes stay in view.
+            document.querySelector(".setup-size")?.scrollIntoView({ block: "nearest" });
+          });
           break;
         }
         case "setup-search": await search(); break;
