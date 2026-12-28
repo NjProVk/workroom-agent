@@ -223,6 +223,12 @@ def temporary_folder() -> str:
     folder = root / f"chat-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}"
     folder.mkdir(parents=True, exist_ok=False)
     return str(folder.resolve())
+
+
+def is_temporary(folder) -> bool:
+    """Whether it is a folder made so: one chat's own, with a name for the app alone (the page knows it too: folderName, app.js)."""
+    path = Path(str(folder or ""))
+    return path.parent.name == "AgentSim" and bool(re.fullmatch(r"chat-\d{8}-\d{6}-[0-9a-f]{6}", path.name))
 # Sent on demand: these can be large and do not change with every streamed token.
 # What a chat of its own may set over the app's settings (a scheme's block: its tools, MCP,
 # subagents, and in its advanced settings its model, reasoning, generation parameters and more).
@@ -368,6 +374,13 @@ class Bridge(QObject):
                 stale_background(session)
                 self.store.save(session)
             session.pop("retry", None)  # its timer went with the app
+            if is_temporary(session.get("project")):
+                session["temporary"] = True
+        # Until 0.11.2 a new chat begun from a temporary one took its folder for a project, and so did all the chats after it.
+        if is_temporary(was := settings.values.get("default_project")):
+            settings.values["default_project"], drafts = "", self.store.drafts()
+            if f"new:{was}" in drafts and not (drafts.get("new:") or {}).get("text"):
+                self.store.save_draft("new:", drafts[f"new:{was}"])  # what was being typed there
         self.last_notified = {}  # chat id -> when a notification about it last went out
         # The pictures and clips answers show: the local server gives each out by its ticket.
         from sim_gui.services.media import Tickets

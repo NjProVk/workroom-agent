@@ -3,7 +3,7 @@
    one: it goes to a model only when the user puts it into a message. */
 window.NotesPage = { create(host) {
   "use strict";
-  const { state, rpc, t, escape, icon, toast, filled, time, selected, quote, showHit, showChat, close, closePopover, placeToasts } = host;
+  const { state, rpc, t, escape, icon, toast, filled, isTemporary, folderName, time, selected, quote, showHit, showChat, close, closePopover, placeToasts } = host;
   const $ = (selector) => document.querySelector(selector);
   const WRONG = new Set(["noteLost", "noteEmpty", "noteLong"]);
   const view = { kind: "", scope: "", data: null, marks: [], shown: 0, turn: 0 };
@@ -68,7 +68,7 @@ window.NotesPage = { create(host) {
     $(".notes-kinds").innerHTML = choice("notes-kind", "notes", kind === "notes", icon("note") + escape(t("notes")), count(data.total)) +
       choice("notes-kind", "bookmarks", kind === "bookmarks", icon("bookmark") + escape(t("bookmarks")), count(data.bookmarks));
     $(".notes-scope").innerHTML = (chat() ? choice("notes-scope", "chat", scope === "chat", escape(t("notesHere"))) : "") +
-      (data.project ? choice("notes-scope", "project", scope === "project", `<span>${escape(filled("memoryProject", { name: data.project }))}</span>`) : "") +
+      (data.project ? choice("notes-scope", "project", scope === "project", `<span>${escape(isTemporary(data.project) ? folderName(data.project) : filled("memoryProject", { name: data.project }))}</span>`) : "") +
       choice("notes-scope", "all", scope === "all", escape(t("notesAll")));
     $(".notes-new").hidden = kind !== "notes";
     list.innerHTML = kind === "notes" ? data.notes.map(card).join("") + (data.total > data.notes.length ? `<button class="btn notes-more" data-action="notes-more">${escape(filled("notesMore", { n: data.total - data.notes.length }))}</button>` : "") ||
@@ -96,8 +96,9 @@ window.NotesPage = { create(host) {
     const from = !note.chat ? `<span class="note-from">${icon("edit")}${words(t("noteOwn"))}</span>`
       : note.chat.id ? `<button type="button" class="note-from" data-action="note-chat" ${at} title="${escape(t("noteChat"))}" aria-describedby="note-of-${escape(note.id)}">${icon("chat")}${words(note.chat.title || t("untitled"))}${icon("arrow-up-right")}</button>`
       : `<span class="note-from">${icon("chat")}${words(note.chat.title || t("untitled"), t("noteGone"))}</span>`;
-    const place = note.everywhere ? t("noteEverywhere") : filled("noteOnly", { name: note.project });
-    const where = !note.project ? "" : `<button type="button" class="note-where${note.everywhere ? " all" : ""}" data-action="note-everywhere" ${at} title="${escape(note.everywhere ? filled("noteHide", { name: note.project }) : t("noteShow"))}" ${heard(place)}>` +
+    const here = (key) => (isTemporary(note.project) ? t(key + "Temporary") : filled(key, { name: note.project }));
+    const place = note.everywhere ? t("noteEverywhere") : here("noteOnly");
+    const where = !note.project ? "" : `<button type="button" class="note-where${note.everywhere ? " all" : ""}" data-action="note-everywhere" ${at} title="${escape(note.everywhere ? here("noteHide") : t("noteShow"))}" ${heard(place)}>` +
       `${icon(note.everywhere ? "globe" : "folder")}<span>${escape(place)}</span></button>`;
     return `<article class="note-card" ${at}><p class="note-text${whole.has(note.id) ? " whole" : ""}" id="note-of-${escape(note.id)}" dir="auto">${escape(note.text)}</p><div class="note-foot">${from}<div class="note-tools">${where}` +
       `<button type="button" class="btn small" data-action="note-use" ${at} ${heard(t("noteUse"))}>${icon("quote")}${escape(t("noteUse"))}</button>` +

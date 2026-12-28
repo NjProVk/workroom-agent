@@ -32,7 +32,7 @@ window.MemoryPage = (function memoryPage() {
     const term = (note) => (!note.until ? t("memoryAlways") : note.until === "task" ? t("memoryTask") : filled("memoryUntil", { date: day(note.until) }));
     const counted = (key, unit, count) => filled(key, { count: plural(unit, count) });  // "used 14 times"
     const cap = (text) => text.replace(/^\p{Ll}/u, (letter) => letter.toLocaleUpperCase(state.settings.language || "en"));  // a mark's word as a line of a menu
-    const place = (name) => (name === TEMPORARY ? t("memoryTemporary") : name);
+    const place = (name) => (name === TEMPORARY || host.isTemporary(name) ? t("memoryTemporary") : name);
     /* Where a note comes from, as markup: its chat (a way to it, while it is there), its project, its day. */
     function origin(note, link = true) {
       const chat = note.chat && (note.chat.title || t("untitled"));

@@ -134,7 +134,7 @@ window.SecretsPage = (function secretsPage() {
     }
 
     // In the project -----------------------------------------------------------------------------------
-    const named = (key) => escape(t(key).replace("{project}", view.data.project));
+    const named = (key) => escape(t(key).replace("{project}", host.folderName(view.data.project)));
     function noProject() {
       return heading("secretFindTitle") + `<div class="locks-box">${icon("folder")}<div><strong>${escape(t("secretNoProject"))}</strong><small>${escape(t("secretNoProjectHelp"))}</small>` +
         `<div class="channel-actions"><button class="btn" data-action="secret-folder">${escape(t("chooseFolder"))}</button></div></div></div>`;
@@ -335,7 +335,7 @@ window.SecretsPage = (function secretsPage() {
           }
           view.busy = "";
           redraw();
-          if (view.found) Access.say(view.found.length ? t("secretTake").replace("{count}", view.found.length) : t("secretFindNone").replace("{project}", view.data.project));
+          if (view.found) Access.say(view.found.length ? t("secretTake").replace("{count}", view.found.length) : t("secretFindNone").replace("{project}", host.folderName(view.data.project)));
           return true;
         case "secret-take":
           if (await change("secrets_take", { picks: view.found.filter((_row, number) => view.picked.has(number)) })) {

@@ -60,7 +60,7 @@ window.SplitView = (function splitView() {
       }
       const running = session ? RUNNING.includes(session.status) : agent?.status === "running";
       const title = session ? session.title || t("untitled") : agent.name;
-      const where = session ? String(session.project || "").split(/[\\/]/).filter(Boolean).pop() || "" : t("splitSubagent");
+      const where = session ? host.folderName(session.project) : t("splitSubagent");
       Transcript.markup(pane.querySelector(".split-head"),
         `<span class="split-title">${running ? '<span class="spinner"></span>' : icon(session ? "chat" : "agents")}` +
         `<span><strong title="${escape(title)}">${escape(title)}</strong><small>${escape(where)}</small></span></span>` +

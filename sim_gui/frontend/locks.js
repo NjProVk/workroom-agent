@@ -150,6 +150,7 @@ window.LocksPage = (function locksPage() {
         heading("lockOthersTitle") + toggle("others", t("lockOthers"), t("lockOthersHelp"), data.others) + strict;
     }
 
+    const named = (key, project) => (host.isTemporary(project) ? t(key + "Temporary") : t(key).replace("{project}", () => project));
     function rules(data) {
       const row = (entry) => {
         const own = entry.source === "user";
@@ -162,7 +163,7 @@ window.LocksPage = (function locksPage() {
           `<td><input type="checkbox" data-locks-hide ${at}${entry.hide ? " checked" : ""} aria-label="${escape(t("lockHide"))}"></td>` +
           `<td>${own ? `<button class="icon-button small" data-action="lock-remove" data-id="${escape(entry.id)}" title="${escape(t("lockRemove"))}" aria-label="${escape(t("lockRemove"))}">${icon("trash")}</button>` : ""}</td></tr>`;
       };
-      return `<h4 class="settings-subheading">${escape(t("lockClosedIn").replace("{project}", data.name))}</h4>` +
+      return `<h4 class="settings-subheading">${escape(named("lockClosedIn", data.name))}</h4>` +
         (data.broken ? `<div class="notice-block">${escape(t("lockBroken"))}</div>` : "") +
         (data.rules.length ? `<div class="locks-scroll"><table class="locks-table"><thead><tr><th>${escape(t("lockRule"))}</th><th>${escape(t("lockBy"))}</th><th>${escape(t("lockWho"))}</th>` +
           `<th title="${escape(t("lockProgramsHelp"))}">${escape(t("lockPrograms"))}</th><th title="${escape(t("lockHideHelp"))}">${escape(t("lockHide"))}</th><th></th></tr></thead><tbody>${data.rules.map(row).join("")}</tbody></table></div>` +
@@ -204,7 +205,7 @@ window.LocksPage = (function locksPage() {
     }
     function home(data) {
       const on = !!data.home_lock?.on, hosts = data.home_lock?.hosts || [];
-      return heading("lockHomeTitle") + toggle("home", t("lockHome").replace("{project}", data.name), t("lockHomeHelp"), on) +
+      return heading("lockHomeTitle") + toggle("home", named("lockHome", data.name), t("lockHomeHelp"), on) +
         (on ? `<strong class="locks-label">${escape(t("lockHosts"))}</strong>` + hosts.map((name) =>
           `<div class="locks-host"><code>${escape(name)}</code><button class="icon-button small" data-action="lock-host-remove" data-host="${escape(name)}" title="${escape(t("lockRemove"))}" aria-label="${escape(t("lockRemove"))}">${icon("trash")}</button></div>`).join("") +
           `<form class="locks-add" data-locks-form="host"><input id="lock-host" class="mono" value="${escape(view.host)}" spellcheck="false" autocomplete="off" placeholder="git.home.lan" aria-label="${escape(t("lockHosts"))}">` +

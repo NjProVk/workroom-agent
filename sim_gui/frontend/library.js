@@ -137,7 +137,7 @@ window.ProjectLibrary = (function projectLibrary() {
     function draw() {
       if (!isOpen() || !view.data) return;
       const data = view.data;
-      $("#library-project").textContent = view.name || (data.folder ? basename(data.folder) : "");
+      $("#library-project").textContent = view.name || (data.folder ? host.folderName(data.folder) : "");
       const all = data.docs?.length || 0;
       $(".library-docs").classList.toggle("empty", !!data.folder && !all);
       $(".library-try").classList.toggle("idle", !all);

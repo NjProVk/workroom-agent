@@ -87,7 +87,7 @@ def _state(block, labels):
 
 
 def _header(session, labels):
-    rows = [(labels["project"], session.get("project", ""))]
+    rows = [(labels["project"], labels["temporary"] if session.get("temporary") else session.get("project", ""))]
     model = (session.get("options") or {}).get("model")
     if model:
         rows.append((labels["model"], model))
@@ -318,7 +318,7 @@ def labels_from(text) -> dict:
     keys = {"user": "exportUser", "agent": "exportAgent", "steering": "exportSteering", "automatic": "exportAutomatic",
             "tool": "exportTool", "arguments": "exportArguments", "result": "exportResult", "thinking": "exportThinking",
             "subagents": "exportSubagents", "subagent": "exportSubagent", "error": "exportError",
-            "attachments": "exportAttachments", "project": "exportProject", "model": "exportModel",
+            "attachments": "exportAttachments", "project": "exportProject", "temporary": "temporaryFolder", "model": "exportModel",
             "created": "exportCreated", "updated": "exportUpdated", "exported": "exportExported",
             "cut": "exportCut", "seconds": "secondsShort", "interrupted": "interrupted", "untitled": "untitled",
             "state_done": "exportStateDone", "state_error": "exportStateError", "state_running": "exportStateRunning",

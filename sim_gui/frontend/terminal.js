@@ -115,7 +115,7 @@ window.TerminalPage = (function terminalPage() {
       if (!section) return;
       const view = of(mounted.chat);
       section.querySelector(".term-shell").textContent = view.family === "bash" ? "bash" : "PowerShell";
-      section.querySelector(".term-cwd").textContent = view.cwd || "";
+      section.querySelector(".term-cwd").textContent = host.isTemporary(view.cwd) ? t("temporaryFolder") : view.cwd || "";
       section.querySelector(".term-stop").hidden = !view.running;
       section.querySelector(".term-prompt[for]").textContent = view.running ? "›" : prompt(view, view.cwd);
       section.querySelector("#term-line").placeholder = t(view.running ? "terminalInputPlaceholder" : "terminalPlaceholder");
