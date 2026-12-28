@@ -1790,6 +1790,71 @@ class Bridge(QObject):
             self.mark(row, True)
         self.background(identifier, lambda: worktrees.remove(info), lambda _done: self.summaries())
 
+    def folder_there(self, identifier, args):
+        """The project folder of a chat when it is not where it was (renamed, moved, its disk unplugged), else ""."""
+        session = self.session(args["id"])
+        home = "" if session.get("temporary") else answer_checks.home(session)
+        self.background(identifier, lambda: "" if not home or Path(home).is_dir() else home)
+
+    def folder_moved(self, identifier, args):
+        """The user shows where the folder is now: the chats of the project, and all else the app keeps of it, go on there."""
+        from .services import library, locks, moved
+        session = self.session(args["id"])
+        old = answer_checks.home(session)
+        if session.get("temporary") or not old or Path(old).is_dir():
+            raise ValueError("The project's folder is where it was")
+        new = str(args.get("folder") or "")
+        if not new:
+            start = next((str(path) for path in Path(old).parents if path.is_dir()), "")
+            new = QFileDialog.getExistingDirectory(self.dialog_parent(), str(args.get("title") or "Project folder"), start)
+            if not new:
+                return self.reply(identifier, None)
+        new = str(Path(new).resolve(strict=True))
+        chats = [row for row in self.sessions.values() if not row.get("temporary") and moved.within(answer_checks.home(row), old) is not None]
+        for row in chats:
+            self.require_idle(row)
+        for row in chats:
+            self.stop_process(row["id"])
+            self.terminal_host.forget(row["id"])
+        data, desk = self.settings.directory, self.lock_desk
+        stores = moved.places(data, old, [answer_checks.home(row) for row in chats])
+
+        def work():  # first what must not be left behind: the chats go on only once the locks are there
+            for place in sorted(stores, key=len):
+                moved.project_stores(data, place, moved.carried(place, old, new))
+
+        def there(_done):
+            for place in stores:
+                for one in (place, moved.carried(place, old, new)):
+                    for kept in (desk.lists, desk.chats, desk.journals):
+                        kept.pop(locks.project_key(one), None)
+                    self.library.shelves.pop(library.folder_key(one), None)
+                    self.library.used.discard(one)
+            for row in chats:
+                moved.chat(row, old, new)
+                if row.get("messages"):
+                    row["folder_moved"] = {"from": old, "to": new}  # said to the agent with the next message
+                self.mark(row, True)
+            apply_event(session, {"type": "notice", "payload": {"key": "folderMoved", "detail": new}})
+            values = self.settings.values
+            values.update({key: other for key, value in values.items() if (other := moved.carried(value, old, new)) != value})
+            self.settings.keep()
+            for rows, keep in ((self.queue.tasks, self.queue.save), (self.watchers.rows, self.watchers.keep), (self.shown.rows, self.shown.keep),
+                               (self.program_hub.programs.rows, self.program_hub.programs.keep)):
+                if (others := moved.carried(rows, old, new)) != rows:
+                    rows[:] = others
+                    keep()
+            for note in self.store.notes():
+                if moved.carried(note.get("project"), old, new) != note.get("project"):
+                    self.store.keep_note({**note, "project": moved.carried(note["project"], old, new)})
+            self.layers.put(lambda book: book.moved(lambda path: moved.carried(path, old, new)))
+            self.run_task(lambda: moved.branches(chats))
+            self.ready.settings_changed()
+            self.notify("settings", self.settings.public())
+            self.publish_dirty()
+            return {"folder": new, "chats": len(chats), "sessions": self.summaries()}
+        self.background(identifier, work, there)
+
     def tell_words(self):
         """The page starts with its language and English (Settings.page_translations): the words of another
         one go ahead of the first message after it was chosen, so the page is never without them."""
@@ -2506,6 +2571,10 @@ class Bridge(QObject):
             elif method == "use_temporary":
                 # No project: the next chat gets a temporary folder of its own when it starts.
                 self.reply(identifier, self.update_configuration({"default_project": "", "active_workspace": ""}))
+            elif method == "folder_there":
+                self.folder_there(identifier, args)
+            elif method == "folder_moved":
+                self.folder_moved(identifier, args)
             elif method == "use_folder":
                 project = str(Path(args["folder"]).resolve(strict=True))
                 space = self.workspace_of(project=project)
@@ -2651,7 +2720,12 @@ class Bridge(QObject):
                     raise ValueError("Choose this project using the folder selector first")
                 # Settings -> Locks: a closed file or folder is marked in the list.
                 functions = {"files": lambda project, path: self.lock_desk.mark_files(project, workspace.list_directory(project, path)), "read_file": workspace.read_file, "diff": workspace.diff_file}
-                self.background(identifier, lambda: workspace.git_status(project) if method == "git_status" else functions[method](project, args.get("path", "")))
+
+                def asked():
+                    if not Path(project).is_dir():
+                        raise Wrong("Choose an existing project folder first", "folderGone", path=project)
+                    return workspace.git_status(project) if method == "git_status" else functions[method](project, args.get("path", ""))
+                self.background(identifier, asked)
             elif method == "models":
                 # This task receives the credential only in Python, never through the WebChannel.
                 row = connections.find(self.settings.values, args.get("connection"))
@@ -3114,6 +3188,8 @@ class Bridge(QObject):
         draft = self.ready.waiting_draft(self.settings.values.get("default_project", "")) if session is None and made is None else None
         project, temporary = (made["project"], False) if made else self.chat_folder(session, draft)
         if not Path(project).is_dir():
+            if session is not None:
+                raise Wrong("Choose an existing project folder first", "folderGone", path=project)
             raise ValueError("Choose an existing project folder first")
         if session is not None:
             self.its_connection({"connection": (session.get("overrides") or {}).get("connection"), "model": args.get("model") or (session.get("options") or {}).get("model") or "?"})
@@ -3351,6 +3427,8 @@ class Bridge(QObject):
                       "brief": self.brief_texts(session, args),
                       # What came to the project's library since the list in the system prompt was made, and what left it.
                       "library": self.library.news(session, current.get("library")),
+                      # That the project's folder is elsewhere now: the paths said before lead nowhere.
+                      "folder_moved": session.pop("folder_moved", None),
                       # Settings -> Generation: foreign scripts in the answer and look-alike letters in calls.
                       "scripts": {"mode": values.get("script_guard", "off"), "scripts": values.get("script_guard_scripts") or [],
                                   "words": str(values.get("script_guard_words") or "").split("\n"),

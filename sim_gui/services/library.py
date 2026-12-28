@@ -351,6 +351,12 @@ class Shelf:
                          (row["id"], row["name"], row["kind"], row["source"], row["size"], now, now, row["refresh"]))
         return self.doc(row["id"])
 
+    def moved(self, place):
+        """place(source): where a document's file is, now that the project's folder is elsewhere."""
+        for row in self.docs():
+            if row["kind"] != "url" and place(row["source"]) != row["source"]:
+                self.set(row["id"], source=place(row["source"]))
+
     def set(self, identifier, **values):
         if not values:
             return

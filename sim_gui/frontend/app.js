@@ -2309,6 +2309,7 @@
     if (!session?.archived && archived === document.activeElement) $("#prompt").focus();
     archived.hidden = !session?.archived;
     if (session?.archived) setMarkup(archived, `${icon("archive")}<span>${escape(t("chatArchived"))}</span><b>${escape(t("noteBack"))}</b>`);
+    renderFolderChip();
     if (session) {
       $("#session-title").textContent = session.title || t("untitled");
       $("#session-title").title = session.title || "";
@@ -2612,6 +2613,38 @@
     keepDraft(id, (state.drafts[id]?.text || "") + extra);
   }
 
+  /* The project's folder may have been renamed since, or its disk unplugged: the chat's head says so, with a way to show where it is. */
+  function renderFolderChip() {
+    const chip = $("#folder-chip"), lost = state.folderGone?.id === state.current?.id && state.folderGone?.path;
+    if (!lost && chip === document.activeElement) $("#prompt").focus();
+    chip.hidden = !lost;
+    if (!lost) return;
+    chip.title = t("folderGone").replace("{path}", () => lost);
+    setMarkup(chip, `${icon("folder")}<span>${escape(t("folderGoneChip"))}</span><b>${escape(t("folderGoneShow"))}</b>`);
+  }
+  async function lookForFolder() {
+    const session = state.current;
+    if (!session || session.temporary) return;
+    const path = await rpc("folder_there", { id: session.id }).catch(() => "");
+    if (state.current?.id !== session.id) return;
+    state.folderGone = path ? { id: session.id, path } : null;
+    renderFolderChip();
+  }
+  async function folderMoved() {
+    const lost = state.folderGone;
+    if (!lost) return;
+    const done = await rpc("folder_moved", { id: lost.id, title: t("folderMovedPick").replace("{name}", () => basename(lost.path)) });
+    if (!done) return;
+    state.folderGone = null;
+    state.sessions = done.sessions;
+    state.folder = "";
+    state.git = null;
+    if (state.current?.id === lost.id) await selectSession(lost.id);
+    renderSidebar();
+    if (state.details) refreshDetails();
+    toast(t("folderMovedDone").replace("{path}", () => done.folder).replace("{count}", done.chats));
+  }
+
   async function selectSession(identifier) {
     closePopover();
     cancelPendingSend(false);
@@ -2654,6 +2687,7 @@
     state.folder = "";
     state.git = null;
     if (state.details) refreshDetails();
+    lookForFolder();
   }
 
   function scrollToEnd() {
@@ -6507,6 +6541,9 @@
           closePopover();
           await bulkAction("move", button.dataset.workspace);
           break;
+        case "folder-moved":
+          await folderMoved();
+          break;
         case "bulk-trash":
           $("#modal-root").innerHTML = `<div class="modal-overlay"><section class="modal compact-modal" role="dialog" aria-modal="true"><header class="modal-header"><h2>${escape(t("bulkTrash"))}</h2><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></header><div class="compact-modal-body"><p>${escape([t("bulkTrashConfirm").replace("{count}", state.selected.size), shownPage.stopsWith([...state.selected])].filter(Boolean).join(" "))}</p></div><footer class="settings-footer"><span></span><div><button class="btn" data-action="close-modal">${escape(t("cancel"))}</button><button class="btn danger" data-action="bulk-trash-confirm">${escape(t("bulkTrash"))}</button></div></footer></section></div>`;
           $('#modal-root [data-action="bulk-trash-confirm"]').focus();
@@ -7800,6 +7837,7 @@
     rpc("window_focus", { focused }).catch(() => {});
   }
   window.addEventListener("focus", reportFocus);
+  window.addEventListener("focus", () => { if (state.folderGone) lookForFolder(); }); // brought back meanwhile, or its disk plugged in
   window.addEventListener("blur", reportFocus);
   document.addEventListener("visibilitychange", reportFocus);
 
@@ -7820,6 +7858,7 @@
       if (!request) return;
       clearTimeout(request.timeout);
       pending.delete(result.id);
+      if (result.wrong?.key === "folderGone") lookForFolder(); // it went while the chat is open
       result.error
         ? request.reject(result.wrong ? Object.assign(new Error(result.wrong.key ? filled(result.wrong.key, result.wrong.values) : t("errors")?.[result.error] ?? result.error), { wrong: result.wrong }) : new Error(result.error))
         : request.resolve(result.result);

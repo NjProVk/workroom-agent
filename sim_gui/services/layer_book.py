@@ -131,6 +131,25 @@ class LayerBook:
                 raise Damaged(key) from exc
         return self.weaves.get(key)
 
+    def moved(self, place):
+        """The files of a project whose folder is elsewhere now: place(path) says where."""
+        for key, (path, root) in list(self.where.items()):
+            there = Path(place(str(path)))
+            if there == path or self.key(there) in self.where:
+                continue
+            new = self.key(there)
+            self.where[new] = (there, place(root) if root else root)
+            del self.where[key]
+            for kept in (self.weaves, self.stats, self.last, self.tails):
+                if key in kept:
+                    kept[new] = kept.pop(key)
+            self.base.execute("UPDATE files SET key = ?, path = ?, root = ? WHERE key = ?", (new, str(there), self.where[new][1], key))
+            for name, row in self.layers.items():
+                if key in row["files"]:
+                    row["files"] = [new if one == key else one for one in row["files"]]
+                    self.base.execute("UPDATE layers SET data = ? WHERE id = ?", (json.dumps(row, ensure_ascii=False), name))
+        self.base.commit()
+
     def _drop(self, key, skipped=False):
         """The file is not followed any more: its requests go on without it."""
         path = self.where.pop(key)[0]

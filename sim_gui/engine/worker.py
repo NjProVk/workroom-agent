@@ -2259,6 +2259,9 @@ class Worker:
                         self.remember(str(command["undo"]))
                     self.terminal_note = (self.terminal_note + "\n\n" + str(command.get("terminal") or "")).strip()[:100000]
                     self.library_changes = command.get("library") if isinstance(command.get("library"), dict) else None
+                    if moved := command.get("folder_moved"):
+                        self.app_notes.append(f"The project's folder was renamed or moved: it is {moved['to']} now. Paths under {moved['from']} "
+                                              "in what was said before lead to the same files there.")
                     # Deep research's brief: its texts come when the user is there to answer one.
                     self.brief_texts = command.get("brief") if isinstance(command.get("brief"), dict) else None
                     await self.turn(str(command.get("text", "")), command.get("planning", True), command.get("title"), command.get("asked"))

@@ -14,6 +14,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from .services.terminal import Terminal
+from .services.wrong import Wrong
 
 AGENT_OUTPUT = 30_000  # characters of a command's output the agent gets back
 DRAFT = "new:"  # a new chat's console, by its folder, until the first message makes the chat
@@ -46,8 +47,10 @@ class TerminalHost(QObject):
             project = Path(sid[len(DRAFT):]) if sid[len(DRAFT):] else None
             return project if project is not None and project.is_dir() else Path.home()
         session = self.bridge.session(sid)
-        project = Path(str(session.get("project") or ""))
-        return project if project.is_dir() else Path.home()
+        project = Path(self.bridge.chat_folder(session)[0])
+        if not project.is_dir():  # not the home folder instead: what is typed is meant for the project
+            raise Wrong("Choose an existing project folder first", "folderGone", path=str(project))
+        return project
 
     def terminal(self, sid, create=True):
         terminal = self.terminals.get(sid)

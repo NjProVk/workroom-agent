@@ -15481,7 +15481,7 @@ button.facts-head:hover {
     display: none;
   }
 }
-/* The open chat is in the archive: said in its head, with the way back. */
+/* The open chat is in the archive, or its project's folder is not in its place: said in its head, with the way back. */
 .archive-chip {
   flex: none;
   margin-inline: 8px 6px;
