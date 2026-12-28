@@ -29,6 +29,8 @@ be switched off, or said anew, without losing what came after it. The main thing
 - `workroom` opens the app in the terminal you are in, in the folder you are in. The chats, models, rules, locks and MCP
   servers are those of the window, which can stay open beside it: what is written in one is there in the other. Nothing is
   set up a second time, and no window opens.
+- With nothing set up yet it asks one thing, which model to work with. Servers on this computer are found by themselves, a
+  provider in the cloud takes a key, and the model answers one short question before anything begins.
 - It works over SSH as it does at home. When the line breaks in the middle of a task, the agent goes on, and `workroom
   continue` takes the chat up where it is now.
 - Only a digit answers the agent's question there. The card shows the whole change or the whole command, Enter allows
@@ -39,7 +41,11 @@ be switched off, or said anew, without losing what came after it. The main thing
   back, the memory, the locks, the queue and the rest. A few words find a command by what it does, or any setting of the app.
 - `workroom run "..."` does one task for a script: the answer goes to stdout and the work to stderr, `--allow` names what
   it may do without asking, `--timeout` and `--json` do what they say, and the exit code tells how it ended.
+- `workroom check` goes through the app, the model, the key, the folder, the network and the command itself, and says in
+  words what is wrong and what to do.
 - `workroom --plain` writes line by line and draws nothing over: for a screen reader, or a terminal that can do no more.
+- The console speaks the app's language, all fifteen of them. Arabic and Urdu are told in English where the terminal cannot
+  write from right to left, and `WORKROOM_LANGUAGE` gives one terminal a language of its own.
 - The command `workroom` comes with every copy of the app. The Windows installer puts it on your PATH (a tick on its
   page), `setup.bat`, `./setup.sh` and `./install-desktop-entry.sh` add it to your terminals too, and Settings → About
   adds it to any other copy and takes it away again.
@@ -261,6 +267,7 @@ be switched off, or said anew, without losing what came after it. The main thing
 - A chat that has just begun on a branch of its own has "Merge its branch" in the list's menu at once, not only after a
   restart.
 - The bar of chosen chats and the answers the agent offers no longer come back empty.
+- Two requests to a new library at once no longer end in “database is locked”.
 - A price that a watcher follows is read the right way round in Arabic and Urdu.
 
 #### Installation and start
@@ -270,6 +277,7 @@ be switched off, or said anew, without losing what came after it. The main thing
   else's library. Your commands, hooks and MCP servers have the variable as before.
 - The AppImage no longer hands its own name on to what zsh starts from it.
 - Uninstalling on Windows ends an app that is still in the tray. Its files used to stay behind.
+- An update whose installer does not start says so, and the app stays open. It used to close with nothing installed.
 - `--server` runs without the libraries of a desktop, and a start where there is no screen, or one that does not answer,
   names the terminal and `--server` instead of ending in an error. A library the window lacks is named with the packages
   that bring it.
