@@ -20,6 +20,8 @@ import zipfile
 
 import yaml
 
+from agent_sim.core import paths
+
 from .wrong import Wrong
 
 _HEADER = re.compile(r"\A﻿?---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|$)", re.S)
@@ -63,7 +65,7 @@ def skill_metadata(text: str) -> dict:
 
 
 def user_dir() -> Path:
-    return Path.home() / ".agent_sim" / "skills"
+    return paths.user_skills_dir()
 
 
 def test_dir(data_directory) -> Path:

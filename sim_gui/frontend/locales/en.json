@@ -6503,5 +6503,7 @@
     "exit": "leave close"
   },
   "consoleSaveTitle": "Save the conversation",
-  "consoleAnswersAnew": "answers anew"
+  "consoleAnswersAnew": "answers anew",
+  "plainNoCommand": "There is no command {name}. Close to it: {near}",
+  "plainList": "Type the number of a row, a word to look for, or a key by its name (enter, del, ctrl+n, <, >). An empty line closes the list."
 }

@@ -64,6 +64,12 @@ def write_whole(path: Path, text: str) -> None:
         temporary.unlink(missing_ok=True)
 
 
+def of_the_user() -> Path:
+    """~/.agent_sim, whatever AGENT_SIM_HOME says. A trial run (WORKROOM_TRIAL, as the tests are) with a home of its own keeps to that: it neither
+    reads nor writes what is there of whoever runs it."""
+    return home() if os.environ.get("WORKROOM_TRIAL") and os.environ.get("AGENT_SIM_HOME", "").strip() else Path.home() / ".agent_sim"
+
+
 def _existing(*candidates: Path) -> Path | None:
     return next((path for path in candidates if path.exists()), None)
 
@@ -112,12 +118,17 @@ def mcp_allow_list_file() -> Path:
     """MCP tools the user allowed without asking."""
     if "mcp_allow_list" in _overrides:
         return _overrides["mcp_allow_list"]
-    return _existing(Path.home() / ".agent_sim" / "mcp_allow_list.txt") or home() / "mcp_allow_list.txt"
+    return _existing(of_the_user() / "mcp_allow_list.txt") or home() / "mcp_allow_list.txt"
 
 
 def mcp_tool_prints_file() -> Path:
     """What each MCP tool looked like when the user last let it be (mcp_client/tool_prints.py)."""
     return _overrides.get("mcp_tool_prints") or home() / "mcp-tools.json"
+
+
+def user_skills_dir() -> Path:
+    """The user's own skills: ~/.agent_sim/skills, wherever the rest is kept."""
+    return of_the_user() / "skills"
 
 
 def mcp_known_dir() -> Path:

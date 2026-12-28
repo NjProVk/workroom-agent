@@ -6670,5 +6670,7 @@
     "exit": "выйти закрыть"
   },
   "consoleSaveTitle": "Сохранить разговор",
-  "consoleAnswersAnew": "отвечает заново"
+  "consoleAnswersAnew": "отвечает заново",
+  "plainNoCommand": "Нет команды {name}. Похожие: {near}",
+  "plainList": "Напиши номер строки, слово для поиска или клавишу словом (enter, del, ctrl+n, <, >). Пустая строка закроет список."
 }
