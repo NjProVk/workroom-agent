@@ -1,6 +1,7 @@
 """Where Workroom Agent starts: the window, or with --cli the engine's console without it.
 
     python main.py                  the window
+    python main.py --terminal       the app in this terminal (sim_gui/console): what the command workroom starts
     python main.py --cli            the engine's own console (agent_sim/main.py) in this terminal
     python main.py --cli --help     every other argument goes to the console: its modes, flags and commands
 
@@ -50,6 +51,9 @@ def console(arguments: list[str]) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     arguments = list(sys.argv[1:] if argv is None else argv)
+    if arguments[:1] == ["--terminal"]:
+        from sim_gui.console.main import main as terminal
+        return terminal(arguments[1:])
     if "--cli" in arguments:
         arguments.remove("--cli")
         return console(arguments)

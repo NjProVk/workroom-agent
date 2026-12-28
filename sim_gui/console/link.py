@@ -16,6 +16,7 @@ import threading
 import time
 
 from . import place
+from .surroundings import for_the_app
 
 ROOT = Path(__file__).resolve().parents[2]
 START = 120  # seconds a start may take on a computer just turned on
@@ -75,7 +76,7 @@ def begin(folder: Path, blind: bool = False):
     command = [str(python), str(ROOT / "main.py"), "--for-console", "--data-dir", str(folder)]
     with open(folder / "terminal-start.log", "wb") as said:
         about = {"stdin": subprocess.DEVNULL, "stdout": said, "stderr": said, "cwd": str(ROOT),
-                 "env": {**os.environ, "QT_QPA_PLATFORM": "offscreen"} if blind else None}
+                 "env": {**for_the_app(), **({"QT_QPA_PLATFORM": "offscreen"} if blind else {})}}
         if os.name != "nt":
             return subprocess.Popen(command, start_new_session=True, **about)
         alone = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW

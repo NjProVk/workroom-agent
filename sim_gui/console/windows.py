@@ -176,3 +176,31 @@ class Console:
         if not kernel.GetConsoleScreenBufferInfo(self.output, ctypes.byref(about)):
             return 80, 24
         return about.right - about.left + 1, about.bottom - about.top + 1
+
+
+# The user's environment ---------------------------------------------------------------------------------------------------
+userenv = ctypes.WinDLL("userenv", use_last_error=True)
+userenv.CreateEnvironmentBlock.argtypes = [ctypes.POINTER(ctypes.c_void_p), wintypes.HANDLE, wintypes.BOOL]
+userenv.DestroyEnvironmentBlock.argtypes = [ctypes.c_void_p]
+
+
+def login_environment() -> dict[str, str]:
+    """The variables a program has that is opened from the desktop: the computer's and the user's, and none that was set in this terminal."""
+    token, block = wintypes.HANDLE(), ctypes.c_void_p()
+    if not security.OpenProcessToken(kernel.GetCurrentProcess(), 0x000A, ctypes.byref(token)):  # TOKEN_QUERY | TOKEN_DUPLICATE
+        raise failed()
+    try:
+        if not userenv.CreateEnvironmentBlock(ctypes.byref(block), token, False):
+            raise failed()
+    finally:
+        kernel.CloseHandle(token)
+    out, at = {}, block.value
+    try:
+        while row := ctypes.wstring_at(at):
+            name, _, value = row.partition("=")
+            if name:
+                out[name] = value
+            at += 2 * (len(row.encode("utf-16-le", "surrogatepass")) // 2 + 1)
+    finally:
+        userenv.DestroyEnvironmentBlock(block)
+    return out

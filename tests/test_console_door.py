@@ -322,7 +322,10 @@ def end(folder):
     import psutil
     app = psutil.Process(int((folder / "desktop.lock").read_text(encoding="utf-8").splitlines()[0]))
     for one in [*app.children(recursive=True), app]:
-        one.kill()
+        try:
+            one.kill()
+        except psutil.NoSuchProcess:
+            pass  # it has ended by itself
     psutil.wait_procs([app], timeout=10)
 
 

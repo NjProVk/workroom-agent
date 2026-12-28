@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 from fnmatch import fnmatchcase
+import os
 import re
 from typing import List, Optional
 
@@ -192,6 +193,61 @@ def _doing(command: str, depth: int = 0) -> List[str]:
     for inner in [*coded, *re.findall(r"\$\(([^()]*)\)", command)] if depth < 3 else ():
         out += _doing(inner, depth + 1)
     return out
+
+
+# What an allow rule is held against -------------------------------------------------------------------------------
+# Output sent nowhere, or errors beside it: the same command. nul is a file's name where it is not Windows' own.
+_NOWHERE = re.compile(r"(?<!\S)[\d*&]?>{1,2}\s*(?:&\d|/dev/null|\$null" + ("|nul" if os.name == "nt" else "") + r")(?!\S)", re.I)
+
+
+def allow_segments(command: str) -> Optional[List[str]]:
+    """The commands of a line, each of which needs a rule that allows it. None: no rule allows such a line, for an expression, a
+    substitution, a redirect into a file or a script block is never an implicit consent."""
+    command = _NOWHERE.sub(" ", str(command))
+    if re.search(r"[$`<>(){}]", command):
+        return None
+    return [part.strip() for part in re.split(r"[;|&\r\n]+", command) if part.strip()]
+
+
+# Programs that change nothing whatever they are given, and those that check the project: any of it is the same permission.
+_ANY_WORDS = {"cd", "ls", "dir", "pwd", "cat", "type", "head", "tail", "wc", "grep", "findstr", "echo", "date", "which", "where", "tree", "stat", "du", "df", "ps", "whoami", "uname",
+              "get-childitem", "gci", "get-content", "gc", "select-string", "measure-object", "select-object",
+              "pytest", "ruff", "mypy", "flake8", "pylint", "black", "eslint", "tsc", "jest", "vitest", "prettier"}
+# Those that take away, stop, or speak to another computer; and what the others may be told to do of that kind.
+_WORD_FOR_WORD = {"rm", "rmdir", "rd", "del", "erase", "ri", "remove-item", "unlink", "shred", "truncate", "dd", "mkfs", "format", "diskpart", "reg", "mv", "move", "move-item",
+                  "chmod", "chown", "icacls", "takeown", "kill", "pkill", "killall", "taskkill", "stop-process", "shutdown", "reboot", "systemctl", "service", "crontab", "schtasks",
+                  "find", "curl", "wget", "ssh", "scp", "sftp", "rsync", "ftp", "nc", "ncat", "telnet", "invoke-webrequest", "iwr", "invoke-restmethod", "irm"}
+_ACTS = {"push", "publish", "deploy", "delete", "destroy", "reset", "clean", "apply", "rm", "remove", "prune", "install", "uninstall", "i", "exec", "login", "config", "restore",
+         "checkout", "switch", "rebase", "filter-branch", "down", "terminate", "kill", "stop"}
+_RUNS_A_FILE = {"python", "py", "node", "deno", "bun", "ruby", "perl", "php", "rscript"}
+_NAMED_THIRD = {"run", "compose", "-m"}  # npm run build, docker compose up, python -m pytest
+
+
+def allow_patterns(command: str) -> List[str]:
+    """What "Allow such until the end of the chat" on a card allows, as patterns for rules about commands: the program of each command in the
+    line and what it is told to do, with anything after that ("python scripts/recount.py *"). One that runs whatever it is given (python -c,
+    sudo, a shell), takes away or speaks to another computer is allowed as it stands, word for word. []: no rule can hold for this line."""
+    found = []
+    for said in allow_segments(command) or []:
+        if said.count('"') % 2 or said.count("'") % 2:
+            return []  # split inside of a quoted word
+        words = said.split()
+        name, second = re.sub(r"^(python|pypy)[\d.]+$", "python", program_name(words[0]).lower()), words[1] if len(words) > 1 else ""
+        size = 3 if second.lower() in _NAMED_THIRD and len(words) > 2 else 2
+        whole = name in _SHELLS | _CARRIES | _WORD_FOR_WORD or "=" in words[0] or re.search(r"[\"'*?\[]", " ".join(words[:size])) \
+            or second.lower() in _ACTS or re.match(r"-|/[A-Za-z?]{1,2}$", second) and not (second == "-m" and name in _RUNS_A_FILE) or size == 3 and words[2].startswith("-") \
+            or len(words) == 1
+        if name in _ANY_WORDS and not re.search(r"[\"'*?\[=]", words[0]):
+            pattern = words[0] + " *"
+        elif whole:
+            pattern = re.sub(r"([*?\[])", r"[\1]", said)
+        else:
+            pattern = " ".join(words[:size]) + " *"
+        if len(pattern) > 280:
+            return []
+        if pattern not in found:
+            found.append(pattern)
+    return found
 
 
 def deny_prefixes(command: str) -> List[str]:

@@ -72,10 +72,12 @@ class AgentProcess(QObject):
     exited = Signal()
 
     def __init__(self, session: dict, options: dict, directory: Path, api_key: str, parent=None, secrets=None,
-                 spare=None, after=None):
+                 spare=None, after=None, terminal=None):
         """spare(options): a process that waits with its libraries loaded, or None. after: the chat's
-        engine before this one, on its way out: this one starts when that one is gone."""
+        engine before this one, on its way out: this one starts when that one is gone. terminal: the environment
+        of the terminal the chat is written in (console/surroundings.py); None: the app's own."""
         super().__init__(parent)
+        self.terminal = terminal
         self.process = launch(options, self, Path(directory).parent.parent)
         self.buffer = bytearray()
         self.diagnostics = ""
@@ -107,7 +109,7 @@ class AgentProcess(QObject):
         """The process runs: it hears which chat it is for. The app's own windows go along (the window
         may have opened after the process did): the desktop tools never click or type where the
         approval cards and Settings are."""
-        self.write({**self.init, "environment": {
+        self.write({**self.init, **({"terminal": self.terminal} if self.terminal else {}), "environment": {
             "DESKTOP_PILOT_PROTECTED_PIDS": protected_pids(os.environ.get("DESKTOP_PILOT_PROTECTED_PIDS", ""))}})
 
     def start(self):

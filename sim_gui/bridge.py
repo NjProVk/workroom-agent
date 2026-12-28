@@ -25,6 +25,7 @@ from .engine.subagent_questions import at_computer
 from .ready_engines import NEXT_SPARE, SPOKEN, ReadyEngines
 from .terminal_host import TerminalHost
 from .channel_hub import ChannelHub
+from .console.surroundings import Terminals
 from .page_view import to_json
 from .viewers import OF_ONE, Asked, Viewer, of_the_viewer
 from . import lock_desk
@@ -351,6 +352,7 @@ class Bridge(QObject):
         super().__init__(parent)
         self.settings = settings
         self.untold, self.page_there = [], False  # what the user is to hear once there is a page (tell)
+        self.terminals = Terminals()
         self.page = Viewer(lambda channel, raw: (self.response if channel == "r" else self.changed).emit(raw))
         self.viewers, self.viewer = [self.page], self.page  # who looks at the chats, and who of them is being served now
         self.store = Store(settings.directory)
@@ -559,6 +561,19 @@ class Bridge(QObject):
         viewer.send = lambda channel, raw: None  # an answer may still be on its way to them
         if viewer in self.viewers:
             self.viewers.remove(viewer)
+        self.forget_terminals()
+
+    def forget_terminals(self):
+        """The environments no console and no engine has any more."""
+        self.terminals.keep([*(viewer.terminal for viewer in self.viewers), *(options.get("terminal") for options in self.process_options.values())])
+
+    def terminal_of(self, session, args) -> str:
+        """The environment the chat's engine works in, by its name: that of the terminal the message is written in. An engine that is there takes
+        what comes from elsewhere as it is, and goes on as it is while something it left running needs it."""
+        engine = self.process_options.get(session["id"]) if session else None
+        if engine is not None and (not self.viewer.terminal or args.get("automatic") or args.get("scheduled") or self.running_work(session)):
+            return engine.get("terminal") or ""
+        return self.viewer.terminal or (self.terminals.of_chat(session["id"], session.get("parent_id")) if session else "")
 
     @contextmanager
     def serving(self, viewer, paths=None):
@@ -1785,9 +1800,11 @@ class Bridge(QObject):
     def chat_rules(self, session) -> dict:
         """The permission rules of one chat: those of Settings, or a scheme's block's own, and what it inherited."""
         own, inherited = session.get("overrides") or {}, session.get("inherited") or {}
-        return {key: list(dict.fromkeys([*(own.get(key, self.settings.values[key]) if key in OVERRIDABLE else self.settings.values[key]),
-                                         *(inherited.get(key.removeprefix("permission_")) or [])]))
-                for key in ("permission_allow", "permission_ask", "permission_deny")}
+        rules = {key: list(dict.fromkeys([*(own.get(key, self.settings.values[key]) if key in OVERRIDABLE else self.settings.values[key]),
+                                          *(inherited.get(key.removeprefix("permission_")) or [])]))
+                 for key in ("permission_allow", "permission_ask", "permission_deny")}
+        rules["permission_allow"] += [f"run_command({pattern})" for one in session.get("permits") or [] for pattern in dict.fromkeys((one, one.removesuffix(" *")))]
+        return rules
 
     def child_status(self, parent, payload):
         child = self.sessions.get(str(payload.get("session_id", "")).strip())
@@ -2723,6 +2740,8 @@ class Bridge(QObject):
                 self.background(identifier, lambda: self.lock_desk.only_added(session, turns.diff(write)))
             elif method == "deny_always":
                 self.reply(identifier, self.deny_always(args))
+            elif method == "allow_here":
+                self.reply(identifier, self.allow_here(args))
             elif method == "make_shortcut":
                 self.reply(identifier, {"paths": self.make_shortcut()})
             elif method == "open_svg":
@@ -2763,6 +2782,11 @@ class Bridge(QObject):
                 keys = {"mcp_overrides", "workspaces", "active_workspace", "default_project", "new_address"}
                 how = args.get("new_address") if args.get("new_address") in {"new", "change"} else "match"
                 self.reply(identifier, self.update_configuration({k: v for k, v in args.items() if k not in keys}, how))
+            elif method == "terminal":  # a console's environment, for the engines of the chats it writes in. It is kept in no file and told to nobody
+                if self.viewer is self.page:
+                    raise ValueError("Only a terminal has one")
+                self.viewer.terminal = self.terminals.take(args.get("values"))
+                self.reply(identifier, True)
             elif method == "use_temporary":
                 # No project: the next chat gets a temporary folder of its own when it starts.
                 if self.viewer is not self.page:
@@ -3221,6 +3245,8 @@ class Bridge(QObject):
         if not current.get("model_profile") and current.get("model") != (row["values"] if row else values).get("model"):
             # The companies on OpenRouter were chosen among those that serve the model in Settings.
             current.update(openrouter_order=[], openrouter_fallbacks=True)
+        if terminal := self.terminal_of(session, args):
+            current["terminal"] = terminal
         return current
 
     def place_options(self, current, session):
@@ -3951,6 +3977,20 @@ class Bridge(QObject):
         if process is not None:
             process.write({"type": "answer", "id": question["id"], "value": "n"})
         return {"rule": rule}
+
+    def allow_here(self, args):
+        """"Allow such until the end of the chat" on a command's card: this program with any arguments, in this chat alone (chat_rules), and
+        a yes to what the card asks. Which ones they are the engine says (allow_patterns), not whoever answers."""
+        session = self.session(args["id"])
+        question, process = session.get("question") or {}, self.processes.get(session["id"])
+        patterns = (question.get("call") or {}).get("allow")
+        if question.get("id") != args.get("question_id") or not patterns or process is None:
+            raise ValueError("This question is no longer active")
+        session["permits"] = list(dict.fromkeys([*(session.get("permits") or []), *patterns]))
+        self.push_permissions()
+        process.write({"type": "answer", "id": question["id"], "value": "y"})
+        self.mark(session)
+        return {"permits": session["permits"]}
 
     # /goal: the chat works toward a condition, turn after turn ----------------------------------
     def goal_action(self, args):
@@ -5150,7 +5190,7 @@ class Bridge(QObject):
                                         "search_keys": research.service_keys(self.settings.values["research_services"]),
                                         "render_key": self.settings.web_render_key(),
                                         **self.program_hub.secrets(options, session), **self.lock_desk.secrets(options, session)},
-                               spare=self.ready.take_spare, after=after)
+                               spare=self.ready.take_spare, after=after, terminal=self.terminals.of(options.get("terminal")))
         self.ready.prepare(NEXT_SPARE)  # the next chat's, once this one is up
         return process
 
@@ -5163,6 +5203,7 @@ class Bridge(QObject):
         (session.get("stats") or {}).pop("mcp_wait", None)  # what an engine before it waited for
         self.undoing.pop(session["id"], None)
         self.process_options[session["id"]] = dict(options)
+        self.terminals.chats[session["id"]] = options.get("terminal") or ""
         process.event.connect(lambda event, sid=session["id"], proc=process:
                               self.receive(sid, event) if self.processes.get(sid) is proc else None)
         process.exited.connect(lambda sid=session["id"], proc=process: self.process_exited(sid, proc))
@@ -6138,6 +6179,7 @@ class Bridge(QObject):
         if self.processes.get(identifier) is process:
             self.processes.pop(identifier, None)
             self.process_options.pop(identifier, None)
+            self.forget_terminals()
         process.deleteLater()
 
     def export_session(self, rpc, session):

@@ -323,6 +323,34 @@ def test_deny_always_adds_the_rule_answers_the_card_and_reaches_the_engine(tmp_p
 
 
 @ENGINE
+def test_allowed_until_the_end_of_the_chat_holds_in_that_chat_alone(tmp_path):
+    app, bridge, session = bridge_with_chat(tmp_path)
+    other = bridge.store.create(session["project"], {})
+    bridge.sessions[other["id"]] = other
+    process, beside = FakeProcess(), FakeProcess()
+    bridge.processes.update({session["id"]: process, other["id"]: beside})
+    try:
+        call = {"name": "run_command", "args": {"cmd_command": "python scripts/recount.py --all | tail -3"}, "allow": ["python scripts/recount.py *", "tail *"]}
+        bridge.receive(session["id"], {"type": "question", "payload": {"id": "q", "kind": "tool_confirm", "message": "Run?", "call": call}})
+        with pytest.raises(ValueError):
+            bridge.allow_here({"id": session["id"], "question_id": "old"})
+        bridge.allow_here({"id": session["id"], "question_id": "q", "rule": "run_command(rm *)"})  # a rule of the asker's own is not heard
+        assert {"type": "answer", "id": "q", "value": "y"} in process.written
+        rules = ["run_command(python scripts/recount.py *)", "run_command(python scripts/recount.py)", "run_command(tail *)", "run_command(tail)"]
+        assert [row["allow"] for row in process.written if row["type"] == "permission_rules"][-1] == rules
+        assert [row["allow"] for row in beside.written if row["type"] == "permission_rules"][-1] == []
+        assert bridge.settings.values["permission_allow"] == []
+        assert bridge.chat_rules(session)["permission_allow"] == rules  # and an engine started later for this chat has them
+        assert process.written.index({"type": "answer", "id": "q", "value": "y"}) > next(at for at, row in enumerate(process.written) if row["type"] == "permission_rules")
+        bridge.receive(session["id"], {"type": "question_resolved", "payload": {"id": "q"}})
+        bridge.receive(session["id"], {"type": "question", "payload": {"id": "p", "kind": "tool_confirm", "message": "Run?", "call": {"name": "write_file", "args": {"path": "a"}}}})
+        with pytest.raises(ValueError):
+            bridge.allow_here({"id": session["id"], "question_id": "p"})
+    finally:
+        bridge.close()
+
+
+@ENGINE
 def test_always_on_a_local_address_card_keeps_it_and_reaches_running_engines(tmp_path):
     app, bridge, session = bridge_with_chat(tmp_path)
     sid, process = session["id"], FakeProcess()

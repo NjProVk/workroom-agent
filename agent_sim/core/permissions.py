@@ -23,7 +23,7 @@ from typing import Any
 import unicodedata
 from urllib.parse import unquote
 
-from agent_sim.core.command_split import program_name, simple_commands
+from agent_sim.core.command_split import allow_segments, program_name, simple_commands
 
 MODES = frozenset({"default", "plan", "acceptEdits", "bypassPermissions"})
 _ALIASES = {"Bash": "run_command", "PowerShell": "run_command", "Edit": "edit_file",
@@ -559,11 +559,8 @@ def rule_matches(rule: str, name: str, arguments: dict[str, Any], *, for_allow: 
         return True
     if name in _COMMAND_TOOLS:
         command = str(arguments.get("cmd_command", arguments.get("command", ""))).strip()
-        # A command-prefix allow rule is not a shell parser. Never turn an
-        # expression, substitution, redirect or script block into implicit consent.
-        if for_allow and re.search(r"[$`<>(){}]", command):
-            return False
-        segments = [s.strip() for s in re.split(r"[;|&\r\n]+", command) if s.strip()]
+        # A command-prefix allow rule is not a shell parser: what it does not read is no implicit consent.
+        segments = allow_segments(command) if for_allow else [s.strip() for s in re.split(r"[;|&\r\n]+", command) if s.strip()]
         if not segments:
             return False
         any_case = ALLOW_ANY_CASE if for_allow else ANY_CASE
@@ -587,6 +584,18 @@ def rule_matches(rule: str, name: str, arguments: dict[str, Any], *, for_allow: 
         if look.pattern(pattern).fits(look.names_of(arguments[_SENT[name]])):
             return True
     return fnmatchcase(json.dumps(arguments, ensure_ascii=False, sort_keys=True, default=str), pattern)
+
+
+def allowing(rules, name: str, arguments: dict[str, Any]) -> list[str]:
+    """The rules that allow this call: one, or for a line of several commands one for each of them. []: they do not."""
+    for rule in rules:
+        if rule_matches(rule, name, arguments, for_allow=True):
+            return [rule]
+    if name not in _COMMAND_TOOLS or not rules:
+        return []
+    parts = allow_segments(str(arguments.get("cmd_command", arguments.get("command", "")))) or []
+    held = [next((rule for rule in rules if rule_matches(rule, name, {"cmd_command": part}, for_allow=True)), None) for part in parts]
+    return list(dict.fromkeys(held)) if held and None not in held else []
 
 
 @lru_cache(maxsize=512)
@@ -869,9 +878,8 @@ def check_tool_permission(name: str, arguments: dict[str, Any], *, read_only: bo
         return PermissionDecision("deny" if context.avoid_permission_prompts else "ask",
                                   UsersWord(f"Confirmation required by rule: {look.unsure[0]} (the folder {look.unsure[1]} is too large to look "
                                             "through, and files the rule closes may be in it)"), explicit=True)
-    for rule in context.allow_rules:
-        if rule_matches(rule, name, arguments, for_allow=True):
-            return PermissionDecision("allow", f"Allowed by rule: {rule}", explicit=True)
+    if rules := allowing(context.allow_rules, name, arguments):
+        return PermissionDecision("allow", f"Allowed by rule: {', '.join(rules)}", explicit=True)
     if read_only or is_call_granted(name, arguments):
         return PermissionDecision("allow")
     if context.mode == "acceptEdits" and name in _EDIT_TOOLS and _inside_git_folder(name, arguments):

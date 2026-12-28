@@ -140,6 +140,7 @@ CALL_ID = re.compile(r"\s*·\s*[^·#\n]{1,24}#\S+")
 
 
 COMMAND_SHOWN = 4000  # characters of a command a card shows; a longer one says how much is left
+COMMAND_WHOLE = 200_000  # and goes along whole for a terminal, where it is scrolled (sim_gui/console/asking.py)
 
 
 def shown_argument(value):
@@ -296,7 +297,8 @@ def question_view(message, command=None, mcp=None, call=None, reason="", plan=No
         rows = [row for row in rows if row[1] != tool and not row[1].endswith("__" + tool)]
     if arguments is not None:
         rows += [[str(name), shown_argument(value)] for name, value in arguments.items()]
-    return {"title": title, "rows": rows, "notes": notes, "options": options, "args": len(arguments or ()), **({"diff": change} if change else {})}
+    return {"title": title, "rows": rows, "notes": notes, "options": options, "args": len(arguments or ()), **({"diff": change} if change else {}),
+            **({"command": command} if command and COMMAND_SHOWN < len(command) <= COMMAND_WHOLE else {})}
 
 
 def result_text(content) -> str | None:

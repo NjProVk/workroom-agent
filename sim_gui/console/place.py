@@ -5,6 +5,7 @@ The folder alone gives the socket's name, so a console and the app find each oth
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 from pathlib import Path
 import sys
@@ -60,3 +61,27 @@ def is_own(path: Path) -> bool:
         return False
     import stat
     return about.st_uid == os.getuid() and not stat.S_ISLNK(about.st_mode) and not about.st_mode & 0o077
+
+
+def language_of(folder: Path) -> str:
+    """The language chosen in the app, before the app itself can say it; "": none is."""
+    try:
+        chosen = json.loads((folder / "settings.json").read_text(encoding="utf-8")).get("language")
+    except (OSError, ValueError, AttributeError):
+        return ""
+    return chosen if isinstance(chosen, str) else ""
+
+
+def branch_of(folder: Path) -> str:
+    """The branch the folder's git is on, read from its own file: git itself may take a while. "": no git, or no branch."""
+    for home in (folder, *folder.parents):
+        git = home / ".git"
+        try:
+            if git.is_file():  # a working copy beside the main one, or a submodule
+                git = home / git.read_text(encoding="utf-8").partition("gitdir:")[2].strip()
+            if (git / "HEAD").is_file():
+                head = (git / "HEAD").read_text(encoding="utf-8", errors="replace").strip()
+                return head.removeprefix("ref: refs/heads/") if head.startswith("ref: refs/heads/") else ""
+        except OSError:
+            return ""
+    return ""
