@@ -96,7 +96,8 @@ window.ServedPage = (() => {
     };
 
     // A path of the other computer ----------------------------------------------------------------------------------------
-    async function path({ kind = "file", what = "", start = "" }) {
+    /* wrong: what was not there under the path that was written before. */
+    async function path({ kind = "file", what = "", start = "", wrong = "" }) {
       const { t } = host, body = document.createElement("div"), many = kind === "files";
       body.className = "setting-field served-path";
       const field = document.createElement(many ? "textarea" : "input");
@@ -104,6 +105,7 @@ window.ServedPage = (() => {
       if (many) field.rows = 4;
       const label = Object.assign(document.createElement("label"), { htmlFor: field.id, textContent: t({ folder: "servedFolder", save: "servedSave", files: "servedFiles" }[kind] || "servedFile") });
       body.append(label, field);
+      if (wrong) body.append(Object.assign(document.createElement("small"), { className: "field-error", role: "alert", textContent: wrong }));
       field.addEventListener("keydown", (event) => {
         if (event.key !== "Enter" || many) return;
         event.preventDefault();
@@ -124,8 +126,16 @@ window.ServedPage = (() => {
         const what = String(error.wrong?.values?.what);
         if (error.wrong?.key === "servedOpensNothing" && /^https?:/i.test(what)) return own.open_url({ url: what });
         if (!String(error.wrong?.key).startsWith("pathWanted")) throw error;
-        const paths = await path(error.wrong.values || {});
-        return paths ? ask(method, args, paths) : null;
+        for (let about = error.wrong.values || {}; ;) {
+          const paths = await path(about);
+          if (!paths) return null;
+          try {
+            return await ask(method, args, paths);
+          } catch (refused) {
+            if (!["pathNoFile", "trayNoFolder"].includes(refused.wrong?.key)) throw refused;
+            about = { ...about, start: paths.join("\n"), wrong: refused.message };
+          }
+        }
       }
     }
 

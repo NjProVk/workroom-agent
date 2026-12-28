@@ -192,6 +192,11 @@ def test_the_folder_and_the_open_chat_are_there_after_a_reload(drive, tmp_path):
         page.locator('[data-action="project"]:visible').first.click()
         field = page.locator("#served-path")
         expect(field).to_have_value(str(shop))
+        field.fill(str(tmp_path / "othr"))
+        field.press("Enter")
+        # A slip is told of in place, and what was typed is there to be mended.
+        expect(page.locator(".served-path [role=alert]")).to_contain_text("Такой папки нет: ")
+        expect(field).to_have_value(str(tmp_path / "othr"))
         field.fill(str(other))
         field.press("Enter")
         expect(where).to_contain_text("other")

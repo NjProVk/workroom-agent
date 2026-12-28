@@ -154,6 +154,23 @@ def test_a_window_of_the_system_is_a_path_that_is_asked_for(desk, tmp_path):
     assert refused["key"] == "servedOpensNothing" and refused["values"] == {"what": "https://example.com/doc"}
 
 
+def test_a_path_is_taken_as_people_type_it(desk, tmp_path, monkeypatch):
+    """"~" is the home folder, and a name alone is in it: not in the folder the app happens to run in. One that leads nowhere is told of."""
+    app, _bridge, session, served = desk
+    home = tmp_path / "home"
+    (home / "notes").mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    page = Page(app, served, code=served.state()["url"].rpartition("#")[2])
+    start = page.ask("export", id=session["id"])["wrong"]["values"]["start"]
+    assert start.startswith(str(home)) and start.endswith(".md") and page.ask("open_text_file")["wrong"]["values"]["start"] == str(home)
+    for typed, there in (("~/notes/one.md", home / "notes" / "one.md"), ("two.md", home / "two.md")):
+        assert page.ask("export", paths=[typed], id=session["id"])["result"]["path"] == str(there) and there.is_file()
+    for method, typed, key, where in (("export", "~/gone/x.md", "trayNoFolder", home / "gone"), ("choose_project", "~/gone", "trayNoFolder", home / "gone"), ("open_text_file", "gone.json", "pathNoFile", home / "gone.json")):
+        assert page.ask(method, paths=[typed], id=session["id"])["wrong"] | {"values": None} == {"key": key, "values": None, "field": "", "row": None, "tab": ""}, method
+        assert page.ask(method, paths=[typed], id=session["id"])["wrong"]["values"] == {"path": str(where)}
+
+
 def test_a_window_over_an_app_without_a_screen_is_asked_for_paths_too(tmp_path, monkeypatch):
     """Started from an SSH line, the app has no screen; then somebody opens it at the computer. A dialog of its own would open nowhere, and wait."""
     from sim_gui import bridge as bridge_module
