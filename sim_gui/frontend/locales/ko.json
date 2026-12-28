@@ -3532,7 +3532,7 @@
   "voiceApi_whispercpp": "whisper.cpp",
   "voiceApi_openai": "OpenAI와 같은 API를 쓰는 다른 프로그램",
   "voiceUrl": "음성 인식 주소",
-  "voiceUrlHelp": "일반적인 주소가 입력되어 있습니다. 프로그램이 다른 주소에서 실행된다면 바꾸세요.",
+  "voiceUrlHelp": "보통 {address}입니다. 프로그램이 다른 주소에서 실행된다면 바꾸세요.",
   "voiceLanguage": "언어",
   "voiceLanguageAuto": "자동 감지",
   "voiceModel": "모델",

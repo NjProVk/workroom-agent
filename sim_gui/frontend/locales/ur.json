@@ -3553,7 +3553,7 @@
   "voiceApi_whispercpp": "whisper.cpp",
   "voiceApi_openai": "دوسرا، OpenAI جیسے API والا",
   "voiceUrl": "شناخت کا پتہ",
-  "voiceUrlHelp": "عام پتہ پہلے سے درج ہے۔ اگر پروگرام کسی اور پتے پر چلتا ہے تو اسے بدلیں۔",
+  "voiceUrlHelp": "عموماً {address}۔ اگر پروگرام کسی اور پتے پر چلتا ہے تو اسے بدلیں۔",
   "voiceLanguage": "زبان",
   "voiceLanguageAuto": "خود پہچانیں",
   "voiceModel": "ماڈل",

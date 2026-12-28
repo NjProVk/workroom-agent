@@ -3532,7 +3532,7 @@
   "voiceApi_whispercpp": "whisper.cpp",
   "voiceApi_openai": "Chương trình khác, có API giống của OpenAI",
   "voiceUrl": "Địa chỉ nhận dạng",
-  "voiceUrlHelp": "Địa chỉ thường dùng đã được điền sẵn. Hãy đổi nếu chương trình chạy ở địa chỉ khác.",
+  "voiceUrlHelp": "Thường là {address}. Hãy đổi nếu chương trình chạy ở địa chỉ khác.",
   "voiceLanguage": "Ngôn ngữ",
   "voiceLanguageAuto": "Tự nhận biết",
   "voiceModel": "Mô hình",

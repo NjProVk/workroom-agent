@@ -3553,7 +3553,7 @@
   "voiceApi_whispercpp": "whisper.cpp",
   "voiceApi_openai": "অন্য প্রোগ্রাম, OpenAI-এর মতো API",
   "voiceUrl": "শনাক্তকরণের ঠিকানা",
-  "voiceUrlHelp": "প্রচলিত ঠিকানাটি বসানো আছে। প্রোগ্রামটি অন্য ঠিকানায় চললে বদলে দিন।",
+  "voiceUrlHelp": "সাধারণত {address}। প্রোগ্রামটি অন্য ঠিকানায় চললে বদলে দিন।",
   "voiceLanguage": "ভাষা",
   "voiceLanguageAuto": "নিজে থেকে শনাক্ত করুন",
   "voiceModel": "মডেল",

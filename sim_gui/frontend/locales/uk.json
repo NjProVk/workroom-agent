@@ -3595,7 +3595,7 @@
   "voiceApi_whispercpp": "whisper.cpp",
   "voiceApi_openai": "Інша, з API як в OpenAI",
   "voiceUrl": "Адреса розпізнавання",
-  "voiceUrlHelp": "Звичайну адресу вже підставлено. Змініть її, якщо програма працює за іншою.",
+  "voiceUrlHelp": "Зазвичай це {address}. Змініть, якщо програма працює за іншою адресою.",
   "voiceLanguage": "Мова",
   "voiceLanguageAuto": "Визначати автоматично",
   "voiceModel": "Модель",

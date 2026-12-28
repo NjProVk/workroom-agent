@@ -248,10 +248,13 @@ def question_view(message, command=None, mcp=None, call=None, reason="", plan=No
     if command:
         command = str(command)
         if command in text:
-            text = text.replace(command, "", 1)
+            before, _, after = text.partition(command)
         else:  # shown a little differently: its lines go, wherever they stand
-            parts = {line.strip() for line in command.splitlines() if line.strip()}
-            text = "\n".join(line for line in text.splitlines() if line.strip() not in parts)
+            parts, given = {line.strip() for line in command.splitlines() if line.strip()}, text.splitlines()
+            at = next((index for index, line in enumerate(given) if line.strip() in parts), len(given))
+            before, after = "\n".join(given[:at]), "\n".join(line for line in given[at:] if line.strip() not in parts)
+        # The line that led to it ("Run in the console (timeout 60 s):") leads to nothing now.
+        text = re.sub(r"\s*[:：]\s*$", "", before) + "\n" + after
     title, lines, options = "", [], {}
     for raw in text.splitlines():
         line = CALL_ID.sub("", raw).strip()
