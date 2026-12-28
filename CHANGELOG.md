@@ -6,66 +6,126 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+The app comes to your terminal: `workroom` opens the chats of the window in any folder, over SSH too. And one request can
+be switched off, or said anew, without losing what came after it. The main things:
+
+- **In your terminal**: the same chats, models, rules and locks as in the window, one task for a script, and the window
+  itself in your browser from a server.
+- **An eye on every request**: close it, and only the lines of that request leave your files.
+- **Keys of your own** for anything the app does.
+- **Your files**: what a command of the agent destroys can be brought back, `.env` too, and the agent no longer writes
+  over what you changed meanwhile.
+- **A press does what you meant**: buttons do not move under the pointer, and nothing is allowed that could not be read
+  first.
+- **Webhooks, schemes and teams** never commit or push your own work, stop where they should, and wait for their
+  subagents.
+- **Speed**: with locks on, the agent's browser opens a page as fast as the site does, and the first command in a large
+  project starts four times sooner.
+
 ### Added
 
-- A request can be switched off by itself. Under an answer that changed files stands a card with an eye: it takes the lines
-  of that request out of your files and brings them back, while everything you asked for since stays. No model and no Git are
-  needed, Ctrl+Z takes the press back, and what you changed yourself in an editor stays.
-- When later requests are built on it, the app says which and why, and you choose: the agent takes out only this one in one
-  turn, all of them are switched off together, or everything stays. The answer can be kept for good.
-- An old request can be reworded: the agent changes only what that request made, and nothing after it is lost. The message goes
-  to the end of the chat, so the cache of the model server stays. Arrows on the card lead between the earlier words and the new.
-- If the agent touches lines of other requests on the way, the card shows them, and you can give them back without a model.
-- A change of a file is easier to read. Where a part of it stands is said in words, "Lines 3–9" or "New file", in a band apart
-  from the code, and not as `@@ -3,6 +3,7 @@`: in the card that asks, the changes of a chat, the files of a turn, the review by
-  parts and on the phone. `=>` and `!=` are no longer drawn there as one sign.
-- The list of chats says how many subagents of each chat are working now, in words under its title ("shop · 3 subagents"), and
-  the chat's circle turns until the last one is done. A chat whose main agent had answered while its subagents went on looked
-  asleep. A collapsed workspace says what goes on in it: an agent works, a chat waits for an answer, a new answer has come.
-- Keyboard shortcuts of your own, at the top of Settings → Keyboard shortcuts. A key does what any line of the command palette
-  does, opens a setting or turns it on and off, opens a chat, a folder, a link, a scheme or an action, runs a scheduled task, or
-  puts a text of yours into the message box. A key that is taken says by what and offers free ones nearby. The command palette
-  gives a key to the line you are on, and F1 lists yours first.
+#### In a terminal
+
+- `workroom` opens the app in the terminal you are in, in the folder you are in. The chats, models, rules, locks and MCP
+  servers are those of the window, which can stay open beside it: what is written in one is there in the other. Nothing is
+  set up a second time, and no window opens.
+- It works over SSH as it does at home. When the line breaks in the middle of a task, the agent goes on, and `workroom
+  continue` takes the chat up where it is now.
+- Only a digit answers the agent's question there. The card shows the whole change or the whole command, Enter allows
+  nothing, and what you were typing when the question came stays in the message.
+- `workroom run "..."` does one task for a script: the answer goes to stdout and the work to stderr, `--allow` names what
+  it may do without asking, `--timeout` and `--json` do what they say, and the exit code tells how it ended.
+- `workroom --plain` writes line by line and draws nothing over: for a screen reader, or a terminal that can do no more.
+- The command `workroom` comes with every copy of the app. The Windows installer puts it on your PATH (a tick on its
+  page), `setup.bat`, `./setup.sh` and `./install-desktop-entry.sh` add it to your terminals too, and Settings → About
+  adds it to any other copy and takes it away again.
+- The app in the terminal alone, for a server or a small machine: `./setup.sh --console` (`setup.bat --console`) takes
+  about 750 MB instead of 1.6 GB, without the window and without the libraries of a desktop. Where Qt has no packages, on
+  an older Linux or on ARM, `./setup.sh` installs the plain console, which does without it.
+
+#### One request at a time
+
+- A request can be switched off by itself. Under an answer that changed files stands a card with an eye: it takes the
+  lines of that request out of your files and brings them back, while everything you asked for since stays. No model and
+  no Git are needed, Ctrl+Z takes the press back, and what you changed yourself in an editor stays.
+- When later requests are built on it, the app says which and why, and you choose: the agent takes out only this one in
+  one turn, all of them are switched off together, or everything stays. The answer can be kept for good.
+- An old request can be reworded: the agent changes only what that request made, and nothing after it is lost. The message
+  goes to the end of the chat, so the cache of the model server stays. Arrows on the card lead between the earlier words
+  and the new.
+- If the agent touches lines of other requests on the way, the card shows them, and you can give them back without a
+  model.
+
+#### Chats and keys
+
+- Keyboard shortcuts of your own, at the top of Settings → Keyboard shortcuts. A key does what any line of the command
+  palette does, opens a setting or turns it on and off, opens a chat, a folder, a link, a scheme or an action, runs a
+  scheduled task, or puts a text of yours into the message box. A key that is taken says by what and offers free ones
+  nearby. The command palette gives a key to the line you are on, and F1 lists yours first.
 - Two new commands for them: "Previous chat" goes there and back between two chats, and "The chat that waits for you" goes
   first to one that asks for your permission, then to one with a new answer.
-- The command `workroom` comes with every copy of the app. The Windows installer puts it on your PATH (a tick on its page),
-  `setup.bat`, `./setup.sh` and `./install-desktop-entry.sh` add it to your terminals too, and Settings → About adds it to any
-  other copy and takes it away again.
-- The app in the terminal alone, for a server or a small machine: `./setup.sh --console` (`setup.bat --console`) takes about
-  750 MB instead of 1.6 GB, without the window and without the libraries of a desktop. Where Qt has no packages, on an older
-  Linux or on ARM, `./setup.sh` installs the plain console, which does without it.
-- The console in a script: `--single "message"` ends by itself, and its exit code says whether the message was answered.
-  `--model NAME` picks the model of one run.
+- The list of chats says how many subagents of each chat are working now, in words under its title ("shop · 3 subagents"),
+  and the chat's circle turns until the last one is done. A chat whose main agent had answered while its subagents went on
+  looked asleep. A collapsed workspace says what goes on in it: an agent works, a chat waits for an answer, a new answer
+  has come.
+- A change of a file is easier to read. Where a part of it stands is said in words, "Lines 3–9" or "New file", in a band
+  apart from the code, and not as `@@ -3,6 +3,7 @@`: in the card that asks, the changes of a chat, the files of a turn,
+  the review by parts and on the phone. `=>` and `!=` are no longer drawn there as one sign.
+
+#### The plain console
+
+- The engine's own console in a script: `--single "message"` ends by itself, and its exit code says whether the message
+  was answered. `--model NAME` picks the model of one run.
 
 ### Changed
 
-- Ctrl+Enter sends a message too, whichever key you chose for sending, and so does the Enter of the number keys: in the message
-  box, to a subagent and in the chat beside. In a form or a small window with a text of several lines it presses the main button.
-- A press lands on what you aimed at, or on nothing. When another button comes under a pointer that rests (a row is gone, a
-  page has changed), it takes no press for its first second, and a question in a chat or on the phone takes no answer before
-  it can be read. "Next" ten times in a row and a switch pressed twice work as before. A double click could allow a command
-  of another chat that nobody had read, delete a second row, switch another device off, or let webhooks in.
+#### The window
+
+- A press lands on what you aimed at, or on nothing. When another button comes under a pointer that rests (a row is gone,
+  a page has changed), it takes no press for its first second, and a question in a chat or on the phone takes no answer
+  before it can be read. "Next" ten times in a row and a switch pressed twice work as before. A double click could allow a
+  command of another chat that nobody had read, delete a second row, switch another device off, or let webhooks in.
+- Ctrl+Enter sends a message too, whichever key you chose for sending, and so does the Enter of the number keys: in the
+  message box, to a subagent and in the chat beside. In a form or a small window with a text of several lines it presses
+  the main button.
 - While the agent works, the button that stops it is always there, beside the one that sends, and says what it does and by
-  which key: "Stop · Ctrl+P". With a word in the message box there was nothing to stop the agent with. Enter in an empty box
-  no longer stops it.
-- Nothing runs away from the pointer. What you open in a chat grows down from the line you pressed; the list of chats keeps
-  its order while the mouse moves over it; choosing chats, a switch in Settings, "+" and "−" of the interface's scale, a
-  device, a proxy, and the words you take in a lesson leave everything else where it was.
+  which key: "Stop · Ctrl+P". With a word in the message box there was nothing to stop the agent with. Enter in an empty
+  box no longer stops it.
+- Nothing runs away from the pointer. What you open in a chat grows down from the line you pressed; the list of chats
+  keeps its order while the mouse moves over it; choosing chats, a switch in Settings, "+" and "−" of the interface's
+  scale, a device, a proxy, and the words you take in a lesson leave everything else where it was.
 - What is typed in a window is thrown away only at your word, whether you press Esc, the cross or beside it: a chat's name
   and description, a new workspace, a task of the queue, a project's check, the task of a scheme's run, a page for the
   library, a key in the first setup, a pasted theme.
-- The folder button of an open chat says "New chat in another folder", and what stands in the message box goes along into the
-  new chat. The chat and the text used to be gone.
-- When a project's folder was renamed or moved, its chats say so at the top, with a button to show where it is now. They go
-  on there together with the project's locks, memory, library, queue, schedules, webhooks, schemes, checks and programs, and
-  the agent hears of the new place. Such chats could only be read. The app recognizes a renamed folder by itself: the button
-  names the new place, and a chat started there brings the project along, so what a lock closed stays closed under the new name.
+- Enter in a one-line field saves in a small window and finishes a form of Settings. The keyboard keeps its place when a
+  list or a card is drawn anew: Enter on the eye under an answer works every time, and after an answered question you type
+  into the message box.
+- A question asked by a second press (undo a turn, remove a skill, close the agent's browser) stands on the button in
+  words. Deleting or overwriting a settings profile, and taking off a lock, ask in a window.
+- Messages of the app cover no buttons: in a window that fills the screen they stand in the free middle of its head. What
+  is wrong with a theme, a lock, a secret or a device's label is said under the field.
+- The palette, the search of Settings and the list for a key of your own find things by what people call them, in all 15
+  languages: "dark" finds the theme, "updates" the About page, "hotkeys" the shortcuts, "API key" the connection.
+- Fields for a time, a date and a number are written the way of the app's language (23:05 and 27.12.2026 in a Ukrainian
+  window), not the browser's.
+- On the phone "Changes" and "Stop" keep their places, and the page of changes shows the files of the last turn first:
+  those that "Revert this turn" puts back.
+
+#### Chats, projects and models
+
+- The folder button of an open chat says "New chat in another folder", and what stands in the message box goes along into
+  the new chat. The chat and the text used to be gone.
+- When a project's folder was renamed or moved, its chats say so at the top, with a button to show where it is now. They
+  go on there together with the project's locks, memory, library, queue, schedules, webhooks, schemes, checks and
+  programs, and the agent hears of the new place. Such chats could only be read. The app recognizes a renamed folder by
+  itself: the button names the new place, and a chat started there brings the project along, so what a lock closed stays
+  closed under the new name.
 - A chat on a branch of its own that is deleted for good takes its working copy of the project along, and the branch too
-  unless some of its work is nowhere else. Work that was never merged is named first, and you choose whether it stays in Git;
-  so are files that Git does not see. Every such chat left its copy on the disk for ever.
-- A damaged database of chats no longer keeps the app from opening: what can be read of it goes on, the rest comes from the
-  last daily copy, the damaged file is put aside, and the app says how much was saved. The agent's memory and your studies
-  have daily copies now too.
+  unless some of its work is nowhere else. Work that was never merged is named first, and you choose whether it stays in
+  Git; so are files that Git does not see. Every such chat left its copy on the disk for ever.
+- A damaged database of chats no longer keeps the app from opening: what can be read of it goes on, the rest comes from
+  the last daily copy, the damaged file is put aside, and the app says how much was saved. The agent's memory and your
+  studies have daily copies now too.
 - The project library follows its files: one that changed is read again before the agent searches in it. The agent went on
   answering from the old text. A document whose file a lock has closed since is given to no model the lock keeps out, a
   fallback model or a subagent on another server among them, and its words go to no such server for the search by meaning.
@@ -76,36 +136,71 @@ All notable changes to Workroom Agent are listed here. The format follows
 - "Use for chats" of a model server that does not run asks whether to start it, and says when the chats work with it. A
   server left to work when the app closes is known at the next start, with its "Stop".
 - A chat put in the archive says so, with "Bring back" beside it, and an archived chat that is open says it at the top.
-- The palette, the search of Settings and the list for a key of your own find things by what people call them, in all 15
-  languages: "dark" finds the theme, "updates" the About page, "hotkeys" the shortcuts, "API key" the connection.
-- Enter in a one-line field saves in a small window and finishes a form of Settings. The keyboard keeps its place when a list
-  or a card is drawn anew: Enter on the eye under an answer works every time, and after an answered question you type into
-  the message box.
-- A question asked by a second press (undo a turn, remove a skill, close the agent's browser) stands on the button in words.
-  Deleting or overwriting a settings profile, and taking off a lock, ask in a window.
-- Messages of the app cover no buttons: in a window that fills the screen they stand in the free middle of its head. What is
-  wrong with a theme, a lock, a secret or a device's label is said under the field.
-- On the phone "Changes" and "Stop" keep their places, and the page of changes shows the files of the last turn first: those
-  that "Revert this turn" puts back.
-- Fields for a time, a date and a number are written the way of the app's language (23:05 and 27.12.2026 in a Ukrainian
-  window), not the browser's.
-- The console says at the start which folder it works in, and when nothing is set up yet or the model's server does not answer,
-  what to write and in which file. `/set-project` moves the console it is typed in and no other.
-- Ctrl+C in the console stops the answer and no longer closes the program; in the message line it clears what is typed, and a
-  second one leaves. What you wrote while the agent worked stays in the message line, and an answer cut off by the end of the
-  program stays in the saved conversation. On leaving, the console asks about a command the agent left running in the background,
-  which used to go on unseen.
-- The console and its `--help` speak the 15 languages of the app throughout.
-- The MCP servers that come with the app connect to the console by their name alone: `{"network": {}}`.
+
+#### The plain console
+
+- The plain console (`--cli`) says at the start which folder it works in, and when nothing is set up yet or the model's
+  server does not answer, what to write and in which file. `/set-project` moves the console it is typed in and no other.
+- Ctrl+C there stops the answer and no longer closes the program; in the message line it clears what is typed, and a
+  second one leaves. What you wrote while the agent worked stays in the message line, and an answer cut off by the end of
+  the program stays in the saved conversation. On leaving, it asks about a command the agent left running in the
+  background, which used to go on unseen.
+- It and its `--help` speak the 15 languages of the app throughout.
+- The MCP servers that come with the app connect to it by their name alone: `{"network": {}}`.
 
 ### Fixed
 
-- A ready build works with its own packages alone. A Python 3.12 of your own with other versions of the same packages
-  (`pip install --user`), or a folder in `PYTHONPATH`, came first, and the app could fail to start or work with somebody else's
-  library. Your commands, hooks and MCP servers have the variable as before.
-- The AppImage no longer hands its own name on to what zsh starts from it.
-- After a run of a webhook or a scheme, the commit never takes your own work for the run's. When Git had not answered as the
-  run began, everything you had changed went into the commit.
+#### Your files and Git
+
+- "Delete its branch" in a chat's menu no longer empties a folder of your project. When `node_modules` or another folder
+  had been linked into the chat's working copy (a junction on Windows), Git went through the link and deleted the files
+  behind it.
+- A file in another encoding (cp1251, cp866, cp1252 and others) keeps it, and its line ends, when the agent edits it. The
+  agent's words became question marks there, and it said that all was done.
+- The agent no longer writes a whole file over what you, another chat, or a subagent changed in it since it was read. It
+  is shown the change first, and writes again with it in mind.
+- `.env` and other small files that Git ignores are copied before a console command too. A `git clean -fdx` by the agent,
+  or the example copied over `.env`, took the only copy of your keys, and "Revert this turn" said that nothing had
+  changed.
+- A file that another chat or a subagent wrote while a console command ran is no longer put down to the command: reverting
+  that turn took the other's work out of the folder.
+- After a command that changes `.gitignore`, such as `git checkout` of another branch, "Revert this turn" leaves the logs
+  and data that lay in the folder all along.
+- "Revert this turn" brings back the files the agent deleted with its own tool, and works for a turn in which the agent
+  made a file for a check and put it away. Such a file is no longer counted among the turn's changes either.
+- "Revert this turn" covers repositories inside the project and the workspace's other folders, and says before you press
+  what it cannot bring back.
+- What the agent deletes no longer stays inside the project, where Git could take a deleted key. Reverting the turn brings
+  it back, very large folders too.
+- One file that another program holds, or that belongs to somebody else, no longer leaves the whole project without copies
+  before console commands.
+- In a large project the first console command of a chat no longer waits long for the copies: 24 seconds became 6 in a
+  project of ten thousand files.
+- "Merge its branch into the project" no longer throws away a merge, a rebase or a cherry-pick of your own that is not
+  finished.
+- The window with a project's instructions opens a long file whole, saves it whole and in its own encoding, and does not
+  write over what the agent added meanwhile. It cut the file at its limit and saved the rest away.
+- "Delete forever" deletes: the copies of the project's files a chat kept for reverting, with the keys in `.env`, stayed
+  on the disk.
+- When a request could not be switched off and a file could not be put back either, the app names the file and puts it
+  back once it is free. It said that nothing had changed.
+- A chat deleted while one of its files was open comes back from the trash whole. It came back without half of its folder.
+- The queue, the watchers, the actions, the courses and what chats agreed on survive a file that another program holds
+  while the app starts. They came up empty, and the next change wrote that over them.
+
+#### Locks and approvals
+
+- Deleting a folder is no longer a way around a lock on a file in it.
+- The card that asks about a change of a file shows all of it, in one scroll. It showed the first 320 characters, cut
+  inside a line, and you approved the rest unseen. A main agent that answers for its subagents judged by the same 320
+  characters.
+- A subagent that asks for your permission after the main agent has answered marks its chat in the list as waiting for
+  you. The chat looked free there.
+
+#### Webhooks, schemes, the queue and the schedule
+
+- After a run of a webhook or a scheme, the commit never takes your own work for the run's. When Git had not answered as
+  the run began, everything you had changed went into the commit.
 - With nothing new from the run nothing is pushed: your own commits, which you had not pushed yet, went out with it. When
   they do go along with the run's commit, the report says how many.
 - A command after the run (a deploy) is not run when the commit, the push or the command before it failed.
@@ -114,100 +209,81 @@ All notable changes to Workroom Agent are listed here. The format follows
   waited was begun; work sent back by a check counts as a turn now, so a check that never passes ends the run.
 - A team whose leader cannot be written to (its connection is gone, its folder was removed) ends and says why. It was
   "running" for ever.
-- What a search in Settings, in the list of chats or of models has just brought under the pointer can be pressed at once. The
-  press was taken for one that missed.
-- Esc right after a settings profile was saved no longer asks whether to throw its name away.
-- When a request could not be switched off and a file could not be put back either, the app names the file and puts it back
-  once it is free. It said that nothing had changed.
-- With locks on, the agent's browser opens a page as fast as the site does. On Windows the lock read a page's address,
-  `https://site/page`, as a folder another computer shares (`//site/page`) and asked Windows about it before every page and
-  every command with an address in it. That took 20 to 45 seconds, and offered that computer your Windows sign-in.
-  Now nothing on another computer is looked at: a closed name counts there by its name alone. A network disk with your project
-  or with a file you closed is looked at as before, and a command with a pattern (`Z:\docs\*`) is stopped there too.
-- "Delete its branch" in a chat's menu no longer empties a folder of your project. When `node_modules` or another folder had been
-  linked into the chat's working copy (a junction on Windows), Git went through the link and deleted the files behind it.
-- A chat no longer goes back to its middle when you scroll down. After a call with a long answer had been opened and folded,
-  the list went no further than the height it had then, on screens at 150% and above most often.
-- A file in another encoding (cp1251, cp866, cp1252 and others) keeps it, and its line ends, when the agent edits it. The
-  agent's words became question marks there, and it said that all was done.
-- The window with a project's instructions opens a long file whole, saves it whole and in its own encoding, and does not
-  write over what the agent added meanwhile. It cut the file at its limit and saved the rest away.
-- "Merge its branch into the project" no longer throws away a merge, a rebase or a cherry-pick of your own that is not
-  finished.
-- "Delete forever" deletes: the copies of the project's files a chat kept for reverting, with the keys in `.env`, stayed on
-  the disk.
-- What the agent deletes no longer stays inside the project, where Git could take a deleted key. Reverting the turn brings it
-  back, very large folders too.
-- "Revert this turn" covers repositories inside the project and the workspace's other folders, and says before you press what
-  it cannot bring back.
-- A chat deleted while one of its files was open comes back from the trash whole. It came back without half of its folder.
-- The queue, the watchers, the actions, the courses and what chats agreed on survive a file that another program holds while
-  the app starts. They came up empty, and the next change wrote that over them.
-- Deleting a folder is no longer a way around a lock on a file in it.
-- A scheduled task that you switch on, or give another time, starts at its next hour and not at once for the one that has
-  passed. One that waits for a busy chat does not start if it was switched off meanwhile.
 - Webhooks, schemes and the queue wait for the subagents of the chat they started. A webhook closed the engine under them,
   and the next block of a scheme began without what they had found.
-- Stopping a scheme while a block is starting no longer leaves its chat "starting" for ever, and deleting a scheme stops its
-  run, which went on unseen.
-- The window no longer stands still while a copy of a large project is made for a chat's own branch, or while a deleted model
-  server is being stopped.
+- Stopping a scheme while a block is starting no longer leaves its chat "starting" for ever, and deleting a scheme stops
+  its run, which went on unseen.
+- A scheduled task that you switch on, or give another time, starts at its next hour and not at once for the one that has
+  passed. One that waits for a busy chat does not start if it was switched off meanwhile.
+
+#### The agent, its browser and subagents
+
+- With locks on, the agent's browser opens a page as fast as the site does. On Windows the lock read a page's address,
+  `https://site/page`, as a folder another computer shares (`//site/page`) and asked Windows about it before every page
+  and every command with an address in it. That took 20 to 45 seconds, and offered that computer your Windows sign-in. Now
+  nothing on another computer is looked at: a closed name counts there by its name alone. A network disk with your project
+  or with a file you closed is looked at as before, and a command with a pattern (`Z:\docs\*`) is stopped there too.
+- A console command that changes nothing no longer waits for Git: 0.04 instead of 0.3 seconds in a project of five
+  thousand files.
+- Closing the app while only subagents work asks first, as it does for a working chat. It closed at once, and their work
+  was lost.
+- When the app goes away in the middle, subagents left at work by a main agent that had answered are marked as
+  interrupted. They counted as working for ever, and such a chat could not be deleted.
+- When the model's server refuses while the agent plans, the turn ends with the reason. The server's error could become
+  the plan.
+- A plan made before the work is no longer counted as a tool call.
+
+#### The window and the phone
+
+- A chat no longer goes back to its middle when you scroll down. After a call with a long answer had been opened and
+  folded, the list went no further than the height it had then, on screens at 150% and above most often.
+- What a search in Settings, in the list of chats or of models has just brought under the pointer can be pressed at once.
+  The press was taken for one that missed.
+- A shortcut held down does its work once, and the browser under the app gets nothing of it. Ctrl+P held a little longer
+  opened the print window over the app, and a held Enter left empty lines in the message box.
+- The command palette marks one line, the one Enter runs. The line under the mouse looked chosen as well.
+- A double click on "Send" sends the message once. It took it back at once.
+- Words typed right after another folder was chosen are kept.
+- Esc right after a settings profile was saved no longer asks whether to throw its name away.
+- The window no longer stands still while a copy of a large project is made for a chat's own branch, or while a deleted
+  model server is being stopped.
 - The phone page and the webhooks take their port alone. When another program answers there, Settings say that the port is
   taken; they said that all worked.
 - A chat without a project is called "Temporary folder" everywhere, and a new chat beside it gets a folder of its own. The
   app kept the folder of the first one as the project of all later chats; those are put right at the next start.
 - A new chat's browser opens in a temporary folder too.
-- A double click on "Send" sends the message once. It took it back at once.
-- Words typed right after another folder was chosen are kept.
 - In the list of tasks the ring turns only while the agent works.
 - First setup: what the server answered to "Check the connection" stands under the button and is brought into view.
-- A plan made before the work is no longer counted as a tool call.
-- A price that a watcher follows is read the right way round in Arabic and Urdu.
 - A chat that has just begun on a branch of its own has "Merge its branch" in the list's menu at once, not only after a
   restart.
 - The bar of chosen chats and the answers the agent offers no longer come back empty.
-- A console command that changes nothing no longer waits for Git: 0.04 instead of 0.3 seconds in a project of five thousand
-  files.
-- `.env` and other small files that Git ignores are copied before a console command too. A `git clean -fdx` by the agent, or
-  the example copied over `.env`, took the only copy of your keys, and "Revert this turn" said that nothing had changed.
-- The agent no longer writes a whole file over what you, another chat, or a subagent changed in it since it was read. It is
-  shown the change first, and writes again with it in mind.
-- A file that another chat or a subagent wrote while a console command ran is no longer put down to the command: reverting
-  that turn took the other's work out of the folder.
-- After a command that changes `.gitignore`, such as `git checkout` of another branch, "Revert this turn" leaves the logs and
-  data that lay in the folder all along.
-- One file that another program holds, or that belongs to somebody else, no longer leaves the whole project without copies
-  before console commands.
-- In a large project the first console command of a chat no longer waits long for the copies: 24 seconds became 6 in a project
-  of ten thousand files.
-- "Revert this turn" brings back the files the agent deleted with its own tool, and works for a turn in which the agent made a
-  file for a check and put it away. Such a file is no longer counted among the turn's changes either.
-- Closing the app while only subagents work asks first, as it does for a working chat. It closed at once, and their work was lost.
-- The card that asks about a change of a file shows all of it, in one scroll. It showed the first 320 characters, cut inside a
-  line, and you approved the rest unseen. A main agent that answers for its subagents judged by the same 320 characters.
-- A subagent that asks for your permission after the main agent has answered marks its chat in the list as waiting for you. The
-  chat looked free there.
-- When the app goes away in the middle, subagents left at work by a main agent that had answered are marked as interrupted. They
-  counted as working for ever, and such a chat could not be deleted.
-- A shortcut held down does its work once, and the browser under the app gets nothing of it. Ctrl+P held a little longer opened
-  the print window over the app, and a held Enter left empty lines in the message box.
-- The command palette marks one line, the one Enter runs. The line under the mouse looked chosen as well.
-- An Enter pressed in the console before a question came up allowed the command or the write it asked about. What is typed
-  before a question can be read no longer answers it.
-- On Linux and macOS the console reads the keys it names while the agent works: Ctrl+K, Ctrl+P, Esc, and text with Enter. In the
+- A price that a watcher follows is read the right way round in Arabic and Urdu.
+
+#### Installation and start
+
+- A ready build works with its own packages alone. A Python 3.12 of your own with other versions of the same packages
+  (`pip install --user`), or a folder in `PYTHONPATH`, came first, and the app could fail to start or work with somebody
+  else's library. Your commands, hooks and MCP servers have the variable as before.
+- The AppImage no longer hands its own name on to what zsh starts from it.
+- `--server` runs without the libraries of a desktop, and a start where there is no screen, or one that does not answer,
+  names the terminal and `--server` instead of ending in an error. A library the window lacks is named with the packages
+  that bring it.
+
+#### The plain console
+
+- An Enter pressed before a question came up allowed the command or the write it asked about. What is typed before a
+  question can be read no longer answers it.
+- On Linux and macOS it reads the keys it names while the agent works: Ctrl+K, Ctrl+P, Esc, and text with Enter. In the
   `chat` and `debug` modes nothing stopped an answer on any system.
-- The console says why there is no answer: the chat is longer than the model's context, the answer is empty, the server is busy
-  and is being waited for, the key was not accepted.
-- `temperature`, `top_p`, `max_tokens`, `seed` and `model_silence_timeout` of the console's `config.ini` hold in the `agent` and
-  `orchestrator` modes too. A model that read a long chat for more than two minutes was cut off again and again.
-- A mistake in `config.ini` is named with its line and with what may stand there. It was a long Python error. Files saved by
-  Notepad or PowerShell, addresses without `http://` and lists with commas are read. Such a file no longer keeps the window from
-  opening, and a mistake in it stops no chat there.
-- `--server` runs without the libraries of a desktop, and a start where there is no screen, or one that does not answer, names the
-  console and `--server` instead of ending in an error. A library the window lacks is named with the packages that bring it.
-- When the model's server refuses while the agent plans, the turn ends with the reason. The server's error could become the plan.
-- The console asks for the plan with the same beginning as for the work, so a server with a cache reads the chat once for a
+- It says why there is no answer: the chat is longer than the model's context, the answer is empty, the server is busy and
+  is being waited for, the key was not accepted.
+- It asks for the plan with the same beginning as for the work, so a server with a cache reads the chat once for a
   message, not twice.
+- `temperature`, `top_p`, `max_tokens`, `seed` and `model_silence_timeout` of its `config.ini` hold in the `agent` and
+  `orchestrator` modes too. A model that read a long chat for more than two minutes was cut off again and again.
+- A mistake in `config.ini` is named with its line and with what may stand there. It was a long Python error. Files saved
+  by Notepad or PowerShell, addresses without `http://` and lists with commas are read. Such a file no longer keeps the
+  window from opening, and a mistake in it stops no chat there.
 
 ## [0.11.1] - 2026-12-26
 
