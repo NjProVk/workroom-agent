@@ -14288,7 +14288,8 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   color: var(--muted);
 }
 .library-kind svg,
-.library-ok svg {
+.library-ok svg,
+.library-shut svg {
   width: 17px;
   height: 17px;
 }
@@ -14325,12 +14326,8 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   margin-top: 6px;
 }
 .library-shut {
-  display: inline-flex;
+  flex: none;
   color: var(--muted);
-}
-.library-shut svg {
-  width: 14px;
-  height: 14px;
 }
 .library-ok {
   flex: none;
