@@ -70,6 +70,7 @@ class Talk:
         self.busy, self.busy_since = "", 0.0  # what is waited for besides the agent
         self.leaving = 0.0                 # when Ctrl+C was pressed, and may be followed by another
         self.hand, self.begun, self.drawn, self.warm = Hand(), None, 0.0, ""
+        self.struck = 0.0                  # when the key was read that is being taken up now
         self.seen_size, self.seen_at = None, 0.0  # how much the answer has written, and since when
         self.sent = ""                     # the last message, for when it comes back
         self.piped, self.input = piped, None if piped else b""  # what is led in; None: it is on its way
@@ -150,9 +151,10 @@ class Talk:
 
     def heard(self, kind: str, value) -> None:
         if kind == "keys":
-            for key in self.keys.feed(value):
+            signs, self.struck = value if isinstance(value, tuple) else (value, self.clock())
+            for key in self.keys.feed(signs):
                 self.press(key)
-            self.begun = self.clock() if self.keys.rest else None
+            self.begun = self.struck if self.keys.rest else None
         elif kind == "news":
             self.news(value)
         elif kind == "answer":
@@ -426,7 +428,7 @@ class Talk:
 
     # The keys --------------------------------------------------------------------------------------------------------------------
     def press(self, key: Key) -> None:
-        now, name = self.clock(), key.name
+        now, name = self.struck, key.name
         if name in ("focus", "blur"):
             self.here = name == "focus"
             return self.ask("window_focus", lambda *_: None, focused=self.here)
@@ -451,7 +453,7 @@ class Talk:
             if self.page.press(key) == "close":
                 self.page = None
             return None
-        if self.pick is not None:
+        if self.pick is not None and not self.pick.before_it(now):
             return self.choose(key)
         if name == "ctrl-c":
             return self.interrupt()
@@ -461,7 +463,7 @@ class Talk:
             return self.to_waiting()
         if name == "shift-tab":
             return self.set_rights(RIGHTS[(RIGHTS.index(self.rights) + 1) % len(RIGHTS)] if self.rights in RIGHTS else RIGHTS[0])
-        if self.asking is not None:
+        if self.asking is not None and not self.asking.before_it(now):
             return self.answer(self.asking.press(key, now))
         return self.write(key)
 
@@ -472,7 +474,7 @@ class Talk:
         if key.name == "ctrl-c":
             key = Key("esc")
         self.pick = None
-        did = pick.press(key, self.clock())
+        did = pick.press(key, self.struck)
         if did is not True:
             self.pick = pick
             for one in did[1] if did else ():
@@ -503,7 +505,7 @@ class Talk:
         """A key of the message field."""
         did = self.field.press(key, max(1, self.room() - 3))
         if did:
-            self.hand.wrote(self.clock())
+            self.hand.wrote(self.struck)
         return did
 
     def enter(self) -> None:
@@ -520,7 +522,7 @@ class Talk:
 
     def interrupt(self) -> None:
         """Ctrl+C: what is written goes, or else the agent stops; the second one ends the program."""
-        now = self.clock()
+        now = self.struck or self.clock()
         if self.leaving and now - self.leaving < AGAIN:
             return self.leave_asked()
         self.leaving, self.told = now, None
@@ -665,8 +667,8 @@ class Talk:
 
     def draw(self) -> None:
         now = self.clock()
-        if self.begun and now - self.begun >= ESC:
-            self.begun = None
+        if self.begun and now - self.begun >= ESC and self.inbox.empty():  # else its next signs may lie there
+            self.begun, self.struck = None, now
             for key in self.keys.flush():
                 self.press(key)
         self.told = None if self.told and now >= self.told[2] else self.told
@@ -682,6 +684,8 @@ class Talk:
             self.screen.leave()
             if not self.screen.unsettled or self.settled(now):
                 self.screen.draw(*self.region(self.screen.columns, self.screen.rows))
+                for question in filter(None, (self.pick, self.asking)):
+                    question.seen_at(self.clock())
         self.drawn = self.clock()
 
     def settled(self, now: float) -> bool:

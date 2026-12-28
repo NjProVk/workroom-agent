@@ -7,6 +7,7 @@ import os
 import signal
 import sys
 import threading
+import time
 
 # Asked of the terminal for the time the program runs; one that does not know a request passes over it. A paste comes between marks, as one
 # piece. The window says when it is in front, for an approval need not go to the phone then. Enter is told from Ctrl+Enter and Shift+Enter, in
@@ -21,7 +22,8 @@ WHOLE_KEYS, NO_WHOLE_KEYS = "\x1b[?9001h", "\x1b[?9001l"
 
 
 class Terminal:
-    """Its keys go into the inbox as ("keys", signs), a change of its window as ("size", None), its end as ("hangup", None)."""
+    """Its keys go into the inbox as ("keys", (signs, when they were read)), a change of its window as ("size", None), its end as ("hangup",
+    None). The moment counts: on a busy computer they are taken up later, and in jerks."""
     def __init__(self, inbox):
         self.inbox, self.thread, self.entered = inbox, None, False
         # A terminal that knows none of the requests would show some of them.
@@ -63,7 +65,7 @@ class Terminal:
             if sized:
                 self.inbox.put(("size", None))
             if signs:
-                self.inbox.put(("keys", signs))
+                self.inbox.put(("keys", (signs, time.time())))
 
     def write(self, text: str) -> None:
         self.console.write(text)
@@ -177,7 +179,7 @@ def there() -> bool:
 def signals(inbox) -> None:
     """The system's own words for the program, into the same box: the window has another size, or it is time to end."""
     def put(kind, value=None):
-        return lambda *_: inbox.put((kind, value))
+        return lambda *_: inbox.put((kind, value if kind != "keys" else (value, time.time())))
     for name, act in (("SIGWINCH", put("size")), ("SIGTERM", put("end", "stopped")), ("SIGHUP", put("end", "hangup")), ("SIGBREAK", put("end", "stopped")),
                       ("SIGINT", put("keys", "\x03"))):
         if hasattr(signal, name):

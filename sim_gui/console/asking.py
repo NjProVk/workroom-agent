@@ -48,12 +48,20 @@ class Digits:
     """What is answered with a digit, while the rest that is typed goes on into the message."""
     def __init__(self, words, now: float, hand: Hand | None = None):
         """now: when it is first shown (the clock of the day); 0: the user has asked for it just now, and nothing has to be waited for."""
-        self.words, self.since, self.hand = words, now, Hand() if hand is None or not now else hand
+        self.words, self.since, self.hand, self.stands = words, now, Hand() if hand is None or not now else hand, False
         self.choices = []    # [(the answer's words, what stands beside them, what it does)], by their digits
         self.chosen = None   # the one that was taken: the app has it
         self.early = None    # a digit that answered nothing, and when: with words after it, it was their beginning
         self.hurried = 0.0   # when a digit came before anybody could have read the question
         self.draft = ""      # the message that waits meanwhile
+
+    def seen_at(self, now: float) -> None:
+        """It stands on the screen for the first time: until now nobody could read it, however long ago it came."""
+        self.stands, self.since = True, now if self.since and not self.stands else self.since
+
+    def before_it(self, now: float) -> bool:
+        """Whether a key was pressed when the question did not stand there yet: it was meant for what stood there then."""
+        return bool(self.since) and (not self.stands or now < self.since)
 
     def taken(self, key: Key, now: float) -> int | tuple | None:
         """The number of the choice; ("draft", keys) for the message; None: neither."""

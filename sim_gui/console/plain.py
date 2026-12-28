@@ -76,8 +76,8 @@ class Plain(Talk):
             question.field.put(words)
             self.answer(question.press(Key("enter" if words else "tab"), self.clock() + 1))
         elif question is not None and words.isdecimal():
-            question.hand.last = 0.0
-            self.act(Key("text", words), self.clock())
+            question.hand.last, self.struck = 0.0, self.clock()
+            self.act(Key("text", words), self.struck)
         elif question is not None and words:  # a message; it waits for the question to be gone
             self.first = "\n".join(filter(None, [self.first, words]))
             self.say(self.words("plainAnswerFirst"))
@@ -128,6 +128,7 @@ class Plain(Talk):
 
     def ask_line(self, question, whole: bool = True) -> None:
         """The card, however long: here nothing is scrolled."""
+        question.seen_at(self.clock())
         own = getattr(question, "field", None) is not None
         if whole:
             lines = question.lines(self.screen.columns, 100_000) if isinstance(question, Pick) else question.lines(self.screen.columns, 100_000, self.clock())

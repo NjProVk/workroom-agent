@@ -322,7 +322,7 @@ class Run(Talk):
         if self.page is not None:
             if self.page.press(key) == "close":
                 self.page = None
-        elif self.asking is not None:
+        elif self.asking is not None and not self.asking.before_it(now):
             self.answer(self.asking.press(key, now))
         elif key.name == "esc":
             self.interrupt()

@@ -45,6 +45,61 @@ def begun(desk, **about):
     return one
 
 
+def test_a_busy_computer_does_not_slow_the_hand(desk):
+    """The keys were pressed evenly, and taken up in jerks: what counts is when they were read. Else the hand seems to look for each letter, and
+    a digit after a pause of a second and a half goes into the message."""
+    one = begun(desk)
+    one.chat(status="waiting", question=COMMAND)
+    shown = one.now
+    one.wait(6)
+    for number, sign in enumerate("TESTS now"):
+        one.now += 0.7  # that late it is taken up
+        one.talk.heard("keys", (sign, shown + 2 + number * 0.12))
+        one.draw()
+    assert one.talk.field.text == "TESTS now"
+    one.now += 0.7
+    one.talk.heard("keys", ("2", shown + 2 + 8 * 0.12 + 1.6))
+    one.draw()
+    assert one.wanted("allow_here") == [{"id": "c", "question_id": "q"}] and one.talk.field.text == "TESTS now"
+
+
+def test_a_key_that_was_pressed_before_the_question_stood_there_is_no_answer(desk):
+    """It was meant for the message field, which stood there then: Enter sends, and Esc stops the agent."""
+    one = begun(desk)
+    pressed = one.now + 0.5
+    one.now += 5  # the computer was busy: the question came, and is drawn only now
+    one.chat(status="waiting", question=COMMAND)
+    one.talk.heard("keys", ("1", pressed))
+    one.draw()
+    assert one.wanted("answer") == [] and one.shows("Твоё сообщение сохранено: 1")
+    one.talk.heard("keys", (" раз\r", pressed + 0.4))
+    assert one.wanted("answer") == [] and one.wanted("send")[-1]["text"] == "1 раз" and one.talk.field.text == ""
+    one.talk.heard("news", {"type": "session", "payload": {**CHAT, "status": "waiting", "question": {**COMMAND, "id": "next"}}})
+    one.talk.heard("keys", ("1", one.now + 3))  # it came, and was not drawn before the key was taken up
+    assert one.wanted("answer") == [] and one.talk.field.text == "1"
+    one.draw()
+    one.press("\x7f")
+    one.now += 1
+    one.talk.heard("keys", ("1", one.now + 1.1))
+    assert [row["question_id"] for row in one.wanted("answer")] == ["next"]
+
+
+def test_an_arrow_that_came_in_two_pieces_is_no_esc(desk):
+    """Over a slow line, on a busy computer: the rest of its signs lies in the box already when the first one has waited long enough."""
+    one = begun(desk)
+    one.talk.heard("keys", ("\x1b", one.now))
+    one.now += 0.5
+    one.talk.inbox.put(("keys", ("[A", one.now - 0.49)))
+    one.draw()
+    assert one.wanted("cancel") == []
+    one.talk.heard(*one.talk.inbox.get())
+    one.wait(1)
+    assert one.wanted("cancel") == []
+    one.press("\x1b")
+    one.wait(0.1)
+    assert one.wanted("cancel") == [{"id": "c"}]
+
+
 # The screen of the mock-up ---------------------------------------------------------------------------------------------------
 def test_the_window_of_the_mock_up(desk):
     one = desk(sessions=[row("w", asks=True, status="waiting")], columns=100)
