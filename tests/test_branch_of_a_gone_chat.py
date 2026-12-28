@@ -161,6 +161,25 @@ def test_a_chat_deleted_for_good_takes_its_copy_of_the_project_along(repo, tmp_p
         bridge.close()
 
 
+def test_a_chat_back_from_a_daily_copy_works_in_the_project_when_its_own_copy_is_gone(repo, tmp_path, monkeypatch):  # noqa: F811
+    app, bridge = bridge_on(tmp_path, repo, "chat", monkeypatch)
+    try:
+        chat = begun(bridge, app)
+        bridge.store.save(chat)
+        for old in bridge.backup_directory.glob("sessions-*"):
+            old.unlink()
+        copy = bridge.store.backup(bridge.backup_directory, 7)
+        deleted(app, bridge, chat)
+        ask(app, bridge, "trash_purge", id=chat["id"])
+        assert not Path(chat["worktree"]["root"]).exists()
+        assert ask(app, bridge, "backup_restore", name=copy.name, id=chat["id"])["error"] is None
+        back = bridge.sessions[chat["id"]]
+        assert back["project"] == str(repo.resolve()) and not back.get("worktree")
+        assert ask(app, bridge, "files", id=chat["id"], path="")["error"] is None
+    finally:
+        bridge.close()
+
+
 def test_the_work_on_a_branch_is_named_before_it_goes(repo, tmp_path, monkeypatch):  # noqa: F811
     app, bridge = bridge_on(tmp_path, repo, "chat", monkeypatch)
     try:

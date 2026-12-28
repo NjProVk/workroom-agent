@@ -822,6 +822,13 @@ class Bridge(QObject):
                 for row in sorted(backup_sessions(path), key=lambda row: str(row.get("updated", "")), reverse=True)
                 if row["id"] not in present]
 
+    @staticmethod
+    def back_to_project(session):
+        """A chat whose own branch is gone with its folder (deleted from another chat on it, or before a copy brought the chat back)
+        works in the project again."""
+        if session.get("worktree") and not Path(session["project"]).is_dir():
+            session["project"] = session.pop("worktree")["project"]
+
     def restore_from_backup(self, name, sid):
         if sid in self.sessions:
             raise ValueError("This chat is already in the list")
@@ -831,6 +838,7 @@ class Bridge(QObject):
         session["status"] = "idle"
         session.pop("question", None)
         stale_background(session)
+        self.back_to_project(session)
         self.store.purge(sid)
         self.store.save(session)
         # The engine's own memory of the chat is not in the copy: it is rebuilt from the messages.
@@ -3183,9 +3191,8 @@ class Bridge(QObject):
             self.settle(session["id"])
             if args.get("lean") and session["id"] in self.ui_dirty:
                 self.publish_dirty()  # what the last answer still had to tell: the news below are of the new message alone
-        if session is not None and session.get("worktree") and not Path(session["project"]).is_dir():
-            # Its branch was deleted (from another chat on it): the chat works in the project again.
-            session["project"] = session.pop("worktree")["project"]
+        if session is not None:
+            self.back_to_project(session)
         draft = self.ready.waiting_draft(self.settings.values.get("default_project", "")) if session is None and made is None else None
         project, temporary = (made["project"], False) if made else self.chat_folder(session, draft)
         if not Path(project).is_dir():
