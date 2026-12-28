@@ -2952,6 +2952,7 @@
   "folderMovedDone": "Le projet est maintenant ici : {path}. Ses discussions ({count}), sa mémoire, ses verrous et ses paramètres ont suivi.",
   "folderMoved": "Le dossier du projet est maintenant ici",
   "libraryClosed": "fermé par un verrou, l’agent ne le voit pas",
+  "libraryKnown": "{name} est déjà dans la bibliothèque, et le fichier n’a pas changé depuis",
   "trayAdd": "Ajouter un élément",
   "trayNewItem": "Nouvel élément",
   "trayRemove": "Supprimer l’élément",

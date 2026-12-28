@@ -2869,6 +2869,7 @@
   "folderMovedDone": "The project is now here: {path}. Its chats ({count}), memory, locks and settings went along.",
   "folderMoved": "The project's folder is here now",
   "libraryClosed": "closed by a lock, the agent does not see it",
+  "libraryKnown": "{name} is in the library already, and the file has not changed since",
   "trayAdd": "Add an item",
   "trayNewItem": "New item",
   "trayRemove": "Remove the item",

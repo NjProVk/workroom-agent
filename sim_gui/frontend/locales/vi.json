@@ -2918,6 +2918,7 @@
   "folderMovedDone": "Dự án giờ ở đây: {path}. Các cuộc trò chuyện ({count}), bộ nhớ, khóa và cài đặt của dự án cũng đi theo.",
   "folderMoved": "Thư mục dự án giờ ở đây",
   "libraryClosed": "bị khóa, tác nhân không thấy",
+  "libraryKnown": "{name} đã có trong thư viện và tệp không thay đổi kể từ đó",
   "trayAdd": "Thêm mục",
   "trayNewItem": "Mục mới",
   "trayRemove": "Xóa mục",

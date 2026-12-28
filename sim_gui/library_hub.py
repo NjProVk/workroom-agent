@@ -158,7 +158,7 @@ class LibraryHub(QObject):
                         if shelf.differs(shelf.doc(known.doc)):
                             self.read_later(folder, known.doc)
                         else:
-                            skipped.append(str(known))
+                            skipped.append(self.bridge.settings.text("libraryKnown").replace("{name}", file.name))
                     except ValueError as exc:
                         skipped.append(str(exc))
         elif action == "upload":

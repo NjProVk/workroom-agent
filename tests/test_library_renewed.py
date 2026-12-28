@@ -172,7 +172,7 @@ def test_a_document_that_is_closed_is_given_to_no_model_the_lock_keeps_out(desk)
 def test_a_changed_file_added_again_is_read_and_the_same_one_is_said_to_be_there(desk):
     app, bridge, _session, project = desk
     add = lambda: bridge.library.action({"action": "add", "folder": str(project), "paths": [str(project / "prices.md")]})  # noqa: E731
-    assert add()["skipped"] == ["prices.md is in the library already"]
+    assert add()["skipped"] == ["prices.md is in the library already, and the file has not changed since"]
     written(project / "prices.md", NEW)
     view = add()
     assert view["skipped"] == [] and len(view["docs"]) == 1

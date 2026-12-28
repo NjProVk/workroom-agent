@@ -2952,6 +2952,7 @@
   "folderMovedDone": "El proyecto está ahora aquí: {path}. Lo han acompañado sus chats ({count}), la memoria, los candados y la configuración.",
   "folderMoved": "La carpeta del proyecto está ahora aquí",
   "libraryClosed": "cerrado con un candado, el agente no lo ve",
+  "libraryKnown": "{name} ya está en la biblioteca y el archivo no ha cambiado desde entonces",
   "trayAdd": "Añadir elemento",
   "trayNewItem": "Nuevo elemento",
   "trayRemove": "Quitar elemento",

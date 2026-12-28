@@ -13,27 +13,29 @@ from . import library, locks, notebook, worktrees
 from .settings import atomic_json
 
 
+def _plain(path) -> str:
+    """One way of writing for the two of Windows, sign for sign."""
+    return (str(path).replace("\\", "/") if os.name == "nt" else str(path)).rstrip("/")
+
+
 def within(path, folder) -> str | None:
     """What of the path stands after the folder ("" for the folder itself); None: it is elsewhere."""
-    def plain(text):
-        text = str(text)
-        return (text.replace("\\", "/") if os.name == "nt" else text).rstrip("/")
-    one, other = plain(path), plain(folder)
+    one, other = _plain(path), _plain(folder)
     if not other or os.path.normcase(one[:len(other)]) != os.path.normcase(other) or one[len(other):len(other) + 1] not in ("", "/"):
         return None
     return one[len(other) + 1:]
 
 
 def carried(value, old, new):
-    """The same with every path inside the folder old leading into the folder new. A text that speaks of the folder is no path."""
+    """The same with every path inside the folder old leading into the folder new, and what stands after it left as it is. A text
+    that speaks of the folder is no path."""
     if isinstance(value, dict):
         return {key: carried(one, old, new) for key, one in value.items()}
     if isinstance(value, list):
         return [carried(one, old, new) for one in value]
-    if not isinstance(value, str) or (rest := within(value, old)) is None or "\n" in value:
+    if not isinstance(value, str) or "\n" in value or within(value, old) is None:
         return value
-    there = str(Path(new, rest)) if rest else str(new)
-    return there.replace("\\", "/") if os.name == "nt" and "/" in value and "\\" not in value else there
+    return (_plain(new) if os.name == "nt" and "/" in value and "\\" not in value else str(new)) + value[len(_plain(old)):]
 
 
 def chat(session, old, new) -> bool:

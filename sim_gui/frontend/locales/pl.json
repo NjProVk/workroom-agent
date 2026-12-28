@@ -2978,6 +2978,7 @@
   "folderMovedDone": "Projekt jest teraz tutaj: {path}. Przeszły z nim czaty ({count}), pamięć, blokady i ustawienia.",
   "folderMoved": "Folder projektu jest teraz tutaj",
   "libraryClosed": "zamknięty blokadą, agent go nie widzi",
+  "libraryKnown": "{name} jest już w bibliotece, a plik od tego czasu się nie zmienił",
   "trayAdd": "Dodaj pozycję",
   "trayNewItem": "Nowa pozycja",
   "trayRemove": "Usuń pozycję",

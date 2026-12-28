@@ -2938,6 +2938,7 @@
   "folderMovedDone": "Das Projekt liegt jetzt hier: {path}. Seine Chats ({count}), das Gedächtnis, die Sperren und die Einstellungen sind mitgezogen.",
   "folderMoved": "Der Projektordner liegt jetzt hier",
   "libraryClosed": "durch eine Sperre geschlossen, der Agent sieht es nicht",
+  "libraryKnown": "{name} ist bereits in der Bibliothek, und die Datei hat sich seitdem nicht geändert",
   "trayAdd": "Eintrag hinzufügen",
   "trayNewItem": "Neuer Eintrag",
   "trayRemove": "Eintrag entfernen",

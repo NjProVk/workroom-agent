@@ -596,7 +596,6 @@ class Bridge(QObject):
         self.gone_for_good(self.store.purge(older_than_days=int(self.settings.values.get("trash_days", 30))))
         self.clear_strays()
         self.run_task(lambda projects={str(chat.get("project") or "") for chat in self.sessions.values()}: self.clear_projects(projects))
-        self.memory.settle()
         keep = int(self.settings.values.get("backup_keep", 7))
         store, folder, data = self.store, self.backup_directory, self.settings.directory
 
@@ -611,6 +610,7 @@ class Bridge(QObject):
                 print("Database copy: " + error)
             for path, report in mended or []:
                 self.tell_of_base("study" if path.name.startswith("progress") else "memoryPage", report)
+            self.memory.settle()  # once its notebooks can be read
             if store.suspected.exists() and not self.base_told:
                 self.base_told = True
                 self.tell(self.settings.text("baseDamaged"))

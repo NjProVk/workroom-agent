@@ -16,7 +16,8 @@ from test_worktrees import bridge_on, git, repo  # noqa: F401 (fixture)
 
 
 @pytest.mark.parametrize("path, there", [
-    ("F:/work/shop", "G:/new/shop-2"), ("F:/work/shop/", "G:/new/shop-2"), ("F:/work/shop/src/a.py", "G:/new/shop-2/src/a.py"),
+    ("F:/work/shop", "G:/new/shop-2"), ("F:/work/shop/", "G:/new/shop-2/"), ("F:/work/shop/src/a.py", "G:/new/shop-2/src/a.py"),
+    ("F:/work/shop/run.bat --at http://127.0.0.1:80//a", "G:/new/shop-2/run.bat --at http://127.0.0.1:80//a"),
     ("F:/work/shop-old/a.py", None), ("F:/work", None), ("", None), ("F:/work/shop/a\nb", None), ("shop", None), ("About F:/work/shop", None)])
 def test_a_path_inside_goes_along_and_a_text_does_not(path, there):
     assert moved.carried(path, "F:/work/shop", "G:/new/shop-2") == (path if there is None else there)
