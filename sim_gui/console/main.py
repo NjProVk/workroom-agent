@@ -6,20 +6,24 @@
     workroom continue           the last chat of this folder
     workroom chats [words]      all of them, or those with these words
     workroom check              what is well and what is not: the model, its key, this folder, the network
+    workroom serve              no screen: the page for a browser at the other end of an SSH line, webhooks, the schedule
 """
 from __future__ import annotations
 
 import os
 from pathlib import Path
 import queue
+import re
 import sys
 
 from . import place
 from .words import Words, of_the_system
 
 # The commands, and the options each of them takes: with a value (True), or by themselves.
-COMMANDS = {"run": {"--allow": True, "--timeout": True, "--json": False}, "continue": {}, "chats": {}, "check": {}, "help": {}}
+COMMANDS = {"run": {"--allow": True, "--timeout": True, "--json": False}, "continue": {}, "chats": {}, "check": {}, "serve": {}, "help": {}}
 EVERYWHERE = {"--data-dir": True, "--plain": False, "-h": False, "--help": False, "-V": False, "--version": False}
+KIN = {"doctor": "check", "exec": "run", "web": "serve", "version": "--version"}  # as other programs of this kind call them
+ALONE = ("check", "serve")  # nothing is said after these
 MISUSED = 64  # the exit code of a command that was typed wrong: 1, 2 and 3 say how a task has ended
 
 
@@ -27,8 +31,9 @@ class Wrong(Exception):
     """What was typed means nothing: (a key of the locales, its values)."""
 
 
-def read(arguments: list[str]) -> dict:
+def read(arguments: list[str], words: Words | None = None) -> dict:
     """What is asked for: {"command", "words", "data", "allow", "timeout", "json"}."""
+    words = words or Words()
     out, rest, plain = {"command": "", "words": [], "data": None, "allow": [], "timeout": "", "json": False, "plain": False}, list(arguments), False
     while rest:
         one = rest.pop(0)
@@ -44,13 +49,13 @@ def read(arguments: list[str]) -> dict:
             continue
         takes = {**EVERYWHERE, **COMMANDS.get(out["command"], {})}
         if name not in takes:
-            raise Wrong("consoleNoSuch", {"name": name, "command": meant(name)})
+            raise Wrong("consoleNoSuch", {"name": name, "command": meant(name, words)})
         if takes[name] and not given:
             if not rest:
                 raise Wrong("consoleNoValue", {"name": name})
             value = rest.pop(0)
         elif given and not takes[name]:
-            raise Wrong("consoleNoSuch", {"name": one, "command": meant(name)})
+            raise Wrong("consoleNoSuch", {"name": one, "command": meant(name, words)})
         if name == "--data-dir":
             out["data"] = value
         elif name == "--allow":
@@ -64,15 +69,36 @@ def read(arguments: list[str]) -> dict:
             return out
         else:
             out["command"] = "version"
+    said = out["words"]
+    if len(said) == 1 and not out["command"] and not plain and (wanted := near(said[0], words)):
+        name = said[0] if re.fullmatch(r"[\w.-]+", said[0]) else f'"{said[0]}"'
+        raise Wrong("cliNoCommand", {"name": said[0], "command": wanted, "message": f"workroom -- {name}"})
+    if said and out["command"] in ALONE:
+        raise Wrong("cliTakesNothing", {"command": f"workroom {out['command']}", "message": 'workroom "' + " ".join([out["command"], *said]).replace('"', "'") + '"'})
     return out
 
 
-def meant(name: str) -> str:
-    """What was probably wanted: --continue is a word here, and --allow belongs to run."""
-    bare = name.lstrip("-")
-    if bare in COMMANDS:
-        return f"workroom {bare}"
-    return next((f'workroom {command} "..." {name}' for command, options in COMMANDS.items() if name in options), "workroom help")
+def meant(name: str, words: Words) -> str:
+    """What was probably wanted by an option there is not: --continue is a word here, and --allow belongs to run."""
+    return next((f'workroom {command} "..." {name}' for command, options in COMMANDS.items() if name in options), "") or near(name.lstrip("-"), words) or "workroom help"
+
+
+def near(typed: str, words: Words) -> str:
+    """The command a word looks like that is none; "": it looks like nothing, and is a message. One word alone was hardly meant for the model."""
+    from .commands import meant as named, slash
+    typed = typed.lower()
+    inside = named(words, typed)  # by the name it has in a conversation, in the reader's language too
+    if found := (inside if inside in COMMANDS else "") or KIN.get(typed) or next((name for name in COMMANDS if slip(typed, name)), ""):
+        return f"workroom {found}"
+    return words("cliInsideOne", command=slash(words, inside)) if inside else ""
+
+
+def slip(typed: str, name: str) -> bool:
+    """Whether one letter is wrong, missing or too many, or two have changed places."""
+    short, long = sorted((typed, name), key=len)
+    at = next((number for number, (one, other) in enumerate(zip(short, long)) if one != other), len(short))
+    short, long = short[at:], long[at:]
+    return long[1:] in (short, short[1:]) or long[:2] == short[1::-1] and long[2:] == short[2:]
 
 
 def main(arguments: list[str] | None = None) -> int:
@@ -109,7 +135,7 @@ def begin(arguments: list[str] | None = None) -> int:
     try:
         given = next((after for one, after in zip(arguments, arguments[1:]) if one == "--data-dir"), None)
         words.speak(place.language_of(place.data_folder(given)))  # what is typed wrong is told in the app's language too
-        asked = read(arguments)
+        asked = read(arguments, words)
         data = place.data_folder(asked["data"])
         if asked["timeout"]:
             from .run import seconds_of
@@ -131,6 +157,9 @@ def begin(arguments: list[str] | None = None) -> int:
     if asked["command"] == "check":
         from .check import run as check
         return check(data, words, str(folder), place.branch_of(folder))
+    if asked["command"] == "serve":
+        from .serve import run as serve
+        return serve(inbox, words, data)
     text, given = " ".join(asked["words"]), piped.kind()
     about = {"branch": place.branch_of(folder)}
     if asked["command"] == "run":

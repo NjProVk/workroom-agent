@@ -19,6 +19,7 @@ class Viewer:
         self.send, self.full = send, full
         self.visible = None         # the chat open before them
         self.split = None           # the one shown beside it (split view)
+        self.draws_page = False     # the page of the app is before them: the window's, or one in a browser far away (served_page.py)
         self.focused = False        # whether they are in front, as they last said: approvals to the phone wait then
         self.folder = None          # where their next new chat begins: a console's own folder; None: the one chosen in the window
         self.terminal = ""          # a console's: the name of its environment (console/surroundings.py, Terminals)

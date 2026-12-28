@@ -253,6 +253,36 @@ def test_the_words_of_the_command_line():
         assert error.value.args[0] == key
 
 
+@pytest.mark.parametrize("typed, meant", [("chek", "workroom check"), ("hlep", "workroom help"), ("Chats", "workroom chats"), ("contniue", "workroom continue"), ("rnu", "workroom run"), ("server", "workroom serve"),
+    ("resume", "workroom chats"), ("doctor", "workroom check"), ("version", "workroom --version"), ("помощь", "workroom help"), ("чаты", "workroom chats"), ("settings", "/настройки"), ("модель", "/модель")])
+def test_a_word_that_looks_like_a_command_is_no_message(typed, meant, capsys, monkeypatch):
+    """It would go to the model as the first words of a new chat: a slip of the finger that costs a request."""
+    from sim_gui.console import main
+    monkeypatch.setattr(main, "of_the_system", lambda: "ru")
+    monkeypatch.setattr(main.place, "language_of", lambda _folder: "ru")
+    assert main.begin(["--data-dir", "nowhere", typed]) == main.MISUSED == 64
+    said = capsys.readouterr().err
+    assert f"Команды {typed} нет." in said and meant in said and f"Отправить как сообщение: workroom -- {typed}" in said
+
+
+def test_any_other_word_is_a_message():
+    for typed in ("привет", "hello", "hi", "test", "tests", "start", "stop", "status", "explain", "review", "commit", "severe", "service", "почини"):
+        assert read([typed])["words"] == [typed]
+    assert read(["--", "chek"])["words"] == ["chek"] and read(["chek", "it"])["words"] == ["chek", "it"] and read(["chek it"])["words"] == ["chek it"]
+    assert read(["continue", "chek"])["words"] == ["chek"] and read(["run", "chek"])["words"] == ["chek"] and read(["chats", "chek"])["words"] == ["chek"]
+
+
+def test_words_after_a_command_that_takes_none_are_not_lost():
+    """`workroom check the tests` is a message to somebody who has not learnt the commands yet."""
+    for command in ("check", "serve"):
+        with pytest.raises(Wrong) as error:
+            read([command, "the", "tests"])
+        assert error.value.args == ("cliTakesNothing", {"command": f"workroom {command}", "message": f'workroom "{command} the tests"'})
+    with pytest.raises(Wrong) as error:
+        read(["--resume"])
+    assert error.value.args[1]["command"] == "workroom chats"
+
+
 @pytest.mark.parametrize("words, seconds", [("90", 90), ("90s", 90), ("10m", 600), ("1h", 3600), ("1h30m", 5400), ("", 0), ("скоро", 0), ("10 мин", 0), ("-5", 0)])
 def test_a_time(words, seconds):
     assert seconds_of(words) == seconds

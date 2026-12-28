@@ -11,6 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -360,6 +361,8 @@ class Bridge(QObject):
         self.terminals = Terminals()
         self.page = Viewer(lambda channel, raw: (self.response if channel == "r" else self.changed).emit(raw))
         self.viewers, self.viewer = [self.page], self.page  # who looks at the chats, and who of them is being served now
+        self.page.draws_page = True
+        self.served, self.serving_for = None, []  # the page for a browser far away, and the consoles that hold it open (workroom serve)
         self.store = Store(settings.directory)
         self.sessions = {s["id"]: s for s in self.store.list()}
         if self.store.mended:
@@ -499,6 +502,10 @@ class Bridge(QObject):
         self.page_queue = []
         self.page_connected = lambda: True
         self.has_window = lambda: True  # or a tray icon that opens one; an app without either says so (console_host.py, app.run_server)
+        # This process has no screen, though a window of the app may be open on one: it was started from an SSH line, and somebody has opened
+        # the app at the computer since. No dialog of the system's can open then, and the clipboard is the window's program's.
+        self.blind = lambda: False
+        self.on_that_screen = dict  # what a program needs to open there: DISPLAY and its like (console_host.py)
         self.last_diagnostics = {}
         self.servers_told = {}  # MCP server -> why it did not start, as a chat has been told
         self.process_options = {}
@@ -567,7 +574,42 @@ class Bridge(QObject):
         viewer.send = lambda channel, raw: None  # an answer may still be on its way to them
         if viewer in self.viewers:
             self.viewers.remove(viewer)
+        if viewer in self.serving_for:
+            self.serve_page(viewer, "close")
         self.forget_terminals()
+
+    def serve_page(self, viewer, action) -> dict:
+        """workroom serve: the page at 127.0.0.1 for a browser at the other end of an SSH line, for as long as a console holds it open. What else
+        works without a screen is told with it."""
+        from .served_page import Served
+        if action == "open" and viewer not in self.serving_for:
+            if self.served is None:
+                from .app import FRONTEND
+                try:
+                    from .app import app_icon
+                    from .web_host import icon_png
+                    icon = icon_png(app_icon())
+                except ImportError:  # a server without the libraries of a desktop
+                    icon = b""
+                self.served = Served(self, FRONTEND, favicon=icon)
+                self.served.changed.connect(lambda: [one.send("c", to_json({"type": "served", "payload": None})) for one in self.serving_for])
+            self.serving_for.append(viewer)
+        elif action == "close" and viewer in self.serving_for:
+            self.serving_for.remove(viewer)
+            if not self.serving_for:
+                self.served, served = None, self.served
+                served.close()
+        if self.served is None:
+            return {"page": None}
+        hooks = [row for row in self.webhooks.rows() if row.get("enabled", True)]
+        host = self.webhooks.httpd.server_address[0] if self.webhooks.httpd is not None else ""
+        tasks = self.schedules_view()
+        soon = min(((row["next"], one["name"]) for one in self.settings.values.get("schedules") or [] if (row := tasks["tasks"].get(one["id"]) or {}).get("next")), default=("", "")) if tasks["enabled"] else ("", "")
+        phone = self.phone.view() if self.settings.values.get("phone_page") else {}
+        return {"page": self.served.state(),
+                "webhooks": {"on": self.webhooks.httpd is not None, "url": self.webhooks.base_url(), "count": len(hooks), "error": self.webhooks.error or "", "open": bool(host) and not hosts.is_loopback(f"http://{host}")},
+                "schedule": {"on": tasks["enabled"], "next": soon[0], "name": soon[1]}, "phone": str(phone.get("url") or "") if phone.get("running", True) else "",
+                "channels": [row["name"] for row in self.settings.values.get("notify_channels") or [] if row.get("enabled")]}
 
     def forget_terminals(self):
         """The environments no console and no engine has any more."""
@@ -585,7 +627,7 @@ class Bridge(QObject):
     def serving(self, viewer, paths=None):
         """What is done meanwhile is done for this one. paths: those that came with their request, in place of the system's dialogs."""
         held, given = self.viewer, QFileDialog.given
-        self.viewer, QFileDialog.given = viewer, None if viewer is self.page and paths is None else paths or []
+        self.viewer, QFileDialog.given = viewer, None if viewer is self.page and paths is None and not self.blind() else paths or []
         try:
             yield
         finally:
@@ -943,13 +985,20 @@ class Bridge(QObject):
     def open_outside(self, target):
         """A folder or a link in the system's own program, in front of the app's window."""
         self.for_the_screen(target.toString() if isinstance(target, QUrl) else target)
+        if self.blind():
+            opener = shutil.which("xdg-open")
+            if opener is None:
+                raise Wrong(f"This cannot be opened from here: {target}", "servedOpensNothing", what=target.toString() if isinstance(target, QUrl) else str(target))
+            subprocess.Popen([opener, target.toString() if isinstance(target, QUrl) else str(target)], env={**os.environ, **self.on_that_screen()}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return
         self.make_way()
         QDesktopServices.openUrl(target if isinstance(target, QUrl) else QUrl.fromLocalFile(str(target)))
 
     def for_the_screen(self, what):
         """Whoever asks from a terminal may be at the other end of an SSH line: nothing is opened on this computer's screen for them."""
         if self.viewer is not self.page:
-            raise Wrong(f"A terminal opens nothing on the screen: {what}", "consoleOpensNothing", what=str(what))
+            key = "servedOpensNothing" if self.viewer.draws_page else "consoleOpensNothing"
+            raise Wrong(f"Nothing is opened on the screen of this computer for somebody elsewhere: {what}", key, what=str(what))
 
     def open_own(self, action, value) -> str:
         """What the user has set up to be opened or started with one press: an item of the tray's menu, a key of their
@@ -2299,8 +2348,8 @@ class Bridge(QObject):
                 self.page_view.opens()
                 own = args.get("own_language") is True
                 self.page_languages = {"en", self.settings.values.get("language") or "en"} if own else None
-                page = {"translations": self.settings.page_translations() if own else self.settings.translations(), "commands": self.take_page_queue()} \
-                    if self.viewer is self.page else {}  # a console reads the words from their files itself (console/words.py)
+                page = {"translations": self.settings.page_translations() if own else self.settings.translations(), "commands": self.take_page_queue() if self.viewer is self.page else [], "screenless": self.blind()} \
+                    if self.viewer.draws_page else {}  # a console reads the words from their files itself (console/words.py)
                 self.reply(identifier, {"settings": self.settings.public(), "sessions": self.summaries(), "drafts": self.store.drafts(), "version": VERSION,
                                         "layout": self.layout(), "defaults": self.settings.defaults(), "began": BEGAN, **page})
                 self.ready.page_ready()
@@ -2517,6 +2566,10 @@ class Bridge(QObject):
             elif method == "chat_states":
                 wanted = args.get("ids")
                 self.reply(identifier, {sid: self.phone.state_of(self.sessions[sid]) for sid in (self.sessions if wanted is None else wanted) if sid in self.sessions})
+            elif method == "serve_page":
+                if self.viewer.draws_page:
+                    raise ValueError("Only a terminal holds the page open")
+                self.reply(identifier, self.serve_page(self.viewer, args.get("action")))
             elif method == "step_aside":
                 self.reply(identifier, self.step_aside())
             elif method == "chat_glance":
@@ -2810,13 +2863,13 @@ class Bridge(QObject):
                 how = args.get("new_address") if args.get("new_address") in {"new", "change"} else "match"
                 self.reply(identifier, self.update_configuration({k: v for k, v in args.items() if k not in keys}, how))
             elif method == "terminal":  # a console's environment, for the engines of the chats it writes in. It is kept in no file and told to nobody
-                if self.viewer is self.page:
+                if self.viewer.draws_page:
                     raise ValueError("Only a terminal has one")
                 self.viewer.terminal = self.terminals.take(args.get("values"))
                 self.reply(identifier, True)
             elif method == "use_temporary":
                 # No project: the next chat gets a temporary folder of its own when it starts.
-                if self.viewer is not self.page:
+                if not self.viewer.draws_page:
                     self.viewer.folder = ""
                     self.reply(identifier, {"folder": ""})
                 else:
@@ -2827,7 +2880,7 @@ class Bridge(QObject):
                 self.folder_moved(identifier, args)
             elif method == "use_folder":
                 project = str(Path(args["folder"]).resolve(strict=True))
-                if self.viewer is not self.page:
+                if not self.viewer.draws_page:
                     self.reply(identifier, {"folder": self.own_folder(project)})
                 else:
                     space = self.workspace_of(project=project)
@@ -2835,7 +2888,7 @@ class Bridge(QObject):
                                                                       "active_workspace": space["id"] if space else ""}))
             elif method == "choose_project":
                 path = QFileDialog.getExistingDirectory(self.dialog_parent(), args.get("title", "Project folder"), self.settings.values.get("default_project") or str(Path.home()))
-                if path and self.viewer is not self.page:
+                if path and not self.viewer.draws_page:
                     self.own_folder(path)
                 elif path:
                     self.follow(path)

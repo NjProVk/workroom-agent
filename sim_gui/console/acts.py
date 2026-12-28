@@ -98,6 +98,8 @@ def place_of(talk, words: str) -> Path:
 
 # The work ------------------------------------------------------------------------------------------------------------------------
 def model(talk, rest: str) -> None:
+    if talk.fresh():
+        return talk.set_up_first()
     from .lists import Models
     talk.page = Models(talk, rest)
 

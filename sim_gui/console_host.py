@@ -32,6 +32,7 @@ def run_for_consoles(settings, start, frontend, icon, browser, alone=ALONE):
         if host is None:
             host = web_host.make_window(settings, frontend, icon())
             host.goes_on = lambda: True  # Stays says when the app goes
+            bridge.blind, bridge.on_that_screen = web_host.blind, lambda: host.around
             web_host.dress_window(host, settings, bridge, icon())
             host.executable = program
         host.around = dict(around)

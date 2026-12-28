@@ -22,10 +22,12 @@ NEWEST = {"available": False, "version": "0.12.0", "current": "0.12.0"}
 
 class Played:
     """An app that answers what the check asks."""
-    def __init__(self, version="0.12.0", **answers):
+    def __init__(self, version="0.12.0", settings=None, **answers):
         self.words, self.version, self.answers, self.link = Words("ru"), version, {"model_check": GOOD, "update_check": NEWEST, **answers}, self
+        self.settings, self.asked = {"update_check": True, **(settings or {})}, []
 
     def wait(self, method, **_about):
+        self.asked.append(method)
         answer = self.answers[method]
         if isinstance(answer, Exception):
             raise answer
@@ -66,6 +68,14 @@ def test_what_wants_care_is_no_failure(tmp_path, monkeypatch):
     assert "! Сеть         до GitHub не достучаться" in text and "! Команда      по имени workroom терминал находит другую программу: /usr/bin/workroom" in text
     _code, text = said(Played(model_check={**GOOD, "busy": True}, update_check={"available": True, "version": "0.13.0", "page": "https://github.com/x"}), tmp_path, command={"can": True, "on": False, "other": "", "line": "echo x"}, monkeypatch=monkeypatch)
     assert "отвечает в чате, поэтому вопроса сейчас не задано" in text and "есть новая версия: 0.13.0" in text and "echo x" in text
+
+
+def test_github_is_not_asked_when_that_is_switched_off(tmp_path, monkeypatch):
+    """Whoever has switched the search for updates off does not expect a request to go there because of a check either."""
+    app = Played(settings={"update_check": False})
+    code, text = said(app, tmp_path, monkeypatch=monkeypatch)
+    assert code == 0 and "update_check" not in app.asked and app.asked == ["model_check"]
+    assert "· Сеть         не проверялась: поиск новых версий выключен в настройках" in text and "✓ Сеть" not in text
 
 
 def test_an_app_that_does_not_start_is_the_first_line(monkeypatch, capsys):

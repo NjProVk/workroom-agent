@@ -148,6 +148,13 @@ def test_later_means_later_and_a_message_waits_for_the_model(desk):
     one.press("\x1b")
     one.wait(0.1)
     assert one.talk.page is None and one.wanted("setup_finish") == []
+    # The line under the field says that there is none, first of all, and what to type.
+    under = [line for line in one.lines if line][-1]
+    assert under.startswith("модель не выбрана: /модель   спрашивает") and under.endswith("/ команды")
+    one.press(*"/модель", "\r")
+    assert one.shows("С какой моделью работать?")
+    one.press("\x1b")
+    one.wait(0.1)
     one.press("Привет", "\r")
     assert one.wanted("send") == [] and one.shows("С какой моделью работать?")
 

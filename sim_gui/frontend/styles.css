@@ -350,6 +350,40 @@ code {
     opacity: 0;
   }
 }
+.first-look.asks > p,
+.first-look.asks > small {
+  display: none;
+}
+.served-enter {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  max-width: 340px;
+}
+.served-enter[hidden] {
+  display: none;
+}
+.served-enter label {
+  color: var(--ink);
+}
+.served-enter span {
+  display: flex;
+  gap: 8px;
+}
+.served-enter input {
+  width: 9.5em;
+  padding: 7px 10px;
+  border: 1px solid var(--field-line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  text-align: center;
+  letter-spacing: 0.08em;
+}
+#served-wrong {
+  color: var(--danger);
+}
 :root[data-ready] .first-look {
   display: none;
 }
