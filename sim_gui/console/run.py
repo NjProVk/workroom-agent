@@ -15,7 +15,7 @@ from .paper import Paper
 from .piped import GIVEN_UP, SILENT, Piped, somebody_writes
 from .steps import EDITS, seen
 from .story import WIDEST, Story
-from .talk import Talk, command
+from .talk import PIPED, Talk, command
 from .text import clean, exact, one_line, wrap
 
 DONE, FAILED, WANTED, LATE, MISUSED = 0, 1, 2, 3, 64
@@ -70,7 +70,7 @@ class Run(Talk):
 
     def __init__(self, terminal, words, folder: str, data, text: str = "", person: bool = False, allow=(), seconds: int = 0, as_json: bool = False, piped: str = "", out=None, **about):
         """person: somebody sits at the terminal. allow: what the agent may do unasked. piped: what kind of an input is led in (piped.kind)."""
-        super().__init__(terminal, words, folder, data, text=text, **about)
+        super().__init__(terminal, words, folder, data, text=text, piped=piped, **about)
         self.person, self.as_json, self.out = person, as_json, out or sys.stdout
         self.allow, self.mode = allowed_by(allow)
         self.story = Result(words, folder)
@@ -81,7 +81,7 @@ class Run(Talk):
         self.ending = None             # the exit code, once something has ended the task before its end
         self.needed = None             # what a permission was needed for
         self.gone_wrong = ""           # why there is no answer
-        self.piped, self.input, self.warned = piped, None if piped else b"", False
+        self.warned = False
         self.asked = ""                # the question that was seen last
 
     # The app ------------------------------------------------------------------------------------------------------------------
@@ -128,7 +128,7 @@ class Run(Talk):
         if not text:
             self.ending = MISUSED
             return self.fail(self.words("runNoText", command=command('run "..."')))
-        files = [{"name": "input.txt", "data": base64.b64encode(extra).decode("ascii")}] if extra.strip() else []
+        files = [{"name": PIPED, "data": base64.b64encode(extra).decode("ascii")}] if extra.strip() else []
 
         def sent(result, refused):
             self.busy = ""
@@ -275,6 +275,8 @@ class Run(Talk):
     def end(self) -> None:
         code, chat = self.ending if self.ending is not None else DONE, self.chats.open or {}
         if code in (LATE, 130, 143) and chat.get("messages"):
+            if said := self.story.result:  # it is no answer, and still what was said
+                self.screen.print(self.story.piece("text", lambda room: Answer(room).feed(said, whole=True)))
             self.note(self.words("consoleComeBack", command=command("continue")))
         for line in self.last_words if not chat else ():
             self.screen.print(lambda room, line=line: [line])
@@ -335,6 +337,7 @@ class Run(Talk):
         if self.asking is not None:
             return super().region(columns, rows)
         room, chat = min(columns, WIDEST), self.chats.open
+        self.story.time, self.story.agents = self.clock(), (chat or {}).get("subagents") or {}
         out = self.story.under_way(chat, room) if chat else []
         about = [*self.tasks(room), *self.beside(room), *(self.doing(room) or [hint([self.words("consoleKeyStop")], room)])]
         return [*([] if out and not out[0] or not self.screen.kept else [[]]), *out, *([[]] if out else []), *about], None

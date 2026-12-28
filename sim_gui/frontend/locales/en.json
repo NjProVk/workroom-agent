@@ -6223,5 +6223,11 @@
   "runNoAnswer": "The agent has finished and said nothing",
   "runBehind": "Still at work in the background: {list}",
   "runAppGone": "Workroom Agent has ended in the middle of the task",
-  "runDo": "What is wrong with the model, its address and its key: {command}"
+  "runDo": "What is wrong with the model, its address and its key: {command}",
+  "consoleBroke": "The console has stopped because of an error in it. The chats are safe, and the agent goes on. To come back: {command}",
+  "consoleBrokeWhere": "What happened is written in {path}",
+  "consoleWillSendInput": "goes as soon as what is piped in has been read",
+  "consoleBack": "Ctrl+G back to “{name}”",
+  "consoleNoTerminal": "There is no terminal here to talk in. One task for a script: {command}",
+  "consoleGoesOnHere": "the agent goes on here"
 }

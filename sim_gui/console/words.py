@@ -28,8 +28,11 @@ class Words:
     def __init__(self, language: str = "en"):
         self.language = language or "en"
 
-    def __call__(self, key: str, **values) -> str:
-        return i18n.text(self.language, key, **values)
+    def __call__(self, key: str, /, **values) -> str:
+        told = i18n.text(self.language, key)
+        for name, value in values.items():
+            told = told.replace("{" + name + "}", str(value))
+        return told
 
     def has(self, key: str) -> bool:
         return isinstance(i18n.strings("en").get(key), str)

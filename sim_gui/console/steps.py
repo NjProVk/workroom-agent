@@ -18,10 +18,13 @@ READS, LISTS = {"read_file", "get_file_stats", "file_diff"}, {"list_directory"}
 SEARCHES = {"grep_search", "find_files"}
 EDITS = {"edit_file", "multi_edit", "write_file", "apply_patch"}
 COMMANDS = {"run_command", "terminal_run", "machine_run", "ssh_run_command", "ssh_execute"}
+DELEGATES = {"delegate_task", "continue_subagent", "call_model", "continue_model"}
+OF_A_SUBAGENT = re.compile(r"\s*Subagent .{0,200}? \([0-9a-f]{6,}\) [a-z ]+:\n|\n\n\[This subagent keeps its conversation:.*\Z", re.S)  # words to the agent around a report
 # The app's own steps, and those that say in another way what they are: the task list stands under the conversation, a question was asked.
 UNSEEN = {"planning", "todo_write", "todo_list", "tool_search", "enter_plan_mode", "exit_plan_mode", "subagent_setup"}
 HEARD = "user_steering"  # here the agent read what the user wrote while it worked
 REFUSED = re.compile(r"\s*(?:\w*Error: )?(?:the user declined|the action was not carried out|tool call (?:denied|refused))", re.I)
+REPLIED = re.compile(r"User replied:\s*(\S.*)", re.S)  # agent_sim/tools/ask_user_tool.py
 NOT_THERE = re.compile(r"\s*(?:Not a file or not found|File not found|Not a directory)", re.I)
 HUNK = re.compile(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 
@@ -72,6 +75,13 @@ class Steps:
         times = [(block.get("started"), block.get("ended")) for block in blocks if block.get("started") and block.get("ended")]
         seconds = max(end for _, end in times) - min(begin for begin, _ in times) if times else 0
         return [(self.words.took(seconds), "d")] if seconds >= 1 else []
+
+    def going(self, block, now: float | None, agents: dict) -> list:
+        """At the right edge of a step at work: for how long it goes on, and how many steps its subagent has made."""
+        spent = now - block["started"] if now and block.get("started") else 0
+        agent = of_block(block, agents.values()) if block.get("name") in DELEGATES else None
+        calls = int(((agent or {}).get("stats") or {}).get("tool_calls") or 0)
+        return self.join([(self.words.count("stepsCount", calls), "d")] if calls else [], [(self.words.took(spent), "d")] if spent >= 2 else [])
 
     @staticmethod
     def join(*parts) -> list:
@@ -157,12 +167,13 @@ class Steps:
         elif args.get("url") or last == "http_request":
             address = re.sub(r"^https?://(?:www\.)?", "", one_line(args.get("url") or ""))
             said, sign = [(t("stepPage", name=address[:80]), "")], "d" if state not in ("running", "error") else sign
-        elif name in ("delegate_task", "continue_subagent", "call_model", "continue_model"):
-            task = one_line(args.get("description") or args.get("task") or args.get("message") or args.get("title"), 80)
-            said = [(t("stepSubagent"), "")] + ([(f": {task}", "")] if task else [])
+        elif name in DELEGATES:
+            task, called = one_line(args.get("description") or args.get("task") or args.get("message") or args.get("title"), 80), one_line(args.get("name"), 40)
+            said = [(t("askSubagent", name=called)[:1].upper() + t("askSubagent", name=called)[1:], ""), *([("  " + task, "d")] if task else [])] if called \
+                else [(t("stepSubagent") + (f": {task}" if task else ""), "")]
         elif name == "ask_user":
             asked = one_line(args.get("question") or args.get("title"))
-            answer = one_line(result, 80) if result and state != "running" and "held" not in block and not result.startswith("SYSTEM EVENT") else ""
+            answer = one_line(REPLIED.match(result)[1], 80) if state != "running" and "held" not in block and REPLIED.match(result) else ""
             said, went, sign = [(asked or t("agentQuestion"), "")], went, "g" if answer else sign
             return sign, said, went, [[("› ", "g"), (answer, "")]] if answer else []
         else:
@@ -212,6 +223,12 @@ class Steps:
         if len(rows) > most:
             lines.append([(" " * (wide + 4) + t("stepMoreLines", lines=t.count("layerLines", len(rows) - most)), "d")])
         return sign, [(t("stepNewFile" if made else "stepEdit", name=name), "")], went or right, lines
+
+
+def of_block(block: dict, agents) -> dict | None:
+    """The subagent this step has started."""
+    args = block.get("args") or {}
+    return next((one for one in agents if one.get("status") == "running" and one.get("task") == args.get("task") and (not args.get("name") or one.get("name") == args["name"])), None)
 
 
 def files_of(result: str) -> list[tuple[str, list]]:

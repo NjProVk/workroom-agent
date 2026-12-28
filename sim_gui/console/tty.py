@@ -13,6 +13,8 @@ import threading
 # the way of kitty and of xterm. And of what colour the ground is.
 ASKED = "\x1b[?2004h\x1b[?1004h\x1b[>4;1m\x1b[>1u"
 TAKEN_BACK = "\x1b[<u\x1b[>4m\x1b[?1004l\x1b[?2004l\x1b[?7h\x1b[?25h\x1b[0m"
+# The name of its tab is kept meanwhile, and given back.
+NAMED, NAMED_BACK = "\x1b[22;2t", "\x1b[23;2t"
 GROUND = "\x1b]11;?\x1b\\"
 # The same of Windows' own terminals, which say every key whole.
 WHOLE_KEYS, NO_WHOLE_KEYS = "\x1b[?9001h", "\x1b[?9001l"
@@ -34,7 +36,7 @@ class Terminal:
         atexit.register(self.leave)
         self.console.enter()
         if not self.simple:
-            self.write(ASKED + (WHOLE_KEYS if self.whole_keys else "") + GROUND)
+            self.write(NAMED + ASKED + (WHOLE_KEYS if self.whole_keys else "") + GROUND)
         self.thread = threading.Thread(target=self.listen, name="workroom-keys", daemon=True)
         self.thread.start()
 
@@ -46,7 +48,7 @@ class Terminal:
         atexit.unregister(self.leave)
         try:
             if not self.simple:
-                self.write((NO_WHOLE_KEYS if self.whole_keys else "") + TAKEN_BACK)
+                self.write((NO_WHOLE_KEYS if self.whole_keys else "") + TAKEN_BACK + NAMED_BACK)
         finally:
             self.console.leave()
 

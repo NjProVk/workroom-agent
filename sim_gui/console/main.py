@@ -74,6 +74,30 @@ def meant(name: str) -> str:
 
 
 def main(arguments: list[str] | None = None) -> int:
+    """The program; what breaks in it is told in words, for the chats and the agent are the app's and go on."""
+    try:
+        return begin(arguments)
+    except KeyboardInterrupt:
+        return 130
+    except Exception:
+        import traceback
+        log = Path(os.environ.get(place.VARIABLE) or Path.home()) / "workroom-error.log"
+        try:
+            folder = place.data_folder()
+            folder.mkdir(parents=True, exist_ok=True)
+            log, language = folder / "terminal-error.log", place.language_of(folder)
+        except (OSError, RuntimeError):
+            language = ""
+        words = Words(language or of_the_system())
+        try:
+            log.write_text(traceback.format_exc(), encoding="utf-8")
+        except OSError:
+            traceback.print_exc()
+        print("\n" + words("consoleBroke", command="workroom continue"), words("consoleBrokeWhere", path=log), sep="\n", file=sys.stderr)
+        return 1
+
+
+def begin(arguments: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
@@ -106,9 +130,12 @@ def main(arguments: list[str] | None = None) -> int:
         tty.signals(inbox)
         return Run(terminal, words, str(folder), data, text, person=person, allow=asked["allow"], seconds=seconds_of(asked["timeout"]) if asked["timeout"] else 0, as_json=asked["json"], piped=given, **about).run()
     from .talk import Talk
+    if not tty.there():
+        print(words("consoleNoTerminal", command='workroom run "..."'), file=sys.stderr)
+        return MISUSED
     terminal = tty.Terminal(inbox)
     tty.signals(inbox)
-    return Talk(terminal, words, str(folder), data, chat="last" if asked["command"] == "continue" else "", text=text, **about).run()
+    return Talk(terminal, words, str(folder), data, chat="last" if asked["command"] == "continue" else "", text=text, piped=given, **about).run()
 
 
 if __name__ == "__main__":

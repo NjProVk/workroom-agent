@@ -9,7 +9,7 @@ from __future__ import annotations
 from .asking import hint, rule
 from .keys import Key, latin
 from .markdown import Answer
-from .steps import COMMANDS, EDITS, HEARD, Steps
+from .steps import COMMANDS, DELEGATES, EDITS, HEARD, OF_A_SUBAGENT, Steps
 from .story import WIDEST, Story
 from .text import clean, cut_line, exact, one_line, row, wrap
 
@@ -117,13 +117,15 @@ class Reader:
         if name in COMMANDS:
             for number, line in enumerate(exact(args.get("cmd_command") or args.get("command")).split("\n")):
                 out += wrap([(line, "")], room, [("  $ " if not number else "    ", "d")], [("    ", "")])
+        elif name in DELEGATES:
+            out += [line for part in clean(args.get("task") or args.get("message")).strip().split("\n") for line in wrap([(part, "")], room, [("  ", "")], [("  ", "")])]
         else:
             for key, value in args.items():
                 value = value if isinstance(value, str) else repr(value)
                 out += wrap([(f"{one_line(key)}: ", "d"), (one_line(value, 600), "")], room, [("  ", "")], [("    ", "")])
         if "held" in block:
             return [*out, [("  …", "d")]]
-        result = clean(block.get("result")).strip("\n")
+        result = clean(OF_A_SUBAGENT.sub("", str(block.get("result") or "")) if name in DELEGATES else block.get("result")).strip("\n")
         if name in COMMANDS:  # its head repeats the command, and its end what stands at the right
             result = "\n".join(line for number, line in enumerate(result.split("\n")) if not (number < 40 and line.startswith(("$ ", "[cwd: ")) or line.startswith("[exit code: "))).strip("\n") \
                 if result.startswith("$ ") else result

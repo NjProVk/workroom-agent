@@ -29,6 +29,8 @@ class Story:
         self.answer = None     # its open text: (the block's number, Answer)
         self.last = ""         # the kind of the piece printed last
         self.skipped = {}      # answers told from a later step on: {message: (that block, how many steps stand before it)}
+        self.agents = {}       # the chat's subagents, for the steps that wait for them
+        self.time = None       # the clock of the day, for steps at work
 
     # What is finished ---------------------------------------------------------------------------------------------------
     def opens(self, chat: dict, most: int = LATEST) -> list[tuple]:
@@ -159,6 +161,8 @@ class Story:
         block = blocks[0]
         if kind == "tool":
             sign, said, went, lines = self.steps.line(block)
+            if block.get("state") == "running":
+                went = went or self.steps.going(block, self.time, self.agents)
             return [self.sign(sign, said, went, room, block.get("state") == "running"), *(cut_line(line, room) for line in lines)]
         if kind == "error":
             return self.error(block, room)

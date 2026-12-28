@@ -13,14 +13,18 @@ import re
 import threading
 import time
 
+import base64
+
 from . import tty
 from .asking import Asking, Hand, Pick, rule
 from .chats import Chats
 from .field import Field
 from .keys import Key, Keys
 from .link import Link, NoApp, Refused, reach
+from .piped import Piped
 from .reader import Reader
 from .screen import Look, Screen, colours
+from .steps import DELEGATES, of_block
 from .story import WIDEST, Story
 from .surroundings import of_this_terminal
 from .text import cut, cut_line, one_line, row, wide, width, wrap
@@ -36,14 +40,15 @@ RIGHTS = ("default", "acceptEdits", "plan", "bypassPermissions")
 RIGHTS_WORDS = {"default": "rightsAsk", "acceptEdits": "rightsEdits", "plan": "rightsPlan", "bypassPermissions": "rightsAll"}
 WAITS = {"preparing": "waitPreparing", "sending": "waitSending", "sent": "waitSent", "heard": "waitHeard"}
 AT_WORK = {"running", "starting", "waiting"}
+PIPED = "input.txt"  # what is led in, as the agent and the chat have it
 
 
 class Talk:
     steers = True  # there is a message field, and what is written in it while the agent works goes to the agent
 
-    def __init__(self, terminal, words: Words, folder: str, data, chat: str = "", text: str = "", branch: str = "", clock=time.time, environment=os.environ):
+    def __init__(self, terminal, words: Words, folder: str, data, chat: str = "", text: str = "", piped: str = "", branch: str = "", clock=time.time, environment=os.environ):
         """data: the data folder of the app. chat: the one to open ("": a new one; "last": the last one of this folder). text: a message to
-        begin with."""
+        begin with. piped: what kind of an input is led in (piped.kind): it goes with the first message."""
         self.terminal, self.words, self.folder, self.data, self.branch, self.clock, self.environment = terminal, words, folder, data, branch, clock, environment
         self.inbox = terminal.inbox
         self.look = Look(colours(environment))
@@ -66,6 +71,8 @@ class Talk:
         self.hand, self.begun, self.drawn, self.warm = Hand(), None, 0.0, ""
         self.seen_size, self.seen_at = None, 0.0  # how much the answer has written, and since when
         self.sent = ""                     # the last message, for when it comes back
+        self.piped, self.input = piped, None if piped else b""  # what is led in; None: it is on its way
+        self.came_from = ""                # the chat Ctrl+G was pressed in, to go to one that waits
         self.titled = ""
         self.over, self.code, self.last_words, self.here = False, 0, [], True
 
@@ -87,6 +94,8 @@ class Talk:
         return self.code
 
     def begin(self) -> None:
+        if self.piped:
+            Piped(self.inbox)
         if not self.wanted:
             self.head(self.words("consoleNewChat"))
         self.reach()
@@ -146,6 +155,11 @@ class Talk:
             self.over, self.code, self.last_words = True, 1, no_app(self.words, value)
         elif kind == "gone":
             self.gone()
+        elif kind == "piped":
+            self.input = b"" if value is None else value
+            if value is None:
+                self.say(self.words("runTooMuch"), "r")
+            self.send_first()
         elif kind == "end":
             self.keep_draft()
             self.over = True
@@ -212,7 +226,7 @@ class Talk:
         return self.send_first()
 
     def send_first(self) -> None:
-        if self.first:
+        if self.first and self.known and self.input is not None:
             text, self.first = self.first, ""
             self.send(text)
 
@@ -277,6 +291,7 @@ class Talk:
             self.story = Story(self.words, result.get("project") or self.folder)
             return self.unwrap(result, self.story.opens(result), lambda: self.shown(result))
         if not again:
+            self.goes_on()
             self.wait(self.words("loading"))
         self.ask("get_session", opened, id=chat)
 
@@ -311,7 +326,13 @@ class Talk:
         self.take_draft(chat["id"])
         self.send_first()
 
+    def goes_on(self) -> None:
+        """Another chat is about to stand here: the agent of this one is not stopped by that, and its place in the terminal says so."""
+        if self.chats.open and (self.working() or self.agents()) and not self.asking:
+            self.screen.print(self.story.piece("note", lambda room: [[("· " + self.words("consoleGoesOnHere"), "d")]]))
+
     def new_chat(self) -> None:
+        self.goes_on()
         self.keep_draft()
         self.chats.show(None)
         self.asking, self.story = None, Story(self.words, self.folder)
@@ -363,7 +384,9 @@ class Talk:
         if not self.working():
             self.wait(self.words("waitSending"))
         self.told, self.sent, self.warm = None, text, ""
-        self.ask("send", sent, **{"text": text, "background": "ask", **({"id": chat["id"]} if chat else {"permission_mode": self.rights}), **more})
+        led, self.input = self.input or b"", b""
+        files = {"files": [{"name": PIPED, "data": base64.b64encode(led).decode("ascii")}]} if led.strip() else {}
+        self.ask("send", sent, **{"text": text, "background": "ask", **({"id": chat["id"]} if chat else {"permission_mode": self.rights}), **files, **more})
 
     def give_back(self, text: str) -> None:
         if text and not self.field.text:
@@ -447,6 +470,9 @@ class Talk:
             return self.new_chat() if self.known else None
         if name == "ctrl-d" and not self.field.text:
             return self.leave_asked()
+        if name == "esc" and self.input is None:  # what is led in is waited for no longer
+            self.input = b""
+            return self.send_first()
         if name == "esc":
             return self.stop()
         if name == "up" and not self.field.text and (mine := self.unread()):
@@ -472,7 +498,7 @@ class Talk:
         if not text:
             return None
         self.field.sent()
-        if not self.known:  # the app is on its way: the message goes with it
+        if not self.known or self.input is None:  # the app is on its way, or what is led in: the message goes with it
             self.first = "\n".join(filter(None, [self.first, text]))
             return None
         return self.send(text)
@@ -508,7 +534,7 @@ class Talk:
         return None
 
     def leave_asked(self) -> None:
-        if not self.working():
+        if not self.working() and not self.agents():
             return self.leave()
         t = self.words
 
@@ -523,7 +549,9 @@ class Talk:
         self.keep_draft()
         self.over = True
         if self.chats.open:
-            self.last_words = [[], [(self.words("consoleGoesOn" if goes_on and self.working() else "consoleComeBack", command=command("continue")), "d")]]
+            behind = [one_line(one.get("description") or one.get("label"), 60) for one in self.chats.open.get("background_tasks") or [] if one.get("status") == "running"]
+            self.last_words = [[], *([[(self.words("runBehind", list=", ".join(behind)), "")]] if behind else []),
+                               [(self.words("consoleGoesOn" if goes_on and (self.working() or self.agents()) else "consoleComeBack", command=command("continue")), "d")]]
 
     def answer(self, act: tuple | None) -> None:
         """What a digit on the question does."""
@@ -578,11 +606,15 @@ class Talk:
             self.ask("permission", id=self.chats.open["id"], mode=mode)
 
     def to_waiting(self) -> None:
-        rows = self.waiting()
-        if not rows:
+        """To the chat that waits for the user the longest; when none does, back to the one this began in."""
+        rows, back = self.waiting(), self.chats.rows.get(self.came_from)
+        if not rows and not back:
             return self.say(self.words("consoleNoneWaits"))
+        here, self.came_from = (self.chats.open or {}).get("id", ""), (self.came_from or (self.chats.open or {}).get("id", "")) if rows else ""
+        if rows and self.came_from == rows[0]["id"]:
+            self.came_from = here
         self.keep_draft()
-        return self.open(rows[0]["id"])
+        return self.open(rows[0]["id"] if rows else back["id"])
 
     def show_all(self) -> None:
         if self.chats.open:
@@ -608,6 +640,10 @@ class Talk:
     # On the screen ---------------------------------------------------------------------------------------------------------------
     def working(self) -> bool:
         return (self.chats.open or {}).get("status") in AT_WORK
+
+    def agents(self) -> list[dict]:
+        """The open chat's subagents that are at work; they go on after the agent has answered."""
+        return [one for one in ((self.chats.open or {}).get("subagents") or {}).values() if one.get("status") == "running"]
 
     def room(self) -> int:
         return min(self.screen.columns, WIDEST)
@@ -650,6 +686,7 @@ class Talk:
             else:
                 lines, cursor = question.lines(room, rows - len(gap))
             return gap + lines, (cursor[0] + len(gap), cursor[1]) if cursor else None
+        self.story.time, self.story.agents = self.clock(), (chat or {}).get("subagents") or {}
         out = self.story.under_way(chat, room) if chat else []
         out = [*([] if out and not out[0] else gap), *out]
         about = [*self.tasks(room), *self.beside(room), *self.notice(room), *self.doing(room)]
@@ -678,9 +715,10 @@ class Talk:
         return [marked(self.words("todoTitle"), [(words, {"completed": ("✓", "g"), "in_progress": ("◐", "y")}.get(status, ("·", "d"))) for words, status in rows], room, done)]
 
     def beside(self, room: int) -> list:
-        """What works beside the agent: its subagents, and its commands in the background."""
+        """What works beside the agent: its subagents it does not wait for, and its commands in the background."""
         chat, t, out = self.chats.open or {}, self.words, []
-        agents = [one_line(one.get("task") if one.get("name") in (None, "", one.get("id")) else one["name"], 40) for one in (chat.get("subagents") or {}).values() if one.get("status") == "running"]
+        waited = [of_block(block, self.agents()) for block in self.answer_now().get("blocks") or [] if block.get("state") == "running" and block.get("name") in DELEGATES]
+        agents = [one_line(one.get("task") if one.get("name") in (None, "", one.get("id")) else one["name"], 40) for one in self.agents() if one not in waited]
         behind = [one_line(one.get("description") or one.get("label"), 40) for one in chat.get("background_tasks") or [] if one.get("status") == "running"]
         for title, rows in ((t("subagents"), agents), (t("consoleBehind"), behind)):
             if rows:
@@ -690,8 +728,12 @@ class Talk:
     def notice(self, room: int) -> list:
         """What the console or the app has to say just now."""
         out = []
-        if self.first and not self.known:
-            out += wrap([(one_line(self.first, 200), "")], room, [("› ", "y")], [("  ", "")]) + [[("  " + self.words("consoleWillSend"), "d")]]
+        if self.first and (not self.known or self.input is None):
+            out += wrap([(one_line(self.first, 200), "")], room, [("› ", "y")], [("  ", "")]) + [[("  " + self.words("consoleWillSend" if not self.known else "consoleWillSendInput"), "d")]]
+        elif self.input is None:
+            out.append([("· ", "d"), (self.words("consoleWillSendInput"), "d")])
+        elif self.input:
+            out.append([("  + " + PIPED + ", " + self.words.count("layerLines", len(self.input.splitlines())), "d")])
         if self.leaving:
             return [*out, [("! ", "y"), (self.words("consoleAgain"), "")]]
         if self.lost:
@@ -760,11 +802,12 @@ class Talk:
         used, limit = int(stats.get("context_used") or 0), int(stats.get("ctx_limit") or 0)
         model = one_line(re.split(r"[\\/]", self.model)[-1], 28)
         parts = [part for part in (
-            (4, model + (", " + t("consoleOwn" if self.own else "consoleCloud") if self.own is not None else ""), "d") if model else None,
-            (2, t(RIGHTS_WORDS.get(self.rights, "rightsAsk")), "y" if self.rights == "bypassPermissions" else "d") if self.known else None,
-            (3, t("consoleContext", percent=max(1, round(100 * used / limit))), "y" if used > 0.8 * limit else "d") if used and limit else None,
-            (0, t("consoleWaits", chats=t.count("consoleChats", waits), key="Ctrl+G"), "y") if waits else None,
-            (1, t("consoleSlash"), "d")) if part]
+            (5, model + (", " + t("consoleOwn" if self.own else "consoleCloud") if self.own is not None else ""), "d") if model else None,
+            (3, t(RIGHTS_WORDS.get(self.rights, "rightsAsk")), "y" if self.rights == "bypassPermissions" else "d") if self.known else None,
+            (4, t("consoleContext", percent=max(1, round(100 * used / limit))), "y" if used > 0.8 * limit else "d") if used and limit else None,
+            (0, t("consoleWaits", chats=t.count("consoleChats", waits), key="Ctrl+G"), "y") if waits else
+            (1, t("consoleBack", name=one_line(self.chats.rows[self.came_from].get("title") or t("untitled"), 24)), "d") if self.came_from in self.chats.rows and self.came_from != chat.get("id") else None,
+            (2, t("consoleSlash"), "d")) if part]
         while len(parts) > 1 and sum(width(words) for _need, words, _style in parts) + 3 * (len(parts) - 1) > room:
             parts.remove(max(parts))
         out = []

@@ -134,7 +134,7 @@ class Console:
         if NOT_A_HANDLE in (self.input, self.output):
             raise failed()
         self.wake = kernel.CreateEventW(None, True, False, None)
-        self.before = [wintypes.DWORD(), wintypes.DWORD()]
+        self.before, self.title = [wintypes.DWORD(), wintypes.DWORD()], None
         for handle, mode in zip((self.input, self.output), self.before):
             kernel.GetConsoleMode(handle, ctypes.byref(mode))
 
@@ -142,9 +142,13 @@ class Console:
         kernel.ResetEvent(self.wake)
         kernel.SetConsoleMode(self.input, KEYS_IN | self.before[0].value & QUICK_EDIT)
         kernel.SetConsoleMode(self.output, self.before[1].value | ORDERS_OUT)
+        title = ctypes.create_unicode_buffer(4096)
+        self.title = title.value if kernel.GetConsoleTitleW(title, len(title)) else None
 
     def leave(self) -> None:
         kernel.SetEvent(self.wake)
+        if self.title is not None:
+            kernel.SetConsoleTitleW(self.title)
         kernel.SetConsoleMode(self.input, self.before[0])
         kernel.SetConsoleMode(self.output, self.before[1])
 

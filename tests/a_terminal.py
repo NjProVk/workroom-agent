@@ -138,7 +138,7 @@ class Terminal:
             else:
                 assert first == 2
                 self.lines = [Row() for _ in range(self.rows)]
-        elif kind in "cnp":
+        elif kind in "cnpt":
             pass  # a question: what the terminal is
         else:
             raise AssertionError(f"CSI {numbers} {kind}")
