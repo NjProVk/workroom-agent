@@ -15,7 +15,7 @@ window.ProviderPicker = (function providerPicker() {
   const TYPING = 700; // the list is asked for once the model's ID has been left alone this long
 
   return { create(host) {
-    const { state, t, escape, icon, rpc, toast } = host;
+    const { state, t, escape, icon, rpc } = host;
     const bindings = new Map(); // picker id -> its binding, as of the last drawing
     const lists = new Map();    // picker id + model -> { endpoints, error, detail, loading }
     const views = new Map();    // picker id -> { query, precision, sort, down }
@@ -237,11 +237,11 @@ window.ProviderPicker = (function providerPicker() {
       tags.splice(before, 0, tag);
       choose(id, tags);
     }
-    function add(id, typed) {
+    function add(id, typed, field) {
       const tag = typed.trim().toLowerCase();
       if (!tag) return;
       if (!TAG.test(tag)) {
-        toast(t("orInvalid"), true);
+        FieldWrong.show(field, t("orInvalid"));
         return;
       }
       view(id).query = "";
@@ -300,7 +300,7 @@ window.ProviderPicker = (function providerPicker() {
           event.preventDefault();
           const binding = bindings.get(id), rows = rowsShown(id, lists.get(listKey(id, binding.model()))?.endpoints || []);
           if (rows.length === 1) toggle(id, rows[0].tag, !order(binding).includes(rows[0].tag));
-          else if (!rows.length) add(id, target.value);
+          else if (!rows.length) add(id, target.value, target);
         } else if (event.key === "Escape" && target.value) {
           event.stopPropagation(); // the search is cleared, the window stays
           event.preventDefault();

@@ -2274,6 +2274,7 @@
   "settingChanged": "已更改",
   "settingReset": "重置",
   "settingDefaultIs": "默认值：{value}",
+  "phoneEarlier": "此聊天中更早的更改",
   "profileDeleteAsk": "要删除配置档“{name}”吗？",
   "profileOverwriteAsk": "要覆盖配置档“{name}”吗？",
   "profileGoneText": "其中保存的设置将无法恢复。",

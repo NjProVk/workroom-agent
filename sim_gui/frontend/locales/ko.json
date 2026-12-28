@@ -2274,6 +2274,7 @@
   "settingChanged": "변경됨",
   "settingReset": "초기화",
   "settingDefaultIs": "기본값: {value}",
+  "phoneEarlier": "이 채팅의 이전 변경",
   "profileDeleteAsk": "프로필 “{name}”을(를) 삭제할까요?",
   "profileOverwriteAsk": "프로필 “{name}”을(를) 덮어쓸까요?",
   "profileGoneText": "저장된 설정은 되돌릴 수 없습니다.",

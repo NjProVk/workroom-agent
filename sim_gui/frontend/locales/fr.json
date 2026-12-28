@@ -2302,6 +2302,7 @@
   "settingChanged": "modifié",
   "settingReset": "réinitialiser",
   "settingDefaultIs": "Valeur par défaut : {value}",
+  "phoneEarlier": "Plus tôt dans ce chat",
   "profileDeleteAsk": "Supprimer le profil « {name} » ?",
   "profileOverwriteAsk": "Écraser le profil « {name} » ?",
   "profileGoneText": "Les réglages qu’il contient ne pourront pas être rétablis.",

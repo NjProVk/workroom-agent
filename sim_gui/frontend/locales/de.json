@@ -2291,6 +2291,7 @@
   "settingChanged": "geändert",
   "settingReset": "zurücksetzen",
   "settingDefaultIs": "Standard: {value}",
+  "phoneEarlier": "Früher in diesem Chat",
   "profileDeleteAsk": "Profil „{name}“ löschen?",
   "profileOverwriteAsk": "Profil „{name}“ überschreiben?",
   "profileGoneText": "Die darin gespeicherten Einstellungen lassen sich nicht zurückholen.",

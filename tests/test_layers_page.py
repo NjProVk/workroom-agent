@@ -57,6 +57,20 @@ def shown(desk, page):  # noqa: F811
     return desk
 
 
+def test_the_eye_answers_the_keyboard_every_time(shown, page):  # noqa: F811
+    """Enter puts a request aside, and Enter again brings it back: the card is drawn anew under it."""
+    eye = page.locator("#messages .layer-card").nth(1).locator(".layer-eye")  # nothing after it leans on this one
+    page.keyboard.press("Shift")
+    eye.focus()
+    for there in (False, True):
+        page.keyboard.press("Enter")
+        page.wait_for_function("(there) => window.__fixture.calls.filter((row) => row.method === 'layer_switch').length === (there ? 2 : 1)", arg=there)
+        shown.show()
+        expect(eye).to_have_attribute("aria-pressed", str(there).lower())
+        assert (shown.read("page.html") is not None) is there
+        expect(eye).to_be_focused()
+
+
 def test_one_card_under_the_last_answer_of_each_request(shown, page):  # noqa: F811
     shown.said("[The check failed]", {"cart.js": shown.read("cart.js") + "// mended\n"}, "Mended.", automatic=True)
     shown.show()

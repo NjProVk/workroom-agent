@@ -2325,6 +2325,7 @@
   "settingChanged": "zmieniono",
   "settingReset": "przywróć",
   "settingDefaultIs": "Domyślnie: {value}",
+  "phoneEarlier": "Wcześniej w tym czacie",
   "profileDeleteAsk": "Usunąć profil „{name}”?",
   "profileOverwriteAsk": "Nadpisać profil „{name}”?",
   "profileGoneText": "Zapisanych w nim ustawień nie da się przywrócić.",

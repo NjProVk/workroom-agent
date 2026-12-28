@@ -2325,6 +2325,7 @@
   "settingChanged": "змінено",
   "settingReset": "скинути",
   "settingDefaultIs": "Типове значення: {value}",
+  "phoneEarlier": "Раніше в цьому чаті",
   "profileDeleteAsk": "Видалити профіль «{name}»?",
   "profileOverwriteAsk": "Перезаписати профіль «{name}»?",
   "profileGoneText": "Збережені в ньому налаштування повернути буде не можна.",

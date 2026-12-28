@@ -2274,6 +2274,7 @@
   "settingChanged": "đã đổi",
   "settingReset": "đặt lại",
   "settingDefaultIs": "Mặc định: {value}",
+  "phoneEarlier": "Trước đó trong cuộc trò chuyện này",
   "profileDeleteAsk": "Xóa hồ sơ “{name}”?",
   "profileOverwriteAsk": "Ghi đè hồ sơ “{name}”?",
   "profileGoneText": "Các cài đặt lưu trong đó không thể khôi phục.",

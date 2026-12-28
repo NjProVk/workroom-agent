@@ -2291,6 +2291,7 @@
   "settingChanged": "बदला",
   "settingReset": "रीसेट",
   "settingDefaultIs": "डिफ़ॉल्ट: {value}",
+  "phoneEarlier": "इस चैट में पहले",
   "profileDeleteAsk": "प्रोफ़ाइल “{name}” मिटाएँ?",
   "profileOverwriteAsk": "प्रोफ़ाइल “{name}” ओवरराइट करें?",
   "profileGoneText": "इसमें सेव की गई सेटिंग्स वापस नहीं लाई जा सकेंगी।",

@@ -155,6 +155,19 @@ def test_the_details_lead_to_each_call(page):  # noqa: F811
             assert node.evaluate(RATIO) >= 4.5, theme
 
 
+def test_the_agent_asked_from_the_keyboard_leaves_the_focus_in_the_message_field(page):  # noqa: F811
+    """The button goes away with what it asked for: what is written next is written there."""
+    show(page, {"facts": facts("unchecked", check=None)})
+    ask = page.locator('.turn-facts [data-action="facts-ask"]')
+    page.keyboard.press("Shift")
+    ask.focus()
+    page.keyboard.press("Enter")
+    wait_call(page, "send")
+    page.evaluate("() => { const f = window.__fixture; f.session.messages.push({ id: 'next', role: 'assistant', complete: false, blocks: [] }); f.session.status = 'running'; f.emit(); }")
+    expect(ask).to_have_count(0)
+    expect(page.locator("#prompt")).to_be_focused()
+
+
 def test_the_line_opens_downwards_and_a_second_press_closes_it(page):  # noqa: F811
     """At the end of the chat it stays under the hand, and not a row of what it opened, which leads elsewhere."""
     edits = [{"block": 0, "name": "edit_file", "text": f"shop/page{number}.py"} for number in range(8)]

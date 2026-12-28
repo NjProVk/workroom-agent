@@ -12,6 +12,7 @@ import test_secrets_page
 from test_contrast import contrast
 from test_frontend import page  # noqa: F401 (fixture)
 from test_turn_timeline_page import USUAL, shown
+from test_workbench_page import last_call
 
 ACTIVE = "() => { const n = document.activeElement; return n.id || n.dataset.action || n.tagName; }"
 
@@ -50,6 +51,174 @@ def test_a_window_opened_from_a_menu_gives_the_focus_back_to_the_menus_button(pa
     page.keyboard.press("Escape")
     expect(page.locator(".modal")).to_have_count(0)
     expect(menu).to_be_focused()
+
+
+# The page under the windows, drawn anew under the keyboard ----------------------------------------------------------
+CHATS = """() => { const f = window.__fixture, now = Date.now(); f.settings.workspaces = [{ id: 'space', name: 'Atlas', folders: ['C:/projects/atlas'] }]; f.settings.collapsed_workspaces = []; f.send('settings', f.settings);
+  ['one', 'two', 'three'].forEach((id, at) => { const row = { id, title: 'Чат ' + id, project: 'C:/projects/atlas', workspace_id: 'space', status: 'idle', archived: false, pinned: false, messages: [], options: {}, stats: {}, subagents: {},
+    created: new Date(now).toISOString(), updated: new Date(now - at * 60000).toISOString() }; f.sessions.push(row); f.send('session_summary', row); }); }"""
+
+
+def test_the_keyboard_stays_where_it_was_in_the_list_of_chats(page):  # noqa: F811
+    """A workspace is folded and opened again with the same key, and a chat keeps the focus whatever its row comes to say."""
+    page.evaluate(CHATS)
+    fold = page.locator('[data-action="workspace-toggle"]')
+    fold.focus()
+    for expanded in ("false", "true", "false", "true"):
+        page.keyboard.press("Enter")
+        expect(fold).to_have_attribute("aria-expanded", expanded)
+        expect(fold).to_be_focused()
+    row = lambda name: page.locator(f'.session-row[data-id="{name}"]')  # noqa: E731
+    row("two").focus()
+    page.keyboard.press("Shift")
+    page.evaluate("() => window.__fixture.send('session_summary', { id: 'two', title: 'Другое имя', status: 'running' })")
+    expect(row("two")).to_contain_text("Другое имя")
+    expect(row("two")).to_be_focused()
+    # Its row goes: the focus is on the one that has come to its place.
+    page.evaluate("() => window.__fixture.send('session_gone', 'two')")
+    expect(row("two")).to_have_count(0)
+    assert page.evaluate("document.activeElement.dataset.action") == "session"
+
+
+def test_a_chats_menu_leaves_the_keyboard_at_the_chat(page):  # noqa: F811
+    """Pinned, chosen or moved, its row is drawn anew after the menu has gone; put into the archive, it leaves its neighbour."""
+    page.evaluate(CHATS)
+    row = page.locator('.session-row[data-id="fixture-session"]')
+
+    def choose(action):
+        row.focus()
+        page.keyboard.press("Shift+F10")
+        item = page.locator(f'#popover [data-action="{action}"]').first
+        item.focus()
+        page.keyboard.press("Enter")
+        expect(page.locator("#popover")).to_be_hidden()
+    choose("pin")
+    expect(row.locator(".pin")).to_be_visible()
+    expect(row).to_be_focused()
+    choose("session-choose")
+    expect(row).to_have_class(re.compile("selected"))
+    expect(row).to_be_focused()
+    page.keyboard.press("Escape")
+    choose("session-move")
+    expect(page.locator('.workspace-chats .session-row[data-id="fixture-session"]')).to_have_count(1)
+    expect(row).to_be_focused()
+    choose("archive")
+    expect(row).to_have_count(0)
+    assert page.evaluate("document.activeElement.dataset.action") == "session"
+
+
+def test_a_panel_put_away_leaves_the_focus_on_what_brings_it_back(page):  # noqa: F811
+    page.locator('.sidebar [data-action="toggle-sidebar"]').focus()
+    page.keyboard.press("Enter")
+    expect(page.locator(".sidebar")).to_be_hidden()
+    expect(page.locator('.sidebar-reopen')).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(page.locator(".sidebar")).to_be_visible()
+    expect(page.locator('.sidebar [data-action="toggle-sidebar"]')).to_be_focused()
+
+
+def test_what_leads_back_to_the_agent_leaves_the_focus_in_the_message_field(page):  # noqa: F811
+    open_chat(page)
+    page.keyboard.press("Shift")  # the hands are on the keys from here on
+    field = page.locator("#prompt")
+    # An answered question: not on the button of the next one, which nobody has read yet.
+    ask = """(id) => { const f = window.__fixture; f.session.status = 'waiting'; f.session.question = { id, kind: 'tool_confirm', message: 'Run?', view: { title: 'Run ' + id, rows: [['$', 'echo ' + id]], notes: [], options: {} } }; f.emit(); }"""
+    page.evaluate(ask, "one")
+    yes = page.locator('#question [data-value="y"]')
+    expect(yes).to_be_enabled()
+    yes.focus()
+    page.keyboard.press("Enter")
+    page.evaluate(ask, "two")
+    expect(page.locator('#question[data-id="two"]')).to_be_visible()
+    expect(field).to_be_focused()
+    page.evaluate("() => { const f = window.__fixture; f.session.status = 'idle'; f.session.question = null; f.emit(); }")
+    # A new chat from a message: what comes next is written there.
+    fork = page.locator('.message.assistant [data-action="message-fork"]').first
+    fork.focus()
+    page.keyboard.press("Enter")
+    expect(page.locator("#toasts")).to_contain_text("Новый чат с историей до этого места")
+    expect(field).to_be_focused()
+
+
+def test_enter_pressed_twice_on_a_button_does_not_send_what_is_half_written(page):  # noqa: F811
+    """The answer takes its card away and the focus goes to the message field: the second press of the same Enter, or the
+    key held down, is not for it."""
+    open_chat(page)
+    page.keyboard.press("Shift")
+    field = page.locator("#prompt")
+    field.fill("Ещё и скидку для")
+    ask = """(id) => { const f = window.__fixture; f.session.status = 'waiting'; f.session.question = { id, kind: 'tool_confirm', message: 'Run?', view: { title: 'Run ' + id, rows: [['$', 'echo ' + id]], notes: [], options: {} } }; f.emit(); }"""
+    gone = "() => { const f = window.__fixture; f.session.status = 'running'; f.session.question = null; f.emit(); }"
+    sent = "() => window.__fixture.calls.filter((call) => ['send', 'stop'].includes(call.method)).length"
+    for number, again in enumerate(("press", "held")):
+        page.evaluate(ask, again)
+        yes = page.locator(f'#question[data-id="{again}"] [data-value="y"]')
+        expect(yes).to_be_enabled()
+        page.wait_for_timeout(1050)  # a question is read before it is answered
+        yes.focus()
+        page.keyboard.down("Enter")
+        page.wait_for_function("(count) => window.__fixture.calls.filter((call) => call.method === 'answer').length === count", arg=number + 1)
+        page.evaluate(gone)
+        expect(field).to_be_focused()
+        if again == "press":
+            page.keyboard.up("Enter")
+        else:
+            page.wait_for_timeout(1050)  # held for longer than two presses are apart
+        page.keyboard.down("Enter")
+        page.keyboard.up("Enter")
+        page.wait_for_timeout(100)
+        assert page.evaluate(sent) == 0, again
+        expect(field).to_have_value("Ещё и скидку для")
+    # What is written on goes as ever.
+    page.keyboard.type(" VIP")
+    page.keyboard.press("Enter")
+    page.wait_for_function("(sent) => eval(sent)() === 1", arg=sent)
+
+
+def test_an_answer_written_from_the_keyboard_leaves_the_focus_in_the_message_field(page):  # noqa: F811
+    open_chat(page)
+    page.keyboard.press("Shift")
+    ask = "(question) => { const f = window.__fixture; f.session.status = 'waiting'; f.session.question = question; f.emit(); }"
+    page.evaluate(ask, {"id": "run", "kind": "tool_confirm", "message": "Run?", "view": {"title": "Run", "rows": [["$", "echo 1"]], "notes": [], "options": {}}})
+    page.wait_for_timeout(1050)  # a question is read before it is answered
+    page.locator('#question [data-value="r"]').focus()
+    page.keyboard.press("Enter")
+    page.wait_for_function("window.__fixture.calls.some((call) => call.method === 'answer')")
+    expect(page.locator("#prompt")).to_be_focused()
+    # Why not? is asked next: the words are written there and not in a message to the agent.
+    page.evaluate(ask, {"id": "why", "kind": "text", "message": "Why?", "purpose": "deny_reason"})
+    expect(page.locator("#question-answer")).to_be_focused()
+    page.keyboard.press("Enter")  # the same key pressed twice does not answer it with nothing
+    page.keyboard.type("Not today")
+    page.keyboard.press("Enter")
+    page.wait_for_function("window.__fixture.calls.filter((call) => call.method === 'answer').length === 2")
+    assert last_call(page, "answer")["value"] == "Not today"
+    page.evaluate("() => { const f = window.__fixture; f.session.status = 'running'; f.session.question = null; f.emit(); }")
+    expect(page.locator("#question-answer")).to_be_hidden()
+    expect(page.locator("#prompt")).to_be_focused()
+
+
+def test_the_arrows_between_answers_keep_the_focus(page):  # noqa: F811
+    """Where they lead changes with every press. At the last answer the arrow is out of use, and the other one has the focus."""
+    open_chat(page)
+    page.keyboard.press("Shift")
+    page.evaluate("""() => { const f = window.__fixture, last = f.session.messages.at(-1); last.variants = ['one', 'two'].map((text) => ({ blocks: [{ type: 'content', text }] })); last.variant_index = 0; f.emit(); }""")
+    switch = page.locator('.message.assistant').last.locator('.variant-switch')
+    before, after = switch.locator("button").first, switch.locator("button").last
+    expect(switch).to_contain_text("1/3")
+    after.focus()
+    for place, held in (("2/3", after), ("3/3", before), ("2/3", before), ("1/3", after)):
+        page.keyboard.press("Enter")
+        expect(switch).to_contain_text(place)
+        expect(held).to_be_focused()
+
+
+def test_the_mouse_is_given_no_focus_back(page):  # noqa: F811
+    page.evaluate(CHATS)
+    page.locator('[data-action="workspace-toggle"]').click()
+    expect(page.locator('[data-action="workspace-toggle"]')).to_have_attribute("aria-expanded", "false")
+    page.wait_for_timeout(100)
+    assert page.evaluate("document.activeElement === document.body")
 
 
 def test_what_opened_a_window_may_be_gone_or_drawn_anew(page):  # noqa: F811
@@ -521,12 +690,13 @@ def test_secrets_from_the_keyboard(desk):
         desk.keyboard.press("Escape") if leave == "Escape" else desk.press_on('[data-action="secret-cancel"]')
         desk.wait_for_timeout(80)
         assert desk.at() == "secret-edit s2", leave
-    # A refusal belongs to its field for as long as nothing is changed there, though the notice is gone.
+    # A refusal belongs to its field for as long as nothing is changed there: under it for the eye, and its description too.
     desk.press_on('[data-action="secret-save"]')
     name = desk.locator("#secret-name")
     expect(name).to_be_focused()
     expect(name).to_have_attribute("aria-invalid", "true")
-    expect(name).to_have_accessible_description(desk.locator(".toast span").first.inner_text())
+    expect(desk.locator(".field-wrong")).to_have_text("Дай имя: буквы или цифры.")
+    expect(name).to_have_accessible_description("Дай имя: буквы или цифры.")
     desk.keyboard.type("ключ")
     expect(name).not_to_have_attribute("aria-invalid", "true")
     desk.locator("#secret-value").fill("long enough 1")
@@ -757,9 +927,9 @@ def test_the_focus_stays_on_a_button_that_is_drawn_anew(page):  # noqa: F811
       Transcript.markup(box, '<button data-action="a" data-id="1">One</button><button data-action="a" data-id="2">Two</button>'); box.lastElementChild.focus();
       Transcript.markup(box, '<button data-action="a" data-id="1">One</button><button data-action="a" data-id="2">Two!</button>'); }""")
     assert page.evaluate("document.activeElement.textContent") == "Two!"
-    # Its button gone, nothing else takes the focus by chance.
+    # Its button gone, no other one takes the focus by chance: it is in the message field.
     page.evaluate("Transcript.markup(document.querySelector('#box'), '<button data-action=\"a\" data-id=\"1\">One</button>')")
-    assert page.evaluate("document.activeElement === document.body")
+    expect(page.locator("#prompt")).to_be_focused()
 
 
 def test_a_field_in_a_drawing_of_the_agents_has_an_edge_too(page):  # noqa: F811

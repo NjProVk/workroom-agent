@@ -2222,6 +2222,7 @@
   "settingChanged": "changed",
   "settingReset": "reset",
   "settingDefaultIs": "Default: {value}",
+  "phoneEarlier": "Earlier in this chat",
   "profileDeleteAsk": "Delete the profile “{name}”?",
   "profileOverwriteAsk": "Overwrite the profile “{name}”?",
   "profileGoneText": "The settings saved in it cannot be brought back.",

@@ -10,7 +10,7 @@ playwright = pytest.importorskip("playwright.sync_api")
 from playwright.sync_api import expect  # noqa: E402
 
 from sim_gui.services import external_models, study  # noqa: E402
-from test_frontend import away, page, preload  # noqa: F401,E402 (fixture)
+from test_frontend import page, preload  # noqa: F401,E402 (fixture)
 from test_mirror_page import seen  # noqa: E402
 from test_qt_bridge import bridge_with_chat, spin_until  # noqa: E402
 from test_study_hub import STEPS, Models, Reply  # noqa: E402
@@ -167,6 +167,52 @@ def test_things_are_put_in_order_and_taken_back(world, page):  # noqa: F811
     assert json.loads(world.last(identifier)["typed"]) == ["скобки", "умножение", "сложение"]
 
 
+PIECES = {
+    "things": {"kind": "order", "text": "Расставь по порядку", "items": ["Сначала скобки, потому что в них стоит то, что считается отдельно от остального выражения", "умножение", "сложение и вычитание слева направо", "ответ"]},
+    "lines": {"kind": "order", "text": "Расставь строки: программа выводит 0, 1, 2 и слово Готово.", "items": ["for i in range(3):", "    print(i)", 'print("Готово")']},
+    "words": {"kind": "build", "text": "Собери фразу: я живу здесь с 2019 года.", "items": ["I", "have", "lived", "here", "since", "2019", "with my brother", "and our two dogs"], "extra": ["for", "am living"]},
+    "program": {"kind": "build", "text": "Собери программу, которая выводит 5.", "items": ["a = 2", "b = 3", "print(a + b)"], "extra": ["print(a * b)"]},
+}
+
+
+@pytest.mark.parametrize("width", [1280, 760])
+@pytest.mark.parametrize("name", PIECES)
+def test_no_piece_moves_while_an_answer_is_put_together(world, page, name, width):  # noqa: F811
+    """What was taken leaves its place empty, and the answer has room for all from the start. A double click takes one."""
+    steps = [{"id": f"s{n}", "title": f"Шаг {n}", "can": "выводит числа", "about": "", "kind": "computer" if name in ("lines", "program") else "skill", "by": ["order"], "needs": [], "week": 1, "risk": ""} for n in (1, 2, 3)]
+    page.set_viewport_size({"width": width, "height": 900})
+    world.lesson(PIECES[name], steps=steps)
+    pool = page.locator("#study-task :is(.st-pool, .st-tiles) > button")
+    expect(pool.first).to_be_visible()
+    places = lambda: [one.bounding_box() for one in [*pool.all(), page.locator("#study-sure")]]  # noqa: E731
+    before, chosen = places(), page.locator('#study-task [data-action="study-unorder"]')
+    for number, at in enumerate(range(pool.count() - 1, -1, -1), 1):
+        pool.nth(at).scroll_into_view_if_needed()
+        box, seen = pool.nth(at).bounding_box(), places()
+        page.mouse.dblclick(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        expect(chosen).to_have_count(number)
+        assert places() == seen, (name, number)
+        if PIECES[name]["kind"] == "build":  # as high in the answer as it was among the others, however much room there is
+            assert chosen.last.bounding_box()["height"] == box["height"]
+    assert len(before) == pool.count() + 1
+
+
+def test_the_keyboard_goes_on_to_the_next_piece(world, page):  # noqa: F811
+    """Enter after Enter takes one after another, and does not answer with half a phrase."""
+    world.lesson(PIECES["words"])
+    pool, chosen = page.locator("#study-task .st-tiles > button"), page.locator("#study-task .st-tray button")
+    names = pool.all_inner_texts()
+    pool.nth(2).focus()
+    page.keyboard.press("Enter")
+    expect(pool.nth(3)).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(chosen).to_have_text(names[2:4])
+    expect(pool.nth(4)).to_be_focused()
+    chosen.first.focus()
+    page.keyboard.press("Enter")
+    expect(pool.nth(2)).to_be_focused()  # put back, it is there to be taken again
+
+
 def test_pairs_are_found(world, page):  # noqa: F811
     world.lesson({"kind": "match", "text": "Соедини слово и перевод", "pairs": [["cat", "кот"], ["dog", "собака"], ["bird", "птица"]]})
     card = page.locator("#study-task")
@@ -278,7 +324,6 @@ def test_a_program_is_put_together_line_by_line(world, page):  # noqa: F811
     pool = places(".st-pool .st-option")
     assert len({x for x, _y in pool}) == 1 and len({y for _x, y in pool}) == 3
     for row in rows:
-        away(page)
         card.locator(".st-pool .st-option", has_text=row.strip()).first.click()
     assert card.locator(".st-order code").all_text_contents() == rows
     card.get_by_role("button", name="Точно").click()

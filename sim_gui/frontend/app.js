@@ -73,6 +73,7 @@
     sending = new Set(), // the messages on their way, by the draft keys of their chats
     copying = new Set(), // of those, new chats whose copy of the project is being made
     again = null, // what Enter was pressed on while its chat's message was on its way: { key, text }
+    whyNot = false, // "Deny with a reason" was pressed here: the reason is typed next
     saving = false,
     draftTimer,
     lastFrame = 0,
@@ -217,32 +218,54 @@
     for (const row of [...$("#toasts").children]) if (row._key === key) row.remove();
   }
 
+  const onScreen = (node) => node && node.getClientRects().length > 0;
+  /* The free middle of a window's head, between its name and its buttons: null when a notice does not fit there. */
+  function inHead(modal, stack, gap) {
+    const head = modal.querySelector(".modal-header, header");
+    if (!onScreen(head)) return null;
+    const box = head.getBoundingClientRect(), taken = [...head.querySelectorAll("button, input, select, a, svg")].filter(onScreen).map((node) => node.getBoundingClientRect());
+    const words = document.createTreeWalker(head, NodeFilter.SHOW_TEXT), range = document.createRange();
+    while (words.nextNode()) if (words.currentNode.data.trim()) { range.selectNode(words.currentNode); taken.push(range.getBoundingClientRect()); }
+    let from = box.left, widest = { width: 0 };
+    for (const { left, right } of [...taken.sort((one, other) => one.left - other.left), { left: box.right, right: box.right }]) {
+      if (left - from > widest.width) widest = { width: left - from, center: (left + from) / 2 };
+      from = Math.max(from, right);
+    }
+    const width = widest.width - 2 * gap;
+    if (width < 240 * UiZoom.get()) return null;
+    stack.style.maxWidth = UiZoom.page(width) + "px";
+    const { height } = stack.getBoundingClientRect();
+    if (height <= box.height - gap / 2) return { center: widest.center, top: box.top + (box.height - height) / 2 };
+    stack.style.maxWidth = "";
+    return null;
+  }
   /* Notices go beside what the user works in, never over it: in the chat, just above the message
      box with the cards over it, or above a menu open there; with a window open (Settings, Schemes),
-     on the dimmed space under it, else just above its footer. With no room, under the header. */
+     on the dimmed space under it, else in the free middle of its head, else just above its footer.
+     With no room, under the header. */
   function placeToasts() {
     const stack = $("#toasts");
     if (!stack?.children.length) return;
-    const shown = (node) => node && node.getClientRects().length > 0;
+    stack.style.maxWidth = "";
     const screen = { width: innerWidth, height: innerHeight };
     const height = stack.getBoundingClientRect().height;
     const gap = 10 * UiZoom.get();
     const header = ($(".topbar")?.getBoundingClientRect().bottom || 0) + gap;
     let place = null;  // {center, bottom} or {center, top}, in the screen's pixels
-    const modal = [...document.querySelectorAll(".modal-overlay > section.modal")].filter(shown).pop();
+    const modal = [...document.querySelectorAll(".modal-overlay > section.modal")].filter(onScreen).pop();
     if (modal) {
       const box = modal.getBoundingClientRect();
-      const footer = [...modal.querySelectorAll("footer")].filter(shown).pop();
+      const footer = [...modal.querySelectorAll("footer")].filter(onScreen).pop();
       if (screen.height - box.bottom >= height + 2 * gap) place = { center: box.left + box.width / 2, top: box.bottom + gap };
-      else if (footer) place = { center: box.left + box.width / 2, bottom: footer.getBoundingClientRect().top - gap };
+      else place = inHead(modal, stack, gap) || footer && { center: box.left + box.width / 2, bottom: footer.getBoundingClientRect().top - gap };
     } else {
       const area = $("#composer-area");
-      if (shown(area)) {
+      if (onScreen(area)) {
         const box = area.getBoundingClientRect();
         let edge = box.top;
         // What sits over the message box in its column: an open menu, the turn's change card.
         for (const over of [$("#popover:not(.hidden)"), $("#change-card:not(.hidden)")]) {
-          if (!shown(over)) continue;
+          if (!onScreen(over)) continue;
           const rect = over.getBoundingClientRect();
           if (rect.right > box.left && rect.left < box.right && rect.top < edge && rect.bottom > edge - 2 * height - 4 * gap) edge = rect.top;
         }
@@ -2483,6 +2506,8 @@
         // A security program's card in a scheme: a yes holds for the whole run, whichever of its chats asks.
         : t(question.kind === "program" && (state.current.scheme_block || state.current.scheme_helper) ? "allowScheme" : "allowSession"))}</button>` : ""}${always}<button class="btn" data-action="answer" data-value="n"${tip("n")}>${escape(t("denyAction"))}</button><button class="btn" data-action="answer" data-value="r"${tip("r")}>${escape(t("denyReason"))}</button>${denyRules(question).length ? `<button class="btn deny-always" data-action="deny-always-menu">${icon("lock")}${escape(t("denyAlways"))}</button>` : ""}`}</div>`;
     if (!isText) showPlace(target, question);
+    if (reason && whyNot) $("#question-answer").focus();
+    whyNot = false;
     renderDeadline();
   }
   /* Where a click on another device's screen goes. The picture is in the transcript of whoever asks: the chat or a subagent. */
@@ -5040,12 +5065,14 @@
         try {
           parsed = Themes.parse($("#theme-paste").value);
         } catch (exc) {
-          toast(t("themeBadJson") + ": " + exc.message, true);
+          FieldWrong.show($("#theme-paste"), t("themeBadJson") + ": " + exc.message);
           break;
         }
         // The app checks it as it will when saving, and says exactly what is wrong. Keys it
         // does not know are left out with a hint; a bad value refuses the theme.
-        const { theme: checked, warnings } = await rpc("theme_check", { theme: parsed });
+        const told = await rpc("theme_check", { theme: parsed }).catch((error) => FieldWrong.show($("#theme-paste"), error.message));
+        if (!told) break;
+        const { theme: checked, warnings } = told;
         draft.custom_themes = [...(draft.custom_themes || []), checked];
         loose.delete("theme-paste");
         themeChosen(draft, "custom:" + checked.id);
@@ -6673,6 +6700,7 @@
             renderComposer();
           }
           toast(t(forked.draft ? "forkedDraft" : "forked"));
+          $("#prompt").focus(); // the next thing is written there: the button that was pressed stands in this chat too
           break;
         }
         case "project":
@@ -6922,6 +6950,7 @@
               : button.dataset.value === "option"
                 ? question.options[Number(button.dataset.index)]
                 : button.dataset.value;
+          whyNot = value === "r";
           await rpc("answer", {
             id: state.current.id,
             question_id: question.id,

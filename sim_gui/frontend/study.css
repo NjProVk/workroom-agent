@@ -293,19 +293,21 @@
 .st-send small { font-size: calc(12px * var(--text-scale, 1)); }
 .st-send .btn, .st-task-foot .btn { padding: 10px 19px; font-size: calc(13.5px * var(--text-scale, 1)); }
 .st-options, .st-order, .st-pool { display: grid; gap: 8px; }
-.st-option { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 15px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); text-align: start; font-size: calc(15px * var(--text-scale, 1)); }
-.st-option span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+/* A place that waits for its piece is as large as the piece, which stands there unseen (.st-hole > i). */
+.st-option, .st-hole > i { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 15px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); text-align: start; font-size: calc(15px * var(--text-scale, 1)); }
+.st-option span, .st-hole > i span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .st-option:not(:disabled):hover { border-color: var(--field-line); }
 .st-option[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .st-option b { flex: none; display: grid; place-items: center; width: 23px; height: 23px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); font-size: calc(12px * var(--text-scale, 1)); font-weight: 600; }
 .st-option.right { border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green); }
 .st-option.wrong { border-color: var(--danger); box-shadow: none; }
-.st-option svg { flex: none; width: 13px; height: 13px; color: var(--muted); }
+.st-option svg, .st-hole > i svg { flex: none; width: 13px; height: 13px; color: var(--muted); }
 .st-option:disabled { opacity: 1; cursor: default; }
 .st-order { counter-reset: place; }
 .st-order li { display: flex; align-items: center; gap: 10px; counter-increment: place; }
 .st-order li::before { content: counter(place); flex: none; width: 18px; color: var(--muted); font-size: calc(13px * var(--text-scale, 1)); text-align: center; }
 .st-order:empty { display: none; }
+:is(.st-pool, .st-tiles) > .taken, .st-hole > i > * { visibility: hidden; }
 .st-pool { grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); }
 .st-pool .st-option { border-style: dashed; }
 .st-pool.code { grid-template-columns: minmax(0, 1fr); }
@@ -318,9 +320,10 @@
 .st-text p:first-child:not(:only-child) { font-family: var(--font-ui); font-size: calc(16px * var(--text-scale, 1)); line-height: 1.5; }
 /* A piece of a program: its spaces and signs as they are. */
 .st :is(p, input, strong).code, .st-option code, .st-tile code { font-family: var(--font-code); white-space: pre-wrap; text-align: left; }
-.st-option code { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.55; }
+.st-hole > i code { font-family: var(--font-code); white-space: pre-wrap; }
+.st-option code, .st-hole > i code { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.55; }
 .st p.code { padding: 10px 14px; border-radius: 9px; background: var(--code); font-size: calc(14px * var(--text-scale, 1)); line-height: 1.6; overflow-wrap: anywhere; }
-.st-option code, .st-tile code { padding: 0; background: none; font-size: calc(13.5px * var(--text-scale, 1)); }
+:is(.st-option, .st-tile, .st-hole > i) code { padding: 0; background: none; font-size: calc(13.5px * var(--text-scale, 1)); }
 .st-text p.code { font-size: calc(16px * var(--text-scale, 1)); }
 .st-text p.code:has(.st-gap, .st-gap-told) { line-height: 2.35; }
 /* A gap in a text, where it stands; and a phrase built out of pieces. */
@@ -333,11 +336,12 @@
 .st-gap-told.right b { color: var(--green); }
 .st-gap-told del { margin-inline-start: 7px; color: var(--muted); font-size: 0.8em; }
 .st-tray, .st-tiles { display: flex; flex-wrap: wrap; gap: 8px; }
-.st-tray { min-height: 58px; padding: 9px 0; border-block-end: 1.5px solid var(--field-line); }
+.st-tray { align-content: flex-start; min-height: 58px; padding: 9px 0; border-block-end: 1.5px solid var(--field-line); }
 .st-tile { min-height: 38px; padding: 7px 14px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); color: var(--ink); font-size: calc(15px * var(--text-scale, 1)); }
 /* Where a piece was taken out: the next one goes there. */
 .st-tile.st-hole { min-width: 64px; border-style: dashed; border-color: var(--accent); background: none; }
-.st-hole > i { flex: 1; height: 46px; border: 1px dashed var(--accent); border-radius: 10px; }
+.st-hole > i { border: 1px dashed var(--accent); background: none; font-style: normal; }
+.st-hole ~ .st-hole > i { border-color: var(--line); }
 /* The lines of a program go one under another. */
 :is(.st-tray, .st-tiles).code { flex-direction: column; align-items: flex-start; }
 .st-tile:not(:disabled):hover { border-color: var(--accent); }

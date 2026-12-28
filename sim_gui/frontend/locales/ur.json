@@ -2291,6 +2291,7 @@
   "settingChanged": "تبدیل شدہ",
   "settingReset": "ری سیٹ",
   "settingDefaultIs": "ڈیفالٹ: {value}",
+  "phoneEarlier": "اس چیٹ میں پہلے",
   "profileDeleteAsk": "پروفائل “{name}” حذف کریں؟",
   "profileOverwriteAsk": "پروفائل “{name}” اوور رائٹ کریں؟",
   "profileGoneText": "اس میں محفوظ ترتیبات واپس نہیں لائی جا سکیں گی۔",

@@ -2325,6 +2325,7 @@
   "settingChanged": "изменено",
   "settingReset": "вернуть",
   "settingDefaultIs": "По умолчанию: {value}",
+  "phoneEarlier": "Раньше в этом чате",
   "profileDeleteAsk": "Удалить профиль «{name}»?",
   "profileOverwriteAsk": "Перезаписать профиль «{name}»?",
   "profileGoneText": "Настройки, которые в нём сохранены, вернуть будет нельзя.",

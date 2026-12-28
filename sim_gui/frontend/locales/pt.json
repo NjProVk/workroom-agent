@@ -2302,6 +2302,7 @@
   "settingChanged": "alterado",
   "settingReset": "redefinir",
   "settingDefaultIs": "Padrão: {value}",
+  "phoneEarlier": "Antes neste chat",
   "profileDeleteAsk": "Excluir o perfil “{name}”?",
   "profileOverwriteAsk": "Sobrescrever o perfil “{name}”?",
   "profileGoneText": "As configurações salvas nele não poderão ser recuperadas.",

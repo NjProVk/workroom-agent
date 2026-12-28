@@ -140,7 +140,7 @@ def test_a_phone_pairs_reads_a_chat_answers_and_writes(served):
     expect(page.locator(".answer .text p")).to_have_text(["Ветка отправлена:", "Тесты прошли."])
     expect(page.locator(".answer .text pre")).to_have_text("git push origin review")
     expect(page.locator("#note")).to_have_text("готово")
-    expect(page.locator(".dock button.danger")).to_have_count(0)
+    expect(page.locator(".dock button.danger")).to_be_disabled()  # nothing to stop: its place stays
     # The changes, file by file, and back to the chat and the list.
     page.locator(".dock .dock-row button").first.click()
     expect(page.locator("#title")).to_have_text("Изменения · 1")
@@ -189,6 +189,119 @@ def test_a_phone_pairs_reads_a_chat_answers_and_writes(served):
     # the requests the app refused on purpose.
     assert not [text for text in problems if "Content Security Policy" in text or "Refused" in text], problems
     assert not [text for text in problems if "status of 40" not in text], problems
+
+
+def paired(served):
+    """The phone let in, with the one chat open."""
+    bridge, session, page, address, problems = served
+    page.goto(address)
+    page.locator("input.code").fill(bridge.phone.action({"action": "code"})["code"])
+    page.locator(".pair button").click()
+    page.locator(".row").click()
+    expect(page.locator("#title")).to_have_text("Parser fix")
+
+
+def middle(node):
+    box = node.bounding_box()
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+
+def test_a_second_touch_where_stop_was_opens_nothing(served):
+    """The turn has ended meanwhile, by that touch or by itself: "Changes" keeps its half, and is not under the finger."""
+    bridge, session, page, address, problems = served
+
+    class Engine(FakeProcess):
+        def stop_turn(self):
+            bridge.receive(session["id"], {"type": "turn_finished"})
+    bridge.processes[session["id"]] = Engine()
+    session["status"] = "running"
+    bridge.receive(session["id"], {"type": "tool_call", "payload": {"name": "run_command", "args": {"command": "pytest"}, "call_id": "a"}})
+    paired(served)
+    stop, changes = page.locator('.dock [data-action="stop"]'), page.locator('.dock [data-action="changes"]')
+    expect(stop).to_be_enabled()
+    (x, y), half = middle(stop), changes.bounding_box()
+    page.touchscreen.tap(x, y)
+    expect(stop).to_be_disabled()
+    for pause in (0, 300, 1300):
+        page.wait_for_timeout(pause)
+        page.touchscreen.tap(x, y)
+    expect(page.locator("#title")).to_have_text("Parser fix")
+    assert changes.bounding_box() == half
+
+
+def test_what_a_phone_is_told_does_not_lie_over_its_buttons(served):
+    bridge, session, page, address, problems = served
+    bridge.processes[session["id"]] = FakeProcess()
+    session["status"] = "running"
+    paired(served)
+    page.locator(".dock textarea").fill("и запусти тесты")
+    page.locator('.dock [data-action="send"]').click()
+    told = page.locator("#toast")
+    expect(told).to_have_text("Отправлено")
+    box = told.bounding_box()
+    assert box["y"] + box["height"] <= page.locator(".dock").bounding_box()["y"]
+    page.locator('.dock [data-action="stop"]').click(timeout=2000)  # nothing in the way
+
+
+def test_a_question_that_has_just_come_takes_no_touch(served):
+    """Neither the first one, to a finger on its way elsewhere, nor the next, which stands where the answered one stood."""
+    bridge, session, page, address, problems = served
+    process = bridge.processes[session["id"]] = FakeProcess()
+    session["status"] = "running"
+    ask = lambda name: bridge.receive(session["id"], {"type": "question", "payload": {"id": name, "kind": "confirm", "message": "Run?", "view": {  # noqa: E731
+        "title": "Разрешить команду?", "rows": [["$", "git push " + name]], "notes": [], "options": {}}}})
+    answered = lambda: [row["id"] for row in process.written if row["type"] == "answer"]  # noqa: E731
+    paired(served)
+    ask("one")
+    yes = page.locator(".ask .primary")
+    page.wait_for_selector(".ask .primary")  # at once: expect() looks again a second later only
+    x, y = middle(yes)
+    page.touchscreen.tap(x, y)
+    page.wait_for_timeout(200)
+    assert answered() == []
+    expect(yes).to_be_enabled()
+    page.touchscreen.tap(x, y)
+    expect(page.locator(".ask small").last).to_have_text("Отправлено")
+    bridge.receive(session["id"], {"type": "question_resolved", "payload": {"id": "one"}})
+    ask("two")
+    page.wait_for_selector('.ask .fact code:text-is("git push two")')
+    page.touchscreen.tap(x, y)
+    page.wait_for_timeout(200)
+    assert answered() == ["one"]
+
+
+def test_the_changes_say_which_files_go_back(served):
+    """The page shows the whole chat's changes, "Revert this turn" puts back the last turn's files: they stand first, and the
+    button names them."""
+    bridge, session, page, address, problems = served
+    project = Path(session["project"])
+    for name in ("a_first.py", "cart.py", "order.py", "zip.py"):
+        (project / name).write_text("x = 1\n", encoding="utf-8")
+    ChangeTracker(str(project), bridge.settings.directory / "runtime" / session["id"])
+    for name in ("a_first.py", "cart.py", "order.py", "zip.py"):
+        (project / name).write_text("x = 2\n", encoding="utf-8")
+    answer = {"id": "a9", "role": "assistant", "complete": True, "blocks": [{"type": "content", "text": "Done."}]}
+    session["messages"].append(answer)
+    paired(served)
+    names, headings, revert = page.locator(".file-name strong"), page.locator("main > h2"), page.locator('.dock [data-action="revert"]')
+
+    def changes(*files):
+        answer["turn_files"] = [{"path": str(project / name), "backup": "", "after_hash": "h"} for name in files]
+        page.locator('.dock [data-action="changes"]').click()
+    changes()
+    expect(page.locator("#title")).to_have_text("Изменения · 4")
+    expect(headings).to_have_count(0)
+    expect(revert).to_have_count(0)
+    page.locator("#back").click()
+    changes("cart.py")
+    expect(headings).to_have_text(["Файлы этого хода", "Раньше в этом чате"])
+    expect(names).to_have_text(["cart.py", "a_first.py", "order.py", "zip.py"])
+    expect(revert).to_have_text("Откатить этот ход: cart.py")
+    expect(page.locator("#title")).to_have_text("Изменения")
+    page.locator("#back").click()
+    changes("zip.py", "cart.py", "order.py")
+    expect(names).to_have_text(["cart.py", "order.py", "zip.py", "a_first.py"])
+    expect(revert).to_have_text("Откатить этот ход: cart.py, order.py +1")
 
 
 def test_a_phones_text_stays_with_its_chat_until_the_computer_has_it(served):

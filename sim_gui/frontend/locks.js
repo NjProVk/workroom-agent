@@ -248,20 +248,23 @@ window.LocksPage = (function locksPage() {
 
     // What the user does -----------------------------------------------------------------------------------
     const ERRORS = { lockRuleInvalid: "lockRuleInvalid", lockTooMany: "lockTooMany", lockHostInvalid: "lockHostInvalid", lockHasProgram: "lockHasProgram" };
-    const report = (error) => toast(ERRORS[error.message] ? t(ERRORS[error.message]) : error.message, true);
+    const told = (error) => (ERRORS[error.message] ? t(ERRORS[error.message]) : error.message);
+    const report = (error) => toast(told(error), true);
     /* A line's own number goes as "lock": "id" is the chat's. */
-    async function change(method, args = {}) {
+    async function change(method, args = {}, field = "") {
+      let refused = null;
       try {
         view.data = await rpc(method, { ...projectArgs(), ...args });
         if (typeof view.data?.enabled === "boolean") state.settings.locks_enabled = view.data.enabled;
         refresh(true);
-        return true;
       } catch (error) {
-        report(error);
-        return false;
-      } finally {
-        draw();
+        refused = error;
       }
+      draw();
+      const typed = refused && document.getElementById(field);
+      if (typed) FieldWrong.show(typed, told(refused));
+      else if (refused) report(refused);
+      return !refused;
     }
     async function changed(target) {
       if (await secrets.changed(target)) return true;
@@ -353,7 +356,7 @@ window.LocksPage = (function locksPage() {
           if (await change("locks_remove", { path: data.path })) toast(t("lockUndone").replace("{name}", data.path));
           return true;
         case "lock-add":
-          if (view.adding.trim() && await change("locks_add", { rule: view.adding })) {
+          if (view.adding.trim() && await change("locks_add", { rule: view.adding }, "lock-new")) {
             view.adding = "";
             draw();
             document.getElementById("lock-new")?.focus();
@@ -389,7 +392,7 @@ window.LocksPage = (function locksPage() {
           return true;
         }
         case "lock-host-add":
-          if (view.host.trim() && await change("locks_home", { on: true, add: view.host })) {
+          if (view.host.trim() && await change("locks_home", { on: true, add: view.host }, "lock-host")) {
             view.host = "";
             draw();
             document.getElementById("lock-host")?.focus();

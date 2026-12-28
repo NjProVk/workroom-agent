@@ -55,7 +55,9 @@ def test_the_page_is_empty_until_it_is_switched_on(page):  # noqa: F811
     expect(page.locator('#lock-new')).to_be_focused()
     page.locator('#lock-new').fill('!x')
     page.locator('[data-action="lock-add"]').click()
-    expect(page.locator('#toasts')).to_contain_text('без ! и #')
+    expect(root.locator('.field-wrong')).to_contain_text('без ! и #')  # at the field, which keeps what was typed
+    expect(page.locator('#lock-new')).to_be_focused()
+    expect(page.locator('#lock-new')).to_have_value('!x')
     # To open a file to models is asked about, and a double click opens none of the next ones.
     box = root.locator('[data-action="lock-remove"]').first.bounding_box()
     page.mouse.dblclick(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)

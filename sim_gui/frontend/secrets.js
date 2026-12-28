@@ -20,21 +20,12 @@ window.SecretsPage = (function secretsPage() {
     const report = (error) => toast(ERRORS.has(error.message) ? t(error.message) : error.message, true);
     // Drawn anew, the field that was refused goes on saying so.
     const redraw = () => { host.redraw(); if (view.wrong) wrong(view.wrong); };
-    /* The notice is gone in a few seconds: the field goes on saying what is wrong with it, to whoever hears the page. */
     function wrong(name) {
       const field = document.getElementById(ABOUT[name]);
       view.wrong = name;
-      if (!field || document.getElementById("secret-wrong")) return;
-      field.setAttribute("aria-invalid", "true");
-      field.setAttribute("aria-describedby", "secret-wrong");
-      field.insertAdjacentHTML("afterend", `<span class="sr-only" id="secret-wrong">${escape(t(name))}</span>`);
-      field.addEventListener("input", () => {
-        view.wrong = "";
-        field.removeAttribute("aria-invalid");
-        field.removeAttribute("aria-describedby");
-        document.getElementById("secret-wrong")?.remove();
-      }, { once: true });
-      field.focus({ preventScroll: true });
+      if (!field || field.hasAttribute("aria-invalid")) return;
+      FieldWrong.show(field, t(name));
+      field.addEventListener("input", () => { view.wrong = ""; }, { once: true });
     }
     const heading = (name) => `<h4 class="settings-subheading">${escape(t(name))}</h4>`;
     const small = (action, ic, label, more = "") =>
@@ -211,12 +202,12 @@ window.SecretsPage = (function secretsPage() {
         if (view.look) await look(true);
         return true;
       } catch (error) {
-        report(error);
-        refused = error.message;
+        refused = error.message in ABOUT && method === "secrets_save" ? error.message : "";
+        if (!refused) report(error);
         return false;
       } finally {
         redraw();
-        if (refused in ABOUT && method === "secrets_save") wrong(refused);
+        if (refused) wrong(refused);
       }
     }
     let typing = 0;
