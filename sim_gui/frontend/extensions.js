@@ -70,7 +70,7 @@ window.Extensions = (function extensions() {
       if (!session) return data;
       if (scopes.includes("session"))
         data.session = { id: session.id, title: session.title || "", status: session.status, created: session.created,
-          updated: session.updated, project: String(session.project || "").split(/[\\/]/).filter(Boolean).pop() || "" };
+          updated: session.updated, project: host.folderName(session.project) };
       if (scopes.includes("stats")) data.stats = { ...(session.stats || {}) };
       if (scopes.includes("context")) data.context = session.context_breakdown || null;
       if (scopes.includes("changes")) data.changes = session.changes || null;

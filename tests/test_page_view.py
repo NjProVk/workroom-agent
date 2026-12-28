@@ -201,7 +201,7 @@ playwright = pytest.importorskip("playwright.sync_api")
 from playwright.sync_api import expect  # noqa: E402
 
 from test_a_web_host import host  # noqa: F401,E402 (fixture)
-from test_frontend import launch, page  # noqa: F401,E402 (fixture)
+from test_frontend import away, launch, page  # noqa: F401,E402 (fixture)
 from test_nothing_lost_page import calls, open_chat, reply  # noqa: E402
 from test_qt_bridge import spin_until  # noqa: E402
 
@@ -228,6 +228,7 @@ def test_the_page_opens_every_hidden_part_from_the_app(host, shape):  # noqa: F8
                 expect(article.locator(".tool-name").first).to_have_text("Runs a step")
                 article.locator(".thought-block > summary").nth(2).click()
                 expect(article.locator(".thought-body").nth(2)).to_contain_text("main thought 124.2")
+                away(page)
                 article.locator(".tool-summary").nth(4).click()
                 step = article.locator(".tool-block").nth(4)
                 expect(step.locator(".tool-result")).to_contain_text("main output 124.4")

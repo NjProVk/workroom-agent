@@ -6,7 +6,7 @@ window.Sidebar = (() => {
   const atWork = (session) => running(session) || session.agents_running > 0;
   const asks = (session) => session.status === "waiting" || session.asks;
 
-  function create({ state, t, escape, icon, plural, basename, formatNumber, waits = () => "" }) {
+  function create({ state, t, escape, icon, plural, folderName, formatNumber, waits = () => "" }) {
 
     function age(value) {
       const minutes = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 60000));
@@ -27,7 +27,7 @@ window.Sidebar = (() => {
         : state.actionsAsk?.has(session.id) ? `<span class="row-state waiting" title="${escape(t("shownAsking"))}">${icon("question")}</span>`
         : atWork(session) ? `<span class="row-running" title="${escape(running(session) ? t("running") : working)}"></span>` : "";
       const waiting = waits(session), words = !waiting && !nested;
-      const under = waiting || (nested ? "" : place(session.temporary ? t("temporaryFolder") : basename(session.project), agents ? plural("rowAgents", agents) : "", working));
+      const under = waiting || (nested ? "" : place(session.temporary ? t("temporaryFolder") : folderName(session.project), agents ? plural("rowAgents", agents) : "", working));
       // A row with no room for the words: the sign of the "Subagents" tab and the number.
       const mark = agents && !words ? `<span class="row-agents short" role="img" title="${escape(working)}" aria-label="${escape(working)}">${icon("agents")}<b>${formatNumber(agents)}</b></span>` : "";
       // Several chats chosen at once (Ctrl or Shift and a click): each row shows a tick box.
@@ -46,12 +46,13 @@ window.Sidebar = (() => {
     }
 
     const order = (a, b) => Number(b.pinned) - Number(a.pinned) || (a.updated < b.updated ? 1 : a.updated > b.updated ? -1 : 0);
-    /* The chats in their order. While a hand is over the list none goes up from under it and one that has just come waits: they
-       take their places once the hand has gone. */
+    /* The chats in their order. While a hand moves over the list none goes up from under it and one that has just come waits:
+       they take their places once the hand has gone, or has lain still for a while: a chat that a schedule began is to be seen. */
+    const REST = 5000;
     let shown = { archive: null, places: new Map() };
     function listed() {
       const sessions = state.sessions.filter((session) => !!session.archived === state.archive).sort(order), { archive, places } = shown;
-      if (archive === state.archive && Aim.holds("#sessions", () => render(document.querySelector("#sessions"))))
+      if (archive === state.archive && Aim.holds("#sessions", () => render(document.querySelector("#sessions")), REST))
         return sessions.filter(({ id }) => places.has(id) || id === state.current?.id).sort((a, b) => (places.get(a.id) ?? -1) - (places.get(b.id) ?? -1));
       shown = { archive: state.archive, places: new Map(sessions.map(({ id }, at) => [id, at])) };
       return sessions;
@@ -60,7 +61,7 @@ window.Sidebar = (() => {
     function workspace(space, sessions) {
       const collapsed = (state.settings.collapsed_workspaces || []).includes(space.id);
       const active = state.settings.active_workspace === space.id;
-      const folders = space.folders.length > 1 ? plural("folders", space.folders.length) : basename(space.folders[0]);
+      const folders = space.folders.length > 1 ? plural("folders", space.folders.length) : folderName(space.folders[0]);
       // Folded, its chats are out of sight: what matters most of what goes on in them is said here.
       const inside = !collapsed ? "" : sessions.some((session) => asks(session) || state.actionsAsk?.has(session.id)) ? t("shownAsking")
         : sessions.some(atWork) ? t("running") : sessions.some((session) => session.unread) ? t("unreadAnswer") : "";

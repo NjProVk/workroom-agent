@@ -66,39 +66,46 @@ window.Aim = (function aim() {
     event.stopImmediatePropagation();
   }
 
-  /* A list keeps its places while a hand is over it or the keyboard is in it: true then, and settle() is called once it is
-     left. A pointer that was left lying there while its owner types elsewhere aims at nothing. */
-  const kept = new Map(); // selector -> settle
-  let typing = false;
-  function held(selector, over) {
+  /* A list keeps its places while a hand with the mouse is over it: true then, and settle() is called once it has left.
+     rest: for how long a hand that does nothing still holds it (ms). A pointer that was left lying there while its owner
+     types aims at nothing. The keyboard needs no such thing: its focus goes along with its row. */
+  const kept = new Map(); // selector -> { settle, rest }
+  let moved = -Infinity;  // the pointer's last move, its press or its wheel
+  let asking = 0;
+  function held(selector, rest, over) {
     const list = document.querySelector(selector);
-    return !!list && ((!!at && !typing && over(list)) || !!list.querySelector(":focus-visible"));
+    return !!list && !!at && performance.now() - moved < rest && over(list);
   }
-  function holds(selector, settle) {
-    const here = held(selector, (list) => list.matches(":hover")); // asked at every drawing: nothing is measured for it
-    if (here) kept.set(selector, settle);
+  function holds(selector, settle, rest = Infinity) {
+    const here = held(selector, rest, (list) => list.matches(":hover")); // asked at every drawing: nothing is measured for it
+    if (here) kept.set(selector, { settle, rest });
     else kept.delete(selector);
+    if (here && !asking) asking = setInterval(left, 1000);
     return here;
   }
   function left() {
-    for (const [selector, settle] of [...kept]) {
+    for (const [selector, { settle, rest }] of [...kept]) {
       // Drawn anew this moment, it is not known yet as the one the pointer is over.
-      if (held(selector, (list) => list.contains(document.elementFromPoint(at.x, at.y)))) continue;
+      if (held(selector, rest, (list) => list.contains(document.elementFromPoint(at.x, at.y)))) continue;
       kept.delete(selector);
       settle();
     }
+    if (kept.size) return;
+    clearInterval(asking);
+    asking = 0;
   }
 
   const listen = (name, work, passive = true) => window.addEventListener(name, work, { capture: true, passive });
   listen("pointermove", (event) => {
-    if (event.pointerType === "touch" || (at && near(event, at, STILL))) return;
-    typing = false;
+    if (event.pointerType === "touch") return;
+    moved = event.timeStamp;
+    if (at && near(event, at, STILL)) return;
     take(event);
     left();
   });
   listen("keydown", ({ key }) => {
-    if (typing || ["Control", "Shift", "Alt", "Meta"].includes(key)) return; // held for a press: Ctrl and a click
-    typing = true;
+    if (["Control", "Shift", "Alt", "Meta"].includes(key)) return; // held for a press: Ctrl and a click
+    moved = -Infinity;
     left();
   });
   // With the pointer at rest this is the page moving under it: the browser tells of it without being asked.
@@ -108,14 +115,13 @@ window.Aim = (function aim() {
     now = { ...found, since: own ? -Infinity : same(found, now) ? now.since : event.timeStamp };
     if (own) Object.assign(at, found);
   });
-  listen("wheel", (event) => { turned = event.timeStamp; });
+  listen("wheel", (event) => { turned = moved = event.timeStamp; });
   // Back from elsewhere: whatever stands there is seen anew.
   document.documentElement.addEventListener("pointerleave", () => { at = null; left(); });
-  document.addEventListener("focusin", left);
   window.addEventListener("focus", () => { at = null; });
 
   listen("pointerdown", (event) => {
-    typing = false;
+    moved = event.timeStamp;
     nowhere = event.isPrimary && event.button === 0 && misses(event);
     if (nowhere) drop(event);
     else take(event);

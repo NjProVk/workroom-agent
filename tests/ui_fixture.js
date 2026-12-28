@@ -1271,7 +1271,7 @@
           if (method === "locks_others") box.others = args.on;
           if (method === "locks_server") Object.assign(box.servers.find((row) => row.host === args.host), { word: args.word, own: args.word !== "cloud" });
           if (method === "locks_home") box.home_lock = { on: args.on, hosts: [...box.home_lock.hosts, ...(args.add ? [args.add] : [])].filter((name) => name !== args.remove) };
-          result = structuredClone({ enabled: !!settings.locks_enabled, project: "F:/work/atlas", name: "atlas", count: box.files.length, home: box.home_lock.on, ...box });
+          result = structuredClone({ enabled: !!settings.locks_enabled, project: session.project, name: session.project.split("/").pop(), count: box.files.length, home: box.home_lock.on, ...box });
           break;
         }
         case "secrets_view": case "secrets_save": case "secrets_remove": case "secrets_choose": case "secrets_mode": case "secrets_forget":
@@ -1295,7 +1295,7 @@
           if (method === "secrets_unexcuse") row.not_here.splice(args.index, 1);
           if (method === "secrets_take") for (const pick of args.picks) add(pick.name, pick.kind);
           if (method === "secrets_move") { add(args.name + " 1", "other"); box.words = 0; }
-          result = { project: window.__fixture.noProject ? "" : "atlas", ...structuredClone(box) };
+          result = { project: window.__fixture.noProject ? "" : session.project.split("/").pop(), ...structuredClone(box) };
           break;
         }
         case "secrets_peek": // a click on a secret's sign in the chat (secret_cover.py)

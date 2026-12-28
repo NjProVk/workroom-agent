@@ -313,11 +313,18 @@ def test_the_focus_stays_in_a_window_that_is_drawn_anew(chat):
     box.focus()
     press(chat, "Space")
     expect(box).to_be_focused()
-    # What had the focus went away with its row: it stays near, in the window, and not at the top of the page.
-    chat.locator('#locks-root [data-action="lock-remove"]').last.focus()
+    # What had the focus goes away with its row, once the question is answered: it stays near, on the row beside it, and not
+    # at the top of the page.
+    remove = chat.locator('#locks-root [data-action="lock-remove"]')
+    remove.last.focus()
     press(chat, "Enter")
-    expect(chat.locator('#locks-root [data-action="lock-remove"]')).to_have_count(2)
-    assert chat.evaluate("!!document.activeElement.closest('#locks-root')")
+    expect(chat.locator('.settings-confirm [data-confirm="no"]')).to_be_focused()
+    press(chat, "Enter")
+    expect(remove).to_have_count(3)
+    expect(remove.last).to_be_focused()
+    press(chat, "Enter", "Tab", "Enter")
+    expect(remove).to_have_count(2)
+    expect(remove.last).to_be_focused()
 
 
 def test_a_choice_is_told_in_words_too(chat):

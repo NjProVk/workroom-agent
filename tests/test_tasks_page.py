@@ -47,7 +47,7 @@ def test_the_queue_is_filled_started_and_shows_what_became_of_its_tasks(page):  
             page.locator('#queue-folder').select_option('')  # no project: a folder of its own
         page.locator('[data-action="queue-save"]').click()
     expect(row).to_have_count(3)
-    expect(row.nth(2).locator('small')).to_contain_text('без проекта')
+    expect(row.nth(2).locator('small')).to_contain_text('Временная папка')
     expect(page.locator('#queue-head small')).to_have_text('3')
     # Changed while it waits; a waiting task dragged over another takes its place.
     row.nth(1).locator('.queue-actions [data-action="queue-edit"]').click()

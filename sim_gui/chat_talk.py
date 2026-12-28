@@ -197,7 +197,8 @@ class ChatTalk:
             raise ValueError("Write the message: text.")
         count, limit = self.kept.count(session["id"], target["id"]), max(1, int(self.values.get("chat_talk_limit") or 10))
         over = count >= limit
-        rows = [[self.words("talkTo"), f"{name_of(target)} · {folder_of(target)}"], [self.words("talkWhat"), text or self.words("talkDoneSaid" if payload.get("done") else "talkHoldAsks")]]
+        folder = self.words("temporaryFolder") if target.get("temporary") else folder_of(target)
+        rows = [[self.words("talkTo"), f"{name_of(target)} · {folder}"], [self.words("talkWhat"), text or self.words("talkDoneSaid" if payload.get("done") else "talkHoldAsks")]]
         return {"to": target["id"], "title": name_of(target), "over": over, "agreed": self.values.get("chat_talk") == "always" or self.kept.agreed(session["id"], target["id"]),
                 # The other one wrote first and has no answer yet: that one is let through in plan mode as well.
                 "button": self.words("talkDone"),

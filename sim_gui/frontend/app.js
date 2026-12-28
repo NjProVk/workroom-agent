@@ -127,6 +127,9 @@
       .replace(/[\\/]+$/, "")
       .split(/[\\/]/)
       .pop() || "";
+  // The folder the app makes in Temp for a chat without a project (bridge.py, temporary_folder): its name says nothing to anybody.
+  const isTemporary = (path) => /^chat-\d{8}-\d{6}-[0-9a-f]{6}$/.test(basename(path));
+  const folderName = (path) => (isTemporary(path) ? t("temporaryFolder") : basename(path));
   const isRunning = () =>
     ["starting", "running", "waiting"].includes(state.current?.status);
   const currentProject = () =>
@@ -692,10 +695,7 @@
     const bar = $("#bulk-bar");
     const count = state.selected.size;
     bar.classList.toggle("hidden", !count);
-    if (!count) {
-      bar.replaceChildren();
-      return;
-    }
+    if (!count) return void setMarkup(bar, "");
     const chosen = state.sessions.filter((session) => state.selected.has(session.id));
     const archived = chosen.length && chosen.every((session) => session.archived);
     const pinned = chosen.length && chosen.every((session) => session.pinned);
@@ -759,7 +759,7 @@
   }
 
   const summaryKeys = ["title", "description", "project", "workspace_id", "pinned", "archived", "status", "updated", "created", "source",
-    "background_running", "agents_running", "asks", "unread", "holds"];
+    "background_running", "agents_running", "asks", "unread", "holds", "temporary", "parent_id"];
   const same = (one, other) => one === other || !!one && !!other && typeof one === "object" && JSON.stringify(one) === JSON.stringify(other);
   function updateSummary(session) {
     const summary = { id: session.id };
@@ -778,17 +778,17 @@
   }
 
   function renderProject() {
-    const project = currentProject();
+    const project = currentProject(), temporary = !project || state.current?.temporary || isTemporary(project);
     // Without a folder the chat works in one the app makes in Temp.
-    const name = !project || state.current?.temporary ? t("temporaryFolder") : basename(project);
+    const name = temporary ? t("temporaryFolder") : basename(project);
     const space = currentWorkspace();
     $("#header-project").textContent = Way.dots(space?.name, name || t("projectFolder"));
-    $("#header-project").parentElement.title = project;
+    $("#header-project").parentElement.title = project && temporary ? t("temporaryFolderHelp") : project;
     setMarkup(
       $("#composer-project"),
       `${icon("folder")}<span>${escape(name || t("chooseFolder"))}</span>${icon("chevron-down")}`,
     );
-    $("#composer-project").title = project || t("temporaryFolderHelp");
+    $("#composer-project").title = temporary ? t("temporaryFolderHelp") : project;
     programChat.follow();
   }
 
@@ -825,7 +825,7 @@
     const answer = newestAnswer();
     const choices = answer?.choices && !state.current?.question && dismissedChoice !== answer.id ? answer.choices : null;
     box.classList.toggle("hidden", !choices);
-    if (!choices) return box.replaceChildren();
+    if (!choices) return void setMarkup(box, "");
     setMarkup(box, `<div class="choices-head">${icon("spark")}<span>${escape(choices.question || t("choicesTitle"))}</span>` +
       `<button class="icon-button small" data-action="choices-dismiss" title="${escape(t("choicesDismiss"))}" aria-label="${escape(t("choicesDismiss"))}">${icon("close")}</button></div>` +
       `<div class="choices-buttons">${choices.options.map((option, index) =>
@@ -1249,7 +1249,7 @@
   const controls = DesktopControls.create({
     ask, engineRpc, afterPress: (work) => afterPress(work), stopsWith: (ids) => shownPage.stopsWith(ids),
     state, rpc, t, escape, icon, plural, fileSize, closeModal, renderSettings, captureSettings, newSession, showSession, toast,
-    saveDraft, selectSession, renderSidebar, renderProject, basename, dateLabel, setPrompt, popover, closePopover, formatNumber,
+    saveDraft, selectSession, renderSidebar, renderProject, basename, folderName, dateLabel, setPrompt, popover, closePopover, formatNumber,
     refreshDetails, updateSummary, transcript: () => transcript, projectArgs: () => projectArgs(), reword: (message) => layers.editButton(message), ownKey: (press) => ownKeys.ownerOf(press), ownKeyFor: (command) => ownKeys.keysOf("command:" + command),
   });
 
@@ -1488,7 +1488,7 @@
     if (!layerStates.has(shown)) layerStates.set(shown, ++layerCount);
     return layerStates.get(shown);
   }).join("/");
-  const sidebar = Sidebar.create({ state, t, escape, icon, plural, basename, formatNumber, waits: (session) => talk.waits(session) });
+  const sidebar = Sidebar.create({ state, t, escape, icon, plural, folderName, formatNumber, waits: (session) => talk.waits(session) });
   const prompts = PromptLibrary.create({ state, rpc, t, escape, icon, toast, popover, closePopover, setPrompt, saveDraft,
     renderComposer, renderSettings, settingsModal, setMarkup, chatMode, chooseMode, field });
   // Who serves a model on OpenRouter: for the chat's own model and for the other models alike.
@@ -1500,23 +1500,23 @@
   const externals = ExternalModels.create({ state, rpc, t, escape, icon, renderSettings, offNote: (key) => offNote(key), picker: providerPicker, whatIf, modelField });
   const research = ResearchSettings.create({ state, rpc, t, escape, icon, renderSettings, popover, closePopover, renderComposer,
     settingsModal, modeMenu, toast, panelEmpty, chatMode, chooseMode });
-  const memoryPage = MemoryPage.create({ state, rpc, t, escape, icon, plural, filled, toast, ask, popover: (...of) => popover(...of), closePopover: () => closePopover(),
+  const memoryPage = MemoryPage.create({ state, rpc, t, escape, icon, plural, filled, toast, ask, isTemporary, popover: (...of) => popover(...of), closePopover: () => closePopover(),
     closeModal: (...of) => closeModal(...of), selectSession: (id) => selectSession(id), money: (usd) => costs.money(usd), setMarkup });
   // Tasks in the sidebar, and what goes with them: a project's check before
   // the answer, its library, the page for a phone.
   const settingsRedraw = () => { captureSettings(); renderSettings(true); };
-  const tasksPage = TasksPage.create({ state, rpc, t, escape, icon, toast, plural, duration, ask, lost: (row) => connections.lost(row), closeModal: () => closeModal(),
+  const tasksPage = TasksPage.create({ state, rpc, t, escape, icon, toast, plural, duration, ask, folderName, lost: (row) => connections.lost(row), closeModal: () => closeModal(),
     openChat: (id) => selectSession(id) });
   const answerChecks = AnswerChecks.create({ state, rpc, t, escape, icon, toast, ask, renderSettings: settingsRedraw,
     closePopover: () => closePopover() });
-  const projectLibrary = ProjectLibrary.create({ state, rpc, t, escape, icon, toast, ask, openSettings: (tab) => instead(() => settingsModal(tab)) });
+  const projectLibrary = ProjectLibrary.create({ state, rpc, t, escape, icon, toast, ask, folderName, openSettings: (tab) => instead(() => settingsModal(tab)) });
   // What the app keeps an eye on by itself, around the clock (Settings -> Schedule).
   const watchersPage = WatchersPage.create({ state, rpc, t, escape, icon, toast, ask, filled, plural, lost: (row) => connections.lost(row), closeModal: () => closeModal(),
     openChat: (id) => selectSession(id), openSettings: (tab) => settingsModal(tab), tellAgent: (text) => tellAgent(text) });
   // The learning mode: courses, in a tab of their own (Settings -> Schedule).
   const studyPage = StudyPage.create({ state, rpc, t, escape, icon, toast, ask, filled, plural, duration, money: (usd) => costs.money(usd), inFront: () => studyShown(),
     openBooks: (folder, name) => projectLibrary.open(folder, name), openSettings: (tab) => settingsModal(tab), tellAgent: (text) => tellAgent(text) });
-  const notesPage = NotesPage.create({ state, rpc, t, escape, icon, toast, filled, time: (at) => messageTime({ at }), selected: () => chatAids.selected(), quote: (text) => chatAids.quote(text),
+  const notesPage = NotesPage.create({ state, rpc, t, escape, icon, toast, filled, isTemporary, folderName, time: (at) => messageTime({ at }), selected: () => chatAids.selected(), quote: (text) => chatAids.quote(text),
     showHit: (hit) => showSearchHit(hit), showChat: () => clickAction("code-tab"), close: (then) => requestCloseModal(then), closePopover: () => closePopover(), placeToasts: () => placeToasts() });
   const phonePage = PhonePage.create({ state, rpc, t, escape, icon, toast, field, toggle, renderSettings: settingsRedraw });
   // What is a switch with a few settings under it, on whichever page it stands; and what is only being tried out.
@@ -1576,12 +1576,12 @@
   }
   const workbench = Workbench.create({ messageNode: (id) => transcript.node($("#messages"), id), state, rpc, t, escape, icon, toast, popover, closePopover, renderSettings,
     applySettings, unsavedSettings: () => settingsChanged(), saveSettings: () => saveSettings(false, true), used: (id) => loose.delete(id), revealMessage, ask, openSettings: (tab) => settingsModal(tab) });
-  const split = SplitView.create({ state, rpc, t, escape, icon, toast, transcript, selectSession: (id) => selectSession(id),
+  const split = SplitView.create({ state, rpc, t, escape, icon, toast, transcript, folderName, selectSession: (id) => selectSession(id),
     isBusy: () => false, closePopover: () => closePopover(), subagentWrite: () => subagentWrite, chatModel, engineRpc, keepDraft: (id, text) => keepDraft(id, text),
     agentReady, agentTranscript, subagentInfo: (agent) => [subagentStats(agent), subagentActions(agent)], paneSide: () => access.side("split_side") });
   // The chat's console, quoting and links in the chat, statistics, voice input.
   // A new chat has its console before its first message, by its folder (the draft's key).
-  const terminalPage = TerminalPage.create({ state, rpc, t, escape, icon, toast,
+  const terminalPage = TerminalPage.create({ state, rpc, t, escape, icon, toast, isTemporary,
     key: () => state.current?.id || draftKey(),
     showTab: () => { state.terminalTab = true; renderAgentTray(); } });
   // rpc: which file names in an answer are files of the project (a link only for those); redraw:
@@ -1625,7 +1625,7 @@
   // Settings -> Devices: the user's other machines that the agent works on.
   const devicesPage = DevicesPage.create({ state, rpc, t, escape, icon, toast, ask, dotted, listed, filled, qr: PhonePage.qr });
   // Settings -> Locks: files closed to the models, and their marks in the panels and the chat.
-  const locksPage = LocksPage.create({ state, rpc, t, escape, icon, toast, ask, chooseProject: () => chooseProject(), fileSize: (size) => fileSize(size), toggleNow: (...args) => toggleNow(...args), projectArgs: () => projectArgs(), open: () => settingsModal("locks"), openTab: showSettingsTab,
+  const locksPage = LocksPage.create({ state, rpc, t, escape, icon, toast, ask, isTemporary, folderName, chooseProject: () => chooseProject(), fileSize: (size) => fileSize(size), toggleNow: (...args) => toggleNow(...args), projectArgs: () => projectArgs(), open: () => settingsModal("locks"), openTab: showSettingsTab,
     redraw: () => {
       renderConversation();
       renderComposer();
@@ -1708,7 +1708,7 @@
     if (!state.current) throw new Error(t("extensionNoChat"));
     return state.current;
   }
-  const extensionBlocks = Extensions.create({ state, rpc, t, escape, icon, openTab: (id) => openExtensionTab(id), actions: extensionActions });
+  const extensionBlocks = Extensions.create({ state, rpc, t, escape, icon, folderName, openTab: (id) => openExtensionTab(id), actions: extensionActions });
   /* An extension's own tab beside Code (its manifest has "tab"). */
   function openExtensionTab(id) {
     if (!state.current || !extensionBlocks.inPlace("tab").some((row) => row.id === id)) return;
@@ -2311,7 +2311,7 @@
       $("#session-title").textContent = session.title || t("untitled");
       $("#session-title").title = session.title || "";
       $("#session-subtitle").textContent =
-        Way.dots(basename(session.project), session.worktree ? "⎇ " + session.worktree.branch : "", dateLabel(session.created),
+        Way.dots(folderName(session.project), session.worktree ? "⎇ " + session.worktree.branch : "", dateLabel(session.created),
           session.description);
       transcript.update($("#messages"), session.messages, {
         id: session.id,
@@ -2800,11 +2800,11 @@
     leaveOpening();
     saveDraft();
     const before = $("#prompt").value;
-    const unfinished = hasText(state.drafts[state.newDraftKey]) ? state.newDraftKey.slice(4) : "";
-    const folder = unfinished || state.current?.project;
-    if (folder) {
+    const chat = state.current, own = chat?.temporary || isTemporary(chat?.project); // a temporary folder is that chat's alone: the new one gets another
+    const folder = hasText(state.drafts[state.newDraftKey]) ? state.newDraftKey.slice(4) : own ? "" : chat?.project; // "": without a project
+    if (folder != null) {
       try {
-        state.settings = await rpc("use_folder", { folder });
+        state.settings = await (folder ? rpc("use_folder", { folder }) : rpc("use_temporary"));
       } catch (_) {
         // The folder was moved or deleted; a new chat simply starts from the default.
       }
@@ -2824,7 +2824,9 @@
 
   /* No path: a temporary folder. */
   async function useFolder(path) {
-    state.settings = await (path ? rpc("use_folder", { folder: path }) : rpc("use_temporary"));
+    const settings = await (path ? rpc("use_folder", { folder: path }) : rpc("use_temporary"));
+    saveDraft(); // what was typed meanwhile: it goes along with the rest
+    state.settings = settings;
     if (!state.current) restoreDraft();
     else if (!path || state.current.project !== state.settings.default_project) moveOn();
     state.folder = "";
@@ -3430,7 +3432,7 @@
       `<button class="menu-item" data-action="project">${icon("folder-plus")}<span>${escape(t("chooseOtherFolder"))}</span></button>` +
       `<button class="menu-item ${temporary ? "selected" : ""}" data-action="use-temporary" title="${escape(t("temporaryFolderHelp"))}">${icon("clock")}<span>${escape(t("temporaryFolder"))}<small class="menu-help">${escape(t("temporaryFolderHelp"))}</small></span>${temporary ? icon("check") : ""}</button>` +
       (chat ? line + label(t("notesHere")) : "") +
-      (current ? `<button class="menu-item" data-action="reveal">${icon("arrow-up-right")}<span>${escape(t("openFolder"))}${chat ? `<small>${escape(current)}</small>` : ""}</span></button>` : ""));
+      (current ? `<button class="menu-item" data-action="reveal">${icon("arrow-up-right")}<span>${escape(t("openFolder"))}${chat ? `<small>${escape(isTemporary(current) ? t("temporaryFolder") : current)}</small>` : ""}</span></button>` : ""));
   }
 
   const modelMenu = (anchor) => connections.menu(anchor);
@@ -3692,7 +3694,7 @@
     }
     $("#details-caption").textContent =
       state.tab === "files"
-        ? state.folder || basename(currentProject())
+        ? state.folder || folderName(currentProject())
         : state.tab === "changes"
           ? t("changes")
           : t("activity");
@@ -4381,7 +4383,7 @@
   }
   function renderSearchFilters() {
     const filters = state.searchFilters;
-    const folders = [...new Set(state.sessions.filter((row) => !row.temporary && row.project).map((row) => row.project))].sort();
+    const folders = [...new Set(state.sessions.filter((row) => row.project && !row.temporary && !isTemporary(row.project)).map((row) => row.project))].sort();
     const chip = (name, ic, label) =>
       `<button class="filter-chip${filters[name] ? " on" : ""}" data-action="search-filter" data-filter="${name}" aria-pressed="${!!filters[name]}">${icon(ic)}${escape(t(label))}</button>`;
     $("#search-filters").innerHTML = chip("bookmarks", "bookmark", "searchOnlyBookmarks") + chip("errors", "bug", "searchOnlyErrors") +
@@ -4403,7 +4405,7 @@
     const filtered = searchFiltered();
     const matches = state.sessions
       .filter((session) => {
-        const text = (session.title + " " + session.project).toLowerCase();
+        const text = `${session.title} ${isTemporary(session.project) ? t("temporaryFolder") : session.project}`.toLowerCase();
         return words.every((word) => text.includes(word));
       })
       .slice(0, words.length ? 20 : 70);
@@ -4411,7 +4413,7 @@
       ? matches
           .map(
             (session) =>
-              `<button class="search-result" data-action="search-select" data-id="${escape(session.id)}">${icon("chat")}<span><strong>${escape(session.title || t("untitled"))}</strong><small>${escape(Way.dots(basename(session.project), dateLabel(session.updated), session.archived && t("archiveLabel")))}</small></span>${icon("arrow-up-right")}</button>`,
+              `<button class="search-result" data-action="search-select" data-id="${escape(session.id)}">${icon("chat")}<span><strong>${escape(session.title || t("untitled"))}</strong><small>${escape(Way.dots(folderName(session.project), dateLabel(session.updated), session.archived && t("archiveLabel")))}</small></span>${icon("arrow-up-right")}</button>`,
           )
           .join("")
       : "";
