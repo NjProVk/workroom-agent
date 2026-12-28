@@ -6918,5 +6918,6 @@
   "cliTakesNothing": "لا تُكتب كلمات بعد {command}. لإرسال الكل كرسالة: {message}",
   "cliInsideOne": "{command} داخل المحادثة",
   "checkupNotAsked": "لم تُفحص: البحث عن إصدارات جديدة متوقف في الإعدادات",
-  "consoleNoModelYet": "لم يُختر نموذج: {command}"
+  "consoleNoModelYet": "لم يُختر نموذج: {command}",
+  "pathNoFile": "لا يوجد ملف كهذا: {path}"
 }

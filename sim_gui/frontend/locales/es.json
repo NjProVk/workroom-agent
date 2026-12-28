@@ -6756,5 +6756,6 @@
   "cliTakesNothing": "{command} no lleva palabras detrás. Para enviarlo todo como mensaje: {message}",
   "cliInsideOne": "{command} dentro de una conversación",
   "checkupNotAsked": "sin comprobar: la búsqueda de versiones nuevas está desactivada en la configuración",
-  "consoleNoModelYet": "ningún modelo elegido: {command}"
+  "consoleNoModelYet": "ningún modelo elegido: {command}",
+  "pathNoFile": "No existe ese archivo: {path}"
 }

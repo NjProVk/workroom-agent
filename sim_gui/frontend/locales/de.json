@@ -6722,5 +6722,6 @@
   "cliTakesNothing": "Nach {command} kommt nichts mehr. Alles als Nachricht senden: {message}",
   "cliInsideOne": "{command} im Gespräch",
   "checkupNotAsked": "nicht geprüft: Die Suche nach neuen Versionen ist in den Einstellungen ausgeschaltet",
-  "consoleNoModelYet": "kein Modell gewählt: {command}"
+  "consoleNoModelYet": "kein Modell gewählt: {command}",
+  "pathNoFile": "Eine solche Datei gibt es nicht: {path}"
 }

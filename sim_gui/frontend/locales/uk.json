@@ -6820,5 +6820,6 @@
   "cliTakesNothing": "Після {command} слова не потрібні. Надіслати все як повідомлення: {message}",
   "cliInsideOne": "{command} у розмові",
   "checkupNotAsked": "не перевірялася: пошук нових версій вимкнено в налаштуваннях",
-  "consoleNoModelYet": "модель не вибрано: {command}"
+  "consoleNoModelYet": "модель не вибрано: {command}",
+  "pathNoFile": "Немає такого файлу: {path}"
 }

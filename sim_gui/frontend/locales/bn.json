@@ -6722,5 +6722,6 @@
   "cliTakesNothing": "{command}-এর পরে কোনো শব্দ লাগে না। পুরোটা বার্তা হিসেবে পাঠাতে: {message}",
   "cliInsideOne": "কথোপকথনের ভেতরে {command}",
   "checkupNotAsked": "যাচাই হয়নি: নতুন সংস্করণ খোঁজা সেটিংসে বন্ধ আছে",
-  "consoleNoModelYet": "কোনো মডেল বেছে নেওয়া হয়নি: {command}"
+  "consoleNoModelYet": "কোনো মডেল বেছে নেওয়া হয়নি: {command}",
+  "pathNoFile": "এমন কোনো ফাইল নেই: {path}"
 }

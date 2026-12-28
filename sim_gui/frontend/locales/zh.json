@@ -6673,5 +6673,6 @@
   "cliTakesNothing": "{command} 后面不需要任何文字。要全部作为消息发送：{message}",
   "cliInsideOne": "在对话中使用 {command}",
   "checkupNotAsked": "未检查：设置中已关闭查找新版本",
-  "consoleNoModelYet": "尚未选择模型：{command}"
+  "consoleNoModelYet": "尚未选择模型：{command}",
+  "pathNoFile": "没有这个文件：{path}"
 }

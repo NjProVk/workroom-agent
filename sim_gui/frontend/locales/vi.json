@@ -6673,5 +6673,6 @@
   "cliTakesNothing": "Sau {command} không cần thêm từ nào. Để gửi tất cả dưới dạng tin nhắn: {message}",
   "cliInsideOne": "{command} trong cuộc trò chuyện",
   "checkupNotAsked": "chưa kiểm tra: việc tìm phiên bản mới đang tắt trong cài đặt",
-  "consoleNoModelYet": "chưa chọn mô hình: {command}"
+  "consoleNoModelYet": "chưa chọn mô hình: {command}",
+  "pathNoFile": "Không có tệp này: {path}"
 }
