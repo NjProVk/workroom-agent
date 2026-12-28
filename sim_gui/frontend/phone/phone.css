@@ -427,6 +427,12 @@ code,
   resize: none;
 }
 /* The changes */
+main > h2 {
+  margin: 4px 2px 8px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+}
 .file {
   padding: 0;
   overflow: hidden;

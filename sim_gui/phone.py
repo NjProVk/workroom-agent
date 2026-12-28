@@ -20,6 +20,7 @@ import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ipaddress
 import json
+import os
 from pathlib import Path
 import re
 import secrets
@@ -43,7 +44,7 @@ FILES = {"/": ("index.html", "text/html; charset=utf-8"), "/phone.js": ("phone.j
 POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'"
 COOKIE = "workroom_phone"
 # The interface's own words the phone page uses too.
-SHARED_TEXTS = {"back", "changes", "answer", "approve", "denyAction", "untitled", "answerPlaceholder", "turnRevert", "diffLine", "diffLines", "hunkNewFile", "hunkCut"}
+SHARED_TEXTS = {"back", "changes", "answer", "approve", "denyAction", "untitled", "answerPlaceholder", "turnRevert", "turnFiles", "diffLine", "diffLines", "hunkNewFile", "hunkCut"}
 CODE_LIFE = 300
 CODE_TRIES = 5
 DEVICES = 20
@@ -344,7 +345,9 @@ class PhoneServer(QObject):
                 return 200, self.chat(self.session(data.get("id"))), ""
             if name == "changes":
                 session = self.session(data.get("id"))
+                answer = task_queue.last_answer(session)
                 return 200, {"_changes": {"project": session["project"], "runtime": str(self.settings.directory / "runtime" / session["id"]),
+                                          "turn": [] if answer.get("reverted") else [row.get("path") for row in answer.get("turn_files") or []],
                                           "shown": lambda change: self.bridge.lock_desk.only_added(session, change)}}, ""
             return 404, {"error": "not found"}, ""
         if self.values.get("phone_view_only"):
@@ -498,16 +501,21 @@ class PhoneServer(QObject):
 
     @staticmethod
     def changes(paths) -> dict:
-        """The chat's changed files with their differences, each cut to what a phone can show."""
+        """The chat's changed files with their differences, each cut to what a phone can show. The last turn's come first and
+        say so: they are what "Revert this turn" puts back."""
         from .services.changes import ChangeTracker
         try:
             tracker = ChangeTracker(paths["project"], paths["runtime"])
             summary = tracker.summary()
         except Exception as exc:
             return {"files": [], "count": 0, "error": str(exc)[:200]}
-        files = []
-        for row in summary["files"][:DIFF_FILES]:
-            item = {"path": row["path"], "status": row["status"], "added": row.get("added", 0), "removed": row.get("removed", 0),
+
+        def place(path):
+            return os.path.normcase(os.path.abspath(path))
+        last, files = {place(path) for path in paths["turn"] if path}, []
+        rows = sorted(({**row, "turn": place(Path(paths["project"], row["path"])) in last} for row in summary["files"]), key=lambda row: not row["turn"])
+        for row in rows[:DIFF_FILES]:
+            item = {"path": row["path"], "turn": row["turn"], "status": row["status"], "added": row.get("added", 0), "removed": row.get("removed", 0),
                     "binary": bool(row.get("binary")), "lines": [], "more": 0}
             if not item["binary"]:
                 try:

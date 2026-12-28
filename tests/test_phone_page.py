@@ -270,6 +270,40 @@ def test_a_question_that_has_just_come_takes_no_touch(served):
     assert answered() == ["one"]
 
 
+def test_the_changes_say_which_files_go_back(served):
+    """The page shows the whole chat's changes, "Revert this turn" puts back the last turn's files: they stand first, and the
+    button names them."""
+    bridge, session, page, address, problems = served
+    project = Path(session["project"])
+    for name in ("a_first.py", "cart.py", "order.py", "zip.py"):
+        (project / name).write_text("x = 1\n", encoding="utf-8")
+    ChangeTracker(str(project), bridge.settings.directory / "runtime" / session["id"])
+    for name in ("a_first.py", "cart.py", "order.py", "zip.py"):
+        (project / name).write_text("x = 2\n", encoding="utf-8")
+    answer = {"id": "a9", "role": "assistant", "complete": True, "blocks": [{"type": "content", "text": "Done."}]}
+    session["messages"].append(answer)
+    paired(served)
+    names, headings, revert = page.locator(".file-name strong"), page.locator("main > h2"), page.locator('.dock [data-action="revert"]')
+
+    def changes(*files):
+        answer["turn_files"] = [{"path": str(project / name), "backup": "", "after_hash": "h"} for name in files]
+        page.locator('.dock [data-action="changes"]').click()
+    changes()
+    expect(page.locator("#title")).to_have_text("Изменения · 4")
+    expect(headings).to_have_count(0)
+    expect(revert).to_have_count(0)
+    page.locator("#back").click()
+    changes("cart.py")
+    expect(headings).to_have_text(["Файлы этого хода", "Раньше в этом чате"])
+    expect(names).to_have_text(["cart.py", "a_first.py", "order.py", "zip.py"])
+    expect(revert).to_have_text("Откатить этот ход: cart.py")
+    expect(page.locator("#title")).to_have_text("Изменения")
+    page.locator("#back").click()
+    changes("zip.py", "cart.py", "order.py")
+    expect(names).to_have_text(["cart.py", "order.py", "zip.py", "a_first.py"])
+    expect(revert).to_have_text("Откатить этот ход: cart.py, order.py +1")
+
+
 def test_a_phones_text_stays_with_its_chat_until_the_computer_has_it(served):
     bridge, session, page, address, problems = served
     other = bridge.store.create(session["project"], {})

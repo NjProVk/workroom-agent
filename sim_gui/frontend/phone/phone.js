@@ -320,15 +320,19 @@
       return;
     }
     if (state.route !== "changes/" + id) return;
-    title.textContent = t("changes") + (data.count ? " · " + data.count : "");
-    const parts = [];
-    for (const file of data.files) {
+    // Those of the last turn first, under a heading of their own: they are what goes back.
+    const own = data.files.filter((file) => file.turn), other = data.files.filter((file) => !file.turn), parts = [];
+    title.textContent = t("changes") + (data.count && !own.length ? " · " + data.count : "");
+    const shown = (file) => {
       const box = add(el("section", "file"), add(el("div", "file-name"), el("strong", "", file.path), el("small", "", `+${file.added} −${file.removed}`)));
       if (file.binary) box.append(el("small", "", t("phoneBinary")));
       if (file.lines.length) box.append(changed(file.lines));
       if (file.more) box.append(el("small", "", t("phoneMore", { n: file.more })));
-      parts.push(box);
-    }
+      return box;
+    };
+    if (own.length) parts.push(el("h2", "", t("turnFiles")), ...own.map(shown));
+    if (own.length && other.length) parts.push(el("h2", "", t("phoneEarlier")));
+    parts.push(...other.map(shown));
     if (data.more) parts.push(el("p", "empty", t("phoneMore", { n: data.more })));
     if (data.error) parts.push(el("p", "error", data.error));
     if (!data.files.length && !data.error) parts.push(el("p", "empty", t("phoneNoChanges")));
@@ -340,7 +344,8 @@
       dock.replaceChildren();
       return;
     }
-    const revert = el("button", "danger", t("turnRevert"));
+    const names = own.slice(0, 2).map((file) => Way.ltr(file.path.split("/").pop())), rest = about.files - names.length;
+    const revert = el("button", "danger", t("turnRevert") + (names.length ? ": " + names.join(", ") + (rest > 0 ? " " + Way.ltr("+" + rest) : "") : ""), { "data-action": "revert" });
     revert.addEventListener("click", async () => {
       if (!confirm(t("phoneRevertAsk"))) return;
       try {
