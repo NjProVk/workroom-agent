@@ -356,6 +356,9 @@
     "webhook-cancel": () => webhooksPage.typedHook(), "proxy-cancel": () => proxiesPage.unsaved(), "secret-cancel": () => locksPage.typedSecret(), "own-key-cancel": () => ownKeys.unsaved() };
   const FORM_CANCEL = Object.keys(FORM_TYPED).map((action) => `[data-action="${action}"]`).join();
   const FORM_BOX = "#mcp-config-editor, #mcp-rule-editor, .rule-form, .channel-editor, .prompt-editor, .secret-row.editing";
+  /* Enter in a field of one line there presses the form's main button; so it does in a small window (a chat's name, a workspace). */
+  const saveOf = (target) => target.matches("input:not([type=checkbox], [type=radio], [readonly], .search-input)") &&
+    target.closest(`${FORM_BOX}, #modal-root .compact-modal`)?.querySelector(".btn.primary");
   function closeSettingsForm(target) {
     const main = $("#settings-main");
     if (!main || !target?.closest?.("#settings-main") || !target.closest("input, textarea, select, button, summary")) return false;
@@ -7511,7 +7514,12 @@
         event.preventDefault();
         $('[data-action="research-brief-answer"]').click();
       }
+      const save = !event.defaultPrevented && saveOf(event.target);
       if (controls.enter(event)) event.preventDefault();
+      else if (save) {
+        event.preventDefault();
+        save.click();
+      }
     }
     if (event.key === "Tab" && $("#modal-root").children.length) {
       const focusables = $$(

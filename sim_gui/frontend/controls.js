@@ -527,7 +527,7 @@ window.DesktopControls = (function desktopControls() {
         case "session-edit": {
           closePopover();
           const session = state.sessions.find(row => row.id === data.id) || state.current;
-          dialog("rename", field("session-name", "rename", session.title) +
+          dialog("rename", field("session-name", "workspaceName", session.title) +
             field("session-description", "sessionDescription", session.description || "", true),
             `<span></span><div>${button("close-modal", "cancel")}${button("session-save", "save", attr("id", session.id), "primary")}</div>`);
           return true;
