@@ -12,12 +12,13 @@ import sys
 import time
 
 from .keys import Keys, latin
-from .link import Link, NoApp, Refused, reach
+from .link import Link, Refused, reach_beside
 from .paper import Nobody, Paper
 from .screen import Look, Screen, colours
 from .surroundings import of_this_terminal
 from .text import At, cut, width, wrap
 from .words import Words
+from sim_gui.version import VERSION
 
 WAIT = 60  # seconds between two looks at what has no news of its own: the next task, a webhook
 
@@ -42,17 +43,18 @@ class Serve:
         self.look = Look(colours(environment) if person else 0)
         self.screen = Screen(terminal.write, terminal.size, self.look) if person else Paper(lambda text: (sys.stdout.write(text), sys.stdout.flush()))
         self.keys = Keys(terminal.erase)
-        self.link: Link | None = None
+        self.link: Link | None = None     # the line to the app, once it is found or has started
         self.state, self.over, self.code, self.said = None, False, 0, ""
+        self.told = False                 # it has said itself why it ends
+        self.moved = False                # the app goes, and another one comes in its place
+        self.theirs, self.stays = "", False  # the other version of the app that was found, and whether it goes on
         self.asked = 0.0
 
     def run(self) -> int:
         self.terminal.enter()
         try:
-            if self.person:
-                self.screen.draw([[("· ", "d"), (self.words("consoleStarting"), "")]])
-            if not self.begin():
-                return self.code
+            self.reach()
+            self.draw()
             while not self.over:
                 self.heard(*self.take())
                 if not self.over:
@@ -62,27 +64,45 @@ class Serve:
             self.terminal.leave()
         return self.code
 
-    def begin(self) -> bool:
-        try:
-            line = reach(self.data)
-        except NoApp as error:
-            from .talk import no_app
-            self.finish(no_app(self.words, error, "serve"), 1)
-            return False
+    def reach(self) -> None:
+        self.link = self.state = None
+        reach_beside(self.data, self.inbox)
+
+    def reached(self, line) -> None:
         self.link = Link(line, self.inbox)
         try:
             begun = self.link.wait("bootstrap", incremental=True)
             self.words.follow(begun["settings"])
+            if self.makes_room(begun.get("version")):
+                return
             self.link.wait("terminal", values=of_this_terminal(self.environment))
             self.state = self.link.wait("serve_page", action="open", folder=self.folder)
-        except (Refused, ConnectionError, TimeoutError) as error:
-            self.finish([[("✗ ", "r"), (self.words("serveNoPage"), "")], [("  " + str(error), "d")]], 1)
+            self.asked = self.clock()
+        except ConnectionError:
+            pass  # that it is gone is heard next
+        except (Refused, TimeoutError) as error:
+            self.finish([*self.note(200), [("✗ ", "r"), (self.words("serveNoPage"), "")], [("  " + str(error), "d")]], 1)
+
+    def makes_room(self, theirs) -> bool:
+        """Whether an app of another version goes, for one of this version to come in its place (Bridge.step_aside). One that stays is told of."""
+        if theirs in (None, VERSION) or self.theirs:
             return False
-        self.asked = self.clock()
-        self.draw()
-        return True
+        self.theirs = theirs
+        try:
+            if self.link.wait("step_aside", seconds=10) is True:
+                return True
+        except (Refused, TimeoutError):
+            pass
+        self.stays = True
+        return False
+
+    def note(self, room: int) -> list:
+        from .talk import two_versions
+        return two_versions(self.words, self.theirs, room) if self.stays else []
 
     def take(self) -> tuple:
+        if self.state is None:
+            return self.inbox.get()
         until = self.asked + WAIT
         try:
             return self.inbox.get(timeout=max(0.05, until - self.clock()))
@@ -94,15 +114,25 @@ class Serve:
             for key in self.keys.feed(value[0] if isinstance(value, tuple) else value):
                 if key.name in ("ctrl-c", "ctrl-d") or key.name == "text" and latin(key.text) == "q":
                     self.over = True
+        elif kind == "reached":
+            self.reached(value)
+        elif kind == "unreachable":
+            from .talk import no_app
+            self.finish(no_app(self.words, value, "serve"), 1)
         elif kind == "answer":
             self.link.answered(value)
         elif kind == "news":
             if value.get("type") == "app_gone" and value.get("payload") == "update":
                 self.finish([[("· ", "d"), (self.words("consoleUpdating", command="workroom serve"), "")]], 0)
+            elif value.get("type") == "app_gone":
+                self.moved = value.get("payload") == "moved"
             elif value.get("type") in ("served", "settings", "webhooks"):
                 self.ask()
         elif kind == "look":
             self.ask()
+        elif kind == "gone" and self.moved:  # another one takes its place: that of somebody who has opened the app at this computer, or a newer one
+            self.moved = False
+            self.reach()
         elif kind == "gone":
             self.finish([[("✗ ", "r"), (self.words("runAppGone"), "")]], 1)
         elif kind in ("end", "hangup"):
@@ -110,6 +140,8 @@ class Serve:
 
     def ask(self) -> None:
         self.asked = self.clock()
+        if self.state is None:
+            return
 
         def came(result, refused):
             if not refused and result.get("page"):
@@ -117,26 +149,31 @@ class Serve:
         self.link.ask("serve_page", came, action="state")
 
     def finish(self, lines: list, code: int) -> None:
-        self.over, self.code = True, code
+        self.over = self.told = True
+        self.code = code
         if self.person:
             self.screen.close()
         for line in lines:
             (sys.stderr if code else sys.stdout).write((self.look.paint(line, 200) if self.person else "".join(words for words, _style in line)) + "\n")
 
     def end(self) -> None:
-        if self.code or self.link is None:
+        if self.link is not None:
+            self.link.close()  # the page goes with it (Bridge.leave)
+        if self.told:
             return
         if self.person:
             self.screen.close()
-        self.link.close()  # the page goes with it (Bridge.leave)
-        self.terminal.write(self.words("serveStopped") + ("\r\n" if self.person else "\n"))
+        if self.state is not None:
+            self.terminal.write(self.words("serveStopped") + ("\r\n" if self.person else "\n"))
 
     # On the screen ----------------------------------------------------------------------------------------------------------------
     def draw(self) -> None:
         if self.person:
             if self.screen.resized():
                 self.screen.settle(None)
-            self.screen.draw(self.lines(min(self.screen.columns, 110)))
+            self.screen.draw(self.lines(min(self.screen.columns, 110)) if self.state else [[("· ", "d"), (self.words("consoleStarting"), "")]])
+            return
+        if self.state is None:
             return
         page = self.state["page"]  # a journal has the address once for each code, and nothing more often
         if page["url"] != self.said:
@@ -177,7 +214,7 @@ class Serve:
         t, rows, port = self.words, self.rows(), self.state["page"]["port"]
         lead = max(width(name) for name, *_ in rows) + 5
         middle = lead + max(width(about) for _name, about, *_ in rows) + 5
-        out = [[], [("  " + t("serveRuns"), "")], []]
+        out = [[], *([*self.note(room), []] if self.stays else []), [("  " + t("serveRuns"), "")], []]
         for name, about, style, beside in rows:
             line = [("  " + name, "d"), At(lead), (about, style)]
             if beside and middle + width(beside) <= room:

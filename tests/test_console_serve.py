@@ -7,7 +7,9 @@ import pytest
 
 from a_desk import Terminal
 from sim_gui.console import serve
+from sim_gui.console.link import Refused
 from sim_gui.console.words import Words
+from sim_gui.version import VERSION
 
 
 def state(**more):
@@ -62,6 +64,88 @@ def test_a_browser_that_came_and_the_next_code(shown):
     assert any("aaaa-bbbb" in line for line in said) and not any("k7f2-9qxd" in line for line in said) and any("открыта в браузерах: 1" in line for line in said)
     one.heard("keys", ("\x03", 1.0))
     assert one.over and one.code == 0
+
+
+class App:
+    """The line to an app: what it answers, and what it was asked."""
+    def __init__(self, version=VERSION, code="k7f2-9qxd", **answers):
+        self.asked, self.closed = [], False
+        self.answers = {"bootstrap": {"version": version, "settings": {"language": "ru", "setup_done": True}}, "terminal": True, "serve_page": state(page={"port": 8770, "url": f"http://127.0.0.1:8770/#{code}", "until": 0, "visitors": 0}), **answers}
+
+    def wait(self, method, **about):
+        self.asked.append(method)
+        if isinstance(answer := self.answers[method], Exception):
+            raise answer
+        return answer
+
+    def ask(self, method, then=None, **about):
+        self.asked.append(method)
+
+    def close(self):
+        self.closed = True
+
+
+@pytest.fixture
+def began(monkeypatch):
+    """A serve that has only begun, and how often it has looked for an app."""
+    def go(person=True):
+        looked = []
+        monkeypatch.setattr(serve, "reach_beside", lambda data, inbox: looked.append(data))
+        monkeypatch.setattr(serve, "Link", lambda line, inbox: line)
+        terminal = Terminal(100, 26)
+        one = serve.Serve(terminal, Words("ru"), None, person, folder="/srv/shop", environment={"TERM": "xterm-256color"})
+        one.reach()
+        one.draw()
+        return one, looked, lambda: "\n".join(line.replace("\u00a0", " ") for line in terminal.glass.seen())
+    return go
+
+
+def test_it_goes_over_to_the_app_that_takes_the_place(began):
+    """Somebody opens the app at that computer: the one without a screen leaves its place to it, and the page is there again at the same address."""
+    one, looked, said = began()
+    assert len(looked) == 1 and "Запускаю" in said()
+    first, second = App(), App(code="aaaa-bbbb")
+    one.heard("reached", first)
+    one.draw()
+    assert "k7f2-9qxd" in said() and first.asked == ["bootstrap", "terminal", "serve_page"]
+    one.heard("news", {"type": "app_gone", "payload": "moved"})
+    one.heard("gone", None)
+    one.draw()
+    assert not one.over and len(looked) == 2 and "k7f2-9qxd" not in said()
+    one.heard("reached", second)
+    one.draw()
+    assert "aaaa-bbbb" in said()
+    one.heard("gone", None)  # this one simply ended
+    assert one.over and one.code == 1
+
+
+def test_an_app_of_another_version(began, capsys):
+    one, looked, said = began()
+    old = App(version="0.1.0", step_aside=True)
+    one.heard("reached", old)
+    one.heard("news", {"type": "app_gone", "payload": "moved"})
+    one.heard("gone", None)
+    assert "serve_page" not in old.asked and len(looked) == 2 and not one.over
+    one.heard("reached", App())
+    one.draw()
+    assert "k7f2-9qxd" in said() and "аботает версия" not in said()
+    # One that has a window stays, and that is said.
+    one, looked, said = began()
+    one.heard("reached", App(version="0.1.0", step_aside=False))
+    one.draw()
+    assert "k7f2-9qxd" in said() and "! Работает версия 0.1.0, а команда workroom от версии" in said() and "Закрой приложение" in said()
+    # From before there was such a page.
+    one, looked, said = began()
+    one.heard("reached", App(version="0.1.0", step_aside=Refused("Unknown Desktop method"), serve_page=Refused("Unknown Desktop method")))
+    told = capsys.readouterr().err
+    assert one.over and one.code == 1 and "Страницу открыть не удалось" in told and "Работает версия 0.1.0" in told
+
+
+def test_ctrl_c_ends_it_while_the_app_is_still_starting(began):
+    one, _looked, said = began()
+    one.heard("keys", ("\x03", 1.0))
+    one.end()
+    assert one.over and one.code == 0 and "Страница закрыта" not in said()
 
 
 def test_a_journal_has_the_address_once_for_each_code(capsys):

@@ -28,7 +28,6 @@ from PySide6.QtNetwork import QHostAddress
 from PySide6.QtWebSockets import QWebSocketServer
 from PySide6.QtWidgets import QApplication, QWidget
 
-from . import i18n
 from .console_door import Door, Stays
 from .one_app import ask_running_instance, single_instance  # noqa: F401
 from .page_server import SHUNNED, PageServer, first_paint, static_handler  # noqa: F401

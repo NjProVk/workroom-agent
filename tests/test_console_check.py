@@ -50,6 +50,14 @@ def test_all_is_well(tmp_path, monkeypatch):
     assert lines[4].startswith("✓ Папка        ") and lines[4].endswith(", ветка main") and lines[5:] == ["✓ Сеть         есть, версия у тебя последняя", "✓ Команда      workroom найдётся в любой папке"]
 
 
+def test_no_line_is_broken_in_a_file(tmp_path, monkeypatch):
+    """`workroom check > report.txt`: a long path goes whole into it, to be found and copied."""
+    folder = tmp_path / ("long-name-" * 6) / ("of-a-folder-" * 6)
+    monkeypatch.setattr(check.os, "access", lambda *_about: True)
+    _code, text = said(Played(), folder, monkeypatch=monkeypatch)
+    assert any(line.endswith(f"{folder.name}, ветка main") and folder.parent.name in line for line in text.split("\n"))
+
+
 @pytest.mark.parametrize("found, words", [
     ({"why": "consoleOffline", "detail": "Connection refused"}, ["✗ Модель       Сервер модели не отвечает: qwen3-coder-30b, 127.0.0.1:8080", "Connection refused", "Запусти его или выбери другую модель: набери workroom, потом /модель"]),
     ({"why": "modelKeyRefused", "detail": "HTTP 401", "saved_key": True}, ["✗ Модель       Сервер модели не принял ключ", "Впиши другой ключ: набери workroom, потом /модель", "✗ Ключ         сохранённый ключ сервер не принял"]),

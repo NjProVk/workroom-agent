@@ -21,7 +21,7 @@ class Report:
         self.words, self.out, self.bad = words, out or sys.stdout, 0
         self.tty = self.out.isatty() if tty is None else tty
         self.look = Look(colours(environment) if self.tty else 0)
-        self.room = min(os.get_terminal_size(self.out.fileno()).columns, 110) if tty is None and self.tty else 100
+        self.room = min(os.get_terminal_size(self.out.fileno()).columns, 110) if tty is None and self.tty else 100 if self.tty else 10_000  # in a file no line is broken
         self.lead = max(width(words(title)) for title in TITLES) + 5
         self.waits = ""
 

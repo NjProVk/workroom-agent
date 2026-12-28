@@ -8,7 +8,6 @@ import os
 from pathlib import Path
 import re
 
-from .asking import Pick
 from .commands import slash
 from .text import at_home, one_line
 

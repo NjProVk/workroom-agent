@@ -129,6 +129,16 @@ def reach(folder: Path, starting=lambda: None, seconds: float = START, start: bo
     raise NoApp("old" if isinstance(app, Waiting) else "slow", last_words(folder))
 
 
+def reach_beside(folder: Path, inbox) -> None:
+    """The same on a thread of its own, for whoever has keys to read meanwhile: into the inbox goes ("reached", the line) or ("unreachable", why)."""
+    def look():
+        try:
+            inbox.put(("reached", reach(folder)))
+        except (NoApp, OSError) as error:
+            inbox.put(("unreachable", error if isinstance(error, NoApp) else NoApp("start", str(error))))
+    threading.Thread(target=look, name="workroom-reach", daemon=True).start()
+
+
 class Waiting:
     """In place of the app that found the folder taken."""
     returncode = None

@@ -515,16 +515,19 @@ class Watchers(Things):
             self.came(event["payload"], None)
 
     def all(self) -> list[Row]:
-        return [Row(one["id"], "", (one_line(one["name"]), "", one_line(one.get("said"), 600)), one) for one in self.data.get("watchers") or []]
+        return [Row(one["id"], "", (one_line(one["name"]), "", one_line(" ".join(one["said"][part] for part in ("kind", "source", "waits", "do", "every")), 600)), one) for one in self.data.get("watchers") or []]
 
     def line(self, one: Row, room: int) -> list:
         state = one.data.get("state") or {}
         key, style = ("watchState_paused", "d") if one.data.get("paused") else ("watchState_trouble", "y") if state.get("trouble") else ("watchState_looking", "g") if state.get("looking") else ("watchState_on", "g")
-        return self.pair(one, room, self.words(key), style)
+        return self.pair(one, room, self.words(key), style, one_line(f"{one.data['said']['kind']}, {one.data['said']['every']}"))
 
     def about(self, one: Row, room: int, most: int) -> list:
-        said, state = one.data.get("said"), one.data.get("state") or {}
-        out = self.text(said if isinstance(said, str) else "; ".join(map(str, said.values() if isinstance(said, dict) else said or [])), room)
+        t, said, state = self.words, one.data["said"], one.data.get("state") or {}
+        waits = one_line(said["waits"], 300)
+        now = f". {t('watchNowIs', value=one_line(state['last'], 200))}" if state.get("started") and state.get("last") and not state.get("why") else ""
+        out = [line for words, style in ((said["source"], "d"), (waits[:1].upper() + waits[1:] + now, ""), (f"{t('watchCardDo')}: {one_line(said['do'], 300)}", ""))
+               for line in wrap([(one_line(words, 700), style)], room)]
         return [*out, *(wrap([("! ", "y"), (one_line(state["why"], 300), "")], room, [], [("  ", "")]) if state.get("why") else [])]
 
     def right(self) -> list:
