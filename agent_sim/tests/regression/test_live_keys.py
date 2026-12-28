@@ -1,6 +1,7 @@
 """The keyboard while the agent works (ui/live_keys.py): the same reader on every system."""
 from contextlib import contextmanager
 import os
+import sys
 import threading
 import time
 
@@ -107,8 +108,47 @@ def test_nobody_reads_the_keyboard_while_a_question_does():
         assert keys.buffer == "on"
 
 
+def test_ctrl_c_while_the_turn_ends_still_gives_the_keyboard_back(monkeypatch):
+    """Pressed again and again, it comes at any line of that: the shell would be left without an echo."""
+    class Raw:
+        on = False
+
+        def __enter__(self):
+            Raw.on = True
+
+        def __exit__(self, *_):
+            Raw.on = False
+    whole, step = False, 0
+    while not whole:
+        step += 1
+        with create_pipe_input() as pipe:
+            monkeypatch.setattr(pipe, "raw_mode", Raw, raising=False)
+            keys, seen = LiveKeys(RunControl(), source=pipe), []
+            keys.start()
+
+            def line_by_line(frame, event, _what):
+                if frame.f_code.co_filename != live_keys.__file__ or frame.f_code.co_name == "stop":
+                    return line_by_line
+                if event == "line":
+                    seen.append(frame.f_lineno)
+                    if len(seen) == step:
+                        sys.settrace(None)
+                        raise KeyboardInterrupt
+                return line_by_line
+            sys.settrace(line_by_line)
+            try:
+                keys.stop()
+                whole = True  # it has no more lines than that
+            except KeyboardInterrupt:
+                pass
+            finally:
+                sys.settrace(None)
+            assert not Raw.on, f"interrupted at line {seen[-1]}"
+    assert step > 5
+
+
 def test_a_question_waits_for_the_keyboard_to_rest(monkeypatch):
-    monkeypatch.setattr(live_keys, "QUIET", 0.3)
+    monkeypatch.setattr(live_keys, "QUIET", 1.0)  # far more than the gaps below, which a slow machine makes longer
     control = RunControl()
     with keyboard(control) as (keys, press):
         press("add a te", lambda: keys.buffer == "add a te")
@@ -121,8 +161,8 @@ def test_a_question_waits_for_the_keyboard_to_rest(monkeypatch):
         keys._source.send_text("st")  # written on under the question
         time.sleep(0.2)
         keys._source.send_text("\r")  # and its Enter
-        waiting.join(3)
-        assert done[0] - started > 0.6 and keys.paused
+        waiting.join(10)
+        assert done[0] - started > 1.3 and keys.paused
         assert keys.buffer == "add a test" and control._inject_sync.empty()  # neither an answer nor sent: it stays
 
 

@@ -6722,5 +6722,6 @@
   "cliTakesNothing": "{command} के बाद कोई शब्द नहीं लिखा जाता। पूरा संदेश के रूप में भेजने के लिए: {message}",
   "cliInsideOne": "बातचीत के अंदर {command}",
   "checkupNotAsked": "जाँचा नहीं गया: नए संस्करण की खोज सेटिंग्स में बंद है",
-  "consoleNoModelYet": "कोई मॉडल नहीं चुना गया: {command}"
+  "consoleNoModelYet": "कोई मॉडल नहीं चुना गया: {command}",
+  "pathNoFile": "ऐसी कोई फ़ाइल नहीं: {path}"
 }

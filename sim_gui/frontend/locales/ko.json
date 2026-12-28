@@ -6673,5 +6673,6 @@
   "cliTakesNothing": "{command} 뒤에는 아무 말도 붙지 않습니다. 전체를 메시지로 보내려면: {message}",
   "cliInsideOne": "대화 안에서 {command}",
   "checkupNotAsked": "확인하지 않음: 새 버전 찾기가 설정에서 꺼져 있습니다",
-  "consoleNoModelYet": "모델을 고르지 않음: {command}"
+  "consoleNoModelYet": "모델을 고르지 않음: {command}",
+  "pathNoFile": "그런 파일이 없습니다: {path}"
 }

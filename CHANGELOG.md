@@ -41,6 +41,8 @@ be switched off, or said anew, without losing what came after it. The main thing
   back, the memory, the locks, the queue and the rest. A few words find a command by what it does, or any setting of the app.
 - `workroom run "..."` does one task for a script: the answer goes to stdout and the work to stderr, `--allow` names what
   it may do without asking, `--timeout` and `--json` do what they say, and the exit code tells how it ended.
+- `workroom serve` keeps the app running on a server without a screen, its webhooks and schedule too, and shows the whole
+  window in your own browser: over your SSH alone, by a code that works once.
 - `workroom check` goes through the app, the model, the key, the folder, the network and the command itself, and says in
   words what is wrong and what to do.
 - `workroom --plain` writes line by line and draws nothing over: for a screen reader, or a terminal that can do no more.

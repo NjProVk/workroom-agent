@@ -78,6 +78,38 @@ def _pasting(on: bool) -> None:
     screen.flush()
 
 
+_kept = False
+
+
+def keep_terminal() -> None:
+    """However the program ends, in the middle of an answer too, its terminal is as it was before."""
+    global _kept
+    if _kept or not at_terminal():
+        return
+    _kept = True
+    import atexit
+    number = sys.stdin.fileno()
+    if sys.platform == "win32":
+        import ctypes
+        import msvcrt
+        handle, before = ctypes.c_void_p(msvcrt.get_osfhandle(number)), ctypes.c_uint32()
+        ctypes.windll.kernel32.GetConsoleMode(handle, ctypes.byref(before))
+    else:
+        import termios
+        before = termios.tcgetattr(number)
+
+    def back():
+        try:
+            if sys.platform == "win32":
+                ctypes.windll.kernel32.SetConsoleMode(handle, before)
+            else:
+                termios.tcsetattr(number, termios.TCSANOW, before)
+                _pasting(False)
+        except Exception as error:  # the terminal itself has gone
+            _ignored("ui/live_keys.py:keep_terminal", error)
+    atexit.register(back)
+
+
 class LiveKeys:
     """What is typed while the agent works: the draft shown under the answer, and the keys that stop a tool or the turn."""
 
@@ -175,14 +207,22 @@ class LiveKeys:
         self._thread.start()
 
     def stop(self) -> None:
+        try:
+            self._give_back()
+        except KeyboardInterrupt:  # Ctrl+C pressed once more while the turn ends: the shell would be left without an echo
+            self._give_back()
+            raise
+
+    def _give_back(self) -> None:
+        """What is done is forgotten only then: begun anew, it goes on from there."""
         self._stop.set()
-        thread, self._thread = self._thread, None
-        if thread is not None and thread is not threading.current_thread():
-            thread.join(timeout=0.5)
-        raw, self._raw = self._raw, None
-        if raw is not None:
+        if self._thread is not None and self._thread is not threading.current_thread():
+            self._thread.join(timeout=0.5)
+        self._thread = None
+        if self._raw is not None:
+            self._raw.__exit__(None, None, None)
             _pasting(False)
-            raw.__exit__(None, None, None)
+            self._raw = None
 
     def pause(self) -> None:
         """Let go of the keyboard: a question reads it now. What is pressed meanwhile waits."""

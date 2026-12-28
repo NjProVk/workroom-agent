@@ -6820,5 +6820,6 @@
   "cliTakesNothing": "Po {command} nie podaje się już słów. Aby wysłać całość jako wiadomość: {message}",
   "cliInsideOne": "{command} w rozmowie",
   "checkupNotAsked": "nie sprawdzono: szukanie nowych wersji jest wyłączone w ustawieniach",
-  "consoleNoModelYet": "nie wybrano modelu: {command}"
+  "consoleNoModelYet": "nie wybrano modelu: {command}",
+  "pathNoFile": "Nie ma takiego pliku: {path}"
 }
