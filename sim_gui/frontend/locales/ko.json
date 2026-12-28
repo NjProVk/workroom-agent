@@ -2917,6 +2917,7 @@
   "folderMovedPick": "‘{name}’ 폴더는 지금 어디에 있습니까?",
   "folderMovedDone": "프로젝트가 이제 여기에 있습니다: {path}. 채팅({count}), 기억, 잠금, 설정도 함께 옮겼습니다.",
   "folderMoved": "프로젝트 폴더가 이제 여기에 있습니다",
+  "libraryClosed": "잠금으로 닫혀 있어 에이전트가 보지 못함",
   "trayAdd": "항목 추가",
   "trayNewItem": "새 항목",
   "trayRemove": "항목 제거",

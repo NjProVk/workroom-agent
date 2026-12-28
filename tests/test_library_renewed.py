@@ -131,13 +131,42 @@ def test_the_window_and_the_clock_look_too(desk):
     spin_until(app, lambda: (bridge.library.tick(), "1200" in text())[1])
 
 
-def test_a_file_that_is_closed_now_stays_as_it_was_read(desk):
+def test_a_closed_file_does_not_go_to_somebody_elses_embeddings(desk, monkeypatch):
     app, bridge, session, project = desk
-    bridge.settings.save({"locks_enabled": True})
-    bridge.lock_desk.call("locks_add", {"rules": ["prices.md"], "path": "prices.md", "paths": ["prices.md"]}, str(project))
-    assert bridge.lock_desk.check(str(project), {"path": "prices.md"})["lock"]
+    sent = []
+    monkeypatch.setattr(library, "embed", lambda url, model, key, texts, **more: sent.append(texts) or [[1.0, 0.0] for _ in texts])
+    bridge.lock_setting("locks_enabled", True)
+    bridge.settings.save({"library_mode": "both", "library_embed_url": "https://api.example.com/v1", "library_embed_model": "e"})
+    bridge.lock_desk.list(str(project)).set_rules([{"rule": "/prices.md", "who": "own"}])
     written(project / "prices.md", NEW)
-    assert "450" in asked(app, bridge, session, "library_search", query="blue mug")["passages"][0]["text"]
+    assert bridge.library.renew(str(project), patience=5) == [] and not sent and "450" in found(bridge.library.shelf(str(project)))
+    bridge.settings.save({"library_embed_url": "http://127.0.0.1:8081/v1"})  # one's own
+    bridge.library.renew(str(project), patience=5)
+    assert "990" in found(bridge.library.shelf(str(project)))
+
+
+def test_a_document_that_is_closed_is_given_to_no_model_the_lock_keeps_out(desk):
+    """It was put in the library before its file was closed, and the search went on finding it."""
+    app, bridge, session, project = desk
+    folder = str(project)
+    written(project / "plates.md", "# Plates\n\nThe blue plate costs 120 hryvnias.")
+    bridge.library.action({"action": "add", "folder": folder, "paths": [str(project / "plates.md")]})
+    wait_ready(app, bridge, folder, 2)
+    listed = bridge.library.brief(session)
+    bridge.lock_setting("locks_enabled", True)
+    bridge.lock_desk.call("locks_add", {"paths": ["prices.md"]}, folder)
+    session["options"] = {"ollama_host": "https://api.example.com/v1", "model": "m"}
+    seen = lambda: [[row["document"] for row in asked(app, bridge, session, "library_search", query="how much is the blue one")["passages"]],  # noqa: E731
+                    [row["name"] for row in asked(app, bridge, session, "library_list")["documents"]], [row["name"] for row in bridge.library.brief(session)["docs"]]]
+    assert seen() == [["plates.md"]] * 3 and "error" in asked(app, bridge, session, "library_read", document="prices.md", page=1)
+    assert bridge.library.news(session, listed)["gone"] == ["prices.md"]  # and the chat that knew of it hears so
+    bridge.settings.save({"ollama_host": "https://api.example.com/v1", "model": "m"})
+    assert {row["name"]: row.get("closed", False) for row in bridge.library.view(folder)["docs"]} == {"prices.md": True, "plates.md": False}
+    # The user's own model reads it when the lock lets it do so without asking: there is nobody to ask in a search.
+    session["options"] = {"ollama_host": "http://127.0.0.1:8080/v1", "model": "m"}
+    for who, there in (("own", True), ("ask", False), ("nobody", False)):
+        bridge.lock_desk.list(folder).set_rules([{"rule": "/prices.md", "who": who}])
+        assert ("prices.md" in seen()[1]) is there
 
 
 def test_a_changed_file_added_again_is_read_and_the_same_one_is_said_to_be_there(desk):
@@ -179,12 +208,13 @@ from test_frontend import page  # noqa: F401,E402 (fixture)
 
 def test_a_file_can_be_read_again_by_hand_and_a_dropped_one_cannot(page):  # noqa: F811
     docs = [{"id": name, "name": name + ".md", "kind": "text", "source": source, "size": 9, "pages": 1, "chunks": 1, "status": "ready", "progress": 1, "error": "",
-             "refresh": ""} for name, source in (("own", "F:/work/own.md"), ("dropped", "upload:dropped/dropped.md"))]
+             "refresh": "", "closed": name == "own"} for name, source in (("own", "F:/work/own.md"), ("dropped", "upload:dropped/dropped.md"))]
     page.evaluate("(docs) => { window.__fixtureReply = (method) => method === 'library' ? { result: { enabled: true, folder: 'F:/work', docs, "
                   "stats: { docs: 2, pages: 2, chunks: 2 }, mode: 'words', vectors: null, error: '' } } : undefined; }", docs)
     page.evaluate("() => document.querySelector('#library-link').click()")
     rows = page.locator(".library-row")
     expect(rows).to_have_count(2)
+    expect(rows.nth(0).locator("small")).to_have_text("1 стр. · закрыт замком, агент его не видит")
     expect(rows.nth(1).locator('[data-action="library-retry"]')).to_have_count(0)
     rows.nth(0).locator('[data-action="library-retry"]').click()
     page.wait_for_function("window.__fixture.calls.some((call) => call.method === 'library' && call.args.action === 'retry' && call.args.doc === 'own')")

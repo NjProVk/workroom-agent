@@ -14324,6 +14324,14 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
 .library-main .board-bar {
   margin-top: 6px;
 }
+.library-shut {
+  display: inline-flex;
+  color: var(--muted);
+}
+.library-shut svg {
+  width: 14px;
+  height: 14px;
+}
 .library-ok {
   flex: none;
   color: var(--green);

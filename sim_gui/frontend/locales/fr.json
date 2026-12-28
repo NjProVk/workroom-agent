@@ -2951,6 +2951,7 @@
   "folderMovedPick": "Où se trouve maintenant le dossier « {name} » ?",
   "folderMovedDone": "Le projet est maintenant ici : {path}. Ses discussions ({count}), sa mémoire, ses verrous et ses paramètres ont suivi.",
   "folderMoved": "Le dossier du projet est maintenant ici",
+  "libraryClosed": "fermé par un verrou, l’agent ne le voit pas",
   "trayAdd": "Ajouter un élément",
   "trayNewItem": "Nouvel élément",
   "trayRemove": "Supprimer l’élément",

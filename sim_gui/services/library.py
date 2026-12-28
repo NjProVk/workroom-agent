@@ -526,11 +526,11 @@ class Shelf:
                 f"join docs d on d.id = c.doc where c.id in ({marks})", list(identifiers))}
         return [rows[identifier] for identifier in identifiers if identifier in rows]
 
-    def page(self, name: str, page: int) -> dict | None:
-        """A whole page of a document, by the document's name (or the start of it)."""
-        wanted = str(name or "").strip().casefold()
-        found = next((row for row in self.docs() if row["name"].casefold() == wanted), None) or next(
-            (row for row in self.docs() if wanted and wanted in row["name"].casefold()), None)
+    def page(self, name: str, page: int, closed=()) -> dict | None:
+        """A whole page of a document, by the document's name (or the start of it). closed: those that are not to be read."""
+        wanted, docs = str(name or "").strip().casefold(), [row for row in self.docs() if row["id"] not in closed]
+        found = next((row for row in docs if row["name"].casefold() == wanted), None) or next(
+            (row for row in docs if wanted and wanted in row["name"].casefold()), None)
         if found is None:
             return None
         with self.open() as base:

@@ -2661,6 +2661,8 @@
     const done = await rpc("folder_moved", { id: lost.id, title: t("folderMovedPick").replace("{name}", () => basename(lost.path)) });
     if (!done) return;
     state.folderGone = null;
+    const said = Way.text(t("folderGone").split("{path}")[0]); // what was said of the old place is so no longer
+    for (const row of [...$("#toasts").children]) if (row._text?.startsWith(said)) row.remove();
     state.sessions = done.sessions;
     state.folder = "";
     state.git = null;
@@ -4195,9 +4197,9 @@
       `<div class="modal-overlay"><section class="modal compact-modal wide-modal turn-files-modal" role="dialog" aria-modal="true">` +
       `<header class="modal-header"><h2>${escape(t("turnFilesTitle"))}</h2><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></header>` +
       `<div class="compact-modal-body">${message.reverted ? `<p class="notice-block">${escape(t("turnAlreadyReverted"))}</p>` : ""}` +
-      beyond.map((row) => `<p class="notice-block">${escape(t("turnBeyond_" + row.why).replace("{path}", () => row.path))}</p>`).join("") +
+      beyond.map((row) => `<p class="notice-block" title="${escape(row.path)}">${escape(t("turnBeyond_" + row.why).replace("{path}", () => chatAids.relative(row.path) || row.path))}</p>`).join("") +
       `<p class="settings-description">${escape(t(state.settings.command_snapshots === false || unseen ? "turnFilesHelp" : "turnFilesHelpCommands"))}</p><div class="turn-file-list">` +
-      files.map((row) => `<button class="change-file" data-action="turn-diff" data-message="${id}" data-path="${escape(row.path)}"><span class="change-file-name">${icon(!row.after_hash ? "trash" : row.backup ? "edit" : "plus")}<span>${escape(row.path)}</span></span></button>`).join("") +
+      files.map((row) => `<button class="change-file" data-action="turn-diff" data-message="${id}" data-path="${escape(row.path)}"><span class="change-file-name" title="${escape(row.path)}">${icon(!row.after_hash ? "trash" : row.backup ? "edit" : "plus")}<span>${escape(chatAids.relative(row.path))}</span></span></button>`).join("") +
       `</div><pre class="turn-diff" id="turn-diff" hidden></pre></div>` +
       `<footer class="settings-footer"><span>${later && !message.reverted ? escape(t("turnRevertLater").replace("{count}", later)) : ""}</span><div>` +
       `<button class="btn" data-action="close-modal">${escape(t("close"))}</button>` +

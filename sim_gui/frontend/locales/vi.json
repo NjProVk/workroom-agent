@@ -2917,6 +2917,7 @@
   "folderMovedPick": "Thư mục “{name}” bây giờ ở đâu?",
   "folderMovedDone": "Dự án giờ ở đây: {path}. Các cuộc trò chuyện ({count}), bộ nhớ, khóa và cài đặt của dự án cũng đi theo.",
   "folderMoved": "Thư mục dự án giờ ở đây",
+  "libraryClosed": "bị khóa, tác nhân không thấy",
   "trayAdd": "Thêm mục",
   "trayNewItem": "Mục mới",
   "trayRemove": "Xóa mục",

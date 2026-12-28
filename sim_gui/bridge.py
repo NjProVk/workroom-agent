@@ -4519,7 +4519,7 @@ class Bridge(QObject):
         if not queued:
             self.pending_schedules.pop(sid, None)
         row = next((row for row in self.settings.values.get("schedules") or [] if row["id"] == identifier), None)
-        if row is not None:
+        if row is not None and row.get("enabled", True):  # switched off while it waited: not started after all
             self.start_schedule(row)
 
     def bulk_action(self, args):

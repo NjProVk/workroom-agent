@@ -2977,6 +2977,7 @@
   "folderMovedPick": "Gdzie jest teraz folder „{name}”?",
   "folderMovedDone": "Projekt jest teraz tutaj: {path}. Przeszły z nim czaty ({count}), pamięć, blokady i ustawienia.",
   "folderMoved": "Folder projektu jest teraz tutaj",
+  "libraryClosed": "zamknięty blokadą, agent go nie widzi",
   "trayAdd": "Dodaj pozycję",
   "trayNewItem": "Nowa pozycja",
   "trayRemove": "Usuń pozycję",

@@ -493,7 +493,8 @@ def test_a_chat_keeps_the_list_it_began_with(tmp_path, monkeypatch):
 
 def test_a_big_library_brings_no_false_news(tmp_path, monkeypatch):
     app, bridge, session = bridge_with_chat(tmp_path, {"project_library": True})
-    rows = [{"name": f"{n}.md", "pages": 1, "status": "ready"} for n in range(75)]
+    doc = lambda name, pages=1, status="ready": {"id": name, "kind": "text", "source": "F:/" + name, "chunks": pages, "name": name, "pages": pages, "status": status}  # noqa: E731
+    rows = [doc(f"{n}.md") for n in range(75)]
     monkeypatch.setattr(bridge.library, "shelf", lambda folder: type("Shelf", (), {"docs": staticmethod(lambda: rows)}))
     monkeypatch.setattr("sim_gui.library_hub.library.folder_key", lambda folder: ".")
     (bridge.settings.directory / "library").mkdir(exist_ok=True)
@@ -504,8 +505,8 @@ def test_a_big_library_brings_no_false_news(tmp_path, monkeypatch):
         session["options"] = {"library": {"docs": now["docs"]}}
         old = bridge.library.listed(session)
         assert old["docs"] == now["docs"] and bridge.library.news(session, old) is None
-        rows.append({"name": "new.md", "pages": 2, "status": "ready"})
-        rows.append({"name": "being read.md", "pages": 0, "status": "parsing"})
+        rows.append(doc("new.md", 2))
+        rows.append(doc("being read.md", 0, "parsing"))
         for listed in (now, old):
             assert bridge.library.news(session, listed) == {"new": [{"name": "new.md", "pages": 2}], "gone": []}
         rows[0]["status"] = "parsing"  # a page fetched again is not gone

@@ -2917,6 +2917,7 @@
   "folderMovedPick": "文件夹“{name}”现在在哪里？",
   "folderMovedDone": "项目现在在这里：{path}。它的聊天（{count}）、记忆、锁和设置也一并转移。",
   "folderMoved": "项目文件夹现在在这里",
+  "libraryClosed": "已被锁关闭，智能体看不到",
   "trayAdd": "添加菜单项",
   "trayNewItem": "新菜单项",
   "trayRemove": "移除菜单项",

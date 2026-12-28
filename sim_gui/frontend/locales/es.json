@@ -2951,6 +2951,7 @@
   "folderMovedPick": "¿Dónde está ahora la carpeta «{name}»?",
   "folderMovedDone": "El proyecto está ahora aquí: {path}. Lo han acompañado sus chats ({count}), la memoria, los candados y la configuración.",
   "folderMoved": "La carpeta del proyecto está ahora aquí",
+  "libraryClosed": "cerrado con un candado, el agente no lo ve",
   "trayAdd": "Añadir elemento",
   "trayNewItem": "Nuevo elemento",
   "trayRemove": "Quitar elemento",

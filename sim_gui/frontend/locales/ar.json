@@ -3017,6 +3017,7 @@
   "folderMovedPick": "أين مجلد «{name}» الآن؟",
   "folderMovedDone": "المشروع الآن هنا: {path}. انتقلت معه محادثاته ({count}) والذاكرة والأقفال والإعدادات.",
   "folderMoved": "مجلد المشروع الآن هنا",
+  "libraryClosed": "مغلق بقفل، لا يراه الوكيل",
   "trayAdd": "إضافة عنصر",
   "trayNewItem": "عنصر جديد",
   "trayRemove": "إزالة العنصر",

@@ -384,7 +384,13 @@ def test_a_scheduled_task_starts_a_chat_or_waits_for_its_own(tmp_path, monkeypat
         bridge.run_schedules(datetime(2026, 11, 23, 10, 46))
         assert bridge.pending_schedules == {sid: ["mine"]}
         assert bridge.schedules_view()["tasks"]["mine"]["waiting"] is True
-        session["status"] = "idle"
+        # Switched off while it waits: it does not start after all.
+        session["status"], said = "idle", len(session["messages"])
+        bridge.settings.save({"schedules": [rows[0], {**rows[1], "enabled": False}]})
+        bridge.flush_schedules(sid)
+        assert session["status"] == "idle" and len(session["messages"]) == said and sid not in bridge.pending_schedules
+        bridge.settings.save({"schedules": rows})
+        bridge.pending_schedules[sid] = ["mine"]
         bridge.flush_schedules(sid)
         assert sid not in bridge.pending_schedules and session["status"] in {"starting", "running"}
         # Not twice for the same time; the state survives in a file.
