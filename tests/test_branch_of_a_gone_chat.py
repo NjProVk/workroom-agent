@@ -201,6 +201,65 @@ def test_files_git_does_not_see_are_named_and_hold_a_folder_nobody_was_asked_abo
     assert worktrees.retire(str(root), info, "Prices") == ("", "") and not root.exists()
 
 
+def test_a_library_taken_without_its_history_is_no_work(repo, library, tmp_path):  # noqa: F811
+    """The commit the project names may stand on no branch that was fetched."""
+    files = ("-c", "protocol.file.allow=always")
+    git(repo, *files, "submodule", "add", "-q", str(library), "lib")
+    git(repo, "commit", "-qm", "with a library")
+    git(library, *WHO, "commit", "-qm", "more", "--allow-empty", "--amend")  # what the project names is on no branch any more
+    info = made(repo, tmp_path)
+    git(info["root"], *files, "submodule", "update", "--init", "-q")
+    assert worktrees.unmerged(info) is None and worktrees.retire(info["root"], info, "Prices") == ("", "")
+
+
+@pytest.mark.parametrize("what", ["nothing", "edit", "commit"])
+def test_a_working_copy_inside_the_copy_goes_unless_there_is_work_in_it(repo, tmp_path, what):  # noqa: F811
+    """What agents make for themselves; its commits are in the project's own repository."""
+    (repo / ".gitignore").write_text(".worktrees/\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "ignore")
+    info = made(repo, tmp_path)
+    inside = Path(info["root"], ".worktrees", "try")
+    git(info["root"], "worktree", "add", "-q", "-b", "try", str(inside))
+    if what == "edit":
+        (inside / "app.py").write_text("print('two')\n", encoding="utf-8")
+    if what == "commit":
+        commit(inside, "print('two')\n")
+    assert worktrees.unmerged(info) == (None if what != "edit" else {"branch": "workroom/chat-1", "commits": 0, "loose": True, "hidden": []})
+    assert worktrees.retire(info["root"], info, "Prices") == (("inside", ".worktrees/try") if what == "edit" else ("", ""))
+    assert "try" in branches(repo) and len(git(repo, "worktree", "list").splitlines()) == (3 if what == "edit" else 1)
+
+
+def test_a_copy_without_its_git_is_not_taken_for_a_part_of_what_lies_around_it(repo, tmp_path):  # noqa: F811
+    """People keep their home folder in git, and the app's data lie in it."""
+    info = made(repo, tmp_path)
+    git(tmp_path, "init", "-q", "-b", "main")
+    git(tmp_path, *WHO, "commit", "-qm", "home", "--allow-empty")
+    Path(info["root"], ".git").unlink()
+    assert worktrees.read(info["root"]) is None and worktrees.unmerged(info)["loose"]
+    why, said = worktrees.retire(info["root"], info, "Prices")
+    assert why == "git" and "not a git repository" in said and Path(info["root"], "app.py").exists()
+    assert git(tmp_path, "log", "--format=%s").split() == ["home"] and git(tmp_path, "diff", "--cached", "--name-only") == ""
+
+
+def test_a_folder_full_of_files_git_does_not_see_is_named_once(repo, tmp_path, monkeypatch):  # noqa: F811
+    (repo / ".gitignore").write_text("data/\nout/\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "ignore")
+    info = made(repo, tmp_path)
+    for name in ("data/a/1.txt", "data/a/2.txt", "data/b/3.txt", "data/4.txt", "data/logs/5.txt", "out/one.txt"):
+        for top in (repo, Path(info["root"])):
+            (top / name).parent.mkdir(parents=True, exist_ok=True)
+            (top / name).write_text(name, encoding="utf-8")
+    assert worktrees.unmerged(info) is None  # all of it is in the project too
+    for name in ("data/a/1.txt", "data/a/2.txt", "data/b/3.txt", "data/4.txt", "out/one.txt"):
+        Path(info["root"], name).write_text("another", encoding="utf-8")
+    assert worktrees.hidden(info) == ["data/ (4)", "out/one.txt"]
+    real = worktrees.git
+    monkeypatch.setattr(worktrees, "git", lambda folder, *args, **rest: (False, "it takes too long") if "--ignored" in args else real(folder, *args, **rest))
+    assert worktrees.unmerged(info)["loose"] and worktrees.retire(info["root"], info, "Prices", unasked=True)[0] == "git"
+
+
 @pytest.mark.skipif(os.name != "nt", reason="only Windows holds back a file that is open")
 def test_a_copy_a_program_holds_open_goes_later(repo, tmp_path):  # noqa: F811
     info = made(repo, tmp_path)
@@ -330,6 +389,32 @@ def test_what_older_versions_left_goes_after_a_month(repo, tmp_path, monkeypatch
         bridge.pool.waitForDone(20000)
         assert not Path(old["root"]).exists() and Path(young["root"]).is_dir() and Path(chat["worktree"]["root"]).is_dir()
         assert git(repo, "show", "workroom/chat-old:new.py") == "n = 1\n"
+    finally:
+        bridge.close()
+
+
+def test_after_a_month_in_the_trash_a_copy_with_files_git_does_not_see_stays_and_is_told_of(repo, tmp_path, monkeypatch):  # noqa: F811
+    (repo / ".gitignore").write_text("*.db\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "ignore")
+    app, bridge = bridge_on(tmp_path, repo, "chat", monkeypatch)
+    told = []
+    try:
+        bridge.page_there = True
+        bridge.changed.connect(lambda raw: told.append(json.loads(raw)["payload"]) if json.loads(raw)["type"] == "toast" else None)
+        chat, plain = begun(bridge, app), begun(bridge, app, "Nothing to keep")
+        root = Path(chat["worktree"]["root"])
+        (root / "shop.db").write_text("orders", encoding="utf-8")
+        for row in (chat, plain):
+            deleted(app, bridge, row)
+            bridge.store.connection.execute("UPDATE trash SET deleted='2026-01-01T00:00:00+00:00' WHERE id=?", (row["id"],))
+        bridge.store.connection.commit()
+        for _ in range(2):  # the second time nobody hears of it again
+            bridge.maintain_storage()
+            spin_until(app, lambda: not bridge.tasks, 30)
+        assert (root / "shop.db").exists() and not Path(plain["worktree"]["root"]).exists() and bridge.store.trashed() == []
+        assert len(told) == 1 and str(root) in told[0]["text"] and "shop.db" in told[0]["text"]
+        assert worktrees.strays(bridge.settings.directory, set(), 30) == []
     finally:
         bridge.close()
 

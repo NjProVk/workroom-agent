@@ -666,12 +666,15 @@ class Bridge(QObject):
         self.background(identifier, work)
 
     def clear_copies(self, left, drop=False, unasked=False) -> list[str]:
-        """The worktrees nobody works in any more. Returns a sentence for each that could not go."""
+        """The worktrees nobody works in any more. Returns a sentence for each that could not go. unasked: nobody asked for it now,
+        so what would be lost with a folder keeps it, and it is not looked at again for another month."""
         held = []
         for root, chat in left.items():
             why, detail = worktrees.retire(root, chat["worktree"], chat["title"] or self.settings.text("untitled"), drop, unasked)
             if why:
                 held.append(self.settings.text("trashHeld_" + why).replace("{path}", root).replace("{detail}", detail))
+                if unasked and why != "open":
+                    os.utime(root)
         return held
 
     def clear_strays(self):
@@ -696,14 +699,17 @@ class Bridge(QObject):
             for sid, chat in chats.items():
                 self.clear_projects([chat["project"]], agent_trash.owner(sid))
             held = [str(folder) for folder in places if not folders.remove(folder)]
-            return held, self.clear_copies(copies, drop)
+            return held, self.clear_copies(copies, drop, unasked=not say)
 
         def cleared(result, _error):
             held, sentences = result or ([], [])
             if held:
                 print("Trash: held open, goes next time: " + ", ".join(held))
-            for sentence in sentences:
-                self.notify("toast", sentence) if say else print("Trash: " + sentence)
+            if sentences and not say:
+                more = self.settings.text("watchMore").replace("{n}", str(len(sentences) - 3))
+                self.tell(" ".join(sentences[:3]) + (f" ({more})" if len(sentences) > 3 else ""))
+            for sentence in sentences if say else ():
+                self.notify("toast", sentence)
         if places or chats:  # thousands of files: aside, the window goes on meanwhile
             self.run_task(clear, cleared)
 
@@ -3140,6 +3146,8 @@ class Bridge(QObject):
         if args.get("mode"):
             session["mode"] = self.chat_mode(args["mode"])
         if branch:
+            if left := branch.pop("aside", ""):  # of the chats that shared this branch before
+                self.tell(self.settings.text("trashHeld_git").replace("{path}", left).replace("{detail}", "not a git repository"))
             session["worktree"] = branch
         session["workspace_id"] = space
         if temporary:

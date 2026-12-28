@@ -2,6 +2,8 @@
 own, merged into the project or deleted from the chat's menu."""
 from __future__ import annotations
 
+import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -62,7 +64,7 @@ def test_a_worktree_is_made_merged_and_deleted(repo, tmp_path):
     assert "Merge workroom/chat-1a2b" in git(repo, "log", "-1", "--format=%s")
     worktrees.remove(info)
     assert "workroom/chat-1a2b" not in git(repo, "branch") and not Path(work).exists()
-    assert str(work).casefold() not in worktrees.known(str(repo))
+    assert set(worktrees.known(str(repo))) == {repo.resolve()}
 
 
 def test_a_shared_branch_is_taken_again_and_a_subfolder_maps_into_it(repo, tmp_path):
@@ -71,6 +73,56 @@ def test_a_shared_branch_is_taken_again_and_a_subfolder_maps_into_it(repo, tmp_p
     again = worktrees.create(data, str(repo / "web"), "shared-site", "workroom/site")
     assert first["root"] == again["root"] and first["path"].endswith("web") and first["repo"] == str(repo.resolve())
     worktrees.remove(first)
+
+
+def test_the_persons_own_worktree_on_a_disk_that_is_not_there_is_not_forgotten(repo, tmp_path):
+    own, away = tmp_path / "usb" / "shop", tmp_path / "unplugged"
+    git(repo, "worktree", "add", "-q", "-b", "mine", str(own))
+    own.parent.rename(away)
+    info = worktrees.create(tmp_path / "data", str(repo), "chat-1", "workroom/chat-1")
+    worktrees.remove(info)
+    away.rename(own.parent)
+    assert git(own, "status", "--porcelain") == "" and git(own, "branch", "--show-current").strip() == "mine"
+    assert "chat-1" not in git(repo, "worktree", "list") + git(repo, "branch")
+
+
+def test_a_shared_folder_that_was_deleted_by_hand_is_made_again(repo, tmp_path):
+    info = worktrees.create(tmp_path / "data", str(repo), "shared-1", "workroom/shared-1")
+    shutil.rmtree(info["root"])
+    again = worktrees.create(tmp_path / "data", str(repo), "shared-1", "workroom/shared-1")
+    assert again["root"] == info["root"] and Path(again["path"], "app.py").exists() and git(again["root"], "branch", "--show-current").strip() == "workroom/shared-1"
+
+
+def test_a_shared_branch_is_taken_again_after_the_project_was_moved(repo, tmp_path):
+    first = worktrees.create(tmp_path / "data", str(repo), "shared-1", "workroom/shared-1")
+    Path(first["root"], "new.py").write_text("n = 1\n", encoding="utf-8")
+    project = repo.rename(tmp_path / "shop-2")
+    git(project, "worktree", "repair", first["root"])
+    again = worktrees.create(tmp_path / "data", str(project), "shared-1", "workroom/shared-1")
+    assert Path(again["root"]) == Path(first["root"]).resolve() and Path(again["path"], "new.py").exists() and again["repo"] == str(project.resolve())
+
+
+def test_a_folder_git_no_longer_knows_is_set_aside_and_one_it_cannot_tell_of_is_left(repo, tmp_path, monkeypatch):
+    info = worktrees.create(tmp_path / "data", str(repo), "shared-1", "workroom/shared-1")
+    Path(info["root"], "new.py").write_text("n = 1\n", encoding="utf-8")
+    real = worktrees.git
+    monkeypatch.setattr(worktrees, "git", lambda folder, *args, **rest: (False, "it takes too long") if args[:2] == ("worktree", "list") else real(folder, *args, **rest))
+    with pytest.raises(ValueError, match="too long"):
+        worktrees.create(tmp_path / "data", str(repo), "shared-1", "workroom/shared-1")
+    monkeypatch.undo()
+    assert Path(info["root"], "new.py").exists()
+    for name in ("one", "two"):  # cloned anew into the same place, twice
+        shutil.rmtree(repo / ".git", onexc=lambda remove, path, _error: (os.chmod(path, 0o700), remove(path)))
+        git(repo, "init", "-q", "-b", "main")
+        git(repo, "config", "user.email", "t@example.com")
+        git(repo, "config", "user.name", "T")
+        git(repo, "add", "-A")
+        git(repo, "commit", "-qm", name)
+        info = worktrees.create(tmp_path / "data", str(repo), "shared-1", "workroom/shared-1")
+        assert not Path(info["root"], "new.py").exists() and Path(info["root"], "app.py").exists()
+    aside = sorted(Path(info["root"]).parent.parent.glob("shared-1-*"))
+    assert [path.name for path in aside] == ["shared-1-1", "shared-1-2"] and Path(info["aside"]).parent == aside[1]
+    assert (aside[0] / "shop" / "new.py").read_text(encoding="utf-8") == "n = 1\n"
 
 
 def test_a_conflict_leaves_the_project_as_it_was(repo, tmp_path):
