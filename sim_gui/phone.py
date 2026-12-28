@@ -36,6 +36,7 @@ from .services import points
 
 PAGES = Path(__file__).resolve().parent / "frontend" / "phone"
 FILES = {"/": ("index.html", "text/html; charset=utf-8"), "/phone.js": ("phone.js", "text/javascript; charset=utf-8"),
+         "/aim.js": ("../aim.js", "text/javascript; charset=utf-8"),  # the window's own: a touch meant for what stood there before goes nowhere
          "/way.js": ("../way.js", "text/javascript; charset=utf-8"),  # the window's own: which way a line is read
          "/change_lines.js": ("../change_lines.js", "text/javascript; charset=utf-8"),  # and how the change of a file is shown
          "/phone.css": ("phone.css", "text/css; charset=utf-8")}

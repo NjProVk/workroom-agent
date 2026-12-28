@@ -489,11 +489,16 @@ code,
 [dir="rtl"] .diff .place {
   direction: rtl;
 }
+/* Over the end of the page, and never over the buttons under it. */
+.told {
+  position: relative;
+  z-index: 1;
+}
 .toast {
-  position: fixed;
+  position: absolute;
   inset-inline-start: 12px;
   inset-inline-end: 12px;
-  bottom: calc(96px + env(safe-area-inset-bottom));
+  bottom: calc(8px + env(safe-area-inset-bottom));
   padding: 10px 14px;
   border-radius: 10px;
   background: var(--ink);

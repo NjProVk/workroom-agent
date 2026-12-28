@@ -10,7 +10,8 @@
   const back = document.getElementById("back");
   const note = document.getElementById("note");
   // drafts: what was typed for each chat, and as an answer to each question, until the computer has it.
-  const state = { texts: {}, viewOnly: false, language: "en", timer: 0, route: "", drawn: "", drafts: {}, answered: new Set() };
+  // asked: when each question was first seen here.
+  const state = { texts: {}, viewOnly: false, language: "en", timer: 0, route: "", drawn: "", drafts: {}, answered: new Set(), asked: new Map() };
   const t = (key, values = {}) => Object.entries(values).reduce((text, [name, value]) => text.replace("{" + name + "}", value), Way.text(state.texts[key] || key));
 
   /* A file's change, line by line, as in the window. */
@@ -133,7 +134,7 @@
     state.drawn = key;
     const list = el("div", "list");
     for (const row of data.chats) {
-      const item = add(el("button", "row " + row.state), el("strong", "", row.title || t("untitled")),
+      const item = add(el("button", "row " + row.state, "", { "data-id": row.id }), el("strong", "", row.title || t("untitled")),
         el("small", "", [row.project, line(row)].filter(Boolean).join(" · ")));
       item.addEventListener("click", () => show("chat/" + row.id));
       list.append(item);
@@ -167,7 +168,7 @@
   }
 
   function question(id, card) {
-    const box = add(el("section", "ask"), el("strong", "", Way.text(card.title)));
+    const box = add(el("section", "ask", "", { "data-id": card.id }), el("strong", "", Way.text(card.title)));
     if (card.subagent) box.append(el("small", "", card.subagent));
     for (const [name, value] of card.rows) box.append(add(el("div", "fact"), el("small", "", Way.text(name)), el("code", "", value)));
     // A plan to approve, as the agent wrote it.
@@ -208,7 +209,17 @@
       });
       buttons.append(field, write);
     }
-    return add(box, buttons);
+    // What is asked is there to be read: for its first second it takes no answer, from a finger that was on its way elsewhere.
+    // Who writes into it has read it.
+    if (!state.asked.has(card.id)) state.asked.set(card.id, performance.now());
+    const early = state.asked.get(card.id) + Aim.WAIT - performance.now(), all = [...add(box, buttons).querySelectorAll("button")];
+    if (early > 0) {
+      const read = () => { for (const button of all) button.disabled = false; };
+      for (const button of all) button.disabled = true;
+      box.addEventListener("input", read);
+      setTimeout(read, early);
+    }
+    return box;
   }
 
   /* An answer's text with its code blocks set apart (``` fences); all of it goes in as text. */
@@ -270,11 +281,13 @@
     dock.dataset.key = key;
     dock.hidden = false;
     const row = el("div", "dock-row");
-    const files = el("button", "", t("changes") + (data.files ? " · " + data.files : ""));
+    const files = el("button", "", t("changes") + (data.files ? " · " + data.files : ""), { "data-action": "changes" });
     files.addEventListener("click", () => show("changes/" + id));
     row.append(files);
-    if (!state.viewOnly && (data.state === "working" || data.state === "waiting")) {
-      const stop = el("button", "danger", t("phoneStop"));
+    if (!state.viewOnly) {
+      // Its place stays when there is nothing to stop: "Changes" does not grow under the finger that has just stopped the turn.
+      const stop = el("button", "danger", t("phoneStop"), { "data-action": "stop" });
+      stop.disabled = !["working", "waiting"].includes(data.state);
       stop.addEventListener("click", () => send(id, "stop", {}));
       row.append(stop);
     }
@@ -283,7 +296,7 @@
     const field = el("textarea", "", "", { rows: "1", placeholder: t("phoneWrite"), "aria-label": t("phoneWrite") });
     field.value = state.drafts[id] || "";
     field.addEventListener("input", () => { state.drafts[id] = field.value; });
-    const button = el("button", "primary", t("phoneSend"));
+    const button = el("button", "primary", t("phoneSend"), { "data-action": "send" });
     button.addEventListener("click", async () => {
       const text = field.value.trim();
       if (!text) return;
