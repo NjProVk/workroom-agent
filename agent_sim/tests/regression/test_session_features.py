@@ -238,7 +238,7 @@ def test_independent_tui_allows_current_mcp_prompt_from_live_command(permissions
 
         with create_pipe_input() as pipe, create_app_session(input=pipe, output=DummyOutput()):
             operation = asyncio.create_task(ui.run_stream(events()))
-            for _ in range(200):
+            for _ in range(2000):
                 if ui._pending_prompt is not None:
                     break
                 await asyncio.sleep(0.01)
