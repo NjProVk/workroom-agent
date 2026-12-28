@@ -390,6 +390,23 @@ def test_the_list_stays_under_the_keyboard_too(chats):
     assert chats.evaluate(ORDER)[0] == "6"
 
 
+@pytest.mark.parametrize("width", [1820, 1000])
+def test_the_bar_of_chosen_chats_moves_no_row(chats, width):
+    """It stands where the heading of the list stood: a second press in the same place lets the chat go, and takes no other."""
+    chats.set_viewport_size({"width": width, "height": 940})
+    before = [place[:3] for place in rows_places(chats)]
+    x, y = middle(row(chats, "2"))
+    for number in (1, 0, 1):
+        chats.keyboard.down("Control")
+        chats.mouse.click(x, y)
+        chats.keyboard.up("Control")
+        expect(chats.locator(".session-row.selected")).to_have_count(number)
+        assert [place[:3] for place in rows_places(chats)] == before
+    expect(chats.locator(".sidebar-section-title")).to_be_hidden()
+    bar, title = chats.locator("#bulk-bar").bounding_box(), chats.locator(".sidebar-section-title").bounding_box()
+    assert title["y"] - 1 <= bar["y"] <= title["y"] + 4 and bar["y"] + bar["height"] <= before[0][1] + 1
+
+
 def open_chat(page):  # noqa: F811
     page.locator('[data-action="session"][data-id="fixture-session"]').first.click()
     expect(page.locator("#messages")).to_be_visible()

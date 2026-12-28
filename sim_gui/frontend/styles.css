@@ -8662,14 +8662,16 @@ mark,
   margin-top: 12px;
 }
 
-/* Several chats chosen in the sidebar. */
+/* Several chats chosen in the sidebar. The bar takes the place of the list's heading: no chat moves from under the pointer. */
+.sidebar-section-title:has(+ .bulk-bar:not(.hidden)) {
+  visibility: hidden;
+}
 .bulk-bar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
-  margin: 0 8px 6px;
-  padding-block: 5px;
+  height: 34px; /* the heading with what is under it */
+  margin: -34px 8px 0;
   padding-inline: 10px 6px;
   border: 1px solid var(--accent);
   border-radius: 8px;
@@ -8693,7 +8695,6 @@ mark,
 /* A narrow sidebar: the count and its buttons in one row (two rows left room for two chats). */
 @container sidebar (max-width: 250px) {
   .bulk-bar {
-    flex-wrap: nowrap;
     padding-inline-start: 8px;
   }
   .bulk-bar .icon-button.small {
