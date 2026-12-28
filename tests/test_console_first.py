@@ -79,8 +79,12 @@ def test_a_cloud_wants_a_key_that_is_typed_unseen(desk):
     one.answer("model_check", REFUSED)
     assert one.shows("✗ Сервер модели не принял ключ") and one.shows("Впиши другой ключ") and one.wanted("setup_finish") == []
     one.press("\r")
+    assert one.shows("Ключ для OpenRouter") and one.lines[-1].startswith("Enter дальше") and one.lines[-1].endswith("Esc назад")
+    one.press(*"sk-or-2", "\r")
+    one.answer("setup_check", {"ok": True, "models": ["deepseek/v4", "qwen/qwen4"]})
+    one.press(*"deep", "\r")
     one.answer("model_check", ANSWERS)
-    assert one.wanted("setup_finish")[-1]["key"] == "sk-or-1" and "sk-or-1" not in one.terminal.raw
+    assert one.wanted("setup_finish")[-1]["key"] == "sk-or-2" and "sk-or-" not in one.terminal.raw
 
 
 def test_another_address_asks_for_a_key_only_when_the_server_does(desk):
@@ -92,8 +96,33 @@ def test_another_address_asks_for_a_key_only_when_the_server_does(desk):
     one.answer("setup_check", {"ok": False, "models": [], "error": "the key was refused", "status": 401})
     assert one.shows("Ключ для 192.168.1.5:8080")
     one.press(*"abc", "\r")
+    one.answer("setup_check", {"ok": False, "models": [], "error": "the key was refused", "status": 401})
+    assert one.shows("Ключ для 192.168.1.5:8080") and one.shows("192.168.1.5:8080: Сервер модели не принял ключ")  # the address was right: only the key is asked for again
+    one.press(*"abcd", "\r")
     one.answer("setup_check", {"ok": False, "models": [], "error": "refused"})
     assert one.shows("192.168.1.5:8080: Сервер модели не отвечает")
+    one.press("\r")
+    assert one.shows("› http://192.168.1.5:8080")  # what was typed stands there, to be put right
+
+
+def test_esc_goes_back_to_the_row_it_was_entered_by(desk):
+    one = desk(found=[OLLAMA])
+    one.press("4", "\r", "\x1b", pause=1)
+    one.wait(0.1)
+    assert one.shows("›  4  OpenRouter")
+    one.press("1", "\r")
+    assert one.shows("Какая модель, Ollama?")
+    one.press("\x1b", pause=1)
+    one.wait(0.1)
+    assert one.shows("›  1  Ollama")
+
+
+def test_a_server_that_was_started_meanwhile_is_found(desk):
+    one = desk(found=[])
+    one.press("\r")
+    assert one.shows("Ищу ещё раз")
+    one.answer("setup_detect", [LLAMA])
+    assert not one.shows("Ищу ещё раз") and one.wanted("model_check")[-1]["url"] == LLAMA["url"]  # and it is asked, as at the first look
 
 
 def test_the_language_is_the_systems_until_another_is_chosen(desk):
@@ -101,7 +130,16 @@ def test_the_language_is_the_systems_until_another_is_chosen(desk):
     one.press("д")  # L, on a keyboard that writes Cyrillic
     assert one.lines[0].startswith("Язык") and one.shows("› Русский")
     one.press(*"english", "\r")
-    assert one.shows("Which model to work with?") and one.lines[0].endswith("language: english, L change")
+    assert one.shows("Which model to work with?") and one.lines[0].endswith("language: English, L change")
+
+
+def test_a_language_the_terminal_cannot_write_is_the_apps_all_the_same(desk):
+    one = desk()
+    one.press("l", *"العربية", "\r")
+    assert one.shows("Which model to work with?") and one.shows("This terminal writes from left to right only") and one.lines[0].endswith("العربية, L change")
+    one.answer("model_check", ANSWERS)
+    one.press("\r")
+    assert one.wanted("setup_finish")[-1]["language"] == "ar"
 
 
 def test_later_means_later_and_a_message_waits_for_the_model(desk):

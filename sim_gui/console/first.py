@@ -11,6 +11,7 @@ from .check import facts, server_of
 from .keys import Key, latin
 from .listing import Listing, Row
 from .text import At, at_home, cut, one_line, width, wrap
+from .words import VARIABLE, chosen_here
 
 USUAL = ("llamacpp", "ollama", "lmstudio")  # shown though they are not running: what a novice may have, or is to install
 LOADED = ("llamacpp", "strata")             # these hold one model, and have it ready: to ask it costs nothing
@@ -29,7 +30,7 @@ class First(Listing):
         self.server, self.key, self.models = None, "", []         # the one that was chosen, the key typed for it, its models
         self.checks, self.asking = {}, None    # {address: what came of the question}; what is asked just now, and since when
         self.then = None                       # what is done once the model has answered; None: it was only asked to be told of
-        self.detected = 0
+        self.detected, self.address = 0, "http://"  # the address as it was typed last: one letter of it may be all that is wrong
         talk.ask("setup_presets", self.known)
         self.detect()
 
@@ -42,8 +43,12 @@ class First(Listing):
     def right(self) -> list:
         if not self.fresh:
             return []
-        name = str(i18n.strings(self.words.language).get("languageName") or self.words.language).lower()
+        name = i18n.strings(self.words.chosen).get("languageName") or self.words.chosen
+        name = name if self.words.chosen in ("en", "de") else name[:1].lower() + name[1:]
         return [(self.words("firstLanguage", language=name), "d")]
+
+    def writing(self) -> tuple[str, str]:
+        return self.words("firstKeyNext"), self.words("askKeyEsc")
 
     def leaving(self) -> str:
         return self.words("firstLater" if self.fresh and self.step == "servers" else "askKeyEsc")
@@ -59,11 +64,11 @@ class First(Listing):
 
         def came(result, refused):
             self.found = [] if refused else result
-            self.detected += 1
+            self.detected, self.told = self.detected + 1, None
             self.again()
             if self.detected == 1 and self.found:
                 self.at = self.found[0]["id"]
-                self.peek()
+            self.peek()
         self.talk.ask("setup_detect", came)
 
     def again(self) -> None:
@@ -143,8 +148,10 @@ class First(Listing):
                 self.asking = self.then = None  # its answer comes to nobody
             return None
         if key.name == "esc" and self.step != "servers" and not self.find.text:
-            self.server = None
-            return self.go("servers")
+            came, self.server = (self.server or {}).get("id") if self.step == "models" else "cloud", None
+            self.go("servers")
+            self.at = next((row.key for row in self.shown if row.key == came), "cloud" if came else "other")  # back to the row it was entered by
+            return None
         before = self.at
         did = super().press(key)
         if self.at != before:
@@ -164,11 +171,12 @@ class First(Listing):
     def enter(self, one: Row) -> None:
         t = self.words
         if self.step == "models":
-            return self.begin(one.data)
+            refused = (self.checks.get(self.server["url"]) or {}).get("why") == "modelKeyRefused"
+            return self.ask_key(self.server) if refused else self.begin(one.data)
         if one.key == "cloud":
             return self.go("cloud")
         if one.key == "other":
-            return self.ask_for(t("firstAddress"), "http://", lambda words: self.reach({"id": "", "name": server_of(words), "url": words if "://" in words else f"http://{words}", "provider": "auto"}) if server_of(words) else None)
+            return self.ask_for(t("firstAddress"), self.address, self.typed_address)
         if self.step == "cloud":
             return self.ask_key(one.data)
         if one.key not in {found["id"] for found in self.found or []}:
@@ -179,6 +187,11 @@ class First(Listing):
         if len(self.models) == 1:
             return self.begin(self.models[0])
         return self.go("models")
+
+    def typed_address(self, words: str) -> None:
+        if server_of(words):
+            self.address = words if "://" in words else f"http://{words}"
+            self.reach({"id": "", "name": server_of(words), "url": self.address, "provider": "auto"})
 
     def ask_key(self, server: dict) -> None:
         def typed(words):
@@ -204,9 +217,9 @@ class First(Listing):
             if refused or not result["ok"]:
                 status = 0 if refused else result.get("status")
                 self.checks[server["url"]] = {"ok": False, "why": "modelKeyRefused" if status in (401, 403) else "consoleOffline", "detail": str(refused) if refused else result.get("error")}
-                if status in (401, 403) and not key:  # it only wants one
+                if status in (401, 403):  # it wants one, or another one
                     self.ask_key(server)
-                else:
+                if key or status not in (401, 403):
                     self.told = "r", self.words("firstRefused", name=server["name"], why=self.words(self.checks[server["url"]]["why"]))
                 return
             self.checks.pop(server["url"], None)
@@ -260,7 +273,7 @@ class First(Listing):
             if self.talk.page is self:
                 self.talk.page = None
             self.talk.set_up(model, self.fresh)
-        self.talk.ask("setup_finish", kept, url=server["url"], provider=server.get("provider") or "auto", model=model, **({"key": key} if key else {}), **({"language": self.words.language} if self.fresh else {}), **network)
+        self.talk.ask("setup_finish", kept, url=server["url"], provider=server.get("provider") or "auto", model=model, **({"key": key} if key else {}), **({"language": self.words.chosen} if self.fresh else {}), **network)
 
     def tick(self, now: float) -> None:
         self.wakes = now + TURN if self.asking is not None or self.found is None else None
@@ -273,14 +286,16 @@ class Languages(Listing):
         super().__init__(talk)
         self.first = first
         self.fill([Row(code, "", (name, "", code), code) for code, name in i18n.names().items()])
-        self.at = self.words.language
+        self.at = self.words.chosen
 
     def keys(self, one: Row | None) -> list[str]:
         return [self.words("consoleKeyChoose")] if one else []
 
     def act(self, key: Key, one: Row | None) -> str | None:
         if key.name == "enter" and one is not None:
-            self.words.language = one.key
+            self.words.speak(one.key)
+            left = self.words.language != one.key and not chosen_here(self.words.environment)
+            self.first.told = ("y", self.words("consoleLanguageLeft", setting=f"{VARIABLE}={one.key}")) if left else None
             self.first.again()
             self.talk.page = self.first
         return None

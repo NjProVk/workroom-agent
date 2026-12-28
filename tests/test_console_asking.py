@@ -6,8 +6,11 @@ import os
 
 import pytest
 
+from sim_gui import i18n
 from sim_gui.console.asking import Asking, Hand, Pick
 from sim_gui.console.keys import Key
+from sim_gui.console.settings_page import RIGHTS_MEAN
+from sim_gui.console.talk import RIGHTS_WORDS
 from sim_gui.console.text import said, wide
 from sim_gui.console.words import Words
 
@@ -137,6 +140,23 @@ def test_the_consoles_own_question_comes_over_a_message_too():
     assert pick.press(Key("text", "2"), 103.0) is True and done == ["no"]
     pick = Pick(RU, "Остановить?", "", [("Да", "", lambda: done.append("yes"))], lambda: done.append("back"))
     assert pick.press(Key("text", "1"), 100.0) is True and done == ["no", "yes"]  # to what the user has just pressed
+
+
+@pytest.mark.parametrize("language", sorted(i18n.names()))
+def test_what_stands_beside_an_answer_is_told_whole(language):
+    t, notes = Words(language), list(RIGHTS_MEAN.values())
+    pick = Pick(t, "?", "", [(t(word), t(note), None) for word, note in zip(RIGHTS_WORDS.values(), notes)])
+    lines, _cursor = pick.lines(80, 26)
+    assert all(squeezed([t(note)]) in squeezed(map(said, lines)) for note in notes) and all(wide(line) <= 80 for line in lines)
+    low = [said(line) for line in pick.lines(80, 9)[0]]
+    assert len(low) <= 8 and [line.split()[0] for line in low[-7:-3]] == ["1", "2", "3", "4"]  # in a low window each keeps to one line
+    edit = {"id": "q", "kind": "tool_confirm", "message": "…", "call": {"name": "edit_file", "args": {"path": "cart.py"}},
+            "view": {"title": "…", "rows": [["…", "cart.py"]], "notes": [], "options": dict(OPTIONS), "args": 0, "diff": ["@@ -1,1 +1,1 @@", "-a", "+b"]}}
+    assert squeezed([t("askInProject")]) in squeezed(words(Asking(t, edit, "/srv/shop", 100.0, Hand())))
+
+
+def squeezed(lines) -> str:
+    return "".join("".join(lines).split())
 
 
 def test_a_digit_in_its_first_second_is_not_taken_and_that_is_said():

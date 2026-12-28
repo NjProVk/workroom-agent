@@ -91,7 +91,8 @@ def main(arguments: list[str] | None = None) -> int:
             log, language = folder / "terminal-error.log", place.language_of(folder)
         except (OSError, RuntimeError):
             language = ""
-        words = Words(language or of_the_system())
+        words = Words()
+        words.speak(language or of_the_system())
         try:
             log.write_text(traceback.format_exc(), encoding="utf-8")
         except OSError:
@@ -104,10 +105,11 @@ def begin(arguments: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
-    words, arguments = Words(of_the_system()), sys.argv[1:] if arguments is None else arguments
+    words, arguments = Words(), sys.argv[1:] if arguments is None else arguments
+    words.speak(of_the_system())
     try:
         given = next((after for one, after in zip(arguments, arguments[1:]) if one == "--data-dir"), None)
-        words.language = place.language_of(place.data_folder(given)) or words.language  # what is typed wrong is told in the app's language too
+        words.speak(place.language_of(place.data_folder(given)))  # what is typed wrong is told in the app's language too
         asked = read(arguments)
         data = place.data_folder(asked["data"])
         if asked["timeout"]:
@@ -123,7 +125,7 @@ def begin(arguments: list[str] | None = None) -> int:
         return 0
     if asked["command"] == "help":
         from .help import told
-        print(told(words, asked["words"][0] if asked["words"] else ""))
+        print(told(words, asked["words"][0] if asked["words"] else "", os.get_terminal_size(sys.stdout.fileno()).columns if sys.stdout.isatty() else 0))
         return 0
     from . import piped, tty
     inbox, folder = queue.SimpleQueue(), Path(os.path.realpath(os.getcwd()))

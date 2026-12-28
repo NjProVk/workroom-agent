@@ -178,6 +178,17 @@ def test_another_language_at_once(desk):
     assert kept != "ru" and one.lines[0].startswith("Settings   find:")
 
 
+def test_a_language_this_terminal_cannot_write_is_told_of(desk):
+    one = desk(at="language")
+    one.news("settings", {**one.talk.settings, "language": "ar"})
+    assert one.lines[0].startswith("Settings   find:") and one.shows("This terminal writes from left to right only") and one.shows("WORKROOM_LANGUAGE=ar")
+    one.news("settings", {**one.talk.settings, "language": "de"})
+    assert one.lines[0].startswith("Einstellungen   suchen:") and not one.shows("WORKROOM_LANGUAGE")
+    one.talk.words.environment = {"WORKROOM_LANGUAGE": "en"}
+    one.news("settings", {**one.talk.settings, "language": "ru"})
+    assert one.lines[0].startswith("Settings   find:") and one.shows("The language of this terminal is set by WORKROOM_LANGUAGE.")
+
+
 @pytest.mark.parametrize("columns, height", [(50, 14), (60, 20), (120, 40), (200, 60)])
 def test_the_settings_fit_any_window(desk, columns, height):
     one = desk(columns=columns, rows=height)

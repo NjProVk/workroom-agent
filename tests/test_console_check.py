@@ -8,9 +8,11 @@ import threading
 
 import pytest
 
+from sim_gui import i18n
 from sim_gui.console import check, once
 from sim_gui.console.help import told
 from sim_gui.console.link import NoApp, Refused
+from sim_gui.console.text import width
 from sim_gui.console.words import Words
 from sim_gui.services import model_check, model_sight
 
@@ -138,3 +140,14 @@ def test_the_help_is_one_screen():
         first, more = told(Words(language)), told(Words(language), "run")
         assert len(first.split("\n")) <= 22 and max(map(len, first.split("\n"))) <= 100 and first.count("workroom") >= 9 and "serve" in first
         assert '--allow "npm *"' in more and [line.split()[0] for line in more.split("\n")[-4:]] == ["0", "1", "2", "3"]
+
+
+@pytest.mark.parametrize("language", sorted(i18n.names()))
+def test_the_help_keeps_within_the_window(language):
+    words = Words(language)
+    for command in ("", "run"):
+        whole = told(words, command)
+        for room in (80, 60, 40):
+            lines = told(words, command, room).split("\n")
+            assert all(width(line) <= room for line in lines if "result.json" not in line and not line.startswith("workroom run")), room  # a command to be copied stays in one piece
+            assert "".join("".join(lines).split()) == "".join(whole.split())

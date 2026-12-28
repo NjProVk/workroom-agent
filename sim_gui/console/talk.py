@@ -56,6 +56,7 @@ class Talk:
         begin with. piped: what kind of an input is led in (piped.kind): it goes with the first message. listing(talk): a list to begin with."""
         self.terminal, self.words, self.folder, self.data, self.branch, self.clock, self.environment = terminal, words, folder, data, branch, clock, environment
         self.inbox = terminal.inbox
+        words.environment = environment
         self.look = Look(colours(environment))
         self.screen = Screen(terminal.write, terminal.size, self.look, reflows=not (environment.get("STY") or environment.get("XTERM_VERSION") or environment.get("TERM") == "linux"))
         self.keys = Keys(terminal.erase, "ctrl-enter" if terminal.whole_keys else "alt-enter")

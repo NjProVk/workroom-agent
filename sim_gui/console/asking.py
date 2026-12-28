@@ -21,6 +21,7 @@ WRITES = {"text", "paste", "alt-enter", "shift-enter", "backspace", "ctrl-backsp
 CUT = re.compile(r"\n… \(\+(\d+)\)\Z")  # turn_support.question_view: a very long command
 DIGITS = "1234567890"
 TOO_SOON = 2.0  # seconds it is said that a digit came before the question could be read
+PILLAR = 24     # columns in which what is said of an answer may go on over several lines beside it
 # A place outside of the project's folder is allowed for ever, in every chat, and for the tool that asks alone.
 OUTSIDE = {"read_file": "askAlwaysRead", "get_file_stats": "askAlwaysRead", "file_diff": "askAlwaysRead", "view_image": "askAlwaysRead", "list_directory": "askAlwaysList", "grep_search": "askAlwaysSearch",
            "find_files": "askAlwaysSearch", "write_file": "askAlwaysWrite", "edit_file": "askAlwaysEdit", "multi_edit": "askAlwaysEdit", "apply_patch": "askAlwaysEdit"}
@@ -382,8 +383,8 @@ class Asking(Digits):
         out = []
         for number, (label, note, _act) in enumerate(self.choices):
             lead = [("  ", ""), self.sign(number), ("  ", "")]
-            if note and not tight and column + 12 <= room and 5 + width(label) + 2 <= column:
-                out.append(cut_line([*lead, (label, ""), At(column), (note, "d")], room))
+            if note and not tight and 5 + width(label) + 2 <= column and column + min(width(note), PILLAR) <= room:
+                out += beside([*lead, (label, "")], note, column, room)
             elif tight:
                 out.append(cut_line([*lead, (label, ""), *([("  " + note, "d")] if note else [])], room))
             else:
@@ -420,13 +421,20 @@ class Pick(Digits):
         return did or False
 
     def lines(self, room: int, rows: int) -> tuple[list, None]:
-        longest = max(width(label) for label, *_ in self.choices)
+        column = 5 + max(width(label) for label, *_ in self.choices) + 4
         text = wrap([(self.text, "")], room - 2) if self.text else []
-        out = [cut_line([(self.title, "yb")], room), [], *([[("  ", ""), *line] for line in text] + [[]] if text else [])]
-        for number, (label, note, _act) in enumerate(self.choices):
-            out.append(cut_line([("  ", ""), self.sign(number), ("  ", ""), (label, ""), *([At(5 + longest + 4), (note, "d")] if note and 5 + longest + 14 <= room else [])], room))
-        out += [[], rule(room), hint([self.words("askPress", digits=self.digits()), self.words("askKeyEsc")], room)]
-        return out[-max(1, rows - 1):], None
+        head = [cut_line([(self.title, "yb")], room), [], *([[("  ", ""), *line] for line in text] + [[]] if text else [])]
+        foot = [[], rule(room), hint([self.words("askPress", digits=self.digits()), self.words("askKeyEsc")], room)]
+        answers = [beside([("  ", ""), self.sign(number), ("  ", ""), (label, "")], note if column + min(width(note), PILLAR) <= room else "", column, room) for number, (label, note, _act) in enumerate(self.choices)]
+        if len(head) + sum(map(len, answers)) + len(foot) >= rows:  # a low window: one line for each, and the beginning of what stands beside it
+            answers = [[cut_line(lines[0] + ([("…", "d")] if len(lines) > 1 else []), room)] for lines in answers]
+        return [*head, *(line for lines in answers for line in lines), *foot][-max(1, rows - 1):], None
+
+
+def beside(left: list, note: str, column: int, room: int) -> list[list]:
+    """The words of an answer, and what is said of it at the column, whole: over as many lines as it needs."""
+    first, *rest = wrap([(note, "d")], room - column) if note else [[]]
+    return [cut_line([*left, *([At(column), *first] if first else [])], room), *([At(column), *line] for line in rest)]
 
 
 def hint(parts: list[str], room: int) -> list:

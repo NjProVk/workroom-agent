@@ -136,6 +136,10 @@ class Listing:
     def searched(self) -> None:
         """Something else is searched for."""
 
+    def writing(self) -> tuple[str, str]:
+        """What Enter and Esc do while something is written."""
+        return self.words("askKeySave"), self.words("askKeyNot")
+
     def ask_for(self, label: str, text: str, then, secret: bool = False) -> None:
         """then(words): with Enter. Esc takes nothing."""
         field = Field()
@@ -156,13 +160,15 @@ class Listing:
         room, one, gap = self.room, self.chosen(), [[]] if rows > 13 else []
         head = [(self.heading(), "b"), ("   ", "")] + ([(t("consoleFind") + " ", "d"), (self.find.text, "")] if self.typing is None and self.searches else [])
         cursor = (0, min(wide(head), room - 1)) if self.searches else None
-        head = [row(head, self.right() or [], room), *([*gap, *wrap([(self.asks(), "")], room)] if self.asks() else [])]
+        right = self.right() or []
+        right = right if wide(head) + 2 + wide(right) <= room else []  # it is whole, or it is not there: half a command helps nobody
+        head = [row(head, right, room), *([*gap, *wrap([(self.asks(), "")], room)] if self.asks() else [])]
         about, place = self.under(one, room, max(3, (rows - 2) // 2))
         note = [cut_line([({"r": "✗ ", "g": "✓ ", "y": "! "}.get(self.told[0], "· "), self.told[0] or "d"), (self.told[1], "")], room)] if self.told else []
         if not note and self.talk.asking is not None and not self.minds(self.talk.chats.open):
             note = [cut_line([("! ", "y"), (t("consoleAsksBehind"), "")], room)]
-        back = t("askKeyNot") if self.typing is not None else self.leaving()
-        foot = [*note, row(hint([t("askKeySave")] if self.typing is not None else self.keys(one), room - width(back) - 3), [(back, "d")], room)]
+        done, back = self.writing() if self.typing is not None else ("", self.leaving())
+        foot = [*note, row(hint([done] if done else self.keys(one), room - width(back) - 3), [(back, "d")], room)]
         free = max(1, rows - len(head) - 2 * len(gap) - len(foot) - (len(about) + len(gap) if about else 0))
         body, above, below = self.window(room, free)
         if below and gap and about and free > 4:  # how many more there are stands on a line of its own then

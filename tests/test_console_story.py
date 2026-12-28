@@ -106,6 +106,16 @@ def test_steps_that_only_look_are_one_line_together():
     assert gone.startswith("● Чтение gone.py") and gone.endswith("такого файла нет")
 
 
+def test_a_name_a_step_begins_with_keeps_its_letters():
+    story = Story(Words("de"), "/srv/shop")
+
+    def line(*blocks):
+        return said(story.unit(list(blocks), "looks", 80)[0]).split("  ")[0].strip()
+    assert line(tool("read_file", "x", path="cart.py")) == "● cart.py gelesen"
+    assert line(tool("read_file", "x", path="Makefile"), tool("list_directory", "x", path=".")) == "● Makefile gelesen, im Projektordner nachgesehen"
+    assert line(tool("grep_search", "Found 3 matching line(s) in 2 file(s):", query="a"), tool("grep_search", "Found 1 matching line(s) in 1 file(s):", query="b")) == "● Gefunden: 4 Stellen"
+
+
 def test_a_step_says_how_it_went():
     assert line(tool("run_command", cmd_command="npm test", took=65))[0].endswith("  1\u00a0мин 5\u00a0с")
     assert line({**tool("run_command", cmd_command="npm test"), "heard": {"exit_code": 3}})[0].endswith("  код 3")
