@@ -8695,7 +8695,9 @@ mark,
 /* A narrow sidebar: the count and its buttons in one row (two rows left room for two chats). */
 @container sidebar (max-width: 250px) {
   .bulk-bar {
-    padding-inline-start: 8px;
+    gap: 0;
+    margin-inline: 4px;
+    padding-inline: 5px 2px;
   }
   .bulk-bar .icon-button.small {
     width: 24px;
@@ -8703,7 +8705,7 @@ mark,
     flex: none;
   }
   .bulk-count {
-    flex: 1 1 auto;
+    flex: 1 0 auto; /* the number is seen whole, however many buttons stand beside it */
   }
   .bulk-count b {
     display: inline-block;

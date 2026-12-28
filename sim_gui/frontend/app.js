@@ -674,10 +674,7 @@
     const bar = $("#bulk-bar");
     const count = state.selected.size;
     bar.classList.toggle("hidden", !count);
-    if (!count) {
-      bar.replaceChildren();
-      return;
-    }
+    if (!count) return void setMarkup(bar, "");
     const chosen = state.sessions.filter((session) => state.selected.has(session.id));
     const archived = chosen.length && chosen.every((session) => session.archived);
     const pinned = chosen.length && chosen.every((session) => session.pinned);
@@ -791,7 +788,7 @@
     const answer = newestAnswer();
     const choices = answer?.choices && !state.current?.question && dismissedChoice !== answer.id ? answer.choices : null;
     box.classList.toggle("hidden", !choices);
-    if (!choices) return box.replaceChildren();
+    if (!choices) return void setMarkup(box, "");
     setMarkup(box, `<div class="choices-head">${icon("spark")}<span>${escape(choices.question || t("choicesTitle"))}</span>` +
       `<button class="icon-button small" data-action="choices-dismiss" title="${escape(t("choicesDismiss"))}" aria-label="${escape(t("choicesDismiss"))}">${icon("close")}</button></div>` +
       `<div class="choices-buttons">${choices.options.map((option, index) =>

@@ -439,6 +439,10 @@ def test_the_bar_of_chosen_chats_moves_no_row(chats, width):
     expect(chats.locator(".sidebar-section-title")).to_be_hidden()
     bar, title = chats.locator("#bulk-bar").bounding_box(), chats.locator(".sidebar-section-title").bounding_box()
     assert title["y"] - 1 <= bar["y"] <= title["y"] + 4 and bar["y"] + bar["height"] <= before[0][1] + 1
+    # Chosen again, it has its buttons again; the number is seen whole beside them, and all of it is inside.
+    inside = """(node) => [...node.children, node.querySelector('b')].filter((one) => one.getClientRects().length).every((one) => { const [own, around] = [one, one.localName === 'b' ? one.parentElement : node].map((each) => each.getBoundingClientRect());
+      return own.left >= around.left - .5 && own.right <= around.right + .5; })"""
+    assert chats.locator("#bulk-bar").evaluate(inside)
 
 
 def open_chat(page):  # noqa: F811

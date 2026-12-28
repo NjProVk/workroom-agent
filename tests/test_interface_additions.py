@@ -176,6 +176,18 @@ def test_answers_offered_by_the_agent_are_one_click_away(page):  # noqa: F811
     assert call["question_id"] == "q-two" and call["value"] == "Да"
 
 
+def test_offered_answers_are_there_again_after_a_question(page):  # noqa: F811
+    """Put aside while the agent waits for a word, they come back with their buttons, not as an empty frame."""
+    page.locator('[data-action="session"]').click()
+    page.evaluate("""() => { const f = window.__fixture; f.session.messages.at(-1).choices = { question: 'Что дальше?', options: ['Запустить тесты', 'Хватит'] }; f.emit(); }""")
+    offered = page.locator('#answer-choices [data-action="choice-pick"]')
+    expect(offered).to_have_count(2)
+    page.evaluate("""() => { const f = window.__fixture; f.session.question = { id: 'q-sub', kind: 'text', message: 'Какую базу взять?' }; f.emit(); }""")
+    expect(offered).to_have_count(0)
+    page.evaluate("() => { const f = window.__fixture; f.session.question = null; f.emit(); }")
+    expect(offered).to_have_text(['Запустить тесты', 'Хватит'])
+
+
 def test_a_file_dropped_from_anywhere_is_attached_with_its_contents(page):  # noqa: F811
     page.evaluate("""() => {
       const transfer = new DataTransfer();
