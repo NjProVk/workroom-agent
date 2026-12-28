@@ -4136,10 +4136,9 @@ class Bridge(QObject):
     def main_key(self, url):
         """The key for a server of the chats: the one saved with its connection, else the environment's or the engine's
         config.ini, each for the server it is for."""
-        from .services.settings import engine_key
-        ini = Path(self.settings.values["engine_path"]) / "config.ini"
+        from .services.settings import console_text, engine_key
         return self.settings.key_for(url) or self.settings.environment_key(url) or \
-            engine_key(ini.read_text(encoding="utf-8") if ini.is_file() else "", url)
+            engine_key(console_text(Path(self.settings.values["engine_path"]) / "config.ini"), url)
 
     def voice_values(self, args, prefix):
         """The settings of the voice, or those typed in Settings -> Voice and tried there before they are saved."""

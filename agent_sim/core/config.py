@@ -6,7 +6,6 @@ Sources, the first one wins:
 2. config.ini (agent_sim/config.ini or ~/.agent_sim/config.ini)
 3. The defaults
 """
-import configparser
 import difflib
 from functools import lru_cache
 import json
@@ -20,6 +19,7 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from typing import Annotated
 
 from . import claude, hosts
+from .config_file import SettingsError, line_of, text_of, values_of, with_a_scheme
 
 # Where config.ini is looked for (the first one found is used)
 CONFIG_PATHS = [
@@ -27,11 +27,6 @@ CONFIG_PATHS = [
     Path.home() / ".agent_sim" / "config.ini",
 ]
 EXAMPLE = Path(__file__).resolve().parent.parent / "config.ini.example"
-SECTION = "agent_sim"
-
-
-class SettingsError(ValueError):
-    """config.ini, or an AGENT_SIM_ variable, that cannot be taken as it stands: what is wrong, in the reader's words."""
 
 
 class Settings(BaseSettings):
@@ -129,12 +124,7 @@ class Settings(BaseSettings):
     @field_validator("ollama_host", "embed_host", mode="before")
     @classmethod
     def _with_a_scheme(cls, value):
-        """127.0.0.1:8080/v1 is an address to everybody who writes it."""
-        address = str(value or "").strip()
-        if not address or re.match(r"[a-z][a-z0-9+.-]*://", address, re.I):
-            return address
-        plain = hosts.is_local("http://" + address) or re.match(r"[^/]+:(?!443(?:/|$))\d+", address)
-        return ("http://" if plain else "https://") + address
+        return with_a_scheme(value)
 
     @field_validator("openrouter_order", mode="before")
     @classmethod
@@ -152,21 +142,6 @@ class Settings(BaseSettings):
         return env_settings, init_settings, dotenv_settings, file_secret_settings
 
 
-def _text_of(path: Path) -> str:
-    """The file as text, whatever editor saved it (Notepad and PowerShell put a mark before the first line, or write UTF-16)."""
-    from agent_sim.core.i18n import t
-    data = path.read_bytes()
-    try:
-        return data.decode("utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig")
-    except UnicodeDecodeError:
-        raise SettingsError(t("settings.encoding", file=path)) from None
-
-
-def _line_of(text: str, key: str) -> int:
-    found = re.search(rf"^[ \t]*{re.escape(key)}[ \t]*[=:]", text, re.I | re.M)
-    return text.count("\n", 0, found.start()) + 1 if found else 0
-
-
 def written_language() -> str:
     """The language line of a config.ini that cannot be read as a whole: its faults are told in that language too."""
     path = get_config_path()
@@ -176,40 +151,16 @@ def written_language() -> str:
 
 def _load_ini_values() -> dict[str, Any]:
     """The values of config.ini, as they are written there."""
-    from agent_sim.core.i18n import t
     path = get_config_path()
-    if path is None:
-        return {}
-    text = _text_of(path)
-    # Only settings and no [section] line: it is clear what is meant.
-    bare = not re.search(r"^[ \t]*\[", text, re.M)
-    parser = configparser.ConfigParser(interpolation=None)
-    try:
-        parser.read_string(f"[{SECTION}]\n{text}" if bare else text)
-    except configparser.DuplicateOptionError as error:
-        raise SettingsError(t("settings.bad", file=path) + "\n  " + t("settings.twice", line=error.lineno - bare, name=error.option)) from None
-    except configparser.DuplicateSectionError as error:
-        raise SettingsError(t("settings.bad", file=path) + "\n  " + t("settings.twice", line=error.lineno, name=f"[{error.section}]")) from None
-    except configparser.MissingSectionHeaderError:
-        raise SettingsError(t("settings.noSection", file=path, name=f"[{SECTION}]")) from None
-    except configparser.ParsingError as error:
-        lines = text.splitlines()
-        rows = [t("settings.notASetting", line=line - bare, text=lines[line - bare - 1].strip()) for line, _ in error.errors]
-        raise SettingsError(t("settings.bad", file=path) + "".join("\n  " + row for row in rows)) from None
-    if not parser.has_section(SECTION):
-        raise SettingsError(t("settings.noSection", file=path, name=f"[{SECTION}]"))
-    values: dict[str, Any] = {}
-    for key, value in parser[SECTION].items():
-        value = re.sub(r"\s+;\s.*$", "", value.strip()).strip()  # a comment after the value
-        if len(value) > 1 and value[0] == value[-1] and value[0] in "\"'":
-            value = value[1:-1]
+    values: dict[str, Any] = values_of(text_of(path), path) if path is not None else {}
+    for key, value in list(values.items()):
         field = Settings.model_fields.get(key)
         if not value and field is not None and field.annotation is not str:
             # An empty line: no value of its own. For a generation parameter that says "as the server has it".
-            if type(None) not in get_args(field.annotation):
-                continue
-            value = None
-        values[key] = value
+            if type(None) in get_args(field.annotation):
+                values[key] = None
+            else:
+                del values[key]
     return values
 
 
@@ -218,11 +169,11 @@ def _in_words(faults: list[tuple[str, Any, str]]) -> str:
     value and what is expected of it; nothing expected: there is no such setting."""
     from agent_sim.core.i18n import t
     path = get_config_path()
-    text = _text_of(path) if path is not None else ""
+    text = text_of(path) if path is not None else ""
     rows, in_file = [], False
     for key, value, expected in faults:
         name = next((name for name in os.environ if name.upper() == "AGENT_SIM_" + key.upper()), "")
-        line = 0 if name else _line_of(text, key)
+        line = 0 if name else line_of(text, key)
         in_file = in_file or bool(line)
         place = t("settings.line", line=line, name=key) if line else name or key
         if expected:
@@ -275,8 +226,9 @@ def get_settings() -> Settings:
     try:
         settings = Settings(**ini)
     except ValidationError as error:
-        raise SettingsError(_in_words([(str(fault["loc"][0]), fault["input"], _expected(str(fault["loc"][0]), fault["msg"]))
-                                       for fault in error.errors()])) from None
+        wrong = error.errors()
+        raise SettingsError(lambda: _in_words([(str(fault["loc"][0]), fault["input"], _expected(str(fault["loc"][0]), fault["msg"]))
+                                               for fault in wrong])) from None
     from agent_sim.core import sampling
     faults = [(key, value, f"{low}–{high}") for key, (_, low, high) in sampling.FIELDS.items()
               if (value := getattr(settings, key)) is not None and not low <= value <= high]
@@ -285,7 +237,7 @@ def get_settings() -> Settings:
     except ValueError as error:
         faults.append(("sampling_extra", settings.sampling_extra, f'{{"typical_p": 0.9}} ({error})'))
     if faults:
-        raise SettingsError(_in_words(faults))
+        raise SettingsError(lambda: _in_words(faults))
     return settings
 
 

@@ -69,16 +69,20 @@ def ends_with_the_terminal():
         number = getattr(signal, name, None)
         if number is not None and signal.getsignal(number) != signal.SIG_IGN:  # ignored: started with nohup
             before[number] = signal.signal(number, told)
-    closed = _when_the_window_closes() if os.name == "nt" else None
     try:
-        yield closed
+        with _told_of_a_closed_window() as told_by_windows:
+            yield told_by_windows
     finally:
         for number, handler in before.items():
             signal.signal(number, handler)
 
 
-def _when_the_window_closes():
+@contextmanager
+def _told_of_a_closed_window():
     """Windows gives a program whose console window is closed a few seconds, and tells it on a thread of its own."""
+    if os.name != "nt":
+        yield None
+        return
     import ctypes
     from agent_sim.core.background_tasks import background_tasks
 
@@ -89,7 +93,10 @@ def _when_the_window_closes():
         return 0
 
     ctypes.windll.kernel32.SetConsoleCtrlHandler(told, 1)
-    return told  # kept by the caller for as long as Windows may call it
+    try:
+        yield told
+    finally:
+        ctypes.windll.kernel32.SetConsoleCtrlHandler(told, 0)
 
 
 class PlainLines:

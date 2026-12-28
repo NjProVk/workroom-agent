@@ -171,7 +171,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 - `temperature`, `top_p`, `max_tokens`, `seed` and `model_silence_timeout` of the console's `config.ini` hold in the `agent` and
   `orchestrator` modes too. A model that read a long chat for more than two minutes was cut off again and again.
 - A mistake in `config.ini` is named with its line and with what may stand there. It was a long Python error. Files saved by
-  Notepad or PowerShell, addresses without `http://` and lists with commas are read.
+  Notepad or PowerShell, addresses without `http://` and lists with commas are read. Such a file no longer keeps the window from
+  opening, and a mistake in it stops no chat there.
 - `--server` runs without the libraries of a desktop, and a start where there is no screen names the console and `--server`
   instead of ending in an error.
 - When the model's server refuses while the agent plans, the turn ends with the reason. The server's error could become the plan.
