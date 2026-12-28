@@ -29,7 +29,7 @@ from .steps import DELEGATES, of_block
 from .story import AGAIN as AGAIN_KEY, TRIES, WIDEST, Story
 from .surroundings import of_this_terminal
 from .text import cut, cut_line, one_line, row, wide, width, wrap
-from .words import Words
+from .words import Words, untouched
 
 SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 FRAME, TURN = 1 / 30, 0.12  # seconds between two drawings of what the app tells; and between two turns of the spinner
@@ -226,7 +226,7 @@ class Talk:
         if refused:
             return self.refuse(refused)
         self.settings, self.defaults, self.drafts = result["settings"], result.get("defaults") or {}, result.get("drafts") or {}
-        self.words.language = self.settings.get("language") or self.words.language
+        self.words.follow(self.settings)
         self.chats.rows = {row["id"]: row for row in result["sessions"]}
         self.rights = self.rights or self.settings.get("permission_mode") or "default"
         self.known = True
@@ -246,10 +246,28 @@ class Talk:
             return self.open(self.wanted)
         self.where()
         self.take_draft("new:" + self.folder)
+        if self.fresh():
+            return self.set_up_first()
+        return self.send_first()
+
+    def fresh(self) -> bool:
+        return untouched(self.settings)
+
+    def set_up_first(self) -> None:
+        from .first import First
+        self.page = First(self)
+
+    def set_up(self, model: str, first: bool) -> None:
+        """A model was chosen on its page (first.py)."""
+        if self.chats.open is not None:
+            return self.pick_model(self.settings.get("connection") or "", model)
+        self.connection, self.chosen = "", ""
+        self.where()
+        self.say(self.words("firstDone") if first else self.words("consoleModelSet", model=one_line(model)), "g")
         return self.send_first()
 
     def send_first(self) -> None:
-        if self.first and self.known and self.input is not None:
+        if self.first and self.known and self.input is not None and not self.fresh():
             text, self.first = self.first, ""
             self.send(text)
 
@@ -277,7 +295,7 @@ class Talk:
         if kind == "settings":
             follows = was is None and self.rights == self.settings.get("permission_mode")
             self.settings = payload
-            self.words.language = payload.get("language") or self.words.language
+            self.words.follow(payload)
             self.rights = payload.get("permission_mode") or self.rights if follows else self.rights
             self.where()
         elif kind == "toast":
@@ -600,9 +618,9 @@ class Talk:
         if not text:
             return None
         self.field.sent()
-        if not self.known or self.input is None:  # the app is on its way, or what is led in: the message goes with it
+        if not self.known or self.input is None or self.fresh():  # the app is on its way, or what is led in, or there is no model yet: the message goes then
             self.first = "\n".join(filter(None, [self.first, text]))
-            return None
+            return self.set_up_first() if self.known and self.input is not None else None
         return self.send(text)
 
     def interrupt(self) -> None:

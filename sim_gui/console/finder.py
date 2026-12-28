@@ -34,22 +34,23 @@ class Finder:
         said = [[str(one or "") for one in parts(row)] for row in self.rows]
         self.read = {letters: [(bounded(letters(name)), bounded(letters(also)), " ".join(map(letters, (name, also, more)))) for name, also, more in said] for letters in (plain, small)}
 
-    def pick(self, query: str, named: bool = False) -> list:
-        """The rows with every word of it, the best first. named: where some have it in their names, not those of whose help it is a piece."""
+    def pick(self, query: str, named: bool = False, loose: bool = True) -> list:
+        """The rows with every word of it, the best first. named: where some have it in their names, not those of whose help it is a piece. loose:
+        when there are none, other endings do too, and the small words go."""
         if not query.strip():
             return list(self.rows)
-        found = self.found(query)
-        if max(found.values(), default=0) < 2 and (rest := [word for word in query.split() if bounded(plain(word)).strip() not in self.minor]) and len(rest) < len(query.split()):
+        found = self.found(query, loose)
+        if loose and max(found.values(), default=0) < 2 and (rest := [word for word in query.split() if bounded(plain(word)).strip() not in self.minor]) and len(rest) < len(query.split()):
             better = self.found(" ".join(rest))  # nothing is called so, but without its small words something may be: "do not ask"
             found = better if max(better.values(), default=0) > max(found.values(), default=0) else found
         least = 2 if named and max(found.values(), default=0) > 1 else 1
         return [self.rows[number] for number in sorted(found, key=lambda number: (-found[number], number)) if found[number] >= least]
 
-    def found(self, query: str) -> dict:
+    def found(self, query: str, loose: bool = True) -> dict:
         found = self.rated(query, plain)
         if small(query) != plain(query):  # typed with its marks, a word is that word before one that differs in them
             found.update({number: good + 6 for number, good in self.rated(query, small).items()})
-        return found or self.rated(query, plain, endings=True)
+        return found or (self.rated(query, plain, endings=True) if loose else {})
 
     def rated(self, query: str, letters, endings: bool = False) -> dict:
         """{number of the row: how well it answers}. endings: the same words with others ("обновлений" for "обновления")."""

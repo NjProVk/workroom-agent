@@ -23,6 +23,8 @@ class Row:
 
 class Listing:
     title, nothing = "", "settingsSearchNothing"  # words of the locales
+    searches = True   # what is typed is looked for
+    loose = True      # ... with other endings too, when nothing has it as it is
 
     def __init__(self, talk, query: str = ""):
         self.talk, self.words = talk, talk.words
@@ -51,6 +53,17 @@ class Listing:
         """At the right of its title."""
         return []
 
+    def heading(self) -> str:
+        return self.words(self.title)
+
+    def asks(self) -> str:
+        """What the choice is about, under the title."""
+        return ""
+
+    def leaving(self) -> str:
+        """What Esc does, in words."""
+        return self.words("askKeyEsc")
+
     def act(self, key: Key, one: Row | None) -> str | None:
         """A key that is not the search's; "close": back to the conversation."""
 
@@ -73,7 +86,7 @@ class Listing:
         query, before = self.find.text, [one.key for one in self.shown]
         if query.strip():
             self.finder = self.finder or Finder(self.rows, lambda one: one.told, self.words.minor())
-            found = self.finder.pick(query)
+            found = self.finder.pick(query, loose=self.loose)
             order = {group: number for number, group in reversed(list(enumerate(dict.fromkeys(one.group for one in found))))}
             self.shown = sorted(found, key=lambda one: order[one.group])
         else:
@@ -107,7 +120,7 @@ class Listing:
         move = {"up": -1, "down": 1, "pgup": -max(1, self.height - 1), "pgdn": max(1, self.height - 1), "home": -10 ** 6, "end": 10 ** 6, "ctrl-p": -1}.get(name)
         if move:
             return self.move(move)
-        if name in SEARCHED and not (key.text == " " and not self.find.text):
+        if self.searches and name in SEARCHED and not (key.text == " " and not self.find.text):
             before = self.find.text
             self.find.press(Key("paste", one_line(key.text)) if name == "paste" else key, 1000)
             if self.find.text != before:
@@ -141,14 +154,14 @@ class Listing:
     def lines(self, columns: int, rows: int) -> tuple[list, tuple | None]:
         t, self.room = self.words, min(columns, WIDEST)
         room, one, gap = self.room, self.chosen(), [[]] if rows > 13 else []
-        head = [(t(self.title), "b"), ("   ", "")] + ([(t("consoleFind") + " ", "d"), (self.find.text, "")] if self.typing is None else [])
-        cursor = (0, min(wide(head), room - 1))
-        head = [row(head, self.right() or [], room)]
+        head = [(self.heading(), "b"), ("   ", "")] + ([(t("consoleFind") + " ", "d"), (self.find.text, "")] if self.typing is None and self.searches else [])
+        cursor = (0, min(wide(head), room - 1)) if self.searches else None
+        head = [row(head, self.right() or [], room), *([*gap, *wrap([(self.asks(), "")], room)] if self.asks() else [])]
         about, place = self.under(one, room, max(3, (rows - 2) // 2))
         note = [cut_line([({"r": "✗ ", "g": "✓ ", "y": "! "}.get(self.told[0], "· "), self.told[0] or "d"), (self.told[1], "")], room)] if self.told else []
         if not note and self.talk.asking is not None and not self.minds(self.talk.chats.open):
             note = [cut_line([("! ", "y"), (t("consoleAsksBehind"), "")], room)]
-        back = t("askKeyNot" if self.typing is not None else "askKeyEsc")
+        back = t("askKeyNot") if self.typing is not None else self.leaving()
         foot = [*note, row(hint([t("askKeySave")] if self.typing is not None else self.keys(one), room - width(back) - 3), [(back, "d")], room)]
         free = max(1, rows - len(head) - 2 * len(gap) - len(foot) - (len(about) + len(gap) if about else 0))
         body, above, below = self.window(room, free)

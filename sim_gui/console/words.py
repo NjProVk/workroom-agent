@@ -24,9 +24,19 @@ def of_the_system() -> str:
     return code if (i18n.FOLDER / f"{code}.json").is_file() else "en"
 
 
+def untouched(settings: dict) -> bool:
+    """Nothing was ever set up in the app: there is no model to talk to, and its language is nobody's choice."""
+    return not (settings.get("setup_done") or settings.get("model") or settings.get("ollama_host") or settings.get("connections"))
+
+
 class Words:
     def __init__(self, language: str = "en"):
         self.language = language or "en"
+
+    def follow(self, settings: dict) -> None:
+        """The language of the app; until something is set up there, the one of this computer."""
+        if not untouched(settings):
+            self.language = settings.get("language") or self.language
 
     def __call__(self, key: str, /, **values) -> str:
         told = i18n.text(self.language, key)
