@@ -293,7 +293,7 @@ def test_the_webhooks_page_shows_a_new_token_once():
 
 def test_a_branch_never_pushed_is_pushed_and_tracked(tmp_path):
     # The push after a run works on a fresh branch too: it goes to origin and tracks it.
-    from sim_gui.webhooks import git_steps, step_line
+    from sim_gui.webhooks import at_start, git_steps, step_line
 
     def git(folder, *args):
         return subprocess.run(["git", *args], cwd=folder, check=True, capture_output=True, text=True).stdout.strip()
@@ -306,10 +306,11 @@ def test_a_branch_never_pushed_is_pushed_and_tracked(tmp_path):
     git(project, "add", ".")
     git(project, "-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "-m", "First")
     git(project, "remote", "add", "origin", str(remote))
+    before = at_start(str(project))
     (project / "a.txt").write_text("two\n", encoding="utf-8")
     subprocess.run(["git", "config", "user.name", "T"], cwd=project, check=True)
     subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=project, check=True)
-    steps = git_steps(str(project), "Second", push=True)
+    steps = git_steps(str(project), "Second", True, before)
     assert [row["step"] for row in steps] == ["git add", "git commit", "git push"] and all(row["ok"] for row in steps), steps
     assert git(remote, "log", "--format=%s", "main") == "Second\nFirst"
     assert git(project, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}") == "origin/main"
@@ -321,7 +322,7 @@ def test_a_branch_never_pushed_is_pushed_and_tracked(tmp_path):
 def test_the_git_step_commits_only_what_the_run_changed(tmp_path):
     """The user's own uncommitted work and files never meant for git stay out of the run's commit;
     a file the user and the run both changed stays out too, and the step says so."""
-    from sim_gui.webhooks import changed_files, git_steps
+    from sim_gui.webhooks import at_start, git_steps
     git(tmp_path, "init", "-q")
     git(tmp_path, "config", "user.email", "t@example.com")
     git(tmp_path, "config", "user.name", "T")
@@ -332,8 +333,8 @@ def test_the_git_step_commits_only_what_the_run_changed(tmp_path):
     # Before the run: the user's work in b.txt, a secret never meant for git.
     (tmp_path / "b.txt").write_text("the user's\n", encoding="utf-8")
     (tmp_path / ".env").write_text("TOKEN=x\n", encoding="utf-8")
-    before = changed_files(str(tmp_path))
-    assert set(before) == {"b.txt", ".env"}
+    before = at_start(str(tmp_path))
+    assert set(before["files"]) == {"b.txt", ".env"}
     # The run: a.txt changed, c.txt new, and b.txt changed again.
     (tmp_path / "a.txt").write_text("two\n", encoding="utf-8")
     (tmp_path / "c.txt").write_text("new\n", encoding="utf-8")
@@ -346,7 +347,7 @@ def test_the_git_step_commits_only_what_the_run_changed(tmp_path):
     left = git(tmp_path, "status", "--porcelain").splitlines()
     assert " M b.txt" in left and "?? .env" in left
     # Nothing new of the run's: nothing to commit, fine.
-    assert git_steps(str(tmp_path), "Run: again", False, changed_files(str(tmp_path)))[-1]["output"] == "nothing to commit"
+    assert git_steps(str(tmp_path), "Run: again", False, at_start(str(tmp_path)))[-1]["output"] == "nothing to commit"
 
 
 def test_an_approval_nobody_answers_in_an_unattended_run_is_denied(tmp_path):
