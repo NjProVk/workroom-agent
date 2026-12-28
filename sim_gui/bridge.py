@@ -578,9 +578,9 @@ class Bridge(QObject):
             self.serve_page(viewer, "close")
         self.forget_terminals()
 
-    def serve_page(self, viewer, action, folder="") -> dict:
+    def serve_page(self, viewer, action, folder="", lasting=False) -> dict:
         """workroom serve: the page at 127.0.0.1 for a browser at the other end of an SSH line, for as long as a console holds it open. What else
-        works without a screen is told with it. folder: where the command was typed."""
+        works without a screen is told with it. folder: where the command was typed. lasting: as a service, with nobody before it."""
         from .served_page import Served, no_project
         if action == "open" and viewer not in self.serving_for:
             if self.served is None:
@@ -597,6 +597,7 @@ class Bridge(QObject):
             self.serving_for.append(viewer)
         if action == "open":  # as every other command, it works in the folder it was typed in, and with what that terminal has
             self.served.folder, self.served.terminal = folder if folder and not no_project(folder) else None, viewer.terminal
+            self.served.door.lives(lasting)
         elif action == "close" and viewer in self.serving_for:
             self.serving_for.remove(viewer)
             if not self.serving_for:
@@ -2602,7 +2603,7 @@ class Bridge(QObject):
             elif method == "serve_page":
                 if self.viewer.draws_page:
                     raise ValueError("Only a terminal holds the page open")
-                self.reply(identifier, self.serve_page(self.viewer, args.get("action"), str(args.get("folder") or "")))
+                self.reply(identifier, self.serve_page(self.viewer, args.get("action"), str(args.get("folder") or ""), args.get("lasting") is True))
             elif method == "step_aside":
                 self.reply(identifier, self.step_aside())
             elif method == "chat_glance":

@@ -76,7 +76,7 @@ class Serve:
             if self.makes_room(begun.get("version")):
                 return
             self.link.wait("terminal", values=of_this_terminal(self.environment))
-            self.state = self.link.wait("serve_page", action="open", folder=self.folder)
+            self.state = self.link.wait("serve_page", action="open", folder=self.folder, lasting=not self.person)
             self.asked = self.clock()
         except ConnectionError:
             pass  # that it is gone is heard next

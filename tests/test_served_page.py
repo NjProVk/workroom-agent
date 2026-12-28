@@ -34,6 +34,21 @@ def test_a_code_lets_one_in_once_and_for_a_while():
     assert not door.knows(word)  # gone for half a day
 
 
+def test_the_code_of_a_service_waits_for_whoever_reads_the_journal():
+    """Nobody sits before it: a new code every ten minutes would only fill the journal, where the last one stands anyway."""
+    now = [1000.0]
+    door = Doorkeeper(lambda: now[0])
+    first = door.current()
+    door.lives(lasting=True)
+    code = door.current()
+    now[0] += 30 * 24 * 3600
+    assert door.current() == code != first and door.take(code) and door.current() != code
+    door.lives(lasting=False)  # a terminal somebody sits at holds it as well
+    code = door.current()
+    now[0] += LIFE + 1
+    assert door.current() != code
+
+
 def test_a_code_cannot_be_guessed_at_leisure():
     door = Doorkeeper()
     code = door.current()
@@ -277,7 +292,8 @@ def test_the_page_is_there_while_a_console_holds_it_open(tmp_path):
     Door(bridge, tmp_path / "data")
     bridge.settings.save({"schedules": [{"id": "morning", "name": "Утренний отчёт", "enabled": True, "prompt": "x", "repeat": "daily", "time": "09:00", "folder": ""}]})
     first, second = Looks(bridge), Looks(bridge)
-    state = first.ask("serve_page", action="open")["result"]
+    state = first.ask("serve_page", action="open", lasting=True)["result"]
+    assert bridge.served.door.life > LIFE
     assert state["page"]["url"].startswith("http://127.0.0.1:") and state["schedule"]["name"] == "Утренний отчёт" and state["webhooks"] == {"on": False, "url": "", "count": 0, "error": "", "open": False} and state["phone"] == ""
     assert second.ask("serve_page", action="open")["result"]["page"]["port"] == state["page"]["port"]
     bridge.leave(first.viewer)

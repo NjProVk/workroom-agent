@@ -13,7 +13,7 @@ from sim_gui.version import VERSION
 
 
 def state(**more):
-    return {"page": {"port": 8770, "url": "http://127.0.0.1:8770/#k7f2-9qxd", "until": 0, "visitors": 0}, "webhooks": {"on": True, "url": "http://127.0.0.1:8765", "count": 3, "error": "", "open": False},
+    return {"page": {"port": 8770, "url": "http://127.0.0.1:8770/#k7f2-9qxd", "visitors": 0}, "webhooks": {"on": True, "url": "http://127.0.0.1:8765", "count": 3, "error": "", "open": False},
             "schedule": {"on": True, "next": datetime.now().replace(hour=9, minute=0).isoformat(), "name": "Утренний отчёт"}, "phone": "", "channels": [], **more}
 
 
@@ -58,7 +58,7 @@ def test_a_browser_that_came_and_the_next_code(shown):
     one.link = type("Link", (), {"ask": lambda _self, method, then, **args: asked.append((method, args, then)), "answered": None, "close": lambda _self: None})()
     one.heard("news", {"type": "served", "payload": None})
     assert asked[0][:2] == ("serve_page", {"action": "state"})
-    asked[0][2]({**state(), "page": {"port": 8770, "url": "http://127.0.0.1:8770/#aaaa-bbbb", "until": 0, "visitors": 1}}, None)
+    asked[0][2]({**state(), "page": {"port": 8770, "url": "http://127.0.0.1:8770/#aaaa-bbbb", "visitors": 1}}, None)
     one.draw()
     said = one.terminal.glass.seen()
     assert any("aaaa-bbbb" in line for line in said) and not any("k7f2-9qxd" in line for line in said) and any("открыта в браузерах: 1" in line for line in said)
@@ -70,10 +70,11 @@ class App:
     """The line to an app: what it answers, and what it was asked."""
     def __init__(self, version=VERSION, code="k7f2-9qxd", **answers):
         self.asked, self.closed = [], False
-        self.answers = {"bootstrap": {"version": version, "settings": {"language": "ru", "setup_done": True}}, "terminal": True, "serve_page": state(page={"port": 8770, "url": f"http://127.0.0.1:8770/#{code}", "until": 0, "visitors": 0}), **answers}
+        self.answers = {"bootstrap": {"version": version, "settings": {"language": "ru", "setup_done": True}}, "terminal": True, "serve_page": state(page={"port": 8770, "url": f"http://127.0.0.1:8770/#{code}", "visitors": 0}), **answers}
 
     def wait(self, method, **about):
         self.asked.append(method)
+        self.told = about
         if isinstance(answer := self.answers[method], Exception):
             raise answer
         return answer
@@ -107,7 +108,7 @@ def test_it_goes_over_to_the_app_that_takes_the_place(began):
     first, second = App(), App(code="aaaa-bbbb")
     one.heard("reached", first)
     one.draw()
-    assert "k7f2-9qxd" in said() and first.asked == ["bootstrap", "terminal", "serve_page"]
+    assert "k7f2-9qxd" in said() and first.asked == ["bootstrap", "terminal", "serve_page"] and first.told == {"action": "open", "folder": "/srv/shop", "lasting": False}
     one.heard("news", {"type": "app_gone", "payload": "moved"})
     one.heard("gone", None)
     one.draw()
