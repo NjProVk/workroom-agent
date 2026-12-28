@@ -19,6 +19,7 @@ class QFileDialog:
     """The system's own dialogs, for whoever sits before this computer's screen. Who asks from elsewhere, a terminal at the other end of
     an SSH line, names the path with the request (Bridge.serving), or is told that one is wanted: no window opens for them."""
     given = None  # the paths that came with the request; None: a dialog may open
+    over = False  # whether a file that is there may be written over: the dialogs of the system ask about it themselves
 
     @classmethod
     def path(cls, title, kind, start="") -> str:
@@ -26,12 +27,17 @@ class QFileDialog:
         if not cls.given:
             key = "pathWanted" if title else "pathWantedFolder" if kind == "folder" else "pathWantedFile"
             raise Wrong(f"Name the path: {title or kind}", key, what=str(title), kind=kind, start=str(Path.home() / start))
-        return cls.typed(cls.given[0], kind)
+        return cls.typed(cls.given[0], kind, start)
 
-    @staticmethod
-    def typed(path, kind) -> str:
-        """The path as somebody types it: "~" is the home folder, and one that does not say where it begins begins there."""
+    @classmethod
+    def typed(cls, path, kind, start="") -> str:
+        """The path as somebody types it: "~" is the home folder, and one that does not say where it begins begins there. A file to be written gets
+        the ending it was offered with, and in a folder that is named instead of a file its name as well."""
         full = Path.home() / Path(path).expanduser()
+        if kind == "save":
+            full = full / Path(start).name if full.is_dir() else full if full.suffix else full.with_name(full.name + Path(start).suffix)
+            if full.exists() and not cls.over:
+                raise Wrong(f"There is such a file already: {full}", "consoleFileThere", name=full.name)
         folder = {"folder": full, "save": full.parent}.get(kind)
         if folder is None and not full.is_file():
             raise Wrong(f"There is no such file: {full}", "pathNoFile", path=str(full))

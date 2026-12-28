@@ -627,14 +627,16 @@ class Bridge(QObject):
         return self.viewer.terminal or (self.terminals.of_chat(session["id"], session.get("parent_id")) if session else "")
 
     @contextmanager
-    def serving(self, viewer, paths=None):
-        """What is done meanwhile is done for this one. paths: those that came with their request, in place of the system's dialogs."""
-        held, given = self.viewer, QFileDialog.given
+    def serving(self, viewer, paths=None, over=False):
+        """What is done meanwhile is done for this one. paths: those that came with their request, in place of the system's dialogs. over: the user
+        has said that a file which is there may be written over."""
+        held, given, let = self.viewer, QFileDialog.given, QFileDialog.over
         self.viewer, QFileDialog.given = viewer, None if viewer is self.page and paths is None and not self.blind() else paths or []
+        QFileDialog.over = bool(over)
         try:
             yield
         finally:
-            self.viewer, QFileDialog.given = held, given
+            self.viewer, QFileDialog.given, QFileDialog.over = held, given, let
 
     @property
     def window_focused(self) -> bool:
@@ -2366,8 +2368,9 @@ class Bridge(QObject):
         try:
             message = json.loads(raw)
             identifier = message["id"] if viewer is self.page else Asked(viewer, message["id"])
-            with self.serving(viewer, message.get("paths")):
-                self.handle(identifier, message["method"], message.get("args", {}))
+            args = message.get("args", {})
+            with self.serving(viewer, message.get("paths"), args.get("write_over")):
+                self.handle(identifier, message["method"], args)
         except Exception as exc:  # the answer itself could not be given
             self.reply(identifier, error=said(exc))
 

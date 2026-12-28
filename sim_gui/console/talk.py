@@ -109,7 +109,7 @@ class Talk:
         if self.piped:
             Piped(self.inbox)
         if not self.wanted and self.listing is None:
-            self.head(self.words("consoleNewChat"))
+            self.head()
         self.reach()
         self.draw()
 
@@ -255,7 +255,7 @@ class Talk:
             rows = [row for row in self.chats.rows.values() if same_folder(row.get("project"), self.folder) and not row.get("archived") and not row.get("parent_id")]
             self.wanted = max(rows, key=lambda row: str(row.get("updated") or ""))["id"] if rows else ""
             if not rows:
-                self.head(self.words("consoleNewChat"))
+                self.head()
                 self.say(self.words("consoleNoLast"))
         if self.wanted:
             return self.open(self.wanted)
@@ -314,8 +314,10 @@ class Talk:
             return
         if kind == "settings":
             follows = was is None and self.rights == self.settings.get("permission_mode")
-            self.settings = payload
+            self.settings, spoken = payload, self.words.language
             self.words.follow(payload)
+            if self.words.language != spoken:
+                self.screen.repaint()
             self.rights = payload.get("permission_mode") or self.rights if follows else self.rights
             self.where()
         elif kind == "toast":
@@ -413,19 +415,23 @@ class Talk:
         self.chats.show(None)
         self.asking, self.story = None, self.new_story(self.folder)
         self.rights = self.settings.get("permission_mode") or "default"
-        self.head(self.words("consoleNewChat"), gap=True)
+        self.head(gap=True)
         self.where()
         self.ask("show_session", lambda *_: None, id=None)
         self.take_draft("new:" + self.folder)
 
-    def head(self, title: str, chat: dict | None = None, gap: bool = False) -> None:
-        """What the conversation is and where it goes on: its first line."""
-        folder, t = (chat or {}).get("project") or self.folder, self.words
+    def head(self, title: str = "", chat: dict | None = None, gap: bool = False) -> None:
+        """What the conversation is and where it goes on: its first line. A new chat has no title, and is called so in the language of the moment
+        it is drawn: that of a first start is chosen when this line is there already."""
+        folder, t, temporary = (chat or {}).get("project") or self.folder, self.words, bool((chat or {}).get("temporary"))
         branch = ((chat or {}).get("worktree") or {}).get("branch") or (self.branch if same_folder(folder, self.folder) else "")
-        name = t("temporaryFolder") if (chat or {}).get("temporary") else re.split(r"[\\/]", folder.rstrip("\\/"))[-1] or folder
-        place = one_line(name) + (", " + t("consoleBranch", branch=one_line(branch)) if branch else "")
         again = gap or bool(self.screen.kept)
-        self.screen.print(self.story.piece("head", lambda room: [*([[]] if again else []), row([(title, "b")], [(place, "d")], room)]))
+
+        def lines(room):
+            name = t("temporaryFolder") if temporary else re.split(r"[\\/]", folder.rstrip("\\/"))[-1] or folder
+            place = one_line(name) + (", " + t("consoleBranch", branch=one_line(branch)) if branch else "")
+            return [*([[]] if again else []), row([(title or t("consoleNewChat"), "b")], [(place, "d")], room)]
+        self.screen.print(self.story.piece("head", lines))
 
     def where(self) -> None:
         """The model the next message goes to, and whether it is the user's own."""
@@ -839,6 +845,7 @@ class Talk:
         if self.place is None and now - self.asked_place < UNTOLD:
             return False
         self.screen.settle(self.place)
+        self.asked_place, self.place = 0.0, None
         return True
 
     def name_window(self) -> None:

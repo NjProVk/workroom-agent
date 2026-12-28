@@ -66,6 +66,16 @@ def test_a_browser_that_came_and_the_next_code(shown):
     assert one.over and one.code == 0
 
 
+def test_the_language_of_the_app_is_followed(shown):
+    """It is changed on the page, at another computer, and this terminal speaks the same."""
+    one, _said = shown(state())
+    one.link = type("Link", (), {"ask": lambda *_words, **_about: None})()
+    one.heard("news", {"type": "settings", "payload": {"language": "en", "setup_done": True}})
+    one.draw()
+    said = one.terminal.glass.seen()
+    assert "  From another computer" in said and not any("С другого" in line for line in said)
+
+
 class App:
     """The line to an app: what it answers, and what it was asked."""
     def __init__(self, version=VERSION, code="k7f2-9qxd", **answers):

@@ -133,6 +133,18 @@ def test_the_language_is_the_systems_until_another_is_chosen(desk):
     assert one.shows("Which model to work with?") and one.lines[0].endswith("language: English, L change")
 
 
+def test_the_conversation_begins_in_the_language_that_was_chosen(desk):
+    """Its first line was printed before anybody was asked."""
+    one = desk()
+    one.press("l", *"english", "\r")
+    one.answer("model_check", ANSWERS)
+    one.press("\r")
+    one.answer("setup_finish", {**NEW, "setup_done": True, "model": "models/qwen3-coder-30b", "ollama_host": LLAMA["url"]})
+    one.wait(1)
+    assert one.talk.page is None and one.lines[0].startswith("New chat  ") and one.lines[0].endswith("shop, branch main")
+    assert "".join(one.lines).count("New chat") == 1 and not one.shows("Новый чат") and one.shows("Describe a task")
+
+
 def test_a_language_the_terminal_cannot_write_is_the_apps_all_the_same(desk):
     one = desk()
     one.press("l", *"العربية", "\r")

@@ -127,6 +127,8 @@ class Serve:
             elif value.get("type") == "app_gone":
                 self.moved = value.get("payload") == "moved"
             elif value.get("type") in ("served", "settings", "webhooks"):
+                if value["type"] == "settings":
+                    self.words.follow(value["payload"])
                 self.ask()
         elif kind == "look":
             self.ask()

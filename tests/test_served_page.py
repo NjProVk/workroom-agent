@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import http.client
 import json
+from pathlib import Path
 import socket
 import threading
 
@@ -180,6 +181,16 @@ def test_a_path_is_taken_as_people_type_it(desk, tmp_path, monkeypatch):
     for method, typed, key, where in (("export", "~/gone/x.md", "trayNoFolder", home / "gone"), ("choose_project", "~/gone", "trayNoFolder", home / "gone"), ("open_text_file", "gone.json", "pathNoFile", home / "gone.json")):
         assert page.ask(method, paths=[typed], id=session["id"])["wrong"] | {"values": None} == {"key": key, "values": None, "field": "", "row": None, "tab": ""}, method
         assert page.ask(method, paths=[typed], id=session["id"])["wrong"]["values"] == {"path": str(where)}
+    # What is there already is written over by nobody's mistake: neither as it was typed, nor with the ending it gets.
+    mine = home / "three.md"
+    mine.write_text("mine", encoding="utf-8")
+    for typed in ("three.md", "~/three"):
+        refused = page.ask("export", paths=[typed], id=session["id"])["wrong"]
+        assert refused["key"] == "consoleFileThere" and refused["values"] == {"name": "three.md"} and mine.read_text(encoding="utf-8") == "mine", typed
+    assert page.ask("export", paths=["three"], id=session["id"], write_over=True)["result"]["path"] == str(mine) and mine.read_text(encoding="utf-8") != "mine"
+    # A folder: the file goes into it under the name that was offered.
+    (home / "kept").mkdir()
+    assert page.ask("export", paths=["~/kept"], id=session["id"])["result"]["path"] == str(home / "kept" / Path(start).name)
 
 
 def test_a_window_over_an_app_without_a_screen_is_asked_for_paths_too(tmp_path, monkeypatch):

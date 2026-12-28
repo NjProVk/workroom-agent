@@ -294,6 +294,7 @@ class Languages(Listing):
     def act(self, key: Key, one: Row | None) -> str | None:
         if key.name == "enter" and one is not None:
             self.words.speak(one.key)
+            self.talk.screen.repaint()
             left = self.words.language != one.key and not chosen_here(self.words.environment)
             self.first.told = ("y", self.words("consoleLanguageLeft", setting=f"{VARIABLE}={one.key}")) if left else None
             self.first.again()

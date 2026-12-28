@@ -176,6 +176,9 @@ def test_another_language_at_once(desk):
     kept = one.wanted("save_settings")[-1]["language"]
     one.news("settings", {**one.talk.settings, "language": "en"})
     assert kept != "ru" and one.lines[0].startswith("Settings   find:")
+    one.press("\x1b")
+    one.wait(1)
+    assert one.lines[0].startswith("New chat") and not one.shows("Новый чат")  # what stood there before the settings were opened
 
 
 def test_a_language_this_terminal_cannot_write_is_told_of(desk):

@@ -133,8 +133,11 @@ window.ServedPage = (() => {
           try {
             return await ask(method, args, paths);
           } catch (refused) {
-            if (!["pathNoFile", "trayNoFolder"].includes(refused.wrong?.key)) throw refused;
-            about = { ...about, start: paths.join("\n"), wrong: refused.message };
+            const key = refused.wrong?.key, there = key === "consoleFileThere";
+            if (there && await host.ask({ title: refused.message, text: "", yes: host.t("consoleWriteOver") }) === true)
+              return ask(method, { ...args, write_over: true }, paths);
+            if (!there && !["pathNoFile", "trayNoFolder"].includes(key)) throw refused;
+            about = { ...about, start: paths.join("\n"), wrong: there ? "" : refused.message };
           }
         }
       }
