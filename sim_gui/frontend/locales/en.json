@@ -67,6 +67,7 @@
   "noteHideTemporary": "Show only in the temporary folder",
   "lockClosedInTemporary": "Closed in the temporary folder",
   "lockHomeTemporary": "Close the temporary folder",
+  "tool_planning": "Plan",
   "error": "Error",
   "working": "Running",
   "args": "Arguments",

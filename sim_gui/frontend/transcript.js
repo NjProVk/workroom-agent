@@ -3,6 +3,12 @@
 window.Transcript = (() => {
   const cache = new WeakMap();
   const codepoints = (text) => Array.from(text || "");
+  /* A tool the agent called. Steps the app shows in the same way (SHOWN_STEPS, services/transfers.py) are none: planning calls
+     nothing, and an answer that has only a plan came without tools. */
+  const STEPS = new Set(["planning", "compact_context", "subagent_setup", "subagent_question", "user_steering"]);
+  const isCall = (block) => block.type === "tool" && !STEPS.has(block.name);
+  /* How the calls went, and a step of the app's that failed. */
+  const states = (items) => items.filter(({ block }) => isCall(block) || ["error", "interrupted"].includes(block.state)).map(({ block }) => block.state);
   function toolIcon(name) {
     if (name === "planning") return "plan";
     if (name === "compact_context") return "layers";
@@ -886,16 +892,16 @@ window.Transcript = (() => {
         const running =
           tools.some((item) => item.block.state === "running") ||
           (!message.complete && group === grouped.at(-1));
-        const latest = tools.at(-1)?.block;
+        const latest = tools.at(-1)?.block, calls = tools.filter((item) => isCall(item.block)).length;
         // From its first call to the end of its last.
         const timed = tools.map((item) => item.block).filter((block) => block.started);
         const ended = timed.length && timed.every((block) => block.ended) ? Math.max(...timed.map((block) => block.ended)) : 0;
         const times = timed.length ? timeMarkup(Math.min(...timed.map((block) => block.started)), ended) : "";
         markup(
           node.firstElementChild,
-          `<span class="sequence-icons">${(tools.length ? tools.slice(0, 3).map((item) => icon(toolIcon(item.block.name))) : [icon("activity")]).join("")}</span><span class="sequence-label">${tools.length ? escape(toolCount(tools.length)) : escape(t("thinking"))}</span>${latest ? `<span class="sequence-latest">${escape(toolTitle(latest.name))}</span>` : ""}${times}<span class="sequence-status">${running ? `<span class="spinner" data-anim="${tools.some((item) => item.block.state === "running") ? "tool" : "thinking"}"></span>`
+          `<span class="sequence-icons">${(tools.length ? tools.slice(0, 3).map((item) => icon(toolIcon(item.block.name))) : [icon("activity")]).join("")}</span><span class="sequence-label">${escape(calls ? toolCount(calls) : latest ? toolTitle(latest.name) : t("thinking"))}</span>${calls ? `<span class="sequence-latest">${escape(toolTitle(latest.name))}</span>` : ""}${times}<span class="sequence-status">${running ? `<span class="spinner" data-anim="${tools.some((item) => item.block.state === "running") ? "tool" : "thinking"}"></span>`
             // Finished: how its calls went (all through, some failed or stopped, or none through).
-            : outcome(tools.map((item) => item.block.state))}</span>${icon("chevron-down")}`,
+            : outcome(states(tools))}</span>${icon("chevron-down")}`,
         );
         options.tick?.(node.firstElementChild);
         node._pending = { group, message, context };
@@ -1096,14 +1102,14 @@ window.Transcript = (() => {
           view.work = work;
         }
         const early = grouped.slice(0, split).filter((group) => !stays(group));
-        const tools = early.reduce((sum, group) => sum + (group.type === "sequence"
-          ? group.blocks.filter((item) => item.block.type === "tool").length : 0), 0);
+        const steps = early.flatMap((group) => (group.type === "sequence" ? group.blocks.filter((item) => item.block.type === "tool") : []));
+        const calls = steps.filter((item) => isCall(item.block)).length, language = document.documentElement.lang;
         const parts = [t("workLog")];
         if (message.elapsed && options.duration) parts.push(options.duration(message.elapsed));
-        if (tools) parts.push(toolCount(tools));
+        if (steps.some((item) => item.block.name === "planning")) parts.push(language === "de" ? toolTitle("planning") : toolTitle("planning").toLocaleLowerCase(language));
+        if (calls) parts.push(toolCount(calls));
         // Folded, it still says when a call failed or was stopped (as the open groups do).
-        const states = early.flatMap((group) => group.type === "sequence" ? group.blocks.filter((item) => item.block.type === "tool").map((item) => item.block.state) : []);
-        const trouble = states.some((state) => state === "error" || state === "interrupted") ? outcome(states, false) : "";
+        const trouble = states(steps).some((state) => state === "error" || state === "interrupted") ? outcome(states(steps), false) : "";
         markup(work.firstElementChild, `${icon("activity")}<span class="work-label">${escape(parts.join(" · "))}</span>${trouble}${icon("chevron-down")}`);
         work._pending = () => early.map((group) => groupNode(view, group, message, context, grouped));
         fillWork(work);
@@ -1356,5 +1362,5 @@ window.Transcript = (() => {
     return { update, whole, closeUp, node: (container, id) => cache.get(container)?.get(id),
       toggleRender: (wrap) => setRender(wrap, !wrap.querySelector("pre").hidden) };
   }
-  return { create, toolIcon, commandPurpose, markup, reconcile, stableBoundary };
+  return { create, toolIcon, commandPurpose, isCall, markup, reconcile, stableBoundary };
 })();
