@@ -27,7 +27,7 @@ import subprocess
 import threading
 from urllib.parse import unquote
 
-from PySide6.QtCore import QBuffer, QIODevice, QObject, Qt, QTimer, QUrl
+from PySide6.QtCore import QBuffer, QIODevice, QLocale, QObject, Qt, QTimer, QUrl
 from PySide6.QtGui import QIcon
 from PySide6.QtNetwork import QHostAddress
 from PySide6.QtWebSockets import QWebSocketServer
@@ -86,6 +86,23 @@ def notification_permission(origin: str) -> dict:
     private profile opens nothing but the app's own page."""
     return {"profile": {"content_settings": {"exceptions": {"notifications": {
         f"{origin},*": {"setting": 1, "last_modified": "13300000000000000"}}}}}}
+
+
+BROWSER_LANGUAGES = {"en": "en-US", "pt": "pt-BR", "zh": "zh-CN"}  # where the browser has several of the app's one
+
+
+def system_languages() -> list[str]:
+    return QLocale.system().uiLanguages()
+
+
+def browser_language(values) -> str:
+    """What the browser draws by itself (a field for a time, a date or a number, its menus) is in its own language: the app's,
+    then. "": the system's, which is the same one with the ways of its country (a British date), or when none has been
+    chosen yet and the first start asks the browser which to begin with (setup.js)."""
+    language, system = values.get("language") or "en", system_languages()
+    if (language == "en" and not values.get("setup_done")) or (system and system[0].split("-")[0].lower() == language):
+        return ""
+    return BROWSER_LANGUAGES.get(language, language)
 
 
 def prepare_profile(profile: Path, origin: str = ""):
@@ -373,6 +390,8 @@ class WebHost(QObject):
         self.idle.timeout.connect(QApplication.instance().quit)
         self.tray = None
         self.executable, self.extra = "", ()
+        self.switches = lambda: []  # the browser's, as Settings have them when a window opens
+        self.language = lambda: ""
         self.brand = None  # Windows: the app's icon and id on the browser's window (win_identity.py)
         if bridge is not None:
             self.attach(bridge)
@@ -458,6 +477,7 @@ class WebHost(QObject):
         # the browser's own memory of it is lost when its process ends before it writes it out.
         size = window_flags(read_window_state(self.directory), screen_areas())
         prepare_profile(self.profile, self.origin)
+        language = self.language()
         self.browser = subprocess.Popen([
             executable, "--app=" + self.url, f"--user-data-dir={self.profile}", *size,
             "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync",
@@ -465,7 +485,8 @@ class WebHost(QObject):
             "--disable-session-crashed-bubble", "--disable-infobars",
             # Edge answers some ms* flags with a warning bar, so its extras are off through preferences.
             "--disable-features=Translate,TranslateUI,AutofillServerCommunication,MediaRouter", *SEAL_FLAGS,
-            *UNIX_FLAGS, *extra])
+            *UNIX_FLAGS, *([f"--lang={language}"] if language else []), *self.switches(), *extra],
+            env={**os.environ, "LANGUAGE": language} if language and os.name != "nt" else None)
         from .engine.process import WINDOW_PIDS
         WINDOW_PIDS.add(self.browser.pid)  # the desktop tools must not act on the app's own window
         # A browser that never connects would otherwise leave Python running forever.
@@ -549,7 +570,9 @@ def run(settings, start, frontend, icon, executable, screen=False):
     QApplication.instance().setWindowIcon(icon_now)
     host = WebHost(None, frontend, icon_now, resolved_theme(settings), settings.directory, settings.values.get("language") or "en",
                    bool(settings.values.get("less_motion")))
-    host.launch(executable, [] if settings.values["interface_gpu"] else ["--disable-gpu"])
+    host.switches = lambda: [] if settings.values["interface_gpu"] else ["--disable-gpu"]
+    host.language = lambda: browser_language(settings.values)
+    host.launch(executable)
     server = single_instance(settings.directory, host.show_window, lambda: host.bridge is not None and host.bridge.screen.begin())
     try:
         bridge = start()

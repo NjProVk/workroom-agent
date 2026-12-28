@@ -5,8 +5,10 @@ Named to run first: it needs a QApplication, which must exist before other tests
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import threading
+import types
 import urllib.error
 import urllib.request
 
@@ -233,6 +235,35 @@ def test_the_window_is_opened_before_the_app_behind_it_is_loaded(tmp_path, monke
     with pytest.raises(ValueError, match="a broken database"):
         web_host.run(Settings(tmp_path), start, FRONTEND, QIcon(), "chrome")
     assert order == ["window", "app", "closed"]  # no window is left without an app behind it
+
+
+@pytest.mark.parametrize("values, system, told", [
+    ({"language": "ru", "setup_done": True}, "en-US", ["--lang=ru"]),
+    ({"language": "pt", "setup_done": True}, "de-DE", ["--lang=pt-BR"]),
+    ({"language": "en", "setup_done": True}, "ru-RU", ["--lang=en-US"]),
+    ({"language": "en", "setup_done": True}, "en-GB", []),   # the day before the month, as this person writes it
+    ({"language": "en", "setup_done": False}, "ru-RU", []),  # nobody has chosen yet: the first start asks the browser
+    ({"language": "ru", "setup_done": False}, "en-US", ["--lang=ru"])])
+def test_the_browsers_own_fields_speak_the_apps_language(tmp_path, monkeypatch, values, system, told):
+    """11:00 PM and 12/27/2026 stood in a Russian window opened by an English browser."""
+    from PySide6.QtGui import QIcon
+    from PySide6.QtWidgets import QApplication
+    from sim_gui import web_host
+    from sim_gui.services.settings import Settings
+    app = QApplication.instance() or QApplication([])  # noqa: F841
+    settings, opened = Settings(tmp_path), []
+    settings.values.update(values)
+    monkeypatch.setattr(web_host, "system_languages", lambda: [system, "en"])
+    monkeypatch.setattr(web_host.subprocess, "Popen", lambda args, **more: opened.append((args, more)) or types.SimpleNamespace(pid=1, poll=lambda: 0))
+
+    def start():
+        raise ValueError("enough")
+    with pytest.raises(ValueError, match="enough"):
+        web_host.run(settings, start, FRONTEND, QIcon(), "chrome")
+    [(args, more)] = opened
+    assert [one for one in args if one.startswith("--lang")] == told
+    if os.name != "nt":  # there the browser asks the environment
+        assert (more.get("env") or {}).get("LANGUAGE") == (told[0].removeprefix("--lang=") if told else None)
 
 
 def test_closing_the_window_asks_while_only_subagents_work(host):
