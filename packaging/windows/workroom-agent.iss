@@ -28,8 +28,9 @@ SolidCompression=yes
 WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-; An open app is asked to close, so its files can be replaced.
-CloseApplications=yes
+; An open app is asked to close, so its files can be replaced. One that works for a terminal has no window that could be
+; asked: it is ended when it does not go by itself.
+CloseApplications=force
 RestartApplications=no
 ; Each install writes a fresh uninstall log: the previous version's files are removed before it
 ; ([InstallDelete]), and the logs of versions up to 0.7.0 asked to delete the whole install folder.
@@ -94,6 +95,8 @@ Filename: "{app}\runtime\python\pythonw.exe"; Parameters: "-E -s -m sim_gui.serv
 Filename: "{app}\runtime\python\pythonw.exe"; Parameters: "-E -s ""{app}\app\main.py"""; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
+; An app in the tray, or one that a terminal has started, would hold its own files.
+Filename: "{app}\runtime\python\pythonw.exe"; Parameters: "-E -s ""{app}\app\main.py"" --quit"; WorkingDir: "{app}"; Flags: runhidden; RunOnceId: "Quit"
 Filename: "{app}\runtime\python\pythonw.exe"; Parameters: "-E -s -m sim_gui.services.terminal_command remove"; WorkingDir: "{app}\app"; Flags: runhidden; RunOnceId: "TerminalCommand"
 
 [UninstallDelete]

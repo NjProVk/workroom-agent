@@ -135,6 +135,7 @@ def main():
     parser.add_argument("--for-console", action="store_true", help=argparse.SUPPRESS)  # started by one (console_host.py)
     parser.add_argument("--screen", action="store_true",
                         help="Select something on the screen and ask about it, in the app already running if there is one")
+    parser.add_argument("--quit", action="store_true", help="End the app that runs on this data folder, with or without a window (for the uninstaller)")
     # Taken by sim_gui/launch.py before Qt loads; listed here so --help shows it.
     parser.add_argument("--cli", action="store_true",
                         help="The engine's console in this terminal instead of the window (main.py --cli --help: its options)")
@@ -182,8 +183,12 @@ def main():
     if screenless and screen:
         del os.environ["QT_QPA_PLATFORM"]  # what the agents start may show itself there
     directory = args.data_dir or named_folder() or Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation))
+    if args.quit:
+        from .one_app import ask_running_instance
+        return 0 if not ask_running_instance(directory, b"quit") or QLockFile(str(directory / "desktop.lock")).tryLock(20_000) else 1
     directory.mkdir(parents=True, exist_ok=True)
     log_output(directory)
+    starter = sys.stderr  # who has started the app reads there why it does not go on (console/link.py)
     lock = QLockFile(str(directory / "desktop.lock"))
     try:
         settings = Settings(directory, args.engine_path)
@@ -212,7 +217,7 @@ def main():
             lock.unlock()
             return result
         if args.for_console:
-            log_output(directory, whole=True)  # until here the console that started it reads why it could not (console/link.py)
+            log_output(directory, whole=True)
             from .console_host import run_for_consoles
             result = run_for_consoles(settings, lambda: start_bridge(settings), FRONTEND, app_icon, lambda: find_browser(args.browser))
             lock.unlock()
@@ -226,7 +231,8 @@ def main():
         window = Window(settings, args.smoke_test)
     except Exception as exc:
         if args.server or args.for_console:
-            print(f"Workroom Agent: {exc}", file=sys.stderr)
+            for reader in {id(stream): stream for stream in (starter, sys.stderr)}.values():
+                print(f"Workroom Agent: {exc}", file=reader)
         else:
             QMessageBox.critical(None, "Workroom Agent", str(exc))
         return 1
