@@ -402,7 +402,7 @@ class WebhookServer(QObject):
         self.runs[session["id"]] = {"hook": hook["id"], "status": "running", "started": time.time(),
                                     "event": threading.Event(), "first": first, "chat_id": session["id"], "project": str(project),
                                     # What was already changed: the Git step afterwards leaves it out.
-                                    "git_before": changed_files(str(project)) if hook.get("git") in {"commit", "push"} else None}
+                                    "git_before": at_start(str(project)) if hook.get("git") in {"commit", "push"} else None}
         self.bridge.send_message({"id": session["id"], "text": "\n\n".join(parts), "scheduled": "webhook " + hook["name"],
                                   "permission_mode": hook["permission_mode"], "model": hook.get("model") or None, "connection": hook.get("connection") or ""})
         self.bridge.channels.notify("webhook", f"Workroom Agent · {hook['name']}",
@@ -514,12 +514,8 @@ class WebhookServer(QObject):
         project = run.get("project") or hook["project"]  # its own branch's folder, when it has one
 
         def after():
-            steps = []
-            if not failed and hook.get("git") in {"commit", "push"} and (Path(project) / ".git").exists():
-                steps += git_steps(project, f"{hook['name']}: {run['first']}", hook["git"] == "push", run.get("git_before"))
-            if hook.get("after_command") and not failed:
-                steps.append(command(project, hook["after_command"]))
-            return steps
+            return [] if failed else steps_after(project, f"{hook['name']}: {run['first']}", hook.get("git"), run.get("git_before"),
+                                                 [hook["after_command"]] if hook.get("after_command") else [], self.settings.values.get("secret_guard", True))
 
         def done(steps, error):
             steps = steps or ([{"step": "after", "ok": False, "output": str(error)}] if error else [])
@@ -602,30 +598,70 @@ def changed_files(folder: str) -> dict[str, str] | None:
     return found
 
 
-def git_steps(folder: str, message: str, push: bool, before: dict | None = None) -> list[dict]:
-    """What the run changed, in one commit, then the push. Only the run's own files go in: before
-    (changed_files() as the run started) names what was already changed then (the user's own work,
-    files never meant for git), which stays out; a file changed before and by the run stays out
-    too, and the step says so. Nothing of the run's to commit is fine."""
+def head(folder: str) -> str:
+    """The commit the folder is on; "" before the first one."""
+    ok, said = run_shell(folder, ["git", *SAFE_GIT, "rev-parse", "--verify", "-q", "HEAD"], timeout=60)
+    found = re.search(r"\b[0-9a-f]{40,64}\b", said) if ok else None  # its warnings come along
+    return found.group() if found else ""
+
+
+def at_start(folder: str) -> dict | None:
+    """What git sees as a run begins: the files changed already, and the commit it is on. None when git does not say."""
+    files = changed_files(folder)
+    return None if files is None else {"files": files, "head": head(folder)}
+
+
+def keys_in(folder: str, *shown, but=()) -> str:
+    """Where the lines git shows (a diff, a log) hold what looks like a key: "config.py:3 (...)", or "". The agent's own commit
+    asks the user about one (engine/secret_guard.py); here nobody is asked, so it does not go."""
+    from .engine.secret_guard import added, git
+    hits = [hit for hit in added(git(Path(folder), "-c", "core.quotepath=off", *shown, "-U0", "--no-color", "--no-ext-diff") or "") if hit[0] not in but]
+    return ", ".join(f"{path}:{line} ({label})" for path, line, label in list(dict.fromkeys(hits))[:5])
+
+
+KEY = "It would carry what looks like a key: {}. Move it into a file git ignores, such as .env. "
+
+
+def git_steps(folder: str, message: str, push: bool, before: dict | None, keys: bool = True) -> list[dict]:
+    """What the run changed, in one commit, then the push. Only the run's own files go in: before (at_start()) names what
+    was already changed then (the user's own work, files never meant for git), which stays out; a file changed before and
+    by the run stays out too, and the step says so. Nothing of the run's to commit is fine, and then nothing is pushed
+    either: what else is on the branch is the user's. keys: what looks like a key is neither committed nor pushed."""
     steps = []
     now = changed_files(folder)
     if now is None:
         return [{"step": "git status", "ok": False, "output": "Not a git repository, or git did not answer"}]
-    before = before or {}
-    mine = sorted(path for path in now if path not in before)
-    left = sorted(path for path in now if path in before and before[path] != now[path])
+    if before is None:
+        return [{"step": "git status", "ok": False, "output": "Git did not say what was changed already when the run began, so the run's work cannot be told "
+                                                              "from yours. Nothing was committed" + (" or pushed" if push else "")}]
+    files = before["files"]
+    mine = sorted(path for path in now if path not in files)
+    left = sorted(path for path in now if path in files and files[path] != now[path])
     note = ("Left out, changed before the run too: " + ", ".join(left[:20]) + (" …" if len(left) > 20 else "")) if left else ""
     if mine:
-        listed = "\0".join(mine) + "\0"
-        for name, line in (("git add", ["git", *SAFE_GIT, "add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"]),
-                           ("git commit", ["git", *SAFE_GIT, "commit", "-m", message, "--pathspec-from-file=-", "--pathspec-file-nul"])):
-            ok, output = run_shell(folder, line, given=listed)
-            steps.append({"step": name, "ok": ok, "output": "\n".join(part for part in (output, note if name == "git commit" else "") if part)})
-            if not ok:
-                return steps
+        listed, listing = "\0".join(mine) + "\0", ["--pathspec-from-file=-", "--pathspec-file-nul"]
+        ok, output = run_shell(folder, ["git", *SAFE_GIT, "add", "-A", *listing], given=listed)
+        steps.append({"step": "git add", "ok": ok, "output": output})
+        if not ok:
+            return steps
+        found = keys_in(folder, "diff", "--cached", but=files) if keys else ""
+        if found:
+            run_shell(folder, ["git", *SAFE_GIT, "reset", "-q", *listing], given=listed)
+            return [*steps[:-1], {"step": "git commit", "ok": False, "output": KEY.format(found) + "Nothing was committed" + (" or pushed" if push else "")}]
+        ok, output = run_shell(folder, ["git", *SAFE_GIT, "commit", "-m", message, *listing], given=listed)
+        steps.append({"step": "git commit", "ok": ok, "output": "\n".join(part for part in (output, note) if part)})
+        if not ok:
+            return steps
     else:
         steps.append({"step": "git commit", "ok": True, "output": "\n".join(part for part in ("nothing to commit", note) if part)})
-    if push:
+    if push and head(folder) == before["head"]:  # the agent may have committed by itself
+        steps.append({"step": "git push", "ok": True, "output": "nothing new to push"})
+    elif push:
+        found = keys_in(folder, "log", "-p", "HEAD", "--not", "--remotes") if keys else ""
+        if found:
+            return [*steps, {"step": "git push", "ok": False, "output": KEY.format(found) + "Nothing was pushed"}]
+        # The branch goes as it is, and with it what the user had committed and not pushed yet: said.
+        _, count = run_shell(folder, ["git", "rev-list", "--count", before["head"], "--not", "--remotes"]) if before["head"] else (True, "0")
         line = ["git", "push"]
         # A branch never pushed has no upstream: it goes to origin (or the only remote there is)
         # under its own name, and tracks it from then on.
@@ -637,7 +673,20 @@ def git_steps(folder: str, message: str, push: bool, before: dict | None = None)
             if remote:
                 line = ["git", "push", "--set-upstream", remote, "HEAD"]
         ok, output = run_shell(folder, line)
-        steps.append({"step": "git push", "ok": ok, "output": output})
+        along = f"Commits made before the run went along: {count}" if ok and count.isdigit() and int(count) else ""
+        steps.append({"step": "git push", "ok": ok, "output": "\n".join(part for part in (output, along) if part)})
+    return steps
+
+
+def steps_after(folder: str, message: str, git: str | None, before: dict | None, commands: list[str], keys: bool = True) -> list[dict]:
+    """The steps after a run, one after another: the commit, the push, the commands. The first that fails is the last one
+    run: a deploy after a push that did not go would put the old work out."""
+    steps = []
+    if git in {"commit", "push"} and (Path(folder) / ".git").exists():
+        steps += git_steps(folder, message, git == "push", before, keys)
+    for line in commands:
+        failed = next((row["step"] for row in steps if not row["ok"]), "")
+        steps.append({"step": line[:80], "ok": False, "output": f"Not run: {failed} failed"} if failed else command(folder, line))
     return steps
 
 

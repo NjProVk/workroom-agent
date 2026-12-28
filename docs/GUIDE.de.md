@@ -406,6 +406,7 @@ Tastenkürzel ändern Sie in **Einstellungen → Tastenkürzel**. Standard:
 
 - `Enter` sendet eine Nachricht oder eine Ergänzung zur laufenden Aufgabe.
 - `Shift+Enter` fügt eine Zeile ein.
+- `Ctrl+Enter` sendet ebenfalls, egal welche Taste in den Einstellungen steht.
 - `Ctrl+N` startet eine Sitzung im aktuellen Arbeitsbereich.
 - `Ctrl+K` sucht in Sitzungen und ihren Inhalten.
 - `Ctrl+B` blendet die Seitenleiste ein oder aus.

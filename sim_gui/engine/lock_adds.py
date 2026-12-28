@@ -15,7 +15,7 @@ import unicodedata
 
 from agent_sim.core.i18n import t
 from agent_sim.core.permissions import check_tool_permission
-from sim_gui.services.locks import real
+from sim_gui.services.locks import is_folder, real
 
 KIND = "lock_add"
 LINES, LENGTH = 40, 4000  # at once: the user reads every one of them
@@ -195,7 +195,7 @@ class LockAdds:
         anyway, there is nobody to ask, the agent has been trying to get at what is closed."""
         guard = self.guard
         if target is None or lock.source in {"app", "home"} or lock.hide or guard.may(lock, own) or guard.strict is not None or guard.persisted or not guard.attended \
-                or target in self.no or target.is_dir() or not target.parent.is_dir() or not any(target.is_relative_to(root) for root in guard.locks.roots):
+                or target in self.no or is_folder(target) or not is_folder(target.parent) or not any(target.is_relative_to(root) for root in guard.locks.roots):
             return ""
         return kind_of(target.name)
 

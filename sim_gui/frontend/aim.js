@@ -7,7 +7,8 @@ window.Aim = (function aim() {
   const WAIT = 1000;  // until another thing is seen to have come
   const STILL = 8;    // px: a resting hand trembles
   const FINGER = 24;  // px: two touches of one place lie apart
-  const WHEEL = 700;  // what the person's own wheel brought was aimed at
+  const WHEEL = 700;  // what the person's own wheel brought, or their own search, was aimed at
+  const SEARCH = "input[type=search], .search-input, [data-pp-search], #palette-search, #session-search, #model-search, #settings-search";
   const CONTROL = "[data-action], button, summary, select, input, label, a[href], [role=option], [role=menuitem]";
   const WRITTEN = "textarea, input:not([type=checkbox], [type=radio], [type=range], [type=button], [type=submit], [type=file], [type=color])";
 
@@ -40,7 +41,7 @@ window.Aim = (function aim() {
   let at = null;                 // where the pointer was last moved or pressed, and what stood there: { x, y, time, control, what }
   let now = null;                // what stands there now: { control, what, since }
   let touched = null;            // the same as `at` for a finger, which does not rest
-  let turned = -Infinity;        // the wheel's last turn
+  let turned = -Infinity;        // the wheel's last turn, or the last letter typed into a search
   let nowhere = false;           // this press goes nowhere, down to its click
 
   const near = (event, from, by) => Math.hypot(event.clientX - from.x, event.clientY - from.y) <= by;
@@ -116,6 +117,7 @@ window.Aim = (function aim() {
     if (own) Object.assign(at, found);
   });
   listen("wheel", (event) => { turned = moved = event.timeStamp; });
+  listen("input", (event) => { if (event.target.matches?.(SEARCH)) turned = event.timeStamp; });
   // Back from elsewhere: whatever stands there is seen anew.
   document.documentElement.addEventListener("pointerleave", () => { at = null; left(); });
   window.addEventListener("focus", () => { at = null; });

@@ -19,7 +19,7 @@ import os
 from pathlib import Path
 import re
 
-from sim_gui.services.locks import covered, fold, plain, real
+from sim_gui.services.locks import covered, elsewhere, fold, foreign, is_folder, plain, real, there
 
 # Commands that say a file is there, how large it is, or name it without opening it.
 LOOKING = {"ls", "dir", "gci", "get-childitem", "stat", "test", "[", "[[", "test-path", "get-item", "gi", "realpath", "readlink", "basename",
@@ -58,6 +58,9 @@ BYTES = re.compile(r"\\x([0-9a-fA-F]{2})|\\u00([0-9a-fA-F]{2})|\\([0-7]{3})")
 BASE64 = re.compile(r"[A-Za-z0-9+/]{8,}={0,2}")
 SPLIT = re.compile(r"[\s;&|<>()\[\]{},=\"'`!]+")
 PIECES = re.compile(r"[\s\"'`]+")
+# An address of a site names no file, though its "//site/page" reads as a folder another computer shares. It ends where a
+# shell may begin something else.
+ADDRESS = re.compile(r"(?i)(?<![a-z0-9+.-])(?!file:)[a-z][a-z0-9+.-]+://[\w.~%/+:@\[\]-]*")
 WRITING = re.compile(r"(?<![<>=])(?:\d|&)?>{1,2}\|?\s*(\"[^\"]+\"|'[^']+'|[^\s;&|<>]+)")
 
 
@@ -265,7 +268,7 @@ class CommandReader:
             try:
                 target = real(word, place)
                 lock = self.locks.of(target)
-                if lock is not None and (gone or target.exists() or self.locks.built_in(target) is not None):  # the app's own: not to be made either
+                if lock is not None and (gone or there(target) or self.locks.built_in(target) is not None):  # the app's own: not to be made either
                     return lock
             except (OSError, ValueError, RuntimeError):
                 continue
@@ -275,12 +278,13 @@ class CommandReader:
         seen = set()
         for word in [*PIECES.split(line), *SPLIT.split(line), *re.findall(r"\"([^\"]+)\"|'([^']+)'", line)]:
             word = next((part for part in word if part), "") if isinstance(word, tuple) else word
+            address = re.match(r"(?i)https?://(?:localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)(?::\d+)?/([^?#]+)", word)
+            word = ADDRESS.sub(" ", word)
             forms = {word}
             if "=" in word or "@" in word or ":" in word:  # if=.env, file=@.env, HEAD:.env, -v C:\x:/y
                 forms.update(re.split(r"[=@]", word))
                 forms.update([word.partition(":")[2], word.partition(":")[0], word.rpartition(":")[2], word.rpartition(":")[0],
                               word.lstrip(":").partition(":")[2]])
-            address = re.match(r"(?i)https?://(?:localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)(?::\d+)?/([^?#]+)", word)
             if address:
                 forms.add(address.group(1))
             if re.match(r"-[A-Za-z]\S", word):
@@ -300,6 +304,9 @@ class CommandReader:
     def pattern(self, word: str, places, code: bool):
         """The closed files a pattern of the line takes in: cat .e*, type *.pem, open(glob('*env')[0])."""
         text = fold(plain(word)).replace("\\", "/")
+        if text[1:3] == ":/":  # a network disk (Z:) is known by the shared folder it leads to
+            disk = os.path.realpath(text[:3])
+            text = fold(disk).replace("\\", "/").rstrip("/") + text[2:] if elsewhere(disk) and not foreign(disk) else text
         if set(text) <= set("*./?") and code and "/" not in text:
             return  # a pattern of code or of a multiplication, not of files
         text = re.sub(r"\[\^", "[!", text)
@@ -336,6 +343,7 @@ class CommandReader:
             return
         folders = []
         for word in dict.fromkeys([*PIECES.split(line), *SPLIT.split(line)]):
+            word = ADDRESS.sub(" ", word)
             forms = [word, word.rpartition(":")[0], word.partition(":")[0], word.partition("=")[2]]
             for form in forms:
                 form = form.strip("\"'(),;")
@@ -344,7 +352,7 @@ class CommandReader:
                 for place in places:
                     try:
                         target = real(form, place)
-                        if target.is_dir():
+                        if is_folder(target):
                             folders.append(target)
                     except (OSError, ValueError, RuntimeError):
                         continue

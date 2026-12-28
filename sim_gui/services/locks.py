@@ -160,9 +160,28 @@ def absolute(rule: str) -> str:
     return rule[1:] if rule.startswith("//") else ""
 
 
-def elsewhere(path: str) -> bool:
+SHARES = set()  # the shared folders of other computers (a network disk, Z:) with a project of the user's, or a file they closed
+
+
+def elsewhere(path) -> bool:
     """A path on another computer: only asking Windows about it would offer that computer the user's login."""
     return NT and PureWindowsPath(path).drive.startswith(("\\\\", "//"))
+
+
+def foreign(path) -> bool:
+    """A path on another computer where nothing of the user's is known to lie: what a tool was given, or the rest of an address
+    (https://site/page). It is not looked at, or that computer is offered the login, and one that says nothing holds
+    the call for up to 21 seconds a look. Only its name counts."""
+    return elsewhere(path) and fold(PureWindowsPath(path).drive).replace("/", "\\") not in SHARES
+
+
+def there(path) -> bool:
+    """Whether a file is there; one that is not looked at is taken for there."""
+    return foreign(path) or os.path.exists(path)
+
+
+def is_folder(path) -> bool:
+    return not foreign(path) and os.path.isdir(path)
 
 
 def real(path, base) -> Path:
@@ -181,6 +200,8 @@ def real(path, base) -> Path:
 
 def identity(path):
     """What two names of one file (a hard link) have in common."""
+    if foreign(path):
+        return None
     try:
         stat = os.stat(path)
     except (OSError, ValueError):
@@ -279,6 +300,11 @@ class LockList:
             except (OSError, ValueError, AttributeError, TypeError):
                 self.broken = True
             self.stamp = self.stamp_now()
+            self.known_shares()
+
+    def known_shares(self):
+        places = [*map(str, self.roots), *(os.path.realpath(whole) for row in self.rules if (whole := absolute(row["rule"])))] if NT else []
+        SHARES.update(fold(PureWindowsPath(place).drive).replace("/", "\\") for place in places if elsewhere(place))
 
     def stamp_now(self):
         try:
@@ -311,6 +337,7 @@ class LockList:
         with self.lock:
             self.rules = [clean_rule(row) for row in rows]
             self.save()
+            self.known_shares()
             self.known.clear()
             self.walked_at = 0.0
 
@@ -448,13 +475,13 @@ class LockList:
         name = self.told(relative, target)
         if self.broken and inside:
             return Lock(name, "", "nobody", False, False, "app", target)
-        is_dir = target.is_dir()
+        is_dir = is_folder(target)
         found = []
         for row in self.rules:
             rule = row["rule"]
             whole = absolute(rule)
             if whole:
-                place = whole if WILD.search(whole) else os.path.realpath(whole)
+                place = whole if WILD.search(whole) or foreign(whole) else os.path.realpath(whole)
                 hit = bool(covered(["/" + Path(place).as_posix().lstrip("/")], target.as_posix().lstrip("/"), is_dir))
             else:
                 hit = bool(covered([rule], relative, is_dir))
@@ -691,6 +718,8 @@ class ChatLocks(LockList):
     def about(self, target: Path) -> list[tuple[LockList, Path]]:
         """(a list that has a say about a file, the file as that list knows it)."""
         lists, folder, now = self.beside(), target.parent, time.monotonic()
+        if foreign(target):  # no project and no ignore file of the user's lies there: only a lock by a whole path has a say
+            return [(one, target) for one in lists if any(absolute(row["rule"]) for row in one.rules)]
         held = self.says.get(folder)
         if held is None or held[0] < now:  # a search asks about every file of a folder
             if len(self.says) > 20_000:
@@ -780,7 +809,7 @@ class ChatLocks(LockList):
         for one, place in self.about(target):
             one.fresh()
             lock = one.by_list(place)
-            if lock is None and one.home_lock["on"] and target.is_file():
+            if lock is None and one.home_lock["on"] and not foreign(target) and target.is_file():
                 # All of that project is closed: only models of the user's own work there.
                 lock = Lock(target.as_posix(), "", "own", True, False, "home", target)
             found.append(lock)

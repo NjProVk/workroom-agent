@@ -406,6 +406,7 @@ Modifiez les combinaisons dans **Paramètres → Raccourcis clavier**. Par défa
 
 - `Enter` envoie un message ou une précision sur la tâche actuelle.
 - `Shift+Enter` insère une nouvelle ligne.
+- `Ctrl+Enter` envoie aussi, quelle que soit la touche choisie dans les paramètres.
 - `Ctrl+N` ouvre une nouvelle session dans l’espace courant.
 - `Ctrl+K` cherche dans les sessions et leurs contenus.
 - `Ctrl+B` masque ou affiche la barre latérale.

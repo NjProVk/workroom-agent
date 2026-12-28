@@ -896,6 +896,7 @@ def test_a_turn_that_runs_does_not_speak_every_second(page, view, places):  # no
         frame.locator(place).first.focus()
         if view == "lanes" and place == ".row[data-live]":
             frame.locator(place).first.press("Enter")  # chosen: its words stand under the strips as well
+            expect(frame.locator(".unseen[role=status]")).not_to_have_text("")  # and are said, once
         page.wait_for_timeout(200)
         block.evaluate("""() => { const held = document.activeElement; window.heard = [];
           window.watch?.disconnect();

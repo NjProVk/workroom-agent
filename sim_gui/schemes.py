@@ -554,8 +554,8 @@ class SchemeRunner(QObject):
                # that a new round replaced; what it waits for now, and how long it waited so far (rests).
                "round": 1, "seen": [], "loop_end": None, "old_chats": [], "holds": {}, "idle": {"by": [], "since": None, "total": 0.0}}
         if scheme["after"].get("git") in {"commit", "push"}:
-            from .webhooks import changed_files
-            run["git_before"] = changed_files(project)  # already changed: the Git step leaves it out
+            from .webhooks import at_start
+            run["git_before"] = at_start(project)  # already changed: the Git step leaves it out
         self.runs[run_id] = run
         if callable((origin or {}).get("started")):
             origin["started"](run)
@@ -1035,14 +1035,9 @@ class SchemeRunner(QObject):
         after = scheme["after"]
 
         def steps():
-            from .webhooks import command, git_steps
-            rows = []
-            if status == "done" and after["git"] in {"commit", "push"} and (Path(run["project"]) / ".git").exists():
-                rows += git_steps(run["project"], f"{scheme['name']}: {run.get('title') or run['task'].splitlines()[0][:60]}",
-                                  after["git"] == "push", run.get("git_before"))
-            for line in after.get("commands") or [] if status == "done" else []:
-                rows.append(command(run["project"], line))
-            return rows
+            from .webhooks import steps_after
+            return [] if status != "done" else steps_after(run["project"], f"{scheme['name']}: {run.get('title') or run['task'].splitlines()[0][:60]}",
+                                                           after["git"], run.get("git_before"), after.get("commands") or [], self.settings.values.get("secret_guard", True))
 
         def done(rows, error):
             rows = rows or ([{"step": "after", "ok": False, "output": str(error)}] if error else [])

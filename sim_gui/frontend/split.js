@@ -184,7 +184,7 @@ window.SplitView = (function splitView() {
       saving = setTimeout(() => keepDraft(chat, state.drafts[chat].text), 600);
     });
     document.addEventListener("keydown", (event) => {
-      if (event.target?.id === "split-prompt" && event.key === "Enter" && !event.shiftKey && !isBusy()) {
+      if (event.target?.id === "split-prompt" && host.sends(event) && !isBusy()) {
         event.preventDefault();
         send();
       }

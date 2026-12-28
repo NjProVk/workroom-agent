@@ -388,6 +388,9 @@
   /* Enter in a field of one line there presses the form's main button; so it does in a small window (a chat's name, a workspace). */
   const saveOf = (target) => target.matches("input:not([type=checkbox], [type=radio], [readonly], .search-input)") &&
     target.closest(`${FORM_BOX}, #modal-root .compact-modal`)?.querySelector(".btn.primary");
+  /* Ctrl+Enter does it from a text of several lines as well, where Enter begins a line. */
+  const doneOf = (target) => target.matches("textarea, input") &&
+    target.closest(`${FORM_BOX}, .memory-editor, .queue-form, .watch-say, .watch-form, .fd-form, .modal-overlay .compact-modal`)?.querySelector(".btn.primary:not(:disabled)");
   function closeSettingsForm(target) {
     const main = $("#settings-main");
     if (!main || !target?.closest?.("#settings-main") || !target.closest("input, textarea, select, button, summary")) return false;
@@ -943,7 +946,7 @@
     $("#composer-hint").textContent = waiting
       ? t(state.pendingSend ? "sendPending" : "sentPending").replace("{seconds}", (waiting.delay / 1000).toLocaleString(state.settings.language || "en"))
       : copying.has(draftKey()) ? t("preparingCopy") : t(running ? "steerHint" : "composerHint")
-      .replace(/^Enter/, controls.shortcutsOf("send"));
+      .replace(/^Enter/, controls.shortcutsOf("send", false));
     // The agent's suggestion for the next message (Settings -> Agent): greyed out in the empty
     // box; Tab puts it in.
     const suggestion = !$("#prompt").value ? answerSuggestion() : "";
@@ -1602,7 +1605,7 @@
   const workbench = Workbench.create({ messageNode: (id) => transcript.node($("#messages"), id), state, rpc, t, escape, icon, toast, popover, closePopover, renderSettings,
     applySettings, unsavedSettings: () => settingsChanged(), saveSettings: () => saveSettings(false, true), used: (id) => loose.delete(id), revealMessage, ask, openSettings: (tab) => settingsModal(tab) });
   const split = SplitView.create({ state, rpc, t, escape, icon, toast, transcript, folderName, selectSession: (id) => selectSession(id),
-    isBusy: () => false, closePopover: () => closePopover(), subagentWrite: () => subagentWrite, chatModel, engineRpc, keepDraft: (id, text) => keepDraft(id, text),
+    isBusy: () => false, sends: (event) => controls.shortcut(event) === "send", closePopover: () => closePopover(), subagentWrite: () => subagentWrite, chatModel, engineRpc, keepDraft: (id, text) => keepDraft(id, text),
     agentReady, agentTranscript, subagentInfo: (agent) => [subagentStats(agent), subagentActions(agent)], paneSide: () => access.side("split_side") });
   // The chat's console, quoting and links in the chat, statistics, voice input.
   // A new chat has its console before its first message, by its folder (the draft's key).
@@ -7590,6 +7593,13 @@
       // Enter right after one that has left is the same press twice.
       sendKey();
       return;
+    }
+    if (command === "send" && (event.ctrlKey || event.metaKey) && !event.defaultPrevented) {
+      const done = doneOf(event.target);
+      if (done) {
+        event.preventDefault();
+        return void done.click();
+      }
     }
     // Between messages and tabs (Settings -> Appearance): the key is left alone when switched off.
     if (/^(message|tab)-(next|previous)$/.test(command || "")) {
