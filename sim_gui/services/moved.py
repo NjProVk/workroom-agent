@@ -29,12 +29,12 @@ def within(path, folder) -> str | None:
 
 def carried(value, old, new):
     """The same with every path inside the folder old leading into the folder new, and what stands after it left as it is. A text
-    that speaks of the folder is no path."""
+    that speaks of the folder is no path. What is in new already (a folder inside old) stays there."""
     if isinstance(value, dict):
         return {key: carried(one, old, new) for key, one in value.items()}
     if isinstance(value, list):
         return [carried(one, old, new) for one in value]
-    if not isinstance(value, str) or "\n" in value or within(value, old) is None:
+    if not isinstance(value, str) or "\n" in value or within(value, old) is None or within(new, old) and within(value, new) is not None:
         return value
     return (_plain(new) if os.name == "nt" and "/" in value and "\\" not in value else str(new)) + value[len(_plain(old)):]
 
@@ -144,6 +144,12 @@ def close(data, old, new, stays=False) -> None:
     atomic_json(after / "locks.json", {**kept, "project": str(new)})
     if not stays:
         folders.remove(before)
+
+
+def alive(chats) -> set[str]:
+    """The working copies of these chats whose repository is where it was: it did not move, whatever the project does."""
+    roots = {row["worktree"]["root"] for row in chats if row.get("worktree")}
+    return {root for root in roots if worktrees.git(root, "rev-parse", "--git-dir", timeout=30)[0]}
 
 
 def branches(chats) -> None:

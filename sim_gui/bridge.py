@@ -1843,17 +1843,21 @@ class Bridge(QObject):
             except ValueError:  # or a chat of it is at work
                 self.keep_closed([(old, new)])
                 self.forget_stores(new)
-        if inside := self.places.inside(folder):
-            self.keep_closed(inside)
-            self.forget_stores(folder, *(new for _old, new in inside))
+        renamed = self.places.inside(folder)
+        if now := self.places.now(folder):  # this is another folder with the name of the one that was here
+            renamed.append((folder, now))
+        if renamed:
+            self.keep_closed(renamed)
+            self.forget_stores(folder, *(new for _old, new in renamed))
         self.places.see([folder])
 
     def keep_closed(self, renamed):
         """The locks hold in the new places of these folders before anybody says that the projects are there."""
         from .services import moved
         for old, new in renamed:
-            if self.places.closes(old, new):
+            if not self.places.is_closed(old, new):
                 moved.close(self.settings.directory, old, new, True)
+                self.places.closed(old, new)
 
     def forget_stores(self, *folders):
         """What is held in memory of these projects' locks and libraries is read from the disk again."""
@@ -1909,18 +1913,25 @@ class Bridge(QObject):
             self.stop_process(row["id"])
             self.terminal_host.forget(row["id"])
         data = self.settings.directory
-        stores = moved.places(data, old, [answer_checks.home(row) for row in chats])
+        stores = {place for place in moved.places(data, old, [answer_checks.home(row) for row in chats]) if moved.carried(place, old, new) != place}
+        alive = set()
 
         def work():  # first what must not be left behind: the chats go on only once the locks are there
             for place in sorted(stores, key=len):
                 moved.project_stores(data, place, moved.carried(place, old, new))
+            alive.update(moved.alive(chats))
 
         def there(_done):
             self.forget_stores(*stores, *(moved.carried(place, old, new) for place in stores))
             self.places.forget(old)
             self.places.see([new])
             for row in chats:
-                moved.chat(row, old, new)
+                branch = row.get("worktree") or {}
+                repo = branch.get("repo") if branch.get("root") in alive else None  # its branch is in the old place still
+                if not moved.chat(row, old, new):
+                    continue
+                if repo:
+                    row["worktree"]["repo"] = repo
                 if row.get("messages"):
                     row["folder_moved"] = {"from": old, "to": new}  # said to the agent with the next message
                 self.mark(row, True)
@@ -3253,8 +3264,8 @@ class Bridge(QObject):
         if not text or len(text) > 250000:
             raise ValueError("Enter a message shorter than 250,000 characters")
         if self.taken and args.get("id") and (home := answer_checks.home(self.session(args["id"]))) in self.taken:
-            self.taken.discard(home)  # the user goes on with the folder that is there now
-            self.places.see([home])
+            self.taken.discard(home)
+            self.follow(home)  # the user goes on with the folder that is there now
         # /goal (the app's own command, not the engine's): status and clear need no turn.
         goal = goals.parse(text) if not args.get("automatic") else None
         if goal is not None and goal[0] != "set":

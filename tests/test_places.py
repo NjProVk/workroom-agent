@@ -26,7 +26,9 @@ def test_a_renamed_folder_is_found_beside_its_old_place_and_under_a_renamed_one_
     (two / "c.py").unlink()  # and worked in since
     assert known.now(shop) == str(two) and known.before(tmp_path / "work" / "blog") == [] and known.inside(tmp_path / "work" / "blog") == []
     assert known.before(two) == known.before(two / "deep") == known.inside(tmp_path / "work") == [(str(shop), str(two))]
-    assert [known.closes(shop, two) for _ in range(2)] == [True, False] and not Places(tmp_path).closes(shop, two)
+    assert not known.is_closed(shop, two)
+    known.closed(shop, two)
+    assert known.is_closed(shop, two) and Places(tmp_path).is_closed(shop, two) and not known.is_closed(shop, tmp_path)
     three = (tmp_path / "work").rename(tmp_path / "projects") / "shop-2"
     three.rename(three.with_name("shop"))
     assert known.now(shop) == str(tmp_path / "projects" / "shop")

@@ -146,18 +146,27 @@ def test_while_a_chat_of_it_is_at_work_only_what_is_closed_comes_along(desk):
     spin_until(app, lambda: not bridge.tasks)
 
 
-def test_another_folder_took_the_name(desk):
+@pytest.mark.parametrize("how", ["a look", "a new chat", "goes on"])
+def test_another_folder_took_the_name(desk, how):
     app, bridge, chats, old, new = desk
     bridge.settings.values["locks_enabled"] = True
     Path(old).mkdir()
     Path(old, "app.py").write_text("another", encoding="utf-8")
     there = lambda: ask(app, bridge, "folder_there", id=chats[0]["id"])["result"]  # noqa: E731
     assert there() == {"path": old, "now": new, "taken": True}
-    bridge.look_at_places()  # what is closed is closed in both, whichever of them the project is in
-    spin_until(app, lambda: not bridge.tasks)
+    if how == "a look":
+        bridge.look_at_places()
+        spin_until(app, lambda: not bridge.tasks)
+    if how == "a new chat":
+        bridge.settings.values["worktree_mode"] = "off"
+        fresh = bridge.send_message({"text": "Hello"})
+        bridge.stop_process(fresh["id"])
+    if how == "goes on":
+        bridge.send_message({"id": chats[0]["id"], "text": "Go on here"})
+        chats[0]["status"] = "idle"
+    # What is closed is closed in both, whichever of them the project is in.
     assert all(bridge.lock_desk.check(place, {"path": str(Path(place, "app.py"))})["lock"] for place in (old, new))
-    bridge.send_message({"id": chats[0]["id"], "text": "Go on here"})
-    assert there() is None and chats[0]["project"] == old
+    assert (there() is None) is (how != "a look") and chats[0]["project"] == old
     chats[0]["status"] = "idle"
     bridge.stop_process(chats[0]["id"])
 
@@ -172,6 +181,35 @@ def test_the_project_goes_to_another_folder_at_the_users_word_and_from_a_wrong_o
         assert chats[0]["project"] == place and bridge.lock_desk.check(place, {"path": str(Path(place, "app.py"))})["lock"]
     assert [note["title"] for note in project_notebook(tmp_path / "data", new).all()] == ["Mugs"] and len(bridge.library.shelf(new).docs()) == 1
     assert "where it was" in ask(app, bridge, "folder_moved", id=chats[0]["id"], folder=new)["error"]
+
+
+def test_a_project_goes_into_a_folder_of_its_own_and_a_chat_there_stays(desk):
+    app, bridge, chats, old, new = desk
+    os.rename(new, old)
+    deep = str(Path(old, "web"))
+    bridge.settings.values["locks_enabled"] = True
+    chats[1]["project"] = deep
+    bridge.lock_desk.list(deep).set_rules([{"rule": "/index.html", "who": "nobody"}])
+    assert ask(app, bridge, "folder_moved", id=chats[0]["id"], folder=deep)["error"] is None
+    assert [chat["project"] for chat in chats[:2]] == [deep, deep] and "folder_moved" not in chats[1]
+    assert {row["rule"] for row in bridge.lock_desk.list(deep).rules} == {"/index.html", "/app.py"}
+    os.rename(old, new)
+
+
+def test_a_branch_stays_with_its_repository_when_the_project_goes_to_another_one(desk, tmp_path):
+    """A clone elsewhere has none of the chats' branches."""
+    app, bridge, chats, old, new = desk
+    os.rename(new, old)
+    clone, chat = tmp_path / "clone", chats[2]
+    git(tmp_path, "clone", "-q", old, str(clone))
+    Path(chat["worktree"]["root"], "new.py").write_text("n = 1\n", encoding="utf-8")
+    assert ask(app, bridge, "folder_moved", id=chat["id"], folder=str(clone))["error"] is None
+    assert chat["worktree"]["project"] == str(clone.resolve()) and chat["worktree"]["repo"] == old
+    ask(app, bridge, "session_action", id=chat["id"], action="delete")
+    assert ask(app, bridge, "trash_work", id=chat["id"])["result"][0]["loose"]
+    ask(app, bridge, "trash_purge", id=chat["id"], work="keep")
+    assert git(old, "show", chat["worktree"]["branch"] + ":new.py") == "n = 1\n"
+    os.rename(old, new)
 
 
 def test_the_agent_hears_of_it_with_the_next_message(desk):

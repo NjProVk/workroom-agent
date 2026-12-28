@@ -72,15 +72,15 @@ class Places:
         with self.lock:
             self.keep({name: row for name, row in self.rows.items() if name != key(folder)})
 
-    def closes(self, old, new) -> bool:
-        """Whether the locks of the folder that was renamed are still to be put on it in its new place. Once is enough: what the user
-        opens there later stays open."""
+    def is_closed(self, old, new) -> bool:
+        """The locks of the folder that was renamed have been put on it in its new place. Once is enough: what the user opens there
+        later stays open."""
+        return self.rows.get(key(old), {}).get("closed") == str(new)
+
+    def closed(self, old, new):
         with self.lock:
-            row = self.rows.get(key(old))
-            if row is None or row.get("closed") == str(new):
-                return False
-            self.keep({**self.rows, key(old): {**row, "closed": str(new)}})
-            return True
+            if row := self.rows.get(key(old)):
+                self.keep({**self.rows, key(old): {**row, "closed": str(new)}})
 
     def before(self, folder) -> list[tuple[str, str]]:
         """[(its path of then, its path of now)] when this folder, or one above it, is a project known under a path it has left."""
