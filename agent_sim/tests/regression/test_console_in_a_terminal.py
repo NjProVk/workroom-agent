@@ -133,3 +133,28 @@ def test_the_terminal_is_as_it_was_afterwards(tmp_path):
         console.send("\x03")
         console.exit_code()
         assert termios.tcgetattr(console.terminal)[:4] == before[:4]
+
+
+def test_another_folder_in_one_console_moves_no_other(tmp_path):
+    first, second, third = (tmp_path / name for name in ("first", "second", "third"))
+    for folder in (first, second, third):
+        folder.mkdir()
+    with Console(tmp_path, played(), work=first) as one, Console(tmp_path, played(), work=second) as two:
+        one.ready(), two.ready()
+        assert one.shows("first") and two.shows("second")  # each says where it works
+        two.send(f"/set-project {third}\r")
+        assert two.shows("For this console only")
+        one.send("write a file\r")
+        assert one.shows("Run it?")
+        time.sleep(0.3)
+        one.send("y\r")
+        assert one.shows("Done with it.")
+        assert (first / "hello.py").is_file() and not (third / "hello.py").exists()
+        with Console(tmp_path, played(), work=second) as later:
+            later.ready()
+            later.send("write a file\r")
+            assert later.shows("Run it?")
+            time.sleep(0.3)
+            later.send("y\r")
+            assert later.shows("Done with it.")
+        assert (second / "hello.py").is_file() and not (third / "hello.py").exists()

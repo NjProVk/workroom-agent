@@ -366,6 +366,8 @@ async def run_loop(
         + think_info
         + dbg_info
     )
+    from agent_sim.core.project_path import shown_folder
+    print("[Agent Sim] " + t("console.folder", path=shown_folder()))
     print(
         "Type a message and Enter.\n"
         + t("keys.hint") + "\n"
@@ -767,6 +769,9 @@ def main():
 
                 print(f"[Agent Sim] Cmd-allow list: {', '.join(list_cmd_allow())}")
 
+            # /set-project moves this console alone: the folder it tells its MCP servers of is kept in its own session.
+            from agent_sim.core import paths, tool_results
+            paths.configure(own_project=tool_results.get_session_dir(create=False) / "project.txt")
             control = RunControl()
             mode = None
 

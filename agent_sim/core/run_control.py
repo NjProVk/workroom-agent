@@ -161,6 +161,10 @@ class RunControl:
         elif self.ctx_used > 0:
             parts.append(("class:toolbar-sep", "│"))
             parts.append(("class:toolbar-ctx", f" in {self.ctx_used:,} tok "))
+        if not self.running:
+            from agent_sim.core.project_path import shown_folder
+            parts.append(("class:toolbar-sep", "│"))
+            parts.append(("class:toolbar-hint", f" {shown_folder(60)} "))
         if self.running:
             parts.append(("class:toolbar-sep", "│"))
             hint = self.status_text or t("keys.hint")

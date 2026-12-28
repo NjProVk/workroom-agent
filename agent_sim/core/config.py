@@ -175,27 +175,10 @@ def get_chroma_path() -> Path:
 
 
 def get_files_base_path() -> Path:
-    """The folder the agent works in: the setting, else the one /set-project chose last (shared
-    with MCP child processes), else the folder the console was started from."""
-    from agent_sim.core.project_path import get_runtime_project_file
-
+    """The folder the agent works in: the setting (/set-project changes it for this console), else the
+    folder the console was started from. Never the engine's own: the agent would be editing itself."""
     s = get_settings()
-    if s.files_base_path:
-        return Path(s.files_base_path).resolve()
-
-    project_file = get_runtime_project_file()
-    try:
-        if project_file.is_file():
-            text = project_file.read_text(encoding="utf-8").strip()
-            if text:
-                p = Path(text).expanduser().resolve()
-                if p.is_dir():
-                    return p
-    except OSError:
-        pass
-
-    # Never the engine's own folder: the agent would be editing itself.
-    return Path.cwd().resolve()
+    return Path(s.files_base_path).expanduser().resolve() if s.files_base_path else Path.cwd().resolve()
 
 
 @lru_cache(maxsize=1)

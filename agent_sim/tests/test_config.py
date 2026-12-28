@@ -43,15 +43,38 @@ def test_without_a_project_the_agent_works_where_it_was_started(ini, tmp_path, m
     assert config.get_files_base_path() != paths.ENGINE_DIR
 
 
-def test_set_project_is_remembered_in_the_runtime_project_file(ini, tmp_path):
-    from agent_sim.core.project_path import set_files_base_path
+def test_set_project_moves_one_console_and_tells_its_mcp_servers(ini, tmp_path, monkeypatch):
+    from agent_sim.core.project_path import get_runtime_project_file, resolve_project_dir, set_files_base_path
 
-    project = tmp_path / "work"
-    project.mkdir()
+    here, project = tmp_path / "here", tmp_path / "work"
+    here.mkdir(), (project / "inside").mkdir(parents=True)
+    monkeypatch.chdir(here)
+    paths.configure(own_project=tmp_path / "session" / "project.txt")
     set_files_base_path(project)
-    assert paths.runtime_project_file().read_text(encoding="utf-8") == str(project.resolve())
-    config.get_settings.cache_clear()
     assert config.get_files_base_path() == project.resolve()
+    assert get_runtime_project_file().read_text(encoding="utf-8") == str(project.resolve())
+    assert resolve_project_dir() == project.resolve()  # what an MCP server it started finds
+    set_files_base_path("inside")  # goes on from there, as cd does
+    assert config.get_files_base_path() == (project / "inside").resolve()
+
+    # Another console, open already or opened later: it stays in the folder it was started from.
+    for name in ("AGENT_SIM_PROJECT_FILE", "MCP_FILES_BASE_DIR", "AGENT_SIM_FILES_BASE_PATH"):
+        monkeypatch.delenv(name)
+    paths.configure(own_project=tmp_path / "another session" / "project.txt")
+    config.get_settings.cache_clear()
+    assert config.get_files_base_path() == here.resolve()
+
+
+def test_the_folder_is_shown_short(ini, tmp_path, monkeypatch):
+    from agent_sim.core.project_path import shown_folder
+
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    (tmp_path / "work" / "a project with a long name").mkdir(parents=True)
+    for folder, shown in ((tmp_path, "~"), (tmp_path / "work", str(Path("~") / "work"))):
+        monkeypatch.chdir(folder)
+        assert shown_folder() == shown
+    monkeypatch.chdir(tmp_path / "work" / "a project with a long name")
+    assert shown_folder(10) == "…long name"
 
 
 def test_paths_follow_agent_sim_home(monkeypatch, tmp_path):
