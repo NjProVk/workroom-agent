@@ -10,7 +10,7 @@ from playwright.sync_api import expect  # noqa: E402
 
 from sim_gui.services import memory_file, strong_model  # noqa: E402
 from sim_gui.services.notebook import TASK, Notebook, project_notebook  # noqa: E402
-from test_frontend import open_page  # noqa: E402
+from test_frontend import away, open_page  # noqa: E402
 from test_interface_additions import setting  # noqa: E402
 from test_memory_hub import ago  # noqa: E402
 from test_qt_bridge import bridge_with_chat, spin_until  # noqa: E402
@@ -153,6 +153,12 @@ def test_a_term_is_changed_by_a_press(desk):
 def test_what_is_outdated_goes_to_the_past_and_back(desk):
     page = desk.page
     desk.open()
+    desk.card("Старый сервер сборки").locator('[data-action="memory-old"]').click()
+    expect(desk.card("Старый сервер сборки")).to_have_count(0)
+    # At once, from the message itself: the next card has come to where this one was.
+    page.locator("#toasts .toast").get_by_role("button", name="Вернуть").click()
+    expect(desk.card("Старый сервер сборки")).to_have_count(1)
+    assert desk.shared.get("Старый сервер сборки")
     desk.card("Старый сервер сборки").locator('[data-action="memory-old"]').click()
     expect(desk.card("Старый сервер сборки")).to_have_count(0)
     desk.tab("past")
@@ -388,7 +394,9 @@ def test_the_line_is_quiet_until_it_is_opened(desk):
     expect(rows.nth(1).locator("button")).to_have_text(["Показать", "Устарело"])
     rows.first.locator('[data-what="hide"]').click()
     expect(rows.first).to_contain_text("в этом проекте не предлагается")
+    away(page)
     rows.first.locator('[data-what="show"]').click()
+    away(page)
     rows.first.locator('[data-what="old"]').click()
     expect(rows.first).to_contain_text("в «Прежних»")
     assert desk.shared.get("Отчёты любит короткие") is None

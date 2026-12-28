@@ -47,7 +47,7 @@ window.Layers = { create(host) {
     const [mark, words] = STATES[row.state], about = `data-id="${escape(id)}" data-chat="${escape(chat)}"`, title = row.title || wordsOf(chat, id).slice(0, 300) || t("layerUntitled");
     const button = (action, ic, label) => `<button type="button" class="icon-button small" data-action="${action}" ${about} title="${escape(label)}" aria-label="${escape(label)}">${icon(ic)}</button>`;
     const signs = row.state === "out" ? "" : Way.ltr(`<b class="added">+${row.plus}</b>${row.minus ? ` <b class="removed">−${row.minus}</b>` : ""}`);
-    const step = (to, label, ic) => `<button type="button" class="variant-step" data-action="layer-variant" ${about} data-number="${to}" title="${escape(t(label))}" aria-label="${escape(t(label))}"${there(row) && to > 0 && to <= row.variants ? "" : " disabled"}>${icon(ic)}</button>`;
+    const step = (to, label, ic) => `<button type="button" class="variant-step" data-action="layer-variant" ${about} data-to="${to}" title="${escape(t(label))}" aria-label="${escape(t(label))}"${there(row) && to > 0 && to <= row.variants ? "" : " disabled"}>${icon(ic)}</button>`;
     const touched = Object.entries(row.touched || {}).filter(([, count]) => count);
     return `<div class="layer-card ${row.state}" role="group" aria-label="${escape(title)}">` +
       `<button type="button" class="layer-eye" data-action="layer-switch" ${about} data-on="${there(row) ? "" : "1"}" aria-pressed="${there(row)}" title="${escape(t(there(row) ? "layerSwitchOff" : "layerSwitchOn"))}">${icon(mark)}<span>${escape(t(words))}</span></button>` +
@@ -204,7 +204,7 @@ window.Layers = { create(host) {
       else if (action === "layer-reword-send") await agent(chat, data.id, { kind: "reword", text: ($("#layer-words") || $("#message-edit-text")).value });
       else if (action === "layer-touched") await touched(chat, data.part);
       else if (action === "layer-variant") {
-        if (answered(await rpc("layer_variant", { id: chat, request: data.id, number: Number(data.number) }), { chat, id: data.id, want: true })) last = { chat, at: Date.now() };
+        if (answered(await rpc("layer_variant", { id: chat, request: data.id, number: Number(data.to) }), { chat, id: data.id, want: true })) last = { chat, at: Date.now() };
       } else if (action === "layer-settle") {
         const back = !!data.back;
         await keep("layers_touched", back ? "give_back" : "keep");

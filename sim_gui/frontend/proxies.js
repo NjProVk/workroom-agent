@@ -60,9 +60,10 @@ window.ProxiesPage = (function proxiesPage() {
         (!on ? `<small>${escape(t("proxyIsOff"))}</small>`
           : entry.url ? `<small>${escape(t("proxyLocal"))} <code>${escape(entry.url)}</code></small>` : `<small class="proxy-failed">${escape(t("proxyNotRunning"))}</small>`) +
         (on ? result : "") + `</div><div class="channel-buttons">` +
-        `<input class="switch" type="checkbox" data-proxy-switch="${escape(entry.id)}"${on ? " checked" : ""} title="${escape(t(on ? "proxySwitchOff" : "proxySwitchOn"))}" aria-label="${escape(t("proxySwitch").replace("{name}", entry.name))}">` +
+        // What goes with a proxy switched off stands first, so that the switch stays under the mouse.
         (on && entry.url ? `<button class="icon-button small" data-action="proxy-copy" data-url="${escape(entry.url)}" title="${escape(t("proxyCopy"))}" aria-label="${escape(t("proxyCopy"))}">${icon("copy")}</button>` : "") +
         (!on ? "" : `<button class="icon-button small" data-action="proxy-check" data-id="${escape(entry.id)}" title="${escape(t("proxyCheck"))}" aria-label="${escape(t("proxyCheck"))}">${icon("activity")}</button>`) +
+        `<input class="switch" type="checkbox" data-proxy-switch="${escape(entry.id)}"${on ? " checked" : ""} title="${escape(t(on ? "proxySwitchOff" : "proxySwitchOn"))}" aria-label="${escape(t("proxySwitch").replace("{name}", entry.name))}">` +
         `<button class="icon-button small" data-action="proxy-edit" data-id="${escape(entry.id)}" title="${escape(t("channelEdit"))}" aria-label="${escape(t("channelEdit"))}">${icon("edit")}</button>` +
         `<button class="icon-button small" data-action="proxy-delete" data-id="${escape(entry.id)}" title="${escape(t("channelDelete"))}" aria-label="${escape(t("channelDelete"))}">${icon("trash")}</button></div></div>`;
     }

@@ -8,11 +8,12 @@ window.TasksPage = (function tasksPage() {
   const MODES = ["", "default", "acceptEdits", "plan", "bypassPermissions"];
   const MODE_LABELS = { default: "askPermission", acceptEdits: "acceptEdits", plan: "lookOnly", bypassPermissions: "bypass" };
   const POLL = 2000;
+  const STAYS = 3000; // a card that was answered, with no pointer over it
 
   return { create(host) {
     const { state, rpc, t, escape, icon, toast, openChat, closeModal, plural, duration, ask } = host;
     const $ = (selector) => document.querySelector(selector);
-    const view = { tab: "board", queue: null, board: null, form: null, drawn: {}, timer: 0, drag: "", busy: false };
+    const view = { tab: "board", queue: null, board: null, form: null, began: "", drawn: {}, timer: 0, drag: "", busy: false, asked: [], answers: new Map(), said: -Infinity };
     const isOpen = () => !!$(".tasks-modal");
     const on = () => ({ queue: !!state.settings.task_queue, board: !!state.settings.task_board });
     const basename = (path) => String(path || "").split(/[\\/]/).filter(Boolean).pop() || "";
@@ -29,14 +30,14 @@ window.TasksPage = (function tasksPage() {
       const halves = on();
       if (!halves.queue && !halves.board) return;
       view.tab = tab && halves[tab] ? tab : halves[view.tab] ? view.tab : halves.board ? "board" : "queue";
-      view.drawn = {};
-      view.form = null;
+      Object.assign(view, { drawn: {}, form: null, asked: [], answers: new Map() });
       $("#modal-root").innerHTML =
         `<div class="modal-overlay"><section class="modal tasks-modal" role="dialog" aria-modal="true" aria-label="${escape(t("tasks"))}">` +
         `<header class="modal-header tasks-head"><h2>${escape(t("tasks"))}</h2><div class="tasks-tabs" role="tablist" aria-label="${escape(t("tasks"))}" id="tasks-tabs"></div>` +
         `<div class="modal-header-actions"><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></div></header>` +
         `<div class="tasks-body" role="tabpanel" id="tasks-body"></div></section></div>`;
       if (window.WindowFrame) WindowFrame.attach($(".tasks-modal"));
+      $(".tasks-modal").unsaved = typed;
       frame();
       await refresh();
       clearInterval(view.timer);
@@ -186,6 +187,18 @@ window.TasksPage = (function tasksPage() {
       Object.assign(view.form, { text: $("#queue-text").value, model: $("#queue-model").value, permission_mode: $("#queue-mode").value });
       if ($("#queue-folder").value !== "…") view.form.folder = $("#queue-folder").value;
     }
+    function begin(form) {
+      view.form = form;
+      drawForm();
+      readForm(); // as its fields say it, or a model that is not named would count as another one
+      view.began = JSON.stringify(view.form);
+    }
+    /* What is typed is lost only at the user's word. */
+    function typed() {
+      readForm();
+      return !!view.form?.text.trim() && JSON.stringify(view.form) !== view.began;
+    }
+    const leave = async () => !typed() || ask({ title: t("settingsUnsavedTitle"), text: t("textUnsavedText"), yes: t("discardChanges") });
 
     document.addEventListener("change", async (event) => {
       if (!isOpen()) return;
@@ -250,6 +263,16 @@ window.TasksPage = (function tasksPage() {
       if (card.phase === "tool") return Way.dots(toolTitle(card.tool), card.target);
       return t("boardPhase_" + (card.phase || "starting"));
     }
+    /* The cards that wait. None slides under a hand that is over them: the one that was answered stays in its place, with
+       what was said, until the hand goes away, and what is new comes last. */
+    function waiting(rows) {
+      const now = new Map(rows.map((row) => [row.question.id, row]));
+      const still = Aim.holds('[data-column="waiting"]', draw) || performance.now() - view.said < STAYS;
+      const known = view.asked.map((row) => now.get(row.question.id) || row);
+      const all = [...known, ...rows.filter((row) => !known.some((one) => one.question.id === row.question.id))];
+      const open = ({ question }) => now.has(question.id);
+      return view.asked = all.filter((row) => still || open(row)).map((row) => ({ ...row, gone: !open(row) || (still && view.answers.has(row.question.id)) }));
+    }
     function card(row, column) {
       let body = "";
       if (column === "queue") {
@@ -265,7 +288,8 @@ window.TasksPage = (function tasksPage() {
         body = `<p class="board-ask">${escape(question.title)}</p>${question.detail ? `<code class="board-command">${escape(question.detail)}</code>` : ""}` +
           // A card that does not show the whole of what would run (a long command, an MCP call's
           // arguments) is not approved from here: its chat shows it all. Refusing is always safe.
-          `<div class="board-buttons">` + (question.kind === "approval"
+          `<div class="board-buttons">` + (row.gone
+            ? `<span class="btn small board-said">${escape({ y: t("telegramApproved"), n: t("telegramDenied") }[view.answers.get(question.id)] || t("phoneQuestionGone"))}</span>` : question.kind === "approval"
             ? (question.partial
               ? `<button class="btn small primary" data-action="tasks-open" data-id="${escape(row.id)}">${escape(t("boardSeeWhole"))}</button>`
               : `<button class="btn small primary" data-action="board-answer" data-id="${escape(row.id)}" data-question="${escape(question.id)}" data-value="y">${escape(t("approve"))}</button>`) +
@@ -276,15 +300,17 @@ window.TasksPage = (function tasksPage() {
           : row.check === "failed" ? ["bad", t("boardCheckFailed")] : row.check === "passed" ? ["ok", t("boardCheckPassed")] : null;
         body = (row.files ? `<small>${escape(plural("filesChanged", row.files))}</small>` : "") + (result ? `<small class="board-result ${result[0]}">${escape(result[1])}</small>` : "");
       }
-      return `<article class="board-card${column === "waiting" ? " ask" : ""}${row.unread ? " unread" : ""}" data-action="tasks-open" data-id="${escape(row.id)}" tabindex="0">` +
+      return `<article class="board-card${column === "waiting" ? " ask" : ""}${row.unread ? " unread" : ""}${row.gone ? " gone" : ""}" ${row.gone ? "" : 'data-action="tasks-open" '}data-id="${escape(row.id)}" tabindex="0"${
+        // From the keyboard too the next card's button does not come under the hand.
+        column === "waiting" ? ` data-then="${escape(`.board-card[data-id="${CSS.escape(row.id)}"]`)}"` : ""}>` +
         `<strong>${escape(row.title || t("untitled"))}</strong><small>${escape(where(row))}</small>${body}</article>`;
     }
     function drawBoard() {
-      const data = view.board;
+      const data = { ...view.board, waiting: waiting(view.board.waiting) };
       const columns = [...(data.queue_on ? [["queue", "clock", "boardQueue"]] : []), ["working", "zap", "boardWorking"],
         ["waiting", "shield", "boardWaiting"], ["done", "check", "boardDone"]];
       const html = columns.map(([name, glyph, label]) =>
-        `<section class="board-column" data-column="${name}"><header>${icon(glyph)}<strong>${escape(t(label))}</strong><small>${data[name].length}</small></header>` +
+        `<section class="board-column" data-column="${name}"><header>${icon(glyph)}<strong>${escape(t(label))}</strong><small>${data[name].filter((row) => !row.gone).length}</small></header>` +
         `<div class="board-cards">${data[name].map((row) => card(row, name)).join("") || `<div class="tasks-empty">${escape(t("boardEmpty"))}</div>`}</div>` +
         (name === "queue" ? `<button class="queue-add" data-action="queue-new">${icon("plus")}<span>${escape(t("boardNewTask"))}</span></button>` : "") + `</section>`).join("");
       const board = $("#board");
@@ -307,6 +333,7 @@ window.TasksPage = (function tasksPage() {
           await refresh();
           break;
         case "tasks-open":
+          if (!await leave()) break;
           closeModal();
           openChat(data.id);
           break;
@@ -316,14 +343,13 @@ window.TasksPage = (function tasksPage() {
             frame();
             await refresh();
           }
-          view.form = { id: "", text: "", folder: state.settings.default_project || "", model: "", permission_mode: "" };
-          drawForm();
+          if (typed()) drawForm(); // the one begun before is still there
+          else begin({ id: "", text: "", folder: state.settings.default_project || "", model: "", permission_mode: "" });
           break;
         case "queue-edit": {
           const task = view.queue.tasks.find((row) => row.id === data.id);
-          if (!task || task.status !== "waiting") break;
-          view.form = { id: task.id, text: task.text, folder: task.folder, model: task.model, connection: task.connection, permission_mode: task.permission_mode };
-          drawForm();
+          if (!task || task.status !== "waiting" || !await leave()) break;
+          begin({ id: task.id, text: task.text, folder: task.folder, model: task.model, connection: task.connection, permission_mode: task.permission_mode });
           break;
         }
         case "queue-cancel":
@@ -365,6 +391,9 @@ window.TasksPage = (function tasksPage() {
         case "board-answer":
           try {
             await rpc("answer", { id: data.id, question_id: data.question, value: data.value });
+            view.answers.set(data.question, data.value);
+            view.said = performance.now();
+            draw();
           } catch (error) {
             toast(error.message, true);
           }

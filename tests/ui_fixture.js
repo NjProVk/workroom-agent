@@ -648,6 +648,9 @@
         case "server_log":
           result = { text: "llama server listening at http://127.0.0.1:8080" };
           break;
+        case "server_there":
+          result = !!window.__fixture.serverThere; // one that somebody else started at its address
+          break;
         case "server_use": {
           const row = (window.__fixture.servers || []).find((one) => one.id === args.id);
           Object.assign(settings, { ollama_host: row.url, api_provider: row.engine === "llamacpp" ? "llamacpp" : "auto" });
@@ -1000,13 +1003,15 @@
           session.options.permission_mode = args.mode;
           result = true;
           break;
-        case "session_action":
-          if (args.action === "rename") session.title = args.title ?? session.title;
-          else if (args.action === "move") session.workspace_id = args.workspace;
-          else session[args.action] = args.value;
+        case "session_action": {
+          const chat = sessions.find((row) => row.id === args.id) || session;
+          if (args.action === "rename") chat.title = args.title ?? chat.title;
+          else if (args.action === "move") chat.workspace_id = args.workspace;
+          else chat[args.action] = args.value;
           result = sessions;
           setTimeout(emit, 5);
           break;
+        }
         case "diagnostics":
           result = "[worker] Ready. No errors.";
           break;

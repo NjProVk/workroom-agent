@@ -138,11 +138,16 @@ def test_a_search_service_of_ones_own_is_added_and_tried(page):  # noqa: F811
 def test_the_mode_menu_picks_the_research_profile(page):  # noqa: F811
     setting(page, mode="agent", deep_research=False)
     page.locator('#mode-button').click()
-    # Research off: no profile to pick.
-    expect(page.locator('#popover [data-action="research-profile-menu"]')).to_have_count(0)
-    page.locator('#popover [data-action="toggle-research"]').click()
-    row = page.locator('#popover [data-action="research-profile-menu"]')
-    expect(row).to_be_visible()
+    # Research off: no profile to pick, but its line is there, and the switch stays under the hand.
+    row, rows = page.locator('#popover [data-action="research-profile-menu"]'), page.locator('#popover .menu-item')
+    expect(row).to_be_disabled()
+    places = [one.bounding_box() for one in rows.all()]
+    x, y = places[1]["x"] + places[1]["width"] / 2, places[1]["y"] + places[1]["height"] - 6
+    for on in (True, False, True):
+        page.mouse.click(x, y)
+        expect(page.locator('#popover [data-action="toggle-research"]')).to_have_attribute("aria-checked", str(on).lower())
+        assert [one.bounding_box() for one in rows.all()] == places
+    expect(row).to_be_enabled()
     row.click()
     picks = page.locator('#popover [data-action="research-profile-pick"]')
     expect(picks).to_have_count(6)

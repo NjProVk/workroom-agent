@@ -46,6 +46,16 @@ window.Sidebar = (() => {
     }
 
     const order = (a, b) => Number(b.pinned) - Number(a.pinned) || (a.updated < b.updated ? 1 : a.updated > b.updated ? -1 : 0);
+    /* The chats in their order. While a hand is over the list none goes up from under it and one that has just come waits: they
+       take their places once the hand has gone. */
+    let shown = { archive: null, places: new Map() };
+    function listed() {
+      const sessions = state.sessions.filter((session) => !!session.archived === state.archive).sort(order), { archive, places } = shown;
+      if (archive === state.archive && Aim.holds("#sessions", () => render(document.querySelector("#sessions"))))
+        return sessions.filter(({ id }) => places.has(id) || id === state.current?.id).sort((a, b) => (places.get(a.id) ?? -1) - (places.get(b.id) ?? -1));
+      shown = { archive: state.archive, places: new Map(sessions.map(({ id }, at) => [id, at])) };
+      return sessions;
+    }
 
     function workspace(space, sessions) {
       const collapsed = (state.settings.collapsed_workspaces || []).includes(space.id);
@@ -88,7 +98,7 @@ window.Sidebar = (() => {
     function visibleOrder() {
       const spaces = state.settings.workspaces || [];
       const known = new Set(spaces.map((space) => space.id));
-      const sessions = state.sessions.filter((session) => !!session.archived === state.archive).sort(order);
+      const sessions = listed();
       if (state.archive) return sessions.map((session) => session.id);
       const collapsed = new Set(state.settings.collapsed_workspaces || []);
       return [...spaces.filter((space) => !collapsed.has(space.id)).flatMap((space) => sessions.filter((session) => session.workspace_id === space.id)),
@@ -98,7 +108,7 @@ window.Sidebar = (() => {
     function render(target) {
       const spaces = state.settings.workspaces || [];
       const known = new Set(spaces.map((space) => space.id));
-      const sessions = state.sessions.filter((session) => !!session.archived === state.archive).sort(order);
+      const sessions = listed();
       if (state.archive) {
         draw(target, sessions.length ? rows(sessions, false) : [{ key: "none", html: `<div class="sidebar-empty">${escape(t("noArchive"))}</div>` }]);
         return;

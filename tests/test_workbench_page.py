@@ -51,7 +51,7 @@ def test_the_last_answer_is_written_again_and_its_variants_paged(page):  # noqa:
       last.variant_index = 1; }""")
     switch = page.locator('.message.assistant').last.locator('.variant-switch')
     expect(switch).to_contain_text('2/2')
-    switch.locator('[data-action="variant"][data-index="0"]').click()
+    switch.locator('[data-action="variant"][data-to="0"]').click()
     assert last_call(page, "variant")["index"] == 0
     expect(page.locator('.message.assistant').last).to_contain_text('An older answer.')
     expect(page.locator('.message.assistant').last.locator('.variant-switch')).to_contain_text('1/2')
@@ -110,6 +110,28 @@ def test_the_agents_task_list_shows_above_the_field(page):  # noqa: F811
     expect(panel).to_contain_text('Задачи 2/3')
     setting(page, show_todo_panel=False)
     expect(panel).to_be_hidden()
+
+
+def test_a_task_begun_turns_only_while_the_agent_works(page):  # noqa: F811
+    """A model often leaves the last task open: after its turn, a stop or a restart nobody is at it."""
+    open_chat(page)
+    change(page, """(s) => { s.status = 'running'; s.messages.push({ id: 'todo-c', role: 'assistant', complete: false, blocks: [
+      { type: 'tool', name: 'todo_write', state: 'done', args: { todos: [
+        { content: 'Прочитать корзину', activeForm: 'Читаю корзину', status: 'completed' },
+        { content: 'Исправить сумму', activeForm: 'Исправляю сумму', status: 'in_progress' }] } }] }); }""")
+    panel = page.locator('#todo-panel')
+    task = panel.locator('.todo-item.in_progress')
+    expect(task).to_have_text('Исправляю сумму')
+    expect(task.locator('.todo-spin')).to_be_visible()
+    change(page, "(s) => { s.status = 'idle'; s.messages.at(-1).complete = true; }")
+    expect(task.locator('.todo-spin')).to_have_count(0)
+    expect(task.locator('.todo-begun')).to_have_attribute('title', 'Начато, не закончено')
+    assert task.locator('.todo-begun').evaluate('node => node.getAnimations().length') == 0
+    # Said as the task itself, not as something being done this moment: in the list and in its one line.
+    expect(task).to_have_text('Исправить сумму')
+    expect(panel.locator('.todo-now')).to_have_text('Исправить сумму')
+    change(page, "(s) => { s.status = 'running'; }")
+    expect(task.locator('.todo-spin')).to_be_visible()
 
 
 def test_the_cards_over_the_field_never_push_it_out_of_the_window(page):  # noqa: F811

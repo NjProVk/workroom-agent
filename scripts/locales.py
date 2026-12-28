@@ -32,8 +32,8 @@ PLURAL_FORMS = {
 }
 OWN = {"languageName"}
 # Maps of English text written in code -> the reader's language: the engine's errors, and the
-# built-in notification channels' labels and help.
-MAPS = {"errors", "channelTexts"}
+# built-in notification channels' labels and help. And the other words a thing is looked for by, by its name in the code.
+MAPS = {"errors", "channelTexts", "searchAlso"}
 
 
 def load(path):

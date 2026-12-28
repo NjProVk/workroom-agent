@@ -3,7 +3,7 @@ window.BrowserPanel = {
   /* page: the large view in a tab of its own; openPage opens that tab. shared holds who drives
      the browser, so the side panel and the tab agree. extras: what else is done in the panel (point_mode.js,
      shown_record.js), each with its own part of it. */
-  create({ rpc, escape, icon, t, session, chosen, showSession, settings, error, page = false, openPage = null, extras = [],
+  create({ rpc, escape, icon, t, session, chosen, showSession, settings, error, sure, page = false, openPage = null, extras = [],
            shared = { takenOver: null } }) {
     let root = null,
       timer = null,
@@ -14,8 +14,7 @@ window.BrowserPanel = {
       pending = 0,
       text = "",
       textTimer,
-      mountedSession = null,
-      closeArmed = 0;
+      mountedSession = null;
     /* While the agent's turn runs, the view only watches: a stray wheel, click or key would
        otherwise scroll, click or type in the page the agent is working on. Taking over is an
        explicit choice; it lasts until the turn ends or the user hands control back. */
@@ -240,18 +239,7 @@ window.BrowserPanel = {
     async function close(button) {
       if (busy || !frame?.connected || locked()) return;
       // Closing ends the agent's browser with all its tabs, so it takes a second click.
-      if (Date.now() - closeArmed > 4000) {
-        closeArmed = Date.now();
-        button.classList.add("armed");
-        button.title = t("closeBrowserConfirm");
-        setTimeout(() => {
-          button.classList.remove("armed");
-          button.title = t("closeBrowser");
-        }, 4000);
-        return;
-      }
-      closeArmed = 0;
-      button.classList.remove("armed");
+      if (!sure(button, t("closeBrowser"), t("closeBrowserConfirm"))) return;
       busy = true;
       const token = ++generation;
       clearTimeout(timer);

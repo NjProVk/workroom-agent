@@ -10,7 +10,7 @@ playwright = pytest.importorskip("playwright.sync_api")
 from playwright.sync_api import expect  # noqa: E402
 
 from sim_gui.services import external_models, study  # noqa: E402
-from test_frontend import page, preload  # noqa: F401,E402 (fixture)
+from test_frontend import away, page, preload  # noqa: F401,E402 (fixture)
 from test_mirror_page import seen  # noqa: E402
 from test_qt_bridge import bridge_with_chat, spin_until  # noqa: E402
 from test_study_hub import STEPS, Models, Reply  # noqa: E402
@@ -278,6 +278,7 @@ def test_a_program_is_put_together_line_by_line(world, page):  # noqa: F811
     pool = places(".st-pool .st-option")
     assert len({x for x, _y in pool}) == 1 and len({y for _x, y in pool}) == 3
     for row in rows:
+        away(page)
         card.locator(".st-pool .st-option", has_text=row.strip()).first.click()
     assert card.locator(".st-order code").all_text_contents() == rows
     card.get_by_role("button", name="Точно").click()

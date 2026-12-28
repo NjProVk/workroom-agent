@@ -29,26 +29,31 @@ window.AnswerChecks = (function answerChecks() {
   }
 
   return { block, create(host) {
-    const { state, rpc, t, escape, icon, toast, renderSettings, closePopover } = host;
+    const { state, rpc, t, escape, icon, toast, ask, renderSettings, closePopover } = host;
     const $ = (selector) => document.querySelector(selector);
-    let sheet = null; // { folder, check, chat }: the project whose check is in the dialog
+    let sheet = null; // { folder, check, chat, was }: the project whose check is in the dialog, and what its fields held at first
     const basename = (path) => String(path || "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "";
 
     function close() {
       $("#check-sheet")?.remove();
       sheet = null;
     }
+    const fields = () => JSON.stringify([...document.querySelectorAll("#check-sheet :is(textarea, select, input)")].map((node) => (node.type === "checkbox" ? node.checked : node.value)));
+    /* What is typed is thrown away only at the user's word. */
+    async function leave() {
+      if (fields() === sheet.was || await ask({ title: t("settingsUnsavedTitle"), text: t("textUnsavedText"), yes: t("settingsDiscard") })) close();
+    }
     /* Escape, or a click that began and ended beside the dialog, closes the dialog and nothing under it. */
     let pressed = null;
     document.addEventListener("pointerdown", (event) => { pressed = event.target; }, true);
     document.addEventListener("click", (event) => {
-      if (event.target.id === "check-sheet" && pressed === event.target) close();
+      if (event.target.id === "check-sheet" && pressed === event.target) leave();
     });
     document.addEventListener("keydown", (event) => {
-      if (event.key !== "Escape" || !$("#check-sheet")) return;
+      if (event.key !== "Escape" || !$("#check-sheet") || $("#check-sheet .settings-confirm")) return; // the question is answered first
       event.preventDefault();
       event.stopPropagation();
-      close();
+      leave();
     }, true);
 
     /* The rows in the settings and in a draft of them that is open: both follow what was just kept. */
@@ -97,6 +102,7 @@ window.AnswerChecks = (function answerChecks() {
         (exists && sheet.chat ? `<button class="btn" data-action="check-run">${icon("zap")}${escape(t("checkRunNow"))}</button>` : "") +
         `<button class="btn" data-action="check-close">${escape(t("cancel"))}</button><button class="btn primary" data-action="check-save">${escape(t("save"))}</button></div></section></div>`);
       if (window.InlineSelect) InlineSelect.attach($("#check-when"));
+      sheet.was = fields();
       $("#check-commands").focus();
     }
 
@@ -145,7 +151,7 @@ window.AnswerChecks = (function answerChecks() {
             break;
           }
           case "check-close":
-            close();
+            await leave();
             break;
           case "check-save":
           case "check-run": {

@@ -114,13 +114,15 @@ window.ModelServers = (function modelServers() {
   }
 
   return { ENGINES, PRESETS, build, mergeEnv, create(host) {
-    const { state, rpc, t, escape, icon, toast, renderSettings, ask, own } = host;
+    const { state, rpc, t, escape, icon, toast, renderSettings, openSettings, applySettings, ask, own } = host;
     const $ = (selector) => document.querySelector(selector);
     const view = { servers: [], gpu: [], loaded: false };
     let editing = null; // the profile in the editor: a copy, kept with Done
     let touched = false; // something in it was changed by the user
     let shown = null; // { id, text }: a server's output under its card
+    let taken = ""; // the server the chats were given while it was starting: what became of it is told wherever the user is by then
     let looked = ""; // the model beside which no vision file was found
+    const output = async (id) => { shown = { id, text: (await rpc("server_log", { id })).text }; };
     const open = () => state.settingsDraft && state.settingsTab === "servers";
     const redraw = () => { if (open()) renderSettings(true); };
     const kindOf = (row) => ENGINES[row.engine] || ENGINES.custom;
@@ -146,6 +148,26 @@ window.ModelServers = (function modelServers() {
       view.servers = payload.servers;
       if (payload.gpu) view.gpu = payload.gpu;
       redraw();
+      const row = view.servers.find((one) => one.id === taken);
+      if (row?.state === "starting") return;
+      taken = "";
+      if (row?.state === "ready") toast(t("launchUsed"), false, "server-taken");
+      else if (row && row.state !== "stopped") toast(t("launchUsedFailed").replace("{name}", () => row.name), true, "server-taken", [{ words: t("launchLog"), run: async () => {
+        await openSettings("servers");
+        await output(row.id);
+        redraw();
+      } }]);
+    }
+    const stateOf = (id) => view.servers.find((row) => row.id === id)?.state;
+    /* "Use for chats" of a server that does not run: it is started with them, at the user's word. False: left as it is. */
+    async function wake(id) {
+      const now = stateOf(id), broken = { failed: "launchUseFailed", exited: "launchUseExited" }[now];
+      if (now === "ready" || now === "starting" || await rpc("server_there", { id })) return true;
+      const answer = await ask({ title: t(broken || "launchUseStopped"), yes: t("launchStart"), danger: false, first: true, other: broken ? t("launchLog") : "" });
+      if (answer === "other") await output(id);
+      if (answer !== true) return false;
+      await act("server_start", { id });
+      return true;
     }
 
     /* What a card says under the name: the address, the model and its context, whether it sees pictures. */
@@ -666,14 +688,17 @@ window.ModelServers = (function modelServers() {
             await act("server_stop", { id: data.id });
             break;
           case "server-log":
-            shown = shown && shown.id === data.id ? null : { id: data.id, text: (await rpc("server_log", { id: data.id })).text };
+            if (shown?.id === data.id) shown = null;
+            else await output(data.id);
             break;
-          case "server-use":
-            state.settings = await rpc("server_use", { id: data.id });
-            // The open Settings window shows the new address too.
-            Object.assign(state.settingsDraft, { ollama_host: state.settings.ollama_host, api_provider: state.settings.api_provider });
-            toast(t("launchUsed"));
+          case "server-use": {
+            if (!await wake(data.id)) break;
+            const starting = stateOf(data.id) === "starting";
+            taken = starting ? data.id : "";
+            await applySettings(() => rpc("server_use", { id: data.id })); // the open Settings window shows the new address too
+            toast(t(starting ? "launchUsedSoon" : "launchUsed"), false, "server-taken");
             break;
+          }
           case "server-refresh":
             if (shown) shown.text = (await rpc("server_log", { id: shown.id })).text;
             await load();

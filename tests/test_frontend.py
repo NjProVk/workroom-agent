@@ -292,9 +292,10 @@ def test_embedded_browser_uses_browser_rpc(page):
     page.locator('.browser-url').fill('http://localhost/test')
     page.locator('.browser-url').press('Enter')
     page.wait_for_function("window.__fixture.calls.some(call=>call.method==='browser' && call.args.action==='navigate')")
-    # The first click only arms the button: closing ends the agent's browser.
-    page.locator('[data-browser="close"]').click()
-    expect(page.locator('[data-browser="close"]')).to_have_class('icon-button small armed')
+    # Closing ends the agent's browser: the button asks for another press, in words, and a double click is one press.
+    page.locator('[data-browser="close"]').dblclick()
+    expect(page.locator('[data-browser="close"]')).to_have_text('Закрыть браузер')
+    expect(page.locator('[data-browser="close"]')).to_have_attribute('title', re.compile('Нажми ещё раз'))
     page.wait_for_timeout(300)
     expect(page.locator('.browser-image')).to_be_visible()
     page.locator('[data-browser="close"]').click()
@@ -846,11 +847,11 @@ def test_a_double_click_answers_only_the_card_it_was_aimed_at(page):
     # The next card arrives under the pointer: the second click of the double click lands at once.
     page.evaluate(ask, "q2")
     expect(card.locator('.question-header')).to_contain_text('Run q2')
-    card.locator('[data-value="y"]').click()
+    box = card.locator('[data-value="y"]').bounding_box()
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     page.wait_for_timeout(200)
     assert page.evaluate(answers) == ["q1"]
     # A moment later it answers as usual.
-    page.wait_for_timeout(650)
     card.locator('[data-value="y"]').click()
     page.wait_for_function(f"({answers})().length === 2")
     assert page.evaluate(answers) == ["q1", "q2"]
@@ -876,6 +877,12 @@ def press(page, selector):
     page.mouse.click(box["x"] + 40, box["y"] + box["height"] / 2)
 
 
+def away(page):
+    """The hand goes on to the next thing. Playwright brings that under the pointer at rest instead, and there a press that
+    comes at once is not taken (aim.js)."""
+    page.mouse.move(0, 0)
+
+
 def test_chat_keeps_following_after_tools_are_opened(page):
     page.locator('[data-action="session"]').click()
     page.evaluate(r"""() => {
@@ -888,13 +895,16 @@ def test_chat_keeps_following_after_tools_are_opened(page):
       window.__fixture.emit();
     }""")
     page.wait_for_function(AT_END)
-    # Opening a group and a tool adds far more than a screen at once.
-    press(page, '.tool-sequence > summary')
-    page.wait_for_function("document.querySelector('.tool-sequence').open")
-    page.wait_for_function(AT_END)
-    press(page, '.tool-block > summary')
-    page.wait_for_function("document.querySelector('.tool-block[open]')")
-    page.wait_for_function(AT_END)
+    # Opening a group and a tool adds far more than a screen at once: down from the line that was pressed, which stays under
+    # the hand. The next words of the agent go on from the end.
+    for line in ('.tool-sequence > summary', '.tool-block > summary'):
+        before = page.locator(line).last.bounding_box()["y"]
+        press(page, line)
+        page.wait_for_function("(line) => [...document.querySelectorAll(line)].at(-1).parentElement.open", arg=line)
+        page.wait_for_timeout(250)
+        assert abs(page.locator(line).last.bounding_box()["y"] - before) < 6 and not page.evaluate(AT_END)
+        page.evaluate("window.__fixture.session.messages.at(-1).blocks.push({type: 'content', text: 'Ещё строка.'}); window.__fixture.emit()")
+        page.wait_for_function(AT_END)
     press(page, '.tool-block > summary')  # closed again: the wheel is to turn the chat, not what the tool brought
     page.wait_for_function("!document.querySelector('.tool-block[open]')")
     page.evaluate(MORE_TEXT)
@@ -1160,7 +1170,8 @@ def test_skills_install_view_and_remove_from_settings(page):
     expect(page.locator('#skill-report')).to_contain_text('Установлено: demo-skill')
     page.locator('.modal').screenshot(path=str(ARTIFACTS / "skills-page.png"))
     remove = page.locator('.skill-item').filter(has_text='demo-skill').locator('[data-action="skill-remove"]')
-    remove.click()
+    remove.dblclick()  # it asks for another press, in words, and a double click is one
+    expect(remove).to_have_text('Нажми ещё раз, чтобы удалить')
     expect(page.locator('.skill-item').filter(has_text='demo-skill')).to_have_count(1)
     remove.click()
     expect(page.locator('.skill-item').filter(has_text='demo-skill')).to_have_count(0)
@@ -1204,6 +1215,7 @@ def test_generation_tab_with_presets_and_own_values(page):
     # A parameter without a slider is switched on and typed.
     page.locator('[data-param-toggle="max_tokens"]').check()
     page.locator('[data-param="max_tokens"] [data-sampling]').fill('2048')
+    away(page)
     page.locator('[data-param-toggle="top_k"]').check()
     page.locator('[data-param="top_k"] [data-param-range]').fill('30')
     expect(page.locator('[data-param="top_k"] [data-sampling]')).to_have_value('30')
@@ -1416,8 +1428,7 @@ def test_stop_while_the_engine_connects_returns_the_message(page):
     wait_sent(page)
     page.evaluate("window.__fixture.session.status = 'starting'; window.__fixture.emit()")
     expect(page.locator('#run-status [data-action="withdraw"]')).to_be_visible()
-    expect(page.locator('#send-button')).to_have_class('send-button stop')
-    page.locator('#send-button').click()
+    page.locator('#stop-button').click()
     expect(page.locator('#prompt')).to_have_value('Сообщение, которое не дошло')
     expect(page.locator('#messages')).not_to_contain_text('Ответ агента')
     assert page.evaluate("window.__fixture.calls.filter(call => call.method === 'cancel').length") == 1
@@ -1473,6 +1484,7 @@ def test_prompt_library_home_cards_menu_and_settings(page):
     page.locator('#popover [data-action="prompt-manage"]').click()
     expect(page.locator('#settings-main')).to_contain_text('Системные промпты')
     page.locator('[data-action="prompt-new"][data-kind="task"]').click()
+    away(page)
     page.locator('[data-action="prompt-done"]').click()
     expect(page.locator('#prompt-error')).to_contain_text('Нужны название и текст')
     page.locator('#prompt-name').fill('Проверка миграций')

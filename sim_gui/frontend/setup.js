@@ -30,6 +30,8 @@ window.SetupWizard = (function setupWizard() {
       if (view.language !== state.settings.language) await use({ language: view.language });
       document.getElementById("modal-root").innerHTML =
         `<div class="modal-overlay setup-overlay" data-backdrop="keep"><section class="modal setup-modal" role="dialog" aria-modal="true" aria-labelledby="setup-title"></section></div>`;
+      // A key or an address typed here is written nowhere before the last step.
+      document.querySelector(".setup-modal").unsaved = () => !!view.key.trim() || (!!view.cloud && view.url.trim() !== (preset()?.url || ""));
       draw();
       try {
         const answer = await rpc("setup_presets", {});
@@ -100,6 +102,7 @@ window.SetupWizard = (function setupWizard() {
       view.busy = true;
       view.status = { kind: "checking" };
       draw();
+      showAnswer();
       try {
         const answer = await rpc("setup_check", { url: view.url, key: view.key });
         view.models = answer.models || [];
@@ -110,7 +113,10 @@ window.SetupWizard = (function setupWizard() {
       }
       view.busy = false;
       draw();
+      showAnswer();
     }
+    /* What came of a press is brought into view with the models it found: in a low window it would stand below the edge. */
+    const showAnswer = () => document.querySelector(".setup-answer")?.scrollIntoView({ block: "nearest" });
     /* Made when drawn, so a language chosen meanwhile shows in it too. */
     const statusText = () => ({ checking: t("setupChecking"), connected: t("setupConnected").replace("{count}", view.status.count),
       failed: ModelField.says(t, view.status) })[view.status.kind];
@@ -175,23 +181,23 @@ window.SetupWizard = (function setupWizard() {
           : `<p class="setup-empty">${escape(t("setupNothingFound"))}</p>`;
       const clouds = view.presets.filter((row) => !row.local);
       const chosen = preset();
+      const models = view.models.length ? `<label class="setup-model">${escape(t("setupModel"))}<select data-setup="model">` +
+        view.models.map((name) => `<option${name === view.model ? " selected" : ""}>${escape(name)}</option>`).join("") + `</select></label>` : "";
+      const answer = view.status || models ? `<div class="setup-answer">` + (view.status ? `<p class="setup-status ${view.status.kind}" role="status">` +
+        `${view.status.kind === "checking" ? `<span class="setup-spinner"></span>` : icon(view.status.kind === "connected" ? "check" : "info")}` +
+        `<span>${escape(statusText())}</span></p>` : "") + models + `</div>` : "";
       const form = view.cloud ? `<div class="setup-cloud-form">` +
         `<label>${escape(t("setupAddress"))}<input data-setup="url" value="${escape(view.url)}" spellcheck="false"></label>` +
         (chosen?.keys || view.cloud === "custom" ? `<label>${escape(t("setupKey"))}<span class="setup-key-row"><input data-setup="key" type="password" autocomplete="off" value="${escape(view.key)}" data-setup-focus placeholder="${escape(t("setupKeyPlaceholder"))}">` +
           (chosen?.keys ? `<button class="btn" data-action="setup-link" data-url="${escape(chosen.keys)}">${icon("arrow-up-right")}${escape(t("setupGetKey"))}</button>` : "") + `</span></label>` : "") +
-        `<button class="btn" data-action="setup-check"${view.busy ? " disabled" : ""}>${icon("refresh")}${escape(t("setupCheck"))}</button></div>` : "";
-      const models = view.models.length ? `<label class="setup-model">${escape(t("setupModel"))}<select data-setup="model">` +
-        view.models.map((name) => `<option${name === view.model ? " selected" : ""}>${escape(name)}</option>`).join("") + `</select></label>` : "";
+        `<button class="btn" data-action="setup-check"${view.busy ? " disabled" : ""}>${icon("refresh")}${escape(t("setupCheck"))}</button>${answer}</div>` : "";
       return `<h2 id="setup-title">${escape(t("setupModelTitle"))}</h2><p class="setup-lead">${escape(t("setupModelLead"))}</p>` +
         own.card() + `<div class="setup-columns own-others"><section><h3>${icon("monitor")}${escape(t("setupRunning"))}` +
         `<button class="icon-button small" data-action="setup-search" title="${escape(t("setupSearchAgain"))}" aria-label="${escape(t("setupSearchAgain"))}">${icon("refresh")}</button></h3>` +
         found + `</section>` +
         `<section><h3>${icon("globe")}${escape(t("setupCloud"))}</h3><div class="setup-clouds">` +
         clouds.map((row) => `<button class="setup-chip${view.cloud === row.id ? " chosen" : ""}" aria-pressed="${view.cloud === row.id}" data-action="setup-cloud" data-id="${escape(row.id)}">${escape(row.name)}</button>`).join("") +
-        `<button class="setup-chip${view.cloud === "custom" ? " chosen" : ""}" aria-pressed="${view.cloud === "custom"}" data-action="setup-cloud" data-id="custom">${escape(t("setupOther"))}</button></div>${form}</section></div>` +
-        models + (view.status ? `<p class="setup-status ${view.status.kind}" role="status">` +
-          `${view.status.kind === "checking" ? `<span class="setup-spinner"></span>` : icon(view.status.kind === "connected" ? "check" : "info")}` +
-          `<span>${escape(statusText())}</span></p>` : "");
+        `<button class="setup-chip${view.cloud === "custom" ? " chosen" : ""}" aria-pressed="${view.cloud === "custom"}" data-action="setup-cloud" data-id="custom">${escape(t("setupOther"))}</button></div>${form}</section></div>` + (view.cloud ? "" : answer);
     }
     function folder() {
       const where = view.temporary ? t("setupTemporaryChosen") : view.folder || t("setupNoFolder");
@@ -244,7 +250,7 @@ window.SetupWizard = (function setupWizard() {
         if (!skipped) toast(t("setupDone"));
       } catch (error) { toast(error.message, true); }
     }
-    async function handle(action, data) {
+    async function handle(action, data, event) {
       if (!action.startsWith("setup-") && !action.startsWith("update-")) return false;
       switch (action) {
         case "setup-open": host.closeModal(); await open(true); break;
@@ -253,14 +259,16 @@ window.SetupWizard = (function setupWizard() {
         case "setup-size": {
           const size = SIZES[data.key];
           const value = Math.min(size.high, Math.max(size.low, (Number(state.settings[data.key]) || size.normal) + Number(data.step)));
-          use({ [data.key]: value });
-          draw();
-          // The window's scale changed under it: the sizes stay in view.
-          document.querySelector(".setup-size")?.scrollIntoView({ block: "nearest" });
+          UiZoom.press(event, () => document.querySelector(`[data-action="setup-size"][data-key="${data.key}"][data-step="${data.step}"]`), () => {
+            use({ [data.key]: value });
+            draw();
+            // The window's scale changed under it: the sizes stay in view.
+            document.querySelector(".setup-size")?.scrollIntoView({ block: "nearest" });
+          });
           break;
         }
         case "setup-search": await search(); break;
-        case "setup-server": choose(data.id); draw(); break;
+        case "setup-server": choose(data.id); draw(); showAnswer(); break;
         case "setup-cloud": cloud(data.id); draw(); break;
         case "setup-check": await check(); break;
         case "setup-link": await rpc("open_url", { url: data.url }).catch((error) => toast(error.message, true)); break;
@@ -287,7 +295,7 @@ window.SetupWizard = (function setupWizard() {
           draw();
           break;
         case "setup-finish": await finish(false); break;
-        case "setup-skip": await finish(true); break;
+        case "setup-skip": await host.leave(); break;
         case "update-install": await install(); break;
         case "update-notes": await rpc("open_url", { url: data.url }).catch((error) => toast(error.message, true)); break;
         case "update-skip":
@@ -357,6 +365,6 @@ window.SetupWizard = (function setupWizard() {
         if (out) out.textContent = t("updateFailed").replace("{error}", error.message);
       }
     }
-    return { open, shouldOpen, handle, input, showUpdate, ownChanged };
+    return { open, shouldOpen, skip: () => finish(true), handle, input, showUpdate, ownChanged };
   } };
 })();

@@ -155,6 +155,20 @@ def test_the_details_lead_to_each_call(page):  # noqa: F811
             assert node.evaluate(RATIO) >= 4.5, theme
 
 
+def test_the_line_opens_downwards_and_a_second_press_closes_it(page):  # noqa: F811
+    """At the end of the chat it stays under the hand, and not a row of what it opened, which leads elsewhere."""
+    edits = [{"block": 0, "name": "edit_file", "text": f"shop/page{number}.py"} for number in range(8)]
+    show(page, {"blocks": [{"type": "content", "text": "Готово.\n\n" * 60}], "facts": facts("unchecked", check=None, checks=[], edits=edits)})
+    page.wait_for_function("(() => { const s = document.querySelector('#conversation-scroll'); return s.scrollHeight - s.scrollTop - s.clientHeight < 4; })()")
+    head, body = page.locator(".turn-facts .facts-head"), page.locator(".turn-facts .facts-body")
+    box = head.bounding_box()
+    for count in (1, 0, 1):
+        page.mouse.click(box["x"] + 60, box["y"] + box["height"] / 2)
+        expect(body).to_have_count(count)
+        page.wait_for_timeout(250)
+        assert abs(head.bounding_box()["y"] - box["y"]) < 6
+
+
 def test_a_subagents_check_opens_its_tab(page):  # noqa: F811
     show(page, {"facts": facts("checked", checks=[{**CHECK, "agent": "Проверяющий", "agent_id": "agent-1", "block": 0}])})
     page.evaluate("""() => { window.__fixture.session.subagents = { 'agent-1': { id: 'agent-1', name: 'Проверяющий', task: 'x', status: 'done', messages: [

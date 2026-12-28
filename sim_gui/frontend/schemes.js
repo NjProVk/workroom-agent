@@ -6,7 +6,7 @@ window.SchemesPage = (function schemesPage() {
   "use strict";
   return { create(host) {
     const { state, rpc, t, escape, icon, toast, openChat, openSettings, closeModal, ask, plural } = host;
-    const view = { data: null, scheme: null, selected: { kind: "scheme" }, pan: { x: 40, y: 40 }, zoom: 1, dirty: false, timer: null };
+    const view = { data: null, scheme: null, task: "", selected: { kind: "scheme" }, pan: { x: 40, y: 40 }, zoom: 1, dirty: false, timer: null }; // task: typed for the next run
     const W = 210, H = 96;
     const ZOOM = { min: 0.2, max: 2 }, PANEL = { width: 340, min: 260, max: 900 };
     const uid = () => Math.random().toString(36).slice(2, 10);
@@ -84,6 +84,7 @@ window.SchemesPage = (function schemesPage() {
       view.selected = { kind: "scheme" };
       view.dirty = !view.data.schemes.length;
       view.edited = false;  // a template not touched yet is nothing to lose
+      view.task = "";
       // The window as large as it was left (its corner resizes it), and the block panel as wide.
       const layout = state.layout?.schemes || {};
       const size = layout.width && layout.height ? ` style="width:${layout.width}px;height:${layout.height}px"` : "";
@@ -271,7 +272,7 @@ window.SchemesPage = (function schemesPage() {
         `<button class="btn scheme-add" data-action="scheme-add-block">${icon("plus")}${escape(t("schemeAddBlock"))}</button>` +
         // The run and the window's own buttons go together: in a narrow window they move to a row of their own.
         `<span class="scheme-spacer"></span><div class="scheme-head-actions">` +
-        `<input class="scheme-task" id="scheme-task" placeholder="${escape(t("schemeTaskPlaceholder"))}">` +
+        `<input class="scheme-task" id="scheme-task" value="${escape(view.task)}" placeholder="${escape(t("schemeTaskPlaceholder"))}">` +
         `<button class="btn" data-action="scheme-run">${icon("zap")}${escape(t("schemeRun"))}</button>` +
         `<button class="btn primary" data-action="scheme-save">${escape(t("schemeSave"))}${view.dirty ? " •" : ""}</button>` +
         (() => {
@@ -1010,6 +1011,7 @@ window.SchemesPage = (function schemesPage() {
       const canvas = document.getElementById("scheme-canvas");
       const modal = document.querySelector(".schemes-modal");
       modal.addEventListener("input", (event) => {
+        if (event.target.id === "scheme-task") view.task = event.target.value;
         if (event.target.matches("[data-scheme-field], [data-loop], [data-part-address]") && event.target.type !== "checkbox" && event.target.tagName !== "SELECT") changed(event.target);
       });
       modal.addEventListener("change", (event) => {
@@ -1357,7 +1359,7 @@ window.SchemesPage = (function schemesPage() {
           }
           try {
             view.data = await rpc("scheme_run", { id: view.scheme.id, task });
-            document.getElementById("scheme-task").value = "";
+            view.task = "";
             // The first run of a block with chosen tools waits for the engine's tool list.
             toast(t(view.data.waiting ? "schemeWaitingTools" : "schemeStarted"));
             view.awaiting = view.data.waiting ? Date.now() : 0;
@@ -1480,11 +1482,16 @@ window.SchemesPage = (function schemesPage() {
             document.querySelector(".schemes-modal .settings-confirm")?.remove();
             if (!result) return true;  // not saved (a check failed): the window stays, with the changes
             view.data = result;
+            view.scheme = copy(result.schemes.find((row) => row.id === result.id));
             toast(t("schemeSaved"));
           }
           const then = view.afterClose;
           view.afterClose = null;
           view.dirty = view.edited = false;
+          if (action === "scheme-close-save" && view.task.trim()) { // the scheme is kept, the task typed for a run is not
+            draw();
+            return holdsClose(then);
+          }
           closeModal();
           if (then) await then();
           return true;
@@ -1498,18 +1505,19 @@ window.SchemesPage = (function schemesPage() {
       if (document.querySelector(".schemes-modal") && view.scheme) program.load(view.scheme, true);
     }
     /* Closing with changes not saved asks first, as Settings does: keep editing, close without
-       saving, or save and close; `then` runs once the window is closed. True when it asked. */
+       saving, or save and close; so does a task typed for a run, which has nowhere to be saved. `then`
+       runs once the window is closed. True when it asked. */
     function holdsClose(then = null) {
       const dialog = document.querySelector(".schemes-modal");
-      if (!dialog || !view.edited) return false;
+      if (!dialog || (!view.edited && !view.task.trim())) return false;
       view.afterClose = then;
       if (!dialog.querySelector(".settings-confirm")) {
         dialog.insertAdjacentHTML("beforeend",
           `<div class="settings-confirm" role="alertdialog" aria-modal="true" aria-labelledby="scheme-confirm-title"><div class="settings-confirm-box">` +
-          `<h3 id="scheme-confirm-title">${escape(t("settingsUnsavedTitle"))}</h3><p>${escape(t("schemeDiscard"))}</p>` +
+          `<h3 id="scheme-confirm-title">${escape(t("settingsUnsavedTitle"))}</h3><p>${escape(t(view.edited ? "schemeDiscard" : "textUnsavedText"))}</p>` +
           `<div class="settings-confirm-actions"><button class="btn" data-action="scheme-close-keep">${escape(t("settingsKeepEditing"))}</button>` +
           `<button class="btn danger" data-action="scheme-close-discard">${escape(t("settingsDiscard"))}</button>` +
-          `<button class="btn primary" data-action="scheme-close-save">${escape(t("settingsSaveClose"))}</button></div></div></div>`);
+          (view.edited ? `<button class="btn primary" data-action="scheme-close-save">${escape(t("settingsSaveClose"))}</button>` : "") + `</div></div></div>`);
       }
       dialog.querySelector('[data-action="scheme-close-keep"]').focus();
       return true;
