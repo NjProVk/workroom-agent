@@ -48,15 +48,17 @@ All notable changes to Workroom Agent are listed here. The format follows
   new chat. The chat and the text used to be gone.
 - When a project's folder was renamed or moved, its chats say so at the top, with a button to show where it is now. They go
   on there together with the project's locks, memory, library, queue, schedules, webhooks, schemes, checks and programs, and
-  the agent hears of the new place. Such chats could only be read.
+  the agent hears of the new place. Such chats could only be read. The app recognizes a renamed folder by itself: the button
+  names the new place, and a chat started there brings the project along, so what a lock closed stays closed under the new name.
 - A chat on a branch of its own that is deleted for good takes its working copy of the project along, and the branch too
-  unless some of its work is nowhere else. Work that was never merged is named first, and you choose whether it stays in Git.
-  Every such chat left its copy on the disk for ever.
+  unless some of its work is nowhere else. Work that was never merged is named first, and you choose whether it stays in Git;
+  so are files that Git does not see. Every such chat left its copy on the disk for ever.
 - A damaged database of chats no longer keeps the app from opening: what can be read of it goes on, the rest comes from the
   last daily copy, the damaged file is put aside, and the app says how much was saved. The agent's memory and your studies
   have daily copies now too.
 - The project library follows its files: one that changed is read again before the agent searches in it. The agent went on
-  answering from the old text. A document whose file a lock has closed since is given to no model the lock keeps out.
+  answering from the old text. A document whose file a lock has closed since is given to no model the lock keeps out, a
+  fallback model or a subagent on another server among them, and its words go to no such server for the search by meaning.
 - When the model's server refuses (a wrong key, no money left, an unknown model, a wrong address, a web page instead of a
   model), the chat says which in your language, with a button to the connection, after one request instead of nine.
 - When the app behind the window is gone, a bar over the window says so and what to do, and a message sent then comes back
