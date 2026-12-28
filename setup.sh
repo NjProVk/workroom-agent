@@ -1,7 +1,7 @@
 #!/bin/sh
 # macOS and Linux: a .venv with the app's and the engine's dependencies (setup.bat on Windows).
 #   ./setup.sh             the window, and the command workroom for the terminal
-#   ./setup.sh --console   the terminal alone, for a server or a small machine: 700 MB instead of 1.6 GB, and no window
+#   ./setup.sh --console   the terminal alone, for a server or a small machine: 750 MB instead of 1.6 GB, and no window
 # Needs Python 3.11 or newer: on a Mac, `brew install python@3.12` or python.org's installer.
 set -e
 cd "$(dirname "$0")"

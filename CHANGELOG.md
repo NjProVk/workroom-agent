@@ -28,9 +28,12 @@ All notable changes to Workroom Agent are listed here. The format follows
   gives a key to the line you are on, and F1 lists yours first.
 - Two new commands for them: "Previous chat" goes there and back between two chats, and "The chat that waits for you" goes
   first to one that asks for your permission, then to one with a new answer.
-- The console installs alone, for a server or a small machine: `./setup.sh --console` (`setup.bat --console`) takes about
-  300 MB instead of more than a gigabyte, without the window and without the libraries of a desktop. Where the window has no
-  packages, on an older Linux or on ARM, `./setup.sh` installs the console by itself.
+- The command `workroom` comes with every copy of the app. The Windows installer puts it on your PATH (a tick on its page),
+  `setup.bat`, `./setup.sh` and `./install-desktop-entry.sh` add it to your terminals too, and Settings → About adds it to any
+  other copy and takes it away again.
+- The app in the terminal alone, for a server or a small machine: `./setup.sh --console` (`setup.bat --console`) takes about
+  750 MB instead of 1.6 GB, without the window and without the libraries of a desktop. Where Qt has no packages, on an older
+  Linux or on ARM, `./setup.sh` installs the plain console, which does without it.
 - The console in a script: `--single "message"` ends by itself, and its exit code says whether the message was answered.
   `--model NAME` picks the model of one run.
 
@@ -97,6 +100,10 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Fixed
 
+- A ready build works with its own packages alone. A Python 3.12 of your own with other versions of the same packages
+  (`pip install --user`), or a folder in `PYTHONPATH`, came first, and the app could fail to start or work with somebody else's
+  library. Your commands, hooks and MCP servers have the variable as before.
+- The AppImage no longer hands its own name on to what zsh starts from it.
 - After a run of a webhook or a scheme, the commit never takes your own work for the run's. When Git had not answered as the
   run began, everything you had changed went into the commit.
 - With nothing new from the run nothing is pushed: your own commits, which you had not pushed yet, went out with it. When
