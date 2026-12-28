@@ -86,7 +86,7 @@ def test_a_key_of_the_users_own_comes_first(page):  # noqa: F811
 def test_the_pages_of_settings_show_them(page):  # noqa: F811
     page.keyboard.press("Control+,")
     page.locator('[data-action="settings-tab"][data-tab="shortcuts"]').click()
-    expect(page.locator(".shortcut-second")).to_have_count(0)
+    expect(page.locator(".shortcut-second:visible")).to_have_text(["или Ctrl+Enter"])  # sending has it for everybody
     page.locator("#setting-one_hand_keys").select_option("left")
     field = page.locator(".shortcut-field", has=page.locator("#shortcut-search"))
     expect(field.locator(".shortcut-second")).to_have_text("или Alt+2")

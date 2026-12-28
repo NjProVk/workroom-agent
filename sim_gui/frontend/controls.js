@@ -22,6 +22,8 @@ window.DesktopControls = (function desktopControls() {
     right: { sidebar: "Ctrl+I", details: "Ctrl+O", terminal: "Ctrl+J", help: "Ctrl+L", "tab-previous": "Ctrl+PageUp", "tab-next": "Ctrl+PageDown",
       "message-previous": "Ctrl+ArrowUp", "message-next": "Ctrl+ArrowDown" },
   };
+  // What sends in most programs sends here too, whichever key was chosen for it.
+  const ALSO = { send: "Ctrl+Enter" };
   return { KEYS, HANDS, create(host) {
     const { state, rpc, t, escape, icon, plural, fileSize, closeModal, renderSettings, captureSettings, newSession, showSession, ask, engineRpc,
       toast, saveDraft, selectSession, renderSidebar, renderProject, basename, folderName, dateLabel, setPrompt, closePopover,
@@ -127,11 +129,9 @@ window.DesktopControls = (function desktopControls() {
 
     /* Shortcuts ----------------------------------------------------------------- */
     const keys = KEYS;
-    // The key an action has for one hand; a key the user gave to something stays that.
-    const second = (action, { one_hand_keys, shortcuts, own_shortcuts } = state.settings) => {
-      const key = HANDS[one_hand_keys]?.[action];
-      return key && !Object.keys(keys).some((other) => (shortcuts?.[other] ?? keys[other][0]) === key) && !own_shortcuts?.some((row) => row.keys === key) ? key : "";
-    };
+    // The other keys of an action: the one for one hand, and what everybody presses. A key the user gave to something stays that.
+    const others = (action, { one_hand_keys, shortcuts, own_shortcuts } = state.settings) => [HANDS[one_hand_keys]?.[action], ALSO[action]].filter((key) =>
+      key && !Object.keys(keys).some((other) => (shortcuts?.[other] ?? keys[other][0]) === key) && !own_shortcuts?.some((row) => row.keys === key));
     // On a Mac, ⌘ does what Ctrl does elsewhere (⌘N, ⌘K, ⌘,), and the keys are shown as a Mac shows them.
     const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
     const keyText = (text) => mac ? text.replace(/Ctrl\+/g, "⌘").replace(/Alt\+/g, "⌥").replace(/Shift\+/g, "⇧").replace(/Meta\+/g, "⌃") : text;
@@ -140,7 +140,7 @@ window.DesktopControls = (function desktopControls() {
       ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→" };
     const keyName = (text) => keyText(String(text || "").replace(/[A-Z]\w+$/, (key) => SIGNS[key] || key.replace(/^Numpad/, "Num ")));
     const shortcutOf = (action) => keyName(state.settings.shortcuts?.[action] ?? keys[action]?.[0] ?? "");
-    const shortcutsOf = (action) => [shortcutOf(action), keyName(second(action))].filter(Boolean).join(" / ");
+    const shortcutsOf = (action, every = true) => [shortcutOf(action), ...others(action).filter((key) => every || key !== ALSO[action]).map(keyName)].filter(Boolean).join(" / ");
     // The app's key of an action (both: with the second one), or the user's own when the app's was given away.
     const keyOf = (action, both = false) => (both ? shortcutsOf : shortcutOf)(action) || keyName(host.ownKeyFor(action));
     // Which of the app's own actions has a press (action: none when it is a second key of theirs, for one hand, and goes by itself);
@@ -148,7 +148,7 @@ window.DesktopControls = (function desktopControls() {
     const keyOwner = (press, values = state.settingsDraft || state.settings) => {
       if (!press) return null;
       const names = Object.keys(keys), action = names.find((name) => (values.shortcuts?.[name] ?? keys[name][0]) === press) || "";
-      const found = action || names.find((name) => second(name, values) === press);
+      const found = action || names.find((name) => others(name, values).includes(press));
       if (found) return { action, label: t(keys[found][1]), firm: action === "send" };
       if (press === "Ctrl+F") return { action: "", label: t("sheetSettingsSearch"), firm: true };
       return values.screen_key === press ? { action: "", label: t("screenAsk"), firm: true } : null; // it works in every program
@@ -170,7 +170,7 @@ window.DesktopControls = (function desktopControls() {
         other && "Meta", code].filter(Boolean).join("+");
     }
     function shortcut(event) {
-      const press = pressed(event);
+      const press = pressed(event)?.replace("NumpadEnter", "Enter");
       if (!press) return null;
       const capture = event.target.closest?.("[data-shortcut]");
       if (capture) {
@@ -189,10 +189,10 @@ window.DesktopControls = (function desktopControls() {
         return null;
       }
       const action = Object.keys(keys).find(action => (state.settings.shortcuts?.[action] ?? keys[action][0]) === press) ||
-        Object.keys(keys).find(action => second(action) === press) || null;
+        Object.keys(keys).find(action => others(action).includes(press)) || null;
       if (!event.repeat) return action;
       // Held down, a key does its work once, and what the browser has on the same keys (its print window) stays away all the same.
-      if (action === "send" ? event.target.matches?.("#prompt, [data-subagent-prompt]") : action && !/^(message|tab)-/.test(action)) event.preventDefault();
+      if (action === "send" ? event.target.matches?.("#prompt, #split-prompt, [data-subagent-prompt]") : action && !/^(message|tab)-/.test(action)) event.preventDefault();
       return null;
     }
     /* What is wrong with the keys pressed, under their field; nothing takes it away. */
@@ -214,16 +214,26 @@ window.DesktopControls = (function desktopControls() {
       const input = document.getElementById("shortcut-" + action);
       input.value = keyName(press);
       input.closest(".shortcut-field").querySelector(".setting-changed").hidden = !draft[action];
+      for (const name of Object.keys(keys)) { // what is given to one action another one has no more
+        const line = document.getElementById("shortcut-also-" + name);
+        line.textContent = alsoText(name);
+        line.hidden = !line.textContent;
+      }
+    }
+    /* "or Ctrl+Enter", under the field of an action with other keys. */
+    function alsoText(action) {
+      const also = others(action, state.settingsDraft).map(keyName).join(" / ");
+      return also && t("shortcutAlso").replace("{key}", also);
     }
     // Each key a field like every other setting's, its name found by the settings search.
     function shortcutSettings(hands) {
       const changed = (action, fallback) => (state.settingsDraft.shortcuts[action] ?? fallback) !== fallback;
       return `<p class="settings-description">${escape(t("shortcutsPageHelp"))}</p>${hands}` + Object.entries(keys).map(([action, [fallback, label]]) => {
-        const also = second(action, state.settingsDraft);
+        const also = alsoText(action);
         return `<div class="setting-field shortcut-field"><label for="shortcut-${action}"><span data-label>${escape(t(label))}</span></label>` +
           `<span class="setting-changed"${changed(action, fallback) ? "" : " hidden"}><em>${escape(t("settingChanged"))}</em><button type="button" class="link-button" data-action="shortcut-default" data-key="${action}" title="${escape(t("settingDefaultIs").replace("{value}", keyName(fallback)))}">${icon("restore")}${escape(t("settingReset"))}</button></span>` +
-          `<input id="shortcut-${action}" readonly data-shortcut="${action}" value="${escape(keyName(state.settingsDraft.shortcuts[action] ?? fallback))}" placeholder="${escape(t("shortcutCapture"))}"${also ? ` aria-describedby="shortcut-also-${action}"` : ""}>` +
-          (also ? `<small class="shortcut-second" id="shortcut-also-${action}">${escape(t("shortcutAlso").replace("{key}", keyName(also)))}</small>` : "") + `<small class="field-error" id="shortcut-error-${action}" role="alert" hidden></small></div>`;
+          `<input id="shortcut-${action}" readonly data-shortcut="${action}" value="${escape(keyName(state.settingsDraft.shortcuts[action] ?? fallback))}" placeholder="${escape(t("shortcutCapture"))}" aria-describedby="shortcut-also-${action}">` +
+          `<small class="shortcut-second" id="shortcut-also-${action}"${also ? "" : " hidden"}>${escape(also)}</small><small class="field-error" id="shortcut-error-${action}" role="alert" hidden></small></div>`;
       }).join("") +
         button("shortcut-reset", "shortcutReset");
     }
