@@ -279,7 +279,7 @@ def test_the_changes_say_which_files_go_back(served):
         (project / name).write_text("x = 1\n", encoding="utf-8")
     ChangeTracker(str(project), bridge.settings.directory / "runtime" / session["id"])
     for name in ("a_first.py", "cart.py", "order.py", "zip.py"):
-        (project / name).write_text("x = 2\n", encoding="utf-8")
+        (project / name).write_text("x = 20\n", encoding="utf-8")  # of another length: the two may be written in one tick of the disk's clock
     answer = {"id": "a9", "role": "assistant", "complete": True, "blocks": [{"type": "content", "text": "Done."}]}
     session["messages"].append(answer)
     paired(served)

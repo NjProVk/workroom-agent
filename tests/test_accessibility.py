@@ -496,7 +496,10 @@ def test_the_main_things_are_done_from_the_keyboard(page):  # noqa: F811
       s.question = { id: 'q1', kind: 'tool_confirm', message: 'run_command', call: { name: 'run_command', args: { cmd_command: 'pytest -q' } } }; window.__fixture.emit(); }""")
     expect(page.locator("#question")).to_be_visible()
     page.locator("#prompt").focus()
-    tab_to(page, '#question [data-action="answer"][data-value="y"]', key="Shift+Tab")
+    yes = '#question [data-action="answer"][data-value="y"]'
+    tab_to(page, yes, key="Shift+Tab", most=8)  # at once, though the card takes no answer for its first second
+    expect(page.locator(yes)).to_be_enabled()
+    expect(page.locator(yes)).to_be_focused()
     page.keyboard.press("Enter")
     called("answer")
     # The tabs above the chat are one stop: the arrows go along them, and Delete closes the one with the focus.

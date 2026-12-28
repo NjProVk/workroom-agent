@@ -2419,13 +2419,18 @@
     return false;
   }
   /* What is asked is there to be read: for its first second a card that has come takes no answer, from the mouse or a key.
-     Who writes into it has read it. */
+     Who writes into it has read it. The keyboard goes through its buttons all the while: Tab would pass the card by. */
   function unread(card) {
     const buttons = [...card.querySelectorAll("button:enabled")];
-    for (const button of buttons) button.disabled = true;
-    card.oninput = () => { for (const button of buttons) button.disabled = false; };
+    for (const button of buttons) button.ariaDisabled = "true";
+    card.oninput = () => { for (const button of buttons) button.ariaDisabled = null; };
     setTimeout(card.oninput, Aim.WAIT);
   }
+  $("#question").addEventListener("click", (event) => {
+    if (!event.target.closest('button[aria-disabled="true"]')) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, true);
 
   function renderQuestion() {
     const question = state.current?.question;

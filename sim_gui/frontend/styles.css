@@ -236,7 +236,8 @@ button {
   border: none;
   cursor: pointer;
 }
-button:disabled {
+button:disabled,
+#question button[aria-disabled="true"] {
   opacity: 0.45;
   cursor: default;
 }
