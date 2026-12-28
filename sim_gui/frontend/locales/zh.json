@@ -6643,7 +6643,7 @@
   "consoleLanguageLeft": "此终端只能从左向右书写，因此控制台在这里使用英语。要更改：{setting}",
   "servedCode": "终端中显示的代码",
   "servedEnter": "打开页面",
-  "servedWrong": "此代码已失效。当前代码显示在终端中。",
+  "servedWrong": "此代码已失效。",
   "servedWhere": "代码显示在运行 workroom serve 的终端中，只能使用一次。",
   "servedLost": "与另一台电脑的连接已中断。请检查 ssh 和 workroom serve 是否在运行：页面会自动继续。",
   "servedPathTitle": "输入路径",

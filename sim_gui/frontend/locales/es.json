@@ -6726,7 +6726,7 @@
   "consoleLanguageLeft": "Este terminal solo escribe de izquierda a derecha, por eso la consola está aquí en inglés. {setting} lo cambia.",
   "servedCode": "El código del terminal",
   "servedEnter": "Abrir la página",
-  "servedWrong": "Este código ya no vale. El actual está en el terminal.",
+  "servedWrong": "Este código ya no vale.",
   "servedWhere": "Está en el terminal donde se ejecuta workroom serve y vale una sola vez.",
   "servedLost": "Se cortó la conexión con el otro equipo. Comprueba que ssh y workroom serve estén en marcha: la página seguirá sola.",
   "servedPathTitle": "Indica la ruta",

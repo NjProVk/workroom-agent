@@ -6623,7 +6623,7 @@
   "consoleLanguageLeft": "This terminal writes from left to right only, so the console speaks English here. {setting} changes that.",
   "servedCode": "The code from the terminal",
   "servedEnter": "Open the page",
-  "servedWrong": "This code is no longer valid. The current one is shown in the terminal.",
+  "servedWrong": "This code is no longer valid.",
   "servedWhere": "It is shown in the terminal where workroom serve runs, and works once.",
   "servedLost": "The connection to the other computer was lost. Check that ssh and workroom serve are running: the page goes on by itself.",
   "servedPathTitle": "Enter the path",

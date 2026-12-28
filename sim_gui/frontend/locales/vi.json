@@ -6643,7 +6643,7 @@
   "consoleLanguageLeft": "Terminal này chỉ viết từ trái sang phải nên ở đây console dùng tiếng Anh. Để đổi: {setting}",
   "servedCode": "Mã trong terminal",
   "servedEnter": "Mở trang",
-  "servedWrong": "Mã này không còn dùng được. Mã hiện tại nằm trong terminal.",
+  "servedWrong": "Mã này không còn dùng được.",
   "servedWhere": "Mã nằm trong terminal đang chạy workroom serve và chỉ dùng được một lần.",
   "servedLost": "Mất kết nối với máy kia. Hãy kiểm tra ssh và workroom serve có đang chạy không: trang sẽ tự tiếp tục.",
   "servedPathTitle": "Nhập đường dẫn",

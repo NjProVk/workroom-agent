@@ -6790,7 +6790,7 @@
   "consoleLanguageLeft": "Ten terminal pisze tylko od lewej do prawej, dlatego konsola jest tu po angielsku. {setting} to zmienia.",
   "servedCode": "Kod z terminala",
   "servedEnter": "Otwórz stronę",
-  "servedWrong": "Ten kod już nie działa. Aktualny jest w terminalu.",
+  "servedWrong": "Ten kod już nie działa.",
   "servedWhere": "Jest w terminalu, w którym działa workroom serve, i działa raz.",
   "servedLost": "Połączenie z drugim komputerem zostało przerwane. Sprawdź, czy działają ssh i workroom serve: strona sama podejmie pracę.",
   "servedPathTitle": "Podaj ścieżkę",

@@ -6692,7 +6692,7 @@
   "consoleLanguageLeft": "Dieses Terminal schreibt nur von links nach rechts, deshalb ist die Konsole hier auf Englisch. {setting} ändert das.",
   "servedCode": "Der Code aus dem Terminal",
   "servedEnter": "Seite öffnen",
-  "servedWrong": "Dieser Code gilt nicht mehr. Der aktuelle steht im Terminal.",
+  "servedWrong": "Dieser Code gilt nicht mehr.",
   "servedWhere": "Er steht im Terminal, in dem workroom serve läuft, und gilt einmal.",
   "servedLost": "Die Verbindung zum anderen Computer ist abgebrochen. Prüfen Sie, ob ssh und workroom serve laufen: Die Seite macht von selbst weiter.",
   "servedPathTitle": "Pfad eingeben",
