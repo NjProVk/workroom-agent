@@ -1022,6 +1022,8 @@ class Bridge(QObject):
     def reveal(self, path):
         """A file shown selected in the system's file manager; where that cannot be, its folder."""
         self.for_the_screen(path)
+        if self.blind():
+            return self.open_outside(path.parent)
         self.make_way()
         if not workspace.reveal(path):
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(path.parent)))
@@ -2914,6 +2916,8 @@ class Bridge(QObject):
             elif method == "server_log":
                 self.reply(identifier, {"text": self.servers.log(self.server_profile(args)["id"])})
             elif method == "screen":
+                if args.get("action") in {"pick", "answer"}:
+                    self.for_the_screen(self.settings.text("screenShot"))
                 self.screen.request(identifier, args)
             elif method == "own_model":
                 self.own_model.request(identifier, args)
@@ -3146,8 +3150,8 @@ class Bridge(QObject):
                 self.reply(identifier, True)
             elif method == "desktop_notify":
                 # Settings -> Notifications: shown by the app (its tray), not by the browser.
-                shown = bool(self.notifier and self.notifier(str(args.get("title") or "Workroom Agent"),
-                                                             str(args.get("body") or ""), str(args.get("id") or "")))
+                shown = self.viewer is self.page and bool(self.notifier and self.notifier(str(args.get("title") or "Workroom Agent"),
+                                                                                          str(args.get("body") or ""), str(args.get("id") or "")))
                 self.reply(identifier, {"shown": shown})
             elif method == "window_state":
                 # Where the interface window is and how large: it opens the same way next time.

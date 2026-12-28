@@ -153,9 +153,8 @@ def test_what_is_of_the_browsers_computer_and_what_of_the_apps(drive, tmp_path):
         page.locator("#prompt").fill("")
         # A file to attach is chosen here, and goes with its words.
         (tmp_path / "заметка.txt").write_text("Скидка одна.", encoding="utf-8")
-        page.locator('[data-action="add-menu"]').first.click()
-        with page.expect_file_chooser() as chooser:
-            page.locator('[data-action="attach"]').first.click()
+        with page.expect_file_chooser() as chooser:  # at once: the other thing it offers is a picture of the screen, and that is the other computer's
+            page.locator('[data-action="add-menu"]').first.click()
         chooser.value.set_files(str(tmp_path / "заметка.txt"))
         expect(page.locator(".dropped-chip")).to_contain_text("заметка.txt")
         # Where the app would open a window of its system's, the path is written.

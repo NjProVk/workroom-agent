@@ -1557,7 +1557,8 @@
   const experimental = ExperimentalSettings.create({ state, t, escape, features });
   // A piece of the screen selected in any program: its key, who looks at it, a screenshot for a message.
   const screenAsk = ScreenAsk.create({ state, rpc, t, escape, icon, toast, field, changedMark, popover, closePopover: () => closePopover(),
-    addImages, keyName: controls.keyName, keyTaken: controls.keyTaken, renderSettings: settingsRedraw });
+    addImages, keyName: controls.keyName, keyTaken: controls.keyTaken, renderSettings: settingsRedraw,
+    elsewhere: () => ServedPage.here || state.screenless, attach: () => clickAction("attach") });
   const openRouter = OpenRouterSettings.create({ state, t, escape, icon, field, toggle, changedMark, captureSettings, picker: providerPicker, whatIf });
   const ownCommands = OwnCommands.create({ state, t, escape, icon, renderSettings });
   // Keys of the user's own: in Settings, in the palette, and the press itself (own_keys.js).

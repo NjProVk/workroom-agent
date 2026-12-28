@@ -143,6 +143,12 @@ def test_a_window_of_the_system_is_a_path_that_is_asked_for(desk, tmp_path):
     assert page.ask("choose_project")["wrong"]["values"]["kind"] == "folder"
     assert page.ask("choose_project", paths=[str(folder)])["result"] == str(folder) and bridge.settings.values["default_project"] == str(folder)
     assert "error" in page.ask("terminal", values={}) and "error" in page.ask("serve_page", action="open")
+    # Neither a picture of that computer's screen nor a message of its tray is any good here.
+    for action in ("pick", "answer"):
+        assert page.ask("screen", action=action)["wrong"]["key"] == "servedOpensNothing"
+    told = []
+    bridge.notifier = lambda *said: told.append(said) or True
+    assert page.ask("desktop_notify", title="Готово", body="")["result"] == {"shown": False} and told == []  # the browser says it itself then
     # A folder would open on the other computer: where it is, is said; and a page of the web opens in this browser (served.js).
     refused = page.ask("open_url", url="https://example.com/doc")["wrong"]
     assert refused["key"] == "servedOpensNothing" and refused["values"] == {"what": "https://example.com/doc"}
@@ -165,6 +171,10 @@ def test_a_window_over_an_app_without_a_screen_is_asked_for_paths_too(tmp_path, 
     monkeypatch.setattr(bridge_module.shutil, "which", lambda name: "/usr/bin/" + name)
     monkeypatch.setattr(bridge_module.subprocess, "Popen", lambda command, env=None, **_about: started.append((command, env["DISPLAY"])))
     assert window.ask("open_url", url="https://example.com/doc")["result"] is True and started == [(["/usr/bin/xdg-open", "https://example.com/doc"], ":1")]
+    # A file is shown by its folder: the file manager that would show it selected is asked over a bus this process is not on.
+    monkeypatch.setattr(bridge_module.workspace, "reveal", lambda path: pytest.fail("asked for a file manager"))
+    bridge.reveal(tmp_path / "talk.md")
+    assert started[-1] == (["/usr/bin/xdg-open", str(tmp_path)], ":1")
     monkeypatch.setattr(bridge_module.shutil, "which", lambda name: None)
     assert window.ask("open_url", url="https://example.com/doc")["wrong"]["key"] == "servedOpensNothing"
     bridge.close()

@@ -5,7 +5,7 @@ window.ScreenAsk = (function screenAsk() {
   "use strict";
 
   return { create(host) {
-    const { state, rpc, t, escape, icon, toast, field, popover, closePopover, addImages, keyName, keyTaken, changedMark, renderSettings } = host;
+    const { state, rpc, t, escape, icon, toast, field, popover, closePopover, addImages, keyName, keyTaken, changedMark, renderSettings, elsewhere, attach } = host;
     const $ = (selector) => document.querySelector(selector);
     const put = (key, values) => Object.entries(values).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, value), t(key));
     let taken = null; // what the app says of its key: {key, error, letter, offer, command}
@@ -96,11 +96,12 @@ window.ScreenAsk = (function screenAsk() {
     }
 
     /* The agent asks about something on the screen (ask_user, on_screen): it is selected there. */
-    const answerButton = (question) => !question.on_screen ? "" :
+    // elsewhere(): the app's screen is not the one the user sits at, or it has none (served.js): there is nothing to select there.
+    const answerButton = (question) => !question.on_screen || elsewhere() ? "" :
       `<button class="btn" data-action="screen-answer">${icon("monitor")}${escape(t("screenShow"))}</button>`;
 
     async function handle(action, data, button) {
-      if (action === "add-menu") menu(button);
+      if (action === "add-menu") elsewhere() ? attach() : menu(button);
       else if (action === "screen-shot") await pick();
       else if (action === "screen-answer") {
         await rpc("screen", { action: "answer", id: state.current.id, question_id: state.current.question.id, value: $("#question-answer").value });
