@@ -109,6 +109,9 @@ Pick the one file for your system. Each full build has Python inside: nothing el
 |---|---|---|
 {rows}
 
+The same chats open in a terminal with the command `workroom`. The Windows installer adds it by itself; with any other file
+press **Settings → About → Add to the terminal**.
+
 ## First start
 
 The builds are not signed yet, so the system asks once:
