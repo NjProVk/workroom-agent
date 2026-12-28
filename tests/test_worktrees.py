@@ -303,7 +303,7 @@ def test_a_schemes_run_works_on_a_branch_of_its_own(repo, tmp_path, monkeypatch)
         [run] = bridge.schemes.runs.values()
         parent = bridge.sessions[run["chat"]]
         assert run["project"] == parent["project"] and parent["worktree"]["branch"].startswith("workroom/night-fix-")
-        assert Path(run["project"]).resolve() != repo.resolve() and run["git_before"] == {}
+        assert Path(run["project"]).resolve() != repo.resolve() and run["git_before"]["files"] == {}
         bridge.schemes.stop(run["id"])
     finally:
         bridge.close()
