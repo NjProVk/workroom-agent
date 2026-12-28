@@ -6643,5 +6643,7 @@
   "serveFromAfar": "From another computer",
   "serveThenOpen": "and open the address of the page in a browser",
   "serveClosed": "Nothing is open to the outside: the page is seen only through your SSH.",
-  "serveOpened": "Open to the network: {list}. The page itself is seen only through your SSH."
+  "serveOpened": "Open to the network: {list}. The page itself is seen only through your SSH.",
+  "serveNextDay": "the next task {day} at {time}",
+  "serveStopped": "The page is closed."
 }

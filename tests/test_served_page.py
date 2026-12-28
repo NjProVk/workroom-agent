@@ -145,6 +145,28 @@ def test_a_window_of_the_system_is_a_path_that_is_asked_for(desk, tmp_path):
     assert "error" in page.ask("terminal", values={}) and "error" in page.ask("serve_page", action="open")
 
 
+def test_a_window_over_an_app_without_a_screen_is_asked_for_paths_too(tmp_path, monkeypatch):
+    """Started from an SSH line, the app has no screen; then somebody opens it at the computer. A dialog of its own would open nowhere, and wait."""
+    from sim_gui import bridge as bridge_module
+    from test_viewers import Page as Window
+    app, bridge, session = bridge_with_chat(tmp_path)
+    window, started = Window(bridge), []
+    monkeypatch.setattr(bridge, "blind", lambda: True)
+    monkeypatch.setattr(bridge, "on_that_screen", lambda: {"DISPLAY": ":1"})
+    assert window.ask("bootstrap", incremental=True)["result"]["screenless"] is True
+    assert window.ask("export", id=session["id"])["wrong"]["key"] == "pathWanted"
+    window.answers.clear()
+    window.send(json.dumps({"id": "2", "method": "export", "args": {"id": session["id"]}, "paths": [str(tmp_path / "talk.md")]}))
+    spin_until(app, lambda: window.answers, timeout=20)
+    assert window.answers["2"]["result"]["path"].endswith("talk.md") and (tmp_path / "talk.md").is_file()
+    monkeypatch.setattr(bridge_module.shutil, "which", lambda name: "/usr/bin/" + name)
+    monkeypatch.setattr(bridge_module.subprocess, "Popen", lambda command, env=None, **_about: started.append((command, env["DISPLAY"])))
+    assert window.ask("open_url", url="https://example.com/doc")["result"] is True and started == [(["/usr/bin/xdg-open", "https://example.com/doc"], ":1")]
+    monkeypatch.setattr(bridge_module.shutil, "which", lambda name: None)
+    assert window.ask("open_url", url="https://example.com/doc")["wrong"]["key"] == "consoleOpensNothing"
+    bridge.close()
+
+
 def test_another_port_when_the_usual_one_is_taken(tmp_path):
     _app, bridge, _session = bridge_with_chat(tmp_path)
     from sim_gui.app import FRONTEND

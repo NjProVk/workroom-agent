@@ -81,7 +81,7 @@
     resyncing = false,
     pauseTimer = 0,
     gone = "", // why nothing reaches the app, by the name of the words that say it (connectionGone)
-    served = null, // the page in a browser far away (served.js)
+    served = null, // what is this browser's own when the app's computer, or its process, has no screen (served.js)
     touched = 0, // when the user last pressed something
     translations = {};
   for (const press of ["pointerdown", "keydown"]) window.addEventListener(press, () => { touched = performance.now(); }, true);
@@ -138,7 +138,7 @@
     state.current?.project || state.settings.default_project || "";
 
   function rpc(method, args = {}) {
-    return served ? served.take(method, args, request) : request(method, args);
+    return ServedPage.here || state.screenless ? served.take(method, args, request) : request(method, args);
   }
   /* paths: those of the app's computer, where it would open a window of the system's to choose them (served.js). */
   function request(method, args = {}, paths = undefined) {
@@ -7930,6 +7930,7 @@
     });
     desktop.changed.connect(receiveChanged);
     const initial = await rpc("bootstrap", { incremental: true, own_language: true });
+    state.screenless = !!initial.screenless; // a window over an app that has none (served.js)
     state.began = initial.began;
     translations = initial.translations || window.__fixtureTranslations || {};
     state.settings = initial.settings;
@@ -8068,10 +8069,10 @@
   window.addEventListener("beforeunload", reportWindow);
 
   // In a browser far away (`workroom serve`): served.js knows how it comes in, and what is that browser's own.
-  served = ServedPage.here ? ServedPage.create({ t, ask, attach: (files) => addDropped(files), lost: () => connectionGone("servedLost"),
-    back: () => connectionBack().catch((error) => toast(error.message, true)) }) : null;
+  served = ServedPage.create({ t, ask, attach: (files) => addDropped(files), lost: () => connectionGone("servedLost"),
+    back: () => connectionBack().catch((error) => toast(error.message, true)) });
   const host = new URLSearchParams(location.hash.slice(1));
-  if (served) served.enter().then(boot).catch((error) => toast(error.message || "Connection failed", true));
+  if (ServedPage.here) served.enter().then(boot).catch((error) => toast(error.message || "Connection failed", true));
   else if (host.has("ws")) {
     socketBridge(host.get("ws"), host.get("token")).then(boot).catch((error) => toast(error.message || "Connection failed", true));
     // A browser window closes without asking, so running agents need this question.

@@ -1,6 +1,7 @@
 /* The page in a browser at the other end of an SSH line (`workroom serve`): the app works on a computer without a screen, and this one is another.
    So whoever comes in says the code that stands in the terminal, once; the clipboard, the links and the files to attach are this computer's; and
-   where the app would open a window of its system's to choose a file, the path there is written here instead. */
+   where the app would open a window of its system's to choose a file, the path there is written here instead. The last two hold for the app's own
+   window as well, when the app itself has no screen: it was started from an SSH line, and the window was opened at the computer since. */
 window.ServedPage = (() => {
   "use strict";
   const KEPT = "workroom-served", CODE = /^([a-z0-9]{4})-?([a-z0-9]{4})$/i;
@@ -109,7 +110,7 @@ window.ServedPage = (() => {
         field.closest(".settings-confirm").answer(true);
       });
       setTimeout(() => { field.focus(); field.setSelectionRange(field.value.length, field.value.length); });
-      if (await host.ask({ title: what || t("servedPathTitle"), text: t("servedPathText"), yes: t("servedPathYes"), danger: false, body }) !== true) return null;
+      if (await host.ask({ title: what || t("servedPathTitle"), text: here ? t("servedPathText") : "", yes: t("servedPathYes"), danger: false, body }) !== true) return null;
       const said = field.value.split("\n").map((line) => line.trim()).filter(Boolean);
       return said.length ? said : null;
     }

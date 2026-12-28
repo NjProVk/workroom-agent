@@ -11,6 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -501,6 +502,10 @@ class Bridge(QObject):
         self.page_queue = []
         self.page_connected = lambda: True
         self.has_window = lambda: True  # or a tray icon that opens one; an app without either says so (console_host.py, app.run_server)
+        # This process has no screen, though a window of the app may be open on one: it was started from an SSH line, and somebody has opened
+        # the app at the computer since. No dialog of the system's can open then, and the clipboard is the window's program's.
+        self.blind = lambda: False
+        self.on_that_screen = dict  # what a program needs to open there: DISPLAY and its like (console_host.py)
         self.last_diagnostics = {}
         self.servers_told = {}  # MCP server -> why it did not start, as a chat has been told
         self.process_options = {}
@@ -622,7 +627,7 @@ class Bridge(QObject):
     def serving(self, viewer, paths=None):
         """What is done meanwhile is done for this one. paths: those that came with their request, in place of the system's dialogs."""
         held, given = self.viewer, QFileDialog.given
-        self.viewer, QFileDialog.given = viewer, None if viewer is self.page and paths is None else paths or []
+        self.viewer, QFileDialog.given = viewer, None if viewer is self.page and paths is None and not self.blind() else paths or []
         try:
             yield
         finally:
@@ -980,6 +985,12 @@ class Bridge(QObject):
     def open_outside(self, target):
         """A folder or a link in the system's own program, in front of the app's window."""
         self.for_the_screen(target.toString() if isinstance(target, QUrl) else target)
+        if self.blind():
+            opener = shutil.which("xdg-open")
+            if opener is None:
+                raise Wrong(f"This cannot be opened from here: {target}", "consoleOpensNothing", what=target.toString() if isinstance(target, QUrl) else str(target))
+            subprocess.Popen([opener, target.toString() if isinstance(target, QUrl) else str(target)], env={**os.environ, **self.on_that_screen()}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return
         self.make_way()
         QDesktopServices.openUrl(target if isinstance(target, QUrl) else QUrl.fromLocalFile(str(target)))
 
@@ -2336,7 +2347,7 @@ class Bridge(QObject):
                 self.page_view.opens()
                 own = args.get("own_language") is True
                 self.page_languages = {"en", self.settings.values.get("language") or "en"} if own else None
-                page = {"translations": self.settings.page_translations() if own else self.settings.translations(), "commands": self.take_page_queue() if self.viewer is self.page else []} \
+                page = {"translations": self.settings.page_translations() if own else self.settings.translations(), "commands": self.take_page_queue() if self.viewer is self.page else [], "screenless": self.blind()} \
                     if self.viewer.draws_page else {}  # a console reads the words from their files itself (console/words.py)
                 self.reply(identifier, {"settings": self.settings.public(), "sessions": self.summaries(), "drafts": self.store.drafts(), "version": VERSION,
                                         "layout": self.layout(), "defaults": self.settings.defaults(), "began": BEGAN, **page})

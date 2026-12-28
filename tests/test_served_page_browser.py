@@ -12,8 +12,10 @@ from playwright.sync_api import expect  # noqa: E402
 
 from sim_gui.app import FRONTEND  # noqa: E402
 from sim_gui.served_page import Served  # noqa: E402
+from test_a_web_host import host  # noqa: F401,E402 (fixture)
 from test_frontend import launch  # noqa: E402
 from test_qt_bridge import bridge_with_chat, spin_until  # noqa: E402
+from test_viewers import another  # noqa: E402
 from test_viewers_page import There  # noqa: E402
 
 
@@ -168,6 +170,45 @@ def test_what_is_of_the_browsers_computer_and_what_of_the_apps(drive, tmp_path):
         assert (tmp_path / "разговор.md").is_file()
         assert page.evaluate("window.uiErrors") == []
     drive(work)
+
+
+def test_the_window_over_an_app_without_a_screen(host, tmp_path, monkeypatch):  # noqa: F811
+    """The app's own window, opened at the computer over an app that an SSH line has started: the path is written, and what is copied reaches the
+    clipboard of the window's program."""
+    app, server, bridge = host
+    monkeypatch.setattr(bridge, "blind", lambda: True)
+    bridge.settings.save({"language": "ru", "setup_done": True})
+    chat = another(bridge, {"project": str(tmp_path)}, "Скидка")
+    chat["messages"].append({"id": "a", "role": "assistant", "complete": True, "blocks": [{"type": "content", "text": "Готово."}]})
+    finished, failures = threading.Event(), []
+
+    def drive():
+        try:
+            with playwright.sync_playwright() as pw:
+                browser = launch(pw)
+                window = browser.new_context(permissions=["clipboard-read", "clipboard-write"]).new_page()
+                window.goto(server.url)
+                ready(window)
+                window.locator(".session-row").first.click()
+                expect(window.locator("#messages .message").first).to_be_visible()
+                window.locator('#messages [data-action="copy-message"]').first.click(force=True)
+                expect(window.locator(".toast").first).to_be_visible()
+                assert window.evaluate("navigator.clipboard.readText()")
+                window.locator('[data-action="session-menu"]:visible').first.click()
+                window.locator('[data-action="export"]:visible').first.click()
+                expect(window.locator("#served-path")).to_be_visible()
+                window.locator('[data-confirm="no"]').click()  # thought better of it
+                expect(window.locator("#served-path")).to_have_count(0)
+                assert window.evaluate("window.uiErrors") == []
+                browser.close()
+        except BaseException as error:
+            failures.append(error)
+        finally:
+            finished.set()
+    threading.Thread(target=drive, daemon=True).start()
+    spin_until(app, finished.is_set, timeout=120)
+    if failures:
+        raise failures[0]
 
 
 def test_a_line_that_was_cut_is_found_again(drive):

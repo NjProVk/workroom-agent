@@ -128,6 +128,7 @@ class Serve:
         if self.person:
             self.screen.close()
         self.link.close()  # the page goes with it (Bridge.leave)
+        self.terminal.write(self.words("serveStopped") + ("\r\n" if self.person else "\n"))
 
     # On the screen ----------------------------------------------------------------------------------------------------------------
     def draw(self) -> None:
@@ -155,7 +156,7 @@ class Serve:
         else:
             rows.append((t("webhooks"), hooks["error"] or t("settingOff"), "r" if hooks["error"] else "d", "" if hooks["error"] else t("serveHooksHow")))
         if soon["on"] and soon["next"]:
-            rows.append((t("schedules"), t("serveNext", time=self.when(soon["next"])), "", f"«{soon['name']}»" if t.language in ("ru", "uk", "fr") else f"“{soon['name']}”"))
+            rows.append((t("schedules"), self.when(soon["next"]), "", f"«{soon['name']}»" if t.language in ("ru", "uk", "fr") else f"“{soon['name']}”"))
         else:
             rows.append((t("schedules"), t("serveNoTasks") if soon["on"] else t("settingOff"), "d", ""))
         if state.get("phone"):
@@ -166,9 +167,10 @@ class Serve:
 
     def when(self, moment: str) -> str:
         then = datetime.fromisoformat(moment)
-        days, t = (then.date() - datetime.now().date()).days, self.words
-        day = "" if not days else t("consoleTomorrow") + " " if days == 1 else t("consoleDay", day=then.day, month=t("consoleMonths").split()[then.month - 1]) + " "
-        return f"{day}{then:%H:%M}"
+        days, t, time = (then.date() - datetime.now().date()).days, self.words, f"{then:%H:%M}"
+        if not days:
+            return t("serveNext", time=time)
+        return t("serveNextDay", day=t("consoleTomorrow") if days == 1 else t("consoleDay", day=then.day, month=t("consoleMonths").split()[then.month - 1]), time=time)
 
     def lines(self, room: int) -> list:
         t, rows, port = self.words, self.rows(), self.state["page"]["port"]
