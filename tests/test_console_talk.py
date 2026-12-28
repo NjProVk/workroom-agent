@@ -7,6 +7,7 @@ import pytest
 
 from a_desk import ASKED, CHAT, COMMAND, Desk, answer, step
 from sim_gui.console.link import NoApp, Refused
+from sim_gui.version import VERSION
 
 
 @pytest.fixture
@@ -98,6 +99,27 @@ def test_an_arrow_that_came_in_two_pieces_is_no_esc(desk):
     one.press("\x1b")
     one.wait(0.1)
     assert one.wanted("cancel") == [{"id": "c"}]
+
+
+def test_an_app_of_another_version_makes_room_or_is_told_of(desk):
+    one = desk(version="0.1.0")
+    assert one.wanted("step_aside") == [{}] and one.wanted("use_folder") == []
+    one.answer("step_aside", False)  # it has a window, or something goes on in it
+    assert one.shows("! Работает версия 0.1.0, а команда workroom от версии ") and one.shows("Закрой приложение") and one.wanted("use_folder") != []
+    one.press("Почини", "\r")
+    assert one.wanted("send")[-1]["text"] == "Почини"
+    one = desk(version="0.1.0")
+    one.answer("step_aside", True)
+    one.news("app_gone", "moved")
+    one.talk.heard("gone", None)  # it goes, and the one of this version is reached
+    assert not one.talk.lost and not one.shows("аботает версия")
+    one.talk.heard("reached", one)
+    one.answer("bootstrap", {"settings": one.talk.settings or {"setup_done": True, "language": "ru"}, "sessions": [], "drafts": {}, "version": VERSION, "defaults": {}})
+    assert len(one.wanted("step_aside")) == 1 and one.talk.known
+    # One from before there was such a thing.
+    one = desk(version="0.1.0")
+    one.answer("step_aside", refused=Refused("Unknown request"))
+    assert one.shows("Работает версия 0.1.0") and one.talk.known
 
 
 # The screen of the mock-up ---------------------------------------------------------------------------------------------------
@@ -223,7 +245,7 @@ def test_an_app_that_ends_is_started_again_by_enter(desk):
     before = len(one.requests)
     one.press("\r")
     one.talk.heard("reached", one)
-    one.answer("bootstrap", {"settings": one.talk.settings, "sessions": [row("c")], "drafts": {}, "version": "1", "defaults": {}})
+    one.answer("bootstrap", {"settings": one.talk.settings, "sessions": [row("c")], "drafts": {}, "version": VERSION, "defaults": {}})
     assert one.wanted("get_session")[-1] == {"id": "c"} and len(one.requests) > before
     one.answer("get_session", {**CHAT, "status": "idle", "messages": [CHAT["messages"][0], answer("Оборвалось", interrupted=True)]})
     assert one.shows("› ещё") and one.shows("Оборвалось") and one.terminal.glass.everything().count("› Почини") == 1

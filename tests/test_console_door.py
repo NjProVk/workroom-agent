@@ -187,6 +187,41 @@ def test_an_app_nobody_needs_goes_by_itself(desk, tmp_path):
     assert goes()
 
 
+def test_the_model_is_asked_by_the_app_unless_it_is_busy(desk, tmp_path, monkeypatch):
+    from sim_gui.services import model_check
+    app, bridge, session, _door = desk
+    asked = []
+    assert Console(app, tmp_path / "data").ask("model_check")["why"] == "consoleNoModel"
+    monkeypatch.setattr(model_check, "check", lambda host, key, model, provider: asked.append((host, key, model, provider)) or {"ok": True})
+    bridge.settings.save({"ollama_host": "http://127.0.0.1:8080/v1", "model": "qwen3-coder", "api_provider": "llamacpp"})
+    console = Console(app, tmp_path / "data")
+    assert console.ask("model_check")["ok"] and asked == [("http://127.0.0.1:8080/v1", "", "qwen3-coder", "llamacpp")]
+    assert console.ask("model_check", url="https://api.example.com/v1", key="sk-1", model="m")["ok"] and asked[-1] == ("https://api.example.com/v1", "sk-1", "m", "auto")
+    session["status"] = "running"
+    bridge.process_options[session["id"]] = {"ollama_host": "http://127.0.0.1:8080/v1"}
+    assert console.ask("model_check") == {"host": "http://127.0.0.1:8080/v1", "model": "qwen3-coder", "saved_key": False, "ok": True, "busy": True, "local": True} and len(asked) == 2
+    session["status"] = "idle"
+
+
+def test_an_app_steps_aside_only_when_nobody_misses_it(desk, tmp_path, monkeypatch):
+    app, bridge, session, door = desk
+    left = []
+    monkeypatch.setattr(bridge, "quit_app", lambda: left.append(1), raising=False)
+    console = Console(app, tmp_path / "data")
+    assert console.ask("step_aside") is False  # it has a window
+    monkeypatch.setattr(bridge, "has_window", lambda: False)
+    session["status"] = "running"
+    assert console.ask("step_aside") is False
+    session["status"] = "idle"
+    other = Console(app, tmp_path / "data")
+    assert console.ask("step_aside") is False
+    other.link.close()
+    spin_until(app, lambda: len(door.lines) == 1, timeout=10)
+    assert console.ask("step_aside") is True
+    console.until(lambda: console.gone)
+    assert console.news[-1] == {"type": "app_gone", "payload": "moved"} and left == [1]
+
+
 # The app is replaced by a newer one --------------------------------------------------------------------------------------
 class Played:
     """A whole console, on a thread of its own, over a real line to the app in this process: its terminal is played."""
@@ -216,6 +251,7 @@ def installer(desk, monkeypatch):
     """The app is about to update itself: what it downloads is played, and so is what it starts and that it goes."""
     from sim_gui import bridge as bridge_module
     app, bridge, _session, door = desk
+    bridge.settings.save({"setup_done": True})
     started, left = [], []
     monkeypatch.setattr(bridge, "update_release", {"tag": "v9"}, raising=False)
     monkeypatch.setattr(bridge_module.app_updates, "installer_for", lambda release: {"name": "setup.exe"})

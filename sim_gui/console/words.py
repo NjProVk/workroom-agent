@@ -46,14 +46,26 @@ def spoken(language, environment=os.environ) -> str:
     return chosen_here(environment) or ("en" if language in RIGHT_TO_LEFT and not writes_right_to_left(environment) else str(language or ""))
 
 
+def untouched(settings: dict) -> bool:
+    """Nothing was ever set up in the app: there is no model to talk to, and its language is nobody's choice."""
+    return not (settings.get("setup_done") or settings.get("model") or settings.get("ollama_host") or settings.get("connections"))
+
+
 class Words:
     def __init__(self, language: str = "en", environment=os.environ):
         """environment: of the terminal they are said in."""
         self.language, self.environment = language or "en", environment
+        self.chosen = self.language  # the user's, whether this terminal can write it or not
 
     def speak(self, language) -> None:
         """The app has said its language, or another one was chosen."""
-        self.language = spoken(language, self.environment) or self.language
+        self.chosen = str(language or self.chosen)
+        self.language = spoken(self.chosen, self.environment)
+
+    def follow(self, settings: dict) -> None:
+        """The language of the app; until something is set up there, the one of this computer."""
+        if not untouched(settings):
+            self.speak(settings.get("language"))
 
     def __call__(self, key: str, /, **values) -> str:
         told = i18n.text(self.language, key)

@@ -11,6 +11,8 @@ from pathlib import Path
 import sys
 import time
 
+from .words import untouched
+
 VARIABLE = "WORKROOM_DATA_DIR"
 INSTALLING, LONGEST_INSTALLED = Path("updates") / "installing", 3600  # the number of the installer at work, and the seconds that is believed
 LONGEST = 100  # bytes of a socket's path: the system takes 107, on macOS 103
@@ -101,7 +103,8 @@ def alive(number: int) -> bool:
 def language_of(folder: Path) -> str:
     """The language chosen in the app, before the app itself can say it; "": none is."""
     try:
-        chosen = json.loads((folder / "settings.json").read_text(encoding="utf-8")).get("language")
+        settings = json.loads((folder / "settings.json").read_text(encoding="utf-8"))
+        chosen = "" if untouched(settings) else settings.get("language")
     except (OSError, ValueError, AttributeError):
         return ""
     return chosen if isinstance(chosen, str) else ""

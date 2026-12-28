@@ -108,10 +108,12 @@ class Run(Talk):
         return super().heard(kind, value)
 
     def began(self, result, refused) -> None:
+        if self.other_version(result, refused, self.began):
+            return None
         if refused:
             return self.fail(self.words.said(refused))
         self.settings = result["settings"]
-        self.words.speak(self.settings.get("language"))
+        self.words.follow(self.settings)
         self.chats.rows, self.known = {row["id"]: row for row in result["sessions"]}, True
         self.rights = self.mode or self.settings.get("permission_mode") or "default"
         self.ask("use_folder", folder=self.folder)
@@ -122,6 +124,8 @@ class Run(Talk):
         """The task goes to the agent once the app is there and the input has been read."""
         if not self.known or self.input is None or self.sent or self.over:
             return
+        if self.fresh():
+            return self.fail(self.words("runNoModel", command=command()))
         text, extra = self.first.strip(), self.input
         if not text:
             text, extra = extra.decode("utf-8", "replace").strip(), b""

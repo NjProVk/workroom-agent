@@ -9,6 +9,7 @@ from a_terminal import Terminal as Glass
 from sim_gui.console import talk as talk_module
 from sim_gui.console.talk import Talk
 from sim_gui.console.words import Words
+from sim_gui.version import VERSION
 
 SETTINGS = {"language": "ru", "permission_mode": "default", "model": "models/qwen3-coder", "desktop_notifications": True, "desktop_notify_waiting": True, "desktop_notify_finished": True}
 CHAT = {"id": "c", "title": "Скидка", "project": "/srv/shop", "status": "running", "messages": [{"id": "u", "role": "user", "text": "Почини"}, {"id": "a", "role": "assistant", "blocks": [], "complete": False}],
@@ -48,7 +49,7 @@ class Terminal:
 
 class Desk:
     """The app's side of a talk."""
-    def __init__(self, monkeypatch, columns=90, rows=30, sessions=(), settings=None, make=None, drafts=None, version="1", defaults=None, **about):
+    def __init__(self, monkeypatch, columns=90, rows=30, sessions=(), settings=None, make=None, drafts=None, version=VERSION, defaults=None, **about):
         self.now, self.requests, self.paths = 1000.0, [], {}
         monkeypatch.setattr(Talk, "reach", lambda talk: None)
         monkeypatch.setattr(talk_module, "Link", lambda line, inbox: line)
@@ -57,7 +58,7 @@ class Desk:
         self.talk.begin()
         self.talk.heard("reached", self)
         self.answer("bootstrap", {"settings": {**SETTINGS, **(settings or {})}, "sessions": list(sessions), "drafts": drafts or {}, "version": version, "defaults": defaults or {}})
-        if not about.get("chat"):
+        if not about.get("chat") and self.wanted("model_place"):
             self.answer("model_place", {"own": True})
         self.draw()
 

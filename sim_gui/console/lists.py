@@ -623,7 +623,7 @@ class Skills(Things):
 class Models(Listing):
     """The models of the saved connections: those of the one in use as its server names them, of another the one it was left with, until all are
     asked for."""
-    title = "model"
+    title, loose = "model", False
 
     def __init__(self, talk, query: str = ""):
         super().__init__(talk, query)
@@ -670,7 +670,7 @@ class Models(Listing):
                 out.append(Row(("more", one["id"]), group, (t("connectionShowAll"), "", ""), one))
             if one["id"] == (self.talk.settings.get("connection") or ""):
                 out.append(Row(("key", one["id"]), group, (t("consoleApiKey"), "api key", t("apiKey")), one))
-        return out
+        return [*out, Row(("server", ""), t("firstTitle"), (t("firstAdd"), "openrouter claude openai deepseek ollama lm studio", ""))]
 
     def look(self, anew: bool = False) -> None:
         super().look(anew)
@@ -684,6 +684,8 @@ class Models(Listing):
         if kind == "model":
             here = one.key[1] == self.now() and one.key[2] == self.talk.model
             return row([(one.told[0], "")], [(t("connectionNow"), "g")] if here else [], room)
+        if kind == "server":
+            return [(one.told[0], "")]
         if kind == "key":
             return row([(one.told[0], "d")], [(t("consoleKept") if self.talk.settings.get("has_api_key") else t("consoleNotKept"), "d")], room)
         return [(t("modelsAsking") if one.key[1] in self.busy else one.told[0], "d")]
@@ -700,12 +702,16 @@ class Models(Listing):
         return wrap([(t("consoleKeyHow"), "d")], room) if kind == "key" else []
 
     def keys(self, one: Row | None) -> list[str]:
-        return [self.words({"model": "consoleKeyChoose", "typed": "consoleKeyChoose", "more": "consoleKeyShow", "key": "consoleKeyWrite"}[one.key[0]])] if one else []
+        return [self.words({"model": "consoleKeyChoose", "typed": "consoleKeyChoose", "more": "consoleKeyShow", "key": "consoleKeyWrite", "server": "consoleKeyChoose"}[one.key[0]])] if one else []
 
     def act(self, key: Key, one: Row | None) -> str | None:
         if one is None or key.name != "enter":
             return None
         kind, connection = one.key[0], one.key[1]
+        if kind == "server":
+            from .first import First
+            self.talk.page = First(self.talk, fresh=False)
+            return None
         if kind in ("model", "typed"):
             self.talk.pick_model(connection, one.key[2])
             return "close"

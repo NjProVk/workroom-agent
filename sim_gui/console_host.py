@@ -38,7 +38,8 @@ def run_for_consoles(settings, start, frontend, icon, browser, alone=ALONE):
         host.show_window()
         return ""
     server = single_instance(settings.directory, show, around=around)
-    stays = Stays(door, lambda: host is not None and (host.is_open() or host.tray.keeps_running()), application.quit, alone)
+    bridge.has_window = lambda: host is not None and (host.is_open() or host.tray.keeps_running())
+    stays = Stays(door, bridge.has_window, application.quit, alone)
     code = application.exec()
     stays.timer.stop()
     if server is not None:

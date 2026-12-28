@@ -5,6 +5,7 @@
     workroom run "..."          one task for a script: the answer goes to stdout, and the exit code says how it ended
     workroom continue           the last chat of this folder
     workroom chats [words]      all of them, or those with these words
+    workroom check              what is well and what is not: the model, its key, this folder, the network
 """
 from __future__ import annotations
 
@@ -14,10 +15,10 @@ import queue
 import sys
 
 from . import place
-from .words import Words, of_the_system, spoken
+from .words import Words, of_the_system
 
 # The commands, and the options each of them takes: with a value (True), or by themselves.
-COMMANDS = {"run": {"--allow": True, "--timeout": True, "--json": False}, "continue": {}, "chats": {}, "help": {}}
+COMMANDS = {"run": {"--allow": True, "--timeout": True, "--json": False}, "continue": {}, "chats": {}, "check": {}, "help": {}}
 EVERYWHERE = {"--data-dir": True, "--plain": False, "-h": False, "--help": False, "-V": False, "--version": False}
 MISUSED = 64  # the exit code of a command that was typed wrong: 1, 2 and 3 say how a task has ended
 
@@ -89,7 +90,8 @@ def main(arguments: list[str] | None = None) -> int:
             log, language = folder / "terminal-error.log", place.language_of(folder)
         except (OSError, RuntimeError):
             language = ""
-        words = Words(spoken(language or of_the_system()))
+        words = Words()
+        words.speak(language or of_the_system())
         try:
             log.write_text(traceback.format_exc(), encoding="utf-8")
         except OSError:
@@ -102,7 +104,8 @@ def begin(arguments: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
-    words, arguments = Words(spoken(of_the_system())), sys.argv[1:] if arguments is None else arguments
+    words, arguments = Words(), sys.argv[1:] if arguments is None else arguments
+    words.speak(of_the_system())
     try:
         given = next((after for one, after in zip(arguments, arguments[1:]) if one == "--data-dir"), None)
         words.speak(place.language_of(place.data_folder(given)))  # what is typed wrong is told in the app's language too
@@ -119,8 +122,15 @@ def begin(arguments: list[str] | None = None) -> int:
         from sim_gui.version import VERSION
         print(f"Workroom Agent {VERSION}")
         return 0
+    if asked["command"] == "help":
+        from .help import told
+        print(told(words, asked["words"][0] if asked["words"] else ""))
+        return 0
     from . import piped, tty
     inbox, folder = queue.SimpleQueue(), Path(os.path.realpath(os.getcwd()))
+    if asked["command"] == "check":
+        from .check import run as check
+        return check(data, words, str(folder), place.branch_of(folder))
     text, given = " ".join(asked["words"]), piped.kind()
     about = {"branch": place.branch_of(folder)}
     if asked["command"] == "run":

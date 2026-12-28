@@ -13,7 +13,7 @@ from sim_gui.console.text import width
 from sim_gui.console.words import Words
 
 CONSOLE = Path(i18n.__file__).parent / "console"
-OWN = re.compile(r"(?:console|ask|step|run|reader|check|serve|first|command|setting)[A-Z]\w*$")
+OWN = re.compile(r"(?:console|ask|step|run|reader|checkup|serve|first|command|setting|cli|plain)[A-Z]\w*$")
 SPEAKS = {"t", "words", "count", "also"}
 
 
@@ -61,9 +61,9 @@ def test_words_that_are_named_in_tables_are_there():
 
 def test_no_word_is_left_that_nobody_says():
     code = "".join(path.read_text(encoding="utf-8") for path in CONSOLE.glob("*.py"))
-    everything = code + "".join(path.read_text(encoding="utf-8") for path in CONSOLE.parent.glob("*.py")) + "".join(path.read_text(encoding="utf-8") for path in (CONSOLE.parent / "frontend").glob("*.js"))
+    everything = code + (CONSOLE.parent / "services" / "model_check.py").read_text(encoding="utf-8") + "".join(path.read_text(encoding="utf-8") for path in CONSOLE.parent.glob("*.py")) + "".join(path.read_text(encoding="utf-8") for path in (CONSOLE.parent / "frontend").glob("*.js"))
     prefixes = set(re.findall(r'"(\w+_)"', code)) | set(re.findall(r'f"(\w+_){', code))
-    keys = [key for key in json.loads((i18n.FOLDER / "en.json").read_text(encoding="utf-8")) if re.match(r"(?:console|reader|run)[A-Z]", key)]
+    keys = [key for key in json.loads((i18n.FOLDER / "en.json").read_text(encoding="utf-8")) if re.match(r"(?:console|reader|run|checkup|serve|first|cli|plain)[A-Z]", key)]
     assert [key for key in keys if f'"{key}"' not in everything and f"'{key}'" not in everything and f".{key}" not in everything and not any(key.startswith(one) for one in prefixes)] == []
 
 

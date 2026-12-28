@@ -50,6 +50,7 @@ def run_server(app, settings):
         sys.stdout.reconfigure(line_buffering=True)  # a service's journal shows the addresses now, not when it ends
     from .console_door import Door
     bridge = Bridge(settings)
+    bridge.has_window = lambda: False
     Door(bridge, settings.directory)
     bridge.webhooks.apply(force=True)
     server = bridge.webhooks
