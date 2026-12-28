@@ -18,6 +18,8 @@ NAME = "workroom"
 WINDOWS = os.name == "nt"
 PROGRAMS = (".exe", ".cmd", ".bat", ".com")
 VARIABLES = r"Environment"  # of this user, under HKEY_CURRENT_USER
+# Where macOS runs an app that was not moved out of its disk image, or was opened where it was downloaded: gone by the next start.
+FOR_NOW = ("/AppTranslocation/", "/Volumes/Workroom Agent/")
 
 
 class Taken(ValueError):
@@ -31,6 +33,8 @@ def program() -> Path | None:
     """What starts the console of this copy. None: there is nothing to give a name to (a package of pip's has its own command)."""
     if image := os.environ.get("APPIMAGE"):
         return Path(image)  # called by the name of a link to it, it opens in the terminal (AppRun, packaging/build_bundle.py)
+    if any(place in ROOT.as_posix() for place in FOR_NOW):
+        return None
     folder = (ROOT if bundle().get("kind") == "source" else ROOT.parent) / "bin"
     return next((folder / name for name in ([NAME + ".exe", NAME + ".cmd"] if WINDOWS else [NAME]) if (folder / name).is_file()), None)
 

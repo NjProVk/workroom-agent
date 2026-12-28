@@ -165,6 +165,17 @@ def test_a_build_has_it_beside_the_app_and_a_checkout_inside(copy, tmp_path, mon
         assert command.program() == tmp_path / "bin" / ("workroom" + ending)
 
 
+@pytest.mark.parametrize("place", ["private/var/folders/x/AppTranslocation/7F-2/d", "Volumes/Workroom Agent"])
+def test_a_mac_app_that_was_not_moved_out_of_its_image_offers_no_command(copy, tmp_path, monkeypatch, place):
+    resources = tmp_path / place / "Workroom Agent.app" / "Contents" / "Resources"
+    monkeypatch.setattr(command, "ROOT", resources / "app")
+    monkeypatch.setattr(command, "bundle", lambda: {"kind": "dmg"})
+    (resources / "bin").mkdir(parents=True)
+    for name in ("workroom", "workroom.cmd"):
+        (resources / "bin" / name).write_bytes(b"")
+    assert command.program() is None and command.state()["can"] is False
+
+
 def test_the_setup_scripts_hear_it_in_words(copy, monkeypatch, capsys):
     now = {"can": True, "on": True, "other": "", "line": ""}
     monkeypatch.setattr(command, "add", lambda: dict(now))
