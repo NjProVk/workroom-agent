@@ -1428,8 +1428,7 @@ def test_stop_while_the_engine_connects_returns_the_message(page):
     wait_sent(page)
     page.evaluate("window.__fixture.session.status = 'starting'; window.__fixture.emit()")
     expect(page.locator('#run-status [data-action="withdraw"]')).to_be_visible()
-    expect(page.locator('#send-button')).to_have_class('send-button stop')
-    page.locator('#send-button').click()
+    page.locator('#stop-button').click()
     expect(page.locator('#prompt')).to_have_value('Сообщение, которое не дошло')
     expect(page.locator('#messages')).not_to_contain_text('Ответ агента')
     assert page.evaluate("window.__fixture.calls.filter(call => call.method === 'cancel').length") == 1

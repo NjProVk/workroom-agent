@@ -44,7 +44,7 @@ say(text) {
 
   /* A window came or went. toPrompt: what the user chose in it leads to the chat. */
   function follow(toPrompt = false) {
-    const open = !!$(WINDOWS), question = !!root.querySelector(".settings-confirm");
+    const open = !!$(WINDOWS), question = !!$(":is(#modal-root, body > .modal-overlay) .settings-confirm");
     if (question && !asked) asked = { node: within };
     else if (!question && asked) {
       const { node } = asked;
@@ -103,7 +103,11 @@ say(text) {
     }
   }
   const watch = new MutationObserver((records) => {
-    for (const record of records) if (record.type === "attributes") back(record);
+    for (const record of records) {
+      if (record.type === "attributes") back(record);
+      // A window over another one (a project's check) stands in the page itself: what it asks is seen as well.
+      else if (record.target === document.body) for (const node of record.addedNodes) if (node.matches?.(".modal-overlay")) watch.observe(node, { childList: true, subtree: true });
+    }
     if (records.every((record) => record.type === "attributes")) return;
     follow();
     name();

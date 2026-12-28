@@ -68,14 +68,17 @@ window.Workbench = (function workbench() {
         return;
       }
       const current = todos.find((row) => row.status === "in_progress");
-      const mark = (status) => status === "completed" ? icon("check") : status === "in_progress" ? '<span class="todo-spin"></span>' : '<span class="todo-open"></span>';
+      // A model often leaves its last task open: once its turn is over nobody is at it, and the mark is at rest.
+      const mark = (status) => status === "completed" ? icon("check") : status !== "in_progress" ? '<span class="todo-open"></span>'
+        : running ? '<span class="todo-spin"></span>' : `<span class="todo-begun" role="img" title="${escape(t("todoBegun"))}" aria-label="${escape(t("todoBegun"))}"></span>`;
+      const words = (row) => (row.status === "in_progress" && running && row.activeForm) || row.content || "";
       const shut = asking() ? openFor !== asking() : folded;
       Transcript.markup(panel,
         `<button class="todo-head" data-action="todo-fold" aria-expanded="${!shut}"><span class="todo-ring" style="--done:${Math.round((100 * done) / todos.length)}%"></span>` +
         `<strong>${escape(t("todoTitle"))} ${done}/${todos.length}</strong>` +
-        `<span class="todo-now">${current ? escape(current.activeForm || current.content || "") : ""}</span>${icon(shut ? "chevron-right" : "chevron-down")}</button>` +
+        `<span class="todo-now">${current ? escape(words(current)) : ""}</span>${icon(shut ? "chevron-right" : "chevron-down")}</button>` +
         (shut ? "" : `<ol class="todo-list">${todos.map((row) =>
-          `<li class="todo-item ${escape(row.status || "pending")}">${mark(row.status)}<span>${escape(row.status === "in_progress" ? row.activeForm || row.content || "" : row.content || "")}</span></li>`).join("")}</ol>`));
+          `<li class="todo-item ${escape(row.status || "pending")}">${mark(row.status)}<span>${escape(words(row))}</span></li>`).join("")}</ol>`));
     }
 
     /* -- The chat's outline -------------------------------------------------------------------- */
@@ -147,13 +150,12 @@ window.Workbench = (function workbench() {
     addEventListener("resize", renderOutline);
 
     /* -- Settings profiles --------------------------------------------------------------------- */
-    let typedName = ""; // a new profile's, while its page is not the one shown
     /* A profile holds what the fields show: what was changed and not saved is saved first, and said. */
     async function keepProfile(name, id) {
       const changed = unsavedSettings();
       if (changed && !await saveSettings()) return;
       await applySettings(() => rpc("profile_save", { name, ...(id ? { id } : {}) }));
-      typedName = "";
+      if (!id) host.used("profile-new-name");
       renderSettings();
       toast(t(changed ? "profileSavedChanged" : "profileSaved").replace("{name}", () => name));
     }
@@ -172,7 +174,7 @@ window.Workbench = (function workbench() {
       return `<p class="settings-description">${escape(t("profilesDescription"))}</p>` +
         toggle("profiles_switcher", "profilesSwitcher", "profilesSwitcherHelp") +
         `<div class="setting-field"><label for="profile-new-name">${escape(t("profileNew"))}</label><div class="field-with-button">` +
-        `<input id="profile-new-name" value="${escape(typedName)}" maxlength="60" placeholder="${escape(t("profileNamePlaceholder"))}"><button class="btn" data-action="profile-save">${icon("plus")}${escape(t("profileSave"))}</button></div>` +
+        `<input id="profile-new-name" data-loose maxlength="60" placeholder="${escape(t("profileNamePlaceholder"))}"><button class="btn" data-action="profile-save">${icon("plus")}${escape(t("profileSave"))}</button></div>` +
         `<small class="field-error" id="profile-name-error" role="alert" hidden></small><small>${escape(t("profileSaveHelp"))}</small></div>` +
         `<div class="profile-list">${rows || `<div class="settings-empty">${escape(t("profilesEmpty"))}</div>`}</div>` +
         `<h4 class="settings-subheading">${icon("export")}${escape(t("settingsMoveTitle"))}</h4><p class="settings-description">${escape(t("settingsMoveHelp"))}</p>` +
@@ -263,7 +265,6 @@ window.Workbench = (function workbench() {
             $("#profile-new-name")?.focus();
             return true;
           }
-          typedName = name;
           await keepProfile(name);
           return true;
         }

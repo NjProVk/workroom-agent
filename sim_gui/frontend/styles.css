@@ -1827,6 +1827,9 @@ code {
   background: var(--ink);
   color: var(--bg);
 }
+.send-button.stop:not(.hidden) + .send-button {
+  margin-inline-start: 0;
+}
 .composer-footer {
   display: flex;
   align-items: center;
@@ -3599,6 +3602,40 @@ body.settings-resizing {
   flex: none;
   min-height: 24px;
   text-underline-offset: 3px;
+}
+/* The app behind the page is gone (app.js, connectionGone): said over everything, windows too, which all move below it. */
+.lost-bar {
+  position: fixed;
+  top: 0;
+  inset-inline: 0;
+  z-index: 1300;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 9px 18px;
+  background: #a55743;
+  color: #fff;
+  font-size: calc(12.5px * var(--text-scale, 1));
+  line-height: calc(1.5 * var(--line-scale, 1));
+}
+.lost-bar[hidden] {
+  display: none;
+}
+.lost-bar.moved {
+  background: var(--ink);
+  color: var(--bg);
+}
+.lost-bar svg {
+  width: 16px;
+  height: 16px;
+}
+:root[data-lost] .app-shell {
+  height: calc(100vh / var(--ui-zoom, 1) - var(--lost-bar));
+  margin-top: var(--lost-bar);
+}
+:root[data-lost] .modal-overlay {
+  top: var(--lost-bar);
 }
 .inline-status {
   font-size: calc(10px * var(--text-scale, 1));
@@ -9968,6 +10005,7 @@ svg.custom-icon {
 }
 .todo-item > svg,
 .todo-item > .todo-spin,
+.todo-item > .todo-begun,
 .todo-item > .todo-open {
   position: absolute;
   inset-inline-start: -20px;
@@ -9990,6 +10028,12 @@ svg.custom-icon {
 .todo-open {
   border: 1.5px solid var(--subtle);
   border-radius: 50%;
+}
+/* Begun, and nobody is at it now: half of the circle, still. */
+.todo-begun {
+  border: 1.5px solid var(--accent);
+  border-radius: 50%;
+  background: linear-gradient(calc(90deg * var(--way)), var(--accent) 50%, transparent 50%);
 }
 .todo-spin {
   border: 2px solid color-mix(in srgb, var(--accent) 30%, transparent);
@@ -12566,16 +12610,28 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   width: auto;
 }
 .setup-model {
-  margin-top: 18px;
   max-width: 420px;
+}
+/* What the server answered, and its models: under the button that asked it. */
+.setup-answer {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+  scroll-margin-block: 14px 26px;
+}
+.setup-columns + .setup-answer {
+  margin-top: 16px;
+}
+.setup-answer .setup-model {
+  width: 100%;
 }
 .setup-status {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  margin: 14px 0 0;
+  margin: 0;
   padding: 6px 12px;
-  border-radius: 999px;
+  border-radius: 14px;
   font-size: calc(13px * var(--text-scale, 1));
   color: var(--muted);
   background: color-mix(in srgb, var(--line) 45%, transparent);
@@ -15415,9 +15471,22 @@ button.facts-head:hover {
 }
 /* In a narrow window the signs stay, their words are in the tip. */
 @container app (max-width: 880px) {
-  .lock-chip span {
+  .lock-chips .lock-chip span {
     display: none;
   }
+}
+/* The open chat is in the archive: said in its head, with the way back. */
+.archive-chip {
+  flex: none;
+  margin-inline: 8px 6px;
+}
+.archive-chip[hidden] {
+  display: none;
+}
+.archive-chip b {
+  color: var(--accent);
+  font-size: calc(11px * var(--text-scale, 1));
+  font-weight: 600;
 }
 .lock-mark {
   display: inline-flex;

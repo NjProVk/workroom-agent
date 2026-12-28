@@ -38,6 +38,7 @@
     <script defer src="transcript.js"></script>
     <script defer src="sidebar.js"></script>
     <script defer src="change_lines.js"></script>
+    <script defer src="finder.js"></script>
     <script defer src="own_keys.js"></script>
     <script defer src="points.js"></script>
     <script defer src="point_mode.js"></script>
@@ -262,6 +263,7 @@
                 hidden
               ><span data-icon="diff"></span><span>0</span></button>
               <button class="program-badge" id="program-badge" data-action="program-badge" aria-haspopup="dialog" hidden></button>
+              <button class="lock-chip archive-chip" id="archive-chip" data-action="archive" data-i18n-title="unarchive" hidden></button>
               <div class="lock-chips" id="lock-chips"></div>
               <button
                 class="icon-button"
@@ -379,6 +381,12 @@
                       aria-haspopup="dialog"
                     ></button
                     ><button
+                      class="send-button stop hidden"
+                      id="stop-button"
+                      data-action="stop-run"
+                      data-icon="stop"
+                    ></button
+                    ><button
                       class="send-button"
                       id="send-button"
                       data-action="send"
@@ -484,6 +492,7 @@
     </div>
     <div id="popover" class="popover hidden"></div>
     <div id="modal-root"></div>
+    <div class="lost-bar" id="lost-bar" role="alert" hidden></div>
     <div class="toast-stack" id="toasts" role="status"></div>
     <div class="sr-only" id="agent-status" role="status" aria-live="polite"></div>
     <div class="sr-only" id="page-status" role="status" aria-live="polite"></div>

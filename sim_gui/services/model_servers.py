@@ -22,10 +22,12 @@ import os
 from pathlib import Path
 import re
 import shlex
+import socket
 import subprocess
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 # engine -> (its name, the port it answers at by default, how the app talks to it)
@@ -147,6 +149,17 @@ def answers(url: str, timeout=2.0) -> bool:
         except (OSError, ValueError):
             continue
     return False
+
+
+def listens(url: str) -> bool:
+    """Whether anything is at a server's address, whoever started it. A server of this computer takes the connection at
+    once; a closed port keeps Windows trying for two seconds, so a short silence is a no."""
+    try:
+        address = urllib.parse.urlsplit(url)
+        with socket.create_connection((address.hostname, address.port or (443 if address.scheme == "https" else 80)), timeout=0.5):
+            return True
+    except (OSError, ValueError):
+        return False
 
 
 def quiet() -> dict:

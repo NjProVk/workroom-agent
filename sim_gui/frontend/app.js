@@ -78,7 +78,10 @@
     renderDeferred = false,
     resyncing = false,
     pauseTimer = 0,
+    gone = "", // why nothing reaches the app, by the name of the words that say it (connectionGone)
+    touched = 0, // when the user last pressed something
     translations = {};
+  for (const press of ["pointerdown", "keydown"]) window.addEventListener(press, () => { touched = performance.now(); }, true);
   window.uiErrors = [];
   window.addEventListener("error", (event) =>
     window.uiErrors.push(String(event.message)),
@@ -102,8 +105,11 @@
   }
   const plural = (key, count) => `${formatNumber(count)} ${counted(key, count)}`;
   const { apart } = Way;
-  // The parts of a list with the comma of the interface's language between them, and those of a line of facts.
-  const listed = (parts) => parts.filter(Boolean).map(apart).join({ ar: "، ", ur: "، ", zh: "，" }[state.settings.language] || ", ");
+  // The parts of a list with the comma of the interface's language between them, one after another the way the page is read, and those of a line of facts.
+  function listed(parts) {
+    const there = parts.filter(Boolean).map(apart);
+    return (there.length && Way.rtl() ? "\u200f" : "") + there.join({ ar: "، ", ur: "، ", zh: "，" }[state.settings.language] || ", ");
+  }
   const dotted = (parts) => Way.dots(...parts);
   // The focus, the page behind a window, the side panel's edge, and what the agent is doing said aloud.
   const roles = Roles.create({ t, close: () => closePopover(), pending: () => !!(state.pendingSend || state.undo) });
@@ -131,6 +137,7 @@
         reject(new Error("Desktop bridge is unavailable"));
         return;
       }
+      if (gone) return reject(new Error(t(gone)));
       const id = String(++counter);
       const timeout = setTimeout(
         () => {
@@ -164,6 +171,8 @@
      pointer over it keeps it until it leaves. */
   /* `actions`: what can be done about it right there, [{ words, run }]; each can be done elsewhere too, for whoever is late. */
   function toast(message, error = false, key = "", actions = []) {
+    // The bar over the page says this for as long as it lasts; here it only answers a press that came to nothing.
+    if (gone && String(message) === t(gone) && performance.now() - touched > 1000) return;
     const stack = $("#toasts");
     // Python reports errors in English; known ones have a translation.
     const text = Way.text(t("errors")?.[message] ?? String(message));
@@ -195,6 +204,11 @@
     clearTimeout(element._timer);
     element._timer = setTimeout(() => element.remove(), life);
     placeToasts();
+  }
+
+  /* What a notice said is so no longer. */
+  function unsay(key) {
+    for (const row of [...$("#toasts").children]) if (row._key === key) row.remove();
   }
 
   /* Notices go beside what the user works in, never over it: in the chat, just above the message
@@ -342,6 +356,9 @@
     "webhook-cancel": () => webhooksPage.typedHook(), "proxy-cancel": () => proxiesPage.unsaved(), "secret-cancel": () => locksPage.typedSecret(), "own-key-cancel": () => ownKeys.unsaved() };
   const FORM_CANCEL = Object.keys(FORM_TYPED).map((action) => `[data-action="${action}"]`).join();
   const FORM_BOX = "#mcp-config-editor, #mcp-rule-editor, .rule-form, .channel-editor, .prompt-editor, .secret-row.editing";
+  /* Enter in a field of one line there presses the form's main button; so it does in a small window (a chat's name, a workspace). */
+  const saveOf = (target) => target.matches("input:not([type=checkbox], [type=radio], [readonly], .search-input)") &&
+    target.closest(`${FORM_BOX}, #modal-root .compact-modal`)?.querySelector(".btn.primary");
   function closeSettingsForm(target) {
     const main = $("#settings-main");
     if (!main || !target?.closest?.("#settings-main") || !target.closest("input, textarea, select, button, summary")) return false;
@@ -709,8 +726,20 @@
     renderSidebar();
   }
 
+  /* The list of chats as the app has it now, and what of it the open chat shows of itself. */
+  function sessionsCame(sessions) {
+    state.sessions = sessions;
+    if (state.current) Object.assign(state.current, sessions.find((row) => row.id === state.current.id));
+    renderSidebar();
+    renderConversation();
+  }
+  /* Archived chats leave the list: where they are, and the way back while they are still in mind. */
+  function tellArchived(ids) {
+    if (ids.length) toast(ids.length > 1 ? plural("chatsArchived", ids.length) : t("chatArchived"), false, "archive",
+      [{ words: t("noteBack"), run: async () => sessionsCame((await rpc("session_bulk", { ids, action: "unarchive" })).sessions) }]);
+  }
   async function bulkAction(action, workspace = "") {
-    const ids = [...state.selected];
+    const ids = [...state.selected], leaving = ids.filter((id) => !state.sessions.find((row) => row.id === id)?.archived);
     const result = await rpc("session_bulk", { ids, action, workspace });
     state.sessions = result.sessions;
     if (state.current && result.done.includes(state.current.id)) {
@@ -720,6 +749,10 @@
     state.selected = new Set(result.skipped || []);
     renderSidebar();
     renderProject();
+    if (action === "archive") {
+      renderConversation();
+      return tellArchived(leaving);
+    }
     toast(result.skipped?.length ? t("bulkSkipped").replace("{count}", result.skipped.length)
       : plural("chatsDone", result.done.length));
   }
@@ -823,7 +856,7 @@
   }
   function renderModelPlace() {
     const model = String(state.model || "").split(/[\\/]/).pop();
-    const own = model ? modelIsOwn() : undefined, told = typeof own === "boolean";
+    const own = model && !gone ? modelIsOwn() : undefined, told = typeof own === "boolean";
     $("#welcome-model").textContent = model;
     for (const node of $$("[data-model-place]")) {
       node.classList.toggle("hidden", !told);
@@ -865,17 +898,21 @@
     const running = isRunning();
     const hasPrompt = !!$("#prompt").value.trim() || holdsThings();
     const waiting = state.pendingSend || state.undo;
+    // Stopping has a button of its own, there for as long as the agent works, whatever is typed: the one beside it only sends.
+    const stop = $("#stop-button");
+    if (!running && stop === document.activeElement) $("#prompt").focus();
+    stop.classList.toggle("hidden", !running);
+    stop.title = Way.dots(t("backgroundStop"), controls.keyOf("stop", true));
+    stop.setAttribute("aria-label", stop.title);
     const button = $("#send-button");
-    button.classList.toggle("stop", running && !hasPrompt && !waiting);
     button.classList.toggle("pending", !!waiting);
     // The ring empties while the message can be cancelled; the button takes it back.
     setMarkup(button, waiting
       ? `${icon("close")}<svg class="send-countdown" viewBox="0 0 30 30" aria-hidden="true"><rect x="1.5" y="1.5" width="27" height="27" rx="8" pathLength="100" style="animation-duration:${waiting.delay}ms"></rect></svg>`
-      : icon(running && !hasPrompt ? "stop" : "arrow-up"));
-    button.disabled = !waiting && (sending || (!running && !hasPrompt));
-    const label = waiting ? t("cancelSend") : running && !hasPrompt ? t("interrupted") : t("answer");
-    button.setAttribute("aria-label", label);
-    button.title = waiting ? t("cancelSend") : running && !hasPrompt ? t("interrupted") : controls.shortcutsOf("send");
+      : icon("arrow-up"));
+    button.disabled = !waiting && (sending || !hasPrompt);
+    button.setAttribute("aria-label", t(waiting ? "cancelSend" : "answer"));
+    button.title = waiting ? t("cancelSend") : controls.shortcutsOf("send");
     $("#composer").classList.toggle("sending-soon", !!state.pendingSend);
     $("#composer-hint").textContent = waiting
       ? t(state.pendingSend ? "sendPending" : "sentPending").replace("{seconds}", (waiting.delay / 1000).toLocaleString(state.settings.language || "en"))
@@ -1469,9 +1506,9 @@
   const settingsRedraw = () => { captureSettings(); renderSettings(true); };
   const tasksPage = TasksPage.create({ state, rpc, t, escape, icon, toast, plural, duration, ask, lost: (row) => connections.lost(row), closeModal: () => closeModal(),
     openChat: (id) => selectSession(id) });
-  const answerChecks = AnswerChecks.create({ state, rpc, t, escape, icon, toast, renderSettings: settingsRedraw,
+  const answerChecks = AnswerChecks.create({ state, rpc, t, escape, icon, toast, ask, renderSettings: settingsRedraw,
     closePopover: () => closePopover() });
-  const projectLibrary = ProjectLibrary.create({ state, rpc, t, escape, icon, toast, ask, openSettings: (tab) => settingsModal(tab) });
+  const projectLibrary = ProjectLibrary.create({ state, rpc, t, escape, icon, toast, ask, openSettings: (tab) => instead(() => settingsModal(tab)) });
   // What the app keeps an eye on by itself, around the clock (Settings -> Schedule).
   const watchersPage = WatchersPage.create({ state, rpc, t, escape, icon, toast, ask, filled, plural, lost: (row) => connections.lost(row), closeModal: () => closeModal(),
     openChat: (id) => selectSession(id), openSettings: (tab) => settingsModal(tab), tellAgent: (text) => tellAgent(text) });
@@ -1498,7 +1535,8 @@
   // One's own model: the engine and the model downloaded, started and checked (own_model.js).
   const ownModel = OwnModel.create({ state, rpc, t, escape, icon, toast, ask: (question) => ask(question), renderSettings: () => renderSettings(),
     changed: () => setup.ownChanged() });
-  const modelServers = ModelServers.create({ state, rpc, t, escape, icon, toast, ask, renderSettings, own: ownModel });
+  const modelServers = ModelServers.create({ state, rpc, t, escape, icon, toast, ask, applySettings, renderSettings, own: ownModel,
+    openSettings: (tab) => (state.settingsDraft ? showSettingsTab(tab) : instead(() => settingsModal(tab))) });
   const schedulePage = Schedules.create({ state, rpc, t, escape, icon, renderSettings, toast });
   const personalPages = Personal.create({ state, rpc, t, escape, icon, renderSettings, toast, pages: () => SETTINGS_GROUPS.flatMap(([, tabs]) => shownTabs(tabs).map(([tab]) => tab)) });
   /* Settings from the app (a profile applied, a file taken in): the page follows, and an open Settings window
@@ -1536,7 +1574,7 @@
     setTimeout(() => article.classList.remove("search-flash"), 2400);
   }
   const workbench = Workbench.create({ messageNode: (id) => transcript.node($("#messages"), id), state, rpc, t, escape, icon, toast, popover, closePopover, renderSettings,
-    applySettings, unsavedSettings: () => settingsChanged(), saveSettings: () => saveSettings(false, true), revealMessage, ask, openSettings: (tab) => settingsModal(tab) });
+    applySettings, unsavedSettings: () => settingsChanged(), saveSettings: () => saveSettings(false, true), used: (id) => loose.delete(id), revealMessage, ask, openSettings: (tab) => settingsModal(tab) });
   const split = SplitView.create({ state, rpc, t, escape, icon, toast, transcript, selectSession: (id) => selectSession(id),
     isBusy: () => false, closePopover: () => closePopover(), subagentWrite: () => subagentWrite, chatModel, engineRpc, keepDraft: (id, text) => keepDraft(id, text),
     agentReady, agentTranscript, subagentInfo: (agent) => [subagentStats(agent), subagentActions(agent)], paneSide: () => access.side("split_side") });
@@ -1602,7 +1640,7 @@
     if (translations[language] && Object.keys(translations[language]).length < 2) translations[language] = await rpc("words", { language });
   }
   const languageList = () => Object.keys(translations).sort().map((lang) => [lang, translations[lang].languageName || lang]);
-  const setup = SetupWizard.create({ state, rpc, t, escape, icon, toast, own: ownModel, languages: languageList, closeModal: () => closeModal(),
+  const setup = SetupWizard.create({ state, rpc, t, escape, icon, toast, own: ownModel, languages: languageList, closeModal: () => closeModal(), leave: () => requestCloseModal(),
     applyTheme: () => applyTheme(), translateStatic: () => translateStatic(), learnLanguage, rerender: () => { renderConversation(); renderPinned(true); } });
   function openTerminalTab() {
     if (state.settings.terminal_enabled === false) return;
@@ -2263,6 +2301,10 @@
     $("#terminal-open").hidden = state.settings.terminal_enabled === false;
     locksPage.refresh();
     setMarkup($("#lock-chips"), session ? locksPage.chips(session) : "");
+    const archived = $("#archive-chip");
+    if (!session?.archived && archived === document.activeElement) $("#prompt").focus();
+    archived.hidden = !session?.archived;
+    if (session?.archived) setMarkup(archived, `${icon("archive")}<span>${escape(t("chatArchived"))}</span><b>${escape(t("noteBack"))}</b>`);
     if (session) {
       $("#session-title").textContent = session.title || t("untitled");
       $("#session-title").title = session.title || "";
@@ -2635,6 +2677,12 @@
   const pasted = new Map(); // draft key -> the pictures, files and marks given to that chat's message
   const things = (of) => ({ images: of?.images || [], files: of?.files || [], points: of?.points || [] });
   const holdsThings = (of = state) => Object.values(things(of)).some((items) => items.length);
+  /* What two messages hold, made one: their pasted items, and their texts. */
+  function joined(one, other) {
+    const most = { images: MAX_IMAGES, files: MAX_FILES }, [first, then] = [things(one), things(other)];
+    return Object.fromEntries(Object.keys(first).map((kind) => [kind, [...first[kind], ...then[kind]].slice(0, most[kind])]));
+  }
+  const under = (first, then) => (!first.trim() ? then : !then.trim() ? first : `${first.trimEnd()}\n\n${then.trimStart()}`);
   let shownDraft = null; // the draft key whose pasted items are in the composer now
   function saveDraft() {
     clearTimeout(draftTimer);
@@ -2649,9 +2697,7 @@
     const had = !!state.drafts[id]?.text?.trim();
     state.drafts[id] = { text, attachments };
     if (had !== !!text.trim()) renderSidebar();
-    rpc("save_draft", { id, text, attachments }).catch((error) =>
-      toast(error.message, true),
-    );
+    rpc("save_draft", { id, text, attachments }).catch((error) => { if (!gone) toast(error.message, true); });
   }
   /* A message begun in a new chat follows the reader to the new chat of the folder or
      workspace they pick next, unless that one holds text of its own. Drafts of existing
@@ -2660,17 +2706,38 @@
   function carryNewDraft(key) {
     const from = state.newDraftKey;
     if (state.current || !from || from === key) return;
+    const goes = !hasText(state.drafts[key]) && hasText(state.drafts[from]);
+    if (goes || shownDraft === from) tellLeft(state.drafts[from]?.attachments || []);
     // Pasted pictures and dropped files are not the folder's: they go along, unless that new chat
     // holds some of its own.
     if (holdsThings(pasted.get(from) || {}) && !holdsThings(pasted.get(key) || {})) {
       pasted.set(key, pasted.get(from));
       pasted.delete(from);
     }
-    if (hasText(state.drafts[key]) || !hasText(state.drafts[from])) return;
+    if (!goes) return;
     state.drafts[key] = { text: state.drafts[from].text, attachments: state.drafts[key]?.attachments || [] };
     // Attached files belong to the folder they were picked in, so only the text moves.
     state.drafts[from] = { text: "", attachments: state.drafts[from].attachments || [] };
     for (const id of [from, key]) rpc("save_draft", { id, ...state.drafts[id] }).catch(() => {});
+  }
+  /* They stay with what they were attached to, and the reader is told. */
+  function tellLeft(files) {
+    if (files.length) toast(filled("folderFilesStay", { names: listed(files.map((file) => basename(file.path))) }));
+  }
+  /* Another folder chosen in an open chat: a new chat there, with what stands in the message field after what that one held. */
+  function moveOn() {
+    leaveOpening();
+    saveDraft();
+    const from = draftKey(), key = "new:" + state.settings.default_project, { text, attachments } = state.drafts[from];
+    if (text.trim() || holdsThings()) {
+      pasted.set(key, joined(pasted.get(key), state));
+      pasted.delete(from);
+      keepDraft(key, under(state.drafts[key]?.text || "", text));
+      keepDraft(from, "", attachments);
+      state.newDraftKey = key; // it is this message that goes on, not one begun earlier in a new chat elsewhere
+    }
+    newSession(false);
+    tellLeft(attachments);
   }
   function restoreDraft() {
     const key = draftKey();
@@ -2753,10 +2820,11 @@
     return true;
   }
 
+  /* No path: a temporary folder. */
   async function useFolder(path) {
-    state.settings = await rpc("use_folder", { folder: path });
-    if (state.current && state.current.project !== state.settings.default_project) newSession();
-    else if (!state.current) restoreDraft();
+    state.settings = await (path ? rpc("use_folder", { folder: path }) : rpc("use_temporary"));
+    if (!state.current) restoreDraft();
+    else if (!path || state.current.project !== state.settings.default_project) moveOn();
     state.folder = "";
     state.git = null;
     renderProject();
@@ -2949,22 +3017,23 @@
     if (back && here) giveBack(back);
     toast(t(!back ? "answerKept" : undo ? "sendCancelled" : "sendWithdrawn"));
   }
+  /* ■, its key and its line in the palette. A message still waiting to leave for the agent stays in the field. */
+  async function stopNow() {
+    cancelPendingSend();
+    if (state.undo || isRunning()) await stopRun();
+  }
 
   /* A message that did not go returns to the field, before what was typed there since. */
   function giveBack(written, key = draftKey()) {
-    const join = (typed) => typed.trim() ? `${written.text.replace(/\s+$/, "")}\n\n${typed.replace(/^\s+/, "")}` : written.text;
     if (key !== draftKey() || opening) {
       // The reader has opened another chat since: the message waits in its own.
-      const kept = things(pasted.get(key)), back = things(written);
-      pasted.set(key, Object.fromEntries(Object.keys(kept).map((kind) => [kind, [...back[kind], ...kept[kind]]])));
-      keepDraft(key, join(state.drafts[key]?.text || ""), [...(written.attachments || []), ...(state.drafts[key]?.attachments || [])]);
+      pasted.set(key, joined(written, pasted.get(key)));
+      keepDraft(key, under(written.text, state.drafts[key]?.text || ""), [...(written.attachments || []), ...(state.drafts[key]?.attachments || [])]);
       return;
     }
-    $("#prompt").value = join($("#prompt").value);
+    $("#prompt").value = under(written.text, $("#prompt").value);
     state.attachments = [...(written.attachments || []), ...state.attachments];
-    state.images = [...(written.images || []), ...state.images].slice(0, MAX_IMAGES);
-    state.files = [...(written.files || []), ...state.files].slice(0, MAX_FILES);
-    state.points = [...(written.points || []), ...state.points];
+    Object.assign(state, joined(written, state));
     resizePrompt();
     saveDraft();
     renderComposer();
@@ -3000,10 +3069,6 @@
     if (state.current?.question?.on_page && state.points.length) return answerWithPlaces(state.current.question);
     if (cancelPendingSend()) return;
     const typed = $("#prompt").value.trim();
-    if (!typed && !holdsThings() && isRunning()) {
-      await stopRun();
-      return;
-    }
     const text = typed || (state.points.length ? t.plain("pointPrompt") : state.images.length ? t("imagePrompt") : state.files.length ? t("filePrompt") : "");
     if (!text) return;
     // /skills opens the list of installed skills; /name (a skill) goes to the app like a message.
@@ -3349,17 +3414,18 @@
     );
   }
 
+  /* A chat keeps the folder it was made in: in an open one another folder means another chat, and the menu says so. */
   function folderMenu(anchor) {
-    const space = currentWorkspace();
-    const current = currentProject();
-    const folders = space?.folders || [];
-    const rows = folders.map((folder) =>
+    const space = currentWorkspace(), chat = state.current;
+    const current = currentProject(), temporary = !chat && !current;
+    const label = (text) => `<div class="menu-label">${escape(text)}</div>`, line = '<div class="menu-separator"></div>';
+    const rows = (space?.folders || []).filter((folder) => !chat || folder !== current).map((folder) =>
       `<button class="menu-item ${folder === current ? "selected" : ""}" data-action="use-folder" data-path="${escape(folder)}" title="${escape(folder)}">${icon("folder")}<span>${escape(basename(folder))}<small>${escape(folder)}</small></span>${folder === current ? icon("check") : ""}</button>`).join("");
-    const temporary = !current || !!state.current?.temporary;
-    popover(anchor, (rows ? `<div class="menu-label">${escape(space.name)}</div>${rows}<div class="menu-separator"></div>` : "") +
+    popover(anchor, (chat ? label(t("folderNewChat")) + rows : rows ? label(space.name) + rows + line : "") +
       `<button class="menu-item" data-action="project">${icon("folder-plus")}<span>${escape(t("chooseOtherFolder"))}</span></button>` +
       `<button class="menu-item ${temporary ? "selected" : ""}" data-action="use-temporary" title="${escape(t("temporaryFolderHelp"))}">${icon("clock")}<span>${escape(t("temporaryFolder"))}<small class="menu-help">${escape(t("temporaryFolderHelp"))}</small></span>${temporary ? icon("check") : ""}</button>` +
-      (current ? `<button class="menu-item" data-action="reveal">${icon("arrow-up-right")}<span>${escape(t("openFolder"))}</span></button>` : ""));
+      (chat ? line + label(t("notesHere")) : "") +
+      (current ? `<button class="menu-item" data-action="reveal">${icon("arrow-up-right")}<span>${escape(t("openFolder"))}${chat ? `<small>${escape(current)}</small>` : ""}</span></button>` : ""));
   }
 
   const modelMenu = (anchor) => connections.menu(anchor);
@@ -3915,6 +3981,9 @@
     if (SECRET_FIELDS.some((key) => (typeof draft[key] === "string" ? draft[key].trim() : draft[key]))) return true;
     return Object.keys(draft).some((key) => !SECRET_FIELDS.includes(key) && !sameSetting(draft[key], state.settingsBase[key]));
   }
+  /* Fields of Settings that are no setting and have a button of their own (a theme pasted, a new profile's name, a skill's
+     address), by their data-loose: what is typed there stays while the page is drawn anew, until it is used. */
+  const loose = new Map();
   const sameSetting = (a, b) => (a && typeof a === "object") || (b && typeof b === "object")
     ? JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
     : String(a ?? "") === String(b ?? "");
@@ -3957,7 +4026,7 @@
   function ask({ title, text = "", yes, danger = true, other = "", body = null, first = false }) {
     presses.clear(); // the question has the word now, and may go with its window unanswered
     return new Promise((resolve) => {
-      const layer = [...document.querySelectorAll("#modal-root .modal")].pop();
+      const layer = [...document.querySelectorAll("#modal-root .modal, body > .modal-overlay .modal")].pop();
       const host = layer || Object.assign(document.createElement("div"), { className: "modal-overlay" });
       if (!layer) $("#modal-root").append(host);
       const box = document.createElement("div");
@@ -3985,29 +4054,28 @@
   }
 
   let nextWindow = null; // opened once the window that is asked about has closed
-  /* A key that opens another window. The schemes window is a place of work and stays open; what was typed in any other is asked
-     about first, as its cross does. */
-  function freely(open) {
-    if ($(".schemes-modal, .settings-confirm")) return;
-    if ($("#modal-root").children.length && !$(".setup-modal")) requestCloseModal(open);
-    else open();
-  }
+  /* A window in place of the open one: what was typed there is asked about first, as its cross does. */
+  const instead = (open) => ($("#modal-root").children.length && !$(".setup-modal") ? requestCloseModal(open) : open());
+  /* The same by a key. The schemes window is a place of work and stays open. */
+  const freely = (open) => { if (!$(".schemes-modal, .settings-confirm")) instead(open); };
   /* then: another window, wanted over this one by its key. */
   async function requestCloseModal(then = null) {
     if (saving) return; // what is being kept cannot be called back: the window closes by itself in a moment
+    if (schemesPage.holdsClose(then)) return;  // a scheme with changes not saved: asked first
     nextWindow = then;
-    if (schemesPage.holdsClose()) return;  // a scheme with changes not saved: asked first
-    // Esc in the first start's steps is Skip: the language, look and size chosen so far are kept.
-    if ($(".setup-modal")) {
-      await setup.handle("setup-skip", {});
-      return;
-    }
-    // A window with text typed and not saved (a message being edited, the project's instructions).
+    // A window with text typed and not saved (a message being edited, a new task, the project's instructions).
     const open = [...document.querySelectorAll("#modal-root .modal")].pop();
-    if (open?.unsaved?.()) {
+    if (open?.kept) await open.kept(); // a field just left is on its way to the app, which may refuse what is in it
+    if (open?.isConnected && open.unsaved?.()) {
       if (open.querySelector(".settings-confirm")) return;
-      if (await ask({ title: t("settingsUnsavedTitle"), text: t("textUnsavedText"), yes: t("settingsDiscard") })) closeModal();
-      else nextWindow = null;
+      if (!await ask({ title: t("settingsUnsavedTitle"), text: t("textUnsavedText"), yes: t("settingsDiscard") })) {
+        nextWindow = null;
+        return;
+      }
+    }
+    // Out of the first start's steps before their end: the language, look and size chosen so far are kept.
+    if ($(".setup-modal")) {
+      await setup.skip();
       return;
     }
     if (!settingsChanged() && !($(".settings-modal") && programsPage.unsaved())) {
@@ -4075,14 +4143,14 @@
         await startChat();
         break;
       case "settings":
-        await settingsModal(command.tab || "general");
+        await instead(() => settingsModal(command.tab || "general"));
         break;
       case "prompt":
         await startChat();
         setPrompt(String(command.text || ""));
         break;
       case "chat":
-        if (String(command.id).startsWith("watch:")) await watchersPage.open(command.id.slice(6));
+        if (String(command.id).startsWith("watch:")) await instead(() => watchersPage.open(command.id.slice(6)));
         else if (state.sessions.some((row) => row.id === command.id)) await selectSession(command.id);
         break;
     }
@@ -4147,7 +4215,7 @@
      says: what has changed, when a key did it and nothing else tells. aside: it has a key of its own and no place in the palette. */
   function appCommands(every = false) {
     const chat = state.current, busy = isRunning(), planned = chatMode().planning_enabled !== false, key = (name) => controls.shortcutOf(name);
-    const line = (id, icon, label, run, more = {}) => ({ id, icon, label, hint: "", run, group: "", ...more });
+    const line = (id, icon, label, run, more = {}) => ({ id, icon, label, hint: "", run, group: "", also: calledAlso(id), ...more });
     return [
       line("new", "plus", t("newSession"), () => startChat(), { hint: key("new") }),
       line("search", "search", t("searchSessions"), () => searchModal(), { hint: key("search") }),
@@ -4174,7 +4242,7 @@
       line("export", "export", t("exportSession"), () => clickAction("export", { id: chat.id }), { off: !chat }),
       line("archive", "archive", t(chat?.archived ? "unarchive" : "archive"), () => clickAction("archive", { id: chat.id }), { off: !chat, name: t("archive") }),
       line("compact", "refresh", t("paletteCompact"), () => extensionActions.compact(), { off: !chat || busy }),
-      line("stop", "stop", t("shortcutStop"), () => stopRun(), { hint: key("stop"), off: !busy, still: true }),
+      line("stop", "stop", t("shortcutStop"), () => stopNow(), { hint: key("stop"), off: !busy, still: true }),
       line("trash", "trash", t("trash"), () => clickAction("trash")),
       line("memory", "book", t("memoryPage"), () => clickAction("notebook")),
       line("schemes", "layers", t("schemes"), () => clickAction("schemes-open")),
@@ -4204,7 +4272,7 @@
   function paletteCommands() {
     const rows = appCommands().map((row) => ({ ...row, own: "command:" + row.id }));
     for (const row of settingsRows())
-      rows.push({ icon: "settings", label: row.label, hint: Way.dots(t(row.tab), row.section), group: t("settings"), run: () => openSetting(row),
+      rows.push({ icon: "settings", label: row.label, hint: Way.dots(t(row.tab), row.section), group: t("settings"), also: row.also, more: `${row.help} ${row.more}`, run: () => openSetting(row),
         own: ownKeys.placeOf(row) && "setting:" + ownKeys.placeOf(row) });
     return rows;
   }
@@ -4224,8 +4292,7 @@
   }
   function renderPalette(query) {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-    paletteShown = paletteRows.map((row, index) => ({ ...row, index }))
-      .filter((row) => words.every((word) => [row.label, row.hint, row.group, row.note].join(" ").toLowerCase().includes(word)))
+    paletteShown = Finder.pick(query, paletteRows.map((row, index) => ({ ...row, index })), (row) => [row.label, row.also, [row.hint, row.group, row.note, row.help, row.more].join(" ")])
       // Actions before settings while nothing is typed.
       .slice(0, words.length ? 60 : 40);
     paletteIndex = 0;
@@ -4692,7 +4759,7 @@
 
   /* Another window in place of this one: what was changed and not saved is asked about first. */
   async function leaveSettings() {
-    if (settingsChanged() && !await ask({ title: t("settingsUnsavedTitle"), text: t("settingsUnsavedText"), yes: t("settingsDiscard") })) return false;
+    if ((settingsChanged() || $(".settings-modal")?.unsaved()) && !await ask({ title: t("settingsUnsavedTitle"), text: t("settingsUnsavedText"), yes: t("settingsDiscard") })) return false;
     closeModal();
     return true;
   }
@@ -4801,6 +4868,7 @@
     state.settingsTouched = false;
     settingsIndex = null;
     foldedOpen.clear();
+    loose.clear();
     proxiesPage.reset();
     webhooksPage.reset();
     channelsPage.reset();
@@ -4809,6 +4877,7 @@
     $("#modal-root").innerHTML =
       `<div class="modal-overlay"><section class="modal settings-modal${layout.maximized ? " maximized" : ""}" ${size} role="dialog" aria-modal="true" aria-labelledby="settings-heading"><div class="modal-header"><h2 id="settings-heading">${escape(t("settings"))}</h2><div class="modal-header-actions"><button class="icon-button" data-action="settings-maximize" id="settings-maximize">${icon(layout.maximized ? "unmaximize" : "maximize")}</button><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></div></div><div class="settings-layout"${layout.nav ? ` style="--settings-nav:${Number(layout.nav)}px"` : ""}><nav class="settings-nav" id="settings-nav"><label class="settings-search">${icon("search")}<input id="settings-search" type="search" placeholder="${escape(t("settingsSearch"))}" aria-label="${escape(t("settingsSearch"))}" autocomplete="off" spellcheck="false"></label><div id="settings-nav-tabs" role="tablist" aria-orientation="vertical" aria-label="${escape(t("settings"))}" data-keys="manual"></div></nav><div class="settings-splitter" id="settings-splitter" role="separator" aria-orientation="vertical" tabindex="0" aria-label="${escape(t("settingsResizeNav"))}" title="${escape(t("settingsResizeNav"))}"></div><div class="settings-main" id="settings-main" role="tabpanel"></div></div><footer class="settings-footer"><span>${escape(t("nextTurn"))}</span><div><button class="btn" data-action="settings-discard">${escape(t("cancel"))}</button><button class="btn primary" data-action="save-settings" id="save-settings">${escape(t("save"))}</button></div></footer></section></div>`;
     WindowFrame.attach($(".settings-modal"));
+    $(".settings-modal").unsaved = () => [...loose.values()].some((text) => text.trim());
     settingsWindow();
     renderSettings();
     showOpenTab();
@@ -4877,7 +4946,7 @@
     return `<section class="theme-section"><h3>${escape(t("customThemes"))}</h3><p class="settings-description">${escape(t("customThemesHelp"))}</p>` +
       `<div class="theme-preview-head"><strong>${escape(t("themePreview"))}</strong><span class="theme-preview-actions"><span class="theme-keys-toggle"><input type="checkbox" data-action="theme-keys"${state.themeKeys ? " checked" : ""} aria-label="${escape(t("themeShowKeys"))}">${escape(t("themeShowKeys"))}</span><button class="btn" data-action="theme-preview-copy" title="${escape(t("themePreviewCopyHelp"))}">${icon("image")}${escape(t("themePreviewCopy"))}</button></span></div>${sample}<p class="theme-preview-info" id="theme-preview-info">${state.themePart ? themePartText(state.themePart) : escape(t("themeClickPart"))}</p>` +
       `<div class="theme-actions"><button class="btn" data-action="theme-docs-copy">${icon("book")}${escape(t("themeDocsCopy"))}</button><button class="btn" data-action="theme-docs-save">${icon("export")}${escape(t("themeDocsSave"))}</button><button class="btn" data-action="theme-template">${icon("code")}${escape(t("themeTemplate"))}</button></div>` +
-      `<textarea class="theme-paste" id="theme-paste" spellcheck="false" placeholder="${escape(t("themePastePlaceholder"))}"></textarea>` +
+      `<textarea class="theme-paste" id="theme-paste" data-loose spellcheck="false" placeholder="${escape(t("themePastePlaceholder"))}"></textarea>` +
       `<div class="theme-actions"><button class="btn primary" data-action="theme-import">${icon("plus")}${escape(t("themeImport"))}</button><button class="btn" data-action="theme-open">${icon("import")}${escape(t("themeOpen"))}</button></div>` +
       (rows ? `<div class="theme-list">${rows}</div>` : "") + `</section>`;
   }
@@ -4935,6 +5004,7 @@
         // does not know are left out with a hint; a bad value refuses the theme.
         const { theme: checked, warnings } = await rpc("theme_check", { theme: parsed });
         draft.custom_themes = [...(draft.custom_themes || []), checked];
+        loose.delete("theme-paste");
         themeChosen(draft, "custom:" + checked.id);
         previewTheme();
         const notes = (warnings || []).map((line) => {
@@ -5090,6 +5160,7 @@
     Redraw.into($("#settings-main"), `<div class="settings-page">${settingsPage(state.settingsTab)}</div>`, news);
     $("#settings-main").setAttribute("aria-labelledby", "settings-tab-" + state.settingsTab);
     $$("#settings-main select").forEach(InlineSelect.attach);
+    for (const field of $$("#settings-main [data-loose]")) if (loose.get(field.id)) field.value = loose.get(field.id);
     access.mark(state.settingsDraft);
     if (state.settingsTab === "skills") renderSkills("");
     if (state.settingsTab === "generation") {
@@ -5139,14 +5210,14 @@
   // These stood on the Experimental page: whoever looks for them by its name finds them.
   const MOVED = new Set(["turn_facts", "suggest_next", "answer_choices", "answer_checks", "compact_through_cache", "script_guard", "outside_frame", "rule_of_two",
     "secret_mask", "locks_strict", "web_render", "project_library", "own_model_tools", "strong_help", "phone_page", "task_queue", "task_board", "scheme_team_mode"]);
-  // Other words people look for these by; the results never show them.
-  const ALSO = { screen_key: "searchAlsoScreen", global_notebook: "searchAlsoNotebook", project_notebook: "searchAlsoNotebook", show_once: "searchAlsoShown",
-    strong_help: "searchAlsoStrong", watchers: "searchAlsoWatchers", study: "searchAlsoStudy" };
+  /* Other words people look for a setting, a page or a command by (finder.js); the results never show them. */
+  const calledAlso = (name) => t("searchAlso")?.[name] || "";
   let settingsIndex = null;
   const settingsQuery = () => ($("#settings-search")?.value || "").trim();
   function buildSettingsIndex() {
     // The page of the keys asks for the index as it is drawn: it is given what there is so far, not an index begun anew.
-    const rows = settingsIndex = [];
+    const rows = settingsIndex = [], texts = (nodes) => [...nodes].map((node) => node.textContent.trim()).join(" ");
+    const setting = ".setting-field, .setting-toggle, .param-row";
     for (const [group, tabs] of SETTINGS_GROUPS)
       for (const [tab] of shownTabs(tabs)) {
         const box = document.createElement("template");
@@ -5155,10 +5226,12 @@
         } catch {
           continue;
         }
-        rows.push({ tab, group, key: "", label: t(tab), help: box.content.querySelector(".settings-description")?.textContent.trim() || "" });
+        const whole = { tab, group, key: "", label: t(tab), help: box.content.querySelector(".settings-description")?.textContent.trim() || "", also: calledAlso(tab) };
+        rows.push(whole);
         // A setting under a heading of its page ("Loop guard") is found by that heading too.
         let section = "";
-        for (const node of box.content.querySelectorAll(".settings-subheading, .settings-fold > summary, .setting-field, .setting-toggle, .param-row")) {
+        const headings = new Set();
+        for (const node of box.content.querySelectorAll(`.settings-subheading, .settings-fold > summary, ${setting}`)) {
           if (node.closest(".own-key-form")) continue; // a form that happens to be open is no setting
           if (node.matches(".settings-subheading, summary")) {
             section = node.textContent.trim();
@@ -5166,14 +5239,18 @@
           }
           const label = (node.querySelector("[data-label], .param-info strong")?.textContent || "").trim();
           if (!label) continue;
-          rows.push({ tab, group, label, section, help: (node.querySelector("[data-help], .param-info small")?.textContent || "").trim(),
-            key: node.querySelector("[data-setting]")?.dataset.setting || node.querySelector("[data-feature-switch]")?.dataset.featureSwitch ||
-              node.querySelector("[data-setting-now]")?.dataset.settingNow || node.dataset.param || "" });
+          const key = node.querySelector("[data-setting]")?.dataset.setting || node.querySelector("[data-feature-switch]")?.dataset.featureSwitch ||
+            node.querySelector("[data-setting-now]")?.dataset.settingNow || node.dataset.param || "";
+          headings.add(section);
+          rows.push({ tab, group, label, section, key, help: (node.querySelector("[data-help], .param-info small")?.textContent || "").trim(),
+            also: calledAlso(key) + (MOVED.has(key) ? " " + t("experimental") : ""), more: texts(node.querySelectorAll("option")) });
         }
+        // The page itself is found by what stands on it and belongs to no setting: other headings, buttons, the app's version.
+        whole.more = texts([...box.content.querySelectorAll("h3, h4, strong, summary, button, .about-version")]
+          .filter((node) => !node.closest(setting) && !headings.has(node.textContent.trim())));
       }
     // No setting any more: how a scheme works is chosen in the scheme itself.
-    rows.push({ tab: "schemes", group: "", key: "scheme_team_mode", label: t("schemeTeamTitle"), help: t("schemeTeamHelp") });
-    for (const row of rows) row.also = [MOVED.has(row.key) && t("experimental"), ALSO[row.key] && t(ALSO[row.key])].filter(Boolean).join(" ");
+    rows.push({ tab: "schemes", group: "", key: "scheme_team_mode", label: t("schemeTeamTitle"), help: t("schemeTeamHelp"), also: t("experimental"), more: "" });
     return rows;
   }
   function renderSettingsSearch() {
@@ -5184,10 +5261,8 @@
     }
     settingsIndex ||= buildSettingsIndex();
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-    const hits = settingsIndex.filter((row) => {
-      const text = [row.label, row.help, row.section, t(row.tab), row.group ? t("settingsGroup_" + row.group) : "", row.key, row.also].join(" ").toLowerCase();
-      return words.every((word) => text.includes(word));
-    }).slice(0, 80);
+    const hits = Finder.pick(query, settingsIndex, (row) => [row.label, row.also,
+      [row.help, row.section, t(row.tab), row.group ? t("settingsGroup_" + row.group) : "", row.key, row.more].join(" ")]).slice(0, 80);
     $$("#settings-nav-tabs button").forEach((button) => { button.classList.remove("active"); button.setAttribute("aria-selected", false); });
     InlineSelect.close();
     $("#settings-main").innerHTML = `<h3>${escape(t("settingsSearchResults"))}</h3>` + (hits.length
@@ -5219,7 +5294,9 @@
     void node.offsetWidth;
     node.classList.add("setting-flash");
     setTimeout(() => node.classList.remove("setting-flash"), 2400);
-    node.querySelector("input:not([type=hidden]), select, textarea, button")?.focus({ preventScroll: true });
+    // Its field, not the button that puts it back: one more Enter would press that.
+    [...node.querySelectorAll("input:not([type=hidden]), select, textarea, button")]
+      .find((one) => one.getClientRects().length && !one.matches("[aria-hidden=true]") && !one.closest(".setting-changed"))?.focus({ preventScroll: true });
   }
 
   const CLAUDE_URL = "https://api.anthropic.com/v1", OPENROUTER_URL = "https://openrouter.ai/api/v1";
@@ -5697,7 +5774,7 @@
           `<h4 class="skill-heading">${escape(t("skillsInstallFrom"))}</h4>` +
           `<div class="skill-install"><button class="btn" data-action="skill-install" data-kind="folder">${icon("folder")}${escape(t("skillFromFolder"))}</button>` +
           `<button class="btn" data-action="skill-install" data-kind="zip">${icon("import")}${escape(t("skillFromZip"))}</button></div>` +
-          `<div class="skill-github"><input id="skill-url" placeholder="https://github.com/owner/repo/tree/main/skills/name" autocomplete="off" spellcheck="false">` +
+          `<div class="skill-github"><input id="skill-url" data-loose placeholder="https://github.com/owner/repo/tree/main/skills/name" autocomplete="off" spellcheck="false">` +
           `<button class="btn" data-action="skill-install" data-kind="github">${icon("globe")}${escape(t("skillFromGithub"))}</button></div>` +
           `<div id="skill-report" class="skill-report" hidden></div>` +
           `<details class="settings-disclosure settings-fold" id="skill-place"${$("#skill-place")?.open || draft.skills_install_target === "custom" ? " open" : ""}><summary>${icon("folder")}${escape(t("skillsMore"))}</summary>` +
@@ -5786,6 +5863,7 @@
           `<button class="btn" data-action="skill-replace" data-kind="${escape(kind)}" data-path="${escape(report.path || "")}">${escape(t("skillReplace"))}</button>`);
         return;
       }
+      if (kind === "github") loose.delete("skill-url");
       state.catalog.skills = report.skills;
       renderSkills();
       skillReport(`${escape(t("skillInstalled"))}: <b>${escape(report.installed.join(", "))}</b> ${Way.arrow()} <code>${escape(report.folder || "")}</code>` +
@@ -5866,7 +5944,7 @@
       if (webhooksPage.holds()) showSettingsTab("webhooks"); // its token is shown this once
       else if (devicesPage.holds()) showSettingsTab("devices"); // the one being added is tried
       else if (controls.holds()) showSettingsTab("mcp"); // rules to look at after a server's new name
-      else if (close) closeModal();
+      else if (close && !dialog.unsaved()) closeModal(); // what is typed beside the settings is still there
       return true;
     } catch (error) {
       toast(showWrong(error) ? t("settingsNotSaved") : error.message, true);
@@ -6558,11 +6636,7 @@
         case "use-temporary":
           closePopover();
           saveDraft();
-          state.settings = await rpc("use_temporary");
-          if (state.current) newSession();
-          else restoreDraft();
-          renderProject();
-          if (state.details) refreshDetails();
+          await useFolder("");
           break;
         case "reveal":
           closePopover();
@@ -6677,6 +6751,9 @@
           if (event.detail > 1) break; // a double click has sent it: its end takes nothing back
           await send();
           break;
+        case "stop-run":
+          await stopNow();
+          break;
         case "withdraw":
           await stopRun();
           break;
@@ -6754,12 +6831,10 @@
           closePopover();
           const key = action === "pin" ? "pinned" : "archived";
           const selected = state.sessions.find(row => row.id === button.dataset.id) || state.current;
-          state.sessions = await rpc("session_action", {
-            id: selected.id,
-            action: key,
-            value: !selected[key],
-          });
-          renderSidebar();
+          const value = !selected[key];
+          sessionsCame(await rpc("session_action", { id: selected.id, action: key, value }));
+          if (value && key === "archived") tellArchived([selected.id]);
+          else unsay("archive");
           break;
         }
         case "secret-peek": {
@@ -7135,6 +7210,7 @@
     externals.typed(target);
     locksPage.typed(target);
     hooksPage.typed(target);
+    if ("loose" in (target.dataset || {})) loose.set(target.id, target.value);
     if (target.dataset?.setup) {
       setup.input(target);
       return;
@@ -7301,10 +7377,7 @@
   const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), ' +
     'textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
   const reachable = (node) => !node.closest("[hidden], .hidden") && node.getClientRects().length > 0 && node.checkVisibility();
-  function windowLayer() {
-    const root = $("#modal-root");
-    return root.children.length ? [...root.querySelectorAll(".settings-confirm, .modal-overlay")].pop() || null : null;
-  }
+  const windowLayer = () => $$("#modal-root :is(.settings-confirm, .modal-overlay), body > .modal-overlay, body > .modal-overlay .settings-confirm").pop() || null;
   function keepTabInWindow(event) {
     const layer = windowLayer();
     if (!layer || document.activeElement?.closest("#popover, .inline-select-menu")) return false;
@@ -7415,10 +7488,7 @@
       palette: free(() => commandPalette()),
       help: free(() => shortcutSheet()),
       terminal: () => { if (!$("#modal-root").children.length) toggleTerminal(); },
-      stop: () => {
-        if (cancelPendingSend()) return;
-        if (state.undo || isRunning()) stopRun().catch(error => toast(error.message, true));
-      },
+      stop: () => stopNow().catch((error) => toast(error.message, true)),
     };
     if (command === "send" && event.target.matches?.("[data-subagent-prompt]")) {
       // The field under a subagent's transcript sends with the same key as the main one.
@@ -7458,7 +7528,12 @@
         event.preventDefault();
         $('[data-action="research-brief-answer"]').click();
       }
+      const save = !event.defaultPrevented && saveOf(event.target);
       if (controls.enter(event)) event.preventDefault();
+      else if (save) {
+        event.preventDefault();
+        save.click();
+      }
     }
     if (event.key === "Tab" && $("#modal-root").children.length) {
       const focusables = $$(
@@ -7539,6 +7614,7 @@
 
   /* Settings changed elsewhere, or by one press: everything on the page that follows them. */
   function settingsCame(settings) {
+    settingsIndex = null; // its words may be another language's now
     const icons = JSON.stringify([state.settings.custom_icons, state.settings.app_logo]);
     takeSettings(settings);
     followSettings();
@@ -7775,22 +7851,82 @@
     });
   }
 
-  /* In a browser window the bridge is one loopback WebSocket; Qt uses its web channel. */
+  /* Nothing reaches the app any more. A bar over everything says so and what to do, and the page shows nothing as going on. */
+  function connectionGone(why) {
+    gone = why;
+    for (const request of pending.values()) {
+      clearTimeout(request.timeout);
+      request.reject(new Error(t(gone)));
+    }
+    pending.clear();
+    if (!window.agentSimReady) return;
+    state.sessions = state.sessions.map(cutOff);
+    if (state.current) state.current = cutOff(state.current);
+    if (state.split?.session) split.receive(cutOff(state.split.session));
+    server.metrics = null;
+    showGone();
+    renderSidebar();
+    renderConversation();
+  }
+  /* A chat as the app itself shows it once it is started again: nobody works in it, and the answer being written is cut off. */
+  function cutOff({ question, pause, activity, retry, ...chat }) {
+    const last = chat.messages?.at(-1), stopped = (block) => (block.state === "running" ? { ...block, state: "interrupted" } : block);
+    if (last?.role === "assistant" && !last.complete)
+      chat.messages = [...chat.messages.slice(0, -1), { ...last, complete: true, interrupted: true, blocks: (last.blocks || []).map(stopped) }];
+    if (chat.subagents) chat.subagents = Object.fromEntries(Object.entries(chat.subagents).map(([id, agent]) => [id, agent.status === "running" ? { ...agent, status: "interrupted" } : agent]));
+    if (chat.background_tasks) chat.background_tasks = chat.background_tasks.map((task) => (task.status === "running" ? { ...task, status: "closed" } : task));
+    if (chat.check?.status === "running") delete chat.check;
+    return { ...chat, status: "idle", asks: false, agents_running: 0, background_running: 0 };
+  }
+  function showGone() {
+    const bar = $("#lost-bar"), moved = gone === "connectionMoved";
+    bar.hidden = !gone;
+    bar.classList.toggle("moved", moved);
+    bar.innerHTML = gone && `${icon(moved ? "info" : "alert")}<span>${escape(t(gone))}</span>`;
+    document.documentElement.toggleAttribute("data-lost", !!gone);
+    renderModelPlace();
+  }
+  new ResizeObserver(() => document.documentElement.style.setProperty("--lost-bar", $("#lost-bar").offsetHeight + "px")).observe($("#lost-bar"));
+  /* It was only the connection: the same app is there. What went on meanwhile is asked for; what is typed stays as it is. */
+  async function connectionBack() {
+    if (!window.agentSimReady) return location.reload(); // it was cut before there was anything on the page
+    gone = "";
+    showGone();
+    const chat = state.current?.id, beside = state.split?.kind === "chat" && state.split.id;
+    const { sessions, settings, commands } = await rpc("bootstrap", { incremental: true, own_language: true });
+    state.sessions = sessions;
+    settingsCame(settings);
+    saveDraft();
+    if (chat) showSession(await rpc("get_session", { id: chat }));
+    if (beside) split.receive(await rpc("get_session", { id: beside, beside: true }));
+    for (const command of commands || []) await runPageCommand(command);
+  }
+
+  /* In a browser window the bridge is one loopback WebSocket; Qt uses its web channel. Once cut, it is looked for at once (an app
+     without a window ends in a few seconds, web_host.py) and then again and again. An app started anew has another address and
+     opens a window of its own. */
   function socketBridge(port, token) {
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/?token=${token}`);
     const listeners = { r: [], c: [] };
-    socket.onmessage = (event) => listeners[event.data[0]].forEach((listener) => listener(event.data.slice(1)));
-    socket.onclose = () => {
-      if (window.agentSimReady) toast(t("connectionLost"), true);
-    };
-    return new Promise((resolve, reject) => {
-      socket.onopen = () => resolve({
-        request: (raw) => socket.send(raw),
-        response: { connect: (listener) => listeners.r.push(listener) },
-        changed: { connect: (listener) => listeners.c.push(listener) },
-      });
-      socket.onerror = reject;
+    let socket = null;
+    const join = () => new Promise((resolve, reject) => {
+      const made = new WebSocket(`ws://127.0.0.1:${port}/?token=${token}`);
+      made.onmessage = (event) => listeners[event.data[0]].forEach((listener) => listener(event.data.slice(1)));
+      made.onopen = () => resolve(socket = made);
+      made.onerror = reject;
+      made.onclose = ({ code }) => { if (made === socket) cut(code === 1000); };
     });
+    async function cut(taken) { // taken: the app has let this page go for another window of its own
+      connectionGone(taken ? "connectionMoved" : "connectionLost");
+      while (!taken) {
+        if (await join().then(() => true, () => false)) return connectionBack().catch((error) => toast(error.message, true));
+        await new Promise((done) => setTimeout(done, 2000));
+      }
+    }
+    return join().then(() => ({
+      request: (raw) => socket.send(raw),
+      response: { connect: (listener) => listeners.r.push(listener) },
+      changed: { connect: (listener) => listeners.c.push(listener) },
+    }));
   }
 
   /* Where the window is and how large, so it opens the same way next time. Moving a window

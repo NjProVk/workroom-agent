@@ -13,7 +13,7 @@ window.TasksPage = (function tasksPage() {
   return { create(host) {
     const { state, rpc, t, escape, icon, toast, openChat, closeModal, plural, duration, ask } = host;
     const $ = (selector) => document.querySelector(selector);
-    const view = { tab: "board", queue: null, board: null, form: null, drawn: {}, timer: 0, drag: "", busy: false, asked: [], answers: new Map(), said: -Infinity };
+    const view = { tab: "board", queue: null, board: null, form: null, began: "", drawn: {}, timer: 0, drag: "", busy: false, asked: [], answers: new Map(), said: -Infinity };
     const isOpen = () => !!$(".tasks-modal");
     const on = () => ({ queue: !!state.settings.task_queue, board: !!state.settings.task_board });
     const basename = (path) => String(path || "").split(/[\\/]/).filter(Boolean).pop() || "";
@@ -37,6 +37,7 @@ window.TasksPage = (function tasksPage() {
         `<div class="modal-header-actions"><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></div></header>` +
         `<div class="tasks-body" role="tabpanel" id="tasks-body"></div></section></div>`;
       if (window.WindowFrame) WindowFrame.attach($(".tasks-modal"));
+      $(".tasks-modal").unsaved = typed;
       frame();
       await refresh();
       clearInterval(view.timer);
@@ -186,6 +187,18 @@ window.TasksPage = (function tasksPage() {
       Object.assign(view.form, { text: $("#queue-text").value, model: $("#queue-model").value, permission_mode: $("#queue-mode").value });
       if ($("#queue-folder").value !== "…") view.form.folder = $("#queue-folder").value;
     }
+    function begin(form) {
+      view.form = form;
+      drawForm();
+      readForm(); // as its fields say it, or a model that is not named would count as another one
+      view.began = JSON.stringify(view.form);
+    }
+    /* What is typed is lost only at the user's word. */
+    function typed() {
+      readForm();
+      return !!view.form?.text.trim() && JSON.stringify(view.form) !== view.began;
+    }
+    const leave = async () => !typed() || ask({ title: t("settingsUnsavedTitle"), text: t("textUnsavedText"), yes: t("discardChanges") });
 
     document.addEventListener("change", async (event) => {
       if (!isOpen()) return;
@@ -320,6 +333,7 @@ window.TasksPage = (function tasksPage() {
           await refresh();
           break;
         case "tasks-open":
+          if (!await leave()) break;
           closeModal();
           openChat(data.id);
           break;
@@ -329,14 +343,13 @@ window.TasksPage = (function tasksPage() {
             frame();
             await refresh();
           }
-          view.form = { id: "", text: "", folder: state.settings.default_project || "", model: "", permission_mode: "" };
-          drawForm();
+          if (typed()) drawForm(); // the one begun before is still there
+          else begin({ id: "", text: "", folder: state.settings.default_project || "", model: "", permission_mode: "" });
           break;
         case "queue-edit": {
           const task = view.queue.tasks.find((row) => row.id === data.id);
-          if (!task || task.status !== "waiting") break;
-          view.form = { id: task.id, text: task.text, folder: task.folder, model: task.model, connection: task.connection, permission_mode: task.permission_mode };
-          drawForm();
+          if (!task || task.status !== "waiting" || !await leave()) break;
+          begin({ id: task.id, text: task.text, folder: task.folder, model: task.model, connection: task.connection, permission_mode: task.permission_mode });
           break;
         }
         case "queue-cancel":

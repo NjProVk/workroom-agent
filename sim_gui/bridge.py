@@ -502,6 +502,7 @@ class Bridge(QObject):
         # Model servers the app starts itself (Settings -> Model servers); the ones marked so start with it.
         from .services import model_servers
         self.servers = model_servers.Runner(settings.directory / "servers", self.servers_event.emit)
+        self.unnamed = {}  # a server taken for the chats while it starts -> (its connection, its address): server_use
         self.servers_event.connect(self.servers_changed)
         for profile in settings.values.get("model_servers") or []:
             if profile.get("autostart"):
@@ -2422,6 +2423,10 @@ class Bridge(QObject):
                 self.reply(identifier, path or None)
             elif method == "server_use":
                 self.reply(identifier, self.server_use(args))
+            elif method == "server_there":
+                from .services import model_servers
+                url = self.server_profile(args)["url"]
+                self.background(identifier, lambda: model_servers.listens(url))
             elif method == "queue":
                 self.reply(identifier, self.queue.action(args))
             elif method == "board":
@@ -4068,6 +4073,8 @@ class Bridge(QObject):
     def servers_changed(self):
         """A server answered, ended or was stopped: the page's cards follow."""
         self.notify("servers", self.servers_view(False))
+        for identifier in [row for row in self.unnamed if self.servers.state(row)["state"] == "ready"]:
+            self.name_model(*self.unnamed.pop(identifier))
 
     def server_profile(self, args):
         profile = next((row for row in self.settings.values["model_servers"] if row["id"] == args.get("id")), None)
@@ -4103,17 +4110,23 @@ class Bridge(QObject):
         result = self.update_configuration({"ollama_host": profile["url"], "api_provider": model_servers.ENGINES[profile["engine"]][2]})
         fresh = self.settings.values["connection"]
         if fresh not in known:
-            # A connection of its own was made for it, with the name of the last server's model: its only model takes that place.
-            def named(found, error):
-                self.tasks.discard(task)
-                models = found["models"] if error is None and found.get("ok") else []
-                if self.settings.values["connection"] == fresh and len(models) == 1 and self.settings.values["model"] not in models:
-                    self.update_configuration({"model": models[0]})
-            task = Task(lambda: providers.list_models(profile["url"], ""))
-            self.tasks.add(task)
-            task.signals.done.connect(named)
-            self.pool.start(task)
+            if self.servers.state(profile["id"])["state"] == "starting":
+                self.unnamed[profile["id"]] = (fresh, profile["url"])  # it has no answer yet: servers_changed
+            else:
+                self.name_model(fresh, profile["url"])
         return result
+
+    def name_model(self, connection, url):
+        """A connection made for a server has the name of the last server's model: its only model takes that place."""
+        def named(found, error):
+            self.tasks.discard(task)
+            models = found["models"] if error is None and found.get("ok") else []
+            if self.settings.values["connection"] == connection and len(models) == 1 and self.settings.values["model"] not in models:
+                self.update_configuration({"model": models[0]})
+        task = Task(lambda: providers.list_models(url, ""))
+        self.tasks.add(task)
+        task.signals.done.connect(named)
+        self.pool.start(task)
 
     def command_context(self, args, project=""):
         """What a command of the user's own may name besides what is typed after it."""

@@ -227,7 +227,7 @@ def test_an_answer_put_back_is_told_of(fast, restored, text, field):
     expect(page.locator("#prompt")).to_have_value("")
     page.evaluate("() => { window.__fixture.session.status = 'starting'; window.__fixture.emit(); }")
     reply(page, f"return method === 'cancel' ? {{ result: {{ withdrawn: true, deleted: false, restored: '{restored}', text: '{text}' }} }} : null")
-    page.locator("#send-button").click()
+    page.locator("#stop-button").click()
     expect(page.locator("#toasts")).to_contain_text("вернул его в поле ввода" if restored == "edit" else "прежний ответ на месте")
     assert typed(page) == field
 

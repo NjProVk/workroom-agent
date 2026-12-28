@@ -39,7 +39,7 @@ window.DesktopControls = (function desktopControls() {
     const attr = (name, value) => `data-${name}="${escape(value)}"`;
     const value = id => $("#" + id).value;
     const sessionArgs = () => ({ id: state.current?.id });
-    let workspaceDraft;
+    let workspaceDraft, workspaceWas = "";
     let cliSessions = [];
     let probeRequested = false;
 
@@ -47,6 +47,9 @@ window.DesktopControls = (function desktopControls() {
       closeModal();
       $("#modal-root").innerHTML = `<div class="modal-overlay"><section class="modal compact-modal ${className}" role="dialog" aria-modal="true" aria-labelledby="window-title"><header class="modal-header"><h2 id="window-title">${escape(t(title))}</h2><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></header><div class="compact-modal-body">${body}</div>${footer ? `<footer class="settings-footer">${footer}</footer>` : ""}</section></div>`;
       ($("#modal-root input:not([type=checkbox]), #modal-root textarea") || $("#modal-root button"))?.focus();
+      // Esc, the cross or a click beside it asks before what is typed is thrown away; what stood there is nothing typed.
+      const fields = [...document.querySelectorAll("#modal-root input:not([type=checkbox], .search-input), #modal-root textarea")].map(node => [node, node.value]);
+      $("#modal-root .modal").unsaved = () => fields.some(([node, was]) => node.value !== was);
     }
     // A question before something goes for good, over the window it was asked from (the trash), which
     // stays open under it; Cancel or Esc changes nothing.
@@ -98,6 +101,7 @@ window.DesktopControls = (function desktopControls() {
         `<button class="btn" data-action="workspace-add-folder">${icon("folder-plus")}${escape(t("workspaceAdd"))}</button>` +
         `<p class="settings-description">${escape(t("workspaceHelp"))}</p>`,
         `<span></span><div>${button("close-modal", "cancel")}${button("workspace-save", "save", "", "primary")}</div>`);
+      $("#modal-root .modal").unsaved = () => JSON.stringify([value("workspace-name"), workspaceDraft.folders]) !== workspaceWas; // drawn anew with every folder
     }
 
     /* Import -------------------------------------------------------------------- */
@@ -137,6 +141,8 @@ window.DesktopControls = (function desktopControls() {
     const keyName = (text) => keyText(String(text || "").replace(/[A-Z]\w+$/, (key) => SIGNS[key] || key.replace(/^Numpad/, "Num ")));
     const shortcutOf = (action) => keyName(state.settings.shortcuts?.[action] ?? keys[action]?.[0] ?? "");
     const shortcutsOf = (action) => [shortcutOf(action), keyName(second(action))].filter(Boolean).join(" / ");
+    // The app's key of an action (both: with the second one), or the user's own when the app's was given away.
+    const keyOf = (action, both = false) => (both ? shortcutsOf : shortcutOf)(action) || keyName(host.ownKeyFor(action));
     // Which of the app's own actions has a press (action: none when it is a second key of theirs, for one hand, and goes by itself);
     // firm: it cannot be left without its key.
     const keyOwner = (press, values = state.settingsDraft || state.settings) => {
@@ -223,14 +229,13 @@ window.DesktopControls = (function desktopControls() {
     }
     function updateShortcutLabels() {
       const labels = { new: '[data-action="new"] kbd', search: '[data-action="search"] kbd', settings: '[data-action="settings"] kbd' };
-      const named = (key) => shortcutOf(key) || keyName(host.ownKeyFor(key)); // the app's key was given away, and the user may have given another
       for (const [key, selector] of Object.entries(labels)) {
         const target = $(selector);
-        if (target) target.hidden = !(target.textContent = named(key));
+        if (target) target.hidden = !(target.textContent = keyOf(key));
       }
       for (const [key, selector] of [["sidebar", "[data-action=toggle-sidebar]"], ["details", "[data-action=toggle-details]"], ["send", "#send-button"]]) {
         const target = $(selector);
-        if (target) target.title = named(key);
+        if (target) target.title = keyOf(key);
       }
     }
 
@@ -438,6 +443,7 @@ window.DesktopControls = (function desktopControls() {
           closePopover();
           const space = state.settings.workspaces?.find(item => item.id === data.id);
           workspaceDraft = space ? { ...space, folders: [...space.folders] } : { name: "", folders: [] };
+          workspaceWas = JSON.stringify([workspaceDraft.name, workspaceDraft.folders]);
           workspaceEditor();
           return true;
         }
@@ -521,7 +527,7 @@ window.DesktopControls = (function desktopControls() {
         case "session-edit": {
           closePopover();
           const session = state.sessions.find(row => row.id === data.id) || state.current;
-          dialog("rename", field("session-name", "rename", session.title) +
+          dialog("rename", field("session-name", "workspaceName", session.title) +
             field("session-description", "sessionDescription", session.description || "", true),
             `<span></span><div>${button("close-modal", "cancel")}${button("session-save", "save", attr("id", session.id), "primary")}</div>`);
           return true;
@@ -600,8 +606,6 @@ window.DesktopControls = (function desktopControls() {
           dialog("messageEdit", `<p class="settings-description">${escape(t(assistant ? "messageEditAssistant" : reword ? "messageEditRequest" : "messageEditUser"))}</p>` +
             `<textarea id="message-edit-text" class="tall prose" aria-label="${escape(t("messageEdit"))}">${escape(text)}</textarea>`,
             `<span></span><div>${button("close-modal", "cancel")}${button("message-save", "save", attr("id", data.id), assistant ? "primary" : "")}${assistant ? "" : button("message-resend", "messageResend", attr("id", data.id), reword ? "" : "primary") + reword}</div>`, "wide-modal");
-          // Esc or a click beside it asks before the changed text is thrown away.
-          $("#modal-root .modal").unsaved = () => ($("#message-edit-text")?.value ?? text) !== text;
           return true;
         }
         case "message-delete":
@@ -649,8 +653,6 @@ window.DesktopControls = (function desktopControls() {
               : field("instructions-text", "projectInstructions", file.content, true, `class="tall" spellcheck="false" placeholder="${escape(t("instructionsExample"))}"`) +
                 (file.content.length > file.limit ? `<p class="settings-description">${escape(t("instructionsLong").replace("{count}", formatNumber(file.content.length)).replace("{limit}", formatNumber(file.limit)))}</p>` : "")),
             `<span></span><div>${file.large ? button("close-modal", "close") : button("instructions-draft", "instructionsDraft") + button("instructions-save", "save", attr("state", file.state || ""), "primary")}</div>`, "wide-modal");
-          const original = file.content || "";
-          $("#modal-root .modal").unsaved = () => ($("#instructions-text")?.value ?? original) !== original;
           return true;
         }
         case "instructions-draft":
@@ -797,7 +799,7 @@ window.DesktopControls = (function desktopControls() {
     const typedIn = form => ({ server: mcpForm.unsaved, rule: userRules.touched, mcpRule: userRules.touchedMcp })[form]();
     // Whether a Save has just told of rules to look at: the window waits for it once.
     const holds = () => { const held = !!look?.held; if (held) look.held = false; return held; };
-    return { handle, mcpSettings, builtins, shortcutSettings, shortcut, pressed, keyOwner, usualKey, mac, shortcutOf, shortcutsOf, shortcutList, keyName, keyTaken, updateShortcutLabels, transportChanged, button,
+    return { handle, mcpSettings, builtins, shortcutSettings, shortcut, pressed, keyOwner, usualKey, mac, shortcutOf, shortcutsOf, keyOf, shortcutList, keyName, keyTaken, updateShortcutLabels, transportChanged, button,
       permissionRules: userRules.permissions, capture, paste, resetForms, flushRule: userRules.flush, flushMcpRule: userRules.flushMcp, flushServer, holds, unsaved, typedIn, refreshToolPages, toolEvent, settingsOpened, input, changed, enter };
   }};
 })();
