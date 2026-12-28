@@ -108,7 +108,7 @@ def test_nobody_reads_the_keyboard_while_a_question_does():
 
 
 def test_a_question_waits_for_the_keyboard_to_rest(monkeypatch):
-    monkeypatch.setattr(live_keys, "QUIET", 0.3)
+    monkeypatch.setattr(live_keys, "QUIET", 1.0)  # far more than the gaps below, which a slow machine makes longer
     control = RunControl()
     with keyboard(control) as (keys, press):
         press("add a te", lambda: keys.buffer == "add a te")
@@ -121,8 +121,8 @@ def test_a_question_waits_for_the_keyboard_to_rest(monkeypatch):
         keys._source.send_text("st")  # written on under the question
         time.sleep(0.2)
         keys._source.send_text("\r")  # and its Enter
-        waiting.join(3)
-        assert done[0] - started > 0.6 and keys.paused
+        waiting.join(10)
+        assert done[0] - started > 1.3 and keys.paused
         assert keys.buffer == "add a test" and control._inject_sync.empty()  # neither an answer nor sent: it stays
 
 
