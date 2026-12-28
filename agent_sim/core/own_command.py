@@ -12,10 +12,21 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def own_image() -> Path | None:
+    """The AppImage this program runs from. A terminal inside of another program that is one (an editor) has that one's variables: ours are
+    those of the disk our own files lie on."""
+    image, disk = os.environ.get("APPIMAGE"), os.environ.get("APPDIR")
+    if not image:
+        return None
+    if disk:
+        return Path(image) if ROOT.is_relative_to(Path(disk).resolve()) else None
+    return Path(image) if "workroom" in Path(image).name.lower() else None
+
+
 def _start() -> tuple[Path | None, str]:
     """The script that starts the console here, and what it has to be told for it."""
-    if os.environ.get("APPIMAGE"):
-        return Path(os.environ["APPIMAGE"]), " --cli"
+    if image := own_image():
+        return image, " --cli"
     if os.name == "nt":
         ways = [(ROOT.parent / "workroom-cli.cmd", ""), (ROOT / "start-cli.bat", "")]
     else:

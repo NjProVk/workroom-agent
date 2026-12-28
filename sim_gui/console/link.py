@@ -16,6 +16,8 @@ import sys
 import threading
 import time
 
+from agent_sim.core.own_command import own_image
+
 from . import place
 from .surroundings import for_the_app
 
@@ -70,7 +72,7 @@ def connect(folder: Path):
 def start_command(folder: Path) -> list[str]:
     """How the app is started without a window."""
     after = ["--for-console", "--data-dir", str(folder)]
-    if image := place.own_image():
+    if image := own_image():
         return [str(image), *after]  # the disk this program runs from goes when it ends; the app gets one of its own
     python = Path(sys.executable)
     if os.name == "nt" and (quiet := python.with_name("pythonw.exe")).is_file():
@@ -86,7 +88,7 @@ def begin(folder: Path, blind: bool = False):
     folder.mkdir(parents=True, exist_ok=True)
     command = start_command(folder)
     with open(folder / "terminal-start.log", "wb") as said:
-        about = {"stdin": subprocess.DEVNULL, "stdout": said, "stderr": said, "cwd": str(folder if place.own_image() else ROOT),
+        about = {"stdin": subprocess.DEVNULL, "stdout": said, "stderr": said, "cwd": str(folder if own_image() else ROOT),
                  "env": {**for_the_app(), **({"QT_QPA_PLATFORM": "offscreen"} if blind else {})}}
         if os.name != "nt":
             return subprocess.Popen(command, start_new_session=True, **about)
@@ -103,7 +105,7 @@ def reach(folder: Path, starting=lambda: None, seconds: float = START, start: bo
         return line
     if not start:
         return None
-    if not place.own_image() and importlib.util.find_spec("PySide6") is None:
+    if not own_image() and importlib.util.find_spec("PySide6") is None:
         raise NoApp("qt")
     starting()
     app, until, blind = begin(folder), time.monotonic() + seconds, os.name == "nt" or bool(os.environ.get("QT_QPA_PLATFORM"))
