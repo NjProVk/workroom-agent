@@ -6,14 +6,14 @@ asked for (page_view.py), are asked for when they come into sight.
 """
 from __future__ import annotations
 
-from .asking import hint, rule
+from .asking import hint, rule, whole
 from .keys import Key, latin
 from .markdown import Answer
-from .steps import COMMANDS, DELEGATES, EDITS, HEARD, OF_A_SUBAGENT, Steps
+from .steps import COMMANDS, DELEGATES, EDITS, HEARD, OF_A_SUBAGENT, Steps, looks
 from .story import WIDEST, Story
-from .text import clean, cut_line, exact, one_line, row, wrap
+from .text import clean, cut, cut_line, exact, one_line, row, wrap
 
-MOST = 1500  # lines of one step's words
+MOST, LONGEST = 1500, 2000  # lines of one step's words, and signs of one line
 
 
 class Reader:
@@ -100,6 +100,9 @@ class Reader:
             elif kind == "thinking":
                 lines = [[(self.words("thinking"), "d")], *(line for part in clean(block.get("text")).strip().split("\n") for line in wrap([(part, "d")], room, [("  ", "")], [("  ", "")]))] \
                     if str(block.get("text") or "").strip() else []
+            elif kind == "tool" and looks(block):
+                said, went = steps.together([block])
+                lines = [story.sign("y" if block.get("state") == "running" else "r" if went and went[0][1] == "r" else "d", said, went, room, block.get("state") == "running"), *self.brought(block, room)]
             elif kind == "tool":
                 sign, said, went, changed = steps.line(block, MOST)
                 lines = [story.sign(sign, said, went, room, block.get("state") == "running"), *(changed if name in EDITS else self.inside(block, room))]
@@ -123,14 +126,18 @@ class Reader:
             for key, value in args.items():
                 value = value if isinstance(value, str) else repr(value)
                 out += wrap([(f"{one_line(key)}: ", "d"), (one_line(value, 600), "")], room, [("  ", "")], [("    ", "")])
+        return out + self.brought(block, room)
+
+    def brought(self, block: dict, room: int) -> list:
+        name = str(block.get("name") or "").rsplit("__", 1)[-1]
         if "held" in block:
-            return [*out, [("  …", "d")]]
+            return [[("  …", "d")]]
         result = clean(OF_A_SUBAGENT.sub("", str(block.get("result") or "")) if name in DELEGATES else block.get("result")).strip("\n")
         if name in COMMANDS:  # its head repeats the command, and its end what stands at the right
             result = "\n".join(line for number, line in enumerate(result.split("\n")) if not (number < 40 and line.startswith(("$ ", "[cwd: ")) or line.startswith("[exit code: "))).strip("\n") \
                 if result.startswith("$ ") else result
         rows = result.split("\n") if result.strip() else []
-        out += [[("  ", ""), (line, "d")] for line in rows[:MOST]]
+        out = [[("  ", ""), *((words, "d") for words, _style in part)] for line in rows[:MOST] for part in whole(cut(line, LONGEST), max(10, room - 2))]
         if len(rows) > MOST:
             out.append([("  " + self.words("stepMoreLines", lines=self.words.count("layerLines", len(rows) - MOST)), "d")])
         return out
