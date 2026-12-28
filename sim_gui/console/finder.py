@@ -34,14 +34,15 @@ class Finder:
         said = [[str(one or "") for one in parts(row)] for row in self.rows]
         self.read = {letters: [(bounded(letters(name)), bounded(letters(also)), " ".join(map(letters, (name, also, more)))) for name, also, more in said] for letters in (plain, small)}
 
-    def pick(self, query: str) -> list:
-        """The rows with every word of it, the best first."""
+    def pick(self, query: str, named: bool = False) -> list:
+        """The rows with every word of it, the best first. named: where some have it in their names, not those of whose help it is a piece."""
         if not query.strip():
             return list(self.rows)
         found = self.found(query)
         if not found and (rest := [word for word in query.split() if bounded(plain(word)).strip() not in self.minor]) and len(rest) < len(query.split()):
             found = self.found(" ".join(rest))
-        return [self.rows[number] for number in sorted(found, key=lambda number: (-found[number], number))]
+        least = 2 if named and max(found.values(), default=0) > 1 else 1
+        return [self.rows[number] for number in sorted(found, key=lambda number: (-found[number], number)) if found[number] >= least]
 
     def found(self, query: str) -> dict:
         found = self.rated(query, plain)

@@ -249,7 +249,14 @@ class Shelf:
         """The library's database for one piece of work, and closed after it: a folder is not moved while a file in it is open."""
         with closing(sqlite3.connect(self.db, timeout=30)) as base:
             base.row_factory = sqlite3.Row
-            base.execute("pragma journal_mode=wal")
+            for left in reversed(range(250)):  # two threads make a new library at once: SQLite does not wait for the other here, as it does elsewhere
+                try:
+                    base.execute("pragma journal_mode=wal")
+                    break
+                except sqlite3.OperationalError:
+                    if not left:
+                        raise
+                    time.sleep(0.02)
             with base:
                 yield base
 

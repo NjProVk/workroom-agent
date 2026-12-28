@@ -152,6 +152,10 @@ class Listing:
         foot = [*note, row(hint([t("askKeySave")] if self.typing is not None else self.keys(one), room - width(back) - 3), [(back, "d")], room)]
         free = max(1, rows - len(head) - 2 * len(gap) - len(foot) - (len(about) + len(gap) if about else 0))
         body, above, below = self.window(room, free)
+        if below and gap and about and free > 4:  # how many more there are stands on a line of its own then
+            body, above, below = self.window(room, free - 1)
+            body = [*body, [(f"  ↓ {t('stepMoreLines', lines=t.number(below))}", "d")]]
+            below = 0
         out = [*head, *([[(f"  ↑ {t('stepMoreLines', lines=t.number(above))}", "d")]] if above and gap else gap), *body,
                *([[(f"  ↓ {t('stepMoreLines', lines=t.number(below))}", "d")]] if below and gap else gap if about else [])]
         if place is not None:
