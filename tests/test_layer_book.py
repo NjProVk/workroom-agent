@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from sim_gui.services.layer_book import Busy, Damaged, Held, LayerBook, Quarrel
+from sim_gui.services.layer_book import Busy, Half, Damaged, Held, LayerBook, Quarrel
 
 
 class Work:
@@ -153,6 +153,56 @@ def test_a_file_that_cannot_be_written_leaves_all_as_it_was(work, monkeypatch):
     with pytest.raises(OSError):
         work.book.switch("both", False)
     assert work.read("a.txt") == work.read("b.txt") == "1\n2\n" and work.book.about("both")["state"] == "on"
+
+
+def test_what_could_not_return_either_is_named_and_returns_later(work, monkeypatch):
+    """b.txt cannot be written, and then a.txt, written already, cannot go back: nobody is told that nothing changed."""
+    work.put(a_txt="1\n", b_txt="1\n", c_txt="1\n")
+    for name in ("a.txt", "b.txt", "c.txt"):
+        work.ask("all", name, "1\n2\n")
+    put, held = work.book._write, set()
+
+    def refuse(path, data):
+        name = Path(path).name
+        if name in held or name == "c.txt" and data == b"1\n":
+            raise PermissionError(13, "denied", str(path))
+        put(path, data)
+        if name == "a.txt" and data == b"1\n":
+            held.add(name)  # another program opened it this very moment
+    monkeypatch.setattr(work.book, "_write", refuse)
+    with pytest.raises(Half) as told:
+        work.book.switch("all", False)
+    assert [Path(path).name for path in told.value.files] == ["a.txt"] and Path(told.value.filename).name == "c.txt"
+    assert work.read("a.txt") == "1\n" and work.read("b.txt") == work.read("c.txt") == "1\n2\n"  # the others did return
+    assert work.book.about("all")["state"] == "on"
+    held.clear()  # it lets go: the file is as it was with the next look, and the request still has its lines
+    work.book.look([work.root / "a.txt"])
+    assert work.read("a.txt") == "1\n2\n" and work.book.about("all")["state"] == "on"
+    monkeypatch.undo()
+    work.book.switch("all", False)
+    assert work.read("a.txt") == work.read("b.txt") == work.read("c.txt") == "1\n"
+
+
+def test_a_file_changed_meanwhile_is_not_returned(work, monkeypatch):
+    work.put(a_txt="1\n", c_txt="1\n")
+    for name in ("a.txt", "c.txt"):
+        work.ask("all", name, "1\n2\n")
+    put, held = work.book._write, set()
+
+    def refuse(path, data):
+        name = Path(path).name
+        if name in held or name == "c.txt" and data == b"1\n":
+            raise PermissionError(13, "denied", str(path))
+        put(path, data)
+        if name == "a.txt" and data == b"1\n":
+            held.add(name)
+    monkeypatch.setattr(work.book, "_write", refuse)
+    with pytest.raises(Half):
+        work.book.switch("all", False)
+    held.clear()
+    (work.root / "a.txt").write_bytes(b"1\nmine\n")  # the user went on in it
+    work.book.look([work.root / "a.txt"])
+    assert work.read("a.txt") == "1\nmine\n"
 
 
 def test_a_file_that_cannot_be_read_is_not_a_file_that_is_gone(work, monkeypatch):

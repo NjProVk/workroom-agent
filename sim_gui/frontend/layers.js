@@ -107,6 +107,7 @@ window.Layers = { create(host) {
     if (result.held) held(result.held, result.below, about);
     else if (result.quarrel) toast(t("layerQuarrel").replace("{requests}", result.quarrel.map(named).join(", ")), true);
     else if (result.busy !== undefined) toast(t("layerBusy").replace("{file}", result.busy), true);
+    else if (result.half) toast(t("layerHalf").replace("{files}", result.half).replace("{error}", result.failed), true);
     else if (result.failed) toast(t("layerFailed").replace("{error}", result.failed), true);
     else if (result.gone) toast(t("layerGone"), true);
     else return true;

@@ -72,6 +72,14 @@ class Busy(OSError):
     """A file is not what it was a moment ago: somebody writes in it."""
 
 
+class Half(OSError):
+    """A file could not be written, and of those written before it these could not be made as they were (files)."""
+
+    def __init__(self, exc, files):
+        super().__init__(exc.errno, exc.strerror or str(exc), exc.filename)
+        self.files = files
+
+
 class Damaged(Exception):
     """What is kept of a file cannot be read: it is let go, and the work may be done again (sim_gui/layers.py does)."""
 
@@ -99,6 +107,7 @@ class LayerBook:
             self._open()
         self.weaves, self.pages, self.tails, self.done, self.saves = {}, {}, {}, [], 0
         self.told = []
+        self.owed = {}  # a file that could not return after a failed press: (what it was, what the app had written there)
         self.fresh, self.gone = set(), []  # files that changed, and requests let go, since the page was last told
         self.stats, self.last = {}, {}  # a file's time and size when it was as it is known; who wrote in it last
 
@@ -363,6 +372,10 @@ class LayerBook:
             if key not in self.where:
                 continue
             path = self.where[key][0]
+            if key in self.owed and self._return(key, *self.owed[key]):
+                del self.owed[key]
+            if key in self.owed:
+                continue  # what is there now was written by the app, and is nobody's change
             stat = self._stat(path)
             if quick and key in self.stats and self.stats[key] == stat:
                 continue
@@ -752,7 +765,7 @@ class LayerBook:
                     pass  # held by another program: better known before the first file is written
         done = []
         try:  # what goes first: a folder may have become a file, or a file a folder
-            for key, (was, now, _after) in sorted(changed.items(), key=lambda pair: pair[1][1] is not None):
+            for key, (was, now, _after) in sorted(changed.items(), key=lambda pair: (pair[1][1] is not None, pair[0])):
                 path = self.where[key][0]
                 if self._disk(path) != was:
                     raise Busy(16, "changed meanwhile", str(path))
@@ -761,11 +774,25 @@ class LayerBook:
                 self._tell(path, now)
                 if now is None:
                     self._sweep(path.parent, self.where[key][1])
-        except OSError:
+        except OSError as exc:
             for key in sorted(done, key=lambda key: changed[key][0] is not None):
-                if self._disk(self.where[key][0]) != changed[key][0]:
-                    self._write(self.where[key][0], changed[key][0])
+                if not self._return(key, changed[key][0], changed[key][1]):
+                    self.owed[key] = changed[key][:2]
+            if lost := [self.where[key][0] for key in done if key in self.owed]:
+                raise Half(exc, lost) from exc
             raise
+
+    def _return(self, key, was, now) -> bool:
+        """The file as it was before it was written (now); False while it cannot be."""
+        path = self.where[key][0]
+        try:
+            there = self._disk(path)
+            if there == now and there != was:
+                self._write(path, was)
+                self._tell(path, was)
+            return True  # as it was, or somebody has gone on in it since, and that is theirs
+        except OSError:
+            return False
 
     @staticmethod
     def _sweep(folder, root):

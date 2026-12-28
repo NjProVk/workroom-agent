@@ -18,7 +18,7 @@ from PySide6.QtCore import QObject, Signal
 
 from .engine.layer_events import unpacked
 from .services.changes import ChangeTracker
-from .services.layer_book import Busy, Damaged, Held, LayerBook, Quarrel
+from .services.layer_book import Busy, Half, Damaged, Held, LayerBook, Quarrel
 from .services.store import apply_event
 from .services.wrong import said
 
@@ -265,7 +265,8 @@ class LayerDesk(QObject):
             except KeyError:
                 value = {"gone": True}
             except OSError as exc:
-                value = {"failed": f"{Path(str(exc.filename or '')).name}: {exc.strerror or exc}"}
+                value = {"failed": f"{Path(str(exc.filename or '')).name}: {exc.strerror or exc}",
+                         **({"half": ", ".join(Path(path).name for path in exc.files)} if isinstance(exc, Half) else {})}
             return value, book.news()
 
         def done(result, error):

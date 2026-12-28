@@ -31,6 +31,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Changed
 
+- Ctrl+Enter sends a message too, whichever key you chose for sending, and so does the Enter of the number keys: in the message
+  box, to a subagent and in the chat beside. In a form or a small window with a text of several lines it presses the main button.
 - A press lands on what you aimed at, or on nothing. When another button comes under a pointer that rests (a row is gone, a
   page has changed), it takes no press for its first second, and a question in a chat or on the phone takes no answer before
   it can be read. "Next" ten times in a row and a switch pressed twice work as before. A double click could allow a command
@@ -82,6 +84,18 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Fixed
 
+- After a run of a webhook or a scheme, the commit never takes your own work for the run's. When Git had not answered as the
+  run began, everything you had changed went into the commit.
+- With nothing new from the run nothing is pushed: your own commits, which you had not pushed yet, went out with it. When
+  they do go along with the run's commit, the report says how many.
+- A command after the run (a deploy) is not run when the commit, the push or the command before it failed.
+- The commit and the push after a run stop at what looks like a key, as the agent's own do. Nobody was asked there.
+- A team of agents keeps to its limits: past the cost the leader got one more turn when a check failed, and a message that
+  waited was begun; work sent back by a check counts as a turn now, so a check that never passes ends the run.
+- A team whose leader cannot be written to (its connection is gone, its folder was removed) ends and says why. It was
+  "running" for ever.
+- When a request could not be switched off and a file could not be put back either, the app names the file and puts it back
+  once it is free. It said that nothing had changed.
 - With locks on, the agent's browser opens a page as fast as the site does. On Windows the lock read a page's address,
   `https://site/page`, as a folder another computer shares (`//site/page`) and asked Windows about it before every page and
   every command with an address in it. That took up to 21 seconds a look, and offered that computer your Windows sign-in.
