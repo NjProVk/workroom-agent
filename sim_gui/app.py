@@ -129,8 +129,10 @@ def main():
     parser.add_argument("--cli", action="store_true",
                         help="The engine's console in this terminal instead of the window (main.py --cli --help: its options)")
     args = parser.parse_args()
-    if args.server and sys.platform.startswith("linux") and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
-        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")  # a server has no screen
+    screen = os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
+    screenless = args.server and sys.platform.startswith("linux") and "QT_QPA_PLATFORM" not in os.environ
+    if screenless:
+        os.environ["QT_QPA_PLATFORM"] = "offscreen"  # a server needs no screen, and one that is named may be long gone
     if __version_info__ < (6, 10, 3):
         if sys.stderr is None:  # no console (pythonw.exe): main.py shows it in a message box
             raise RuntimeError("PySide6 6.10.3+ is required. Run setup.bat, then start.bat.")
@@ -158,9 +160,13 @@ def main():
     if MISSING:  # a server without the libraries of a desktop
         app = QCoreApplication(sys.argv[:1])
     else:
-        app = QApplication(sys.argv[:1])
+        from .launch import qt_ends_in_words
+        with qt_ends_in_words():
+            app = QApplication(sys.argv[:1])
         app.setQuitOnLastWindowClosed(not args.server)
         app.setWindowIcon(app_icon())
+    if screenless and screen:
+        del os.environ["QT_QPA_PLATFORM"]  # what the agents start may show itself there
     directory = args.data_dir or Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation))
     directory.mkdir(parents=True, exist_ok=True)
     log_output(directory)

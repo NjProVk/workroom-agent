@@ -10,14 +10,20 @@ Where no window can open, the program says so in words and names the console and
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 import os
+import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-# What a bare Debian or Ubuntu lacks for the window, by the library a start stops at.
-DESKTOP_PACKAGES = "libglib2.0-0 libegl1 libgl1 libxkbcommon0 libdbus-1-3 libfontconfig1 libxcb-cursor0"
-SERVER_PACKAGES = "libglib2.0-0"  # all that --server needs
+# What a bare Debian or Ubuntu lacks: for --server, for the window, and for the built-in one, which opens where there is no Chrome.
+SERVER_PACKAGES = "libglib2.0-0"
+DESKTOP_PACKAGES = ("libglib2.0-0 libegl1 libgl1 libfontconfig1 libdbus-1-3 libgssapi-krb5-2 libxkbcommon-x11-0 "
+                    "libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0")
+# alsa-utils: the library itself has another name on every second system.
+BUILT_IN_PACKAGES = "libnss3 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libxkbfile1 alsa-utils"
+OF_THE_BUILT_IN = re.compile(r"lib(?:nss|nspr|smime|plc|plds|xcomposite|xdamage|xrandr|xtst|xkbfile|asound)", re.I)
 WITHOUT_A_SCREEN = ("--server", "--help", "-h", "--smoke-test")
 
 
@@ -62,24 +68,60 @@ def main(argv: list[str] | None = None) -> int:
     except ImportError as error:
         if ".so" not in str(error):
             raise
-        packages = SERVER_PACKAGES if "--server" in arguments else DESKTOP_PACKAGES
-        return say("start.noLibraries", error=error, command=f"sudo apt install {packages}", console=own("--cli"))
+        return no_libraries(error, "--server" in arguments)
+
+
+def no_libraries(error, server=False) -> int:
+    packages = SERVER_PACKAGES if server else DESKTOP_PACKAGES + (" " + BUILT_IN_PACKAGES if OF_THE_BUILT_IN.search(str(error)) else "")
+    return say("start.noLibraries", error=error, command=f"sudo apt install {packages}", console=own("--cli"))
+
+
+@contextmanager
+def qt_ends_in_words():
+    """A screen may be named and not answer (DISPLAY left over from an old ssh -X), or a library of the X11 part of Qt may be missing.
+    Qt then ends the whole program by itself, with a word about reinstalling it: what is wrong is said here before that."""
+    if not sys.platform.startswith("linux"):
+        yield
+        return
+    from PySide6.QtCore import QtMsgType, qInstallMessageHandler
+    heard = []
+
+    def hear(kind, _context, text):
+        if kind != QtMsgType.QtFatalMsg:
+            heard.append(text)
+            return
+        gone = next((line for line in heard if "connect to display" in line or "wl_display" in line), "")
+        if gone:
+            print(gone, file=sys.stderr)  # which screen it was
+            say("start.noScreen", console=own("--cli"), server=own("--server"))
+        else:
+            no_libraries(next((line for line in heard if "is needed to load" in line), next(iter(heard), text)))
+        sys.stderr.flush()
+        os._exit(1)
+    before = qInstallMessageHandler(hear)
+    try:
+        yield
+    finally:
+        qInstallMessageHandler(before)
+    for line in heard:
+        print(line, file=sys.stderr)
 
 
 def own(words: str) -> str:
     """This program started again with these words, as it can be typed in any folder."""
-    from agent_sim.core.own_command import own_command
+    from agent_sim.core.own_command import own_command, quoted, typed
     command = own_command("")
     if words == "--cli":
         return command
     script = ROOT / ("start.bat" if os.name == "nt" else "start.sh")
     if (ROOT / ".venv").is_dir() and script.is_file():
-        return f"{script} {words}"
-    return command.replace("--cli", words) if "--cli" in command else f"{sys.executable} {ROOT / 'main.py'} {words}"
+        return typed(script, words)
+    return command.replace("--cli", words) if "--cli" in command else typed(sys.executable, f"{quoted(ROOT / 'main.py')} {words}")
 
 
 def setup(words: str = "") -> str:
-    return f"{ROOT / ('setup.bat' if os.name == 'nt' else 'setup.sh')} {words}".rstrip()
+    from agent_sim.core.own_command import typed
+    return typed(ROOT / ("setup.bat" if os.name == "nt" else "setup.sh"), words)
 
 
 def say(key: str, **params) -> int:

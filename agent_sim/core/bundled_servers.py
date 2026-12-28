@@ -43,6 +43,12 @@ def bundled_servers(folder=BUNDLED, python=None):
     return servers
 
 
+def brought_by_setup() -> tuple[str, ...]:
+    """The servers whose packages setup installs on this system, for the console to start by their name."""
+    pilot = ("desktop-pilot",) if sys.platform == "win32" or sys.platform.startswith("linux") else ()
+    return ("network", "browser", *pilot)
+
+
 def _same_file(first, second) -> bool:
     try:
         return Path(str(first)).expanduser().resolve() == Path(second).resolve()
@@ -56,7 +62,7 @@ def completed(name: str, entry: dict, folder=BUNDLED) -> dict | None:
     servers = bundled_servers(folder)
     if not entry.get("command") and not entry.get("url"):
         if name not in servers:
-            return None if (Path(folder) / name / "requirements.txt").is_file() else entry
+            return None if name in brought_by_setup() else entry
         own = servers[name]
         return {**own, **entry, "env": {**own["env"], **(entry.get("env") or {})}}
     script = next((Path(argument) for argument in entry.get("args") or [] for kind in ("network", "browser")

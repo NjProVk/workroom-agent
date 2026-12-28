@@ -56,6 +56,17 @@ def test_a_server_without_its_packages_is_named_with_the_way_to_them(servers, mo
     assert "browser" in told and ("setup.bat" if os.name == "nt" else "setup.sh") in told and "network" not in told
 
 
+def test_a_name_that_starts_nothing_is_not_sent_to_the_setup(servers, monkeypatch, capsys):
+    """machine-pilot comes with the app too, but the console cannot start it by its name: no setup changes that."""
+    (servers / "machine-pilot").mkdir()
+    (servers / "machine-pilot" / "requirements.txt").write_text("", encoding="utf-8")
+    monkeypatch.setattr(own.completed, "__defaults__", (servers,))
+    client._prepare_mcp_servers({"machine-pilot": {}})  # its start fails then: "'command' parameter is required"
+    assert "setup" not in capsys.readouterr().out
+    monkeypatch.setattr(own.sys, "platform", "darwin")  # setup.sh installs no desktop-pilot there
+    assert own.completed("desktop-pilot", {}, servers) == {} and own.completed("browser", {}, servers) is None
+
+
 def test_the_file_to_begin_with_can_be_copied(servers):
     text = json.loads(own.example(servers))
     assert text["network"] == {} and "browser" not in text and text["mine"]["command"]
