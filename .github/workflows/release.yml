@@ -16,7 +16,8 @@
 # sha256; before a release, python packaging/lock.py takes newer versions (commit the locks).
 # Every action is pinned to a commit, with its version beside it; Dependabot moves both.
 #
-# Started by hand from the Actions tab, it runs the tests and the builds only, to try them.
+# Started by hand from the Actions tab, it runs the tests and the builds only, to try them; with "Only the builds" not even
+# the tests, for a change of the packing itself. A tag never skips them.
 # The engine is in this repository (agent_sim/): only its code goes in, by packaging/build_bundle.py.
 name: Release
 
@@ -24,6 +25,11 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      builds_only:
+        description: Only the builds, without the tests
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -51,14 +57,14 @@ jobs:
   tests:
     name: Tests
     needs: version
-    if: ${{ !cancelled() && (needs.version.result == 'success' || needs.version.result == 'skipped') }}
+    if: ${{ !cancelled() && !inputs.builds_only && (needs.version.result == 'success' || needs.version.result == 'skipped') }}
     uses: ./.github/workflows/tests.yml
 
   build:
     name: Build ${{ matrix.name }}
     needs: tests
     # Only after every test passed; by hand (no version check before it) as well as from a tag.
-    if: ${{ !cancelled() && needs.tests.result == 'success' }}
+    if: ${{ !cancelled() && (needs.tests.result == 'success' || (inputs.builds_only && github.event_name == 'workflow_dispatch')) }}
     strategy:
       fail-fast: false
       matrix:
