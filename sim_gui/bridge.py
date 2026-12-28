@@ -44,7 +44,7 @@ from .services.changes import ChangeTracker
 from .services.browser import relay_request
 from .services import cli_import, external_models, goals, icons as icon_files, points as page_points, research, sampling, schedules, skills, themes, transfers, turns
 from .services import stats as chat_stats_service, turn_facts, voice
-from . import answer_checks, i18n
+from . import answer_checks, i18n, task_queue
 from .services import connections, kept_base, providers, settings_transfer, updates as app_updates
 from datetime import datetime
 from .services.mcp import NAME, bundled_servers, configured_servers, import_servers, names_of_own, server_config
@@ -2503,6 +2503,11 @@ class Bridge(QObject):
                 self.reply(identifier, True)
             elif method == "warm":
                 self.reply(identifier, self.ready.warm(args))
+            elif method == "chat_states":
+                wanted = args.get("ids")
+                self.reply(identifier, {sid: self.phone.state_of(self.sessions[sid]) for sid in (self.sessions if wanted is None else wanted) if sid in self.sessions})
+            elif method == "chat_glance":
+                self.reply(identifier, self.chat_glance(args))
             elif method == "model_place":
                 self.reply(identifier, self.model_place(args))
             elif method == "cancel":
@@ -3287,6 +3292,15 @@ class Bridge(QObject):
         # The agent is told it works in a throwaway folder, not in a user's project.
         current["temporary_project"] = bool(session.get("temporary"))
         return self.lock_desk.place(self.program_hub.place(current, session), session)
+
+    def chat_glance(self, args) -> dict:
+        """What stands last in a chat, for a list of chats (console/chat_list.py): it is not opened by that, and stays as new as it was."""
+        session = self.session(args["id"])
+        blocks = [self.viewer.page_view.whole(session, block) for block in task_queue.last_answer(session).get("blocks") or [] if block.get("type") in {"content", "error"}]
+        asked = next((row for row in reversed(session["messages"]) if row["role"] in {"user", "steering"} and not row.get("automatic")), {})
+        said = [str(block.get("text") or "") for block in blocks if block["type"] == "content" and str(block.get("text") or "").strip()]
+        return {"id": session["id"], "project": session["project"], "question": session.get("question"), "answer": said[-1][:2000] if said else "",
+                "error": str(blocks[-1].get("text") or "")[:400] if blocks and blocks[-1]["type"] == "error" else "", "asked": str(asked.get("text") or "")[:600]}
 
     def model_place(self, args) -> dict:
         """Whether the model the next message goes to is the user's own, by the locks' rule: for the page to say it."""

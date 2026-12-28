@@ -47,9 +47,9 @@ PIPED = "input.txt"  # what is led in, as the agent and the chat have it
 class Talk:
     steers = True  # there is a message field, and what is written in it while the agent works goes to the agent
 
-    def __init__(self, terminal, words: Words, folder: str, data, chat: str = "", text: str = "", piped: str = "", branch: str = "", clock=time.time, environment=os.environ):
+    def __init__(self, terminal, words: Words, folder: str, data, chat: str = "", text: str = "", piped: str = "", branch: str = "", listing=None, clock=time.time, environment=os.environ):
         """data: the data folder of the app. chat: the one to open ("": a new one; "last": the last one of this folder). text: a message to
-        begin with. piped: what kind of an input is led in (piped.kind): it goes with the first message."""
+        begin with. piped: what kind of an input is led in (piped.kind): it goes with the first message. listing(talk): a list to begin with."""
         self.terminal, self.words, self.folder, self.data, self.branch, self.clock, self.environment = terminal, words, folder, data, branch, clock, environment
         self.inbox = terminal.inbox
         self.look = Look(colours(environment))
@@ -59,7 +59,7 @@ class Talk:
         self.known = False                # whether the app has told of its chats and settings
         self.lost = self.moved = False    # its line is gone; and it goes on in another process
         self.chats, self.settings, self.drafts = Chats(), {}, {}
-        self.wanted, self.first = chat, text
+        self.wanted, self.first, self.listing = chat, text, listing
         self.story, self.field = self.new_story(folder), Field()
         self.asking: Asking | None = None  # the agent's question
         self.pick: Pick | None = None      # the console's own
@@ -75,6 +75,7 @@ class Talk:
         self.sent = ""                     # the last message, for when it comes back
         self.piped, self.input = piped, None if piped else b""  # what is led in; None: it is on its way
         self.came_from = ""                # the chat Ctrl+G was pressed in, to go to one that waits
+        self.sought = ""                   # the message a chat is being opened for
         self.titled = ""
         self.over, self.code, self.last_words, self.here = False, 0, [], True
         self.sized, self.asked_place, self.place = 0.0, 0.0, None  # when the window got another size, when the terminal was asked for its cursor, what it said
@@ -99,7 +100,7 @@ class Talk:
     def begin(self) -> None:
         if self.piped:
             Piped(self.inbox)
-        if not self.wanted:
+        if not self.wanted and self.listing is None:
             self.head(self.words("consoleNewChat"))
         self.reach()
         self.draw()
@@ -147,6 +148,8 @@ class Talk:
             times.append(now + 0.5)
         if self.asking and now - self.asking.hurried < TOO_SOON:
             times.append(self.asking.hurried + TOO_SOON)
+        if wakes := getattr(self.page, "wakes", None):
+            times.append(wakes)
         return min(times) if times else None
 
     def heard(self, kind: str, value) -> None:
@@ -224,6 +227,9 @@ class Talk:
         self.ask("use_folder", folder=self.folder)
         if self.chats.open is not None:  # the app went, and is there again
             return self.open(self.chats.open["id"], again=True)
+        if self.listing is not None:
+            self.page, self.listing = self.listing(self), None
+            return self.where()
         if self.wanted == "last":
             rows = [row for row in self.chats.rows.values() if same_folder(row.get("project"), self.folder) and not row.get("archived") and not row.get("parent_id")]
             self.wanted = max(rows, key=lambda row: str(row.get("updated") or ""))["id"] if rows else ""
@@ -338,6 +344,9 @@ class Talk:
         self.where()
         self.field.past = [message["text"] for message in chat["messages"] if message["role"] in ("user", "steering") and not message.get("automatic") and message.get("text")]
         self.take_draft(chat["id"])
+        if self.sought:
+            message, self.sought = self.sought, ""
+            self.show_all(message)
         self.send_first()
 
     def goes_on(self) -> None:
@@ -450,8 +459,9 @@ class Talk:
         if name == "ctrl-l":
             return self.screen.clear()
         if self.page is not None:
-            if self.page.press(key) == "close":
-                self.page = None
+            page = self.page
+            if page.press(key) == "close" and self.page is page:
+                self.page, self.over = None, getattr(page, "alone", False)
             return None
         if self.pick is not None and not self.pick.before_it(now):
             return self.choose(key)
@@ -574,22 +584,29 @@ class Talk:
         """What a digit on the question does."""
         if act is None:
             return
-        chat, question, kind = self.chats.open, self.asking.question, act[0]
-        about = {"id": chat["id"], "question_id": question["id"]}
-        if kind == "draft":
+        if act[0] == "draft":
             for key in act[1]:
                 self.edit(key)
-        elif kind == "stop":
+        elif act[0] == "stop":
             self.stop()
-        elif kind == "before":
+        elif act[0] == "before":
             self.show_all()
-        elif kind == "answer":
-            self.reason = act[1] == "r"
+        else:
+            self.reason = act == ("answer", "r")
+            self.settle(self.chats.open["id"], self.asking.question, act)
+
+    def settle(self, chat: str, question: dict, act: tuple) -> None:
+        """An answer to the question of a chat, this one or another."""
+        about, kind = {"id": chat, "question_id": question["id"]}, act[0]
+        if kind == "answer":
             self.ask("answer", self.answered, **about, value=act[1])
         elif kind == "allow_here":
             self.ask("allow_here", self.answered, **about)
         elif kind == "accept_edits":
-            self.set_rights("acceptEdits")
+            if chat == (self.chats.open or {}).get("id"):
+                self.set_rights("acceptEdits")
+            else:
+                self.ask("permission", id=chat, mode="acceptEdits")
             self.ask("answer", self.answered, **about, value="y")
         elif kind == "mcp_allow":
             self.ask("mcp_allow", server=question["mcp"]["server"], tool=question["mcp"]["tool"], args=None)
@@ -630,12 +647,19 @@ class Talk:
         here, self.came_from = (self.chats.open or {}).get("id", ""), (self.came_from or (self.chats.open or {}).get("id", "")) if rows else ""
         if rows and self.came_from == rows[0]["id"]:
             self.came_from = here
-        self.keep_draft()
-        return self.open(rows[0]["id"] if rows else back["id"])
+        return self.go_to(rows[0]["id"] if rows else back["id"])
 
-    def show_all(self) -> None:
+    def go_to(self, chat: str, message: str = "") -> None:
+        """Another chat in place of this one. message: the one it is opened for: it is shown in the whole conversation."""
+        if self.chats.open and self.chats.open["id"] == chat:
+            return self.show_all(message) if message else None
+        self.keep_draft()
+        self.sought = message
+        return self.open(chat)
+
+    def show_all(self, message: str = "") -> None:
         if self.chats.open:
-            self.page = Reader(self, self.chats.open)
+            self.page = Reader(self, self.chats.open, message)
         else:
             self.say(self.words("consoleNothingYet"))
 
@@ -679,6 +703,8 @@ class Talk:
             self.sized, self.asked_place, self.place = now, 0.0, None
         self.name_window()
         if self.page is not None:
+            if (wakes := getattr(self.page, "wakes", None)) and now >= wakes:
+                self.page.tick(now)
             self.screen.page(*self.page.lines(self.screen.columns, self.screen.rows))
         else:
             self.screen.leave()

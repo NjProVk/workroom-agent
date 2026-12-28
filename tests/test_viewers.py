@@ -71,6 +71,24 @@ def another(bridge, session, title="Another"):
     return chat
 
 
+def test_a_chat_is_looked_at_in_a_list_and_stays_as_new_as_it_was(desk):
+    bridge, session = desk
+    other = another(bridge, session)
+    other["messages"].append({"id": "a", "role": "assistant", "complete": True, "blocks": [{"type": "content", "text": "Считаю."}, {"type": "tool", "name": "x", "args": {}}, {"type": "content", "text": "Готово: 12 из 12."}]})
+    other.update(unread=True)
+    console = Looks(bridge)
+    console.opens(session)
+    glance = console.ask("chat_glance", id=other["id"])["result"]
+    assert glance == {"id": other["id"], "project": other["project"], "question": None, "answer": "Готово: 12 из 12.", "error": "", "asked": "Another"}
+    assert other["unread"] and console.viewer.visible == session["id"]
+    assert console.ask("chat_states")["result"][other["id"]] == "done"
+    other["messages"][-1].update(interrupted=True, blocks=[{"type": "error", "text": "Connection error."}])
+    other.update(status="waiting", question={"id": "q", "kind": "text", "message": "?"})
+    assert console.ask("chat_states", ids=[other["id"], "gone"])["result"] == {other["id"]: "waiting"}
+    glance = console.ask("chat_glance", id=other["id"])["result"]
+    assert glance["question"]["id"] == "q" and glance["error"] == "Connection error." and glance["answer"] == ""
+
+
 def works(bridge, session, *events):
     for kind, payload in events:
         bridge.receive(session["id"], {"type": kind, "payload": payload})

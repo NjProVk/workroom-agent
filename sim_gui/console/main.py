@@ -4,6 +4,7 @@
     workroom "fix the tests"    ... and its first message
     workroom run "..."          one task for a script: the answer goes to stdout, and the exit code says how it ended
     workroom continue           the last chat of this folder
+    workroom chats [words]      all of them, or those with these words
 """
 from __future__ import annotations
 
@@ -16,7 +17,7 @@ from . import place
 from .words import Words, of_the_system
 
 # The commands, and the options each of them takes: with a value (True), or by themselves.
-COMMANDS = {"run": {"--allow": True, "--timeout": True, "--json": False}, "continue": {}, "help": {}}
+COMMANDS = {"run": {"--allow": True, "--timeout": True, "--json": False}, "continue": {}, "chats": {}, "help": {}}
 EVERYWHERE = {"--data-dir": True, "--plain": False, "-h": False, "--help": False, "-V": False, "--version": False}
 MISUSED = 64  # the exit code of a command that was typed wrong: 1, 2 and 3 say how a task has ended
 
@@ -129,9 +130,16 @@ def begin(arguments: list[str] | None = None) -> int:
         terminal = tty.Terminal(inbox) if person else Nobody(inbox)
         tty.signals(inbox)
         return Run(terminal, words, str(folder), data, text, person=person, allow=asked["allow"], seconds=seconds_of(asked["timeout"]) if asked["timeout"] else 0, as_json=asked["json"], piped=given, **about).run()
+    if asked["command"] == "chats" and not tty.there():
+        from . import once
+        return once.chats(data, words, str(folder), text)
     if not tty.there():
         print(words("consoleNoTerminal", command='workroom run "..."'), file=sys.stderr)
         return MISUSED
+    if asked["command"] == "chats":
+        from .chat_list import ChatList
+        query, text = text, ""
+        about["listing"] = lambda talk: ChatList(talk, query, alone=True)
     if (asked["plain"] or os.environ.get("TERM") == "dumb") and not given:
         from . import plain
         talk, terminal = plain.Plain, plain.Terminal(inbox)

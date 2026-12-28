@@ -17,8 +17,9 @@ MOST, LONGEST = 1500, 2000  # lines of one step's words, and signs of one line
 
 
 class Reader:
-    def __init__(self, talk, chat: dict):
-        self.talk, self.words, self.back, self.page = talk, talk.words, 0, 10
+    def __init__(self, talk, chat: dict, message: str = ""):
+        """message: the one it is opened at; "": its end."""
+        self.talk, self.words, self.back, self.page, self.sought = talk, talk.words, 0, 10, message
         self.steps, self.told = {}, {}      # the words that came: {(message, number): the step}; the lines of a message: {message: (what they were made of, lines)}
         self.asked, self.folder = set(), chat.get("project") or ""
 
@@ -40,6 +41,9 @@ class Reader:
         chat, room, height = self.talk.chats.open or {"messages": []}, min(columns, WIDEST), max(1, rows - 4)
         self.page = max(1, height - 2)
         out, seen = [], []
+        if self.sought:
+            after = [self.message(message, room) for message in chat["messages"][next((number for number, one in enumerate(chat["messages"]) if one["id"] == self.sought), len(chat["messages"])):]]
+            self.back, self.sought = max(0, sum(len(lines) + 1 for lines in after if lines) - 1 - height), ""
         for message in reversed(chat["messages"]):
             lines = self.message(message, room)
             out = lines + ([[]] if lines and out else []) + out
