@@ -6674,5 +6674,6 @@
   "cliInsideOne": "{command} trong cuộc trò chuyện",
   "checkupNotAsked": "chưa kiểm tra: việc tìm phiên bản mới đang tắt trong cài đặt",
   "consoleNoModelYet": "chưa chọn mô hình: {command}",
-  "pathNoFile": "Không có tệp này: {path}"
+  "pathNoFile": "Không có tệp này: {path}",
+  "serveJournal": "Chạy không cần màn hình. Mã trong địa chỉ dùng được {minutes} phút; gõ {command} trên máy này để có mã mới."
 }

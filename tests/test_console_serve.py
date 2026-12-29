@@ -78,9 +78,9 @@ def test_the_language_of_the_app_is_followed(shown):
 
 class App:
     """The line to an app: what it answers, and what it was asked."""
-    def __init__(self, version=VERSION, code="k7f2-9qxd", **answers):
-        self.asked, self.closed = [], False
-        self.answers = {"bootstrap": {"version": version, "settings": {"language": "ru", "setup_done": True}}, "terminal": True, "serve_page": state(page={"port": 8770, "url": f"http://127.0.0.1:8770/#{code}", "until": 0, "visitors": 0}), **answers}
+    def __init__(self, version=VERSION, code="k7f2-9qxd", until=0, **answers):
+        self.asked, self.closed, self.code = [], False, code
+        self.answers = {"bootstrap": {"version": version, "settings": {"language": "ru", "setup_done": True}}, "terminal": True, "serve_page": state(page={"port": 8770, "url": f"http://127.0.0.1:8770/#{code}", "until": until, "visitors": 0}), **answers}
 
     def wait(self, method, **about):
         self.asked.append(method)
@@ -158,16 +158,21 @@ def test_ctrl_c_ends_it_while_the_app_is_still_starting(began):
     assert one.over and one.code == 0 and "Страница закрыта" not in said()
 
 
-def test_a_journal_has_the_address_once_for_each_code(capsys):
-    from sim_gui.console.paper import Nobody
-    one = serve.Serve(Nobody(__import__("queue").SimpleQueue()), Words("ru"), None, False, environment={})
-    one.state = state()
-    one.draw()
-    one.draw()
-    one.state["page"]["url"] = "http://127.0.0.1:8770/#aaaa-bbbb"
-    one.draw()
-    said = capsys.readouterr().out
-    assert said.count("k7f2-9qxd") == 1 and said.count("aaaa-bbbb") == 1 and said.count("Работает без экрана") == 1 and "\x1b" not in said
+def test_a_journal_has_the_address_once_and_where_the_next_code_is(began, capsys):
+    """Nobody may read it for days: a line with each new code, every ten minutes, would fill it for nothing."""
+    one, _looked, _said = began(person=False)
+    one.clock = lambda: 1000.0
+    for app in (App(until=1600.0), App(code="cccc-dddd", until=1600.0)):
+        one.heard("reached", app)
+        one.draw()
+        one.draw()
+        one.state["page"]["url"] = "http://127.0.0.1:8770/#aaaa-bbbb"
+        one.draw()
+        said = capsys.readouterr().out
+        assert said.count(app.code) == 1 and "aaaa-bbbb" not in said and "\x1b" not in said and "Ctrl+C" not in said
+        assert "Работает без экрана. Код в адресе действует 10 мин; новый покажет workroom serve, набранный на этом компьютере." in said
+        one.heard("news", {"type": "app_gone", "payload": "moved"})  # another app takes the place: its code is another
+        one.heard("gone", None)
 
 
 def test_the_app_that_ends_or_is_replaced(shown, capsys):

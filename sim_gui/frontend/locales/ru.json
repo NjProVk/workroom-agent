@@ -6821,5 +6821,6 @@
   "cliInsideOne": "{command} внутри разговора",
   "checkupNotAsked": "не проверялась: поиск новых версий выключен в настройках",
   "consoleNoModelYet": "модель не выбрана: {command}",
-  "pathNoFile": "Такого файла нет: {path}"
+  "pathNoFile": "Такого файла нет: {path}",
+  "serveJournal": "Работает без экрана. Код в адресе действует {minutes} мин; новый покажет {command}, набранный на этом компьютере."
 }

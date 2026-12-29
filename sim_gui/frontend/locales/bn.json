@@ -6723,5 +6723,6 @@
   "cliInsideOne": "কথোপকথনের ভেতরে {command}",
   "checkupNotAsked": "যাচাই হয়নি: নতুন সংস্করণ খোঁজা সেটিংসে বন্ধ আছে",
   "consoleNoModelYet": "কোনো মডেল বেছে নেওয়া হয়নি: {command}",
-  "pathNoFile": "এমন কোনো ফাইল নেই: {path}"
+  "pathNoFile": "এমন কোনো ফাইল নেই: {path}",
+  "serveJournal": "স্ক্রিন ছাড়া চলছে। ঠিকানার কোড {minutes} মিনিট কাজ করে; নতুন কোড দেখতে এই কম্পিউটারে {command} লিখুন।"
 }

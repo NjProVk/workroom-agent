@@ -36,7 +36,7 @@ def way_here(environment=os.environ) -> tuple[str, str]:
 
 class Serve:
     def __init__(self, terminal, words: Words, data, person: bool, folder: str = "", clock=time.time, environment=os.environ):
-        """person: somebody sits before it, and what changes can be drawn over; else each change is a line more (the journal of a service)."""
+        """person: somebody sits before it, and what changes can be drawn over; else it is told once, for the journal of a service."""
         self.terminal, self.words, self.data, self.person, self.clock, self.environment = terminal, words, data, person, clock, environment
         self.folder = folder  # where the page's new chats begin
         self.inbox = terminal.inbox
@@ -44,7 +44,7 @@ class Serve:
         self.screen = Screen(terminal.write, terminal.size, self.look) if person else Paper(lambda text: (sys.stdout.write(text), sys.stdout.flush()))
         self.keys = Keys(terminal.erase)
         self.link: Link | None = None     # the line to the app, once it is found or has started
-        self.state, self.over, self.code, self.said = None, False, 0, ""
+        self.state, self.over, self.code, self.said = None, False, 0, False
         self.told = False                 # it has said itself why it ends
         self.moved = False                # the app goes, and another one comes in its place
         self.theirs, self.stays = "", False  # the other version of the app that was found, and whether it goes on
@@ -65,7 +65,7 @@ class Serve:
         return self.code
 
     def reach(self) -> None:
-        self.link = self.state = None
+        self.link, self.state, self.said = None, None, False
         reach_beside(self.data, self.inbox)
 
     def reached(self, line) -> None:
@@ -175,15 +175,9 @@ class Serve:
                 self.screen.settle(None)
             self.screen.draw(self.lines(min(self.screen.columns, 110)) if self.state else [[("· ", "d"), (self.words("consoleStarting"), "")]])
             return
-        if self.state is None:
-            return
-        page = self.state["page"]  # a journal has the address once for each code, and nothing more often
-        if page["url"] != self.said:
-            first, self.said = not self.said, page["url"]
-            if first:
-                self.screen.print(lambda room: self.lines(room))
-            else:
-                self.screen.print(lambda room: [[(self.words("servePage") + "  " + page["url"], "")]])
+        if self.state is not None and not self.said:  # the codes that come after this one are not written there: nobody may read it for days
+            self.said = True
+            self.screen.print(self.lines)
 
     def rows(self) -> list[tuple]:
         """[(what it is, the address or what is known, its style, what is beside it)]."""
@@ -216,7 +210,9 @@ class Serve:
         t, rows, port = self.words, self.rows(), self.state["page"]["port"]
         lead = max(width(name) for name, *_ in rows) + 5
         middle = lead + max(width(about) for _name, about, *_ in rows) + 5
-        out = [[], *([*self.note(room), []] if self.stays else []), [("  " + t("serveRuns"), "")], []]
+        minutes = max(1, round((self.state["page"]["until"] - self.clock()) / 60))
+        runs = t("serveRuns") if self.person else t("serveJournal", minutes=minutes, command="workroom serve")
+        out = [[], *([*self.note(room), []] if self.stays else []), [("  " + runs, "")], []]
         for name, about, style, beside in rows:
             line = [("  " + name, "d"), At(lead), (about, style)]
             if beside and middle + width(beside) <= room:

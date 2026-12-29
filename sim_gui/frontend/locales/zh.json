@@ -6674,5 +6674,6 @@
   "cliInsideOne": "在对话中使用 {command}",
   "checkupNotAsked": "未检查：设置中已关闭查找新版本",
   "consoleNoModelYet": "尚未选择模型：{command}",
-  "pathNoFile": "没有这个文件：{path}"
+  "pathNoFile": "没有这个文件：{path}",
+  "serveJournal": "正在无屏幕运行。地址中的代码 {minutes} 分钟内有效；在这台电脑上输入 {command} 会显示新代码。"
 }
