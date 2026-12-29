@@ -56,8 +56,11 @@ window.Sidebar = (() => {
     function listed() {
       const { archive, places } = shown, again = () => render(document.querySelector("#sessions"));
       const held = ["#sessions", "#waiting-chats"].map((list) => Aim.holds(list, again, REST)).some(Boolean) && archive === state.archive;
-      // Those that wait for the user stand above the list, and not in it.
-      if (!held) shown.above = new Set(state.sessions.filter((session) => session.wants).sort((a, b) => a.wants.since - b.wants.since).map(({ id }) => id));
+      // Those that wait for the user stand above the list, and not in it. The chat before one's eyes says itself what it wants: when it alone waits, the list stays where it is.
+      if (!held) {
+        const waits = waiting();
+        shown.above = new Set(waits.length === 1 && waits[0].id === state.current?.id ? [] : waits.map(({ id }) => id));
+      }
       const sessions = state.sessions.filter((session) => !!session.archived === state.archive && (state.archive || !shown.above.has(session.id))).sort(order);
       if (held)
         return sessions.filter(({ id }) => places.has(id) || id === state.current?.id).sort((a, b) => (places.get(a.id) ?? -1) - (places.get(b.id) ?? -1));

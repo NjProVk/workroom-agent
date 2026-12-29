@@ -102,6 +102,10 @@ def test_the_card_of_the_open_chat_says_who_else_waits(page):  # noqa: F811
     page.evaluate("""() => { const s = window.__fixture.session; s.status = 'waiting'; s.wants = { kind: 'answer', what: 'x', since: 1 }; s.question = { id: 'q', kind: 'text', message: 'Which?' }; window.__fixture.emit(); }""")
     page.locator("#question .question-header").wait_for()
     assert page.locator(".waiting-also").count() == 0
+    # Its card is before the user's eyes: the list on the left stays as it is until there is somebody else, or another chat is opened.
+    page.wait_for_function("document.title === '(1) Workroom Agent'")
+    page.wait_for_timeout(200)
+    assert page.locator("#waiting-chats").is_hidden() and page.locator('#sessions .session-row[data-id="fixture-session"]').count() == 1
     page.evaluate(PUT, FOUR[1:3])
     also = page.locator("#question .waiting-also")
     also.wait_for()
