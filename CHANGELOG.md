@@ -46,7 +46,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 ### Fixed
 
 - In a window `Tab` comes to a list, a heading or a part that scrolls when it is the last there; it turned back to the first
-  button before. The sheet of keys (`F1`) can be scrolled from the keyboard.
+  button before. It no longer leaves the palette of commands for the page behind it, and the sheet of keys (`F1`) can be
+  scrolled from the keyboard.
 - The plain console (`--cli`) keeps the beginning of an answer also when the terminal is closed at the very moment the answer
   is being drawn (Linux and macOS).
 

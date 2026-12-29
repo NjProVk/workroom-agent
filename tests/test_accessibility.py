@@ -978,6 +978,52 @@ def test_every_letter_grows_with_the_text_size():
     assert not fixed, "\n".join(fixed)
 
 
+def rounds(page, name):  # noqa: F811
+    """Both ways round the window on top until its first stop comes again: the stops, by their place in the window."""
+    ways = {}
+    page.evaluate("() => { window.stops = []; }")
+    for key in ("Tab", "Shift+Tab"):
+        seen = []
+        for _ in range(160):
+            page.keyboard.press(key)
+            at = page.evaluate("""() => { const layer = [...document.querySelectorAll('#modal-root :is(.settings-confirm, .modal-overlay)')].pop(), node = document.activeElement;
+              if (!layer?.contains(node)) return -1;
+              if (!window.stops.includes(node)) window.stops.push(node);
+              return window.stops.indexOf(node); }""")
+            assert at >= 0, f"{key} leaves the window {name} after " + str(page.evaluate("(at) => window.stops[at]?.outerHTML.slice(0, 160)", seen[-1] if seen else 0))
+            if seen and at == seen[0]:
+                break
+            assert at not in seen, f"{key} goes round a part of the window {name}"
+            seen.append(at)
+        else:
+            raise AssertionError(f"{key} does not come round in the window {name}")
+        ways[key] = set(seen)
+    assert ways["Tab"] == ways["Shift+Tab"], name
+    return len(ways["Tab"])
+
+
+def test_every_window_keeps_the_keyboard_both_ways(page):  # noqa: F811
+    for name in ("F1", "Control+K", "Control+Shift+P", "workspace-edit", "trash", "bookmarks-open", "notebook", "schemes-open", "shown-open", "instructions", "import", "settings"):
+        page.keyboard.press(name) if name[0].isupper() else page.locator(f'.sidebar [data-action="{name}"]').first.click()
+        expect(page.locator("#modal-root .modal-overlay")).to_be_visible()
+        page.wait_for_function("!!document.activeElement?.closest('#modal-root')")
+        rounds(page, name)
+        page.keyboard.press("Escape")
+        expect(page.locator("#modal-root .modal-overlay")).to_have_count(0)
+
+
+def test_a_window_that_begins_and_ends_with_what_is_no_stop_keeps_the_keyboard(page):  # noqa: F811
+    """A list the app draws its own over is no stop, a group of radio buttons is one, and what is switched off is none."""
+    way = "<label><input type='radio' name='{0}' value='{1}'{2}>{1}</label>".format
+    page.evaluate("(inside) => { document.querySelector('#modal-root').innerHTML = `<div class='modal-overlay'><section class='modal' role='dialog'>${inside}</section></div>`; }",
+                  "<select tabindex='-1'><option>1</option></select>" + way("first", "a", "") + way("first", "b", "") + "<button class='middle'>1</button>" + way("last", "c", " checked") + way("last", "d", "") +
+                  "<select tabindex='-1'><option>1</option></select><fieldset disabled><button>2</button></fieldset>")
+    page.locator(".middle").focus()
+    assert rounds(page, "of a check") in (3, 4)  # a group nobody has chosen in is entered at either end
+    page.keyboard.press("Shift+Tab")
+    assert page.evaluate("!!document.activeElement.closest('.modal')")
+
+
 def test_the_sheet_of_keys_is_scrolled_from_the_keyboard(page):  # noqa: F811
     page.set_viewport_size({"width": 1100, "height": 480})
     page.keyboard.press("F1")

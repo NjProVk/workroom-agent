@@ -7670,13 +7670,21 @@
   const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), ' +
     'textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
   const reachable = (node) => !node.closest("[hidden], .hidden") && node.getClientRects().length > 0 && node.checkVisibility();
+  /* A group of radio buttons is one stop of Tab: the chosen one, or its first. */
+  const stopOf = (node) => {
+    if (node?.type !== "radio" || !node.name) return node;
+    const group = [...document.getElementsByName(node.name)].filter((one) => one.type === "radio" && one.form === node.form);
+    return group.find((one) => one.checked) || group[0];
+  };
+  // What Tab comes to: not a list the app draws its own over (its tabindex is -1), nor what is switched off.
+  const isStop = (node) => node.tabIndex >= 0 && !node.matches(":disabled") && reachable(node) && stopOf(node) === node;
   const windowLayer = () => $$("#modal-root :is(.settings-confirm, .modal-overlay), body > .modal-overlay, body > .modal-overlay .settings-confirm").pop() || null;
   function keepTabInWindow(event) {
     const layer = windowLayer();
     if (!layer || document.activeElement?.closest("#popover, .inline-select-menu")) return false;
-    const items = [...layer.querySelectorAll(FOCUSABLE)].filter(reachable);
+    const items = [...layer.querySelectorAll(FOCUSABLE)].filter(isStop);
     if (!items.length) return false;
-    const at = items.indexOf(document.activeElement);
+    const at = items.indexOf(stopOf(document.activeElement));
     // Nothing of the window's own row has the focus, but the user was somewhere in it: on from there. What has the focus and
     // is not of the row (a part that scrolls, a page put in focus) the browser itself goes on from.
     const inside = at === -1 && layer.contains(document.activeElement), from = at !== -1 ? null : inside ? document.activeElement : access.held();
