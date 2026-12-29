@@ -556,6 +556,20 @@ def test_a_console_starts_the_app_and_the_next_one_finds_it(tmp_path):
     assert [kind for kind, _value in iter(lambda: first.inbox.get(timeout=10), ("gone", None))] == []
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows ends a program without a word to it")
+def test_told_to_end_by_the_system_it_ends_as_by_its_own_menu(tmp_path):
+    """A service is stopped, the computer goes off: what the agents have written is saved first, and a console hears why its line breaks."""
+    import signal
+    folder = tmp_path / "data"
+    one = link.Link(link.reach(folder))
+    try:
+        one.wait("bootstrap", incremental=True)
+        os.kill(int((folder / "desktop.lock").read_text(encoding="utf-8").splitlines()[0]), signal.SIGTERM)
+        assert [value for _kind, value in iter(lambda: one.inbox.get(timeout=20), ("gone", None))][-1] == {"type": "app_gone", "payload": "closed"}
+    finally:
+        end(folder)
+
+
 def test_a_start_that_fails_says_why(tmp_path):
     folder = tmp_path / "data"
     folder.mkdir()

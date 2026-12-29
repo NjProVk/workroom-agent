@@ -78,6 +78,21 @@ def run_server(app, settings):
         bridge.close()
 
 
+def ends_when_told(app):
+    """SIGTERM (a service is stopped, the computer goes off) ends the app as its own menu does: what the agents have written is saved, and the
+    consoles are told. Python carries out a signal only when its turn comes, and Qt may sleep for long: a byte in a socket wakes it at once."""
+    import signal
+    import socket
+    from PySide6.QtCore import QSocketNotifier, QTimer
+    heard, told = socket.socketpair()
+    told.setblocking(False)
+    wakes = QSocketNotifier(heard.fileno(), QSocketNotifier.Type.Read)
+    wakes.activated.connect(lambda: heard.recv(64))
+    app.told_to_end = heard, told, wakes  # for as long as the app is there
+    signal.set_wakeup_fd(told.fileno(), warn_on_full_buffer=False)
+    signal.signal(signal.SIGTERM, lambda *_: QTimer.singleShot(0, app.quit))  # not at once: it may have only begun
+
+
 def start_bridge(settings):
     """The app behind the window. Its modules are loaded here, while the browser starts (web_host.run)."""
     from .bridge import Bridge
@@ -217,6 +232,8 @@ def main():
             result = run_server(app, settings)
             lock.unlock()
             return result
+        if os.name != "nt":  # Windows ends a program without a word to it
+            ends_when_told(app)
         if args.for_console:
             log_output(directory, whole=True)
             from .console_host import run_for_consoles
