@@ -148,7 +148,7 @@ def wrap(line, room: int, first=(), rest=()) -> list[list]:
             here, at = here + space, at + wide(space)
         space = []
         for text, style in pieces:
-            while at + width(text) > room:
+            while text and at + width(text) > room:
                 fits = 0
                 while at + width(text[:fits + 1]) <= room:
                     fits += 1

@@ -72,7 +72,7 @@ class Terminal:
 
     def size(self) -> tuple[int, int]:
         columns, rows = self.console.size()
-        return max(columns, 1), max(rows, 1)
+        return columns if columns > 0 else 80, rows if rows > 0 else 24  # a terminal that was given no size yet (docker exec) says 0
 
     @property
     def erase(self) -> str:
