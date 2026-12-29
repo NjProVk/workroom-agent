@@ -1064,6 +1064,11 @@
     if (node.textContent !== shown) node.textContent = shown;
   }
   setInterval(renderSilent, 1000);
+  /* A press whose work takes a moment to show: the button says at once that it was heard, and may be pressed again if nothing has come of it. */
+  function heard(button) {
+    button.disabled = true;
+    setTimeout(() => { button.disabled = false; }, 3000);
+  }
   function renderRunStatus() {
     access.listen(state.current);
     const running = isRunning();
@@ -6667,6 +6672,7 @@
           workspaceMenu(button, button.dataset.id);
           break;
         case "end-wait":
+          heard(button);
           await rpc("end_pause", { id: state.current.id });
           break;
         case "new":
@@ -6997,6 +7003,7 @@
           await rpc("retry_cancel", { id: state.current.id });
           break;
         case "stop-tool":
+          heard(button);
           await rpc("stop_tool", { id: state.current.id });
           break;
         case "tool-background":
@@ -7193,6 +7200,7 @@
           break;
         }
         case "cancel-subagent":
+          heard(button);
           await rpc("subagent_cancel", {
             id: state.current.id,
             subagent_id: button.dataset.id,

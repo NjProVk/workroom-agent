@@ -330,6 +330,11 @@ def test_the_stop_tool_link_is_there_only_while_a_tool_works(page):  # noqa: F81
     expect(page.locator('#run-status [data-action="stop-tool"]')).to_have_count(0)
     change(page, """(s) => { s.messages.at(-1).blocks.push({ type: 'tool', id: 't9', name: 'run_command', state: 'running', args: { cmd_command: 'sleep 9' } }); }""")
     expect(page.locator('#run-status [data-action="stop-tool"]')).to_have_count(1)
+    # The press is heard at once, while the tool takes its time to end.
+    page.locator('#run-status [data-action="stop-tool"]').click()
+    expect(page.locator('#run-status [data-action="stop-tool"]')).to_be_disabled()
+    assert page.evaluate("window.__fixture.calls.filter((one) => one.method === 'stop_tool').length") == 1
+    expect(page.locator('#run-status [data-action="stop-tool"]')).to_be_enabled(timeout=5000)
 
 
 def test_a_command_the_turn_stands_still_for_can_be_sent_to_the_background(page):  # noqa: F811
