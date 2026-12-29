@@ -2624,6 +2624,7 @@
   }
 
   /* The keys of a card that waits, while nothing is written: what they do is said under the message. */
+  let wroteAt = -Infinity; // when a key was last pressed in the message with something written in it
   const cardButton = (value) => $("#prompt").value ? null : $(`#question:not(.hidden) .btn.primary[data-action="answer"][data-value="y"]`) && $(`#question .btn[data-action="answer"][data-value="${value}"]`);
   function cardHint() {
     const keys = { approve: controls.shortcutOf("approve"), refuse: controls.shortcutOf("refuse"), send: controls.shortcutsOf("send", false) };
@@ -7718,10 +7719,12 @@
       }
     }
     const answers = controls.cardKey(event), typed = event.target.closest?.("input, textarea, select, [contenteditable]");
+    if (typed?.id === "prompt" && typed.value) wroteAt = event.timeStamp;
     const told = answers && (!typed || typed.id === "prompt") && !$("#modal-root").children.length && cardButton(answers === "approve" ? "y" : "n");
     if (told) {
       event.preventDefault();
-      if (!event.repeat) told.click(); // a card that has only just come takes no answer yet (unread)
+      // A card that has only just come takes no answer yet (unread). And a press right after the last word was erased or sent was not meant for it.
+      if (!event.repeat && event.timeStamp - wroteAt > 1500) told.click();
       return;
     }
     if (ownKeys.keydown(event)) return;

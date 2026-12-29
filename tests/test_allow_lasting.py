@@ -171,6 +171,18 @@ def test_the_keys_of_a_card(page):  # noqa: F811
     page.keyboard.press("Control+Enter")
     page.wait_for_function("window.__fixture.calls.some((one) => one.method === 'send' || one.method === 'steer')")
     assert len(calls(page, "answer")) == 2
+    # One press too many, after the last word was erased or sent, is no answer to the card.
+    asked(page, call)
+    page.wait_for_function("!document.querySelector('#question .btn.primary').ariaDisabled")
+    prompt.fill("не то")
+    prompt.focus()
+    for _ in range(3):
+        page.keyboard.press("Control+Backspace")
+    assert prompt.input_value() == "" and len(calls(page, "answer")) == 2
+    page.wait_for_timeout(1600)
+    page.keyboard.press("Control+Backspace")
+    page.wait_for_function("window.__fixture.calls.filter((one) => one.method === 'answer').length === 3")
+    assert calls(page, "answer")[-1]["value"] == "n"
 
 
 def test_settings_show_it_and_take_it_away(page):  # noqa: F811
