@@ -716,7 +716,7 @@ window.CodeBlocks = (() => {
       }).observe(box);
 
       const field = {
-        box, fit, insert, answered, drop, plain,
+        box, fit, insert, answered, drop, plain, remember,
         has: () => seen().length > 1,
         holds: (node) => box.contains(node) || offered.contains(node),
         blockOf: (node) => row.find((one) => one.code && one.node.contains(node)),
@@ -810,6 +810,12 @@ window.CodeBlocks = (() => {
       on: () => on,
       has: (main) => !!fields.get(main)?.has(),
       hint: (main) => fields.get(main)?.hint() || "",
+      /* The fences in this text that were written as words: its draft keeps them, for the window that opens it after this one (meant). */
+      wordsOf(text) {
+        for (const field of fields.values()) field.remember();
+        return FENCED.test(text) ? split(text).flatMap((part) => (meant.has(part.whole) ? [part.whole] : [])) : [];
+      },
+      meant(words) { for (const one of words || []) meant.add(one); },
       /* Words are about to be put at the caret (a quotation, what was dictated): not into the code, but under it. */
       out: (main) => fields.get(main)?.out(),
       /* The switch in Settings, and the colours of Markdown while typing. */

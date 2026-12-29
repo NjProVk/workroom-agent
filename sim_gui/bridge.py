@@ -2441,7 +2441,9 @@ class Bridge(QObject):
                     raise ValueError("Draft is too long")
                 attachments = [{"path": str(file["path"]), "size": int(file.get("size", 0))}
                                for file in args.get("attachments", [])[:8] if isinstance(file, dict) and "path" in file]
-                self.store.save_draft(str(args["id"])[:2000], {"text": text, "attachments": attachments})
+                # Its ``` that are words and no block of code (code_blocks.js).
+                words = [one for one in args.get("words") or [] if isinstance(one, str) and one in text][:50]
+                self.store.save_draft(str(args["id"])[:2000], {"text": text, "attachments": attachments, **({"words": words} if words else {})})
                 self.reply(identifier, True)
             elif method == "catalog":
                 self.background(identifier, self.catalog)

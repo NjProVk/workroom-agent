@@ -1,5 +1,6 @@
 """Code in a message, in a block of its own (code_blocks.js): how it is opened and left, when ``` stay words, what the message is then,
 and that the browser's undo goes through all of it."""
+import json
 import re
 
 import pytest
@@ -7,8 +8,10 @@ import pytest
 playwright = pytest.importorskip("playwright.sync_api")
 from playwright.sync_api import expect  # noqa: E402
 
+from sim_gui.services import chat_titles  # noqa: E402
 from test_frontend import page, preload  # noqa: F401,E402 (fixture)
 from test_interface_additions import setting  # noqa: E402
+from test_qt_bridge import bridge_with_chat  # noqa: E402
 
 # The pieces of the field from above: words as they are, code as [its language, the code].
 PIECES = """(at) => { const own = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').get;
@@ -128,6 +131,25 @@ def test_words_with_their_marks_come_back_from_a_draft_as_words(page, keys):  # 
     assert kept == "```\nnpm test\n```" and pieces(page) == [kept]
     page.evaluate("document.querySelector('#prompt').value = '```\\nother\\n```'")
     assert pieces(page) == ["", ["код", "other"], ""]
+
+
+def test_a_draft_says_which_of_its_marks_are_words(page, keys):  # noqa: F811
+    open_block(keys)
+    keys.press("Backspace")
+    for line in ("npm test", "```"):
+        keys.press("Shift+Enter")
+        keys.type(line)
+    keys.press("Shift+Enter")
+    open_block(keys, "x = 1")
+    page.wait_for_function("window.__fixture.calls.findLast(({ method }) => method === 'save_draft')?.args.text.includes('x = 1')")
+    kept = page.evaluate("window.__fixture.calls.findLast(({ method }) => method === 'save_draft').args")
+    assert kept["text"] == "```\nnpm test\n```\n```\nx = 1\n```\n" and kept["words"] == ["```\nnpm test\n```"]
+    page.evaluate("document.querySelector('#prompt').value = 'слова'")
+    page.wait_for_timeout(50)
+    page.locator("#prompt").press("End")
+    keys.type("!")
+    page.wait_for_function("window.__fixture.calls.findLast(({ method }) => method === 'save_draft').args.text === 'слова!'")
+    assert "words" not in page.evaluate("window.__fixture.calls.findLast(({ method }) => method === 'save_draft').args")
 
 
 def test_the_switch_in_settings_leaves_all_marks_words(page, keys):  # noqa: F811
@@ -670,3 +692,21 @@ def test_a_sent_message_shows_its_code_in_blocks(page):  # noqa: F811
     # Marks inside a line and marks that nothing closes are words.
     assert page.locator('[data-message="u2"] .message-text').text_content() == "просто **слова** и ```"
     assert page.locator('[data-message="u3"] .message-text').text_content() == "a\n```\nне закрыто"
+
+
+# The app behind the page ------------------------------------------------------------------------------------------------------------
+def test_the_app_keeps_the_words_of_a_draft_and_nothing_that_is_not_in_it(tmp_path):
+    app, bridge = bridge_with_chat(tmp_path)[:2]
+    text = "```\nnpm test\n```"
+    for words, kept in (([text, "else", 5], {"words": [text]}), ([], {}), (None, {})):
+        bridge.request(json.dumps({"id": "d", "method": "save_draft", "args": {"id": "new:", "text": text, "attachments": [], "words": words}}))
+        app.processEvents()
+        assert bridge.store.drafts()["new:"] == {"text": text, "attachments": [], **kept}
+
+
+@pytest.mark.parametrize("text,name", [
+    ("Почему падает?\n```python\nx = 1\n```\nпомоги", "Почему падает? помоги"), ("```python\ndef pay(cart):\n```", "def pay(cart):"), ("````md\n```\nx\n```\n````\nчто это", "что это"),
+    ("a\n```\nне закрыто", "a ``` не закрыто"), ("fix the parser\nplease", "fix the parser please"), ("x" * 90, "x" * 75), ("", ""),
+])
+def test_a_chat_is_named_by_the_words_and_not_by_the_code(text, name):
+    assert chat_titles.beginning(text) == name

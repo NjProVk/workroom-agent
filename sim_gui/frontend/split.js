@@ -4,7 +4,7 @@
 window.SplitView = (function splitView() {
   "use strict";
   return { create(host) {
-    const { state, rpc, t, escape, icon, toast, transcript, codeField, selectSession, isBusy, closePopover, chatModel, keepDraft, engineRpc } = host;  // and subagentWrite()
+    const { state, rpc, t, escape, icon, toast, transcript, codeField, draftInto, selectSession, isBusy, closePopover, chatModel, keepDraft, engineRpc } = host;  // and subagentWrite()
     const $ = (selector) => document.querySelector(selector);
     const RUNNING = ["running", "starting", "waiting"];
 
@@ -105,7 +105,7 @@ window.SplitView = (function splitView() {
         codeField(field);
         if (field.dataset.chat !== session.id) {
           field.dataset.chat = session.id;
-          field.value = state.drafts[session.id]?.text || "";
+          draftInto(field, state.drafts[session.id]);
         }
         foot.querySelector('[data-action="split-stop"]').classList.toggle("hidden", !running);
         foot.hidden = false;

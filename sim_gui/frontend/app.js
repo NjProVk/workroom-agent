@@ -1662,7 +1662,7 @@
   }
   const workbench = Workbench.create({ messageNode: (id) => transcript.node($("#messages"), id), state, rpc, t, escape, icon, toast, popover, closePopover, renderSettings,
     applySettings, unsavedSettings: () => settingsChanged(), saveSettings: () => saveSettings(false, true), used: (id) => loose.delete(id), revealMessage, ask, openSettings: (tab) => settingsModal(tab) });
-  const split = SplitView.create({ state, rpc, t, escape, icon, toast, transcript, folderName, codeField: (area) => codeBlocks.attach(area), selectSession: (id) => selectSession(id),
+  const split = SplitView.create({ state, rpc, t, escape, icon, toast, transcript, folderName, codeField: (area) => codeBlocks.attach(area), draftInto, selectSession: (id) => selectSession(id),
     isBusy: () => false, sends: (event) => controls.shortcut(event) === "send", closePopover: () => closePopover(), subagentWrite: () => subagentWrite, chatModel, engineRpc, keepDraft: (id, text) => keepDraft(id, text),
     agentReady, agentTranscript, subagentInfo: (agent) => [subagentStats(agent), subagentActions(agent)], paneSide: () => access.side("split_side"), serverSays: (card) => serverCard.says(card) });
   // The chat's console, quoting and links in the chat, statistics, voice input.
@@ -2880,10 +2880,10 @@
   }
   /* The text a chat's message field holds, wherever that field is: the open chat's or the one beside. */
   function keepDraft(id, text, attachments = state.drafts[id]?.attachments || []) {
-    const had = !!state.drafts[id]?.text?.trim();
-    state.drafts[id] = { text, attachments };
+    const had = !!state.drafts[id]?.text?.trim(), words = codeBlocks.wordsOf(text);
+    state.drafts[id] = { text, attachments, ...(words.length ? { words } : {}) };
     if (had !== !!text.trim()) renderSidebar();
-    rpc("save_draft", { id, text, attachments }).catch((error) => { if (!gone) toast(error.message, true); });
+    rpc("save_draft", { id, ...state.drafts[id] }).catch((error) => { if (!gone) toast(error.message, true); });
   }
   /* A message begun in a new chat follows the reader to the new chat of the folder or
      workspace they pick next, unless that one holds text of its own. Drafts of existing
@@ -2901,7 +2901,7 @@
       pasted.delete(from);
     }
     if (!goes) return;
-    state.drafts[key] = { text: state.drafts[from].text, attachments: state.drafts[key]?.attachments || [] };
+    state.drafts[key] = { ...state.drafts[from], attachments: state.drafts[key]?.attachments || [] };
     // Attached files belong to the folder they were picked in, so only the text moves.
     state.drafts[from] = { text: "", attachments: state.drafts[from].attachments || [] };
     for (const id of [from, key]) rpc("save_draft", { id, ...state.drafts[id] }).catch(() => {});
@@ -2925,12 +2925,17 @@
     newSession(false);
     tellLeft(attachments);
   }
+  /* A draft comes into its field; the ``` that were words in it are words again. */
+  function draftInto(field, draft) {
+    codeBlocks.meant(draft?.words);
+    field.value = draft?.text || "";
+  }
   function restoreDraft() {
     const key = draftKey();
     carryNewDraft(key);
     if (!state.current) state.newDraftKey = key;
     const draft = state.drafts[key];
-    $("#prompt").value = draft?.text || "";
+    draftInto($("#prompt"), draft);
     state.attachments = draft?.attachments || [];
     if (key !== shownDraft) {
       Object.assign(state, things(pasted.get(key)));
