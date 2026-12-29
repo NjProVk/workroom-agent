@@ -40,6 +40,7 @@ def chat(page, *texts):  # noqa: F811
     page.locator('[data-action="session"]').first.click()
     page.locator("#messages .message").first.wait_for()
     page.evaluate("""(texts) => { const f = window.__fixture; f.session.status = 'done'; f.session.messages = texts.map((text, at) => ({ id: 'u' + (at + 1), role: 'user', text })); f.emit(); }""", list(texts))
+    page.locator(f'[data-message="u{len(texts)}"] .message-text').wait_for()
 
 
 @pytest.fixture
