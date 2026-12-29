@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import datetime
 import html
 import json
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import re
 
 from .. import i18n
@@ -87,7 +87,8 @@ def _state(block, labels):
 
 
 def _header(session, labels):
-    rows = [(labels["project"], labels["temporary"] if session.get("temporary") else session.get("project", ""))]
+    # The folder's name alone: what stands above it names the user and their disks, and a chat is saved to be shown to others.
+    rows = [(labels["project"], labels["temporary"] if session.get("temporary") else PureWindowsPath(session.get("project") or "").name)]
     model = (session.get("options") or {}).get("model")
     if model:
         rows.append((labels["model"], model))

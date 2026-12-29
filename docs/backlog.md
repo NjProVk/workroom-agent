@@ -11,4 +11,3 @@
 ## Interface
 
 - Python errors are translated using the `errors` section of the dictionaries. New messages appear in English until they are added there.
-- Image attachments in the message field.

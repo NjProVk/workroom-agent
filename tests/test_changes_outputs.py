@@ -251,3 +251,13 @@ def test_a_content_git_has_thrown_away_is_said_to_be_unknown(repository, tmp_pat
     tracker.listed["b.py"] = ("100644", "0" * 40)
     row = tracker.summary()["files"][0]
     assert row["path"] == "b.py" and row["limited"] and tracker.diff("b.py")["binary"]
+
+
+@pytest.mark.parametrize("folder, said", [("C:\\Users\\Olena\\work\\atlas", "atlas"), ("/home/olena/work/atlas", "atlas"), ("", "")])
+def test_a_saved_chat_does_not_tell_where_the_folder_is(folder, said):
+    from sim_gui.i18n import text as words
+    from sim_gui.services import export
+    labels = export.labels_from(lambda key: words("en", key))
+    assert dict(export._header({"project": folder}, labels))[labels["project"]] == said
+    for text in (export.to_markdown({"title": "Report", "project": folder, "messages": []}, labels), export.to_html({"title": "Report", "project": folder, "messages": []}, labels, "en")):
+        assert said in text and "lena" not in text

@@ -48,7 +48,7 @@ def test_a_saved_chat_names_its_folder_by_what_it_is():
     chat = {"id": "a", "title": "Проба", "project": f"C:/Temp/AgentSim/{NAME}", "messages": [], "created": "", "updated": ""}
     rows = dict(export._header({**chat, "temporary": True}, labels))
     assert rows["Проект"] == "Временная папка"
-    assert dict(export._header({**chat, "project": "F:/work/shop"}, labels))["Проект"] == "F:/work/shop"
+    assert dict(export._header({**chat, "project": "F:/work/shop"}, labels))["Проект"] == "shop"
 
 
 # -- The page ----------------------------------------------------------------------------------
