@@ -1203,6 +1203,9 @@ code {
     max-height: calc(68px * var(--text-scale, 1));
     padding-top: 11px;
   }
+  .conversation.asking > .composer-area .prompt-parts.has-code {
+    max-height: calc(120px * var(--text-scale, 1));
+  }
 }
 .composer-area > .todo-panel:not(.hidden) {
   display: flex;
@@ -1695,13 +1698,13 @@ code {
 .prompt-field.md-live .prompt-mirror {
   display: block;
 }
-.prompt-field.md-live #prompt {
+.prompt-field.md-live > textarea {
   position: relative;
   z-index: 1;
   color: transparent;
   caret-color: var(--composer-text, var(--ink));
 }
-.prompt-field.md-live #prompt::selection {
+.prompt-field.md-live > textarea::selection {
   color: transparent;
   background: color-mix(in srgb, var(--accent) 30%, transparent);
 }
@@ -1748,6 +1751,285 @@ code {
 .prompt-mirror .md-url {
   text-decoration: underline;
 }
+/* Code in a message, in a block of its own (code_blocks.js). The field is then pieces one under another, words and code, and scrolls
+   as one; without a block it is the one textarea it always was. */
+.prompt-piece {
+  display: block;
+  width: 100%;
+  resize: none;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  color: var(--composer-text, var(--ink));
+  font-size: calc(13px * var(--text-scale, 1));
+  line-height: calc(1.7 * var(--line-scale, 1));
+}
+.prompt-piece::placeholder {
+  color: var(--composer-placeholder, var(--subtle));
+}
+.prompt-parts.has-code {
+  max-height: min(560px, calc(52vh / var(--ui-zoom, 1)));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 13px 0 5px;
+}
+.prompt-parts.has-code:has(.code-part.wide) {
+  max-height: calc(66vh / var(--ui-zoom, 1));
+}
+.prompt-parts.has-code #prompt,
+.prompt-parts.has-code > .prompt-field > textarea {
+  min-height: 0;
+  max-height: none;
+  padding: 4px 20px;
+  overflow: hidden;
+}
+/* Above the first block or between two there is nothing written: a thin place that opens when it is pressed. */
+.prompt-field.gap #prompt,
+.prompt-field.gap > textarea {
+  height: 9px !important;
+  padding-block: 0 !important;
+}
+.prompt-field.gap > textarea::placeholder {
+  color: transparent !important;
+}
+.prompt-field.gap:hover {
+  background: linear-gradient(var(--accent), var(--accent)) center / calc(100% - 34px) 1px no-repeat;
+}
+/* A block that went is kept out of sight: the browser's undo brings its words back only while it is laid out. */
+.prompt-parts > .gone {
+  position: absolute;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+/* Ctrl+A once more: all of the pieces are chosen. */
+.prompt-parts.all > * {
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+}
+/* A field with a frame of its own (the second chat, a sent message being changed): the frame goes round all of the pieces. */
+.prompt-parts.framed.has-code {
+  padding: 8px 0 5px;
+  border: 1px solid var(--composer-border, var(--field-line));
+  border-radius: 10px;
+  background: var(--composer-bg, var(--card));
+}
+.prompt-parts.framed.has-code:focus-within {
+  border-color: var(--composer-border-focus, var(--accent));
+}
+.prompt-parts.framed.has-code > .prompt-field > textarea,
+.prompt-parts.framed.has-code .code-area {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  resize: none;
+}
+.prompt-parts.framed.has-code > .prompt-field > textarea {
+  padding: 3px 13px;
+}
+.prompt-parts.framed .code-part {
+  margin-inline: 8px;
+}
+
+.code-part {
+  --code-line: calc(19.2px * var(--text-scale, 1) * var(--line-scale, 1));
+  position: relative;
+  margin: 4px 14px;
+  border: 1px solid var(--code-block-border, var(--line));
+  border-radius: 9px;
+  background: var(--code-block-bg, var(--code));
+  color: var(--code-block-text, var(--ink));
+  text-align: left;
+}
+.prompt-parts .code-part {
+  animation: code-opens 0.14s ease-out;
+}
+@keyframes code-opens {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+.prompt-parts .code-part:focus-within {
+  border-color: var(--accent);
+}
+/* One Backspace more leaves the block. */
+.prompt-parts .code-part.leaving {
+  border-color: var(--accent);
+  border-style: dashed;
+}
+.code-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 31px;
+  padding: 3px 6px 3px 5px;
+  border-bottom: 1px solid var(--code-block-border, var(--line));
+  color: var(--muted);
+  font-size: calc(11px * var(--text-scale, 1));
+}
+.code-tools .code-lang {
+  padding: 0 6px;
+}
+.code-tools .code-count {
+  margin-right: auto;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+.code-tools button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 26px;
+  justify-content: center;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+}
+.code-tools button:hover,
+.code-tools button:focus-visible,
+.code-more:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.code-tools .code-copy.copied {
+  color: var(--green);
+}
+.code-tools svg,
+.code-more svg {
+  width: 13px;
+  height: 13px;
+}
+.code-row {
+  display: flex;
+  min-width: 0;
+}
+/* The numbers of the lines stand in a column of their own, smaller and on another ground, and are never chosen with the code. */
+.code-lines {
+  flex: none;
+  min-width: 38px;
+  padding: 9px 8px 9px 6px;
+  overflow: hidden;
+  border-right: 1px solid var(--code-block-border, var(--line));
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--subtle);
+  font-family: var(--font-code);
+  font-size: calc(10.5px * var(--text-scale, 1));
+  font-variant-numeric: tabular-nums;
+  line-height: var(--code-line);
+  text-align: right;
+  white-space: pre;
+  user-select: none;
+  cursor: default;
+}
+.code-part:not(:has(.code-more:not([hidden]))) .code-lines {
+  border-end-start-radius: 8px;
+}
+.code-part .code-area {
+  flex: 1;
+  display: block;
+  min-width: 0;
+  min-height: 0;
+  max-height: none;
+  margin: 0;
+  padding: 9px 13px;
+  overflow: auto;
+  scrollbar-width: thin;
+  resize: none;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  box-shadow: none;
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-code);
+  font-size: calc(12px * var(--text-scale, 1));
+  font-variant-ligatures: none; /* what is written is what is seen: "<=" is two signs */
+  line-height: var(--code-line);
+  tab-size: 4;
+  white-space: pre;
+}
+.code-part .code-area code {
+  padding: 0;
+  background: none;
+  font-size: inherit;
+}
+.code-area::placeholder {
+  color: var(--subtle);
+}
+.code-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 25px;
+  border: 0;
+  border-top: 1px solid var(--code-block-border, var(--line));
+  border-radius: 0 0 8px 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: calc(11px * var(--text-scale, 1));
+}
+.code-more[hidden] {
+  display: none;
+}
+.code-more[aria-expanded="true"] svg {
+  rotate: 180deg;
+}
+/* What was pasted looks like code: a line under the field offers a block for it. */
+.code-offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 14px 4px;
+  padding: 5px 6px 5px 11px;
+  border: 1px dashed var(--field-line);
+  border-radius: 9px;
+  color: var(--muted);
+  font-size: calc(11.5px * var(--text-scale, 1));
+}
+.code-offer[hidden] {
+  display: none;
+}
+.code-offer > span {
+  flex: 1;
+  min-width: 120px;
+}
+.code-offer > svg {
+  width: 14px;
+  height: 14px;
+}
+/* In a sent message: the words as they were written, the code in its block. */
+.message-text.has-code > .message-words {
+  display: block;
+  unicode-bidi: plaintext;
+  text-align: start;
+}
+.message.user:has(> .has-code) {
+  width: 86%;
+}
+.code-part.sent {
+  margin: 9px 0;
+  white-space: normal;
+  overflow-wrap: normal;
+}
+.message-text > .code-part.sent:first-child {
+  margin-top: 1px;
+}
+.message-text > .code-part.sent:last-child {
+  margin-bottom: 1px;
+}
+.code-part.sent.folded .code-row {
+  max-height: calc(var(--code-line) * var(--shown) + 9px);
+  overflow: hidden;
+}
+
 /* When the switches on the left do not fit beside the model and the send button (a narrow window,
    large text, a long prompt name, a longer language), they go on to the next line across the
    whole width instead of running under the buttons on the right, which keep together at the end
@@ -4882,9 +5164,13 @@ body.scrollbar-drag iframe {
   align-items: flex-end;
   gap: 8px;
 }
-.subagent-compose textarea {
+.subagent-compose-row > .prompt-parts {
   flex: 1;
   min-width: 0;
+}
+.subagent-compose textarea {
+  width: 100%;
+  display: block;
   resize: vertical;
   min-height: 44px;
   max-height: 40vh;
@@ -8106,7 +8392,7 @@ body.dropping .composer {
 .composer.sending-soon {
   border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
 }
-.composer.sending-soon #prompt,
+.composer.sending-soon .prompt-parts textarea,
 .composer.sending-soon .prompt-mirror {
   opacity: 0.75;
 }

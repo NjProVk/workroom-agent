@@ -67,7 +67,7 @@ DEFAULTS = {
     # take the request when those cannot (the request's `provider` object).
     "openrouter_sort": "", "openrouter_order": [], "openrouter_fallbacks": True, "openrouter_attribution": True,
     "model_context_tokens": 200000, "max_tool_concurrency": 10,
-    "embedded_browser": True, "browser_privacy": True, "interface_gpu": True, "composer_markdown": False,
+    "embedded_browser": True, "browser_privacy": True, "interface_gpu": True, "composer_markdown": False, "composer_code_blocks": True,
     # A command the agent left running in the background ends after its answer: start the next turn with it.
     "background_auto_continue": True,
     # The user's own themes over the built-in light and dark ones (Settings -> Appearance).

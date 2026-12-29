@@ -1031,7 +1031,10 @@ window.Transcript = (() => {
           view.scheduled = message.scheduled || "";
           view.pending = !!message.pending;
           view.left = !!message.left;
-          view.textNode.textContent = message.text || "";
+          const pieces = message.automatic ? null : options.code?.(message.text); // the code in the user's own words stands in blocks
+          if (pieces) view.textNode.replaceChildren(...pieces);
+          else view.textNode.textContent = message.text || "";
+          view.textNode.classList.toggle("has-code", !!pieces);
           // /goal: the goal set, and each turn the app starts toward it.
           if (message.goal) view.textNode.prepend(build("small", "automatic-label goal-label", escape(t(message.automatic ? "goalContinueLabel" : "goalSetLabel"))));
           // A project's check failed: what it printed went to the agent to fix.
@@ -1246,7 +1249,8 @@ window.Transcript = (() => {
     function guess(message) {
       const rows = (line, width) => Math.max(1, Math.ceil(line.length / width));
       if (message.role !== "assistant")
-        return Math.round(20 + String(message.text || "").split("\n").reduce((sum, line) => sum + 22.1 * rows(line, 101), 0) +
+        return Math.round(20 + CodeText.split(message.text).reduce((sum, part) => sum + (part.fence ? CodeBlocks.high(part.code.split("\n").length)
+          : part.words.trim() ? part.words.replace(/^\n+|\n+$/g, "").split("\n").reduce((high, line) => high + 22.1 * rows(line, 101), 0) : 0), 0) +
           (message.attachments?.length ? 34 : 0) + (message.images?.length ? 180 : 0) + 26 * (message.points?.length || 0));
       const blocks = message.blocks || [];
       const work = blocks.findLastIndex((block) => !["content", "notice", "check"].includes(block.type));

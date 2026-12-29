@@ -65,7 +65,10 @@
     <script defer src="notes.js"></script>
     <script defer src="phonepage.js"></script>
     <script defer src="screen.js"></script>
+    <script defer src="own_text.js"></script>
     <script defer src="prompt_markdown.js"></script>
+    <script defer src="code_text.js"></script>
+    <script defer src="code_blocks.js"></script>
     <script defer src="themes.js"></script>
     <script defer src="model_field.js"></script>
     <script defer src="external.js"></script>
@@ -336,15 +339,17 @@
               <div class="composer" id="composer">
                 <div class="attachment-chips" id="attachments"></div>
                 <label class="sr-only" for="prompt" data-i18n="placeholder">Describe a task or ask a question…</label>
-                <div class="prompt-field"
-                  ><div class="prompt-mirror" aria-hidden="true"></div
-                  ><textarea
-                    id="prompt"
-                    dir="auto"
-                    rows="2"
-                    spellcheck="false"
-                    placeholder="Describe a task or ask a question…"
-                  ></textarea
+                <div class="prompt-parts"
+                  ><div class="prompt-field"
+                    ><div class="prompt-mirror" aria-hidden="true"></div
+                    ><textarea
+                      id="prompt"
+                      dir="auto"
+                      rows="2"
+                      spellcheck="false"
+                      placeholder="Describe a task or ask a question…"
+                    ></textarea
+                  ></div
                 ></div>
                 <div class="command-picker hidden" id="command-picker"></div>
                 <div class="composer-controls">

@@ -51,6 +51,7 @@ ROWS = (
     ('language', 'appearance', '', '@language', '', 'language', (), '', ()),
     ('render_fps', 'appearance', '', '@renderFps', '@renderFpsHelp', 'number', (), '', ()),
     ('composer_markdown', 'appearance', '', '@composerMarkdown', '@composerMarkdownHelp', 'switch', (), '', ()),
+    ('composer_code_blocks', 'appearance', '', '@composerCodeBlocks', '@composerCodeBlocksHelp', 'switch', (), '', ()),
     ('show_message_time', 'appearance', '', '@showMessageTime', '@showMessageTimeHelp', 'switch', (), '', ()),
     ('show_message_tokens', 'appearance', '', '@showMessageTokens', '@showMessageTokensHelp', 'switch', (), '', ()),
     ('mark_unread', 'appearance', '', '@markUnread', '@markUnreadHelp', 'switch', (), '', ()),

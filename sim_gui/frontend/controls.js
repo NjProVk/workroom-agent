@@ -53,6 +53,7 @@ window.DesktopControls = (function desktopControls() {
     function dialog(title, body, footer = "", className = "") {
       closeModal();
       $("#modal-root").innerHTML = `<div class="modal-overlay"><section class="modal compact-modal ${className}" role="dialog" aria-modal="true" aria-labelledby="window-title"><header class="modal-header"><h2 id="window-title">${escape(t(title))}</h2><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></header><div class="compact-modal-body">${body}</div>${footer ? `<footer class="settings-footer">${footer}</footer>` : ""}</section></div>`;
+      for (const area of document.querySelectorAll("#modal-root [data-code-field]")) host.codeField(area);
       ($("#modal-root input:not([type=checkbox]), #modal-root textarea") || $("#modal-root button"))?.focus();
       // Esc, the cross or a click beside it asks before what is typed is thrown away; what stood there is nothing typed.
       const fields = [...document.querySelectorAll("#modal-root input:not([type=checkbox], .search-input), #modal-root textarea")].map(node => [node, node.value]);
@@ -197,7 +198,7 @@ window.DesktopControls = (function desktopControls() {
         Object.keys(keys).find(action => !ON_A_CARD.includes(action) && others(action).includes(press)) || null;
       if (!event.repeat) return action;
       // Held down, a key does its work once, and what the browser has on the same keys (its print window) stays away all the same.
-      if (action === "send" ? event.target.matches?.("#prompt, #split-prompt, [data-subagent-prompt]") : action && !/^(message|tab)-/.test(action)) event.preventDefault();
+      if (action === "send" ? CodeBlocks.whole(event.target).matches?.("#prompt, #split-prompt, [data-subagent-prompt]") : action && !/^(message|tab)-/.test(action)) event.preventDefault();
       return null;
     }
     /* "approve" or "refuse", when these are their keys. */
@@ -639,7 +640,7 @@ window.DesktopControls = (function desktopControls() {
           const text = assistant ? message.blocks.filter(block => block.type === "content").map(block => block.text).join("\n\n") : message.text;
           const reword = host.reword(message); // a request whose lines are known can be reworded where it stands (layers.js)
           dialog("messageEdit", `<p class="settings-description">${escape(t(assistant ? "messageEditAssistant" : reword ? "messageEditRequest" : "messageEditUser"))}</p>` +
-            `<textarea id="message-edit-text" class="tall prose" aria-label="${escape(t("messageEdit"))}">${escape(text)}</textarea>`,
+            `<textarea id="message-edit-text" class="tall prose"${assistant ? "" : " data-code-field"} aria-label="${escape(t("messageEdit"))}">${escape(text)}</textarea>`,
             `<span></span><div>${button("close-modal", "cancel")}${button("message-save", "save", attr("id", data.id), assistant ? "primary" : "")}${assistant ? "" : button("message-resend", "messageResend", attr("id", data.id), reword ? "" : "primary") + reword}</div>`, "wide-modal");
           return true;
         }

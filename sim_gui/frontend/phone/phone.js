@@ -255,7 +255,7 @@
     if (key !== state.drawn) {
       state.drawn = key;
       const parts = [];
-      if (data.asked) parts.push(add(el("section", "asked"), el("small", "", t("phoneAsked")), el("p", "", data.asked)));
+      if (data.asked) parts.push(add(el("section", "asked"), el("small", "", t("phoneAsked")), answerText(data.asked)));
       if (data.steps.length || data.state === "working") {
         const steps = el("section", "steps");
         if (data.more_steps) steps.append(el("small", "", t("phoneMore", { n: data.more_steps })));

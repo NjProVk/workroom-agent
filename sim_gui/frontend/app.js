@@ -314,6 +314,7 @@
     // Markdown colours in the prompt box while typing (Settings → Appearance).
     promptMarkdown ||= PromptMarkdown.attach(document.getElementById("prompt"));
     promptMarkdown.enable(!!settings.composer_markdown);
+    codeBlocks.use(settings.composer_code_blocks !== false, !!settings.composer_markdown);
     // A theme of the user's own lies over the built-in light or dark one it names.
     const name = themeInUse(settings);
     const own = Themes.apply({ ...settings, theme: name }, document.documentElement.dataset.contrast === "high");
@@ -979,17 +980,13 @@
     button.setAttribute("aria-label", t(waiting ? "cancelSend" : "answer"));
     button.title = waiting ? t("cancelSend") : controls.shortcutsOf("send");
     $("#composer").classList.toggle("sending-soon", !!state.pendingSend);
-    $("#composer-hint").textContent = waiting
-      ? t(state.pendingSend ? "sendPending" : "sentPending").replace("{seconds}", (waiting.delay / 1000).toLocaleString(state.settings.language || "en"))
-      : copying.has(draftKey()) ? t("preparingCopy") : cardHint() || t(running ? "steerHint" : "composerHint")
-      .replace(/^Enter/, controls.shortcutsOf("send", false));
     // The agent's suggestion for the next message (Settings -> Agent): greyed out in the empty
     // box; Tab puts it in.
     const suggestion = !$("#prompt").value ? answerSuggestion() : "";
     const placeholder = suggestion || t(running ? "steerPlaceholder" : "placeholder");
     if ($("#prompt").placeholder !== placeholder) $("#prompt").placeholder = placeholder; // set anew, it is laid out anew
     $("#prompt").classList.toggle("suggested", !!suggestion);
-    if (suggestion) $("#composer-hint").textContent = t("suggestionHint");
+    renderComposerHint(waiting, running, suggestion);
     renderChoices();
     setMarkup(
       $("#attachments"),
@@ -1019,6 +1016,16 @@
     renderRunStatus();
     renderComposerStats();
     renderQuestion();
+  }
+
+  /* What the keys do where the caret is. */
+  function renderComposerHint(waiting = state.pendingSend || state.undo, running = isRunning(), suggestion = !$("#prompt").value && answerSuggestion()) {
+    const block = codeBlocks.hint($("#prompt")), usual = () => cardHint() || t(running ? "steerHint" : "composerHint").replace(/^Enter/, controls.shortcutsOf("send", false)) +
+      (codeBlocks.on() ? " · " + t("codeBlockTyped") : "");
+    $("#composer-hint").textContent = waiting
+      ? t(state.pendingSend ? "sendPending" : "sentPending").replace("{seconds}", (waiting.delay / 1000).toLocaleString(state.settings.language || "en"))
+      : copying.has(draftKey()) ? t("preparingCopy") : block ? t(block === "leave" ? "codeBlockLeave" : "codeBlockHint").replace("{send}", controls.keyName("Ctrl+Enter"))
+      : suggestion ? t("suggestionHint") : usual();
   }
 
   /* How much the open answer has written: when it stops growing while the model should be writing
@@ -1316,6 +1323,7 @@
     renderConversation();
   }
   const controls = DesktopControls.create({
+    codeField: (area) => codeBlocks.attach(area),
     ask, engineRpc, afterPress: (work) => afterPress(work), stopsWith: (ids) => shownPage.stopsWith(ids),
     state, rpc, t, escape, icon, plural, fileSize, closeModal, renderSettings, captureSettings, newSession, showSession, toast,
     saveDraft, selectSession, renderSidebar, renderProject, basename, folderName, dateLabel, setPrompt, popover, closePopover, formatNumber,
@@ -1468,6 +1476,7 @@
   }
 
   const transcript = Transcript.create({
+    code: (text) => codeBlocks.sent(text),
     icon,
     escape,
     t,
@@ -1595,7 +1604,7 @@
   // A piece of the screen selected in any program: its key, who looks at it, a screenshot for a message.
   const screenAsk = ScreenAsk.create({ state, rpc, t, escape, icon, toast, field, changedMark, popover, closePopover: () => closePopover(),
     addImages, keyName: controls.keyName, keyTaken: controls.keyTaken, renderSettings: settingsRedraw,
-    elsewhere: () => ServedPage.here || state.screenless, attach: () => clickAction("attach") });
+    elsewhere: () => ServedPage.here || state.screenless, attach: () => clickAction("attach"), codeBlocks: () => codeBlocks.on() });
   const openRouter = OpenRouterSettings.create({ state, t, escape, icon, field, toggle, changedMark, captureSettings, picker: providerPicker, whatIf });
   const ownCommands = OwnCommands.create({ state, t, escape, icon, renderSettings });
   // Keys of the user's own: in Settings, in the palette, and the press itself (own_keys.js).
@@ -1653,7 +1662,7 @@
   }
   const workbench = Workbench.create({ messageNode: (id) => transcript.node($("#messages"), id), state, rpc, t, escape, icon, toast, popover, closePopover, renderSettings,
     applySettings, unsavedSettings: () => settingsChanged(), saveSettings: () => saveSettings(false, true), used: (id) => loose.delete(id), revealMessage, ask, openSettings: (tab) => settingsModal(tab) });
-  const split = SplitView.create({ state, rpc, t, escape, icon, toast, transcript, folderName, selectSession: (id) => selectSession(id),
+  const split = SplitView.create({ state, rpc, t, escape, icon, toast, transcript, folderName, codeField: (area) => codeBlocks.attach(area), selectSession: (id) => selectSession(id),
     isBusy: () => false, sends: (event) => controls.shortcut(event) === "send", closePopover: () => closePopover(), subagentWrite: () => subagentWrite, chatModel, engineRpc, keepDraft: (id, text) => keepDraft(id, text),
     agentReady, agentTranscript, subagentInfo: (agent) => [subagentStats(agent), subagentActions(agent)], paneSide: () => access.side("split_side"), serverSays: (card) => serverCard.says(card) });
   // The chat's console, quoting and links in the chat, statistics, voice input.
@@ -1671,6 +1680,11 @@
       if (message) setTimeout(() => revealMessage(message), 80);
     } });
   const voice = VoiceInput.create({ state, rpc, t, toast, send: () => send() });
+  // Code in blocks of its own, in the message field and in the messages sent.
+  const codeBlocks = CodeBlocks.create({ t, icon, escape, plural, popover, closePopover, toast, main: () => $("#prompt"),
+    copy: (text) => rpc("copy", { text }).catch((error) => toast(error.message, true)),
+    hint: (field) => { if (field.id === "prompt") renderComposerHint(); } });
+  codeBlocks.attach($("#prompt"), { marks: true });
   // Answers read aloud: the button under an answer follows what is being read.
   const speech = SpeechOutput.create({ state, rpc, t, toast, changed: () => { if (state.current) renderConversation(); } });
   const voicePage = VoicePage.create({ state, t, escape, icon, voice, speech, capture: () => captureSettings(), redraw: () => renderSettingsSoon(),
@@ -2229,6 +2243,7 @@
       root.hidden = !shown;
       if (!shown) return;
       const field = root.querySelector("textarea"), running = agent.status === "running";
+      codeBlocks.attach(field);
       if (root.dataset.agent !== agent.id) {
         root.dataset.agent = agent.id;
         field.value = subagentDrafts.get(agent.id) || "";
@@ -3116,7 +3131,7 @@
   document.addEventListener("paste", (event) => {
     controls.paste(event);
     const files = [...(event.clipboardData?.files || [])];
-    const elsewhere = event.target.closest?.("input, textarea, [contenteditable]") && event.target.id !== "prompt";
+    const elsewhere = event.target.closest?.("input, textarea, [contenteditable]") && CodeBlocks.whole(event.target).id !== "prompt";
     if (elsewhere || !files.length) return;
     event.preventDefault();
     addDropped(files);
@@ -3469,7 +3484,7 @@
       return false;
     const prompt = $("#prompt");
     const texts = sentTexts();
-    const shown = state.historyIndex >= 0 && prompt.value === texts[state.historyIndex];
+    const shown = state.historyIndex >= 0 && prompt.value.trim() === texts[state.historyIndex].trim();
     if (!shown) state.historyIndex = -1;
     if (event.key === "ArrowUp") {
       if (!shown && prompt.value !== "") return false;
@@ -3494,6 +3509,7 @@
 
   function resizePrompt() {
     const prompt = $("#prompt");
+    if (codeBlocks.has(prompt)) return renderComposer(); // its pieces are as high as what is in them
     prompt.style.height = "auto";
     // Its bounds come from the styles: in a short window with a card waiting it keeps to a line or two.
     const style = getComputedStyle(prompt);
@@ -5606,6 +5622,7 @@
           accessPage.link() +
           field("render_fps", "renderFps", "renderFpsHelp", null, "number") +
           toggle("composer_markdown", "composerMarkdown", "composerMarkdownHelp") +
+          toggle("composer_code_blocks", "composerCodeBlocks", "composerCodeBlocksHelp") +
           toggle("show_message_time", "showMessageTime", "showMessageTimeHelp") +
           toggle("show_message_tokens", "showMessageTokens", "showMessageTokensHelp") +
           toggle("mark_unread", "markUnread", "markUnreadHelp") +
@@ -6422,7 +6439,7 @@
         renderSidebar();
         return;
       }
-      if (signals.handle(action, button.dataset) || await prompts.handle(action, button.dataset) || ownCommands.handle(action, button.dataset) || await ownKeys.handle(action, button.dataset) ||
+      if (codeBlocks.handle(action, button.dataset, button) || signals.handle(action, button.dataset) || await prompts.handle(action, button.dataset) || ownCommands.handle(action, button.dataset) || await ownKeys.handle(action, button.dataset) ||
           await modelServers.handle(action, button.dataset) || await ownModel.handle(action, button.dataset) ||
           await tasksPage.handle(action, button.dataset) || await answerChecks.handle(action, button.dataset) || await turnFacts.handle(action, button.dataset, button) ||
           await help.handle(action, button.dataset, button) || await talk.handle(action, button.dataset, button) || await layers.handle(action, button.dataset, button) || points.handle(action, button.dataset) || await shownPage.handle(action, button.dataset) || await notesPage.handle(action, button.dataset) ||
@@ -7702,6 +7719,8 @@
       }
       return;
     }
+    // The field the caret is in: the message's own, whichever of its pieces that is.
+    const inField = CodeBlocks.whole(event.target);
     if (event.key === "Tab" && !event.shiftKey && event.target.id === "prompt" && !event.target.value && answerSuggestion()) {
       // The agent's suggestion goes into the box, to send as it is or to change first.
       event.preventDefault();
@@ -7732,8 +7751,8 @@
       $("#settings-search").select();
       return;
     }
-    if (event.target.id === "prompt" && pickerKeys(event)) return;
-    if (event.target.id === "prompt" && promptHistory(event)) return;
+    if (inField.id === "prompt" && pickerKeys(event)) return;
+    if (inField.id === "prompt" && promptHistory(event)) return;
     if (event.target.id === "palette-search" && paletteKeys(event)) return;
     // 1-9 picks one of the answers the agent offered, unless the user is typing somewhere.
     const offered = state.current?.question?.options;
@@ -7746,7 +7765,7 @@
         return;
       }
     }
-    const answers = controls.cardKey(event), typed = event.target.closest?.("input, textarea, select, [contenteditable]");
+    const answers = controls.cardKey(event), typed = inField.closest?.("input, textarea, select, [contenteditable]");
     if (typed?.id === "prompt" && typed.value) wroteAt = event.timeStamp;
     const told = answers && (!typed || typed.id === "prompt") && !$("#modal-root").children.length && cardButton(answers === "approve" ? "y" : "n");
     if (told) {
@@ -7771,13 +7790,13 @@
       stop: () => stopNow().catch((error) => toast(error.message, true)),
       "next-waiting": () => { if (!$("#modal-root").children.length) nextWaiting().catch((error) => toast(error.message, true)); },
     };
-    if (command === "send" && event.target.matches?.("[data-subagent-prompt]")) {
+    if (command === "send" && inField.matches?.("[data-subagent-prompt]")) {
       // The field under a subagent's transcript sends with the same key as the main one.
       event.preventDefault();
       subagentWrite.send(event.target.closest(".subagent-compose"));
       return;
     }
-    if (command === "send" && event.target.id === "prompt") {
+    if (command === "send" && inField.id === "prompt") {
       event.preventDefault();
       $("#command-picker").classList.add("hidden");
       // Enter again while the message waits sends it now; the button and Esc take it back. An empty

@@ -84,7 +84,8 @@ window.ScreenAsk = (function screenAsk() {
     /* In a message ---------------------------------------------------------------------------------------------- */
     function menu(anchor) {
       popover(anchor, `<button class="menu-item" data-action="attach">${icon("files")}<span>${escape(t("attachFile"))}</span></button>` +
-        `<button class="menu-item" data-action="screen-shot">${icon("monitor")}<span>${escape(t("screenShot"))}<small>${escape(t("screenShotHelp"))}</small></span></button>`);
+        `<button class="menu-item" data-action="screen-shot">${icon("monitor")}<span>${escape(t("screenShot"))}<small>${escape(t("screenShotHelp"))}</small></span></button>` +
+        (host.codeBlocks() ? `<button class="menu-item" data-action="code-block">${icon("code")}<span>${escape(t("codeBlock"))}<small>${escape(t("codeBlockHelp"))}</small></span></button>` : ""));
     }
     async function pick() {
       closePopover();

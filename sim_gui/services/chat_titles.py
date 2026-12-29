@@ -28,6 +28,7 @@ MARK = re.compile(OPEN + "(.{0,%d}?)" % INSIDE + CLOSE, re.S | re.I)
 # Where a mark begins, or may, at the end of what has come so far: every other "<" is the answer's own.
 BEGINS = re.compile(OPEN + "|(?:" + "|".join(OPEN[:size] for size in range(len(OPEN) - 1, 0, -1)) + r")\Z", re.I)
 FENCES = ("```", "~~~")
+CODE = re.compile(r"^ {0,3}(`{3,}|~{3,})[^\n]*\n(?:.*?\n)??[ \t]{0,3}\1[`~]*[ \t]*$", re.S | re.M)
 QUOTED = re.compile(r"[\"«“„]([^\"«»“”„]*)[\"»”“]\.?")
 # What makes a message something other than the user's own words (Bridge.send_message).
 NOT_TYPED = {"automatic", "scheduled", "goal", "check", "facts", "advice", "skill", "command"}
@@ -51,6 +52,14 @@ def wanted(session: dict) -> bool:
         return False
     session["title_asks"] = session.get("title_asks", 0) + 1
     return True
+
+
+def beginning(text: str) -> str:
+    """The first name of a chat: its message's own words, and the code only when there is nothing else."""
+    if CODE.search(text):
+        words = " ".join(CODE.sub("\n", text).split())
+        text = words or " ".join(line for line in text.split("\n") if not line.lstrip().startswith(FENCES))
+    return text.replace("\n", " ")[:75]
 
 
 def take(session: dict, title) -> bool:

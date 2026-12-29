@@ -242,11 +242,6 @@ section > small:first-child {
   color: var(--muted);
   font-size: 12px;
 }
-.asked p {
-  margin: 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
 .step {
   display: flex;
   align-items: baseline;
@@ -287,14 +282,14 @@ section > small:first-child {
     transform: rotate(360deg);
   }
 }
-.answer .text {
+:is(.answer, .asked) .text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.answer .text p {
+:is(.answer, .asked) .text p {
   margin: 0 0 10px;
 }
-.answer .text pre {
+:is(.answer, .asked) .text pre {
   margin: 0 0 10px;
   padding: 8px 10px;
   overflow-x: auto;
@@ -304,7 +299,7 @@ section > small:first-child {
   font-size: 13px;
   white-space: pre;
 }
-.answer .text > :last-child {
+:is(.answer, .asked) .text > :last-child {
   margin-bottom: 0;
 }
 .ask {

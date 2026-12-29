@@ -4,7 +4,7 @@
 window.SplitView = (function splitView() {
   "use strict";
   return { create(host) {
-    const { state, rpc, t, escape, icon, toast, transcript, selectSession, isBusy, closePopover, chatModel, keepDraft, engineRpc } = host;  // and subagentWrite()
+    const { state, rpc, t, escape, icon, toast, transcript, codeField, selectSession, isBusy, closePopover, chatModel, keepDraft, engineRpc } = host;  // and subagentWrite()
     const $ = (selector) => document.querySelector(selector);
     const RUNNING = ["running", "starting", "waiting"];
 
@@ -102,6 +102,7 @@ window.SplitView = (function splitView() {
             `<button class="btn primary small" data-action="split-send">${icon("arrow-up")}${escape(t("splitSend"))}</button></div>`;
         // The field holds the draft of the chat it is under, the same one its own field would.
         const field = foot.querySelector("#split-prompt");
+        codeField(field);
         if (field.dataset.chat !== session.id) {
           field.dataset.chat = session.id;
           field.value = state.drafts[session.id]?.text || "";
@@ -185,7 +186,7 @@ window.SplitView = (function splitView() {
       saving = setTimeout(() => keepDraft(chat, state.drafts[chat].text), 600);
     });
     document.addEventListener("keydown", (event) => {
-      if (event.target?.id === "split-prompt" && host.sends(event) && !isBusy()) {
+      if (CodeBlocks.whole(event.target)?.id === "split-prompt" && host.sends(event) && !isBusy()) {
         event.preventDefault();
         send();
       }

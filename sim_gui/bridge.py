@@ -309,7 +309,7 @@ PIN_LIMIT, PIN_CHARS = 30, 20000
 MCP_MASK = "********"
 PAGE_ONLY = frozenset({"keep_awake", "permission_projects", "permission_looks", "protected_key", "protected_own_secrets", "own_secrets", "secrets_mode", "secrets_covered", "theme", "theme_light", "theme_dark", "scheme_team_mode", "font_size", "ui_scale", "worktree_mode", "render_fps",
     "workspaces", "active_workspace", "default_project", "pinned_panels", "shortcuts", "own_shortcuts",
-    "collapsed_workspaces", "interface_gpu", "composer_markdown", "change_card", "send_delay_ms", "background_auto_continue",
+    "collapsed_workspaces", "interface_gpu", "composer_markdown", "composer_code_blocks", "change_card", "send_delay_ms", "background_auto_continue",
     "custom_prompts", "hidden_prompts", "active_system_prompt", "custom_themes", "custom_commands", "model_servers", "key_host", "connections", "connection", "env_key_host", "engine_ready",
     # The app's own business: the trash, copies, question timer and the Telegram details.
     "trash_days", "backup_keep", "ask_user_timeout", "unattended_approval_timeout", "notifications_enabled", "telegram_chat_id",
@@ -3813,7 +3813,7 @@ class Bridge(QObject):
         session["options"] = {k: v for k, v in current.items() if k != "mcp_overrides"}
         session["updated"] = now()
         if not session["title"] and not args.get("from_chat"):
-            session["title"] = (goal[1] if goal else text if not args.get("continuation") else "").replace("\n", " ")[:75]
+            session["title"] = chat_titles.beginning(goal[1] if goal else text if not args.get("continuation") else "")
             if session["title"] and not goal:
                 session["title_by"] = "words"
         if not args.get("continuation"):

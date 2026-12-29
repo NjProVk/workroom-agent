@@ -8,10 +8,11 @@
   const FENCE = /^[ \t]*(?:```|~~~)/gm;
   let begun = null;  // the field as it was before a new line
   let fresh = null;  // the field as the last mark left it
-  let was = "";      // the words before an undo or a redo
+  const known = new WeakMap(); // a field's words as they were seen last: an undo may go on in another piece of the same message
   let quiet = false; // the changes are ours: the page hears of them once, when all is done
   let steps = [];    // what the browser may keep as several changes and an undo takes as one: the new line, the mark, the numbers below
 
+  const { text: wordsOf, from: caretOf, to: endOf, choose } = OwnText;
   const beginOf = (text, at) => text.slice(0, at).lastIndexOf("\n") + 1;
   const lineOf = (text, at) => text.slice(at).split("\n", 1)[0];
   function digits(number) {
@@ -47,20 +48,20 @@
   function put(field, from, to, words) {
     if (from === to && !words) return;
     const top = field.scrollTop;
-    if (field.selectionStart !== from || field.selectionEnd !== to) field.setSelectionRange(from, to);
+    if (caretOf(field) !== from || endOf(field) !== to) choose(field, from, to);
     quietly(words ? "insertText" : "delete", false, words);
     field.scrollTop = top; // for a moment the field was shorter
   }
   function renumbered(field, item, by, before, from, between = []) {
-    const at = field.selectionStart, marked = field.value, { words, end } = below(marked, at, item, by);
+    const at = caretOf(field), marked = wordsOf(field), { words, end } = below(marked, at, item, by);
     put(field, at, end, words);
-    if (words) field.setSelectionRange(at, at);
+    if (words) choose(field, at);
     if (steps[0]?.field !== field) steps = [];
-    steps = [...steps.slice(-39), { field, before, from, between: words ? [...between, marked] : between, after: field.value, at }];
+    steps = [...steps.slice(-39), { field, before, from, between: words ? [...between, marked] : between, after: wordsOf(field), at }];
   }
   /* The line of this place with no mark, and the numbers below it as if it had never been there. */
   function without(field, at) {
-    const before = field.value, begin = beginOf(before, at), item = ITEM.exec(lineOf(before, begin));
+    const before = wordsOf(field), begin = beginOf(before, at), item = ITEM.exec(lineOf(before, begin));
     put(field, begin, begin + item[0].length, "");
     renumbered(field, item, -1, before, at);
     field.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "deleteContentBackward" }));
@@ -68,21 +69,22 @@
   /* The browser has taken one change back (or made it again): the rest of the same step goes with it. */
   function stepped(field, back) {
     const [begin, end] = back ? ["after", "before"] : ["before", "after"];
-    for (let left = was, now = field.value; left !== now; left = now, now = field.value) {
+    for (let left = known.get(field), now = wordsOf(field); left !== now; left = now, now = wordsOf(field)) {
       const step = steps.find((one) => one.field === field && [one[begin], ...one.between].includes(left) && [one[end], ...one.between].includes(now));
       if (!step) return;
-      if (now === step[end]) return field.setSelectionRange(...(back ? [step.from, step.from] : [step.at, step.at]));
+      if (now === step[end]) return choose(field, back ? step.from : step.at);
       quietly(back ? "undo" : "redo");
     }
   }
 
   const fenced = (text, at) => (text.slice(0, at).match(FENCE) || []).length % 2 === 1;
-  const ours = (event) => !event.isComposing && event.target.matches?.("textarea:not(#term-line)");
+  const ours = (event) => !event.isComposing && event.target.matches?.("textarea:not(#term-line, .code-area)");
   document.addEventListener("beforeinput", (event) => {
     begun = null;
-    was = event.target.value;
-    if (!ours(event) || event.defaultPrevented) return;
-    const field = event.target, text = field.value, at = field.selectionStart, chosen = at !== field.selectionEnd;
+    if (!ours(event)) return;
+    const field = event.target, text = wordsOf(field), at = caretOf(field), chosen = at !== endOf(field);
+    known.set(field, text);
+    if (event.defaultPrevented) return;
     if (event.inputType === "deleteContentBackward" && !chosen && fresh?.field === field && fresh.at === at && fresh.text === text) {
       event.preventDefault();
       without(field, at);
@@ -98,11 +100,15 @@
   // Before anyone else: the page hears of the new line when its mark is there already.
   window.addEventListener("input", (event) => {
     if (quiet) return event.stopImmediatePropagation();
-    const field = event.target;
-    if (event.inputType === "historyUndo" || event.inputType === "historyRedo") return stepped(field, event.inputType === "historyUndo");
-    if (event.inputType !== "insertLineBreak" || begun?.field !== field) return;
+    if (!ours(event)) return;
+    const field = event.target, what = event.inputType;
+    if (what === "historyUndo" || what === "historyRedo") stepped(field, what === "historyUndo");
+    else if (what === "insertLineBreak" && begun?.field === field) goesOn(field);
+    known.set(field, wordsOf(field));
+  }, true);
+  function goesOn(field) {
     // The browser has made the new line itself, and shows it: a field that is longer than its place scrolls to it.
-    const { text: before, at: from } = begun, broken = field.value, at = field.selectionStart, begin = beginOf(broken, at - 1);
+    const { text: before, at: from } = begun, broken = wordsOf(field), at = caretOf(field), begin = beginOf(broken, at - 1);
     begun = null;
     const item = fenced(broken, begin) ? null : ITEM.exec(broken.slice(begin, at - 1));
     if (!item) return;
@@ -110,6 +116,6 @@
     if (field.maxLength >= 0 && broken.length + mark.length + 9 > field.maxLength) return;
     put(field, at, at, mark);
     renumbered(field, item, 1, before, from, [broken]);
-    fresh = { field, at: field.selectionStart, text: field.value };
-  }, true);
+    fresh = { field, at: caretOf(field), text: wordsOf(field) };
+  }
 })();

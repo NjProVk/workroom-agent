@@ -87,7 +87,7 @@ window.PromptMarkdown = (() => {
     }
     function draw() {
       queued = false;
-      const value = textarea.value;
+      const value = OwnText.text(textarea); // what is drawn is this one's own, not the whole message
       const live = enabled && value.length <= LIMIT && /[`*_#>~\[\-+|]|\d[.)]/.test(value);
       field.classList.toggle("md-live", live);
       if (!live) {
@@ -109,18 +109,18 @@ window.PromptMarkdown = (() => {
       }
     }
     // Code sets the prompt in many places (drafts, prompts, edits); every write redraws.
-    const native = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value");
+    const before = Object.getOwnPropertyDescriptor(textarea, "value") || Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value");
     Object.defineProperty(textarea, "value", {
       configurable: true,
       get() {
-        return native.get.call(this);
+        return before.get.call(this);
       },
       set(value) {
-        native.set.call(this, value);
+        before.set.call(this, value);
         schedule();
       },
     });
-    textarea.addEventListener("input", schedule);
+    for (const change of ["input", "drawn"]) textarea.addEventListener(change, schedule);
     textarea.addEventListener("scroll", () => {
       mirror.scrollTop = textarea.scrollTop;
       mirror.scrollLeft = textarea.scrollLeft;
