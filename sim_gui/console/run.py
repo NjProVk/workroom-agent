@@ -325,7 +325,7 @@ class Run(Talk):
         used = [message.get("usage") or {} for message in answers]
         return {"status": STATUS.get(code, "stopped"), "code": code, "answer": self.story.result, "error": self.gone_wrong or None, "needed": self.needed, "model": self.model or None,
                 "seconds": round(sum(float(message.get("elapsed") or 0) for message in answers), 1), "tokens": {"read": sum(int(one.get("read") or 0) for one in used), "written": sum(int(one.get("written") or 0) for one in used)},
-                "cost": round(sum(float(one.get("cost") or 0) for one in used), 6), "files": [{key: row.get(key) for key in ("path", "status", "added", "removed")} for row in (chat.get("changes") or {}).get("files") or []],
+                "cost": round(sum(float(one.get("cost") or 0) for one in used), 6), "files": [{key: row.get(key) for key in ("path", "status", "added", "removed")} for row in (chat.get("changes") or {}).get("files") or [] if row.get("whose", "own") == "own"],
                 "folder": chat.get("project") or self.folder, "chat": chat.get("id")}
 
     # Before a person ------------------------------------------------------------------------------------------------------------------

@@ -2830,6 +2830,38 @@ details:not([open])::details-content {
 .menu-item.permit:hover svg:last-child {
   color: var(--danger);
 }
+/* Whose a change is (services/whose.py): this chat's files, and those another chat, the user or another program changed meanwhile. */
+.change-group {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 14px 14px 7px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font-size: calc(12px * var(--text-scale, 1));
+  font-weight: 600;
+}
+.change-group b {
+  color: var(--muted);
+  font-weight: 400;
+}
+.change-whose {
+  display: block;
+  margin: 1px 0 3px;
+  color: var(--accent);
+  font-size: calc(11.5px * var(--text-scale, 1));
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.change-whose.you {
+  color: var(--muted);
+}
+.change-card-others {
+  display: block;
+  margin-top: 4px;
+  font-size: calc(12px * var(--text-scale, 1));
+  text-align: start;
+}
 /* The last minute before the computer falls asleep (power.js): over everything, a dialog too. */
 #power-bar {
   position: fixed;

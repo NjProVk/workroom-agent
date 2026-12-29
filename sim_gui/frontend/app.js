@@ -1902,7 +1902,7 @@
     const list = target?.querySelector(".changes-page-list"), diff = target?.querySelector(".changes-page-diff");
     if (!list) return;
     const files = changesPageFiles();
-    const totals = page.scope === "session" && (state.current?.changes || page.session);
+    const totals = page.scope === "session" && ownChanges(state.current?.changes || page.session);
     // Drawn again only when something it shows changed: streaming redraws the page many times a second.
     const drawn = [files, totals, page.path, page.file, page.error, page.git, t("changes")];
     if (page.drawn && page.drawn.length === drawn.length && page.drawn.every((value, index) => value === drawn[index])) return;
@@ -1917,13 +1917,13 @@
         : !files ? `<div class="sidebar-empty">${escape(t("loading"))}</div>`
           : page.scope === "git" && page.git && !page.git.available ? panelEmpty("git-branch", t("noGit"), t("noGitDesc"))
             : !files.length ? panelEmpty("check", t(page.scope === "git" ? "noChanges" : "noSessionChanges"), "")
-              : files.map((file) =>
+              : byWhom(files, (file) =>
                 `<button class="changes-page-file${file.path === page.path ? " active" : ""}" data-action="changes-tab-file" data-path="${escape(file.path)}" title="${escape(file.path)}">` +
                 // The file's own name first, whole; its folder under it, cut at its start when long,
                 // so files deep in one folder are told apart (the whole path cut at its end was not).
                 `${icon(file.status === "A" || file.status === "??" ? "plus" : "edit")}<span class="filename"><b>${escape(String(file.path).split(/[\\/]/).pop())}</b>` +
-                `${/[\\/]/.test(file.path) ? `<small class="file-dir"><bdi>${escape(String(file.path).replace(/[\\/][^\\/]*$/, ""))}</bdi></small>` : ""}</span>` +
-                `<span class="diff-count"><span class="added">+${file.added || 0}</span> <span class="removed">−${file.removed || 0}</span></span><b class="file-status">${escape(file.status || "")}</b></button>`).join("")));
+                `${/[\\/]/.test(file.path) ? `<small class="file-dir"><bdi>${escape(String(file.path).replace(/[\\/][^\\/]*$/, ""))}</bdi></small>` : ""}${whoseWords(file)}</span>` +
+                `<span class="diff-count"><span class="added">+${file.added || 0}</span> <span class="removed">−${file.removed || 0}</span></span><b class="file-status">${escape(file.status || "")}</b></button>`)));
     const shown = page.file;
     setMarkup(diff, !page.path
       ? panelEmpty("diff", t("changesPickFile"), t("changesPickFileHelp"))
@@ -1970,9 +1970,11 @@
     if (!state.details) toggleDetails();
     else refreshDetails();
   }
+  /* What this chat has changed itself; everything in its folder where that cannot be told (services/whose.py). */
+  const ownChanges = (changes) => changes?.own || changes;
   function renderChangeCard() {
     const target = $("#change-card"),
-      changes = state.current?.changes;
+      whole = state.current?.changes, changes = ownChanges(whole);
     const shown = state.settings.change_card !== false;
     target.classList.toggle("hidden", !changes?.count || !shown);
     $("#messages").classList.toggle("carded", !!changes?.count && shown);
@@ -1986,8 +1988,8 @@
     if (state.current && state.changeScope === "session")
       $("#changes-count").textContent = changes?.count || 0;
     const list = $("#session-change-list");
-    if (list && changes && !state.openFile)
-      setMarkup(list, changeRows(changes));
+    if (list && whole && !state.openFile)
+      setMarkup(list, changeRows(whole));
     // The file open in the panel was changed: it is read again.
     const open = state.openFile;
     if (open?.path && state.details && changedState(open.path) !== open.state)
@@ -1998,7 +2000,7 @@
       `<div class="change-card-icon">${icon("diff")}</div><div class="change-card-text"><strong>${escape(t("editedFiles"))}: ${changes.count}</strong>` +
       ((last) => last ? `<button class="link-button change-card-turn" data-action="turn-files" data-id="${escape(last.id)}">${escape(t("thisTurnFiles").replace("{count}", new Set(last.turn_files.map((row) => row.path)).size))}</button>` : "")(
         [...(state.current.messages || [])].reverse().find((row) => row.role === "assistant" && row.turn_files?.length && !row.reverted)) +
-      `<span><b class="added">+${changes.added || 0}</b> <b class="removed">−${changes.removed || 0}</b> ${escape(t("lines"))}<i>·</i><b class="added">+${changes.chars_added || 0}</b> <b class="removed">−${changes.chars_removed || 0}</b> ${escape(t("chars"))}</span></div><button class="btn" data-action="view-session-changes">${escape(t("viewChanges"))}</button><button class="icon-button small change-card-close" data-action="toggle-change-card" title="${escape(t("hideChangeCard"))}" aria-label="${escape(t("hideChangeCard"))}">${icon("close")}</button>`,
+      `<span><b class="added">+${changes.added || 0}</b> <b class="removed">−${changes.removed || 0}</b> ${escape(t("lines"))}<i>·</i><b class="added">+${changes.chars_added || 0}</b> <b class="removed">−${changes.chars_removed || 0}</b> ${escape(t("chars"))}</span>${whole.own && whole.files.length > changes.count ? `<button class="link-button change-card-others" data-action="view-session-changes">${escape(filled("whoseMore", { count: whole.files.length - changes.count }))}</button>` : ""}</div><button class="btn" data-action="view-session-changes">${escape(t("viewChanges"))}</button><button class="icon-button small change-card-close" data-action="toggle-change-card" title="${escape(t("hideChangeCard"))}" aria-label="${escape(t("hideChangeCard"))}">${icon("close")}</button>`,
     );
   }
   /* The extension whose tab is shown, if it is still switched on and a chat is open. */
@@ -2030,7 +2032,7 @@
         closeButton("browser-tab-close"), "browser-tab");
     if (state.changesTab && state.current)
       add("changes", state.surfaceChanges, `<button data-action="changes-tab">${icon("diff")}<span>${escape(t("changes"))}</span>` +
-        (state.current.changes?.count ? `<b class="tab-count">${state.current.changes.count}</b>` : "") + `</button>`,
+        (ownChanges(state.current.changes)?.count ? `<b class="tab-count">${ownChanges(state.current.changes).count}</b>` : "") + `</button>`,
         closeButton("changes-tab-close"), "changes-tab");
     if (state.terminalTab && state.settings.terminal_enabled !== false)
       add("terminal", state.surfaceTerminal, `<button data-action="terminal-tab">${icon("terminal")}<span>${escape(t("terminalTab"))}</span></button>`,
@@ -2351,8 +2353,22 @@
     tail.follow();
   }
 
+  /* The files of a list, those of this chat first and the others under a line of their own; whose a file is stands with it. */
+  function byWhom(files, draw) {
+    const mine = files.filter((file) => file.whose === "own"), others = files.filter((file) => file.whose && file.whose !== "own");
+    const head = (words, count) => `<div class="change-group">${escape(t(words))} <b>${formatNumber(count)}</b></div>`;
+    if (!others.length) return files.map(draw).join("");
+    return (mine.length ? head("whoseThis", mine.length) + mine.map(draw).join("") : "") + head("whoseOther", others.length) + others.map(draw).join("");
+  }
+  const whoseWords = (file) => {
+    const title = (chat) => chat.title || t("untitled");
+    return file.whose === "chat" ? `<span class="change-whose">${escape(filled("whoseChat", { title: title(file.by) }))}</span>` : file.whose === "other" ? `<span class="change-whose you">${escape(t("whoseYou"))}</span>`
+      : file.also ? `<span class="change-whose">${escape(filled("whoseAlso", { title: title(file.also) }))}</span>` : "";
+  };
   function changeRows(changes) {
-    return `<div class="change-metrics"><div><strong class="added">+${changes.added || 0}</strong><span>${escape(t("lines"))}</span><strong class="removed">−${changes.removed || 0}</strong></div><div><strong class="added">+${changes.chars_added || 0}</strong><span>${escape(t("chars"))}</span><strong class="removed">−${changes.chars_removed || 0}</strong></div></div><p class="change-hint">${escape(t("sessionChangesHint"))}</p>${changes.limited ? `<p class="change-hint">${escape(t("changesLimited"))}</p>` : ""}${changes.files?.length ? changes.files.map((file) => `<button class="change-file" data-action="open-session-diff" data-path="${escape(file.path)}"><span class="change-file-name">${icon(file.status === "A" ? "plus" : "edit")}<span>${escape(file.path)}</span>${locksPage.badge(locksPage.closed(file.path))}<b class="file-status">${escape(file.status)}</b></span><span class="change-file-stats"><span class="added">+${file.added || 0}</span><span class="removed">−${file.removed || 0}</span><span>${escape(t("lines"))}</span><span class="added">+${file.chars_added || 0}</span><span class="removed">−${file.chars_removed || 0}</span><span>${escape(t("chars"))}</span></span><small>${escape(t("oldSize"))}: ${fileSize(file.old_bytes)} ${Way.arrow()} ${escape(t("newSize"))}: ${fileSize(file.new_bytes)}${file.binary ? " · " + escape(t("binaryFile")) : ""}</small></button>`).join("") : panelEmpty("check", t("noSessionChanges"), "")}`;
+    const whole = changes;
+    changes = { ...changes, ...ownChanges(changes), files: changes.files };
+    return `<div class="change-metrics"><div><strong class="added">+${changes.added || 0}</strong><span>${escape(t("lines"))}</span><strong class="removed">−${changes.removed || 0}</strong></div><div><strong class="added">+${changes.chars_added || 0}</strong><span>${escape(t("chars"))}</span><strong class="removed">−${changes.chars_removed || 0}</strong></div></div><p class="change-hint">${escape(t("sessionChangesHint"))}</p>${changes.limited ? `<p class="change-hint">${escape(t("changesLimited"))}</p>` : ""}${changes.files?.length ? byWhom(whole.files, (file) => `<button class="change-file" data-action="open-session-diff" data-path="${escape(file.path)}"><span class="change-file-name">${icon(file.status === "A" ? "plus" : "edit")}<span>${escape(file.path)}</span>${locksPage.badge(locksPage.closed(file.path))}<b class="file-status">${escape(file.status)}</b></span>${whoseWords(file)}<span class="change-file-stats"><span class="added">+${file.added || 0}</span><span class="removed">−${file.removed || 0}</span><span>${escape(t("lines"))}</span><span class="added">+${file.chars_added || 0}</span><span class="removed">−${file.chars_removed || 0}</span><span>${escape(t("chars"))}</span></span><small>${escape(t("oldSize"))}: ${fileSize(file.old_bytes)} ${Way.arrow()} ${escape(t("newSize"))}: ${fileSize(file.new_bytes)}${file.binary ? " · " + escape(t("binaryFile")) : ""}</small></button>`) : panelEmpty("check", t("noSessionChanges"), "")}`;
   }
 
   /* The chat in the middle again, in place of the browser, the console, a subagent or a page of its own. */
@@ -3870,7 +3886,7 @@
             state.current.changes ||
             (await rpc("session_changes", { id: state.current.id }));
           if (generation !== state.panelGeneration) return;
-          $("#changes-count").textContent = changes.count || 0;
+          $("#changes-count").textContent = ownChanges(changes).count || 0;
           freshDetails().innerHTML =
             `<div class="change-scope"><button class="active" aria-pressed="true" data-action="changes-session">${escape(t("sessionChanges"))}</button><button aria-pressed="false" data-action="changes-git">${escape(t("gitChanges"))}</button>${changesTabButton("session")}</div>` +
             `<div id="session-change-list">${changeRows(changes)}</div>`;
@@ -4098,8 +4114,8 @@
       `</div>`);
     setMarkup(rest,
       serverSection() +
-      (changes?.count
-        ? `<button class="stat-changes" data-action="view-session-changes">${icon("diff")}<span>${escape(plural("filesChanged", changes.count))}</span><b class="added">+${formatNumber(changes.added || 0)}</b><b class="removed">−${formatNumber(changes.removed || 0)}</b></button>`
+      (ownChanges(changes)?.count
+        ? `<button class="stat-changes" data-action="view-session-changes">${icon("diff")}<span>${escape(plural("filesChanged", ownChanges(changes).count))}</span><b class="added">+${formatNumber(changes.added || 0)}</b><b class="removed">−${formatNumber(changes.removed || 0)}</b></button>`
         : `<div class="stat-changes muted">${icon("diff")}<span>${escape(t("noSessionChanges"))}</span></div>`) +
       (state.current
         ? `<button class="file-row" data-action="diagnostics">${icon("terminal")}<span>${escape(t("diagnostics"))}</span>${icon("chevron-right")}</button>`

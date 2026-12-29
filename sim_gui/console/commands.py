@@ -176,7 +176,7 @@ class Menu:
             return t("commandOwnBadge" if kind == "own" else "commandSkillBadge"), "d"
         from .talk import RIGHTS_WORDS
         chat, waits = talk.chats.open or {}, len(talk.waiting())
-        changes = chat.get("changes") or {}
+        changes = (chat.get("changes") or {}).get("own") or chat.get("changes") or {}
         stats = chat.get("stats") or {}
         used, limit = int(stats.get("context_used") or 0), int(stats.get("ctx_limit") or 0)
         said = {"model": re.split(r"[\\/]", talk.model)[-1], "mode": t("modeName_" + str(talk.settings.get("mode") or "agent")).lower() if t.has("modeName_" + str(talk.settings.get("mode") or "agent")) else "",

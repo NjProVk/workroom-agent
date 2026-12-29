@@ -39,7 +39,7 @@ from agent_sim.core import agent_trash, folders, hosts, only_looks, text_files
 from .services.programs import PROGRAM_TOOLS
 from .services.settings import DEFAULTS, Settings, atomic_json
 from .services.store import BEGAN, Store, agents_at_work, now, apply_event, backup_sessions, mend_continuation
-from .services import answer_extras, chat_titles, proxies, workspace, worktrees
+from .services import answer_extras, chat_titles, proxies, whose, workspace, worktrees
 from .services import export as chat_export, extensions, notifications, search as chat_search
 from .services.outputs import Outputs
 from .power import Power
@@ -2768,7 +2768,7 @@ class Bridge(QObject):
                 elif method == "session_diff":
                     self.background(identifier, lambda: self.lock_desk.only_added(session, ChangeTracker(session["project"], runtime).diff(args["path"])))
                 elif method == "session_changes":
-                    self.background(identifier, lambda: ChangeTracker(session["project"], runtime).summary())
+                    self.background(identifier, lambda: ChangeTracker(session["project"], runtime).summary(), lambda changes: self.whose(session, changes))
                 else:
                     def browser_updated(value):
                         connected = bool(value.get("connected"))
@@ -2878,7 +2878,7 @@ class Bridge(QObject):
                 def counted(changes):
                     # The revert stopped the engine, which counts the changes otherwise: the
                     # "Files changed" card and the Changes panel count the files as they are now.
-                    apply_event(session, {"type": "file_changes", "payload": changes})
+                    apply_event(session, {"type": "file_changes", "payload": self.whose(session, changes)})
                     self.mark(session, True)
                     self.layers.opened(session)
                     return result
@@ -4239,6 +4239,16 @@ class Bridge(QObject):
         """The command "Always" would allow in this chat's project, in words, for a messenger's third button. "": there is no such answer."""
         always = (question.get("call") or {}).get("always") if question.get("kind") == "tool_confirm" else None
         return ", ".join(always) if always and self.project_of(session) else ""
+
+    def whose(self, session, changes):
+        return whose.told_apart(session, changes, list(self.sessions.values()))
+
+    def tell_whose(self, session):
+        """A chat has written something: whose the files are is told anew, in the chat that is looked at too."""
+        for row in {session["id"]: session, **({self.visible: self.sessions[self.visible]} if self.visible in self.sessions else {})}.values():
+            if row.get("changes") and (now := self.whose(row, row["changes"])) != row["changes"]:
+                row["changes"] = now
+                self.mark(row)
 
     def allow_lasting(self, args):
         """"Always" on a card, and a yes to what it asks. where: "project" and "everywhere" (such a command), "file" and "folder" (changes, in this
@@ -6203,6 +6213,7 @@ class Bridge(QObject):
                 # Copies missing for the turn's start, or more files than are kept: not revertible whole.
                 answer["turn_files_partial"] = len(files) > 500 or (event.get("payload") or {}).get("complete") is False
                 self.mark(session)
+            self.tell_whose(session)
             return
         if event["type"] == "background_state":
             # Commands still running in the background keep this chat's engine alive.
@@ -6313,6 +6324,7 @@ class Bridge(QObject):
             return
         retrying = False
         if event["type"] == "turn_finished":
+            self.tell_whose(session)
             self.note_window(session)
             continued = next((row for row in reversed(session["messages"]) if row.get("continued")), None)
             if continued is not None and mend_continuation(continued):

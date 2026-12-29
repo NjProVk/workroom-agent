@@ -137,12 +137,14 @@ class Changes(Things):
         return ([(f"+{added}", "g")] if added else []) + ([(" ", "")] if added and removed else []) + ([(f"−{removed}", "r")] if removed else [])
 
     def right(self) -> list:
-        return self.counted(self.data or {})
+        return self.counted((self.data or {}).get("own") or self.data or {})
 
     def line(self, one: Row, room: int) -> list:
         counts, file = self.counted(one.data), one.data
         state = {"A": ("consoleFileNew", "g"), "?": ("consoleFileNew", "g"), "D": ("consoleFileGone", "r")}.get(str(file.get("status"))[:1])
-        return row([(one.told[0], ""), *([("  " + self.words(state[0]), state[1])] if state else [])], counts, room)
+        # Whose it is, where that can be told (sim_gui/services/whose.py): nothing is said of this chat's own.
+        other = self.words("whoseChat", title=one_line(file["by"].get("title") or self.words("untitled"), 40)) if file.get("whose") == "chat" else self.words("whoseOther") if file.get("whose") == "other" else ""
+        return row([(one.told[0], ""), *([("  " + self.words(state[0]), state[1])] if state else []), *([("  " + other, "d")] if other else [])], counts, room)
 
     def diff(self, one: Row) -> list[str] | None:
         """The lines of its change, once they are here."""
