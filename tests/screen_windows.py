@@ -255,6 +255,30 @@ def test_the_answer_grows_in_its_place_and_never_past_the_screen():
     assert card.heard == ["stopped", "continued", "closed"]
 
 
+@pytest.mark.parametrize("language", list(i18n.names()))
+def test_copying_says_that_it_has_copied(monkeypatch, language):
+    monkeypatch.setattr("sim_gui.screen_card.SAID", 90)
+    card = card_at(language=language)
+    usual, done = i18n.text(language, "screenCopy"), i18n.text(language, "copied")
+    card.work("?")
+    card.finish("Ответ")
+    row = card.body.findChildren(QPushButton)
+    copy, places, told = next(button for button in row if button.text() == usual), [button.geometry() for button in row], []
+    natural = [button.sizeHint().width() + 8 for button in row]
+    assert (len({place.y() for place in places}) == 1) is (sum(natural) <= card.width() - 28 - 36 + 8), "the room for the other word breaks no row"
+    card.say = told.append
+    QTest.mouseClick(copy, LEFT)
+    assert QGuiApplication.clipboard().text() == "Ответ" and copy.property("copied") is True and copy.accessibleName() == done and told == [done]
+    assert copy.text() == done or not copy.text() and not copy.icon().isNull()
+    assert [button.geometry() for button in row] == places and copy.width() >= copy.sizeHint().width(), "nothing moves, nothing is cut"
+    QTest.qWait(60)
+    QTest.mouseClick(copy, LEFT)  # pressed again: it is said for as long as at first
+    QTest.qWait(60)
+    assert copy.property("copied") is True
+    QTest.qWait(90)
+    assert copy.text() == usual and copy.icon().isNull() and copy.property("copied") is False and [button.geometry() for button in row] == places
+
+
 def test_esc_closes_it_at_any_moment():
     for stage in (lambda card: None, lambda card: card.confirm("openrouter.ai"), lambda card: card.blind("tiny"),
                   lambda card: card.work("?"), lambda card: (card.work("?"), card.finish("Ответ"))):

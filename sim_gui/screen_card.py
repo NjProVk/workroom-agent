@@ -3,9 +3,9 @@ other programs, so it is a window of Qt's and not a part of the page. It shows a
 asked, and of whom, is decided in screen_ask.py."""
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, QRect, QRectF, QSize, Qt, QUrl, Signal
-from PySide6.QtGui import (QAccessible, QAccessibleAnnouncementEvent, QColor, QDesktopServices, QGuiApplication, QImage, QPainter, QPalette,
-                           QPixmap, QTextCharFormat, QTextCursor, QTextDocument, QTextFormat, QTextOption)
+from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import (QAccessible, QAccessibleAnnouncementEvent, QColor, QDesktopServices, QGuiApplication, QIcon, QImage, QPainter, QPalette,
+                           QPen, QPixmap, QTextCharFormat, QTextCursor, QTextDocument, QTextFormat, QTextOption)
 from PySide6.QtWidgets import QButtonGroup, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QTextBrowser, QToolTip, QVBoxLayout, QWidget
 
 from .screen_layer import OVER_ALL
@@ -13,6 +13,7 @@ from .services.native_look import Look
 
 SHADOW, GAP = 14, 14  # around the card; between it and what was selected
 QUICK = ("What", "Fix", "Translate", "Text")
+SAID = 2000  # ms the button says that the answer is copied
 CODE = ["Cascadia Mono", "Consolas", "SF Mono", "Menlo", "DejaVu Sans Mono", "Courier New"]
 LINKS = {"http", "https", "mailto"}
 
@@ -37,6 +38,19 @@ def beside(spot: QRect, size: QSize, area: QRect, rightward=True) -> QPoint:
 def inside(place: QPoint, size: QSize, area: QRect) -> QPoint:
     return QPoint(max(area.left(), min(place.x(), area.right() + 1 - size.width())),
                   max(area.top(), min(place.y(), area.bottom() + 1 - size.height())))
+
+
+def tick(colour: QColor, size: int, scale: float) -> QIcon:
+    """The page's own check mark, drawn: not every font has one."""
+    pixels = QPixmap(round(size * scale), round(size * scale))
+    pixels.setDevicePixelRatio(scale)
+    pixels.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixels)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setPen(QPen(colour, size / 9, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+    painter.drawPolyline([QPointF(x * size / 24, y * size / 24) for x, y in ((5, 12), (9, 16), (19, 6))])
+    painter.end()
+    return QIcon(pixels)
 
 
 class Answer(QTextBrowser):
@@ -146,6 +160,7 @@ class Card(QWidget):
                          selection-background-color: {css('accent')}; selection-color: {css('on-accent')}; }}
             QPushButton {{ background: {css('card')}; border: {edge}px solid {css('field-line')}; border-radius: 8px; padding: 6px 13px; min-height: 18px; }}
             QPushButton:hover {{ background: {css('hover')}; }}
+            QPushButton[copied="true"] {{ color: {css('accent')}; padding-left: 5px; padding-right: 5px; }}
             QPushButton[kind="main"] {{ background: {css('accent')}; color: {css('on-accent')}; border-color: {css('accent')}; font-weight: 600; }}
             QPushButton[kind="main"]:hover {{ background: {css('accent-hover')}; }}
             QPushButton[kind="main"]:disabled {{ background: {css('hover')}; color: {css('muted')}; border-color: {css('line')}; }}
@@ -212,6 +227,9 @@ class Card(QWidget):
             button.setParent(self)
             button.ensurePolished()
         fits = sum(button.sizeHint().width() + 8 for button in buttons) <= room + 8
+        if fits and sum(max(button.sizeHint().width(), button.minimumWidth()) + 8 for button in buttons) > room + 8:
+            for button in buttons:
+                button.setMinimumWidth(0)  # the room for its other words (copying) is not worth a broken row
         for place, button in enumerate(buttons):
             grid.addWidget(button, *((0, place) if fits else (place, 0)))
         if fits:
@@ -331,10 +349,52 @@ class Card(QWidget):
             parts.append(self.label(note, "small" if text else ""))
         buttons = [self.button(self.words("screenContinue"), self.continued.emit, "main")] if chat else []
         if text:
-            buttons.append(self.button(self.words("screenCopy"), lambda: QGuiApplication.clipboard().setText(text)))
+            buttons.append(self.copying(text))
         buttons.append(self.button(self.words("close"), self.close))
         self.stage(*parts, self.buttons(*buttons), focus=self.answer if text else buttons[0])
         self.say(" ".join(part for part in (text[:1500], note) if part))
+
+    def copying(self, text) -> QPushButton:
+        """Copies the answer and says that it has: its words change for a while. The button stays as wide as it was, and nothing beside it moves:
+        a check mark with the word, the word alone, or the mark alone, whichever has room."""
+        done, mark = self.words("copied"), tick(self.look.colors["accent"], self.look.size, self.devicePixelRatioF())
+
+        def show(copied, words, icon):
+            button.setText(words.replace("&", "&&"))
+            button.setIcon(icon)
+            button.setProperty("copied", copied)
+            button.style().unpolish(button)
+            button.style().polish(button)
+            return button.sizeHint().width()
+
+        def copy():
+            nonlocal least
+            QGuiApplication.clipboard().setText(text)
+            if not back.isActive():
+                least = button.minimumWidth()
+            wide = button.width()
+            button.setFixedWidth(wide)
+            for words, icon in ((done, mark), (done, QIcon()), ("", mark)):
+                if show(True, words, icon) <= wide:
+                    break
+            button.setAccessibleName(done)
+            self.say(done)
+            back.start(SAID)
+
+        def usual():
+            show(False, self.words("screenCopy"), QIcon())
+            button.setAccessibleName("")
+            button.setMinimumWidth(least)
+            button.setMaximumWidth(16777215)  # Qt's own "as wide as it likes"
+        button = self.button("", copy)
+        button.setIconSize(QSize(self.look.size, self.look.size))
+        back = QTimer(button)
+        back.setSingleShot(True)
+        back.timeout.connect(usual)
+        button.setParent(self)  # measured as it will look
+        least = show(True, done, mark)
+        usual()
+        return button
 
     def say(self, text):
         QAccessible.updateAccessibility(QAccessibleAnnouncementEvent(self, text))

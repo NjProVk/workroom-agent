@@ -32,6 +32,7 @@ All notable changes to Workroom Agent are listed here. The format follows
 ### Changed
 
 - A saved chat names the project's folder and not the whole path to it.
+- “Copy” on the card with the answer about a piece of the screen says that it has copied.
 - A chat on a branch of its own begins about four times sooner in a large Git project (6 s instead of 22 s with 5000 files), and
   changes are counted in all files of a repository, not only in the first 6000.
 

@@ -1,6 +1,4 @@
 """Shared by the app's own tests."""
-import sys
-
 import pytest
 
 
@@ -20,7 +18,7 @@ def application():
 def servers_that_answer(request, monkeypatch):
     """The addresses of most checks are made up, and nobody listens there: a message to such a server would wait for it (sim_gui/server_wait.py)
     instead of going out, and the address may be that of a server somebody really has. The checks of the waiting itself ask for the truth."""
-    waiting = sys.modules.get("sim_gui.server_wait")
-    if waiting is not None and not request.node.get_closest_marker("real_servers"):
-        monkeypatch.setattr(waiting.ServerWait, "must_wait", lambda *_args: False)
-        monkeypatch.setattr(waiting.ServerWait, "fell", lambda *_args: False)
+    if not request.node.get_closest_marker("real_servers"):
+        from sim_gui.server_wait import ServerWait  # before the check itself takes the bridge
+        monkeypatch.setattr(ServerWait, "must_wait", lambda *_args: False)
+        monkeypatch.setattr(ServerWait, "fell", lambda *_args: False)
