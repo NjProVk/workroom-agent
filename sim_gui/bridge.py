@@ -42,6 +42,7 @@ from .services.store import BEGAN, Store, agents_at_work, now, apply_event, back
 from .services import answer_extras, chat_titles, proxies, workspace, worktrees
 from .services import export as chat_export, extensions, notifications, search as chat_search
 from .services.outputs import Outputs
+from .server_wait import ServerWait, near, place
 from .services.changes import ChangeTracker
 from .services.channels.base import ALWAYS
 from .services.browser import relay_request
@@ -119,7 +120,7 @@ LIVE_OPTIONS = {"mcp_approvals", "planning_enabled", "sampling", "sampling_extra
                 "language",
                 # Permission rules are pushed to running engines ("deny always" on a card, Settings),
                 # and so are the local addresses the agent may reach.
-                "permission_allow", "permission_ask", "permission_deny", "permission_projects", "permission_looks", "web_allow_hosts",
+                "permission_allow", "permission_ask", "permission_deny", "web_allow_hosts",
                 # The security programs' files, closed to every chat's tools (program_hub.py).
                 "program_files"}
 # What the composer's Mode menu chooses for one chat (its "mode"), over Settings: a chat that chose
@@ -250,7 +251,7 @@ OVERRIDABLE = {"disabled_tools", "use_mcp", "mcp_enabled", "subagents_enabled", 
 STREAM_EXCLUDED = {"messages", "tool_catalog", "subagents", "options", "timeline", "cut_answers"}
 LONG_WORK = 15_000  # ms of work after which the page is told that its request is alive (it gives one 30 s)
 # Python removes these keys; a delta must say so explicitly, or the UI keeps the old value.
-VOLATILE_KEYS = ("question", "pause", "activity", "goal", "retry", "help", "picked")
+VOLATILE_KEYS = ("question", "pause", "activity", "goal", "retry", "server", "help", "picked")
 # Large values that are replaced whole when they change, never written to: they go to the page then
 # and not with every piece of an answer.
 RARELY_CHANGED = ("changes", "context_breakdown", "options", "layers", "question")
@@ -304,7 +305,7 @@ class Task(QRunnable):
 PIN_LIMIT, PIN_CHARS = 30, 20000
 # What the MCP editor shows in place of a stored environment value or header (a token).
 MCP_MASK = "********"
-PAGE_ONLY = frozenset({"protected_key", "protected_own_secrets", "own_secrets", "secrets_mode", "secrets_covered", "theme", "theme_light", "theme_dark", "scheme_team_mode", "font_size", "ui_scale", "worktree_mode", "render_fps",
+PAGE_ONLY = frozenset({"permission_projects", "permission_looks", "protected_key", "protected_own_secrets", "own_secrets", "secrets_mode", "secrets_covered", "theme", "theme_light", "theme_dark", "scheme_team_mode", "font_size", "ui_scale", "worktree_mode", "render_fps",
     "workspaces", "active_workspace", "default_project", "pinned_panels", "shortcuts", "own_shortcuts",
     "collapsed_workspaces", "interface_gpu", "composer_markdown", "change_card", "send_delay_ms", "background_auto_continue",
     "custom_prompts", "hidden_prompts", "active_system_prompt", "custom_themes", "custom_commands", "model_servers", "key_host", "connections", "connection", "env_key_host", "engine_ready",
@@ -392,6 +393,7 @@ class Bridge(QObject):
                 stale_background(session)
                 self.store.save(session)
             session.pop("retry", None)  # its timer went with the app
+            session.pop("server", None)
             if is_temporary(session.get("project")):
                 session["temporary"] = True
         # Until 0.11.2 a new chat begun from a temporary one took its folder for a project, and so did all the chats after it.
@@ -530,6 +532,7 @@ class Bridge(QObject):
         self.servers = model_servers.Runner(settings.directory / "servers", self.servers_event.emit)
         self.unnamed = {}  # a server taken for the chats while it starts -> (its connection, its address): server_use
         self.servers_event.connect(self.servers_changed)
+        self.server_wait = ServerWait(self)  # the chats whose server does not answer
         self.servers.recall(settings.values.get("model_servers") or [])
         for profile in settings.values.get("model_servers") or []:
             if profile.get("autostart"):
@@ -1197,6 +1200,8 @@ class Bridge(QObject):
         self.help.stopped(session)
         if session["status"] == "idle" and session.get("retry"):
             self.cancel_retry(session)
+        elif session["status"] == "idle" and session.get("server"):
+            return self.server_wait.drop(session)
         elif args.get("undo") and args["id"] in self.sent:
             return self.undo(session, process)
         elif session["status"] == "starting" and (process is None or not process.ready):
@@ -1422,6 +1427,7 @@ class Bridge(QObject):
         self.notify("settings", result)
         if covered != self.lock_desk.secret_desk.cover.state():
             self.show_anew()
+        self.server_wait.changed()
         return result
 
     def question_to_user(self, session, payload):
@@ -1683,6 +1689,7 @@ class Bridge(QObject):
         session["picked"] = picked
         session.pop("connection_gone", None)
         self.mark(session, True)
+        self.server_wait.changed()
         return picked
 
     def note_window(self, session):
@@ -2147,6 +2154,7 @@ class Bridge(QObject):
                 apply_event(session, {"type": "notice", "payload": {"key": "folderMoved", "detail": new}})
             values = self.settings.values
             values.update({key: other for key, value in values.items() if (other := moved.carried(value, old, new)) != value})
+            values["permission_projects"] = {folder if folder == "*" else moved.carried(folder, old, new): rows for folder, rows in values["permission_projects"].items()}
             for space in values["workspaces"]:  # the new one may have been in it already
                 space["folders"] = list(dict.fromkeys(space["folders"]))
             self.settings.keep()
@@ -2994,6 +3002,13 @@ class Bridge(QObject):
                 self.reply(identifier, path or None)
             elif method == "server_use":
                 self.reply(identifier, self.server_use(args))
+            elif method == "server_wait":
+                self.reply(identifier, self.server_wait.action(args))
+            elif method == "server_on_demand":
+                self.server_wait.set_on_demand(self.server_profile(args)["id"], bool(args.get("on")))
+                self.reply(identifier, self.servers_view(False))
+            elif method == "model_there":
+                self.model_there(identifier, args)
             elif method == "server_there":
                 from .services import model_servers
                 url = self.server_profile(args)["url"]
@@ -3400,6 +3415,12 @@ class Bridge(QObject):
             current["terminal"] = terminal
         return current
 
+    def options_now(self, session) -> dict:
+        """What a message of this chat would be sent with now."""
+        current = self.chosen_options(session, {})
+        self.place_options(current, session)
+        return current
+
     def place_options(self, current, session):
         current["workspace_folders"] = self.extra_folders(session)
         roots = [folder for folder in self.rule_roots(session) if folder != session["project"]]
@@ -3741,7 +3762,9 @@ class Bridge(QObject):
                 session["messages"][-2], session["messages"][-1] = session["messages"][-1], session["messages"][-2]
             self.mark(session, True)
             return session
-        held = self.hold_sent(session) if args.get("undo") else None
+        earlier = self.server_wait.earlier(session)
+        waits = not args.get("continuation") and self.server_wait.must_wait({**current, "chat": session["id"]}, bool(args.get("automatic") or args.get("scheduled") or self.unattended(session["id"])))
+        held = self.hold_sent(session) if args.get("undo") or waits else None
         rewritten = self.drop_retry(session)  # something in the messages before this one changed
         if not args.get("automatic") and not args.get("continuation"):
             self.retries.pop(session["id"], None)
@@ -3775,6 +3798,7 @@ class Bridge(QObject):
         for words in (args.get("layer_words"), "" if typed else self.layers.note(session)):
             if words:
                 prompt = words + "\n\n" + prompt
+        prompt = earlier + prompt
         session["options"] = {k: v for k, v in current.items() if k != "mcp_overrides"}
         session["updated"] = now()
         if not session["title"] and not args.get("from_chat"):
@@ -3793,72 +3817,84 @@ class Bridge(QObject):
                                         **({"skill": skill["name"]} if skill else {}),
                                         **({"command": own[0]["name"]} if own else {}),
                                         **({"scheduled": str(args["scheduled"])[:120]} if args.get("scheduled") else {})})
-        # The roles of the orchestrator write for each other: none of them begins the answer.
-        name_chat = self.settings.values["chat_titles"] and current.get("mode") != "orchestrator" and chat_titles.wanted(session)
-        # Wall-clock start, so the work timer keeps running while tools or approvals hold the model.
-        session["stats"].update(elapsed=0, tps=0, out_tok=0, turn_started=time.time())
-        session.pop("activity", None)
-        session["status"] = "starting"
-        self.mark(session, True, full=rewritten or not args.get("lean"))
-        process = self.processes.get(session["id"])
-        said = draft["events"] if draft else self.ready.message_for(session["id"])
-        running = self.process_options.get(session["id"]) if process else None
-        if running and running.get("permission_mode") != current.get("permission_mode") and self.same_engine(running, current):
-            # Started while the message was typed, before its mode was chosen: told, not started anew.
-            process.send({"type": "permission", "mode": current["permission_mode"]})
-            running["permission_mode"] = current["permission_mode"]
-        if process and self.needs_restart(self.process_options.get(session["id"]), current):
-            self.replace_process(session["id"])
-            process, said = None, []
-        if process is None:
-            process = self.start_process(session, current)
-        elif process.ready:
-            session["status"] = "running"
-        self.schemes.turn_started(session["id"])  # a team run waiting for the user goes on
-        values = self.settings.values
-        if held:
-            self.sent[session["id"]] = held
-            QTimer.singleShot(max(0, min(5000, int(args["undo"]))) + UNDO_GRACE, self, lambda: self.settle(session["id"], held["id"]))
-        shown = text if not args.get("continuation") else next((row["text"] for row in reversed(session["messages"]) if row["role"] in {"user", "steering"}), text)
-        shown = args["from_chat"]["text"] if args.get("from_chat") else shown
-        process.send({"type": "command" if typed else "send", "text": prompt,
-                      # For the turn's timeline: the words the chat shows (the engine reads more), and since when the user waits.
-                      "title": shown[:1000], "asked": session["stats"]["turn_started"],
-                      "undo": held["id"] if held else "",
-                      # Whose agent's words are in it: another chat's (chat_talk.py), for the rule of two.
-                      **({"from_chat": heard_from} if heard_from else {}),
-                      "thinking_stop": {"mode": values.get("thinking_stop_mode", "auto"), "note": values.get("thinking_stop_note", ""),
-                                        "close": values.get("thinking_stop_close", "")},
-                      "planning": bool(current.get("planning_enabled", True)),
-                      "name_chat": name_chat,
-                      # None: a turn the app starts itself keeps the system prompt the chat has.
-                      "system_prompt": str(args["system_prompt"] or "")[:20000] if "system_prompt" in args else None,
-                      "steering_wait": bool(self.settings.values.get("steering_wait", True)),
-                      "slots": self.slot_plan(session["id"]),
-                      # What the user ran in the chat's console since the agent was last told.
-                      "terminal": self.terminal_host.unseen(session["id"]),
-                      "brief": self.brief_texts(session, args),
-                      # What came to the project's library since the list in the system prompt was made, and what left it.
-                      "library": self.library.news(session, current.get("library"), current),
-                      # That the project's folder is elsewhere now: the paths said before lead nowhere.
-                      "folder_moved": session.pop("folder_moved", None),
-                      # Settings -> Generation: foreign scripts in the answer and look-alike letters in calls.
-                      "scripts": {"mode": values.get("script_guard", "off"), "scripts": values.get("script_guard_scripts") or [],
-                                  "words": str(values.get("script_guard_words") or "").split("\n"),
-                                  "way": values.get("script_guard_way", "auto")},
-                      # Settings -> Agent: a compaction's summary asked in the chat's own conversation.
-                      "compact_cache": bool(values.get("compact_through_cache", False)),
-                      # Settings -> Connection: cache marks for Claude and Qwen through OpenRouter.
-                      "cache_marks": bool(values.get("prompt_cache_marks", True)),
-                      # What a compaction keeps: standing instructions, pinned messages, the archive.
-                      "keep": self.compaction_keep(session),
-                      # Settings -> Locks -> Secrets: secrets kept from a model on someone else's server.
-                      "mask": self.mask_of(session),
-                      "guard": {key: self.settings.values.get(key) for key in GUARD_KEYS},
-                      "locks_sent": locks_sent, "locks_given": locks_given, "attended": not (args.get("scheduled") or self.unattended(session["id"])),
-                      "sampling": sampling.request_fields(current.get("sampling") or {}, current.get("sampling_extra") or "")})
-        for event in said:  # what its engine, started ahead, had to say
-            self.receive(session["id"], event)
+
+        def begin(current=current):
+            """current: other than now when the message has waited for its server, and the chat was given another one meanwhile."""
+            for row in session["messages"]:
+                self.steering_files.pop(row["id"], None)
+            session["options"] = {k: v for k, v in current.items() if k != "mcp_overrides"}
+            # The roles of the orchestrator write for each other: none of them begins the answer.
+            name_chat = self.settings.values["chat_titles"] and current.get("mode") != "orchestrator" and chat_titles.wanted(session)
+            # Wall-clock start, so the work timer keeps running while tools or approvals hold the model.
+            session["stats"].update(elapsed=0, tps=0, out_tok=0, turn_started=time.time())
+            session.pop("activity", None)
+            session["status"] = "starting"
+            self.mark(session, True, full=rewritten or not args.get("lean"))
+            process = self.processes.get(session["id"])
+            said = draft["events"] if draft else self.ready.message_for(session["id"])
+            running = self.process_options.get(session["id"]) if process else None
+            if running and running.get("permission_mode") != current.get("permission_mode") and self.same_engine(running, current):
+                # Started while the message was typed, before its mode was chosen: told, not started anew.
+                process.send({"type": "permission", "mode": current["permission_mode"]})
+                running["permission_mode"] = current["permission_mode"]
+            if process and self.needs_restart(self.process_options.get(session["id"]), current):
+                self.replace_process(session["id"])
+                process, said = None, []
+            if process is None:
+                process = self.start_process(session, current)
+            elif process.ready:
+                session["status"] = "running"
+            self.schemes.turn_started(session["id"])  # a team run waiting for the user goes on
+            values = self.settings.values
+            if held and not waits:
+                self.sent[session["id"]] = held
+                QTimer.singleShot(max(0, min(5000, int(args["undo"]))) + UNDO_GRACE, self, lambda: self.settle(session["id"], held["id"]))
+            shown = text if not args.get("continuation") else next((row["text"] for row in reversed(session["messages"]) if row["role"] in {"user", "steering"}), text)
+            shown = args["from_chat"]["text"] if args.get("from_chat") else shown
+            process.send({"type": "command" if typed else "send", "text": prompt,
+                          # For the turn's timeline: the words the chat shows (the engine reads more), and since when the user waits.
+                          "title": shown[:1000], "asked": session["stats"]["turn_started"],
+                          "undo": held["id"] if held and not waits else "",
+                          # Whose agent's words are in it: another chat's (chat_talk.py), for the rule of two.
+                          **({"from_chat": heard_from} if heard_from else {}),
+                          "thinking_stop": {"mode": values.get("thinking_stop_mode", "auto"), "note": values.get("thinking_stop_note", ""),
+                                            "close": values.get("thinking_stop_close", "")},
+                          "planning": bool(current.get("planning_enabled", True)),
+                          "name_chat": name_chat,
+                          # None: a turn the app starts itself keeps the system prompt the chat has.
+                          "system_prompt": str(args["system_prompt"] or "")[:20000] if "system_prompt" in args else None,
+                          "steering_wait": bool(self.settings.values.get("steering_wait", True)),
+                          "slots": self.slot_plan(session["id"]),
+                          # What the user ran in the chat's console since the agent was last told.
+                          "terminal": self.terminal_host.unseen(session["id"]),
+                          "brief": self.brief_texts(session, args),
+                          # What came to the project's library since the list in the system prompt was made, and what left it.
+                          "library": self.library.news(session, current.get("library"), current),
+                          # That the project's folder is elsewhere now: the paths said before lead nowhere.
+                          "folder_moved": session.pop("folder_moved", None),
+                          # Settings -> Generation: foreign scripts in the answer and look-alike letters in calls.
+                          "scripts": {"mode": values.get("script_guard", "off"), "scripts": values.get("script_guard_scripts") or [],
+                                      "words": str(values.get("script_guard_words") or "").split("\n"),
+                                      "way": values.get("script_guard_way", "auto")},
+                          # Settings -> Agent: a compaction's summary asked in the chat's own conversation.
+                          "compact_cache": bool(values.get("compact_through_cache", False)),
+                          # Settings -> Connection: cache marks for Claude and Qwen through OpenRouter.
+                          "cache_marks": bool(values.get("prompt_cache_marks", True)),
+                          # What a compaction keeps: standing instructions, pinned messages, the archive.
+                          "keep": self.compaction_keep(session),
+                          # Settings -> Locks -> Secrets: secrets kept from a model on someone else's server.
+                          "mask": self.mask_of(session),
+                          "guard": {key: self.settings.values.get(key) for key in GUARD_KEYS},
+                          "locks_sent": locks_sent, "locks_given": locks_given, "attended": not (args.get("scheduled") or self.unattended(session["id"])),
+                          "sampling": sampling.request_fields(current.get("sampling") or {}, current.get("sampling_extra") or "")})
+            for event in said:  # what its engine, started ahead, had to say
+                self.receive(session["id"], event)
+        if waits:
+            self.steering_files[session["messages"][-1]["id"]] = sent_with
+            self.server_wait.hold(session, current, begin, prompt, held)
+        else:
+            self.server_wait.held.pop(session["id"], None)
+            begin()
         return session
 
     def research_sources(self, session):
@@ -3997,9 +4033,12 @@ class Bridge(QObject):
             return
         session["messages"].remove(message)
         self.mark(session, True)
-        # Back into the field as it was written: the project's files by path, the pictures and the
-        # dropped files by their contents (the page keeps those itself until a message is sent).
-        sent_with = self.steering_files.pop(identifier, None) or {}
+        self.reply(rpc, {"ok": True, **self.as_written(message)})
+
+    def as_written(self, message) -> dict:
+        """A message no model has read, back into its field as it was written: the project's files by path, the pictures and the dropped
+        files by their contents (the page keeps those itself until a message is sent)."""
+        sent_with = self.steering_files.pop(message["id"], None) or {}
         images, files = [], []
         for row in sent_with.get("images") or []:
             data = self.data_url(row["path"])
@@ -4009,9 +4048,23 @@ class Bridge(QObject):
             data = self.data_url(row["path"], "application/octet-stream")
             if data:
                 files.append({"name": row["name"], "size": row["size"], "data": data})
-        self.reply(rpc, {"ok": True, "text": message.get("text", ""), "images": images, "files": files,
-                         "points": page_points.returned(message.get("points")),
-                         "attachments": [row for row in message.get("attachments") or [] if not row.get("copy")]})
+        return {"text": message.get("text", ""), "images": images, "files": files, "points": page_points.returned(message.get("points")),
+                "attachments": [row for row in message.get("attachments") or [] if not row.get("copy")]}
+
+    def give_back(self, session, held) -> dict:
+        """The messages that waited for their server come back to the field, together; a chat they began goes with them."""
+        sid, new = session["id"], [row for row in session["messages"][len(held["chat"]["messages"]):] if row["role"] == "user"]
+        rows = [self.as_written(row) for row in new]
+        written = {"text": "\n\n".join(row["text"] for row in rows if row["text"]), **{key: [one for row in rows for one in row[key] or []] for key in ("images", "files", "points", "attachments")}}
+        if held["fresh"]:
+            self.fresh_sessions.add(sid)
+            session["messages"] = []
+            return {**self.withdraw(session, self.processes.get(sid)), "written": written}
+        session.update(held["chat"], status="idle")
+        self.help.returned(session, held["offer"])
+        self.mark(session, True)
+        self.queue.chat_finished(sid, stopped=True)
+        return {"withdrawn": True, "deleted": False, "written": written}
 
     # Writing to a subagent while it works (Settings -> Subagents) ---------------------------------
     def subagent_send(self, args):
@@ -4403,7 +4456,9 @@ class Bridge(QObject):
             if chosen else None
 
     def after_network_failure(self, session, failure):
-        """True when the turn starts again by itself (a retry, or the fallback model)."""
+        """True when the turn starts again by itself (its server comes back, a retry, or the fallback model)."""
+        if self.server_wait.fell(session, failure):
+            return True
         values, sid = self.settings.values, session["id"]
         made = self.retries.get(sid, 0)
         if values.get("auto_retry_enabled", True) and made < int(values.get("auto_retry_attempts", 3)):
@@ -4798,7 +4853,7 @@ class Bridge(QObject):
         """Whether something goes on that would be lost with the app: a chat or what it left running, a project's check, a turn that
         will be tried again, the queue, a scheme, an action shown once, the download of a model."""
         return any(self.activity_counts().values()) or bool(self.checks.running or self.shown.runs or self.pending_background or self.pending_steering) \
-            or any(row.get("retry") for row in self.sessions.values()) or self.queue.run["state"] == "running" \
+            or any(row.get("retry") or row.get("server", {}).get("url") for row in self.sessions.values()) or self.queue.run["state"] == "running" \
             or any(run["status"] in GOING for run in self.schemes.runs.values()) or (self.own_model.job() or {}).get("state") == "running"
 
     def set_bookmark(self, args):
@@ -4817,8 +4872,17 @@ class Bridge(QObject):
     def servers_changed(self):
         """A server answered, ended or was stopped: the page's cards follow."""
         self.notify("servers", self.servers_view(False))
+        self.server_wait.look()
         for identifier in [row for row in self.unnamed if self.servers.state(row)["state"] == "ready"]:
             self.name_model(*self.unnamed.pop(identifier))
+
+    def model_there(self, identifier, args):
+        """Whether anybody is at the address of the model the chat works with; only the user's own servers are asked. None: it is not one of them."""
+        from .services import model_servers
+        url, _key = self.server_of(self.sessions.get(str(args.get("id") or "")))
+        if not near(url):
+            return self.reply(identifier, None)
+        self.background(identifier, lambda: {"there": model_servers.listens(url), "address": "{}:{}".format(*place(url))})
 
     def server_profile(self, args):
         profile = next((row for row in self.settings.values["model_servers"] if row["id"] == args.get("id")), None)
@@ -6151,6 +6215,8 @@ class Bridge(QObject):
             self.program_hub.engine_gone(identifier)
         if event["type"] == "error" and NETWORK_ERROR.search(str(event.get("payload") or "")):
             self.network_failed[identifier] = str(event.get("payload") or "")[:300]
+        elif event["type"] == "error":
+            self.server_wait.said[identifier] = str(event.get("payload") or "")[:1000]
         if event["type"] == "question" and isinstance(event.get("payload"), dict):
             timeout = int(self.settings.values.get("ask_user_timeout", 0) or 0)
             if event["payload"].get("timeout"):
@@ -6252,6 +6318,9 @@ class Bridge(QObject):
                 retrying = self.after_network_failure(session, failure)
             elif not session["messages"] or not session["messages"][-1].get("interrupted"):
                 self.retries.pop(identifier, None)  # it went through
+            refusal = self.server_wait.said.pop(identifier, "")
+            if refusal and not failure:
+                self.server_wait.refused(session, refusal)
         if event["type"] == "worker_exit":
             self.talk.engine_gone(identifier)
         if event["type"] == "turn_finished" and not retrying or event["type"] == "worker_exit":

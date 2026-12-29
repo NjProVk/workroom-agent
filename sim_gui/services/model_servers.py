@@ -85,6 +85,8 @@ def clean(rows) -> list[dict]:
             # Run once the server answers: loading a model into a server that starts without one.
             "ready_command": " ".join(str(row.get("ready_command") or "").split())[:2000],
             "autostart": bool(row.get("autostart")), "keep": bool(row.get("keep")),
+            # Started by the first message that needs it (sim_gui/server_wait.py).
+            "on_demand": bool(row.get("on_demand")),
             # Whether the command is the user's own, or written from the fields each time they change.
             "manual": bool(row.get("manual", True)),
             "fields": {key: str(fields.get(key) or "").strip()[:1000] for key in FIELDS}})

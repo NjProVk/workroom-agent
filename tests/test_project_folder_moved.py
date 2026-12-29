@@ -62,6 +62,7 @@ def desk(repo, tmp_path, monkeypatch):  # noqa: F811
     shelf.add_file(repo / "app.py")
     read_all(shelf)
     values = bridge.settings.values
+    values["permission_projects"] = {old: ["run_command(npm test *)"], "*": ["run_command(make)"]}
     values.update(workspaces=[{"id": "w1", "name": "Shop", "folders": [old, str(tmp_path)]}], schedules=[{"id": "s1", "folder": old, "text": "look"}])
     bridge.queue.tasks[:] = [{"id": "q1", "text": "later", "folder": old, "status": "waiting", "chat": "", "run": "", "created": 1.0}]
     bridge.store.keep_note({"id": "n1", "made": "2026-12-20", "text": "mine", "project": old, "everywhere": False})
@@ -106,6 +107,7 @@ def test_all_that_was_bound_to_the_folder_goes_on_in_the_new_one(desk, tmp_path)
     assert doc["source"] == str(Path(new, "app.py")) and bridge.library.shelf(new).by_words("one")
     values = bridge.settings.values
     assert values["default_project"] == new and values["workspaces"][0]["folders"] == [new, str(tmp_path)] and values["schedules"][0]["folder"] == new
+    assert values["permission_projects"] == {new: ["run_command(npm test *)"], "*": ["run_command(make)"]}
     assert bridge.queue.tasks[0]["folder"] == new and bridge.store.notes()[0]["project"] == new
     # git finds the way to the chat's own branch, and back.
     root = chats[2]["worktree"]["root"]

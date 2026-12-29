@@ -416,7 +416,7 @@ class ScreenAsk(QObject):
         text, error, stopped = self.answer_of(session)
         if session.get("question"):
             self.finish(text, self.words("screenAsksYou"))
-        elif session["status"] == "idle" and not session.get("retry"):
+        elif session["status"] == "idle" and not session.get("retry") and not session.get("server", {}).get("url"):
             copied = text and self.kind == "Text" and not stopped
             if copied:
                 QGuiApplication.clipboard().setText(text)

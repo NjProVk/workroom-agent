@@ -896,8 +896,10 @@
       node.classList.toggle("hidden", !told);
       node.classList.toggle("cloud", own === false);
       if (!told) continue;
-      node.title = t(own ? "localModelHelp" : "cloudModelHelp");
-      (node.querySelector("[data-model-words]") || node).textContent = t(own ? "localModel" : "cloudModel");
+      const away = own && serverCard.away();
+      node.classList.toggle("away", !!away);
+      node.title = away ? filled("modelSilentHelp", { address: away }) : t(own ? "localModelHelp" : "cloudModelHelp");
+      (node.querySelector("[data-model-words]") || node).textContent = t(away ? "modelSilent" : own ? "localModel" : "cloudModel");
     }
   }
 
@@ -1573,6 +1575,11 @@
     changed: () => setup.ownChanged() });
   const modelServers = ModelServers.create({ state, rpc, t, escape, icon, toast, ask, applySettings, renderSettings, own: ownModel,
     openSettings: (tab) => (state.settingsDraft ? showSettingsTab(tab) : instead(() => settingsModal(tab))) });
+  const serverCard = ServerCard.create({ state, rpc, t, escape, icon, filled, toast, duration: (seconds) => duration(seconds), servers: modelServers, chooseModel: () => modelMenu($("#model-button")),
+    openSettings: async (tab, server) => {
+      await instead(() => settingsModal(tab));
+      if (server) $(`.server-card[data-server="${CSS.escape(server)}"]`)?.scrollIntoView({ block: "center" });
+    }, back: (id, result) => takenBack(id, result, result.written), placeChanged: () => renderModelPlace() });
   const schedulePage = Schedules.create({ state, rpc, t, escape, icon, renderSettings, toast });
   const personalPages = Personal.create({ state, rpc, t, escape, icon, renderSettings, toast, pages: () => SETTINGS_GROUPS.flatMap(([, tabs]) => shownTabs(tabs).map(([tab]) => tab)) });
   /* Settings from the app (a profile applied, a file taken in): the page follows, and an open Settings window
@@ -2456,6 +2463,7 @@
     }
     if (shown !== !!question) resizePrompt(); // the message box keeps to a line while a card waits (short windows)
     else if (other) renderComposer(); // the keys of this card
+    serverCard.render();
   }
   function drawQuestion(target, question) {
     if (question.kind === "hunks") {
@@ -3113,8 +3121,11 @@
     const id = state.current?.id;
     if (!id) return;
     const result = await rpc("cancel", { id, ...(undo ? { undo: true } : {}) });
+    if (result?.withdrawn) takenBack(id, result, result.written || (state.lastSent?.session === id ? state.lastSent : null), undo);
+  }
+  /* The app took a message back before any model has read it: its words return to the field, a chat it made is gone. */
+  function takenBack(id, result, sent, undo = null) {
     if (!result?.withdrawn) return;
-    const sent = state.lastSent?.session === id ? state.lastSent : null;
     if (result.deleted) {
       state.sessions = result.sessions || state.sessions.filter((session) => session.id !== id);
       if (state.current?.id === id) {
@@ -6534,6 +6545,9 @@
           toast(t("localAddressSaved"));
           break;
         }
+        case "server-wait":
+          await serverCard.handle(button.dataset.act, button);
+          break;
         case "allow-here": {
           const question = pressedQuestion(button);
           if (!question) break;

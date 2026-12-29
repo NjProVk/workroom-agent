@@ -10,6 +10,8 @@ import json
 import re
 from statistics import median
 
+from sim_gui import server_said
+
 from .field import Field
 from .keys import Key
 from .markdown import Answer
@@ -89,6 +91,16 @@ class Digits:
         return ("✓", "g") if number == self.chosen else (DIGITS[number], "b" if self.chosen is None else "d")
 
 
+def of_server(t, chat: dict) -> dict | None:
+    """A chat whose model server does not answer, as a question with what can be done about it: the window has a card for it."""
+    card = chat.get("server")
+    if not card:
+        return None
+    words = server_said.said(t, card)
+    return {"id": f"server-{card['state']}-{card.get('since')}", "kind": "server", "choices": words["choices"],
+            "view": {"title": words["title"], "rows": [], "notes": [one_line(note, 400) for note in words["notes"]], "options": {}}}
+
+
 class Asking(Digits):
     def __init__(self, words, question: dict, folder: str, now: float, hand: Hand | None = None, wanted: bool = False):
         """wanted: the user has asked for it just now, by the digit before."""
@@ -113,6 +125,9 @@ class Asking(Digits):
             count = len((question.get("hunks") or {}).get("items") or [])
             return [(t("hunkAcceptAll"), "", ("answer", self.review(range(count)))), (t("hunkRejectAll"), "", ("answer", self.review([]))),
                     *([(t("askOneByOne"), "", ("pieces",))] if count > 1 else [])]
+
+        if self.kind == "server":
+            return [(words, "", ("server", act)) for act, words in question["choices"]]
 
         def rows(*given):
             return [(t(key), "", ("answer", value)) for value, key in given if key]
@@ -189,7 +204,7 @@ class Asking(Digits):
 
     # The keys ----------------------------------------------------------------------------------------------------------------
     def press(self, key: Key, now: float) -> tuple | None:
-        """What is to be done: ("answer", value), ("allow_here",), ("allow_lasting", where), ("accept_edits",), ("mcp_allow",), ("address",), ("stop",), ("before",);
+        """What is to be done: ("answer", value), ("allow_here",), ("allow_lasting", where), ("server", action), ("accept_edits",), ("mcp_allow",), ("address",), ("stop",), ("before",);
         ("draft", keys) for the message, no word of which is lost; None: nothing, or what this card does itself."""
         if key.name == "pgup" and not (self.at and self.field is None):
             return "before",

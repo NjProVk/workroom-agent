@@ -32,6 +32,7 @@ from urllib.parse import parse_qs, urlparse
 from PySide6.QtCore import QObject, Signal
 
 from . import i18n, task_queue
+from .server_said import said
 from .engine.subagent_questions import at_computer
 from .services import own_port, points
 
@@ -355,7 +356,13 @@ class PhoneServer(QObject):
         session = self.session(data.get("id"))
         bridge = self.bridge
         if name == "answer":
-            question = session.get("question")
+            question, server = session.get("question"), session.get("server")
+            if server and not question and data.get("question") == self.server_card(session)["id"]:
+                act = next((act for act, words in said(self.settings.text, server)["choices"] if words == data.get("value")), None)
+                if act is None:
+                    raise ValueError(self.settings.text("shownPickButton"))
+                bridge.server_wait.action({"id": session["id"], "action": act})
+                return 200, self.chat(self.bridge.sessions[session["id"]]) if session["id"] in bridge.sessions else {"ok": True}, ""
             if not question or question.get("id") != data.get("question"):
                 raise ValueError(self.settings.text("phoneQuestionGone"))
             if at_computer(question):
@@ -428,6 +435,8 @@ class PhoneServer(QObject):
         question = session.get("question")
         if question and (session.get("status") == "waiting" or question.get("subagent_id")):
             return "waiting"
+        if session.get("server"):  # its model server does not answer (server_wait.py)
+            return "working" if session["server"]["state"] == "starting" else "waiting"
         if session.get("status") in {"running", "starting"} or session.get("background_running") or any(
                 agent.get("status") == "running" for agent in (session.get("subagents") or {}).values()):
             return "working"
@@ -437,6 +446,12 @@ class PhoneServer(QObject):
         if answer.get("cancelled"):
             return "stopped"
         return "done" if answer.get("complete") else "idle"
+
+    def server_card(self, session) -> dict:
+        card = session["server"]
+        words = said(self.settings.text, card)
+        return {"id": f"server-{card['state']}-{card['since']}", "kind": "choice", "title": words["title"], "rows": [], "notes": words["notes"], "plan": "", "diff": [],
+                "options": [label for _act, label in words["choices"]], "local_only": False}
 
     def chats(self) -> list[dict]:
         now, rows = time.time(), []
@@ -451,7 +466,7 @@ class PhoneServer(QObject):
             rows.append({"id": session["id"], "title": session.get("title") or "", "state": state, "updated": ended,
                          "project": "" if session.get("temporary") else Path(session["project"]).name,
                          "steps": task_queue.steps(session) if state == "working" else 0,
-                         "question": task_queue.asked(question)["title"] if question and state == "waiting" else ""})
+                         "question": task_queue.asked(question)["title"] if question and state == "waiting" else self.server_card(session)["title"] if session.get("server") else ""})
         order = {"waiting": 0, "working": 1}
         rows.sort(key=lambda row: (order.get(row["state"], 2), -row["updated"]))
         return rows[:CHATS]
@@ -483,6 +498,8 @@ class PhoneServer(QObject):
                     "plan": task_queue.plan_text(question, 6000), "diff": task_queue.change_lines(question, 2000, blank=True),
                     "options": [str(option)[:200] for option in (question.get("options") or [])[:6]],
                     "local_only": at_computer(question)}
+        elif session.get("server"):
+            card = self.server_card(session)
         errors = [block.get("text") for block in blocks if block.get("type") == "error"]
         # A turn's files put back (from here or on the computer): which ones.
         reverted = next((str(block.get("detail") or "") for block in reversed(blocks)

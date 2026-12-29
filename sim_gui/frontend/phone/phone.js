@@ -200,14 +200,16 @@
         choice.addEventListener("click", () => reply(option));
         box.append(choice);
       }
-      const field = el("input", "", "", { placeholder: t("answerPlaceholder"), "aria-label": t("answerPlaceholder") });
-      field.value = state.drafts[card.id] || "";
-      field.addEventListener("input", () => { state.drafts[card.id] = field.value; });
-      const write = el("button", "primary", t("answer"));
-      write.addEventListener("click", () => {
-        if (field.value.trim()) reply(field.value);
-      });
-      buttons.append(field, write);
+      if (card.kind !== "choice") { // else the chat's model server does not answer, and only one of these can be done about it
+        const field = el("input", "", "", { placeholder: t("answerPlaceholder"), "aria-label": t("answerPlaceholder") });
+        field.value = state.drafts[card.id] || "";
+        field.addEventListener("input", () => { state.drafts[card.id] = field.value; });
+        const write = el("button", "primary", t("answer"));
+        write.addEventListener("click", () => {
+          if (field.value.trim()) reply(field.value);
+        });
+        buttons.append(field, write);
+      }
     }
     // What is asked is there to be read: for its first second it takes no answer, from a finger that was on its way elsewhere.
     // Who writes into it has read it.

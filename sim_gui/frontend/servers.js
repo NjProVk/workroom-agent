@@ -158,6 +158,25 @@ window.ModelServers = (function modelServers() {
         redraw();
       } }]);
     }
+    /* From the card in a chat: what a server writes, and a new entry for one that is started by hand so far. */
+    async function showLog(id) {
+      await openSettings("servers");
+      await output(id);
+      redraw();
+      $("[data-server-log]")?.scrollIntoView({ block: "nearest" });
+    }
+    async function writeDown(url) {
+      await openSettings("servers");
+      const port = /:(\d+)/.exec(String(url).replace(/^https?:/, ""))?.[1] || "";
+      const engine = Object.keys(ENGINES).find((name) => String(ENGINES[name].port) === port && name !== "strata") || "llamacpp";
+      editing = fresh(engine);
+      if (port) editing.fields.port = port;
+      rebuild();
+      if (byHand(editing)) editing.url = url;
+      touched = true;
+      renderSettings();
+      $("#server-name")?.focus();
+    }
     const stateOf = (id) => view.servers.find((row) => row.id === id)?.state;
     /* "Use for chats" of a server that does not run: it is started with them, at the user's word. False: left as it is. */
     async function wake(id) {
@@ -196,7 +215,9 @@ window.ModelServers = (function modelServers() {
         button("server-log", "terminal", "launchLog") + button("server-use", "check", "launchUse") +
         button("server-edit", "edit", "promptEdit") + button("server-delete", "trash", "promptDelete") + `</span></div>` +
         (shown && shown.id === row.id
-          ? `<pre class="server-log" data-server-log>${escape(shown.text || t("launchLogEmpty"))}</pre>` : "") + `</div>`;
+          ? `<pre class="server-log" data-server-log>${escape(shown.text || t("launchLogEmpty"))}</pre>` : "") +
+        `<div class="server-by-itself"><input class="switch" type="checkbox" id="server-on-demand-${escape(row.id)}" data-server-on-demand="${escape(row.id)}"${row.on_demand ? " checked" : ""}>` +
+        `<label for="server-on-demand-${escape(row.id)}">${escape(t("launchOnDemand"))}</label><small>${escape(t("launchOnDemandHelp"))}</small></div></div>`;
     }
 
     const input = (id, label, value, help = "", attributes = "") =>
@@ -493,6 +514,16 @@ window.ModelServers = (function modelServers() {
       }
     }
 
+    document.addEventListener("change", async (event) => {
+      const { serverOnDemand: id } = event.target.dataset || {};
+      if (!id) return;
+      try {
+        update(await rpc("server_on_demand", { id, on: event.target.checked }));
+      } catch (error) {
+        event.target.checked = !event.target.checked;
+        toast(error.message, true);
+      }
+    });
     /* Another engine chosen in the editor: its fields and its first preset, and its usual address. */
     document.addEventListener("change", (event) => {
       if (!editing || !$("#server-editor")) return;
@@ -716,7 +747,7 @@ window.ModelServers = (function modelServers() {
       return true;
     }
 
-    return { page, handle, update, capture: read, flush, unsaved: () => !!editing && touched, reset: () => {
+    return { page, handle, update, showLog, writeDown, capture: read, flush, unsaved: () => !!editing && touched, reset: () => {
       editing = null; touched = false; shown = null; looked = ""; view.loaded = false;
       own.reset();
       Object.assign(found, { key: "", data: null, picked: "", strata: null, loading: false });

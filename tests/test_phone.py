@@ -350,3 +350,18 @@ def test_a_port_another_program_answers_at_is_not_taken_for_ones_own(tmp_path, m
     finally:
         stranger.server_close()
         bridge.close()
+
+
+def test_a_phone_starts_the_server_a_message_waits_for(phone_app, monkeypatch):
+    app, bridge, session, port, call, pair = phone_app
+    key, sid, did = pair(), session["id"], []
+    session.update(status="idle", server={"state": "off", "id": "qwen", "name": "Qwen", "address": "127.0.0.1:8080", "url": "http://127.0.0.1:8080/v1", "since": 5.0, "held": True})
+    monkeypatch.setattr(bridge.server_wait, "action", lambda args: did.append(args) or {"ok": True})
+    assert [(row["state"], row["question"]) for row in call("GET", "/api/chats", cookie=key)["json"]["chats"]] == [("waiting", "Сервер «Qwen» не запущен")]
+    card = call("GET", "/api/chat?id=" + sid, cookie=key)["json"]["question"]
+    assert card["kind"] == "choice" and card["options"] == ["Запустить и отправить", "Не отправлять"] and "уйдёт само" in card["notes"][0]
+    assert call("POST", "/api/answer", {"id": sid, "question": card["id"], "value": "anything else"}, cookie=key)["status"] != 200 and did == []
+    assert call("POST", "/api/answer", {"id": sid, "question": card["id"], "value": card["options"][0]}, cookie=key)["status"] == 200
+    assert did == [{"id": sid, "action": "start"}]
+    session["server"]["state"] = "starting"
+    assert call("GET", "/api/chats", cookie=key)["json"]["chats"][0]["state"] == "working"

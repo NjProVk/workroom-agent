@@ -2830,6 +2830,66 @@ details:not([open])::details-content {
 .menu-item.permit:hover svg:last-child {
   color: var(--danger);
 }
+/* The chat's model server does not answer (server_card.js). */
+#server-card .question-body p {
+  margin: 0 0 8px;
+}
+#server-card .question-body p:last-child {
+  margin-bottom: 0;
+}
+.server-address code,
+.server-last {
+  color: var(--muted);
+  font-family: var(--mono, ui-monospace, Consolas, monospace);
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.server-last {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: var(--hover);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.server-line {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--muted);
+  font-family: var(--mono, ui-monospace, Consolas, monospace);
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.server-line .spinner {
+  flex: none;
+}
+.server-line > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.server-note {
+  color: var(--muted);
+}
+/* A server that is started when it is needed: the switch, its words, and under them where to find it again. */
+.server-by-itself {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 3px 10px;
+  margin-top: 10px;
+}
+.server-by-itself small {
+  grid-column: 2;
+  color: var(--muted);
+}
+.server-by-itself .link-button,
+.server-note .link-button {
+  font-size: inherit;
+}
+[data-model-place].away .status-dot {
+  background: var(--subtle);
+}
 /* What a menu's choices have in common, under them. */
 .menu-note {
   margin: 5px 9px 4px;

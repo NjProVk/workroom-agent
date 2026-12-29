@@ -627,6 +627,18 @@
         case "servers_state":
           result = { servers: window.__fixture.servers || [], gpu: window.__fixture.gpu || [] };
           break;
+        case "server_wait":
+          result = { ok: true };
+          break;
+        case "model_there":
+          result = null;
+          break;
+        case "server_on_demand": {
+          const server = (window.__fixture.servers || []).find((row) => row.id === args.id);
+          server.on_demand = args.on;
+          result = { servers: window.__fixture.servers || [] };
+          break;
+        }
         case "server_save": {
           const rows = (window.__fixture.servers = window.__fixture.servers || []);
           const profile = { ...args.profile, id: args.profile.id || "server-" + (rows.length + 1), state: "stopped",

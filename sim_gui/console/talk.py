@@ -15,7 +15,7 @@ import time
 import base64
 
 from . import tty
-from .asking import TOO_SOON, Asking, Hand, Pick, rule
+from .asking import TOO_SOON, Asking, Hand, Pick, of_server, rule
 from .chats import Chats
 from .commands import Menu, slash
 from .field import Field
@@ -345,7 +345,7 @@ class Talk:
         self.rights = (chat.get("options") or {}).get("permission_mode") or self.rights
         if self.known and self.model_of(chat) != self.model:  # it was changed in the window, or on another terminal
             self.where()
-        question = chat.get("question")
+        question = chat.get("question") or of_server(self.words, chat)
         if (question or {}).get("id") != (self.asking.question["id"] if self.asking else None):
             self.asking = Asking(self.words, question, chat.get("project") or self.folder, self.clock(), self.hand, wanted=self.reason and question.get("purpose") == "deny_reason") if question else None
             self.reason = False
@@ -664,14 +664,14 @@ class Talk:
 
     def stop(self) -> None:
         chat = self.chats.open or {}
-        if self.working() or chat.get("retry"):
+        if self.working() or chat.get("retry") or chat.get("server"):
             self.ask("cancel", self.stopped, id=chat["id"])
 
     def stopped(self, result, refused) -> None:
         if refused:
             return self.refuse(refused)
         if isinstance(result, dict) and result.get("withdrawn"):  # it had not reached the model: the message is the user's again
-            self.give_back(self.sent)
+            self.give_back((result.get("written") or {}).get("text") or self.sent)  # several may have waited for their server together
             self.say(self.words("consoleTakenBack"))
             if result.get("deleted"):  # and so is the chat that was made for it
                 self.chats.show(None)
@@ -723,6 +723,8 @@ class Talk:
             self.ask("allow_here", self.answered, **about)
         elif kind == "allow_lasting":
             self.ask("allow_lasting", self.answered, **about, where=act[1])
+        elif kind == "server":
+            self.ask("server_wait", self.stopped if act[1] == "drop" else self.answered, id=chat, action=act[1])
         elif kind == "accept_edits":
             if chat == (self.chats.open or {}).get("id"):
                 self.set_rights("acceptEdits")
