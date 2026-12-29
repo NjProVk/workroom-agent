@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 
+from . import numbering
 from .keys import Key
 from .text import bare, cell
 
@@ -16,6 +17,7 @@ class Field:
         self.column = None   # where up and down want to stand, over lines that are shorter
         self.taken = ""      # what Ctrl+K, Ctrl+U and Ctrl+W took: Ctrl+Y puts it in
         self.undone, self.redone, self.doing = [], [], ""
+        self.marked = None   # the words and the cursor as a new item of a list left them: Backspace takes its mark whole
         self.past, self.place, self.draft = [], None, ""  # the messages sent before, the oldest first; where among them; what was being written
 
     def put(self, text: str = "", at: int | None = None) -> None:
@@ -41,12 +43,14 @@ class Field:
         if name in ("text", "paste"):
             self.insert(bare(key.text), name == "paste")
         elif name == "enter" and self.text[:self.at].endswith("\\"):  # where a terminal does not tell Shift+Enter from Enter
-            self.remember("insert")
-            self.text, self.place = self.text[:self.at - 1] + "\n" + self.text[self.at:], None
+            self.new_line(1)
         elif name in ("enter", "ctrl-enter"):
             return "send"
         elif name in ("alt-enter", "shift-enter"):
-            self.insert("\n", True)
+            self.new_line()
+        elif name == "backspace" and self.marked == (self.text, self.at):
+            self.remember("paste")
+            (self.text, self.at), self.place = numbering.without(self.text, self.at), None
         elif action := ACTIONS.get(name):
             action(self)
         elif name in ("up", "down"):
@@ -63,6 +67,12 @@ class Field:
         self.remember("paste" if whole else "insert")
         self.doing = "space" if words[-1].isspace() else self.doing  # the next word is one more step
         self.text, self.at, self.place = self.text[:self.at] + words + self.text[self.at:], self.at + len(words), None
+
+    def new_line(self, instead: int = 0) -> None:
+        """instead: how many signs before the cursor asked for it and go."""
+        self.remember("paste")
+        self.text, self.at, marked = numbering.new_line(self.text[:self.at - instead] + self.text[self.at:], self.at - instead)
+        self.place, self.marked = None, (self.text, self.at) if marked else None
 
     def remember(self, doing: str) -> None:
         """What is typed one after another is undone at once, up to a space; a paste and a word taken away by themselves."""
