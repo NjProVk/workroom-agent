@@ -98,7 +98,8 @@ STUCK = r"""() => {
   const mark = (node) => node.localName + (node.id ? '#' + node.id : [...node.classList].slice(0, 2).map((name) => '.' + name).join(''));
   const shows = (node) => node.checkVisibility({ opacityProperty: true, visibilityProperty: true });
   const root = [...document.querySelectorAll('#modal-root .modal, #modal-root .settings-confirm')].pop() || document.body, words = [];
-  const onTop = (box, node) => { const at = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2); return !!at && (node.contains(at) || at.contains(node)); };
+  // Seen where it stands: not scrolled away, and no line of a long text folded under "Show more".
+  const onTop = (box, node) => { const at = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2); return !!at && node.contains(at); };
   for (const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); walk.nextNode();) {
     const text = walk.currentNode, at = text.parentElement;
     if (!text.data.trim() || !at || !shows(at) || at.closest('button, select, textarea, script, style, .btn, [aria-hidden=true]')) continue;

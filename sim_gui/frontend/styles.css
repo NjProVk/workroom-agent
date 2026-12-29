@@ -6479,6 +6479,7 @@ textarea.mono {
   display: inline-flex;
   align-items: baseline;
   gap: 6px;
+  min-height: 24px;
   cursor: pointer;
 }
 /* In the middle of the small letters, which stand below the middle of their line. */

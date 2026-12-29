@@ -8,6 +8,7 @@ playwright = pytest.importorskip("playwright.sync_api")
 from playwright.sync_api import expect  # noqa: E402
 
 from test_frontend import ROOT, page  # noqa: F401,E402 (fixture)
+from test_interface_additions import setting  # noqa: E402
 from test_own_keys_page import begin  # noqa: E402
 
 WORDS = {path.stem: json.loads(path.read_text(encoding="utf-8"))["searchAlso"] for path in sorted((ROOT / "sim_gui/frontend/locales").glob("*.json"))}
@@ -83,6 +84,7 @@ def test_marks_over_letters_may_be_left_out_and_count_when_typed(page):  # noqa:
 
 def test_every_entry_is_of_something_there_is(page):  # noqa: F811
     """An entry whose setting was renamed would silently find nothing."""
+    setting(page, api_provider="openrouter")  # what is said of its companies stands on the page only with it
     page.locator('[data-action="session"]').first.click()
     missing = [name for name, said in WORDS["ru"].items() if name not in in_settings(page, " ".join(said.split()[:2]))]
     assert sorted(missing) == ["export", "new"]  # commands of the palette
