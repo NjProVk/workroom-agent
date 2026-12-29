@@ -99,8 +99,8 @@ def test_a_screenshot_goes_into_the_message(page):  # noqa: F811
     page.evaluate("(data) => { window.__fixture.screenPicked = { name: 'screen.png', data }; }", DOT)
     page.locator('[data-action="add-menu"]').click()
     rows = page.locator("#popover .menu-item")
-    expect(rows).to_have_count(2)
-    assert rows.evaluate_all("(nodes) => nodes.map((node) => node.getAttribute('role'))") == ["menuitem"] * 2
+    expect(rows).to_have_count(3)
+    assert rows.evaluate_all("(nodes) => nodes.map((node) => node.getAttribute('role'))") == ["menuitem"] * 3
     rows.filter(has_text="Снимок экрана").click()
     expect(page.locator("#attachments .image-chip")).to_have_count(1)
     expect(page.locator("#prompt")).to_be_focused()

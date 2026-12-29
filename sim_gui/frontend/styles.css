@@ -5175,6 +5175,14 @@ body.scrollbar-drag iframe {
   flex: 1;
   min-width: 0;
 }
+.subagent-compose-row:has(> .code-offer:not([hidden])) {
+  flex-wrap: wrap;
+}
+.subagent-compose-row > .code-offer {
+  order: 1;
+  flex-basis: 100%;
+  margin: 0;
+}
 .subagent-compose textarea {
   width: 100%;
   display: block;
