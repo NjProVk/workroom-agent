@@ -8,7 +8,7 @@
   "waitNext": "التالي {key}",
   "waitMore": "و{count} أخرى",
   "waitFewer": "أقل",
-  "waitAlso": "{count} أخرى تنتظر · التالي {key}",
+  "waitAlso": "تنتظر أيضًا: {count} · التالي {key}",
   "wantsAllow": "السماح: {what}",
   "wantsChange": "السماح بالتغيير: {what}",
   "wantsAnswer": "سؤال: {what}",

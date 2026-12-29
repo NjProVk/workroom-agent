@@ -8,7 +8,7 @@
   "waitNext": "наступний {key}",
   "waitMore": "і ще {count}",
   "waitFewer": "згорнути",
-  "waitAlso": "Ще {count} чекають · наступний {key}",
+  "waitAlso": "Ще чекають: {count} · наступний {key}",
   "wantsAllow": "дозволити: {what}",
   "wantsChange": "дозволити зміну: {what}",
   "wantsAnswer": "запитання: {what}",

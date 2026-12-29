@@ -8,7 +8,7 @@
   "waitNext": "अगला {key}",
   "waitMore": "और {count}",
   "waitFewer": "कम दिखाएँ",
-  "waitAlso": "{count} और इंतज़ार में · अगला {key}",
+  "waitAlso": "और इंतज़ार में: {count} · अगला {key}",
   "wantsAllow": "अनुमति दें: {what}",
   "wantsChange": "बदलाव की अनुमति: {what}",
   "wantsAnswer": "सवाल: {what}",

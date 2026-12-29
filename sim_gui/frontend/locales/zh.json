@@ -8,7 +8,7 @@
   "waitNext": "下一个 {key}",
   "waitMore": "还有 {count} 个",
   "waitFewer": "收起",
-  "waitAlso": "还有 {count} 个在等 · 下一个 {key}",
+  "waitAlso": "另外在等：{count} · 下一个 {key}",
   "wantsAllow": "允许：{what}",
   "wantsChange": "允许更改：{what}",
   "wantsAnswer": "问题：{what}",

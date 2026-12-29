@@ -8,7 +8,7 @@
   "waitNext": "다음 {key}",
   "waitMore": "외 {count}개",
   "waitFewer": "접기",
-  "waitAlso": "{count}개 더 대기 중 · 다음 {key}",
+  "waitAlso": "더 기다리는 채팅: {count} · 다음 {key}",
   "wantsAllow": "허용: {what}",
   "wantsChange": "변경 허용: {what}",
   "wantsAnswer": "질문: {what}",

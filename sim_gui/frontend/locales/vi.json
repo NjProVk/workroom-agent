@@ -8,7 +8,7 @@
   "waitNext": "tiếp theo {key}",
   "waitMore": "và {count} nữa",
   "waitFewer": "thu gọn",
-  "waitAlso": "Còn {count} đang chờ · tiếp theo {key}",
+  "waitAlso": "Cũng đang chờ: {count} · tiếp theo {key}",
   "wantsAllow": "cho phép: {what}",
   "wantsChange": "cho phép sửa: {what}",
   "wantsAnswer": "câu hỏi: {what}",

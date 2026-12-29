@@ -8,7 +8,7 @@
   "waitNext": "اگلا {key}",
   "waitMore": "اور {count}",
   "waitFewer": "کم دکھائیں",
-  "waitAlso": "{count} اور منتظر · اگلا {key}",
+  "waitAlso": "مزید منتظر: {count} · اگلا {key}",
   "wantsAllow": "اجازت دیں: {what}",
   "wantsChange": "تبدیلی کی اجازت: {what}",
   "wantsAnswer": "سوال: {what}",

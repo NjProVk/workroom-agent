@@ -8,7 +8,7 @@
   "waitNext": "próximo {key}",
   "waitMore": "e mais {count}",
   "waitFewer": "menos",
-  "waitAlso": "Mais {count} esperam · próximo {key}",
+  "waitAlso": "Também esperam: {count} · próximo {key}",
   "wantsAllow": "permitir: {what}",
   "wantsChange": "permitir a alteração: {what}",
   "wantsAnswer": "pergunta: {what}",

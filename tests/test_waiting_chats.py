@@ -105,7 +105,7 @@ def test_the_card_of_the_open_chat_says_who_else_waits(page):  # noqa: F811
     page.evaluate(PUT, FOUR[1:3])
     also = page.locator("#question .waiting-also")
     also.wait_for()
-    assert also.inner_text() == "Ещё 2 ждут · следующий F8"
+    assert also.inner_text() == "Ещё ждут: 2 · следующий F8"
     also.click()
     page.wait_for_function("document.querySelector('.session-row.active')?.dataset.id === 'shop'")
 

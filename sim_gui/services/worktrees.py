@@ -142,7 +142,7 @@ def create(data_dir, project: str, name: str, branch: str) -> dict:
         _forget(repo, root)  # or the other way round: the folder was deleted by hand
         exists, _ = git(repo, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}", timeout=30)
         args = ["worktree", "add", str(root), branch] if exists else ["worktree", "add", "-b", branch, str(root), "HEAD"]
-        ok, output = git(repo, *args, timeout=600)
+        ok, output = git(repo, "-c", "checkout.workers=4", *args, timeout=600)  # thousands of files are laid out twice as fast
         if not ok:
             raise ValueError("A branch of its own could not be made: " + output[-500:])
     return {"path": str(root / inner) if str(inner) != "." else str(root), "root": str(root), "repo": repo,
