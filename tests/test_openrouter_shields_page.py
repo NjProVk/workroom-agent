@@ -208,6 +208,15 @@ def test_without_the_lists_the_table_is_as_it_was(page):  # noqa: F811
     for one in (".pp-shield", ".pp-legend", "[data-pp-quiet]", ".pp-wrong", "tr.barred"):
         expect(page.locator(one)).to_have_count(0)
     expect(page.locator('[data-pp-zdr="on"]')).to_be_checked()  # the rule needs no list of ours: OpenRouter keeps to it
+    # OpenRouter answers again: the next time the page is opened the shields are there, and are asked for no more.
+    page.evaluate("(rules) => { window.__fixtureRules = rules; }", RULES)
+    asked = "window.__fixture.calls.filter((c) => c.method === 'openrouter_privacy').length"
+    for count in (2, 2):
+        page.locator('[data-action="settings-tab"][data-tab="general"]').click()
+        page.locator('[data-action="settings-tab"][data-tab="provider"]').click()
+        expect(page.locator(".pp-shield")).to_have_count(len(ROWS))
+        page.wait_for_timeout(100)
+        assert page.evaluate(asked) == count
 
 
 def test_an_other_model_begins_with_the_rule_of_the_chat(page):  # noqa: F811

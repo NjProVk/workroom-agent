@@ -19,7 +19,7 @@ window.ProviderPicker = (function providerPicker() {
   return { create(host) {
     const { state, t, escape, icon, rpc } = host;
     const bindings = new Map(); // picker id -> its binding, as of the last drawing
-    const lists = new Map();    // picker id + model -> { endpoints, error, detail, loading }
+    const lists = new Map();    // picker id + model -> { endpoints, named, rules, error, detail, loading, asking }
     const views = new Map();    // picker id -> { query, precision, quiet, sort, down }
     let typing = 0, dragged = null;
 
@@ -238,13 +238,14 @@ window.ProviderPicker = (function providerPicker() {
       const binding = bindings.get(id), model = binding?.row() ? binding.model() : "";
       if (!rootOf(id) || !MODEL.test(model)) return;
       const key = listKey(id, model), before = lists.get(key);
+      if (before && !fresh && !before.rules) ask(id, key); // it did not say the last time
       if (before?.loading || (before && !fresh)) return;
       lists.set(key, { endpoints: before?.endpoints || [], rules: before?.rules, loading: true });
       draw(id);
       try {
         const answer = await rpc("openrouter_endpoints", { model, ...(binding.request?.() || {}), ...(fresh ? { fresh: true } : {}) });
-        lists.set(key, { endpoints: answer?.endpoints || [], rules: before?.rules, error: answer?.ok ? "" : answer?.error || "network", detail: answer?.detail || "" });
-        ask(id, key, answer?.id || model, fresh);
+        lists.set(key, { endpoints: answer?.endpoints || [], named: answer?.id || model, rules: before?.rules, error: answer?.ok ? "" : answer?.error || "network", detail: answer?.detail || "" });
+        ask(id, key, fresh);
       } catch (error) {
         lists.set(key, { endpoints: before?.endpoints || [], error: "network", detail: error.message });
       }
@@ -253,10 +254,12 @@ window.ProviderPicker = (function providerPicker() {
     }
 
     /* What those companies do with a request comes a moment after the table, which does not wait for it: without an answer there are no shields. */
-    async function ask(id, key, model, fresh) {
+    async function ask(id, key, fresh = false) {
       const list = lists.get(key);
-      if (!list.endpoints.length) return;
-      const answer = await rpc("openrouter_privacy", { model, tags: list.endpoints.map((row) => row.tag), ...(fresh ? { fresh: true } : {}) }).catch(() => null);
+      if (list.loading || list.asking || !list.endpoints.length) return;
+      list.asking = true;
+      const answer = await rpc("openrouter_privacy", { model: list.named, tags: list.endpoints.map((row) => row.tag), ...(fresh ? { fresh: true } : {}) }).catch(() => null);
+      list.asking = false;
       if (!answer?.ok || lists.get(key) !== list) return;
       list.rules = answer.offers;
       draw(id);
