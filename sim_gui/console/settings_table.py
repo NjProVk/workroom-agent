@@ -40,6 +40,7 @@ PAGES = (
 # (setting, page, heading, name, help, kind, ((value, its words), ...), the switch it works with, (lowest, highest, step))
 ROWS = (
     ('mode', 'general', '', '@agentMode', '@agentModeHelp', 'choice', (('agent', '@modeName_agent'), ('chat', '@modeName_chat'), ('debug', '@modeName_debug'), ('orchestrator', '@modeName_orchestrator')), '', ()),
+    ('keep_awake', 'general', '', '@keepAwake', '@keepAwakeHelp', 'switch', (), '', ()),
     ('send_delay_ms', 'general', '', '@sendDelay', '@sendDelayHelp', 'choice', (('0', '@sendDelayOff'), ('500', '0.5 @secondsShort'), ('1000', '1 @secondsShort'), ('2000', '2 @secondsShort'), ('3000', '3 @secondsShort')), '', ()),
     ('trash_days', 'general', '', '@trashDays', '@trashDaysHelp', 'number', (), '', ()),
     ('backup_keep', 'general', '', '@backupKeep', '@backupKeepHelp', 'number', (), '', ()),
@@ -241,6 +242,7 @@ ROWS = (
     ('mcp_tool_changes', 'permissions', '', '@mcpToolChanges', '@mcpToolChangesHelp', 'switch', (), '', ()),
     ('rule_of_two', 'permissions', '', '@ruleOfTwoTitle', '@ruleOfTwoHelp', 'switch', (), '', ()),
     ('outside_frame', 'permissions', '', '@outsideFrameTitle', '@outsideFrameHelp', 'switch', (), '', ()),
+    ('permission_looks', 'permissions', '', '@permissionLooks', '@permissionLooksHelp', 'switch', (), '', ()),
     ('locks_strict', 'locks', '@lockOthersTitle', '@lockStrictTitle', '@lockStrictHelp', 'switch', (), 'locks_enabled', ()),
     ('schedules_enabled', 'schedules', '', '@schedulesEnabled', '@schedulesEnabledHelp', 'switch', (), '', ()),
     ('watchers', 'schedules', '', '@watchersTitle', '@watchersHelp', 'switch', (), '', ()),
