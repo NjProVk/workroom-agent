@@ -101,9 +101,9 @@ def read_file(project: str, relative: str) -> dict:
     return {"path": relative, "content": decode(raw), "size": len(raw)}
 
 
-def git(project: str, *args: str, timeout: int = 12) -> subprocess.CompletedProcess:
+def git(project: str, *args: str, timeout: int = 12, input: bytes | None = None) -> subprocess.CompletedProcess:
     return subprocess.run(["git", "-C", project, *SAFE_GIT, *args], capture_output=True, timeout=timeout,
-                          stdin=subprocess.DEVNULL, env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0"},
+                          **({"stdin": subprocess.DEVNULL} if input is None else {"input": input}), env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0"},
                           creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
 
 

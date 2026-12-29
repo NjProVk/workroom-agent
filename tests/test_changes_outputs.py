@@ -126,3 +126,103 @@ def test_a_continued_subagent_keeps_its_tab_and_shows_the_follow_up():
     assert [row["text"] for row in agent["messages"] if row["role"] == "user"] == ["Now count the lines"]
     status(status="completed", run=2)
     assert agent["status"] == "completed"
+
+
+# In a Git repository nothing is read for the beginning of a chat ------------------------------------------------------------------
+@pytest.fixture()
+def repository(tmp_path):
+    project = tmp_path / "project"
+    project.mkdir()
+
+    def git(*args):
+        return subprocess.run(["git", "-C", str(project), *args], check=True, capture_output=True, stdin=subprocess.DEVNULL).stdout.decode("utf-8")
+    git("init", "-q")
+    for name, value in (("user.name", "fixture"), ("user.email", "test@localhost"), ("core.autocrlf", "false"), ("core.quotepath", "true")):
+        git("config", name, value)
+    for name in ("a.py", "b.py", "src/c.py", "src/имя с пробелом.txt", "gone.txt"):
+        (project / name).parent.mkdir(exist_ok=True)
+        (project / name).write_bytes(f"one of {name}\ntwo\n".encode())
+    git("add", "-A")
+    git("commit", "-qm", "all")
+    return project, git
+
+
+def listed(tracker, **more):
+    return [(file["path"], file["status"], file["added"], file["removed"]) for file in tracker.summary(**more)["files"]]
+
+
+def test_a_repository_is_not_read_when_a_chat_begins(repository, tmp_path, monkeypatch):
+    project, git = repository
+    (project / "a.py").write_bytes(b"changed before the chat\n")
+    (project / "gone.txt").unlink()
+    (project / "untracked.txt").write_bytes(b"mine\n")
+    read, real = [], Path.read_bytes
+    monkeypatch.setattr(Path, "read_bytes", lambda self: read.append(self.name) or real(self))
+    tracker = ChangeTracker(project, tmp_path / "runtime")
+    assert sorted(read) == ["a.py", "untracked.txt"], "only what Git has not"
+    assert listed(tracker) == [] and listed(tracker, force_hash=True) == []
+    monkeypatch.undo()
+    # An edit, a commit of it, another branch: all of it is told against the beginning of the chat.
+    (project / "b.py").write_bytes(b"one of b.py\nTWO\n")
+    (project / "src" / "имя с пробелом.txt").write_bytes("one of src/имя с пробелом.txt\ntwo\nthree\n".encode())
+    (project / "new.txt").write_bytes(b"new\n")
+    (project / "src" / "c.py").unlink()
+    told = [("b.py", "M", 1, 1), ("new.txt", "A", 1, 0), ("src/c.py", "D", 0, 2), ("src/имя с пробелом.txt", "M", 1, 0)]
+    assert listed(tracker) == told
+    git("add", "-A")
+    git("commit", "-qm", "what the agent did, and what was there")
+    assert listed(tracker) == told and listed(ChangeTracker(project, tmp_path / "runtime"), force_hash=True) == told
+    assert "-two\n+TWO" in tracker.diff("b.py")["content"] and "+three" in tracker.diff("src/имя с пробелом.txt")["content"]
+    (project / "gone.txt").write_bytes(b"back\n")
+    assert ("gone.txt", "A", 1, 0) in listed(tracker), "it was not there when the chat began"
+    git("checkout", "-q", "HEAD~1", "--", "b.py", "src")
+    assert [row[0] for row in listed(tracker)] == ["gone.txt", "new.txt"]
+
+
+def test_line_ends_are_no_changes(repository, tmp_path):
+    project, git = repository
+    git("config", "core.autocrlf", "true")
+    (project / "b.py").unlink()
+    git("checkout", "-q", "--", "b.py")
+    assert (project / "b.py").read_bytes() == b"one of b.py\r\ntwo\r\n" and (project / "a.py").read_bytes() == b"one of a.py\ntwo\n"
+    tracker = ChangeTracker(project, tmp_path / "runtime")
+    (project / "b.py").write_bytes(b"one of b.py\r\nTWO\r\n")
+    (project / "a.py").write_bytes(b"one of a.py\nTWO\n")  # it stands with the ends Git would not have given it
+    assert listed(tracker) == [("a.py", "M", 1, 1), ("b.py", "M", 1, 1)]
+
+
+def test_a_folder_inside_a_repository_and_files_git_does_not_look_at(repository, tmp_path):
+    project, git = repository
+    (project / ".gitattributes").write_bytes(b"*.big filter=none-such\n")
+    (project / "x.big").write_bytes(b"big\n")
+    git("add", "-A")
+    git("commit", "-qm", "more")
+    git("update-index", "--assume-unchanged", "a.py")
+    tracker = ChangeTracker(project, tmp_path / "runtime")
+    assert {"a.py", "x.big"} <= set(tracker.index["files"]), "copied, as their contents cannot be had from Git"
+    (project / "a.py").write_bytes(b"one of a.py\ntwo\nthree\n")
+    (project / "x.big").write_bytes(b"bigger\n")
+    assert listed(tracker) == [("a.py", "M", 1, 0), ("x.big", "M", 1, 1)]
+    inner = ChangeTracker(project / "src", tmp_path / "inner")
+    (project / "src" / "c.py").write_bytes(b"one of src/c.py\n")
+    (project / "b.py").write_bytes(b"outside\n")
+    assert listed(inner) == [("c.py", "M", 0, 1)]
+
+
+def test_a_chat_of_an_earlier_version_goes_on(repository, tmp_path):
+    project, _git = repository
+    root = tmp_path / "runtime" / "baseline"
+    root.mkdir(parents=True)
+    (root / "abc.blob").write_bytes(b"one of b.py\ntwo\n")
+    (root / "index.json").write_text(json.dumps({"files": {"b.py": {"bytes": 16, "hash": "abc", "binary": False, "blob": "abc.blob", "mtime_ns": 1}}, "limited": False, "bytes": 16}), encoding="utf-8")
+    (project / "b.py").write_bytes(b"one of b.py\nTWO\n")
+    tracker = ChangeTracker(project, tmp_path / "runtime")
+    assert ("b.py", "M", 1, 1) in listed(tracker) and "+TWO" in tracker.diff("b.py")["content"]
+
+
+def test_a_content_git_has_thrown_away_is_said_to_be_unknown(repository, tmp_path):
+    project, git = repository
+    tracker = ChangeTracker(project, tmp_path / "runtime")
+    tracker.listed["b.py"] = ("100644", "0" * 40)
+    row = tracker.summary()["files"][0]
+    assert row["path"] == "b.py" and row["limited"] and tracker.diff("b.py")["binary"]

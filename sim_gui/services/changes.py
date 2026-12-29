@@ -2,6 +2,13 @@
 
 The baseline is captured once, before the first agent turn, and never written to
 the working tree. Counts describe the diff against that baseline, not against HEAD.
+
+In a Git repository the baseline is what Git has already: the list of its files with
+the names of their contents (base.lst), and copies only of those that were changed or
+new when the chat began. No file is read for it, however many there are; a fresh copy
+of a project (a chat on a branch of its own) used to be read whole, and every file of
+it looked through by the antivirus on the way. Elsewhere the files are copied, all
+into one file (base.pack).
 """
 from __future__ import annotations
 
@@ -11,6 +18,7 @@ import json
 import os
 from pathlib import Path
 import stat
+import subprocess
 import threading
 
 from agent_sim.core.text_files import decode
@@ -21,6 +29,7 @@ SKIP = FOLDERS | {".agent_sim"}  # what the agent deleted lies there, in the pro
 MAX_BYTES = 2 * 1024 * 1024
 MAX_TOTAL = 48 * 1024 * 1024
 MAX_FILES = 6000
+MAX_LISTED = 200_000  # files Git tells of
 
 
 def digest(raw):
@@ -44,6 +53,18 @@ def counts(before: str, after: str) -> dict:
     return result
 
 
+def one_way(old: bytes, new: bytes) -> bytes:
+    """A content from Git with the line ends the file has in the folder, where Git writes others there than it keeps."""
+    if b"\0" in old[:8192] or b"\0" in new[:8192] or b"\n" not in new:
+        return old
+    crlf, was = new.count(b"\r\n"), old.count(b"\r\n")
+    if not crlf and was and was == old.count(b"\n"):
+        return old.replace(b"\r\n", b"\n")
+    if crlf == new.count(b"\n") and not was:
+        return old.replace(b"\n", b"\r\n")
+    return old
+
+
 class ChangeTracker:
     def __init__(self, project: str | Path, runtime: str | Path):
         self.project = Path(project).resolve()
@@ -62,15 +83,122 @@ class ChangeTracker:
         self.excluded = [path for path in self.excluded if path.is_relative_to(self.project)]
         self.counted = {}  # file -> (its size and time, its hash, what changed in it), so nothing is counted twice
         self.root.mkdir(parents=True, exist_ok=True)
+        self.listed = {}   # file -> (its mode, the name of its content) in Git when the chat began
+        self.contents = {}  # those contents that were asked for, as they stood in the folder
         if self.index_path.exists():
             self.index = json.loads(self.index_path.read_text(encoding="utf-8"))
+            if self.index.get("git"):
+                self.listed = self.read_list((self.root / "base.lst").read_bytes())
         else:
             self.index = {"files": {}, "limited": False, "bytes": 0}
-            paths, limited = self.paths()
-            self.index["limited"] = limited
-            for path in paths:
-                self.capture(path)
+            with open(self.root / "base.pack", "wb") as self.pack:
+                if self.has_git and (found := self.git_state()):
+                    listing, self.listed, dirty = found
+                    self.index["git"] = True
+                    (self.root / "base.lst").write_bytes(listing)
+                    paths = sorted(dirty | self.unwatched())
+                else:
+                    paths, self.index["limited"] = self.paths()
+                for path in paths:
+                    self.capture(path)
+            # In Git's list, and not in the folder when the chat began.
+            self.index["gone"] = [name for name in paths if name in self.listed and name not in self.index["files"]]
             atomic_json(self.index_path, self.index)
+
+    # Git ----------------------------------------------------------------------------------------------------------
+    def ask(self, *args, **more) -> bytes | None:
+        try:
+            result = git(str(self.project), "--no-optional-locks", *args, **more)
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        return result.stdout if result is not None and result.returncode == 0 else None
+
+    def read_list(self, listing: bytes) -> dict:
+        found = {}
+        for row in listing.split(b"\0"):
+            about, _, name = row.decode("utf-8", errors="replace").partition("\t")
+            if name and about[:2] == "10" and SKIP.isdisjoint(name.split("/")):  # a file: no link, no other repository
+                mode, content, _stage = about.split(" ")
+                found[name] = (mode, content)
+        return found
+
+    def git_state(self):
+        """(the list as Git gives it, {file: its content}, the files that are not as it says or that it has not). None: Git does not answer."""
+        listing, prefix = self.ask("ls-files", "-s", "-z"), self.ask("rev-parse", "--show-prefix")
+        status = self.ask("status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=all", "--no-renames", "--", ".")
+        if listing is None or prefix is None or status is None or listing.count(b"\0") > MAX_LISTED:
+            return None
+        prefix, dirty = prefix.decode("utf-8", errors="replace").strip(), set()
+        for row in status.decode("utf-8", errors="replace").split("\0"):
+            if len(row) > 3 and row[1] != " " and row[3:].startswith(prefix):  # else only told to Git, and the file is as it was told
+                name = row[3 + len(prefix):]
+                if name and not name.endswith("/") and SKIP.isdisjoint(name.split("/")) and not self.left_out(name):
+                    dirty.add(name)
+        return listing, self.read_list(listing), dirty
+
+    def unwatched(self) -> set:
+        """Files Git was told not to look at, or that it keeps in another form than they have in the folder: their contents are not to be had
+        from it. Of line ends alone it is only noted that they may be others."""
+        told = (self.ask("ls-files", "-v", "-z") or b"").decode("utf-8", errors="replace").split("\0")
+        found = {row[2:] for row in told if row[:1].islower()}
+        about = self.ask("check-attr", "-z", "--stdin", "filter", "ident", "working-tree-encoding", "text", "eol", input="\0".join(self.listed).encode("utf-8")) if self.listed else b""
+        rows = (about or b"").decode("utf-8", errors="replace").split("\0")
+        said = [(name, what) for name, what, value in zip(rows[0::3], rows[1::3], rows[2::3]) if value not in ("unspecified", "unset")]
+        found.update(name for name, what in said if what not in ("text", "eol"))
+        self.index["ends"] = any(what in ("text", "eol") for _name, what in said) or (self.ask("config", "--get", "core.autocrlf") or b"").strip().lower() in (b"true", b"input")
+        return found & set(self.listed)
+
+    def fetch(self, names) -> None:
+        """The contents of these files when the chat began, from Git, all at one asking."""
+        names = [name for name in names if name in self.listed and name not in self.contents]
+        if not names:
+            return
+        told = self.ask("cat-file", "--batch", input="".join(self.listed[name][1] + "\n" for name in names).encode())
+        at, told = 0, told or b""
+        for name in names:
+            head, _, _rest = told[at:at + 300].partition(b"\n")
+            parts = head.split(b" ")
+            if len(parts) != 3 or parts[1] != b"blob":
+                self.contents[name] = None  # Git has it no more
+                at += len(head) + 1 if parts[-1:] == [b"missing"] else 0
+                continue
+            begin = at + len(head) + 1
+            self.contents[name], at = told[begin:begin + int(parts[2])], begin + int(parts[2]) + 1
+
+    def before(self, relative: str, old: dict, new: bytes) -> bytes | None:
+        """What the file was when the chat began; None: it was not kept."""
+        if "at" in old:
+            with open(self.root / "base.pack", "rb") as pack:
+                pack.seek(old["at"])
+                return pack.read(old["bytes"])
+        if old.get("blob"):  # a chat of an earlier version: a copy in a file of its own
+            return (self.root / old["blob"]).read_bytes()
+        if "content" in old:
+            self.fetch([relative])
+            content = self.contents.get(relative)
+            return one_way(content, new) if content is not None and self.index.get("ends") else content
+        return None
+
+    def was(self, relative: str) -> dict | None:
+        if relative in self.index["files"]:
+            return self.index["files"][relative]
+        if relative in self.listed and relative not in self.index["gone"]:
+            return {"content": self.listed[relative][1], "bytes": None, "hash": None, "binary": False}
+        return None
+
+    def looked_at(self) -> tuple[list, bool]:
+        """The files that may be other than when the chat began."""
+        if not self.index.get("git"):
+            paths, limited = self.paths()
+            return sorted(set(paths) | set(self.index["files"])), limited
+        found = self.git_state()
+        if found is None:
+            return sorted(self.index["files"]), True
+        _listing, now, dirty = found
+        moved = {name for name in now.keys() | self.listed.keys() if now.get(name) != self.listed.get(name)}
+        rows = sorted(dirty | moved | set(self.index["files"]))
+        self.fetch([name for name in rows if name not in self.index["files"]])
+        return rows, False
 
     def paths(self):
         try:
@@ -116,10 +244,9 @@ class ChangeTracker:
                 raw = path.read_bytes()
                 record["hash"] = digest(raw)
                 record["binary"] = b"\0" in raw[:8192]
-                blob = record["hash"] + ".blob"
-                (self.root / blob).write_bytes(raw)
-                record["blob"] = blob
-                self.index["bytes"] += size
+                record.update(at=self.pack.tell(), bytes=len(raw))
+                self.pack.write(raw)
+                self.index["bytes"] += len(raw)
             else:
                 self.index["limited"] = True
                 record["mtime_ns"] = path.stat().st_mtime_ns
@@ -135,13 +262,13 @@ class ChangeTracker:
     def summary(self, force_hash=False):
         with self.lock:
             self.folders.clear()
-            paths, limited = self.paths()
+            paths, limited = self.looked_at()
             files = []
-            for relative in sorted(set(paths) | set(self.index["files"])):
+            for relative in paths:
                 path = self.place(relative)
                 if not path.is_relative_to(self.project):
                     continue
-                old = self.index["files"].get(relative)
+                old = self.was(relative)
                 try:
                     found = path.stat()
                     exists = stat.S_ISREG(found.st_mode)
@@ -159,11 +286,12 @@ class ChangeTracker:
                         if known[2]:
                             files.append(known[2])
                         continue
-                    if size > MAX_BYTES or (old and not old.get("blob")):
+                    kept = old and ("at" in old or old.get("blob") or "content" in old)
+                    if size > MAX_BYTES or old and not kept:
                         unchanged = old and exists and size == old["bytes"] and found.st_mtime_ns == old.get("mtime_ns")
                         if not unchanged:
                             files.append({"path": relative, "status": "M" if old and exists else "D" if old else "A",
-                                          "binary": True, "old_bytes": old["bytes"] if old else 0, "new_bytes": size,
+                                          "binary": True, "old_bytes": (old["bytes"] or 0) if old else 0, "new_bytes": size,
                                           "limited": True, "added": 0, "removed": 0, "chars_added": 0, "chars_removed": 0})
                         continue
                     raw = path.read_bytes() if exists else b""
@@ -176,8 +304,15 @@ class ChangeTracker:
                         if known[2]:
                             files.append(known[2])
                         continue
-                    previous = (self.root / old["blob"]).read_bytes() if old else b""
-                    binary = b"\0" in raw[:8192] or (old and old["binary"])
+                    previous = self.before(relative, old, raw) if old else b""
+                    if previous is None:  # Git has thrown it away since
+                        files.append({"path": relative, "status": "M" if exists else "D", "binary": True, "old_bytes": 0, "new_bytes": len(raw), "limited": True, "added": 0, "removed": 0,
+                                      "chars_added": 0, "chars_removed": 0})
+                        continue
+                    if old and exists and previous == raw:
+                        self.counted[relative] = (seen, mark, None)
+                        continue
+                    binary = b"\0" in raw[:8192] or b"\0" in previous[:8192] or (old and old["binary"])
                     metrics = {"added": 0, "removed": 0, "chars_added": 0, "chars_removed": 0}
                     if not binary:
                         metrics = counts(decode(previous), decode(raw))
@@ -195,12 +330,13 @@ class ChangeTracker:
             path = (self.project / relative).resolve()
             if not path.is_relative_to(self.project):
                 raise ValueError("Path outside project")
-            old = self.index["files"].get(relative)
+            old = self.was(relative)
             if path.exists() and path.stat().st_size > MAX_BYTES:
                 raise ValueError("File exceeds the 2 MB diff limit")
-            previous = (self.root / old["blob"]).read_bytes() if old and old.get("blob") else b""
             raw = path.read_bytes() if path.is_file() else b""
-            if b"\0" in previous[:8192] or b"\0" in raw[:8192] or (old and not old.get("blob")):
+            kept = self.before(relative, old, raw) if old else b""
+            previous = kept or b""
+            if b"\0" in previous[:8192] or b"\0" in raw[:8192] or kept is None:
                 return {"path": relative, "content": "", "binary": True, "old_bytes": len(previous), "new_bytes": len(raw)}
             before, after = decode(previous), decode(raw)
             content = "".join(difflib.unified_diff(before.splitlines(keepends=True), after.splitlines(keepends=True),
