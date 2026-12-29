@@ -42,6 +42,7 @@ _PATH_KEYS = ("path", "file_path", "cwd", "other_path")
 # Tools that run a command line. A rule written for run_command holds for all of them: the chat's
 # console (terminal_run) must not be a way around "Deny always" on a command.
 _COMMAND_TOOLS = frozenset({"run_command", "terminal_run"})
+_ONLY_LOOKS = "<only looks>"  # run_command(<only looks>): the commands that change nothing (only_looks.py)
 # What the model reads with a rule's refusal: without it a model writes the file with a shell command.
 RULE_STANDS = ("The user set this rule. Do not get around it: not with another tool, a shell command, a script "
                "or a subagent. Leave this step and tell the user that the rule stopped it.")
@@ -566,6 +567,8 @@ def rule_matches(rule: str, name: str, arguments: dict[str, Any], *, for_allow: 
     if pattern is None:
         return True
     if name in _COMMAND_TOOLS:
+        if for_allow and pattern == _ONLY_LOOKS:
+            return looks_only(name, arguments)
         if for_allow and pattern.startswith("="):
             return pattern == same_command(arguments)
         command = str(arguments.get("cmd_command", arguments.get("command", ""))).strip()
@@ -596,6 +599,21 @@ def rule_matches(rule: str, name: str, arguments: dict[str, Any], *, for_allow: 
     return fnmatchcase(json.dumps(arguments, ensure_ascii=False, sort_keys=True, default=str), pattern)
 
 
+def _looking(name: str, arguments: dict[str, Any]) -> list[bool]:
+    """For each command of the line whether it only looks. In the chat's console nobody can tell where it stands."""
+    if name != "run_command":
+        return []
+    from agent_sim.core.config import get_files_base_path
+    from agent_sim.core.only_looks import parts
+    base = get_files_base_path()
+    return parts(arguments, base, [base, *get_permission_context().additional_working_directories])
+
+
+def looks_only(name: str, arguments: dict[str, Any]) -> bool:
+    """Whether the rule for commands that only look would let this call run."""
+    return all(_looking(name, arguments) or [False])
+
+
 def allowing(rules, name: str, arguments: dict[str, Any]) -> list[str]:
     """The rules that allow this call: one, or for a line of several commands one for each of them. []: they do not."""
     for rule in rules:
@@ -604,7 +622,10 @@ def allowing(rules, name: str, arguments: dict[str, Any]) -> list[str]:
     if name not in _COMMAND_TOOLS or not rules:
         return []
     parts = allow_segments(str(arguments.get("cmd_command", arguments.get("command", "")))) or []
-    held = [next((rule for rule in rules if rule_matches(rule, name, {"cmd_command": part}, for_allow=True)), None) for part in parts]
+    looks = f"run_command({_ONLY_LOOKS})"
+    looking = _looking(name, arguments) if looks in rules else []  # read as one line: a command before may have changed the folder
+    held = [looks if n < len(looking) and looking[n] else
+            next((rule for rule in rules if rule != looks and rule_matches(rule, name, {"cmd_command": part}, for_allow=True)), None) for n, part in enumerate(parts)]
     return list(dict.fromkeys(held)) if held and None not in held else []
 
 
@@ -903,6 +924,22 @@ def check_tool_permission(name: str, arguments: dict[str, Any], *, read_only: bo
 
 
 evaluate_permission = check_tool_permission
+
+
+def lasting_files(name: str, arguments: dict[str, Any]) -> list[str]:
+    """What "Always" on the card of a change offers: this file, and all files of its folder, as rules name them from the project's folder. []: more
+    than one file, one out of the project, or inside of .git."""
+    from agent_sim.core.config import get_files_base_path
+    paths = call_paths(name, arguments) if name in _EDIT_TOOLS - {"create_directory"} else []
+    if len(paths) != 1 or remote_path(paths[0]) or _inside_git_folder(name, arguments):
+        return []
+    root = get_files_base_path()
+    try:
+        target = (root / Path(paths[0]).expanduser()).resolve()
+        said = [re.sub(r"([*?\[])", r"[\1]", one) for one in (target.relative_to(root).as_posix(), target.parent.relative_to(root).as_posix())]
+    except (OSError, ValueError, RuntimeError):
+        return []
+    return [one for one in (said[0], said[1] + "/*" if said[1] != "." else "") if one and len(one) <= 280 and _path_allowed(paths[0], one)]
 
 
 def resolve_allowed_path(path: str | Path, base: str | Path | None = None, *, operation: str = "read") -> Path:

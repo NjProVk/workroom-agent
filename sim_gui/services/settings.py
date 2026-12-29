@@ -109,6 +109,9 @@ DEFAULTS = {
     "sampling": {}, "sampling_extra": "", "single_model_stream": True,
     "disabled_tools": [], "mcp_overrides": {}, "mcp_approvals": [],
     "permission_allow": [], "permission_ask": [], "permission_deny": [],
+    # Allowed for good on cards ("Always"): {a project's folder, or "*" for any of them: [run_command(...), edit_file(...)]}; and whether the
+    # commands that only look run without a question (agent_sim/core/only_looks.py).
+    "permission_projects": {}, "permission_looks": False,
     # Addresses on this computer or the local network the agent's internet tools reach without
     # asking: host, host:port, [IPv6]:port or a network such as 192.168.1.0/24.
     "web_allow_hosts": [],
@@ -407,6 +410,7 @@ PROFILE_KEYS = ("ollama_host", "api_provider", "model", "reasoning_effort", "use
                 "planning_shared_prefix", "mode_in_system_prompt", "stable_tool_list", "slot_save", "slot_save_min_tokens",
                 "openrouter_sort", "openrouter_order", "openrouter_fallbacks", "claude_prompt_cache")
 PROFILE_PREFIXES = ("subagents_",)
+LASTING_RULE = re.compile(r"(?:run_command|edit_file)\(.+\)", re.S)  # what "Always" on a card keeps (permission_projects)
 TRAY_ACTIONS = {"prompt", "task", "url", "folder", "settings", "chat"}
 # A local address the agent may reach (Settings -> Permissions): host, host:port, [IPv6]:port, an
 # IPv6 address, or a network such as 192.168.1.0/24 (the network server's AGENT_WEB_ALLOW_HOSTS).
@@ -1045,6 +1049,12 @@ class Settings:
         for key in ("permission_allow", "permission_ask", "permission_deny", "collapsed_workspaces"):
             if not isinstance(candidate[key], list) or not all(isinstance(row, str) and len(row) <= 400 for row in candidate[key]):
                 raise ValueError(f"Invalid {key}")
+        lasting = candidate["permission_projects"]
+        if not isinstance(lasting, dict) or len(lasting) > 300 or not all(
+                isinstance(folder, str) and 0 < len(folder) <= 1000 and isinstance(rows, list) and len(rows) <= 300
+                and all(isinstance(row, str) and len(row) <= 400 and LASTING_RULE.fullmatch(row) for row in rows) for folder, rows in lasting.items()):
+            raise ValueError("Invalid rules of a project")
+        candidate["permission_projects"] = {folder: list(dict.fromkeys(rows)) for folder, rows in lasting.items() if rows}
         hosts = candidate["web_allow_hosts"]
         if not isinstance(hosts, list) or len(hosts) > 200 or not all(
                 isinstance(row, str) and LOCAL_ADDRESS.fullmatch(row.strip()) for row in hosts):

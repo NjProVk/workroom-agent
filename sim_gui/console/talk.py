@@ -721,6 +721,8 @@ class Talk:
             self.ask("answer", self.answered, **about, value=act[1])
         elif kind == "allow_here":
             self.ask("allow_here", self.answered, **about)
+        elif kind == "allow_lasting":
+            self.ask("allow_lasting", self.answered, **about, where=act[1])
         elif kind == "accept_edits":
             if chat == (self.chats.open or {}).get("id"):
                 self.set_rights("acceptEdits")

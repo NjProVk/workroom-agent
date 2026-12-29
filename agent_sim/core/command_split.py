@@ -227,26 +227,37 @@ def allow_patterns(command: str) -> List[str]:
     """What "Allow such until the end of the chat" on a card allows, as patterns for rules about commands: the program of each command in the
     line and what it is told to do, with anything after that ("python scripts/recount.py *"). One that runs whatever it is given (python -c,
     sudo, a shell), takes away or speaks to another computer is allowed as it stands, word for word. []: no rule can hold for this line."""
-    found = []
+    return list(_patterns(command))
+
+
+def lasting_patterns(command: str) -> List[str]:
+    """What "Always" on a card allows: the same patterns. []: for good nothing is allowed that takes away, speaks to another computer or runs
+    whatever it is given, not even word for word."""
+    found = _patterns(command)
+    return [] if any(found.values()) else list(found)
+
+
+def _patterns(command: str) -> dict[str, bool]:
+    """{pattern: whether it asks for care}"""
+    found: dict[str, bool] = {}
     for said in allow_segments(command) or []:
         if said.count('"') % 2 or said.count("'") % 2:
-            return []  # split inside of a quoted word
+            return {}  # split inside of a quoted word
         words = said.split()
         name, second = re.sub(r"^(python|pypy)[\d.]+$", "python", program_name(words[0]).lower()), words[1] if len(words) > 1 else ""
         size = 3 if second.lower() in _NAMED_THIRD and len(words) > 2 else 2
-        whole = name in _SHELLS | _CARRIES | _WORD_FOR_WORD or "=" in words[0] or re.search(r"[\"'*?\[]", " ".join(words[:size])) \
-            or second.lower() in _ACTS or re.match(r"-|/[A-Za-z?]{1,2}$", second) and not (second == "-m" and name in _RUNS_A_FILE) or size == 3 and words[2].startswith("-") \
-            or len(words) == 1
+        care = bool(name in _SHELLS | _CARRIES | _WORD_FOR_WORD or "=" in words[0] or second.lower() in _ACTS
+                    or re.match(r"-|/[A-Za-z?]{1,2}$", second) and not (second == "-m" and name in _RUNS_A_FILE) or size == 3 and words[2].startswith("-"))
+        whole = care or re.search(r"[\"'*?\[]", " ".join(words[:size])) or len(words) == 1
         if name in _ANY_WORDS and not re.search(r"[\"'*?\[=]", words[0]):
-            pattern = words[0] + " *"
+            pattern, care = words[0] + " *", False
         elif whole:
             pattern = re.sub(r"([*?\[])", r"[\1]", said)
         else:
             pattern = " ".join(words[:size]) + " *"
         if len(pattern) > 280:
-            return []
-        if pattern not in found:
-            found.append(pattern)
+            return {}
+        found[pattern] = found.get(pattern, False) or care
     return found
 
 

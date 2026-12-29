@@ -197,10 +197,18 @@ NO = {"n", "no", "deny", "denied", "refuse", "-", "нет", "ні", "nie", "nein
       "không", "नहीं", "না", "لا", "نہیں", "👎", "❌", "✖", "✖️"}
 
 
+ALWAYS = "always"  # the third answer of some approvals: yes, and for good in this project (Bridge.allow_lasting)
+
+
 def approval_word(text: str) -> str:
     """"y" or "n" for an exact yes/no word, "" otherwise."""
     word = str(text or "").strip().strip(".!").lower()
     return "y" if word in YES else "n" if word in NO else ""
+
+
+def approval(card: Card) -> bool:
+    """Whether the card is a yes or a no, with or without "always" beside them."""
+    return {"y", "n"} <= {value for _label, value in card.choices} <= {"y", "n", ALWAYS} and not card.free_text
 
 
 def card_lines(card: Card) -> str:
@@ -223,6 +231,8 @@ def choice_of(card: Card, text: str) -> str | None:
     values = {value for _label, value in card.choices}
     if values == {"y", "n"}:
         return approval_word(text) or None
+    if approval(card) and approval_word(text):
+        return approval_word(text)
     if text.isdigit() and 1 <= int(text) <= len(card.choices):
         return card.choices[int(text) - 1][1]
     for label, value in card.choices:

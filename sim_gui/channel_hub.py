@@ -18,6 +18,7 @@ from PySide6.QtCore import QObject, Signal
 
 from .services import channels
 from .services.channels import Card, Context, Note, Reply
+from .services.channels.base import ALWAYS, approval
 from .services.secrets import forget_key, protect, unprotect
 from .engine.subagent_questions import at_computer
 from .services.store import apply_event
@@ -257,6 +258,9 @@ class ChannelHub(QObject):
             hint = text("channelButtonOnly" if question.get("button") else "channelReplyOptions" if options and free else "channelReplyChoice" if options else "channelReplyQuestion")
         else:
             choices = [(text("telegramApprove"), "y"), (text("telegramDeny"), "n")]
+            if rule := self.bridge.always_here(session, question):
+                choices.append((text("channelAlways"), ALWAYS))
+                lines += ["", text("channelAlwaysMeans").replace("{rule}", rule)]
             hint = text("channelReplyApproval")
         key = secrets.token_hex(2)
         while key in self.cards:
@@ -416,13 +420,12 @@ class ChannelHub(QObject):
         process = self.bridge.processes.get(sid)
         if session is None or process is None or not self.bridge.question_open(sid, qid):
             return False
-        kept = self.bridge.unsaid(session, value)
+        kept, rule = self.bridge.unsaid(session, value), self.bridge.always_here(session, session.get("question") or {}) if value == ALWAYS else ""
         if not self.bridge.answer_from_afar(session, qid, value):
             return False
-        approval = {choice for _label, choice in card.choices} == {"y", "n"} and not card.free_text
-        text = self.settings.text
-        label = (text("telegramApproved") if value == "y" else text("telegramDenied")) if approval else kept
-        key = ("channelApprovedNotice" if value == "y" else "channelDeniedNotice") if approval else "channelAnswered"
+        yes_or_no, text = approval(card), self.settings.text
+        label = (text("alwaysSaved").replace("{rule}", rule) if rule else text("telegramApproved") if value == "y" else text("telegramDenied")) if yes_or_no else kept
+        key = ("channelDeniedNotice" if value == "n" else "channelApprovedNotice") if yes_or_no else "channelAnswered"
         apply_event(session, {"type": "notice", "payload": {"key": key, "detail": f"{source}: {label}"[:300]}})
         self.bridge.mark(session, True)
         self.bridge.forget_telegram_question(qid)

@@ -8,6 +8,8 @@ window.DesktopControls = (function desktopControls() {
     details: ["Ctrl+Shift+E", "shortcutDetails"], stop: ["Ctrl+P", "shortcutStop"],
     palette: ["Ctrl+Shift+P", "palette"], help: ["F1", "shortcutsSheet"],
     send: ["Enter", "shortcutSend"],
+    // While a card waits and nothing is written (app.js, cardButton); otherwise these keys do what they always do.
+    approve: ["Ctrl+Enter", "shortcutApprove"], refuse: ["Ctrl+Backspace", "shortcutRefuse"],
     // Settings -> Appearance, "Keys in the chat": between messages and the tabs above the chat.
     "message-previous": ["Alt+ArrowUp", "shortcutMessagePrevious"], "message-next": ["Alt+ArrowDown", "shortcutMessageNext"],
     "tab-next": ["Ctrl+Tab", "shortcutTabNext"], "tab-previous": ["Ctrl+Shift+Tab", "shortcutTabPrevious"],
@@ -18,12 +20,14 @@ window.DesktopControls = (function desktopControls() {
      with the right Ctrl, as the right Alt writes letters in many layouts. Letters that lie in one place in QWERTY, QWERTZ
      and AZERTY, and none that edits text. */
   const HANDS = {
-    left: { new: "Alt+1", search: "Alt+2", palette: "Alt+3", settings: "Alt+4", send: "Alt+S", stop: "Alt+X", "message-previous": "Alt+T", "message-next": "Alt+G" },
+    left: { new: "Alt+1", search: "Alt+2", palette: "Alt+3", settings: "Alt+4", send: "Alt+S", stop: "Alt+X", approve: "Alt+R", refuse: "Alt+C", "message-previous": "Alt+T", "message-next": "Alt+G" },
     right: { sidebar: "Ctrl+I", details: "Ctrl+O", terminal: "Ctrl+J", help: "Ctrl+L", "tab-previous": "Ctrl+PageUp", "tab-next": "Ctrl+PageDown",
       "message-previous": "Ctrl+ArrowUp", "message-next": "Ctrl+ArrowDown" },
   };
   // What sends in most programs sends here too, whichever key was chosen for it.
   const ALSO = { send: "Ctrl+Enter" };
+  // They may have the keys of something else: a card that waits comes first.
+  const ON_A_CARD = ["approve", "refuse"];
   return { KEYS, HANDS, create(host) {
     const { state, rpc, t, escape, icon, plural, fileSize, closeModal, renderSettings, captureSettings, newSession, showSession, ask, engineRpc,
       toast, saveDraft, selectSession, renderSidebar, renderProject, basename, folderName, dateLabel, setPrompt, closePopover,
@@ -131,7 +135,7 @@ window.DesktopControls = (function desktopControls() {
     const keys = KEYS;
     // The other keys of an action: the one for one hand, and what everybody presses. A key the user gave to something stays that.
     const others = (action, { one_hand_keys, shortcuts, own_shortcuts } = state.settings) => [HANDS[one_hand_keys]?.[action], ALSO[action]].filter((key) =>
-      key && !Object.keys(keys).some((other) => (shortcuts?.[other] ?? keys[other][0]) === key) && !own_shortcuts?.some((row) => row.keys === key));
+      key && !Object.keys(keys).some((other) => !ON_A_CARD.includes(other) && (shortcuts?.[other] ?? keys[other][0]) === key) && !own_shortcuts?.some((row) => row.keys === key));
     // On a Mac, ⌘ does what Ctrl does elsewhere (⌘N, ⌘K, ⌘,), and the keys are shown as a Mac shows them.
     const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
     const keyText = (text) => mac ? text.replace(/Ctrl\+/g, "⌘").replace(/Alt\+/g, "⌥").replace(/Shift\+/g, "⇧").replace(/Meta\+/g, "⌃") : text;
@@ -147,7 +151,7 @@ window.DesktopControls = (function desktopControls() {
     // firm: it cannot be left without its key.
     const keyOwner = (press, values = state.settingsDraft || state.settings) => {
       if (!press) return null;
-      const names = Object.keys(keys), action = names.find((name) => (values.shortcuts?.[name] ?? keys[name][0]) === press) || "";
+      const names = Object.keys(keys).filter((name) => !ON_A_CARD.includes(name)), action = names.find((name) => (values.shortcuts?.[name] ?? keys[name][0]) === press) || "";
       const found = action || names.find((name) => others(name, values).includes(press));
       if (found) return { action, label: t(keys[found][1]), firm: action === "send" };
       if (press === "Ctrl+F") return { action: "", label: t("sheetSettingsSearch"), firm: true };
@@ -188,12 +192,17 @@ window.DesktopControls = (function desktopControls() {
         setShortcut(action, press);
         return null;
       }
-      const action = Object.keys(keys).find(action => (state.settings.shortcuts?.[action] ?? keys[action][0]) === press) ||
-        Object.keys(keys).find(action => others(action).includes(press)) || null;
+      const action = Object.keys(keys).find(action => !ON_A_CARD.includes(action) && (state.settings.shortcuts?.[action] ?? keys[action][0]) === press) ||
+        Object.keys(keys).find(action => !ON_A_CARD.includes(action) && others(action).includes(press)) || null;
       if (!event.repeat) return action;
       // Held down, a key does its work once, and what the browser has on the same keys (its print window) stays away all the same.
       if (action === "send" ? event.target.matches?.("#prompt, #split-prompt, [data-subagent-prompt]") : action && !/^(message|tab)-/.test(action)) event.preventDefault();
       return null;
+    }
+    /* "approve" or "refuse", when these are their keys. */
+    function cardKey(event) {
+      const press = event.target.closest?.("[data-shortcut]") ? null : pressed(event)?.replace("NumpadEnter", "Enter");
+      return press && ON_A_CARD.find((action) => (state.settings.shortcuts?.[action] ?? keys[action][0]) === press || others(action).includes(press));
     }
     /* What is wrong with the keys pressed, under their field; nothing takes it away. */
     function shortcutError(action, text = "") {
@@ -204,8 +213,9 @@ window.DesktopControls = (function desktopControls() {
     }
     function setShortcut(action, press) {
       const draft = state.settingsDraft.shortcuts;
-      const taken = Object.keys(keys).find(name => name !== action && (draft[name] ?? keys[name][0]) === press);
-      const other = taken ? t(keys[taken][1]) : host.ownKey(press);
+      const near = ON_A_CARD.includes(action); // "allow" may be the key that sends, and not the one that denies
+      const taken = Object.keys(keys).find(name => name !== action && ON_A_CARD.includes(name) === near && (draft[name] ?? keys[name][0]) === press);
+      const other = taken ? t(keys[taken][1]) : near ? "" : host.ownKey(press);
       shortcutError(action, other ? t("shortcutTakenBy").replace("{name}", other) : "");
       if (other) return;
       if (press === keys[action][0]) delete draft[action];
@@ -271,7 +281,7 @@ window.DesktopControls = (function desktopControls() {
 
     /* MCP ----------------------------------------------------------------------- */
     const mcpForm = McpForm.create({ t, escape, icon });
-    const userRules = Rules.create({ state, rpc, t, escape, icon, ask, captureSettings, redraw: () => redrawKept(), projectArgs: host.projectArgs });
+    const userRules = Rules.create({ state, rpc, t, escape, icon, ask, captureSettings, redraw: () => redrawKept(), projectArgs: host.projectArgs, toggle: host.toggle, folderName });
     let json = ""; // servers pasted and not added yet
     /* The servers in the pasted JSON given to the app; false when it cannot be read, said at its field. */
     async function importServers(page = () => {}) {
@@ -823,7 +833,7 @@ window.DesktopControls = (function desktopControls() {
     const typedIn = form => ({ server: mcpForm.unsaved, rule: userRules.touched, mcpRule: userRules.touchedMcp })[form]();
     // Whether a Save has just told of rules to look at: the window waits for it once.
     const holds = () => { const held = !!look?.held; if (held) look.held = false; return held; };
-    return { handle, mcpSettings, builtins, shortcutSettings, shortcut, pressed, keyOwner, usualKey, mac, shortcutOf, shortcutsOf, keyOf, shortcutList, keyName, keyTaken, updateShortcutLabels, transportChanged, button,
+    return { handle, mcpSettings, builtins, shortcutSettings, shortcut, cardKey, pressed, keyOwner, usualKey, mac, shortcutOf, shortcutsOf, keyOf, shortcutList, keyName, keyTaken, updateShortcutLabels, transportChanged, button,
       permissionRules: userRules.permissions, capture, paste, resetForms, flushRule: userRules.flush, flushMcpRule: userRules.flushMcp, flushServer, holds, unsaved, typedIn, refreshToolPages, toolEvent, settingsOpened, input, changed, enter };
   }};
 })();

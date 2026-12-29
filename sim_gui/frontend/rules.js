@@ -15,7 +15,7 @@ window.Rules = (function rules() {
   // (the same pattern as LOCAL_ADDRESS in the app's settings service).
   const LOCAL_ADDRESS = /^(?:\[[0-9A-Fa-f:.]{2,45}\](?::\d{1,5})?|[A-Za-z0-9_.-]{1,253}(?::\d{1,5})?|[0-9A-Fa-f:.]{2,45}(?:\/\d{1,3})?)$/;
 
-  return { create({ state, rpc, t, escape, icon, ask, captureSettings, redraw, projectArgs }) {
+  return { create({ state, rpc, t, escape, icon, ask, captureSettings, redraw, projectArgs, toggle, folderName }) {
     const $ = (selector) => document.querySelector(selector);
     const fresh = (list = "permission_allow") => ({ list, from: list, tool: "run_command", about: "", text: "", byHand: false, open: false, editing: null });
     const freshMcp = () => ({ server: "", tool: "", args: "", byHand: false, open: false });
@@ -65,10 +65,30 @@ window.Rules = (function rules() {
         `<section class="rule-form" id="rule-form">${field("rule-list", "ruleWhat", what)}${body}<div class="rule-send"><button class="btn primary" data-action="rule-save">${icon(rule.editing ? "check" : "plus")}${escape(t(rule.editing ? "ruleSave" : "mcpRuleAdd"))}</button>` +
         (rule.editing || rule.asked ? `<button class="btn" data-action="rule-cancel">${escape(t("cancel"))}</button>` : "") +
         `<button class="link-button" data-action="rule-by-hand">${escape(t(rule.byHand ? "hookFromList" : "ruleByHand"))}</button></div></section>` +
+        `<h4>${escape(t("lastingRules"))}</h4>` + toggle("permission_looks", "permissionLooks", "permissionLooksHelp") + lasting() +
         // Addresses on this computer or the local network the agent's internet tools reach without
         // asking; another one is asked about on a card (not in full access).
         `<h4>${escape(t("localAddresses"))}</h4><p class="settings-description">${escape(t("localAddressesHelp"))}</p>` +
         `<div class="setting-field">${rows("web_allow_hosts")}<div class="settings-toolbar"><input class="search-input" data-rule-input="web_allow_hosts" aria-label="${escape(t("localAddresses"))}" placeholder="192.168.1.20:8080" autocomplete="off" spellcheck="false"><button class="btn" data-action="rule-add" data-list="web_allow_hosts">${escape(t("add"))}</button></div></div>`;
+    }
+    /* What was allowed for good on cards ("Always…"): for any project first, then project by project. */
+    function lasting() {
+      const kept = Object.entries(state.settingsDraft.permission_projects || {}).filter(([, rows]) => rows.length).sort(([one], [other]) => (other === "*") - (one === "*"));
+      if (!kept.length) return `<p class="settings-description">${escape(t("lastingEmpty"))}</p>`;
+      const remove = escape(t("mcpRuleRemove"));
+      return `<p class="settings-description">${escape(t("lastingRulesHelp"))}</p>` + kept.map(([folder, rows], at) =>
+        `<div class="rule-group" role="group" aria-labelledby="lasting-${at}"><span class="hook-label" id="lasting-${at}"${folder === "*" ? "" : ` title="${escape(folder)}"`}>${escape(folder === "*" ? t("lastingAnywhere") : t("lastingProject").replace("{project}", folderName(folder)))}</span>` +
+        `<div class="rule-list" data-last='#toggle-permission_looks'>${rows.map((row, index) => { const [tool, about] = [row.slice(0, row.indexOf("(")), row.slice(row.indexOf("(") + 1, -1)];
+          return `<div class="rule-row"><code>${escape(about)}</code>${tool === "edit_file" ? `<small>${escape(t("lastingChanges"))}</small>` : ""}<span class="inline-actions"><button class="icon-button small" data-action="lasting-remove" data-folder="${escape(folder)}" data-index="${index}" title="${remove}" aria-label="${remove}: ${escape(about)}">${icon("trash")}</button></span></div>`; }).join("")}</div></div>`).join("");
+    }
+    function takeLasting(folder, index) {
+      captureSettings();
+      const kept = structuredClone(state.settingsDraft.permission_projects || {});
+      kept[folder]?.splice(index, 1);
+      if (!kept[folder]?.length) delete kept[folder];
+      state.settingsDraft.permission_projects = kept;
+      state.settingsTouched = true;
+      redraw();
     }
     function rows(key, editable = false) {
       const button = (action, ic, label, index) => `<button class="icon-button small" data-action="${action}" data-list="${key}" data-index="${index}" title="${escape(t(label))}" aria-label="${escape(t(label))}">${icon(ic)}</button>`;
@@ -250,6 +270,7 @@ window.Rules = (function rules() {
             const [gone] = state.settingsDraft[data.list].splice(Number(data.index), 1);
             if (rule.editing?.key === data.list && rule.editing.text === gone) rule = fresh(); // or its form would put it back
           });
+        case "lasting-remove": takeLasting(data.folder, Number(data.index)); return true;
         case "rule-file": await choosePath(false); return true;
         case "rule-folder": await choosePath(true); return true;
         case "rule-add": addAddress(); return true;

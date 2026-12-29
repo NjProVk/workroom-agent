@@ -39,7 +39,7 @@ LOCAL = {"engine_path", "python_path", "default_project", "workspaces", "active_
          "hooks", "hooks_enabled", "mcp_overrides", "mcp_enabled", "use_mcp", "mcp_approvals", "terminal_shell",
          "schedules",
          # What decides whether the agent asks first: the user sets it on this computer.
-         "permission_mode", "permission_allow", "permission_ask", "permission_deny", "external_access_mode",
+         "permission_mode", "permission_allow", "permission_ask", "permission_deny", "permission_projects", "permission_looks", "external_access_mode",
          "subagents_permission_mode", "hunk_review_full_access", "strong_help_mode", "chat_talk", "layers_held", "layers_touched",
          # The security programs are a file of this computer, for its folders: so is whether they hold.
          "programs_enabled",

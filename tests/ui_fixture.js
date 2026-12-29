@@ -1005,6 +1005,12 @@
           setTimeout(emit, 5);
           result = { permits: [] };
           break;
+        case "allow_lasting":
+          delete session.question;
+          session.status = "running";
+          setTimeout(emit, 5);
+          result = { rules: [], project: "" };
+          break;
         case "chat_permits":
           result = { rules: [], any: false };
           break;

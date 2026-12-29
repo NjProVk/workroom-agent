@@ -950,7 +950,7 @@
     $("#composer").classList.toggle("sending-soon", !!state.pendingSend);
     $("#composer-hint").textContent = waiting
       ? t(state.pendingSend ? "sendPending" : "sentPending").replace("{seconds}", (waiting.delay / 1000).toLocaleString(state.settings.language || "en"))
-      : copying.has(draftKey()) ? t("preparingCopy") : t(running ? "steerHint" : "composerHint")
+      : copying.has(draftKey()) ? t("preparingCopy") : cardHint() || t(running ? "steerHint" : "composerHint")
       .replace(/^Enter/, controls.shortcutsOf("send", false));
     // The agent's suggestion for the next message (Settings -> Agent): greyed out in the empty
     // box; Tab puts it in.
@@ -1283,7 +1283,7 @@
     ask, engineRpc, afterPress: (work) => afterPress(work), stopsWith: (ids) => shownPage.stopsWith(ids),
     state, rpc, t, escape, icon, plural, fileSize, closeModal, renderSettings, captureSettings, newSession, showSession, toast,
     saveDraft, selectSession, renderSidebar, renderProject, basename, folderName, dateLabel, setPrompt, popover, closePopover, formatNumber,
-    refreshDetails, updateSummary, transcript: () => transcript, projectArgs: () => projectArgs(), reword: (message) => layers.editButton(message), ownKey: (press) => ownKeys.ownerOf(press), ownKeyFor: (command) => ownKeys.keysOf("command:" + command),
+    refreshDetails, updateSummary, toggle: (...of) => toggle(...of), transcript: () => transcript, projectArgs: () => projectArgs(), reword: (message) => layers.editButton(message), ownKey: (press) => ownKeys.ownerOf(press), ownKeyFor: (command) => ownKeys.keysOf("command:" + command),
   });
 
   function contextUsage() {
@@ -2448,15 +2448,14 @@
     const shown = !target.classList.contains("hidden");
     target.classList.toggle("hidden", !question);
     $("#conversation").classList.toggle("asking", !!question);
-    if (shown !== !!question) resizePrompt(); // the message box keeps to a line while a card waits (short windows)
-    if (!question) {
-      target.dataset.id = "";
-      return;
+    const other = target.dataset.id !== (question?.id || "");
+    target.dataset.id = question?.id || "";
+    if (question && other) {
+      drawQuestion(target, question);
+      unread(target);
     }
-    if (target.dataset.id === question.id) return;
-    target.dataset.id = question.id;
-    drawQuestion(target, question);
-    unread(target);
+    if (shown !== !!question) resizePrompt(); // the message box keeps to a line while a card waits (short windows)
+    else if (other) renderComposer(); // the keys of this card
   }
   function drawQuestion(target, question) {
     if (question.kind === "hunks") {
@@ -2519,7 +2518,7 @@
     target.classList.toggle("question-words", question.purpose === "chat_talk"); // a message to a chat is read, not run
     target.innerHTML = `<div class="question-header">${icon(locked?.icon || (isText && !reason ? "chat" : "shield"))}${escape(reason ? t("denyReason") : question.shown ? filled("shownAsks", { name: question.shown_name || "" }) : question.purpose === "mcp_change" && question.mcp ? t("mcpChanged").replace("{name}", `${question.mcp.server} / ${question.mcp.tool}`) : view?.title ? Way.apart(Way.text(view.title)) : t(isText ? "agentQuestion" : "question"))}${question.subagent_name ? `<span class="question-agent">${icon("agents")}${escape(question.subagent_name)}</span>` : ""}</div>${note}${said}<div class="question-body${view ? " facts" : ""}">${body}</div>${question.picture ? `<img class="question-picture" src="${escape(question.picture)}" alt="${escape(t("shownPicture"))}">` : ""}${deadline}${choices}<div class="question-actions">${locked ? locked.actions : isText ? (question.shown && question.options ? "" : `<input class="question-input" id="question-answer"${["password", "card"].includes(question.secret) ? ' type="password" autocomplete="off"' : ""} placeholder="${escape(t(reason ? "denyReasonPlaceholder" : choices ? "answerOwnPlaceholder" : "answerPlaceholder"))}"><button class="btn primary" data-action="answer" data-value="text">${escape(t(reason ? "denyAction" : "answer"))}</button>`) + `${question.shown && !question.options?.includes(t("shownStop")) ? `<button class="btn" data-action="shown-stop" data-id="${escape(question.shown)}">${icon("stop")}${escape(t("shownStop"))}</button>` : ""}${question.on_page && state.settings.point_edit ? `<button class="btn" data-action="point-show">${icon("cursor")}${escape(t("pointShow"))}</button>` : ""}${screenAsk.answerButton(question)}${question.shown ? "" : skip}` : `<button class="btn primary" data-action="answer" data-value="y"${tip("y")}>${escape(t(question.purpose === "chat_talk" ? "talkSend" : "approve"))}</button>${suchUntilEnd(question)}${question.kind === "tool_confirm" || view?.options?.a || /\ba \/ allowed\b|\na —|\na \/|\na \/ allowed/.test(question.message) ? `<button class="btn" data-action="answer" data-value="a"${aCommand(question) ? ` title="${escape(t("askAllowAny"))}"` : tip("a")}>${escape(["mcp_change", "chat_talk"].includes(question.purpose) && view?.options?.a ? view.options.a 
         // A security program's card in a scheme: a yes holds for the whole run, whichever of its chats asks.
-        : t(question.kind === "program" && (state.current.scheme_block || state.current.scheme_helper) ? "allowScheme" : aCommand(question) ? "cardAnyUntilEnd" : "allowSession"))}</button>` : ""}${always}<button class="btn" data-action="answer" data-value="n"${tip("n")}>${escape(t("denyAction"))}</button><button class="btn" data-action="answer" data-value="r"${tip("r")}>${escape(t("denyReason"))}</button>${denyRules(question).length ? `<button class="btn deny-always" data-action="deny-always-menu">${icon("lock")}${escape(t("denyAlways"))}</button>` : ""}`}</div>`;
+        : t(question.kind === "program" && (state.current.scheme_block || state.current.scheme_helper) ? "allowScheme" : aCommand(question) ? "cardAnyUntilEnd" : "allowSession"))}</button>` : ""}${always}${lastingRows(question).length ? `<button class="btn" data-action="always-menu">${escape(t("cardAlways"))}</button>` : ""}<button class="btn" data-action="answer" data-value="n"${tip("n")}>${escape(t("denyAction"))}</button><button class="btn" data-action="answer" data-value="r"${tip("r")}>${escape(t("denyReason"))}</button>${denyRules(question).length ? `<button class="btn deny-always" data-action="deny-always-menu">${icon("lock")}${escape(t("denyAlways"))}</button>` : ""}`}</div>`;
     if (!isText) showPlace(target, question);
     if (reason && whyNot) $("#question-answer").focus();
     whyNot = false;
@@ -2569,6 +2568,12 @@
     await rpc("answer", { id: state.current.id, question_id: question.id, value: JSON.stringify({ accept, note }) });
   }
 
+  /* The keys of a card that waits, while nothing is written: what they do is said under the message. */
+  const cardButton = (value) => $("#prompt").value ? null : $(`#question:not(.hidden) .btn.primary[data-action="answer"][data-value="y"]`) && $(`#question .btn[data-action="answer"][data-value="${value}"]`);
+  function cardHint() {
+    const keys = { approve: controls.shortcutOf("approve"), refuse: controls.shortcutOf("refuse"), send: controls.shortcutsOf("send", false) };
+    return cardButton("y") ? t("cardHint").split(" · ").map((part) => part.replace(/\{(\w+)\}/, (_, name) => keys[name] || "\0")).filter((part) => !part.includes("\0")).join(" · ") : "";
+  }
   const aCommand = (question) => question.kind === "tool_confirm" && ["run_command", "terminal_run"].includes(question.call?.name);
   /* "npm run * until the chat ends": this program with anything after it, in this chat alone, or this very command where no pattern can hold.
      Which one it is the engine says (command_split.py), never the page. */
@@ -2578,6 +2583,18 @@
     const whole = rule ? `${t("askAllowSuch")}: ${rule}` : t("askAllowThis");
     const words = rule ? escape(t("cardUntilEnd")).replace("{rule}", () => `<code dir="ltr">${escape(rule)}</code>`) : escape(t("cardThisUntilEnd"));
     return `<button class="btn until-end" data-action="allow-here" title="${escape(whole)}" aria-label="${escape(whole)}">${words}</button>`;
+  }
+
+  /* "Always…": what may be allowed for good, [where, icon, its words, what that is]. The engine said it with the card: nothing that takes
+     away or speaks to another computer is among it. It is kept in Settings -> Permissions, and taken away there. */
+  function lastingRows(question) {
+    const call = question.call || {}, folder = state.current.worktree?.project || state.current.project, rule = (call.always || []).join(", ");
+    if (question.kind !== "tool_confirm" || question.same_call) return [];
+    const words = (key, what) => escape(filled(key, { project: folderName(folder) })).replace("{rule}", () => `<code dir="ltr">${escape(what)}</code>`);
+    const [file, around] = isTemporary(folder) ? [] : call.files || [], help = t(call.always?.some((one) => one.endsWith(" *")) ? "alwaysAnyKeys" : "alwaysExact");
+    return [rule && !isTemporary(folder) && ["project", "check", words("alwaysInProject", rule), help], rule && ["everywhere", "check", words("alwaysAnywhere", rule), help],
+      call.looks && ["looks", "eye", escape(t("alwaysLooks")), t("alwaysLooksHelp")],
+      file && ["file", "files", words("alwaysInProject", file), t("alwaysFile")], around && ["folder", "folder", words("alwaysInProject", around), t("alwaysFolder")]].filter(Boolean);
   }
 
   /* "Deny always" on an approval card: the tool, commands starting the same way, or this file. */
@@ -6694,6 +6711,21 @@
             toast(t("turnRevertDone").replace("{count}", result.restored.length));
           }
           break;
+        case "always-menu": {
+          const question = pressedQuestion(button);
+          if (question) popover(button, `<div class="menu-label">${escape(t("alwaysMenu"))}</div>` + lastingRows(question).map(([where, ic, words, help]) =>
+            `<button class="menu-item lasting" data-action="allow-lasting" data-where="${where}" data-question="${escape(question.id)}">${icon(ic)}<span>${words}<small>${escape(help)}</small></span></button>`).join("") +
+            `<p class="menu-note">${escape(t("alwaysUndo"))}</p>`);
+          break;
+        }
+        case "allow-lasting": {
+          const { where, question } = button.dataset, words = button.querySelector("span").cloneNode(true);
+          words.querySelector("small").remove();
+          closePopover();
+          await rpc("allow_lasting", { id: state.current.id, question_id: question, where });
+          toast(filled("alwaysSaved", { rule: words.textContent }));
+          break;
+        }
         case "deny-always-menu": {
           const rows = denyRules(state.current.question || {});
           popover(button, `<div class="menu-label">${escape(t("denyAlwaysWhat"))}</div>` + rows.map(([rule, label]) =>
@@ -7607,6 +7639,13 @@
         choice.click();
         return;
       }
+    }
+    const answers = controls.cardKey(event), typed = event.target.closest?.("input, textarea, select, [contenteditable]");
+    const told = answers && (!typed || typed.id === "prompt") && !$("#modal-root").children.length && cardButton(answers === "approve" ? "y" : "n");
+    if (told) {
+      event.preventDefault();
+      if (!event.repeat) told.click(); // a card that has only just come takes no answer yet (unread)
+      return;
     }
     if (ownKeys.keydown(event)) return;
     const command = controls.shortcut(event);

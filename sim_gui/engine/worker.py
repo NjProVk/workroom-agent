@@ -1008,10 +1008,15 @@ class Worker:
             # The command as it will run, uncut, for the card's own line.
             command = call_command({"args": known.get("args") or {}})
             if command and call["name"] in ("run_command", "terminal_run"):
-                from agent_sim.core.command_split import allow_patterns, deny_prefixes
-                from agent_sim.core.permissions import same_command
+                from agent_sim.core.command_split import allow_patterns, deny_prefixes, lasting_patterns
+                from agent_sim.core.permissions import looks_only, same_command
                 # What "Deny always" and "until the end of the chat" offer; where no pattern can hold, that is this very command alone.
                 call["deny"], call["allow"], call["same"] = deny_prefixes(command), allow_patterns(command), same_command(known.get("args") or {})
+                # And "Always": in this project, in any of them, or whatever only looks, when this command does.
+                call["always"], call["looks"] = lasting_patterns(command), looks_only(call["name"], known.get("args") or {})
+            elif known.get("args"):
+                from agent_sim.core.permissions import lasting_files
+                call["files"] = lasting_files(call["name"], known["args"])
         # The engine's own card of a tool with no card of its own: drawn from the call itself.
         asked_call = ({"name": known.get("name") or current.name, "args": known.get("args") or {}}
                       if call is not None and extra.get("purpose") == "tool_permission" else None)

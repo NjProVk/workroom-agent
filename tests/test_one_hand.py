@@ -10,7 +10,7 @@ from test_frontend import page  # noqa: F401 (fixture)
 from test_interface_additions import setting
 
 LEFT = {*"12345QWERTASDFGZXCVB", "Tab", "Backquote", "F1", "F2", "F3", "F4", "F5"}
-RIGHT = {*"67890YUIOPHJKLNM", "Comma", "Period", "Slash", "Enter", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End", "Insert", "Delete",
+RIGHT = {*"67890YUIOPHJKLNM", "Comma", "Period", "Slash", "Enter", "Backspace", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End", "Insert", "Delete",
          "F6", "F7", "F8", "F9", "F10", "F11", "F12"}
 KEYS = "() => { const { KEYS, HANDS } = window.DesktopControls; return { keys: Object.fromEntries(Object.entries(KEYS).map(([name, [key]]) => [name, key])), HANDS }; }"
 

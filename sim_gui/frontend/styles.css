@@ -2830,6 +2830,18 @@ details:not([open])::details-content {
 .menu-item.permit:hover svg:last-child {
   color: var(--danger);
 }
+/* What a menu's choices have in common, under them. */
+.menu-note {
+  margin: 5px 9px 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: calc(11px * var(--text-scale, 1));
+  color: var(--muted);
+}
+.menu-item.lasting code {
+  overflow-wrap: anywhere;
+  font-family: var(--mono, ui-monospace, Consolas, monospace);
+}
 .menu-item .permit-rule {
   max-width: 300px;
   white-space: nowrap;

@@ -141,7 +141,22 @@ class Asking(Digits):
             out.append((t("allowTool"), "", ("mcp_allow",)))
         elif question.get("devices"):
             out.append((t("devicesTrustHere"), "", ("answer", "t")))
-        return out
+        return out + self.for_good()
+
+    def for_good(self) -> list[tuple]:
+        """What the window has in its menu "Always...", as the engine said it with the card."""
+        t, call, project = self.words, self.call, re.split(r"[\\/]", self.folder.rstrip("\\/"))[-1]
+        if self.kind != "tool_confirm" or self.question.get("same_call"):
+            return []
+        own = re.fullmatch(r"chat-\d{8}-\d{6}-[0-9a-f]{6}", project)  # a folder made for one chat is no project
+        rule, rows = exact(", ".join(call.get("always") or [])).replace("\n", " "), []
+        if rule:
+            rows.append((t("alwaysAnywhere", rule=rule), "everywhere") if own else (t("alwaysInProject", rule=rule, project=one_line(project)), "project"))
+        elif not own:
+            rows += [(t("alwaysInProject", rule=exact(one), project=one_line(project)), where) for one, where in zip(call.get("files") or [], ("file", "folder"))]
+        if call.get("looks"):
+            rows.append((t("alwaysLooks"), "looks"))
+        return [(t("askAlways", what=what), "", ("allow_lasting", where)) for what, where in rows]
 
     def lasting(self, options) -> tuple | None:
         """The answer that holds longer than this once: its words say what it opens, neither less nor more. None: there is none. "Any command"
@@ -174,7 +189,7 @@ class Asking(Digits):
 
     # The keys ----------------------------------------------------------------------------------------------------------------
     def press(self, key: Key, now: float) -> tuple | None:
-        """What is to be done: ("answer", value), ("allow_here",), ("accept_edits",), ("mcp_allow",), ("address",), ("stop",), ("before",);
+        """What is to be done: ("answer", value), ("allow_here",), ("allow_lasting", where), ("accept_edits",), ("mcp_allow",), ("address",), ("stop",), ("before",);
         ("draft", keys) for the message, no word of which is lost; None: nothing, or what this card does itself."""
         if key.name == "pgup" and not (self.at and self.field is None):
             return "before",

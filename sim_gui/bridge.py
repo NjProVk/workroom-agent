@@ -35,7 +35,7 @@ from .secret_desk import without_secrets
 from .webhooks import WebhookServer
 from .scheme_team import EVENTS as TEAM_EVENTS
 from .schemes import GOING, SchemeRunner
-from agent_sim.core import agent_trash, folders, hosts, text_files
+from agent_sim.core import agent_trash, folders, hosts, only_looks, text_files
 from .services.programs import PROGRAM_TOOLS
 from .services.settings import DEFAULTS, Settings, atomic_json
 from .services.store import BEGAN, Store, agents_at_work, now, apply_event, backup_sessions, mend_continuation
@@ -43,6 +43,7 @@ from .services import answer_extras, chat_titles, proxies, workspace, worktrees
 from .services import export as chat_export, extensions, notifications, search as chat_search
 from .services.outputs import Outputs
 from .services.changes import ChangeTracker
+from .services.channels.base import ALWAYS
 from .services.browser import relay_request
 from .services import cli_import, external_models, goals, icons as icon_files, points as page_points, research, sampling, schedules, skills, themes, transfers, turns
 from .services import stats as chat_stats_service, turn_facts, voice
@@ -118,14 +119,16 @@ LIVE_OPTIONS = {"mcp_approvals", "planning_enabled", "sampling", "sampling_extra
                 "language",
                 # Permission rules are pushed to running engines ("deny always" on a card, Settings),
                 # and so are the local addresses the agent may reach.
-                "permission_allow", "permission_ask", "permission_deny", "web_allow_hosts",
+                "permission_allow", "permission_ask", "permission_deny", "permission_projects", "permission_looks", "web_allow_hosts",
                 # The security programs' files, closed to every chat's tools (program_hub.py).
                 "program_files"}
 # What the composer's Mode menu chooses for one chat (its "mode"), over Settings: a chat that chose
 # nothing follows them, and another chat never sees it.
 CHAT_MODE = {"planning_enabled": bool, "deep_research": bool, "research_profile": str, "active_system_prompt": str}
 # What push_permissions sends to running engines when it changes.
-PUSHED_RULES = ("permission_allow", "permission_ask", "permission_deny", "web_allow_hosts")
+PUSHED_RULES = ("permission_allow", "permission_ask", "permission_deny", "permission_projects", "permission_looks", "web_allow_hosts")
+# The tools a rule "edit_file(src/*)" of a card's "Always" is for: a change is a change, whichever of them makes it.
+CHANGES = ("edit_file", "write_file", "multi_edit", "apply_patch")
 # A turn ended by these is the network's or the model server's fault: it may be tried again.
 NETWORK_ERROR = re.compile(
     r"connect(ion)?[ _]?(error|refused|reset|aborted|closed)|APIConnectionError|ConnectError|ConnectTimeout|"
@@ -1404,7 +1407,7 @@ class Bridge(QObject):
             self.follow(updates["default_project"])
         before = self.for_everyone()
         rules, covered = self.settings.values["mcp_approvals"], self.lock_desk.secret_desk.cover.state()
-        permissions = [list(self.settings.values[key]) for key in PUSHED_RULES]
+        permissions = [deepcopy(self.settings.values[key]) for key in PUSHED_RULES]
         self.settings.save(updates, how)
         self.ready.settings_changed()
         if before != self.for_everyone():
@@ -1614,7 +1617,7 @@ class Bridge(QObject):
         identifier = str(args.get("id") or "")
         if method == "profile_apply":
             before = self.for_everyone()
-            permissions = [list(self.settings.values[name]) for name in PUSHED_RULES]
+            permissions = [deepcopy(self.settings.values[name]) for name in PUSHED_RULES]
             self.settings.apply_profile(identifier)
             if before != self.for_everyone():
                 self.configuration_revision += 1
@@ -1906,7 +1909,28 @@ class Bridge(QObject):
                  for key in ("permission_allow", "permission_ask", "permission_deny")}
         for one in session.get("permits") or []:  # a command's pattern, or a rule as Settings have it
             rules["permission_allow"] += [one] if WHOLE_RULE.match(one) else [f"run_command({pattern})" for pattern in dict.fromkeys((one, one.removesuffix(" *")))]
+        if "permission_allow" not in own:  # a scheme's block has rules of its own
+            rules["permission_allow"] += self.lasting_rules(session)
         return rules
+
+    @staticmethod
+    def project_of(session) -> str:
+        """The folder of the user's project a chat works in, on a branch of its own too. "": a folder made for one chat."""
+        folder = str((session.get("worktree") or {}).get("project") or session.get("project") or "")
+        return "" if is_temporary(folder) else folder
+
+    def lasting_rules(self, session) -> list[str]:
+        """What was allowed for good on cards: everywhere, in this chat's project, and the commands that only look."""
+        values, rules = self.settings.values, []
+        here = os.path.normcase(os.path.normpath(folder)) if (folder := self.project_of(session)) else None
+        for project, rows in values["permission_projects"].items():
+            if project != "*" and (here is None or os.path.normcase(os.path.normpath(project)) != here):
+                continue
+            for row in rows:
+                tool, pattern = row[:-1].split("(", 1)
+                rules += [f"{one}({pattern})" for one in CHANGES] if tool == "edit_file" else \
+                    [f"{tool}({said})" for said in dict.fromkeys((pattern, pattern.removesuffix(" *")))]
+        return rules + ([only_looks.RULE] if values["permission_looks"] else [])
 
     def child_status(self, parent, payload):
         child = self.sessions.get(str(payload.get("session_id", "")).strip())
@@ -2859,6 +2883,8 @@ class Bridge(QObject):
                 self.reply(identifier, self.deny_always(args))
             elif method == "allow_here":
                 self.reply(identifier, self.allow_here(args))
+            elif method == "allow_lasting":
+                self.reply(identifier, self.allow_lasting(args))
             elif method == "chat_permits":
                 self.reply(identifier, self.chat_permits(args))
             elif method == "make_shortcut":
@@ -4146,6 +4172,32 @@ class Bridge(QObject):
         process.write({"type": "answer", "id": question["id"], "value": "y"})
         self.mark(session)
         return {"permits": session["permits"]}
+
+    def always_here(self, session, question) -> str:
+        """The command "Always" would allow in this chat's project, in words, for a messenger's third button. "": there is no such answer."""
+        always = (question.get("call") or {}).get("always") if question.get("kind") == "tool_confirm" else None
+        return ", ".join(always) if always and self.project_of(session) else ""
+
+    def allow_lasting(self, args):
+        """"Always" on a card, and a yes to what it asks. where: "project" and "everywhere" (such a command), "file" and "folder" (changes, in this
+        project), "looks" (every command that only looks). What each of them is, the engine said with the card."""
+        session, where = self.session(args["id"]), args.get("where")
+        question, process = session.get("question") or {}, self.processes.get(session["id"])
+        call, project = question.get("call") or {}, self.project_of(session)
+        files = [one for one in call.get("files") or [] if one.endswith("/*") == (where == "folder")]
+        rules = [f"run_command({one})" for one in call.get("always") or []] if where in ("project", "everywhere") else \
+            [f"edit_file({files[0]})"] if where in ("file", "folder") and files else []
+        if question.get("id") != args.get("question_id") or process is None or not (rules or where == "looks" and call.get("looks")) or where != "everywhere" and rules and not project:
+            raise ValueError("This question is no longer active")
+        if rules:
+            kept = self.settings.values["permission_projects"]
+            same = os.path.normcase(os.path.normpath(project)) if where != "everywhere" else ""
+            place = "*" if where == "everywhere" else next((one for one in kept if one != "*" and os.path.normcase(os.path.normpath(one)) == same), project)
+            self.update_configuration({"permission_projects": {**kept, place: list(dict.fromkeys([*(kept.get(place) or []), *rules]))}})
+        else:
+            self.update_configuration({"permission_looks": True})
+        process.write({"type": "answer", "id": question["id"], "value": "y"})
+        return {"rules": rules, "project": project if where != "everywhere" else ""}
 
     def chat_permits(self, args):
         """What this chat runs without asking: the commands allowed here "until the end of the chat", and whether any command is, which its
@@ -5672,7 +5724,11 @@ class Bridge(QObject):
             return
         sid, qid, key = session["id"], question.get("id"), secrets.token_urlsafe(6)
         self.telegram_buttons[key] = {"sid": sid, "qid": qid, "choices": None, "message_id": None}
-        markup = notifications.buttons([[(text("telegramApprove"), f"a:{key}:y"), (text("telegramDeny"), f"a:{key}:n")]])
+        rule = self.always_here(session, question)
+        if rule:
+            lines += ["", text("channelAlwaysMeans").replace("{rule}", rule)]
+        markup = notifications.buttons([[(text("telegramApprove"), f"a:{key}:y"), (text("telegramDeny"), f"a:{key}:n")],
+                                        *([[(text("channelAlways"), f"a:{key}:{ALWAYS}")]] if rule else [])])
         self.telegram_card(sid, qid, "\n".join(line for line in lines if line is not None), markup, key, "approval")
 
     def question_open(self, sid, question_id):
@@ -5737,6 +5793,8 @@ class Bridge(QObject):
                 value = label = entry["choices"][int(choice)]
             elif kind == "a" and entry["choices"] is None and question.get("kind") != "text" and choice in {"y", "n"}:
                 value, label = choice, text("telegramApproved" if choice == "y" else "telegramDenied")
+            elif kind == "a" and choice == ALWAYS and (rule := self.always_here(self.sessions[entry["sid"]], question)):
+                value, label = choice, text("alwaysSaved").replace("{rule}", rule)
         if value is None:
             self.telegram_task(lambda: notifications.answer_button(token, callback, text(refusal)))
             if entry is not None and not self.question_open(entry["sid"], entry["qid"]):
@@ -5746,7 +5804,7 @@ class Bridge(QObject):
         session = self.sessions[sid]
         said = text("shownAnswered" if question.get("shown") else "telegramAnswerSent")
         self.answer_from_afar(session, qid, value)
-        notice = "telegramAnswered" if kind == "q" else ("telegramApprovedNotice" if value == "y" else "telegramDeniedNotice")
+        notice = "telegramAnswered" if kind == "q" else ("telegramDeniedNotice" if value == "n" else "telegramApprovedNotice")
         apply_event(session, {"type": "notice", "payload": {"key": notice, "detail": label[:300]}})
         self.mark(session, True)
         self.forget_telegram_question(qid)
@@ -5817,7 +5875,9 @@ class Bridge(QObject):
         """An answer from Telegram, a channel or the phone: to the chat's agent, or to an action that asked in its place.
         False: it is not one of that question's answers, and the question stays."""
         taken = self.shown.answered(question_id, value)
-        if taken is None:
+        if taken is None and value == ALWAYS and self.always_here(session, session.get("question") or {}):
+            self.allow_lasting({"id": session["id"], "question_id": question_id, "where": "project"})
+        elif taken is None:
             self.processes[session["id"]].write({"type": "answer", "id": question_id, "value": value})
         return taken is not False
 
