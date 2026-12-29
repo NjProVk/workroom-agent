@@ -20,9 +20,12 @@ updates:
     versioning-strategy: increase-if-necessary
     ignore:
       # The network server is written on FastMCP, which version 2 of the MCP SDK renamed: moving
-      # to it is a change of code, not of a range.
+      # to it is a change of code, not of a range. Said by its number: "major" means nothing to
+      # dependabot where a requirement is a range, and the pull request came back every week.
       - dependency-name: "mcp"
-        update-types: ["version-update:semver-major"]
+        versions: [">=2"]
+      # Our own library: the network server and the browser's move to a new version of it together.
+      - dependency-name: "leanpage"
     schedule:
       interval: weekly
     groups:
