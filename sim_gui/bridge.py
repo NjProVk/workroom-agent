@@ -42,6 +42,7 @@ from .services.store import BEGAN, Store, agents_at_work, now, apply_event, back
 from .services import answer_extras, chat_titles, proxies, workspace, worktrees
 from .services import export as chat_export, extensions, notifications, search as chat_search
 from .services.outputs import Outputs
+from .power import Power
 from .server_wait import ServerWait, near, place
 from .task_queue import wants
 from .services.changes import ChangeTracker
@@ -306,7 +307,7 @@ class Task(QRunnable):
 PIN_LIMIT, PIN_CHARS = 30, 20000
 # What the MCP editor shows in place of a stored environment value or header (a token).
 MCP_MASK = "********"
-PAGE_ONLY = frozenset({"permission_projects", "permission_looks", "protected_key", "protected_own_secrets", "own_secrets", "secrets_mode", "secrets_covered", "theme", "theme_light", "theme_dark", "scheme_team_mode", "font_size", "ui_scale", "worktree_mode", "render_fps",
+PAGE_ONLY = frozenset({"keep_awake", "permission_projects", "permission_looks", "protected_key", "protected_own_secrets", "own_secrets", "secrets_mode", "secrets_covered", "theme", "theme_light", "theme_dark", "scheme_team_mode", "font_size", "ui_scale", "worktree_mode", "render_fps",
     "workspaces", "active_workspace", "default_project", "pinned_panels", "shortcuts", "own_shortcuts",
     "collapsed_workspaces", "interface_gpu", "composer_markdown", "change_card", "send_delay_ms", "background_auto_continue",
     "custom_prompts", "hidden_prompts", "active_system_prompt", "custom_themes", "custom_commands", "model_servers", "key_host", "connections", "connection", "env_key_host", "engine_ready",
@@ -541,6 +542,7 @@ class Bridge(QObject):
                     self.servers.start(profile)
                 except ValueError:
                     pass  # its card on the settings page says what is wrong when started by hand
+        self.power = Power(self)  # the computer's sleep
         self.tool_cache = self.load_tool_cache()
         self.probe = None
         self.probe_queue = []
@@ -3003,6 +3005,10 @@ class Bridge(QObject):
                 self.reply(identifier, path or None)
             elif method == "server_use":
                 self.reply(identifier, self.server_use(args))
+            elif method == "power":
+                if args and self.viewer is not self.page:
+                    raise ValueError("Only at the computer itself")
+                self.reply(identifier, self.power.action(args))
             elif method == "server_wait":
                 self.reply(identifier, self.server_wait.action(args))
             elif method == "server_on_demand":
@@ -3611,6 +3617,8 @@ class Bridge(QObject):
         dropped = decode_files(args.get("files") or [])
         points = page_points.read(args.get("points"))
         again = again or {"images": [], "files": [], "points": []}
+        if not args.get("automatic") and not args.get("scheduled"):
+            self.power.user_is_here()
         session = self.session(args["id"]) if args.get("id") else None
         if session is not None:
             self.settle(session["id"])
@@ -4844,17 +4852,19 @@ class Bridge(QObject):
         counts = {"running": 0, "waiting": 0, "background": 0}
         for row in list(self.sessions.values()):
             counts["background"] += int(row.get("background_running") or 0)
-            if row["status"] == "waiting" or row.get("question"):
+            server = (row.get("server") or {}).get("state")  # its model server does not answer (server_wait.py)
+            if row["status"] == "waiting" or row.get("question") or server and server != "starting":
                 counts["waiting"] += 1
-            elif row["status"] in {"running", "starting"} or agents_at_work(row):
+            elif row["status"] in {"running", "starting"} or server or agents_at_work(row):
                 counts["running"] += 1
         return counts
 
-    def at_work(self) -> bool:
+    def at_work(self, waiting=True) -> bool:
         """Whether something goes on that would be lost with the app: a chat or what it left running, a project's check, a turn that
-        will be tried again, the queue, a scheme, an action shown once, the download of a model."""
-        return any(self.activity_counts().values()) or bool(self.checks.running or self.shown.runs or self.pending_background or self.pending_steering) \
-            or any(row.get("retry") or row.get("server", {}).get("url") for row in self.sessions.values()) or self.queue.run["state"] == "running" \
+        will be tried again, the queue, a scheme, an action shown once, the download of a model. waiting: a chat that waits for the user counts too."""
+        return any(count for name, count in self.activity_counts().items() if waiting or name != "waiting") \
+            or bool(self.checks.running or self.shown.runs or self.pending_background or self.pending_steering) \
+            or any(row.get("retry") for row in self.sessions.values()) or self.queue.run["state"] == "running" \
             or any(run["status"] in GOING for run in self.schemes.runs.values()) or (self.own_model.job() or {}).get("state") == "running"
 
     def set_bookmark(self, args):
@@ -6666,6 +6676,7 @@ class Bridge(QObject):
         return what_if.compute(rows, offers, int(self.settings.values.get("compact_trigger_percent") or 80) / 100)
 
     def close(self):
+        self.power.close()
         from sim_gui.services.proxy_relay import RELAY
         if self.door is not None:
             self.door.close()  # first of all: the engines take their time to end, and the consoles say at once what happens

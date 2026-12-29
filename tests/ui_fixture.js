@@ -83,6 +83,7 @@
     composer_history: true,
     desktop_notifications: true,
     desktop_notify_finished: true,
+    keep_awake: true,
     desktop_notify_waiting: true,
     desktop_notification_sound: false,
     telegram_approvals: true,
@@ -627,6 +628,13 @@
         case "servers_state":
           result = { servers: window.__fixture.servers || [], gpu: window.__fixture.gpu || [] };
           break;
+        case "power": {
+          const power = (window.__fixture.power ||= { after: "none", ends: null, done: 0 });
+          if (args.after) Object.assign(power, { after: args.after, ends: null });
+          if (args.cancel) Object.assign(power, { after: "none", ends: null });
+          result = { ...power };
+          break;
+        }
         case "server_wait":
           result = { ok: true };
           break;

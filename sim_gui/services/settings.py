@@ -112,6 +112,8 @@ DEFAULTS = {
     # Allowed for good on cards ("Always"): {a project's folder, or "*" for any of them: [run_command(...), edit_file(...)]}; and whether the
     # commands that only look run without a question (agent_sim/core/only_looks.py).
     "permission_projects": {}, "permission_looks": False,
+    # The computer does not fall asleep by itself while an agent works (sim_gui/power.py).
+    "keep_awake": True,
     # Addresses on this computer or the local network the agent's internet tools reach without
     # asking: host, host:port, [IPv6]:port or a network such as 192.168.1.0/24.
     "web_allow_hosts": [],

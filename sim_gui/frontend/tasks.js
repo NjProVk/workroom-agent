@@ -11,7 +11,7 @@ window.TasksPage = (function tasksPage() {
   const STAYS = 3000; // a card that was answered, with no pointer over it
 
   return { create(host) {
-    const { state, rpc, t, escape, icon, toast, openChat, closeModal, plural, duration, ask } = host;
+    const { state, rpc, t, escape, icon, toast, openChat, closeModal, plural, duration, ask, power } = host;
     const $ = (selector) => document.querySelector(selector);
     const view = { tab: "board", queue: null, board: null, form: null, began: "", drawn: {}, timer: 0, drag: "", busy: false, asked: [], answers: new Map(), said: -Infinity };
     const isOpen = () => !!$(".tasks-modal");
@@ -141,7 +141,7 @@ window.TasksPage = (function tasksPage() {
               `<label class="queue-at">${icon("clock")}<input type="time" id="queue-time" value="${escape(view.time || "01:00")}" aria-label="${escape(t("queueAt"))}"></label>` +
               `<button class="btn" data-action="queue-schedule" ${waiting ? "" : "disabled"}>${escape(t("queueAt"))}</button>`) +
         `<span class="queue-options"><label><input type="checkbox" id="queue-continue" data-queue-option ${options.continue_on_error ? "checked" : ""}>${escape(t("queueContinue"))}</label>` +
-        `<label><input type="checkbox" id="queue-defer" data-queue-option ${options.defer_questions ? "checked" : ""}>${escape(t("queueDefer"))}</label></span>`);
+        `<label><input type="checkbox" id="queue-defer" data-queue-option ${options.defer_questions ? "checked" : ""}>${escape(t("queueDefer"))}</label></span>` + power.choice());
 
       const range = run.started ? clock(run.started) + (run.state === "running" ? " – …" : run.finished ? " – " + clock(run.finished) : "") : "";
       part("digest-head", `${icon("sun")}<strong>${escape(t("queueDigest"))}</strong><small>${escape(range)}</small>`);
@@ -415,6 +415,6 @@ window.TasksPage = (function tasksPage() {
       toast(t("queueDoneNote").replace("{done}", counts.done).replace("{asking}", counts.asking).replace("{failed}", counts.failed + counts.stopped));
     }
 
-    return { open, handle, update, finished, link, isOpen };
+    return { open, handle, update, finished, link, isOpen, redraw: () => { if (isOpen() && view.tab === "queue" && view.queue) draw(); } };
   } };
 })();

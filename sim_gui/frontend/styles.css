@@ -2830,6 +2830,80 @@ details:not([open])::details-content {
 .menu-item.permit:hover svg:last-child {
   color: var(--danger);
 }
+/* The last minute before the computer falls asleep (power.js): over everything, a dialog too. */
+#power-bar {
+  position: fixed;
+  z-index: 1200;
+  inset-block-start: 14px;
+  inset-inline: 0;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: min(640px, calc(100vw - 28px));
+  margin-inline: auto;
+  padding: 12px 16px;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  background: var(--accent-soft);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font-size: calc(13px * var(--text-scale, 1));
+}
+#power-bar > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--accent);
+}
+#power-bar > span {
+  flex: 1;
+  min-width: 0;
+}
+#power-bar strong {
+  font-weight: 600;
+}
+#power-bar small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+}
+#power-bar .btn {
+  flex: none;
+}
+.power-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  flex-basis: 100%;
+  font-size: calc(12.5px * var(--text-scale, 1));
+  color: var(--ink);
+}
+.power-options {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid var(--field-line);
+  border-radius: 8px;
+}
+.power-options button {
+  padding: 6px 12px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.power-options button:hover {
+  background: var(--hover);
+}
+.power-options button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.power-options button:focus-visible {
+  outline-offset: -2px;
+}
 /* The chats that wait for the user, above the list of chats (sidebar.js): the longest waiting first. */
 .waiting-chats {
   flex: none;

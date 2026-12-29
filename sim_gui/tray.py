@@ -129,6 +129,14 @@ class Tray(QObject):
         counts = self.bridge.activity_counts()
         status = menu.addAction(self.text("trayStatus").format(**counts) if any(counts.values()) else self.text("trayIdle"))
         status.setEnabled(False)
+        power = self.bridge.power
+        if power.awake.on:
+            menu.addAction(self.text("trayAwake")).setEnabled(False)
+        after = menu.addMenu(self.text("afterWork"))
+        for name, words in (("none", "afterNothing"), ("sleep", "afterSleep"), ("shutdown", "afterShutdown")):
+            row = after.addAction(self.text(words), lambda name=name: power.choose(name))
+            row.setCheckable(True)
+            row.setChecked(power.after == name)
         items = self.settings.values.get("tray_items") or []
         if items:
             menu.addSeparator()

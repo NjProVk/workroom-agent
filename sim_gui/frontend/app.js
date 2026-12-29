@@ -1569,7 +1569,8 @@
   // Tasks in the sidebar, and what goes with them: a project's check before
   // the answer, its library, the page for a phone.
   const settingsRedraw = () => { captureSettings(); renderSettings(true); };
-  const tasksPage = TasksPage.create({ state, rpc, t, escape, icon, toast, plural, duration, ask, folderName, lost: (row) => connections.lost(row), closeModal: () => closeModal(),
+  const powerBar = PowerBar.create({ rpc, t, escape, icon, filled, toast, duration, chosen: () => tasksPage.redraw(), away: () => ServedPage.here || state.screenless });
+  const tasksPage = TasksPage.create({ state, rpc, t, escape, icon, toast, plural, duration, ask, folderName, power: powerBar, lost: (row) => connections.lost(row), closeModal: () => closeModal(),
     openChat: (id) => selectSession(id) });
   const answerChecks = AnswerChecks.create({ state, rpc, t, escape, icon, toast, ask, renderSettings: settingsRedraw,
     closePopover: () => closePopover() });
@@ -5503,6 +5504,7 @@
             // The engine's own modes by their names in the reader's language; another one by its id.
             ).map((mode) => [mode, t("modeName_" + mode) === "modeName_" + mode ? mode : t("modeName_" + mode)]),
           ) +
+          toggle("keep_awake", "keepAwake", "keepAwakeHelp") +
           field("send_delay_ms", "sendDelay", "sendDelayHelp", [
             [0, t("sendDelayOff")], [500, "0,5 " + t("secondsShort")], [1000, "1 " + t("secondsShort")],
             [2000, "2 " + t("secondsShort")], [3000, "3 " + t("secondsShort")],
@@ -6577,6 +6579,11 @@
         }
         case "next-waiting":
           await nextWaiting();
+          break;
+        case "power-after":
+        case "power-cancel":
+        case "power-now":
+          await powerBar.handle(action, button.dataset);
           break;
         case "waiting-more":
           state.waitingAll = !state.waitingAll;
@@ -7963,6 +7970,7 @@
     else if (event.type === "servers") modelServers.update(event.payload);
     else if (event.type === "own_model") ownModel.update(event.payload);
     else if (event.type === "queue") tasksPage.update(event.payload);
+    else if (event.type === "power") powerBar.update(event.payload);
     else if (event.type === "shown") shownPage.update(event.payload);
     else if (event.type === "shown_done") shownPage.finished(event.payload);
     else if (event.type === "queue_done") tasksPage.finished(event.payload);
