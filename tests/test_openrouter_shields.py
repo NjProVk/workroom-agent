@@ -5,10 +5,14 @@ from __future__ import annotations
 import gzip
 import json
 import time
+from types import SimpleNamespace as Values
 
+import httpx
 import pytest
 
+from agent_sim.core import sampling
 from sim_gui.bridge import OVERRIDABLE
+from sim_gui.engine import model_gate
 from sim_gui.services import connections, external_models, openrouter_privacy, refusals, settings_transfer
 from sim_gui.services.settings import PROFILE_KEYS, Settings
 from test_qt_bridge import bridge_with_chat, spin_until
@@ -20,7 +24,6 @@ OWN = {"ollama_host": ROUTER, "api_provider": "openrouter", "model": "a/one", "o
 # The rule goes with the request ------------------------------------------------------------------------------------------
 def test_the_rule_is_a_word_of_the_request_and_off_by_itself(tmp_path):
     from agent_sim.core.config import openrouter_provider
-    from types import SimpleNamespace as Values
     assert external_models.openrouter_routing({"openrouter_zdr": True}) == {"zdr": True} == openrouter_provider(Values(openrouter_zdr=True))
     chosen = {"openrouter_order": ["z-ai"], "openrouter_fallbacks": False, "openrouter_sort": "price", "openrouter_zdr": True}
     assert external_models.openrouter_routing(chosen) == {"order": ["z-ai"], "allow_fallbacks": False, "sort": "price", "zdr": True} == openrouter_provider(Values(**chosen))
@@ -72,6 +75,40 @@ def test_what_the_app_asks_by_itself_goes_by_the_same_choice(tmp_path):
         assert other["model"] == "b/two" and external_models.openrouter_routing(other) == {"zdr": True}
     finally:
         bridge.close()
+
+
+def test_the_library_asks_for_vectors_by_the_same_rule(tmp_path, monkeypatch):
+    """A search by meaning sends the words of the project's documents to whoever makes the vectors: at OpenRouter that is a company too."""
+    sent = []
+    monkeypatch.setattr(httpx, "post", lambda _url, json, **_more: sent.append(json) or httpx.Response(200, json={"data": [{"index": 0, "embedding": [1.0]}]}))
+    _app, bridge, _session = bridge_with_chat(tmp_path, {**OWN, "project_library": True, "library_mode": "both", "library_embed_url": ROUTER, "library_embed_model": "a/embed"})
+    try:
+        def asked(**values):
+            bridge.settings.values.update(values)
+            bridge.library.embed(["a refund"])
+            return sent[-1].get("provider")
+        assert asked() == {"zdr": True} and sent[-1]["model"] == "a/embed" and sent[-1]["input"] == ["a refund"]
+        assert asked(library_embed_url="http://127.0.0.1:8081/v1") is None  # no other server knows the word
+        # The chats go on with another server: the connection to OpenRouter that is kept has its say.
+        kept = {"id": "router", "name": "Router", "values": {"ollama_host": ROUTER, "openrouter_zdr": True}}
+        assert asked(library_embed_url=ROUTER, ollama_host="http://127.0.0.1:8080/v1", openrouter_zdr=False, connections=[kept]) == {"zdr": True}
+        assert asked(connections=[{**kept, "values": {**kept["values"], "openrouter_zdr": False}}]) is None
+        assert asked(external_agents=[{"id": "x", "host": ROUTER, "openrouter_zdr": True}]) == {"zdr": True}
+    finally:
+        bridge.close()
+
+
+def test_the_users_own_fields_leave_the_rule_in_its_place(monkeypatch):
+    """Own parameters of a request ({"provider": {"only": [...]}}) go over the choice in Settings word by word, and not over all of it."""
+    own, chosen = {"provider": {"only": ["azure"]}, "top_k": 7}, {"order": ["z-ai"], "zdr": True}
+    monkeypatch.setattr(model_gate, "OVERRIDES", own)
+    request = httpx.Request("POST", ROUTER + "/chat/completions", json={"model": "a/one", "messages": [], "provider": chosen})
+    _request, body = model_gate.with_overrides(httpx, request, json.loads(request.content))
+    assert body["provider"] == {**chosen, "only": ["azure"]} and body["top_k"] == 7 and json.loads(_request.content) == body
+    # The console, with the same line in its config.ini.
+    written = Values(sampling_extra=json.dumps(own))
+    assert sampling.for_agent(written, {"provider": chosen})["extra_body"]["provider"] == {**chosen, "only": ["azure"]}
+    assert sampling.for_agent(Values(sampling_extra=json.dumps({"provider": {"zdr": False}})), {"provider": chosen})["extra_body"]["provider"]["zdr"] is False  # said in so many words
 
 
 def test_a_file_of_settings_says_that_it_brings_the_rule():

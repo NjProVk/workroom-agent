@@ -863,6 +863,13 @@ class Settings:
         rows = self.values["connections"]
         return next((key for row in rows if connections.same(row["values"].get("ollama_host"), url) and (key := connections.key_of(row))), "")
 
+    def zdr_for(self, url) -> bool:
+        """Whether only those of OpenRouter's companies are asked that keep nothing, for what goes to this address beside the chats: any
+        connection or other model there may say so; with none of them, what stands in Settings."""
+        there = [row for row in (self.values, *(row["values"] for row in self.values["connections"])) if connections.same(row.get("ollama_host"), url)]
+        there += [row for row in self.values.get("external_agents") or [] if connections.same(row.get("host"), url)]
+        return any(row.get("openrouter_zdr") for row in there or [self.values])
+
     def connection_key(self, identifier) -> str:
         row = connections.find(self.values, identifier)
         return connections.key_of(row) if row else ""

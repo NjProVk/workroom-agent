@@ -2305,6 +2305,7 @@
     "provider": "API key token cloud account sign in log in",
     "servers": "local model run a model download a model autostart llama.cpp Ollama LM Studio",
     "model": "AI LLM neural network",
+    "openrouter_zdr": "privacy private data retention zero data retention training store prompts",
     "voice_enabled": "microphone dictation dictate speech talk",
     "speech_enabled": "text to speech TTS voice speak",
     "shortcuts": "hotkeys key bindings combinations",

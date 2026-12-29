@@ -315,7 +315,7 @@ def create_chat_model(model: str, use_think: bool = False):
     from agent_sim.core.config import (
         build_chat_extra_body, get_api_provider, get_settings, llm_api_key, llm_base_url,
     )
-    from agent_sim.core.sampling import from_settings
+    from agent_sim.core.sampling import from_settings, joined
 
     settings = get_settings()
     fields = from_settings(settings)  # temperature and the rest from config.ini / AGENT_SIM_*
@@ -331,6 +331,6 @@ def create_chat_model(model: str, use_think: bool = False):
     temperature = fields.pop("temperature", None)
     return ChatOpenAI(
         model=model, base_url=llm_base_url(), api_key=llm_api_key(), stream_usage=True,
-        extra_body={**build_chat_extra_body(use_think), **fields},
+        extra_body=joined(build_chat_extra_body(use_think), fields),
         **({"temperature": temperature} if temperature is not None else {}),
     )

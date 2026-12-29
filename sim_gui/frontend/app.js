@@ -5515,7 +5515,7 @@
     const exact = key && (main.querySelector(`[data-setting="${CSS.escape(key)}"]`)?.closest(".setting-field, .setting-toggle") ||
       main.querySelector(`[data-param="${CSS.escape(key)}"]`) || main.querySelector(`#toggle-${CSS.escape(key)}`)?.closest(".setting-toggle"));
     const node = exact || [...main.querySelectorAll("[data-label], .param-info strong")]
-      .find((item) => item.textContent.trim() === label)?.closest(".setting-field, .setting-toggle, .param-row");
+      .find((item) => item.textContent.trim() === label)?.closest(".setting-field, .setting-toggle, .param-row, [data-switch]");
     if (!node) return;
     for (let box = node.closest("details"); box; box = box.parentElement.closest("details")) box.open = true;
     if (node.closest("[data-needs]")) node.closest("[data-needs]").hidden = false;

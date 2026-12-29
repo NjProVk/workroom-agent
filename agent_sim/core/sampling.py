@@ -77,6 +77,14 @@ def request_fields(values, extra_text="") -> dict:
     return {**fields, **extra(extra_text)}
 
 
+def joined(body: dict, own: dict) -> dict:
+    """A request's fields with the user's own over them. What they write there of OpenRouter's companies goes over the choice made in
+    Settings word by word: "only those who keep nothing" is not lost to a line about something else."""
+    ours, theirs = body.get("provider"), own.get("provider")
+    both = {"provider": {**ours, **theirs}} if isinstance(ours, dict) and isinstance(theirs, dict) else {}
+    return {**body, **own, **both}
+
+
 def from_settings(settings) -> dict:
     """The request fields the engine's own settings ask for."""
     values = {key: getattr(settings, key, None) for key in FIELDS}
@@ -96,9 +104,9 @@ def for_agent(settings, extra_body: dict) -> dict:
         if key in written and getattr(settings, key, None) is None:
             named.pop(key, None)
             extra.pop(key, None)
-    for key, value in from_settings(settings).items():
-        (named if key in AGENT else extra)[key] = value
-    return {**named, "extra_body": extra}
+    own = from_settings(settings)
+    named.update((key, value) for key, value in own.items() if key in AGENT)
+    return {**named, "extra_body": joined(extra, {key: value for key, value in own.items() if key not in AGENT})}
 
 
 def server_defaults(host, api_key="", timeout=3.0) -> dict:

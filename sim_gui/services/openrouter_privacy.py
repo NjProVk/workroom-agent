@@ -114,8 +114,8 @@ def _offer(listed: bool | None, company: dict, site: dict | None) -> dict:
         state = "trains" if site["trains"] else "keeps" if site["keeps"] else "safety" if site["safety"] else "unsure"
     told = {"state": state, "title": (site or company).get("title") or "", "country": (site or {}).get("country") or company.get("country") or "",
             "link": (site or {}).get("link") or company.get("link") or ""}
-    if known:
-        told.update(trains=site["trains"], moderates=site["moderates"], **({"days": site["days"]} if state in {"keeps", "trains"} and site["days"] else {}))
+    if known:  # what an offer does not keep its company does not learn from, whatever it does with its other offers
+        told.update(trains=state == "trains", moderates=site["moderates"], **({"days": site["days"]} if state in {"keeps", "trains"} and site["days"] else {}))
     return told
 
 

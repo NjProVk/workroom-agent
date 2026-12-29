@@ -2357,6 +2357,7 @@
     "provider": "API 키 API key 토큰 클라우드 계정 로그인",
     "servers": "로컬 모델 실행 모델 다운로드 자동 시작 llama.cpp Ollama LM Studio",
     "model": "인공지능 AI LLM 신경망",
+    "openrouter_zdr": "개인정보 보호 데이터 보관 학습 zero data retention",
     "voice_enabled": "마이크 받아쓰기 말하기",
     "speech_enabled": "소리 내어 읽기 읽어 주기 TTS",
     "shortcuts": "핫키 키 조합",

@@ -128,7 +128,8 @@ window.ExternalModels = (function externalModels() {
           if (base.name === "Local") base.name = t("externalLocal");
           let name = base.name, number = 2;
           while (rows.some((row) => row.name.toLowerCase() === name.toLowerCase())) name = `${base.name} ${number++}`;
-          rows.push({ id, model: "", reasoning: "default", description: "", ...base, name });
+          // The rule for what the companies may keep is the user's, not one model's: a new one begins with it.
+          rows.push({ id, model: "", reasoning: "default", description: "", openrouter_zdr: !!state.settingsDraft.openrouter_zdr, ...base, name });
           break;
         }
         case "ext-remove":

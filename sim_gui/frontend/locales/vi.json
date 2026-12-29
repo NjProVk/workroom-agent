@@ -2357,6 +2357,7 @@
     "provider": "khóa API key token đám mây tài khoản đăng nhập",
     "servers": "mô hình cục bộ chạy tải mô hình tự khởi động llama.cpp Ollama LM Studio",
     "model": "trí tuệ nhân tạo AI LLM mạng nơ-ron",
+    "openrouter_zdr": "quyền riêng tư lưu dữ liệu huấn luyện zero data retention",
     "voice_enabled": "micrô đọc chính tả nói",
     "speech_enabled": "đọc thành tiếng đọc to TTS",
     "shortcuts": "hotkey tổ hợp phím bàn phím",

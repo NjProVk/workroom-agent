@@ -121,6 +121,7 @@ ROWS = (
     ('reasoning_effort', 'provider', '', '@reasoning', '', 'choice', (('low', '@reasoning_low'), ('medium', '@reasoning_medium'), ('high', '@reasoning_high')), '', ()),
     ('model', 'provider', '', '@model', '@modelFieldHelp', 'text', (), '', ()),
     ('claude_prompt_cache', 'provider', '', '@claudeCache', '@claudeCacheHelp', 'switch', (), '', ()),
+    ('openrouter_zdr', 'provider', '@orTitle', '@orAskNone', '@orAskParam|zdr', 'switch', (), '', ()),
     ('openrouter_sort', 'provider', '@orTitle', '@orSort', '@orSortHelp', 'choice', (('', '@orSort_balanced'), ('throughput', '@orSort_throughput'), ('price', '@orSort_price'), ('latency', '@orSort_latency')), '', ()),
     ('prompt_cache_marks', 'provider', '@orTitle', '@cacheMarksTitle', '@cacheMarksHelp', 'switch', (), '', ()),
     ('openrouter_attribution', 'provider', '@orTitle', '@orAttribution', '@orAttributionHelp', 'switch', (), '', ()),

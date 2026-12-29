@@ -16,10 +16,12 @@ model = llama3.2
 api_key =
 # OpenRouter: which companies serve the model. openrouter_sort: price, throughput or latency; empty:
 # its own choice. openrouter_order: companies to try first, for example DeepInfra, Together.
-# openrouter_fallbacks = false: only those, and nobody else when they cannot.
+# openrouter_fallbacks = false: only those, and nobody else when they cannot. openrouter_zdr = true:
+# only companies that keep nothing of a request (zero data retention).
 openrouter_sort =
 openrouter_order =
 openrouter_fallbacks = true
+openrouter_zdr = false
 # Claude and Qwen through OpenRouter keep a conversation in their cache only where the request marks
 # it; without the marks every request is paid for in full. true puts them in.
 prompt_cache_marks = false

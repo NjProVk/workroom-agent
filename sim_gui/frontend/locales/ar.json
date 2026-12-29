@@ -2442,6 +2442,7 @@
     "provider": "مفتاح API key رمز السحابة حساب تسجيل الدخول",
     "servers": "نموذج محلي تشغيل تنزيل نموذج التشغيل التلقائي llama.cpp Ollama LM Studio",
     "model": "الذكاء الاصطناعي LLM شبكة عصبية",
+    "openrouter_zdr": "الخصوصية الاحتفاظ بالبيانات التدريب zero data retention",
     "voice_enabled": "الميكروفون الإملاء التحدث الكلام",
     "speech_enabled": "قراءة بصوت عالٍ تحويل النص إلى كلام TTS",
     "shortcuts": "المفاتيح الأزرار hotkeys تركيبات",

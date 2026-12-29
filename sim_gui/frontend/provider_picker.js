@@ -97,8 +97,8 @@ window.ProviderPicker = (function providerPicker() {
     /* Whether only those are asked that keep nothing of a request: said of any company, chosen or not, and of any model. */
     function asking(binding, endpoints) {
       const row = binding.row(), only = !!row.openrouter_zdr, group = `pp-asking-${binding.id}`, ruled = endpoints.some((one) => one.rule);
-      const way = (value, label) => `<label class="pp-way"><input type="radio" name="${escape(group)}" data-pp-zdr="${value}"` +
-        `${(value === "on") === only ? " checked" : ""}><span>${escape(t(label))}</span></label>`;
+      const way = (value, label) => `<label class="pp-way"${value === "on" ? ' data-switch="openrouter_zdr"' : ""}><input type="radio" name="${escape(group)}" data-pp-zdr="${value}"` +
+        `${(value === "on") === only ? " checked" : ""}><span${value === "on" ? " data-label" : ""}>${escape(t(label))}</span></label>`;
       const chosen = order(binding).map((tag) => endpoints.find((one) => one.tag === tag)).filter((one) => one?.rule), barred = chosen.filter((one) => !fits(one.rule));
       const nobody = only && ruled && !endpoints.some((one) => fits(one.rule));
       const names = new Intl.ListFormat(state.settings.language || "en", { type: "conjunction" }).format([...new Set(barred.map((one) => one.name))]);
@@ -106,7 +106,7 @@ window.ProviderPicker = (function providerPicker() {
         : barred.length === order(binding).length && row.openrouter_fallbacks === false ? t("orAskAllBarred") : t("orAskBarred").replace("{names}", names);
       return `<div class="pp-fallbacks pp-asking" role="radiogroup" aria-label="${escape(t("orAskWhom"))}">` +
         `<span class="pp-order-label">${escape(t("orAskWhom"))}</span>${way("off", "orAskAny")}${way("on", "orAskNone")}` +
-        `<small>${escape(t("orAskParam")).replace("{name}", "<code>zdr</code>")}${endpoints.some((one) => one.rule?.state === "safety") ? " " + escape(t("orAskSafety")) : ""}</small>` +
+        `<small><span data-help>${escape(t("orAskParam")).replace("{name}", "<code>zdr</code>")}</span>${endpoints.some((one) => one.rule?.state === "safety") ? " " + escape(t("orAskSafety")) : ""}</small>` +
         `${binding.mark?.("openrouter_zdr") || ""}${wrong ? `<p class="pp-wrong" role="status">${escape(wrong)}</p>` : ""}</div>`;
     }
 
@@ -145,8 +145,8 @@ window.ProviderPicker = (function providerPicker() {
           `<td class="pp-pick"><label><input type="checkbox" data-or-tag="${escape(row.tag)}" ${place >= 0 ? "checked" : ""} aria-label="${escape(row.name || row.tag)} (${escape(row.tag)})${does ? escape(", " + does) : ""}">` +
           `<span>${place >= 0 ? place + 1 : ""}</span></label></td>` +
           `<td class="pp-company"><strong>${escape(row.name || row.tag)}</strong>` +
-          // Told by the row's own checkbox to whoever has no pointer: Enter there opens the same card.
-          `${does ? `<button type="button" class="pp-shield" data-pp-shield tabindex="-1" aria-hidden="true">${sign(row.rule.state)}</button>` : ""}` +
+          // With the keyboard the row's own checkbox says it, and Enter there opens the same card.
+          `${does ? `<button type="button" class="pp-shield" data-pp-shield tabindex="-1" title="" aria-label="${escape(row.name || row.tag)} (${escape(row.tag)}): ${escape(does)}">${sign(row.rule.state)}</button>` : ""}` +
           `${row.discount ? `<em class="pp-off" title="${escape(t("orDiscount"))}"><bdi dir="ltr">−${row.discount}%</bdi></em>` : ""}${detail ? `<small>${escape(detail)}</small>` : ""}` +
           `${precise(row) ? `<em>${escape(precise(row))}</em>` : ""}${row.tools === false ? `<em class="bad">${escape(t("orNoTools"))}</em>` : ""}</td>` +
           columns.map((column) => {
@@ -203,7 +203,7 @@ window.ProviderPicker = (function providerPicker() {
 
     /* The picker's markup for a page being drawn; the list of companies is asked for by itself. */
     function markup(binding, indexing = false) {
-      if (indexing) return `<div class="setting-field"><label><span data-label>${escape(t("orAskWhom"))}</span></label><small data-help>${escape(t("orAskNone"))} (zdr)</small></div>`;
+      if (indexing) return `<div class="setting-toggle"><span data-label>${escape(t("orAskNone"))}</span><small data-help>${escape(t("orAskParam").replace("{name}", "zdr"))}</small><input type="checkbox" data-setting="openrouter_zdr"></div>`;
       bindings.set(binding.id, binding);
       setTimeout(() => load(binding.id));
       return `<div class="provider-picker" data-picker="${escape(binding.id)}">${inner(binding)}</div>`;
@@ -262,6 +262,7 @@ window.ProviderPicker = (function providerPicker() {
     /* The card of a shield: what the company keeps, for how long, whether it learns from it and looks it through. It comes with the
        pointer over the shield and with the keyboard on the row; a press, or Enter on the row, leaves it open. */
     let card = null, coming = 0, going = 0;
+    const cardShown = () => (card?.isConnected ? card : null); // it goes with a page that is drawn anew
     function hideCard() {
       clearTimeout(coming);
       clearTimeout(going);
@@ -275,23 +276,32 @@ window.ProviderPicker = (function providerPicker() {
       const keeps = { none: yes(false), safety: t("orCardSafety"), keeps: `${yes(true)}, ${days}`, trains: `${yes(true)}, ${days}` }[rule.state];
       const rows = [[t("orCardKeeps"), keeps], [t("orCardTrains"), "trains" in rule ? yes(rule.trains) : ""], [t("orCardModerates"), "moderates" in rule ? t(rule.moderates ? "orCardModeratesYes" : "orCardModeratesNo") : ""]];
       const country = rule.country ? new Intl.DisplayNames(language, { type: "region", fallback: "code" }).of(rule.country) : "";
-      return `<header>${sign(rule.state)}<strong>${escape(rule.title || row.name || row.tag)}</strong>${country ? `<small>${escape(country)}</small>` : ""}</header>` +
+      return `<header>${sign(rule.state)}<strong>${escape(rule.title || row.name || row.tag)}</strong>${country ? `<small>${escape(country)}</small>` : ""}</header><div id="pp-card-text">` +
         (rule.state === "unsure" ? `<p>${escape(t("orCardUnsure"))}</p>` : `<dl>${rows.filter(([, said]) => said).map(([name, said]) => `<dt>${escape(name)}</dt><dd>${escape(said)}</dd>`).join("")}</dl>`) +
-        `<footer>${escape(t("orCardSource"))}${rule.link ? ` <a href="${escape(rule.link)}">${escape(t("orCardRules"))}</a>` : ""}</footer>`;
+        `</div><footer>${escape(t("orCardSource"))}${rule.link ? ` <a href="${escape(rule.link)}" aria-describedby="pp-card-text">${escape(t("orCardRules"))}</a>` : ""}</footer>`;
     }
-    function showCard(id, tag, open = false) {
+    function showCard(id, tag, into = false) { // into: the focus goes with it
       const root = rootOf(id), at = root?.querySelector(`[data-pp-row="${CSS.escape(tag)}"] .pp-shield`);
       const list = lists.get(listKey(id, bindings.get(id)?.model() || "")), rule = list?.rules?.[tag];
       hideCard();
       if (!at || !rule) return;
       card = Object.assign(document.createElement("div"), { className: "pp-card", innerHTML: told(list.endpoints.find((row) => row.tag === tag), rule) });
       card.dataset.tag = tag;
-      card.open = open;
+      card.open = into;
+      card.tabIndex = -1;
       card.setAttribute("role", "group");
       card.setAttribute("aria-label", rule.title || tag);
+      card.setAttribute("aria-describedby", "pp-card-text");
       root.append(card);
-      // In the page's pixels, whatever the interface's scale (UiZoom): under the shield, or over it when the page has no room there.
-      const frame = root.getBoundingClientRect(), spot = at.getBoundingClientRect(), page = UiZoom.page;
+      placeCard();
+      if (into) (card.querySelector("a") || card).focus({ preventScroll: true });
+    }
+    /* Beside its shield, in the page's pixels whatever the interface's scale (UiZoom): under it, or over it when the page has no room there.
+       False when the shield has been scrolled out of sight. */
+    function placeCard() {
+      const root = card.parentElement, at = root.querySelector(`[data-pp-row="${CSS.escape(card.dataset.tag)}"] .pp-shield`), page = UiZoom.page;
+      const frame = root.getBoundingClientRect(), spot = at.getBoundingClientRect(), list = at.closest(".pp-scroll").getBoundingClientRect();
+      if (spot.bottom < list.top || spot.top > list.bottom) return false;
       let seen = root.parentElement;
       while (seen && !/auto|scroll/.test(getComputedStyle(seen).overflowY)) seen = seen.parentElement;
       const view = (seen || document.documentElement).getBoundingClientRect(), high = card.offsetHeight + 14;
@@ -299,7 +309,7 @@ window.ProviderPicker = (function providerPicker() {
       const over = page(view.bottom - spot.bottom) < high && page(spot.top - view.top) > high;
       card.style.left = Math.max(0, Math.min(root.offsetWidth - card.offsetWidth, start)) + "px";
       card.style.top = (over ? page(spot.top - frame.top) - high + 7 : page(spot.bottom - frame.top) + 7) + "px";
-      if (open) (card.querySelector("a") || at.closest("tr").querySelector("input")).focus({ preventScroll: true });
+      return true;
     }
 
     /* The model's ID is being typed: what was shown belongs to another model already. */
@@ -347,9 +357,12 @@ window.ProviderPicker = (function providerPicker() {
       const target = event.target, hit = (attribute) => target.closest(`[${attribute}]`);
       if (target.closest(".pp-card")) return; // its link opens in the browser
       if (hit("data-pp-shield")) {
-        const tag = hit("data-pp-row").dataset.ppRow, there = card?.open && card.dataset.tag === tag;
-        there ? hideCard() : showCard(id, tag);
-        if (card) card.open = true;
+        const tag = hit("data-pp-row").dataset.ppRow;
+        if (cardShown()?.open && card.dataset.tag === tag) hideCard();
+        else {
+          showCard(id, tag, !event.detail); // pressed by a key or a screen reader, not by a pointer
+          if (card) card.open = true;
+        }
       } else if (hit("data-pp-remove")) toggle(id, hit("data-pp-remove").dataset.ppRemove, false);
       else if (hit("data-pp-clear")) choose(id, []);
       else if (hit("data-pp-add")) add(id, hit("data-pp-add").dataset.ppAdd);
@@ -402,28 +415,33 @@ window.ProviderPicker = (function providerPicker() {
       if (!at && !card && !coming) return;
       clearTimeout(coming);
       clearTimeout(going);
+      coming = 0;
       if (!at) {
         if (card && !card.open) going = setTimeout(hideCard, 180);
-      } else if (at !== card && card?.dataset.tag !== tag) coming = setTimeout(() => showCard(pickerAt(event), tag), card ? 60 : 220);
+      } else if (at !== card && cardShown()?.dataset.tag !== tag) coming = setTimeout(() => showCard(pickerAt(event), tag), cardShown() ? 60 : 220);
     }, true);
-    on("focusin", (event, id) => {
-      const tag = event.target.dataset.orTag;
-      if (event.target.closest(".pp-card")) return;
+    document.addEventListener("focusin", (event) => {
+      const at = event.target, tag = at.dataset?.orTag;
+      if (at.closest?.(".pp-card, .pp-shield")) return;
       hideCard();
-      if (tag && event.target.matches(":focus-visible")) coming = setTimeout(() => showCard(id, tag), 350); // not while Tab goes by
-    });
-    document.addEventListener("scroll", (event) => { if (card && !card.contains(event.target)) hideCard(); }, true);
+      if (tag && at.matches(":focus-visible")) coming = setTimeout(() => showCard(pickerAt(event), tag), 350); // not while Tab goes by
+    }, true);
+    // The page takes it along with the table; the list of the companies moves under it.
+    document.addEventListener("scroll", (event) => {
+      if (cardShown() && event.target.classList?.contains("pp-scroll") && card.parentElement.contains(event.target) && !placeCard()) hideCard();
+    }, true);
+    window.addEventListener("resize", () => { if (cardShown() && !placeCard()) hideCard(); });
     document.addEventListener("pointerdown", (event) => { if (card && !event.target.closest?.(".pp-card, .pp-shield")) hideCard(); }, true);
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || !cardShown()) return;
+      event.preventDefault();
+      event.stopPropagation(); // the card goes, the window stays
+      const row = card.contains(document.activeElement) && card.parentElement.querySelector(`[data-or-tag="${CSS.escape(card.dataset.tag)}"]`);
+      hideCard();
+      if (row) row.focus({ preventScroll: true });
+    }, true);
     on("keydown", (event, id) => {
       const target = event.target;
-      if (event.key === "Escape" && card) { // the card goes, the window stays
-        event.preventDefault();
-        event.stopPropagation();
-        const row = card.contains(document.activeElement) && rootOf(id).querySelector(`[data-or-tag="${CSS.escape(card.dataset.tag)}"]`);
-        hideCard();
-        if (row) row.focus({ preventScroll: true });
-        return;
-      }
       if (event.key === "Enter" && target.dataset.orTag) {
         event.preventDefault();
         event.stopPropagation();

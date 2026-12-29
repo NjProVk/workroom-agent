@@ -2385,6 +2385,7 @@
     "provider": "clave API key token nube cuenta iniciar sesión",
     "servers": "modelo local iniciar descargar un modelo inicio automático llama.cpp Ollama LM Studio",
     "model": "IA LLM red neuronal inteligencia artificial",
+    "openrouter_zdr": "privacidad conservación de datos entrenamiento zero data retention",
     "voice_enabled": "micrófono dictado dictar hablar",
     "speech_enabled": "texto a voz leer en voz alta TTS",
     "shortcuts": "teclas combinaciones hotkeys",

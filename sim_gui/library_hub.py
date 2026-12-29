@@ -81,6 +81,12 @@ class LibraryHub(QObject):
             key = next((keys[row["id"]] for row in rows if keys.get(row["id"])), "")
         return url, model, key
 
+    def embed(self, texts: list[str], timeout=120) -> list[list[float]]:
+        """The vectors, from the address the user named. The words of the documents go there: at OpenRouter by the rule for its companies."""
+        url, model, key = self.embedder()
+        quiet = "openrouter.ai" in url.lower() and self.bridge.settings.zdr_for(url)
+        return library.embed(url, model, key, texts, timeout=timeout, **({"provider": {"zdr": True}} if quiet else {}))
+
     @staticmethod
     def home(session=None, project="") -> str:
         """The project a library belongs to: a chat's own folder, or the project its branch was made
@@ -280,8 +286,7 @@ class LibraryHub(QObject):
         embedder = self.embedder()
         if embedder is None:
             return
-        url, model, key = embedder
-        told = 0.0
+        model, told = embedder[1], 0.0
         old = {row["id"] for row in shelf.stale()}  # the words of these are not in their files any more
         while not self.closing.is_set():
             rows = shelf.without_vectors(model, BATCH, self.closed_to_vectors(folder, embedder) | old)
@@ -289,7 +294,7 @@ class LibraryHub(QObject):
                 self.errors.pop(folder, None)
                 return
             try:
-                found = library.embed(url, model, key, [(row["heading"] + "\n" if row["heading"] else "") + row["text"] for row in rows])
+                found = self.embed([(row["heading"] + "\n" if row["heading"] else "") + row["text"] for row in rows])
             except ValueError as exc:
                 self.errors[folder] = str(exc)[:300]
                 return
@@ -337,7 +342,7 @@ class LibraryHub(QObject):
         by_meaning = []
         if embedder is not None:
             try:
-                by_meaning = shelf.by_vector(library.embed(*embedder, [query], timeout=40)[0], embedder[1], limit * 2)
+                by_meaning = shelf.by_vector(self.embed([query], timeout=40)[0], embedder[1], limit * 2)
             except ValueError as exc:
                 self.errors[str(Path(folder).resolve())] = str(exc)[:300]
                 if not by_words:

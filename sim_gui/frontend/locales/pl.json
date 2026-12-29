@@ -2408,6 +2408,7 @@
     "provider": "klucz API key token chmura konto zaloguj",
     "servers": "model lokalny uruchom pobierz model autostart llama.cpp Ollama LM Studio",
     "model": "AI LLM sieć neuronowa sztuczna inteligencja",
+    "openrouter_zdr": "prywatność przechowywanie danych trenowanie zero data retention",
     "voice_enabled": "mikrofon dyktowanie dyktuj mowa mów",
     "speech_enabled": "czytaj na głos synteza mowy TTS",
     "shortcuts": "klawisze klawiatura kombinacje hotkeys",

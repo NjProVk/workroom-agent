@@ -30,6 +30,11 @@ All notable changes to Workroom Agent are listed here. The format follows
   The card over the screen, where you ask about a selected piece, says it too and starts the server.
 - **The chats that wait for you** stand above the list of chats, the longest waiting first, with what each of them wants. `F8`
   goes to the next one, and their number is in the title of the window.
+- **What a company on OpenRouter does with your requests.** A shield beside each name in the table (Settings → Connection): it
+  keeps nothing, keeps requests only against abuse, keeps them, keeps them and learns from them, or nobody confirms that it keeps
+  nothing. Point at it to see how long, whether the company checks the content, and its own rules. “Only those who keep nothing”
+  goes with every request to OpenRouter (`zdr`), which then sends it to nobody else, and a refusal says when no company is left.
+  Discounts of the moment stand there too.
 - **The computer does not fall asleep while an agent works** (Settings → General), and it can go to sleep or turn off when
   everything is done: once, from the queue or the tray, with a minute to cancel it.
 - **Whose the changes are.** “Files changed” counts what this chat has changed. What another chat, you or another program changed
@@ -50,6 +55,8 @@ All notable changes to Workroom Agent are listed here. The format follows
   scrolled from the keyboard.
 - The plain console (`--cli`) keeps the beginning of an answer also when the terminal is closed at the very moment the answer
   is being drawn (Linux and macOS).
+- Watchers, shown actions, lessons and the memory ask OpenRouter's companies as chosen in Settings; they asked any of them before.
+- A `provider` object among your own request parameters goes over the choice of companies word by word, not over all of it.
 
 ## [0.12.0] - 2026-12-29
 

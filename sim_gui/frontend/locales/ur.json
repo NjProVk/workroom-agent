@@ -2374,6 +2374,7 @@
     "provider": "API key کلید ٹوکن کلاؤڈ اکاؤنٹ لاگ ان",
     "servers": "مقامی ماڈل چلائیں ماڈل ڈاؤن لوڈ آٹو اسٹارٹ llama.cpp Ollama LM Studio",
     "model": "مصنوعی ذہانت AI LLM نیورل نیٹ ورک",
+    "openrouter_zdr": "رازداری ڈیٹا محفوظ تربیت zero data retention",
     "voice_enabled": "مائیکروفون املا بولنا",
     "speech_enabled": "بلند آواز سے پڑھنا TTS",
     "shortcuts": "کلیدیں بٹن hotkeys کلیدوں کے مجموعے",

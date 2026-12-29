@@ -2357,6 +2357,7 @@
     "provider": "API 密钥 API key 令牌 云端 账号 登录",
     "servers": "本地模型 运行 下载模型 自动启动 llama.cpp Ollama LM Studio",
     "model": "人工智能 AI LLM 神经网络 大模型",
+    "openrouter_zdr": "隐私 数据保留 训练 zero data retention",
     "voice_enabled": "麦克风 听写 说话",
     "speech_enabled": "朗读 读出来 语音合成 TTS",
     "shortcuts": "热键 按键 组合键",

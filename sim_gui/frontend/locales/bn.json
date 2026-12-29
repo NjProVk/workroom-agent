@@ -2374,6 +2374,7 @@
     "provider": "API key কী টোকেন ক্লাউড অ্যাকাউন্ট লগ ইন",
     "servers": "লোকাল মডেল চালান মডেল ডাউনলোড অটোস্টার্ট llama.cpp Ollama LM Studio",
     "model": "এআই AI LLM নিউরাল নেটওয়ার্ক কৃত্রিম বুদ্ধিমত্তা",
+    "openrouter_zdr": "গোপনীয়তা তথ্য রাখা প্রশিক্ষণ zero data retention",
     "voice_enabled": "মাইক্রোফোন ডিক্টেশন কথা বলা",
     "speech_enabled": "জোরে পড়া পড়ে শোনানো TTS",
     "shortcuts": "হটকি কী কী-সমন্বয়",

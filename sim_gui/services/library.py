@@ -597,15 +597,15 @@ def joined(*rankings, limit=8) -> list[int]:
     return [identifier for identifier, _score in sorted(scores.items(), key=lambda item: -item[1])][:limit]
 
 
-def embed(url: str, model: str, key: str, texts: list[str], timeout=120) -> list[list[float]]:
-    """Vectors for texts from an OpenAI-style embeddings address ({model, input} -> data[].embedding)."""
+def embed(url: str, model: str, key: str, texts: list[str], timeout=120, **fields) -> list[list[float]]:
+    """Vectors for texts from an OpenAI-style embeddings address ({model, input} -> data[].embedding); fields: more of the request."""
     import httpx
     address = url.rstrip("/")
     if not address.endswith("/embeddings"):
         address += "/embeddings"
     headers = {"Authorization": "Bearer " + key} if key else {}
     try:
-        response = httpx.post(address, json={"model": model, "input": texts}, headers=headers, timeout=timeout)
+        response = httpx.post(address, json={"model": model, "input": texts, **fields}, headers=headers, timeout=timeout)
     except httpx.HTTPError as exc:
         raise ValueError(f"The embeddings address {address} did not answer ({type(exc).__name__})") from exc
     if response.status_code != 200:

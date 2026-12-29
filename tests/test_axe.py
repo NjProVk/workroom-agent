@@ -230,6 +230,24 @@ def test_code_in_a_message(page, theme, seen):  # noqa: F811
 
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
+def test_the_companies_behind_a_model(page, theme, seen):  # noqa: F811
+    from test_openrouter_shields_page import ROWS, RULES, opened, shield
+    dress(page, theme)
+    walk = Walk(page)
+    opened(page, [*ROWS, {**ROWS[0], "tag": "calm/fp8/eu"}], {**RULES, "calm/fp8/eu": RULES["calm/fp8"]})
+    shield(page, "keeper").click()
+    walk.look("the companies: a card")
+    for tag in ("keeper", "calm/fp8"):
+        page.locator(f'[data-pp-row="{tag}"] .pp-number').first.click()
+    page.locator('[data-pp-zdr="on"]').check()
+    walk.look("the companies: only those who keep nothing")
+    page.locator('[data-or-tag="new"]').focus()
+    page.keyboard.press("Enter")
+    walk.look("the companies: a card of one that is not confirmed")
+    seen[theme] = seen.get(theme, set()) | walk.settle(theme)
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
 def test_the_pages_of_settings(page, theme, seen):  # noqa: F811
     dress(page, theme)
     walk = Walk(page)

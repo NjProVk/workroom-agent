@@ -2374,6 +2374,7 @@
     "provider": "API-Schlüssel Schlüssel API key Token Cloud Konto anmelden",
     "servers": "lokales Modell starten Modell herunterladen Autostart llama.cpp Ollama LM Studio",
     "model": "KI LLM neuronales Netz künstliche Intelligenz",
+    "openrouter_zdr": "Datenschutz Privatsphäre Speicherung Daten Training zero data retention",
     "voice_enabled": "Mikrofon diktieren Diktat Sprache sprechen",
     "speech_enabled": "Sprachausgabe vorlesen TTS",
     "shortcuts": "Tastatur Hotkeys Tastenkombinationen Shortcuts",

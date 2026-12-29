@@ -229,9 +229,9 @@ def with_overrides(httpx, request, body):
     extra = slot_fields() if isinstance(body, dict) else {}
     if not (OVERRIDES or extra) or not isinstance(body, dict):
         return request, body
-    from agent_sim.core import claude, refused_fields
+    from agent_sim.core import claude, refused_fields, sampling
     from agent_sim.core.chat_client import refused_by as fields_refused_by
-    body = {**body, **OVERRIDES, **extra}
+    body = {**sampling.joined(body, OVERRIDES), **extra}
     # What the model has refused stays out, also when it is the user's own.
     refused_fields.drop(body, fields_refused_by(request.url, body.get("model")))
     if claude.is_anthropic(request.url):

@@ -6459,7 +6459,7 @@ textarea.mono {
   flex: 1 0 100%;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 5px 10px;
+  gap: 0 10px;
 }
 .pp-fallbacks > :not(.pp-order-label) {
   grid-column: 2;
@@ -6469,6 +6469,7 @@ textarea.mono {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-height: 24px;
   cursor: pointer;
 }
 .pp-way input {
@@ -6482,7 +6483,7 @@ textarea.mono {
   font-size: inherit;
 }
 .pp-fallbacks .setting-changed {
-  margin: 0;
+  margin: 5px 0 0;
 }
 .pp-chips {
   display: flex;
@@ -6593,8 +6594,14 @@ textarea.mono {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 4px;
+  padding: 0 9px;
+  border: 1px solid var(--field-line);
+  border-radius: 7px;
   color: var(--muted);
+}
+.pp-search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
 }
 .pp-search svg {
   width: 14px;
@@ -6604,7 +6611,7 @@ textarea.mono {
 .pp-search input {
   flex: 1;
   min-width: 0;
-  height: 28px;
+  height: 26px;
   padding: 0;
   border: 0;
   outline: 0;
@@ -6617,9 +6624,6 @@ textarea.mono {
   border: 0;
   outline: 0;
   box-shadow: none;
-}
-.pp-bar:has(.pp-search input:focus) {
-  border-bottom-color: var(--accent);
 }
 .pp-bar .inline-select {
   flex: none;
@@ -6773,6 +6777,10 @@ td.pp-company {
   font-size: calc(10.5px * var(--text-scale, 1));
   list-style: none;
 }
+.pp-legend + .pp-note {
+  padding-top: 5px;
+  border-top: 0;
+}
 .pp-legend li {
   display: inline-flex;
   align-items: center;
@@ -6789,9 +6797,13 @@ td.pp-company {
 }
 .pp-wrong {
   --keeps: #8f620c;
-  margin: 0;
+  margin: 5px 0 0;
   color: var(--keeps);
   font-size: calc(11px * var(--text-scale, 1));
+}
+/* The card may reach over what stands under the table. */
+.provider-picker:has(.pp-card) {
+  z-index: 3;
 }
 .pp-card {
   position: absolute;
@@ -6836,6 +6848,10 @@ td.pp-company {
   margin-top: 9px;
   color: var(--muted);
   font-size: calc(10.5px * var(--text-scale, 1));
+}
+.pp-card a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 .pp-number {
   text-align: end;
@@ -6934,6 +6950,10 @@ td.pp-pick {
   .pp-fold-1,
   .pp-count {
     display: none;
+  }
+  td.pp-company {
+    padding-block: 5px;
+    white-space: normal;
   }
 }
 .ext-routing {

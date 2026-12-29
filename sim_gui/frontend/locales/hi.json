@@ -2374,6 +2374,7 @@
     "provider": "API key कुंजी टोकन क्लाउड खाता लॉग इन",
     "servers": "लोकल मॉडल चलाएँ मॉडल डाउनलोड ऑटोस्टार्ट llama.cpp Ollama LM Studio",
     "model": "एआई AI LLM न्यूरल नेटवर्क कृत्रिम बुद्धिमत्ता",
+    "openrouter_zdr": "गोपनीयता डेटा रखना प्रशिक्षण zero data retention",
     "voice_enabled": "माइक्रोफ़ोन डिक्टेशन बोलना",
     "speech_enabled": "ज़ोर से पढ़ना बोलकर सुनाना TTS",
     "shortcuts": "हॉटकी कुंजियाँ संयोजन",

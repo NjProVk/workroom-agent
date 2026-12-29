@@ -2385,6 +2385,7 @@
     "provider": "clé API key jeton cloud compte se connecter",
     "servers": "modèle local lancer télécharger un modèle démarrage automatique llama.cpp Ollama LM Studio",
     "model": "IA LLM réseau de neurones intelligence artificielle",
+    "openrouter_zdr": "confidentialité vie privée conservation des données entraînement zero data retention",
     "voice_enabled": "micro microphone dictée dicter parler",
     "speech_enabled": "synthèse vocale lire à voix haute TTS",
     "shortcuts": "touches combinaisons hotkeys",

@@ -27,8 +27,13 @@ SCAN = """async (tab) => {
   await new Promise((done) => requestAnimationFrame(() => setTimeout(done, 30)));
   const main = document.querySelector("#settings-main"), rows = [], text = (node) => (node?.textContent || "").trim();
   let section = "";
-  for (const node of main.querySelectorAll(".settings-subheading, .settings-fold > summary, .setting-field, .setting-toggle, .param-row")) {
+  for (const node of main.querySelectorAll(".settings-subheading, .settings-fold > summary, .setting-field, .setting-toggle, .param-row, [data-switch]")) {
     if (node.matches(".settings-subheading, summary")) { section = text(node); continue; }
+    if (node.dataset.switch) { // one of two ways that is a switch where there is no room for both
+      rows.push({ key: node.dataset.switch, section, param: false, label: text(node.querySelector("[data-label]")), help: text(node.parentElement.querySelector("[data-help]")),
+        tag: "INPUT", type: "checkbox", min: "", max: "", step: "", options: [], needs: "" });
+      continue;
+    }
     const input = node.querySelector("[data-setting], [data-setting-now], [data-feature-switch]") || node;
     rows.push({ key: input.dataset.setting || input.dataset.settingNow || input.dataset.featureSwitch || node.dataset.param || "", section, param: !!node.dataset.param,
       label: text(node.querySelector("[data-label], .param-info strong")), help: text(node.querySelector("[data-help], .param-info small")), tag: input.tagName, type: input.type || "",

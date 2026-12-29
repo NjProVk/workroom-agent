@@ -123,6 +123,7 @@
     openrouter_sort: "",
     openrouter_order: [],
     openrouter_fallbacks: true,
+    openrouter_zdr: false,
     thinking_stop_mode: "auto",
     thinking_stop_note: "[The user stopped your reasoning. What you had worked out so far: {reasoning}. Act now.]",
     thinking_stop_close: "The user stopped my reasoning here, so I act now on what I have worked out.",
@@ -349,7 +350,7 @@
             commands: JSON.parse(sessionStorage.getItem("fixtureCommands") || "[]"),
             defaults: { theme: "light", theme_light: "light", theme_dark: "dark", font_size: 15, ui_scale: 100, line_spacing: 100, reading_font: "", high_contrast: false, safe_colors: false, less_motion: false, one_hand_keys: "", use_think: false, render_fps: 30, send_delay_ms: 1000, screen_key: "Ctrl+Alt+S",
               show_message_time: true, composer_history: true, desktop_notifications: true, telegram_answers: true,
-              model_context_tokens: 200000, ollama_host: "", openrouter_fallbacks: true } };
+              model_context_tokens: 200000, ollama_host: "", openrouter_fallbacks: true, openrouter_zdr: false } };
           break;
         case "use_folder":
           settings.default_project = args.folder;
