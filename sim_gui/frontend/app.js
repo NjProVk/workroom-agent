@@ -4580,7 +4580,7 @@
     $("#modal-root").innerHTML =
       `<div class="modal-overlay"><section class="modal compact-modal shortcut-sheet" role="dialog" aria-modal="true" aria-label="${escape(t("shortcutsSheet"))}">` +
       `<header class="modal-header"><h2>${escape(t("shortcutsSheet"))}</h2><button class="icon-button" data-action="close-modal" aria-label="${escape(t("close"))}">${icon("close")}</button></header>` +
-      `<div class="compact-modal-body">${own.length ? `<h3 class="sheet-part">${icon("keyboard")}${escape(t("ownKeysYours"))}</h3>${part(own)}<h3 class="sheet-part">${escape(t("ownKeysReady"))}</h3>` : ""}${part(keys)}` +
+      `<div class="compact-modal-body" tabindex="0" role="region" aria-label="${escape(t("shortcutsSheet"))}">${own.length ? `<h3 class="sheet-part">${icon("keyboard")}${escape(t("ownKeysYours"))}</h3>${part(own)}<h3 class="sheet-part">${escape(t("ownKeysReady"))}</h3>` : ""}${part(keys)}` +
       `<p class="settings-description">${escape(t("sheetChange"))}</p></div></section></div>`;
     $("#modal-root .icon-button").focus();
   }
@@ -7845,19 +7845,6 @@
       else if (save) {
         event.preventDefault();
         save.click();
-      }
-    }
-    if (event.key === "Tab" && $("#modal-root").children.length) {
-      const focusables = $$(
-        "#modal-root button:not(:disabled),#modal-root input,#modal-root textarea,#modal-root a[href]",
-      );
-      if (event.shiftKey && document.activeElement === focusables[0]) {
-        event.preventDefault();
-        focusables.at(-1)?.focus();
-      }
-      if (!event.shiftKey && document.activeElement === focusables.at(-1)) {
-        event.preventDefault();
-        focusables[0]?.focus();
       }
     }
   });

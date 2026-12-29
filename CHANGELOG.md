@@ -43,6 +43,11 @@ All notable changes to Workroom Agent are listed here. The format follows
 - A chat on a branch of its own begins about four times sooner in a large Git project (6 s instead of 22 s with 5000 files), and
   changes are counted in all files of a repository, not only in the first 6000.
 
+### Fixed
+
+- In a window `Tab` comes to a list, a heading or a part that scrolls when it is the last there; it turned back to the first
+  button before. The sheet of keys (`F1`) can be scrolled from the keyboard.
+
 ## [0.12.0] - 2026-12-29
 
 The app comes to your terminal: `workroom` opens the chats of the window in any folder, over SSH too. And one request can

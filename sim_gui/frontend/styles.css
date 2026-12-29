@@ -1846,7 +1846,7 @@ code {
   border-radius: 9px;
   background: var(--code-block-bg, var(--code));
   color: var(--code-block-text, var(--ink));
-  text-align: left;
+  text-align: start;
 }
 .prompt-parts .code-part {
   border-color: var(--code-block-border, var(--field-line)); /* a field of its own: its edge is seen */
@@ -1871,7 +1871,8 @@ code {
   align-items: center;
   gap: 2px;
   min-height: 31px;
-  padding: 3px 6px 3px 5px;
+  padding-block: 3px;
+  padding-inline: 5px 6px;
   border-bottom: 1px solid var(--code-block-border, var(--line));
   color: var(--muted);
   font-size: calc(11px * var(--text-scale, 1));
@@ -1880,9 +1881,11 @@ code {
   padding: 0 6px;
 }
 .code-tools .code-count {
-  margin-right: auto;
   padding: 0 6px;
   white-space: nowrap;
+}
+.code-tools .code-copy {
+  margin-inline-start: auto; /* not an end of the words before it: those have a direction of their own */
 }
 .code-tools button {
   display: inline-flex;
@@ -1918,16 +1921,17 @@ code {
 .code-lines {
   flex: none;
   min-width: 38px;
-  padding: 9px 8px 9px 6px;
+  padding-block: 9px;
+  padding-inline: 6px 8px;
   overflow: hidden;
-  border-right: 1px solid var(--code-block-border, var(--line));
+  border-inline-end: 1px solid var(--code-block-border, var(--line));
   background: color-mix(in srgb, var(--ink) 6%, transparent);
   color: var(--muted);
   font-family: var(--font-code);
   font-size: calc(10.5px * var(--text-scale, 1));
   font-variant-numeric: tabular-nums;
   line-height: var(--code-line);
-  text-align: right;
+  text-align: end;
   white-space: pre;
   user-select: none;
   cursor: default;
@@ -1993,7 +1997,8 @@ code {
   align-items: center;
   gap: 8px;
   margin: 2px 14px 4px;
-  padding: 5px 6px 5px 11px;
+  padding-block: 5px;
+  padding-inline: 11px 6px;
   border: 1px dashed var(--field-line);
   border-radius: 9px;
   color: var(--muted);
@@ -3603,6 +3608,11 @@ details:not([open])::details-content {
 .compact-modal-body {
   overflow: auto;
   padding: 16px 22px;
+}
+/* A window that is only read takes the keyboard itself, to be scrolled. */
+.compact-modal-body[tabindex]:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -3px;
 }
 .compact-modal-body textarea,
 .settings-disclosure textarea {

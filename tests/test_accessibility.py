@@ -976,3 +976,19 @@ def test_every_letter_grows_with_the_text_size():
                 if "--text-scale" not in line and not any(own in name for own in OWN_SIZE) and not re.fullmatch(r"font-size:\s*0(px)?", line):
                     fixed.append(f"{sheet.parent.name}/{sheet.name}: {name}: {line.strip()}")
     assert not fixed, "\n".join(fixed)
+
+
+def test_the_sheet_of_keys_is_scrolled_from_the_keyboard(page):  # noqa: F811
+    page.set_viewport_size({"width": 1100, "height": 480})
+    page.keyboard.press("F1")
+    sheet = page.locator(".shortcut-sheet .compact-modal-body")
+    expect(sheet).to_be_visible()
+    page.keyboard.press("Tab")
+    expect(sheet).to_be_focused()
+    # The window keeps the keyboard: round to its button, and back.
+    page.keyboard.press("Tab")
+    expect(page.locator('.shortcut-sheet [data-action="close-modal"]')).to_be_focused()
+    page.keyboard.press("Shift+Tab")
+    expect(sheet).to_be_focused()
+    page.keyboard.press("End")
+    page.wait_for_function("(() => { const at = document.querySelector('.shortcut-sheet .compact-modal-body'); return at.scrollTop > 40 && at.scrollTop + at.clientHeight >= at.scrollHeight - 2; })()")
