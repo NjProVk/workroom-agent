@@ -22,6 +22,7 @@ All notable changes to Workroom Agent are listed here. The format follows
   as soon as the model is there. A server from Settings → Model servers starts from the card in the chat, or by itself from then
   on, which is switched off where the server is. An answer the server fell away from goes on. A key that is not accepted and a
   model that is not there are said at once, without retries. The dot under the chats says when the model does not answer.
+  The card over the screen, where you ask about a selected piece, says it too and starts the server.
 - **The chats that wait for you** stand above the list of chats, the longest waiting first, with what each of them wants. `F8`
   goes to the next one, and their number is in the title of the window.
 - **The computer does not fall asleep while an agent works** (Settings → General), and it can go to sleep or turn off when

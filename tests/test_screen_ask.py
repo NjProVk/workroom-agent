@@ -24,7 +24,7 @@ SEEING = {"id": "seeing-one", "name": "Eyes", "host": "http://127.0.0.1:9090/v1"
 
 class Card(QObject):
     """What screen_ask tells the card, without a window."""
-    asked, agreed, placed = Signal(str, str), Signal(bool), Signal(bool)
+    asked, agreed, placed, server_told = Signal(str, str), Signal(bool), Signal(bool), Signal(str)
     stopped, continued, choosing, closed, elsewhere = Signal(), Signal(), Signal(), Signal(), Signal()
     last = None
 
@@ -34,7 +34,7 @@ class Card(QObject):
         self.title, self.language, self.place, self.told = title, language, place, []
 
     def __getattr__(self, name):
-        if name in {"ask", "confirm", "blind", "work", "write", "finish"}:
+        if name in {"ask", "confirm", "blind", "work", "write", "finish", "server"}:
             return lambda *args, **more: self.told.append((name, *args, *([more] if more else [])))
         if name in {"show", "raise_", "activateWindow"}:
             return lambda: None
@@ -430,6 +430,78 @@ def test_closing_the_card_stops_an_answer_nobody_waits_for_but_not_one_opened_in
         assert stopped == ([] if go_on else [1]) and not desk.screen.timer.isActive() and desk.screen.card is None
         desk.receive(session["id"], {"type": "turn_finished"})
         session.pop("screen", None)
+
+
+def off(desk, monkeypatch, **profile):
+    """The user's own server is in their list, and nobody listens at its address. What the app would start is noted."""
+    from sim_gui.services import model_servers
+    told, there = [], []
+    monkeypatch.setattr(model_servers, "listens", lambda url: bool(there))
+    monkeypatch.setattr(model_servers, "answers", lambda url, timeout=2.0: bool(there))
+    desk.settings.values["model_servers"] = model_servers.clean([{"id": "qwen", "name": "Qwen", "engine": "custom", "url": OWN, "command": "qwen", "manual": True, **profile}])
+    state = {"state": "stopped"}
+    monkeypatch.setattr(desk.servers, "state", lambda _id: dict(state))
+    monkeypatch.setattr(desk.servers, "start", lambda row: (told.append(("start", row["id"])), state.update(state="starting", since=1.0)))
+    monkeypatch.setattr(desk.servers, "stop", lambda _id: (told.append(("stop", _id)), state.update(state="stopped")))
+    return told, there
+
+
+@pytest.mark.real_servers
+def test_a_server_that_is_off_is_told_of_on_the_card_and_started_from_it(desk, monkeypatch):
+    told, there = off(desk, monkeypatch)
+    notes = []
+    desk.notify = lambda kind, payload: notes.append(kind)
+    card = ask(desk)
+    desk.screen.follow()
+    [session] = chats(desk)
+    name, said = card.now
+    assert (name, said["title"]) == ("server", "Сервер «Qwen» не запущен") and [act for act, _words in said["choices"]] == ["start", "drop"] and "attention" not in notes, "the card says it, no notification beside it"
+    desk.screen.follow()
+    assert [row[0] for row in card.told].count("server") == 1, "drawn once, not with every look"
+    card.server_told.emit("start")
+    desk.screen.follow()
+    assert told == [("start", "qwen")] and card.now[0] == "server" and [act for act, _words in card.now[1]["choices"]] == ["stop", "drop"]
+    there.append(True)
+    desk.server_wait.look()
+    settle(desk)
+    assert "server" not in session and session["status"] == "starting"
+    desk.screen.follow()
+    assert card.told[-2] == ("work", "Что это?") and card.now == ("write", "", "Смотрю на снимок…")
+    turn(desk, session["id"], "Это **Windows**.")
+    assert card.now[:2] == ("finish", "Это **Windows**.")
+
+
+@pytest.mark.real_servers
+def test_a_question_that_is_not_to_wait_comes_back_to_the_card(desk, monkeypatch):
+    off(desk, monkeypatch)
+    card = ask(desk, "Что за ошибка?")
+    desk.screen.follow()
+    card.server_told.emit("drop")
+    assert card.now == ("ask", "Что за ошибка?") and chats(desk) == [] and not desk.server_wait.held and not desk.screen.timer.isActive()
+    card.asked.emit("А теперь?", "")  # and may be asked again
+    settle(desk)
+    desk.screen.follow()
+    assert card.now[0] == "server" and len(chats(desk)) == 1
+    card.close()
+    assert chats(desk) == [] and not desk.server_wait.held, "nobody waits for it once the card is closed"
+
+
+@pytest.mark.real_servers
+def test_in_the_open_chat_it_waits_on_when_the_card_is_closed(desk, monkeypatch):
+    off(desk, monkeypatch)
+    opened = desk.store.create(str(desk.settings.directory), {})
+    opened.update(title="Парсер", messages=[{"id": "m1", "role": "user", "text": "почини", "attachments": [], "images": []}])
+    desk.sessions[opened["id"]] = opened
+    desk.visible = opened["id"]
+    desk.screen.selected(cut())
+    card = Card.last
+    card.placed.emit(True)
+    card.asked.emit("Что это?", "")
+    settle(desk)
+    desk.screen.follow()
+    assert card.now[0] == "server" and opened["server"]["held"] == 1
+    card.close()
+    assert opened["server"]["held"] == 1 and opened["messages"][-1]["text"] == "Что это?"
 
 
 def test_copy_the_text_puts_it_on_the_clipboard(desk):

@@ -24,6 +24,7 @@ from PySide6.QtCore import QBuffer, QObject, Qt, QTimer
 
 from . import i18n
 from .qt_parts import QCursor, QGuiApplication
+from .server_said import said
 from .services import external_models, providers
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -77,6 +78,7 @@ class ScreenAsk(QObject):
         self.timer.stop()
         self.cut, self.question, self.kind, self.looker, self.sid, self.waits, self.tried = None, "", "", None, "", False, []
         self.into = ""  # the chat of the user's own the question goes to; "": a new one
+        self.server = None  # what the card says of a model server that does not answer
 
     @property
     def values(self) -> dict:
@@ -229,6 +231,7 @@ class ScreenAsk(QObject):
         self.card.elsewhere.connect(self.elsewhere)
         self.card.asked.connect(self.asked)
         self.card.agreed.connect(self.agreed)
+        self.card.server_told.connect(self.at_the_server)
         self.card.stopped.connect(self.stop)
         self.card.continued.connect(self.go_on)
         self.card.choosing.connect(lambda: self.open({"action": "settings", "tab": "shortcuts"}))
@@ -351,12 +354,13 @@ class ScreenAsk(QObject):
     def send_into(self, session):
         """To the chat the user has open, as a message of theirs typed there: with its model, tools and permissions."""
         busy = session["status"] != "idle"
+        self.sid = session["id"]
         try:
             self.bridge.send_message({"id": session["id"], "text": self.question, "split": True, "images": [self.picture()]})
         except Exception as exc:
+            self.sid = ""
             self.card.finish("", str(exc), chat=False)
             return
-        self.sid = session["id"]
         if busy:  # it comes to this after its step, and what it writes until then answers something else
             self.finish("", self.words("screenBusy"))
         else:
@@ -413,10 +417,22 @@ class ScreenAsk(QObject):
             self.timer.stop()
             self.card.finish("", self.words("screenStopped"), chat=False)
             return
+        server = session.get("server") or {}
+        told = said(self.words, server) if server else None
+        if server.get("url") and session["status"] == "idle":  # nobody answers there, and the question waits
+            if told != self.server:
+                self.server = told
+                self.card.server(told)
+            return
+        if self.server is not None:
+            self.server = None
+            self.card.work(self.question)
         text, error, stopped = self.answer_of(session)
+        if told:  # it answers, and takes not this key or has not this model
+            error = told["notes"][0]
         if session.get("question"):
             self.finish(text, self.words("screenAsksYou"))
-        elif session["status"] == "idle" and not session.get("retry") and not session.get("server", {}).get("url"):
+        elif session["status"] == "idle" and not session.get("retry"):
             copied = text and self.kind == "Text" and not stopped
             if copied:
                 QGuiApplication.clipboard().setText(text)
@@ -468,6 +484,21 @@ class ScreenAsk(QObject):
     def stop(self):
         if self.sid in self.bridge.sessions:
             self.bridge.cancel({"id": self.sid})
+
+    def at_the_server(self, act):
+        """What was pressed while the question waits for the model's server."""
+        held = ((self.bridge.sessions.get(self.sid) or {}).get("server") or {}).get("held")
+        if act != "drop":
+            self.bridge.server_wait.action({"id": self.sid, "action": act})
+        elif not held:  # an answer had begun: it stays as it is
+            self.stop()
+        else:
+            self.timer.stop()
+            self.stop()
+            self.sid, self.server = "", None
+            self.card.ask("" if self.kind else self.question)
+            return
+        self.follow()
 
     def go_on(self):
         """The rest of the conversation is in the app's window; an answer being written goes on there."""

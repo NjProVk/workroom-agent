@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QApplication, QLabel, QLineEdit, QPushButton
 from sim_gui import i18n
 from sim_gui.screen_card import Answer, Card, beside
 from sim_gui.screen_layer import Layer
+from sim_gui.server_said import said
 from sim_gui.services.native_look import colour, look
 from sim_gui.services.screen_pick import Found, Shot
 
@@ -279,6 +280,25 @@ def test_copying_says_that_it_has_copied(monkeypatch, language):
     assert copy.text() == usual and copy.icon().isNull() and copy.property("copied") is False and [button.geometry() for button in row] == places
 
 
+def test_a_server_that_does_not_answer_has_its_buttons(monkeypatch):
+    card, heard = card_at(), []
+    card.server_told.connect(heard.append)
+    card.server(said(words, {"state": "off", "name": "Qwen", "address": "127.0.0.1:8080", "held": 1}))
+    press(card, "Не отправлять")
+    assert heard == [], "it has only just come: the second click of a double one"
+    monkeypatch.setattr("sim_gui.screen_card.UNREAD", 0)
+    card.server(said(words, {"state": "off", "name": "Qwen", "address": "127.0.0.1:8080", "held": 1}))
+    whole(card)
+    assert card.focusWidget().text() == "Запустить и отправить" and any("Сервер «Qwen» не запущен" in label.text() for label in card.findChildren(QLabel))
+    press(card, "Запустить и отправить")
+    card.server(said(words, {"state": "starting", "name": "Qwen", "held": 1}))
+    assert card.focusWidget().text() == "Продолжить в чате", "Enter pressed twice does not stop what the first one started"
+    press(card, "Остановить")
+    press(card, "Не отправлять")
+    press(card, "Продолжить в чате")
+    assert heard == ["start", "stop", "drop"] and card.heard == ["continued"]
+
+
 def test_esc_closes_it_at_any_moment():
     for stage in (lambda card: None, lambda card: card.confirm("openrouter.ai"), lambda card: card.blind("tiny"),
                   lambda card: card.work("?"), lambda card: (card.work("?"), card.finish("Ответ"))):
@@ -338,6 +358,7 @@ def test_large_letters_and_lines_read_from_the_right_fit(values):
     right = values["language"] in ("ar", "ur")
     assert card.layoutDirection() == (Qt.LayoutDirection.RightToLeft if right else Qt.LayoutDirection.LeftToRight)
     for stage in (lambda: None, lambda: card.confirm("openrouter.ai"), lambda: card.blind("a-model-with-a-long-name-70b"), lambda: card.work("?"),
+                  lambda: card.server(said(card.words, {"state": "off", "name": "Qwen4 35B", "address": "127.0.0.1:8080", "held": 1})), lambda: card.server(said(card.words, {"state": "starting", "name": "Qwen4 35B"})),
                   lambda: card.finish("Ответ", "Остановлено.")):
         stage()
         for label in card.findChildren(QLabel):  # a line begins where lines begin in this language, whatever language it is in

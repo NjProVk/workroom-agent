@@ -149,7 +149,7 @@ class ServerWait:
     def tell(self, session):
         """Nobody looks at the window: its notification says so, and the messengers that hear of approvals, with the button that starts the server."""
         bridge, card, sid = self.bridge, session["server"], session["id"]
-        if bridge.window_focused or bridge.unattended(sid):
+        if bridge.window_focused or bridge.unattended(sid) or bridge.screen.shows(session):  # the card over the screen says it
             return
         text, title = bridge.settings.text, session.get("title") or bridge.settings.text("untitled")
         words = text("serverWaits").replace("{name}", card.get("name") or card["address"])

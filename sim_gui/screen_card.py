@@ -3,6 +3,8 @@ other programs, so it is a window of Qt's and not a part of the page. It shows a
 asked, and of whom, is decided in screen_ask.py."""
 from __future__ import annotations
 
+import time
+
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import (QAccessible, QAccessibleAnnouncementEvent, QColor, QDesktopServices, QGuiApplication, QIcon, QImage, QPainter, QPalette,
                            QPen, QPixmap, QTextCharFormat, QTextCursor, QTextDocument, QTextFormat, QTextOption)
@@ -14,6 +16,7 @@ from .services.native_look import Look
 SHADOW, GAP = 14, 14  # around the card; between it and what was selected
 QUICK = ("What", "Fix", "Translate", "Text")
 SAID = 2000  # ms the button says that the answer is copied
+UNREAD = 0.5  # seconds a button that has just come takes no press: the second click of a double one was meant for what stood there before
 CODE = ["Cascadia Mono", "Consolas", "SF Mono", "Menlo", "DejaVu Sans Mono", "Courier New"]
 LINKS = {"http", "https", "mailto"}
 
@@ -116,6 +119,7 @@ class Card(QWidget):
     asked = Signal(str, str)  # the question; which of the ready ones it is, or ""
     agreed = Signal(bool)  # the picture may go to the server named, or not
     placed = Signal(bool)  # whether the question goes to the chat that is open in the window
+    server_told = Signal(str)  # what to do about a model server that does not answer
     stopped, continued, choosing, closed, elsewhere = Signal(), Signal(), Signal(), Signal(), Signal()
 
     def __init__(self, picture: QImage, spot: QRect | None, look: Look, words, title="", language="", place=None):
@@ -325,6 +329,19 @@ class Card(QWidget):
         self.question = self.label(self.words("screenQuestion", text=question if len(question) < 160 else question[:160] + "…"), "small")
         stop = self.button(self.words("screenStop"), self.stopped.emit)
         self.stage(self.question, self.answer, self.status, self.buttons(stop), focus=stop)
+
+    def server(self, said):
+        """The model's server does not answer, and the question waits for it: what is the matter, and what can be done (server_said.py)."""
+        came = time.monotonic()
+
+        def told(act):
+            if time.monotonic() - came >= UNREAD:
+                self.server_told.emit(act)
+        does = [self.button(words, lambda act=act: told(act), "main" if act == "start" else "") for act, words in said["choices"]]
+        does.append(self.button(self.words("screenContinue"), self.continued.emit))
+        self.stage(self.thumbnail(), self.label(said["title"], "strong"), *(self.label(note, "small") for note in said["notes"] if note), self.buttons(*does),
+                   focus=does[0] if said["choices"][0][0] == "start" else does[-1])
+        self.say(said["title"])
 
     def write(self, text, doing=""):
         """The answer as far as it is written, and under it what is being done meanwhile."""
