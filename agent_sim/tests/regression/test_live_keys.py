@@ -1,6 +1,9 @@
 """The keyboard while the agent works (ui/live_keys.py): the same reader on every system."""
+import asyncio
 from contextlib import contextmanager
+import io
 import os
+import signal
 import sys
 import threading
 import time
@@ -8,7 +11,7 @@ import time
 from prompt_toolkit.input import create_pipe_input
 import pytest
 
-from agent_sim.core.run_control import RunControl
+from agent_sim.core.run_control import RunControl, end_task
 from agent_sim.ui import live_keys
 from agent_sim.ui.live_keys import LiveKeys
 
@@ -52,6 +55,50 @@ def test_ctrl_c_stops_the_turn_and_pressed_again_ends_the_program(monkeypatch):
         assert control.cancelled and not left
         press("\x03", lambda: left)
         assert left == [True]
+
+
+def test_a_ctrl_c_in_the_last_moment_of_an_answer_still_ends_the_program(monkeypatch):
+    """The turn ends what drew its last line and waits for that. A Ctrl+C that comes just then is told to the turn, and is the program's end:
+    it was taken for the end of the line, and the program stood there as if nobody had pressed."""
+    from agent_sim.core import StreamEvent
+    from agent_sim.ui import console
+    monkeypatch.setattr(console, "console", console.Console(file=io.StringIO(), width=100))
+    pressed = LiveKeys.stop
+    monkeypatch.setattr(LiveKeys, "stop", lambda keys: (pressed(keys), asyncio.current_task().cancel()))
+
+    async def answer():
+        yield StreamEvent(type="content", payload="word")
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(console.print_stream(answer(), control=RunControl()))
+
+    async def ends_what_went_along():
+        async def goes_along():
+            await asyncio.sleep(30)
+        beside = asyncio.create_task(goes_along())
+        await asyncio.sleep(0)
+        await end_task(beside)  # its own end is no news to who waits
+        assert beside.cancelled()
+        return "went on"
+    assert asyncio.run(ends_what_went_along()) == "went on"
+
+
+def test_ctrl_c_while_a_word_is_on_its_way_to_the_screen(monkeypatch):
+    """A signal's own words cannot be written in the middle of others: they are left out, and the turn ends all the same."""
+    from agent_sim.ui.session import ctrl_c_stops_the_turn
+    control = RunControl()
+
+    class Screen(io.RawIOBase):
+        def writable(self):
+            return True
+
+        def write(self, data):
+            if not control.cancelled:
+                signal.raise_signal(signal.SIGINT)
+            return len(data)
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(io.BufferedWriter(Screen()), encoding="utf-8"))
+    with ctrl_c_stops_the_turn(control):
+        print("word", flush=True)
+    assert control.cancelled
 
 
 def test_text_and_enter_reach_the_agent_and_commands_are_carried_out(capsys):

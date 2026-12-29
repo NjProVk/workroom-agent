@@ -155,10 +155,17 @@ def test_what_is_typed_while_the_agent_answers_is_not_lost(tmp_path):
         assert [request["messages"][-1]["content"] for request in console.model.requests] == ["long, please", "hello after that"]
 
 
+def ways(terminal) -> list:
+    """How the terminal takes and shows what is typed. macOS keeps a sign among them that something typed waits to be read again (PENDIN)."""
+    import termios
+    now = termios.tcgetattr(terminal)[:4]
+    return [*now[:3], now[3] & ~0x20000000 if sys.platform == "darwin" else now[3]]
+
+
 def test_the_terminal_is_as_it_was_afterwards(tmp_path):
     import termios
     with Console(tmp_path, played()) as console:
-        before = termios.tcgetattr(console.terminal)
+        before = ways(console.terminal)
         console.ready()
         console.send("long, please\r")
         assert console.shows("word5")
@@ -170,21 +177,21 @@ def test_the_terminal_is_as_it_was_afterwards(tmp_path):
         console.send("\x03")
         time.sleep(0.2)
         console.send("\x03")
-        console.exit_code()
-        assert termios.tcgetattr(console.terminal)[:4] == before[:4]
+        assert console.exit_code() is not None, console.text[-2000:]
+        assert ways(console.terminal) == before
 
 
-def test_the_terminal_comes_back_however_the_program_ends():
-    """The last resort: the program has ended with the keyboard still taken."""
+@pytest.mark.parametrize("late", ["", "import _thread, atexit; atexit.register(_thread.interrupt_main); "])
+def test_the_terminal_comes_back_however_the_program_ends(late):
+    """The last resort: the program has ended with the keyboard still taken. late: Ctrl+C is pressed once more at that very moment."""
     import pty
     import subprocess
-    import termios
     ended = ("import sys; from agent_sim.core.run_control import RunControl; from agent_sim.ui.live_keys import LiveKeys, keep_terminal; keep_terminal(); keys = LiveKeys(RunControl()); keys.start(); "
-             "assert keys._raw is not None; sys.exit(3)")
+             f"assert keys._raw is not None; {late}sys.exit(3)")
     ours, its = pty.openpty()
-    before = termios.tcgetattr(its)
+    before = ways(its)
     assert subprocess.run([sys.executable, "-c", ended], stdin=its, stdout=its, stderr=its, cwd=ROOT, timeout=60).returncode == 3
-    assert termios.tcgetattr(its)[:4] == before[:4]
+    assert ways(its) == before
     os.close(ours), os.close(its)
 
 

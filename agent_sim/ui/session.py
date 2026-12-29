@@ -47,7 +47,10 @@ def ctrl_c_stops_the_turn(control: RunControl):
             previous(number, frame)
             return
         control.request_cancel()
-        print("\n⏹ " + t("keys.stopping"), flush=True)
+        try:
+            print("\n⏹ " + t("keys.stopping"), flush=True)
+        except RuntimeError:  # the signal came in the middle of other words on their way to the screen
+            pass
 
     previous = signal.signal(signal.SIGINT, interrupted)
     try:

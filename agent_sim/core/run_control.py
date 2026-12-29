@@ -12,6 +12,19 @@ from contextlib import contextmanager
 from contextvars import ContextVar, copy_context
 
 
+async def end_task(task: asyncio.Task) -> None:
+    """Ends a task that only went along with a turn, and waits for it. That whoever waits is told to end meanwhile (Ctrl+C pressed once more,
+    and the program itself ends) is not taken for the task's own end."""
+    task.cancel()
+    try:
+        await task
+    except asyncio.CancelledError:
+        if asyncio.current_task().cancelling():
+            raise
+    except Exception:
+        pass
+
+
 @dataclass
 class RunControl:
     """Signals between console input and model stream loops.

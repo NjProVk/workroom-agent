@@ -19,7 +19,7 @@ from rich.text import Text
 
 from agent_sim.core import StreamEvent
 from agent_sim.core.llm_stream import format_cache_stats_suffix
-from agent_sim.core.run_control import RunControl
+from agent_sim.core.run_control import RunControl, end_task
 from agent_sim.core.debug import ignored as _ignored
 from agent_sim.core.vocabulary import encoding
 from agent_sim.ui import notices
@@ -792,12 +792,10 @@ async def print_stream(
         keys.stop()
         if control:
             control.draft = keys.buffer  # what was not sent yet stays in the message line
-        pump_task.cancel()
         try:
-            await pump_task
-        except (asyncio.CancelledError, Exception):
-            pass
-        stop_live(finalize=True)
+            await end_task(pump_task)
+        finally:
+            stop_live(finalize=True)
 
     return full_content
 

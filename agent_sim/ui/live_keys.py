@@ -107,7 +107,8 @@ def keep_terminal() -> None:
                 _pasting(False)
         except Exception as error:  # the terminal itself has gone
             _ignored("ui/live_keys.py:keep_terminal", error)
-    atexit.register(back)
+    for _ in range(2):  # a Ctrl+C at this very moment breaks off the first one
+        atexit.register(back)
 
 
 class LiveKeys:

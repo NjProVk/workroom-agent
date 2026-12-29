@@ -26,7 +26,7 @@ from prompt_toolkit.styles import Style
 
 from agent_sim.core import StreamEvent
 from agent_sim.core.llm_stream import format_cache_stats_suffix
-from agent_sim.core.run_control import RunControl
+from agent_sim.core.run_control import RunControl, end_task
 from agent_sim.ui import notices
 from agent_sim.ui.live_keys import QUIET
 from agent_sim.ui.tui_render import Transcript, TranscriptLexer
@@ -474,12 +474,7 @@ class TurnTUI:
                 self.control.draft = self.input_buffer.text  # what was not sent yet stays in the message line
                 if self._pending_prompt is not None:
                     self._pending_prompt[2].cancel()
-                if not consumer.done():
-                    consumer.cancel()
-                try:
-                    await consumer
-                except asyncio.CancelledError:
-                    pass
+                await end_task(consumer)
         self._refresh_log()
         log = self.log_buffer.text
         if log.strip():
