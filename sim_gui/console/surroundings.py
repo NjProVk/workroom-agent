@@ -24,6 +24,9 @@ OF_THE_WINDOW = re.compile(r"(?:PWD|OLDPWD|SHLVL|_|COLUMNS|LINES|WINDOWID|PROMPT
                            r"|ZELLIJ_PANE_ID|SECURITYSESSIONID|SHELL_SESSION_ID)$", re.I)
 # Whose home it is: a trial run (WORKROOM_TRIAL) has one of its own, and reads and writes nothing in that of whoever is logged in.
 HOME = re.compile(r"(?:HOME|USERPROFILE)$", re.I)
+# What a login itself gives on macOS. Its PATH there is the terminal's: Homebrew's folder is put on it by the shell, and without that one neither
+# the user's git nor their node would be found.
+OF_A_LOGIN = re.compile(r"(?:HOME|USER|LOGNAME|SHELL|PATH|COMMAND_MODE|__CF_USER_TEXT_ENCODING)$")
 MOST = 4_000_000  # characters of one environment
 
 
@@ -47,16 +50,18 @@ def for_the_app(environment=None) -> dict[str, str]:
     """The environment to start the app with: that of the user's login, as if it was opened from the desktop."""
     now = dict(os.environ if environment is None else environment)
     trial = bool(now.get("WORKROOM_TRIAL"))
-    return without_a_venv({**(of_the_login() or now), **{name: value for name, value in now.items() if ALONG.match(name) or trial and HOME.match(name)}})
+    return without_a_venv({**(of_the_login(now) or now), **{name: value for name, value in now.items() if ALONG.match(name) or trial and HOME.match(name)}})
 
 
-def of_the_login() -> dict[str, str] | None:
-    """The environment before anything was set in the terminal; None where the system does not tell it (macOS)."""
+def of_the_login(now=os.environ, system=sys.platform) -> dict[str, str] | None:
+    """The environment before anything was set in the terminal; None when nobody tells it. now: the terminal's own."""
+    if system == "darwin":  # no process tells there what it was started with
+        return {name: value for name, value in now.items() if OF_A_LOGIN.match(name)}
     try:
         if os.name == "nt":
             from .windows import login_environment
             return login_environment()
-        if sys.platform.startswith("linux"):
+        if system.startswith("linux"):
             # What the shell of this terminal was started with. What it has set since is not there.
             with open(f"/proc/{os.getsid(0)}/environ", "rb") as file:
                 rows = [row.partition(b"=") for row in file.read().split(b"\0") if b"=" in row]

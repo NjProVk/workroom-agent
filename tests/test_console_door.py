@@ -86,15 +86,19 @@ def test_a_trial_cannot_forget_its_own_folder(monkeypatch):
 @pytest.mark.skipif(os.name == "nt", reason="Windows names its pipes apart from the files")
 def test_a_long_path_has_its_socket_elsewhere(tmp_path):
     short, long = tmp_path / "a", tmp_path / ("b" * 120)
-    assert place.doors(Path("/home/oleh/.local/share/AgentSim/Agent Sim"))[0] == "/home/oleh/.local/share/AgentSim/Agent Sim/console.sock"
+    usual = os.path.realpath("/home/oleh/.local/share/AgentSim/Agent Sim")  # /home itself leads elsewhere on macOS
+    assert place.doors(Path(usual))[0] == usual + "/console.sock"
     assert all(len(os.fsencode(one)) <= 100 for one in place.doors(short) + place.doors(long)) and len(place.doors(long)) == 1
     assert place.doors(long) != place.doors(tmp_path / ("c" * 120))
 
 
 @pytest.mark.skipif(os.name == "nt", reason="The pipe's owner is asked there instead")
-def test_nobody_elses_socket_is_spoken_to(tmp_path, monkeypatch):
+def test_nobody_elses_socket_is_spoken_to(tmp_path, monkeypatch, request):
     import socket
-    corner = tmp_path / "corner"
+    import tempfile
+    short = tempfile.TemporaryDirectory(dir="/tmp", prefix="wr-")  # as the corner itself: a folder of the checks is too deep for a socket on macOS
+    request.addfinalizer(short.cleanup)
+    corner = Path(short.name) / "corner"
     corner.mkdir(mode=0o777)
     corner.chmod(0o777)
     monkeypatch.setattr(place, "own_corner", lambda: corner)

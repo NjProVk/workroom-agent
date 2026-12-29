@@ -54,13 +54,20 @@ def test_the_app_started_from_a_terminal_has_the_environment_of_a_login(monkeypa
     monkeypatch.setenv("PATH", os.pathsep.join([str(tmp_path / "bin"), os.environ["PATH"]]))
     given = {name.upper(): value for name, value in surroundings.for_the_app().items()}
     assert given["AGENT_SIM_HOME"] == str(tmp_path / "engine") and given["HTTPS_PROXY"] == "http://proxy:3128" and "VIRTUAL_ENV" not in given and given["PATH"]
-    if os.name == "nt" or sys.platform.startswith("linux"):
-        assert "SHOP" not in given and "DATABASE_URL" not in given and str(tmp_path / "bin") not in given["PATH"]
+    assert "SHOP" not in given and "DATABASE_URL" not in given
+    if sys.platform != "darwin":
+        assert str(tmp_path / "bin") not in given["PATH"]
+
+
+def test_macos_does_not_tell_what_a_shell_was_started_with():
+    """What a login gives there is known by name. The folders of PATH stay the terminal's: Homebrew's is put there by the shell itself."""
+    now = {"HOME": "/Users/o", "USER": "o", "SHELL": "/bin/zsh", "PATH": "/opt/homebrew/bin:/usr/bin", "SHOP": "one", "OPENAI_API_KEY": "sekret", "HOMEBREW_PREFIX": "/opt/homebrew"}
+    assert surroundings.of_the_login(now, "darwin") == {name: now[name] for name in ("HOME", "USER", "SHELL", "PATH")}
 
 
 def test_a_trial_run_keeps_out_of_the_home_of_whoever_runs_it(monkeypatch, tmp_path, engine_data_in_tmp):
     """The login's home is the user's real one, with their skills and what they allowed: the app a check starts goes by the check's own."""
-    monkeypatch.setattr(surroundings, "of_the_login", lambda: {"PATH": "/usr/bin", "HOME": "/home/olena", "USERPROFILE": "C:\\Users\\olena"})
+    monkeypatch.setattr(surroundings, "of_the_login", lambda _now: {"PATH": "/usr/bin", "HOME": "/home/olena", "USERPROFILE": "C:\\Users\\olena"})
     given = {"PATH": "/usr/bin", "HOME": str(tmp_path), "USERPROFILE": str(tmp_path), "AGENT_SIM_HOME": str(engine_data_in_tmp)}
     assert surroundings.for_the_app(given)["HOME"] == "/home/olena"
     started = surroundings.for_the_app({**given, "WORKROOM_TRIAL": "1"})
@@ -267,7 +274,7 @@ def test_two_terminals_and_a_window_each_with_their_own(tmp_path, monkeypatch):
             time.sleep(0.02)
         assert "hello from one" in said("one") and "SHOP=one" in said("one")
         assert "hello from two" in said("two") and "SHOP=two" in said("two")
-        assert "hello from" not in said("window") and "SHOP=none" in said("window"), said("window")
+        assert "SHOP=none" in said("window") and (sys.platform == "darwin" or "hello from" not in said("window")), said("window")
         # The values that no command has printed are nowhere.
         assert "sekret-" not in json.dumps(heard)
         for file in folder.rglob("*"):
