@@ -280,6 +280,8 @@ be switched off, or said anew, without losing what came after it. The main thing
 - The AppImage no longer hands its own name on to what zsh starts from it.
 - Uninstalling on Windows ends an app that is still in the tray. Its files used to stay behind.
 - An update whose installer does not start says so, and the app stays open. It used to close with nothing installed.
+- When the computer is switched off or you log out on Linux and macOS, the app saves what the agents have just written before
+  it goes. The last second of an answer was lost.
 - `--server` runs without the libraries of a desktop, and a start where there is no screen, or one that does not answer,
   names the terminal and `--server` instead of ending in an error. A library the window lacks is named with the packages
   that bring it.
