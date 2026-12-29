@@ -2517,9 +2517,9 @@
     const locked = isText ? null : locksPage.card(question);
     target.classList.toggle("question-warn", locked?.tone === "warn");
     target.classList.toggle("question-words", question.purpose === "chat_talk"); // a message to a chat is read, not run
-    target.innerHTML = `<div class="question-header">${icon(locked?.icon || (isText && !reason ? "chat" : "shield"))}${escape(reason ? t("denyReason") : question.shown ? filled("shownAsks", { name: question.shown_name || "" }) : question.purpose === "mcp_change" && question.mcp ? t("mcpChanged").replace("{name}", `${question.mcp.server} / ${question.mcp.tool}`) : view?.title ? Way.apart(Way.text(view.title)) : t(isText ? "agentQuestion" : "question"))}${question.subagent_name ? `<span class="question-agent">${icon("agents")}${escape(question.subagent_name)}</span>` : ""}</div>${note}${said}<div class="question-body${view ? " facts" : ""}">${body}</div>${question.picture ? `<img class="question-picture" src="${escape(question.picture)}" alt="${escape(t("shownPicture"))}">` : ""}${deadline}${choices}<div class="question-actions">${locked ? locked.actions : isText ? (question.shown && question.options ? "" : `<input class="question-input" id="question-answer"${["password", "card"].includes(question.secret) ? ' type="password" autocomplete="off"' : ""} placeholder="${escape(t(reason ? "denyReasonPlaceholder" : choices ? "answerOwnPlaceholder" : "answerPlaceholder"))}"><button class="btn primary" data-action="answer" data-value="text">${escape(t(reason ? "denyAction" : "answer"))}</button>`) + `${question.shown && !question.options?.includes(t("shownStop")) ? `<button class="btn" data-action="shown-stop" data-id="${escape(question.shown)}">${icon("stop")}${escape(t("shownStop"))}</button>` : ""}${question.on_page && state.settings.point_edit ? `<button class="btn" data-action="point-show">${icon("cursor")}${escape(t("pointShow"))}</button>` : ""}${screenAsk.answerButton(question)}${question.shown ? "" : skip}` : `<button class="btn primary" data-action="answer" data-value="y"${tip("y")}>${escape(t(question.purpose === "chat_talk" ? "talkSend" : "approve"))}</button>${question.kind === "tool_confirm" || view?.options?.a || /\ba \/ allowed\b|\na —|\na \/|\na \/ allowed/.test(question.message) ? `<button class="btn" data-action="answer" data-value="a"${tip("a")}>${escape(["mcp_change", "chat_talk"].includes(question.purpose) && view?.options?.a ? view.options.a 
+    target.innerHTML = `<div class="question-header">${icon(locked?.icon || (isText && !reason ? "chat" : "shield"))}${escape(reason ? t("denyReason") : question.shown ? filled("shownAsks", { name: question.shown_name || "" }) : question.purpose === "mcp_change" && question.mcp ? t("mcpChanged").replace("{name}", `${question.mcp.server} / ${question.mcp.tool}`) : view?.title ? Way.apart(Way.text(view.title)) : t(isText ? "agentQuestion" : "question"))}${question.subagent_name ? `<span class="question-agent">${icon("agents")}${escape(question.subagent_name)}</span>` : ""}</div>${note}${said}<div class="question-body${view ? " facts" : ""}">${body}</div>${question.picture ? `<img class="question-picture" src="${escape(question.picture)}" alt="${escape(t("shownPicture"))}">` : ""}${deadline}${choices}<div class="question-actions">${locked ? locked.actions : isText ? (question.shown && question.options ? "" : `<input class="question-input" id="question-answer"${["password", "card"].includes(question.secret) ? ' type="password" autocomplete="off"' : ""} placeholder="${escape(t(reason ? "denyReasonPlaceholder" : choices ? "answerOwnPlaceholder" : "answerPlaceholder"))}"><button class="btn primary" data-action="answer" data-value="text">${escape(t(reason ? "denyAction" : "answer"))}</button>`) + `${question.shown && !question.options?.includes(t("shownStop")) ? `<button class="btn" data-action="shown-stop" data-id="${escape(question.shown)}">${icon("stop")}${escape(t("shownStop"))}</button>` : ""}${question.on_page && state.settings.point_edit ? `<button class="btn" data-action="point-show">${icon("cursor")}${escape(t("pointShow"))}</button>` : ""}${screenAsk.answerButton(question)}${question.shown ? "" : skip}` : `<button class="btn primary" data-action="answer" data-value="y"${tip("y")}>${escape(t(question.purpose === "chat_talk" ? "talkSend" : "approve"))}</button>${suchUntilEnd(question)}${question.kind === "tool_confirm" || view?.options?.a || /\ba \/ allowed\b|\na —|\na \/|\na \/ allowed/.test(question.message) ? `<button class="btn" data-action="answer" data-value="a"${aCommand(question) ? ` title="${escape(t("askAllowAny"))}"` : tip("a")}>${escape(["mcp_change", "chat_talk"].includes(question.purpose) && view?.options?.a ? view.options.a 
         // A security program's card in a scheme: a yes holds for the whole run, whichever of its chats asks.
-        : t(question.kind === "program" && (state.current.scheme_block || state.current.scheme_helper) ? "allowScheme" : "allowSession"))}</button>` : ""}${always}<button class="btn" data-action="answer" data-value="n"${tip("n")}>${escape(t("denyAction"))}</button><button class="btn" data-action="answer" data-value="r"${tip("r")}>${escape(t("denyReason"))}</button>${denyRules(question).length ? `<button class="btn deny-always" data-action="deny-always-menu">${icon("lock")}${escape(t("denyAlways"))}</button>` : ""}`}</div>`;
+        : t(question.kind === "program" && (state.current.scheme_block || state.current.scheme_helper) ? "allowScheme" : aCommand(question) ? "cardAnyUntilEnd" : "allowSession"))}</button>` : ""}${always}<button class="btn" data-action="answer" data-value="n"${tip("n")}>${escape(t("denyAction"))}</button><button class="btn" data-action="answer" data-value="r"${tip("r")}>${escape(t("denyReason"))}</button>${denyRules(question).length ? `<button class="btn deny-always" data-action="deny-always-menu">${icon("lock")}${escape(t("denyAlways"))}</button>` : ""}`}</div>`;
     if (!isText) showPlace(target, question);
     if (reason && whyNot) $("#question-answer").focus();
     whyNot = false;
@@ -2567,6 +2567,17 @@
     if (!question || question.kind !== "hunks") return;
     const note = $("#hunk-note")?.value.trim() || "";
     await rpc("answer", { id: state.current.id, question_id: question.id, value: JSON.stringify({ accept, note }) });
+  }
+
+  const aCommand = (question) => question.kind === "tool_confirm" && ["run_command", "terminal_run"].includes(question.call?.name);
+  /* "npm run * until the chat ends": this program with anything after it, in this chat alone, or this very command where no pattern can hold.
+     Which one it is the engine says (command_split.py), never the page. */
+  function suchUntilEnd(question) {
+    const call = question.call || {}, rule = (call.allow || []).join(", ");
+    if (!aCommand(question) || question.same_call || !(rule || call.same)) return "";
+    const whole = rule ? `${t("askAllowSuch")}: ${rule}` : t("askAllowThis");
+    const words = rule ? escape(t("cardUntilEnd")).replace("{rule}", () => `<code dir="ltr">${escape(rule)}</code>`) : escape(t("cardThisUntilEnd"));
+    return `<button class="btn until-end" data-action="allow-here" title="${escape(whole)}" aria-label="${escape(whole)}">${words}</button>`;
   }
 
   /* "Deny always" on an approval card: the tool, commands starting the same way, or this file. */
@@ -3495,9 +3506,15 @@
   }
   const modeMenuOpen = () => !!$("#popover:not(.hidden) .mode-menu");
 
-  function permissionMenu(anchor) {
+  /* here: what the open chat runs without asking ("until the chat ends" on a card). Above the modes: the menu grows upwards from its button. */
+  function permissionMenu(anchor, here = null) {
+    const allowed = [...(here?.any ? [{ rule: "*", said: "" }] : []), ...(here?.rules || [])];
     popover(
       anchor,
+      (allowed.length ? `<div class="menu-label">${escape(t("chatPermits"))}</div>${allowed.map(({ rule, said }) => {
+        const name = said || t("chatPermitAny"), tip = escape(filled("chatPermitDrop", { rule: name }));
+        return `<button class="menu-item permit" data-action="permit-drop" data-rule="${escape(rule)}" title="${tip}" aria-label="${tip}">${icon("check")}<span${said ? ' class="permit-rule" dir="ltr"' : ""}>${escape(name)}</span>${icon("close")}</button>`;
+      }).join("")}<div class="menu-separator"></div>` : "") +
       `<div class="menu-label">${escape(t("permissions"))}</div>${permissions.map(([value, label, name, description]) => `<button class="menu-item ${state.permission === value ? "selected" : ""}" data-action="set-permission" data-value="${value}">${icon(name)}<span>${escape(t(label))}<small class="menu-help">${escape(t(description))}</small></span>${state.permission === value ? icon("check") : ""}</button>`).join("")}`,
     );
   }
@@ -6500,6 +6517,14 @@
           toast(t("localAddressSaved"));
           break;
         }
+        case "allow-here": {
+          const question = pressedQuestion(button);
+          if (!question) break;
+          await rpc("allow_here", { id: state.current.id, question_id: question.id });
+          const { args = {}, allow = [] } = question.call;
+          toast(filled("chatPermitSaved", { rule: allow.join(", ") || String(args.cmd_command || args.command || "").replace(/\s+/g, " ").slice(0, 80) }));
+          break;
+        }
         case "allow-always": {
           const question = pressedQuestion(button);
           if (!question) break;
@@ -6900,8 +6925,17 @@
           renderComposer();
           break;
         case "permission-menu":
-          permissionMenu(button);
+          // Asked for before it opens, so that nothing in it moves under the pointer; a slow answer is not waited for.
+          permissionMenu(button, state.current && await Promise.race([rpc("chat_permits", { id: state.current.id }).catch(() => null), new Promise((done) => setTimeout(done, 300))]));
           break;
+        case "permit-drop": {
+          const menu = $("#popover"), anchor = menu._anchor, rows = () => [...menu.querySelectorAll('[data-action="permit-drop"]')], at = rows().indexOf(button);
+          const here = await rpc("chat_permits", { id: state.current.id, drop: button.dataset.rule });
+          if (!anchor?.isConnected || menu.classList.contains("hidden")) break;
+          permissionMenu(anchor, here);
+          (rows()[Math.min(at, rows().length - 1)] || menu.querySelector(".menu-item"))?.focus(); // the keyboard goes on from where it was
+          break;
+        }
         case "set-permission":
           state.permission = button.dataset.value;
           if (state.current)

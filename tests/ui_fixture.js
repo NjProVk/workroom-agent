@@ -999,6 +999,15 @@
           setTimeout(emit, 5);
           result = true;
           break;
+        case "allow_here":
+          delete session.question;
+          session.status = "running";
+          setTimeout(emit, 5);
+          result = { permits: [] };
+          break;
+        case "chat_permits":
+          result = { rules: [], any: false };
+          break;
         case "chat_mode": {
           const chat = sessions.find((row) => row.id === args.id) || session;
           chat.mode = { ...(chat.mode || {}), ...args.mode };

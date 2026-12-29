@@ -809,6 +809,9 @@ class Worker:
                     if "web_allow_hosts" in command:  # a local address allowed always, on a card or in Settings
                         from agent_sim.mcp_client import local_access
                         local_access.set_listed(command.get("web_allow_hosts") or [])
+                elif kind == "ask_again":  # "any until the chat ends" taken back in the menu of permissions
+                    from agent_sim.core.confirmation import ask_again
+                    ask_again(command.get("tools") or [])
                 elif kind == "program_files" and hasattr(self, "program_files"):
                     self.program_files.paths = [str(path) for path in command.get("paths") or []]
                 elif kind == "mask":  # the list of secrets changed in Settings: from the next request on

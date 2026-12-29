@@ -261,6 +261,7 @@ UNDO_GRACE = 250
 
 
 # Of what a terminal allows beforehand (console/run.py): a rule about a tool, and no command.
+COMMANDS = ("run_command", "terminal_run")  # the tools that run a command line
 WHOLE_RULE = re.compile(r"mcp__\S+$|[a-z_]+\(.*\)$", re.S)
 
 
@@ -2774,6 +2775,8 @@ class Bridge(QObject):
                     raise ValueError(self.settings.text("shownPickButton"))
                 if taken is None:
                     process.write({"type": "answer", "id": question["id"], "value": self.shown_places(session, args) or args.get("value")})
+                    if args.get("value") == "a" and question.get("kind") == "tool_confirm" and (question.get("call") or {}).get("name") in COMMANDS:
+                        process.any_commands = True
                 self.reply(identifier, True)
             elif method == "chat_mode":
                 session = self.session(args["id"])
@@ -2856,6 +2859,8 @@ class Bridge(QObject):
                 self.reply(identifier, self.deny_always(args))
             elif method == "allow_here":
                 self.reply(identifier, self.allow_here(args))
+            elif method == "chat_permits":
+                self.reply(identifier, self.chat_permits(args))
             elif method == "make_shortcut":
                 self.reply(identifier, {"paths": self.make_shortcut()})
             elif method == "terminal_command":
@@ -4134,10 +4139,29 @@ class Bridge(QObject):
         if question.get("id") != args.get("question_id") or not patterns or process is None:
             raise ValueError("This question is no longer active")
         session["permits"] = list(dict.fromkeys([*(session.get("permits") or []), *patterns]))
+        if not call.get("allow"):  # a checksum says nothing to who reads the list of what is allowed
+            line = str((call.get("args") or {}).get("cmd_command") or (call.get("args") or {}).get("command") or "")
+            session["permits_said"] = {**(session.get("permits_said") or {}), patterns[0]: " ".join(line.split())[:200]}
         self.push_permissions()
         process.write({"type": "answer", "id": question["id"], "value": "y"})
         self.mark(session)
         return {"permits": session["permits"]}
+
+    def chat_permits(self, args):
+        """What this chat runs without asking: the commands allowed here "until the end of the chat", and whether any command is, which its
+        engine alone remembers and forgets when it ends. drop: one of them ("*": any command) is asked about again."""
+        session, drop = self.session(args["id"]), args.get("drop")
+        process = self.processes.get(session["id"])
+        if drop == "*":
+            if process is not None:
+                process.any_commands = False
+                process.write({"type": "ask_again", "tools": list(COMMANDS)})
+        elif drop:
+            session["permits"] = [one for one in session.get("permits") or [] if one != drop]
+            self.push_permissions()
+            self.mark(session)
+        said = session.get("permits_said") or {}
+        return {"rules": [{"rule": one, "said": said.get(one) or one} for one in session.get("permits") or []], "any": bool(getattr(process, "any_commands", False))}
 
     # /goal: the chat works toward a condition, turn after turn ----------------------------------
     def goal_action(self, args):

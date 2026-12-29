@@ -2432,6 +2432,14 @@ details:not([open])::details-content {
   align-items: center;
   flex-wrap: wrap;
 }
+/* What "until the chat ends" opens: the program and what follows it, cut when it is long (the whole of it is in the tip). */
+.btn.until-end code {
+  max-width: calc(170px * var(--text-scale, 1));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono, ui-monospace, Consolas, monospace);
+}
 .question-input {
   padding: 8px 10px;
   border: 1px solid var(--line);
@@ -2813,6 +2821,20 @@ details:not([open])::details-content {
 }
 .menu-item.selected {
   background: var(--accent-soft);
+}
+/* What the chat runs without asking: a press takes it back. */
+.menu-item.permit svg:last-child {
+  width: 12px;
+  height: 12px;
+}
+.menu-item.permit:hover svg:last-child {
+  color: var(--danger);
+}
+.menu-item .permit-rule {
+  max-width: 300px;
+  white-space: nowrap;
+  text-align: start;
+  font-family: var(--mono, ui-monospace, Consolas, monospace);
 }
 .menu-label {
   font-size: calc(9px * var(--text-scale, 1));

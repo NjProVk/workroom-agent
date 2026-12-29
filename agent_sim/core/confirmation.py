@@ -40,6 +40,12 @@ NO_WORKAROUND = ("This is the user's decision, not an error. Do not get the same
 QUESTION_EXTRA: ContextVar[dict | None] = ContextVar("question_extra", default=None)
 
 
+def ask_again(tools) -> None:
+    """These tools were allowed for the session ("a" on a card), and are not any more: the next call asks."""
+    with _permission_lock:
+        _session_allowed_tools.difference_update([func for func in _session_allowed_tools if getattr(func, "_confirms", "") in tools])
+
+
 def confirmation_active() -> bool:
     return _active_prompts > 0
 
@@ -367,7 +373,7 @@ def require_confirmation(
             tool has cut by a measure of its own. What is left out here would be approved unseen.
     """
     def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
-        tool_name = tool or func.__name__
+        tool_name = func._confirms = tool or func.__name__
 
         def allowed() -> bool:
             with _permission_lock:
