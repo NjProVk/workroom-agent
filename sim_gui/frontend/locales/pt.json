@@ -6757,5 +6757,6 @@
   "cliInsideOne": "{command} dentro de uma conversa",
   "checkupNotAsked": "não verificado: a busca por novas versões está desativada nas configurações",
   "consoleNoModelYet": "nenhum modelo escolhido: {command}",
-  "pathNoFile": "Esse arquivo não existe: {path}"
+  "pathNoFile": "Esse arquivo não existe: {path}",
+  "serveJournal": "Funciona sem tela. O código do endereço vale {minutes} min; {command}, digitado neste computador, mostra um novo."
 }

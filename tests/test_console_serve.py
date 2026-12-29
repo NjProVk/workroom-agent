@@ -13,7 +13,7 @@ from sim_gui.version import VERSION
 
 
 def state(**more):
-    return {"page": {"port": 8770, "url": "http://127.0.0.1:8770/#k7f2-9qxd", "visitors": 0}, "webhooks": {"on": True, "url": "http://127.0.0.1:8765", "count": 3, "error": "", "open": False},
+    return {"page": {"port": 8770, "url": "http://127.0.0.1:8770/#k7f2-9qxd", "until": 0, "visitors": 0}, "webhooks": {"on": True, "url": "http://127.0.0.1:8765", "count": 3, "error": "", "open": False},
             "schedule": {"on": True, "next": datetime.now().replace(hour=9, minute=0).isoformat(), "name": "Утренний отчёт"}, "phone": "", "channels": [], **more}
 
 
@@ -58,7 +58,7 @@ def test_a_browser_that_came_and_the_next_code(shown):
     one.link = type("Link", (), {"ask": lambda _self, method, then, **args: asked.append((method, args, then)), "answered": None, "close": lambda _self: None})()
     one.heard("news", {"type": "served", "payload": None})
     assert asked[0][:2] == ("serve_page", {"action": "state"})
-    asked[0][2]({**state(), "page": {"port": 8770, "url": "http://127.0.0.1:8770/#aaaa-bbbb", "visitors": 1}}, None)
+    asked[0][2]({**state(), "page": {"port": 8770, "url": "http://127.0.0.1:8770/#aaaa-bbbb", "until": 0, "visitors": 1}}, None)
     one.draw()
     said = one.terminal.glass.seen()
     assert any("aaaa-bbbb" in line for line in said) and not any("k7f2-9qxd" in line for line in said) and any("открыта в браузерах: 1" in line for line in said)
@@ -66,11 +66,21 @@ def test_a_browser_that_came_and_the_next_code(shown):
     assert one.over and one.code == 0
 
 
+def test_the_language_of_the_app_is_followed(shown):
+    """It is changed on the page, at another computer, and this terminal speaks the same."""
+    one, _said = shown(state())
+    one.link = type("Link", (), {"ask": lambda *_words, **_about: None})()
+    one.heard("news", {"type": "settings", "payload": {"language": "en", "setup_done": True}})
+    one.draw()
+    said = one.terminal.glass.seen()
+    assert "  From another computer" in said and not any("С другого" in line for line in said)
+
+
 class App:
     """The line to an app: what it answers, and what it was asked."""
-    def __init__(self, version=VERSION, code="k7f2-9qxd", **answers):
-        self.asked, self.closed = [], False
-        self.answers = {"bootstrap": {"version": version, "settings": {"language": "ru", "setup_done": True}}, "terminal": True, "serve_page": state(page={"port": 8770, "url": f"http://127.0.0.1:8770/#{code}", "visitors": 0}), **answers}
+    def __init__(self, version=VERSION, code="k7f2-9qxd", until=0, **answers):
+        self.asked, self.closed, self.code = [], False, code
+        self.answers = {"bootstrap": {"version": version, "settings": {"language": "ru", "setup_done": True}}, "terminal": True, "serve_page": state(page={"port": 8770, "url": f"http://127.0.0.1:8770/#{code}", "until": until, "visitors": 0}), **answers}
 
     def wait(self, method, **about):
         self.asked.append(method)
@@ -108,7 +118,7 @@ def test_it_goes_over_to_the_app_that_takes_the_place(began):
     first, second = App(), App(code="aaaa-bbbb")
     one.heard("reached", first)
     one.draw()
-    assert "k7f2-9qxd" in said() and first.asked == ["bootstrap", "terminal", "serve_page"] and first.told == {"action": "open", "folder": "/srv/shop", "lasting": False}
+    assert "k7f2-9qxd" in said() and first.asked == ["bootstrap", "terminal", "serve_page"] and first.told == {"action": "open", "folder": "/srv/shop"}
     one.heard("news", {"type": "app_gone", "payload": "moved"})
     one.heard("gone", None)
     one.draw()
@@ -149,16 +159,21 @@ def test_ctrl_c_ends_it_while_the_app_is_still_starting(began):
     assert one.over and one.code == 0 and "Страница закрыта" not in said()
 
 
-def test_a_journal_has_the_address_once_for_each_code(capsys):
-    from sim_gui.console.paper import Nobody
-    one = serve.Serve(Nobody(__import__("queue").SimpleQueue()), Words("ru"), None, False, environment={})
-    one.state = state()
-    one.draw()
-    one.draw()
-    one.state["page"]["url"] = "http://127.0.0.1:8770/#aaaa-bbbb"
-    one.draw()
-    said = capsys.readouterr().out
-    assert said.count("k7f2-9qxd") == 1 and said.count("aaaa-bbbb") == 1 and said.count("Работает без экрана") == 1 and "\x1b" not in said
+def test_a_journal_has_the_address_once_and_where_the_next_code_is(began, capsys):
+    """Nobody may read it for days: a line with each new code, every ten minutes, would fill it for nothing."""
+    one, _looked, _said = began(person=False)
+    one.clock = lambda: 1000.0
+    for app in (App(until=1600.0), App(code="cccc-dddd", until=1600.0)):
+        one.heard("reached", app)
+        one.draw()
+        one.draw()
+        one.state["page"]["url"] = "http://127.0.0.1:8770/#aaaa-bbbb"
+        one.draw()
+        said = capsys.readouterr().out
+        assert said.count(app.code) == 1 and "aaaa-bbbb" not in said and "\x1b" not in said and "Ctrl+C" not in said
+        assert "Работает без экрана. Код в адресе действует 10 мин; новый покажет workroom serve, набранный на этом компьютере." in said
+        one.heard("news", {"type": "app_gone", "payload": "moved"})  # another app takes the place: its code is another
+        one.heard("gone", None)
 
 
 def test_the_app_that_ends_or_is_replaced(shown, capsys):

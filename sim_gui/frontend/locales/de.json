@@ -6723,5 +6723,6 @@
   "cliInsideOne": "{command} im Gespräch",
   "checkupNotAsked": "nicht geprüft: Die Suche nach neuen Versionen ist in den Einstellungen ausgeschaltet",
   "consoleNoModelYet": "kein Modell gewählt: {command}",
-  "pathNoFile": "Eine solche Datei gibt es nicht: {path}"
+  "pathNoFile": "Eine solche Datei gibt es nicht: {path}",
+  "serveJournal": "Läuft ohne Bildschirm. Der Code in der Adresse gilt {minutes} Min.; einen neuen zeigt {command}, auf diesem Computer eingegeben."
 }

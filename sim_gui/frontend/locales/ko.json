@@ -6674,5 +6674,6 @@
   "cliInsideOne": "대화 안에서 {command}",
   "checkupNotAsked": "확인하지 않음: 새 버전 찾기가 설정에서 꺼져 있습니다",
   "consoleNoModelYet": "모델을 고르지 않음: {command}",
-  "pathNoFile": "그런 파일이 없습니다: {path}"
+  "pathNoFile": "그런 파일이 없습니다: {path}",
+  "serveJournal": "화면 없이 실행 중입니다. 주소의 코드는 {minutes}분 동안 쓸 수 있습니다. 새 코드는 이 컴퓨터에서 {command}를 입력하면 나옵니다."
 }

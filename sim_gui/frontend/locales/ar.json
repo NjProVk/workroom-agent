@@ -6919,5 +6919,6 @@
   "cliInsideOne": "{command} داخل المحادثة",
   "checkupNotAsked": "لم تُفحص: البحث عن إصدارات جديدة متوقف في الإعدادات",
   "consoleNoModelYet": "لم يُختر نموذج: {command}",
-  "pathNoFile": "لا يوجد ملف كهذا: {path}"
+  "pathNoFile": "لا يوجد ملف كهذا: {path}",
+  "serveJournal": "يعمل بلا شاشة. الرمز في العنوان صالح لمدة {minutes} د، والأمر {command} على هذا الحاسوب يعرض رمزًا جديدًا."
 }

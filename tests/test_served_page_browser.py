@@ -171,6 +171,21 @@ def test_what_is_of_the_browsers_computer_and_what_of_the_apps(drive, tmp_path):
         field.press("Enter")
         expect(page.locator(".toast", has_text="Сохранено")).to_be_visible()
         assert (tmp_path / "разговор.md").is_file()
+        # A file that is there is written over only on the user's word; "no" leads back to the path.
+        (tmp_path / "разговор.md").write_text("mine", encoding="utf-8")
+        page.locator('[data-action="session-menu"]:visible').first.click()
+        page.locator('[data-action="export"]:visible').first.click()
+        field.fill(str(tmp_path / "разговор"))
+        field.press("Enter")
+        expect(page.locator(".settings-confirm")).to_contain_text("разговор.md уже есть. Записать поверх?")
+        page.locator('[data-confirm="no"]').click()
+        expect(field).to_have_value(str(tmp_path / "разговор"))
+        assert (tmp_path / "разговор.md").read_text(encoding="utf-8") == "mine"
+        field.press("Enter")
+        page.get_by_role("button", name="Записать поверх").click()
+        expect(page.locator(".settings-confirm")).to_have_count(0)
+        page.wait_for_timeout(700)
+        assert (tmp_path / "разговор.md").read_text(encoding="utf-8") != "mine"
         assert page.evaluate("window.uiErrors") == []
     drive(work)
 

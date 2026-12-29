@@ -6723,5 +6723,6 @@
   "cliInsideOne": "बातचीत के अंदर {command}",
   "checkupNotAsked": "जाँचा नहीं गया: नए संस्करण की खोज सेटिंग्स में बंद है",
   "consoleNoModelYet": "कोई मॉडल नहीं चुना गया: {command}",
-  "pathNoFile": "ऐसी कोई फ़ाइल नहीं: {path}"
+  "pathNoFile": "ऐसी कोई फ़ाइल नहीं: {path}",
+  "serveJournal": "बिना स्क्रीन चल रहा है। पते का कोड {minutes} मिनट तक काम करता है; नया कोड इस कंप्यूटर पर {command} लिखने से मिलता है।"
 }

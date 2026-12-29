@@ -6723,5 +6723,6 @@
   "cliInsideOne": "گفتگو کے اندر {command}",
   "checkupNotAsked": "جانچ نہیں ہوئی: نئے ورژن کی تلاش ترتیبات میں بند ہے",
   "consoleNoModelYet": "کوئی ماڈل نہیں چنا گیا: {command}",
-  "pathNoFile": "ایسی کوئی فائل نہیں: {path}"
+  "pathNoFile": "ایسی کوئی فائل نہیں: {path}",
+  "serveJournal": "اسکرین کے بغیر چل رہی ہے۔ پتے کا کوڈ {minutes} منٹ تک کارآمد ہے؛ نیا کوڈ اس کمپیوٹر پر {command} لکھنے سے ملتا ہے۔"
 }

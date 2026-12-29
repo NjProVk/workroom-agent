@@ -6654,5 +6654,6 @@
   "cliInsideOne": "{command} inside a conversation",
   "checkupNotAsked": "not checked: looking for new versions is switched off in the settings",
   "consoleNoModelYet": "no model is chosen: {command}",
-  "pathNoFile": "There is no such file: {path}"
+  "pathNoFile": "There is no such file: {path}",
+  "serveJournal": "Running without a screen. The code in the address is good for {minutes} min; {command}, typed on this computer, shows a new one."
 }

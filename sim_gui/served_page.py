@@ -7,7 +7,6 @@ One port is all: an SSH line carries one, so the page's socket goes over the por
 from __future__ import annotations
 
 import json
-import math
 import os
 from pathlib import Path
 import re
@@ -42,18 +41,12 @@ def no_project(folder: str) -> bool:
 class Doorkeeper:
     """Who comes in: the code that is good now, and the browsers that are in."""
     def __init__(self, clock=time.time):
-        self.clock, self.inside, self.life = clock, {}, LIFE
+        self.clock, self.inside = clock, {}
         self.anew()
-
-    def lives(self, lasting: bool) -> None:
-        """lasting: the code is good until it is used, for nobody sits before the terminal it is shown in: that is the journal of a service."""
-        if (life := math.inf if lasting else LIFE) != self.life:
-            self.life = life
-            self.anew()
 
     def anew(self) -> None:
         letters = "".join(secrets.choice(LETTERS) for _ in range(8))
-        self.code, self.until, self.tries = f"{letters[:4]}-{letters[4:]}", self.clock() + self.life, 0
+        self.code, self.until, self.tries = f"{letters[:4]}-{letters[4:]}", self.clock() + LIFE, 0
 
     def current(self) -> str:
         if self.clock() >= self.until:
@@ -194,7 +187,7 @@ class Served(QObject):
     def state(self) -> dict:
         code = self.door.current()
         self.shown = code
-        return {"port": self.port, "url": f"http://127.0.0.1:{self.port}/#{code}", "visitors": len(self.visitors)}
+        return {"port": self.port, "url": f"http://127.0.0.1:{self.port}/#{code}", "until": self.door.until, "visitors": len(self.visitors)}
 
     def accept(self):
         page = self.sockets.nextPendingConnection()

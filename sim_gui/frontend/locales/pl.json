@@ -6821,5 +6821,6 @@
   "cliInsideOne": "{command} w rozmowie",
   "checkupNotAsked": "nie sprawdzono: szukanie nowych wersji jest wyłączone w ustawieniach",
   "consoleNoModelYet": "nie wybrano modelu: {command}",
-  "pathNoFile": "Nie ma takiego pliku: {path}"
+  "pathNoFile": "Nie ma takiego pliku: {path}",
+  "serveJournal": "Działa bez ekranu. Kod w adresie jest ważny {minutes} min; nowy pokaże {command} wpisane na tym komputerze."
 }

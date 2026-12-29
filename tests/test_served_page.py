@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import http.client
 import json
+from pathlib import Path
 import socket
 import threading
 
@@ -32,21 +33,6 @@ def test_a_code_lets_one_in_once_and_for_a_while():
     assert not door.knows("") and not door.knows("other")
     now[0] += 13 * 3600
     assert not door.knows(word)  # gone for half a day
-
-
-def test_the_code_of_a_service_waits_for_whoever_reads_the_journal():
-    """Nobody sits before it: a new code every ten minutes would only fill the journal, where the last one stands anyway."""
-    now = [1000.0]
-    door = Doorkeeper(lambda: now[0])
-    first = door.current()
-    door.lives(lasting=True)
-    code = door.current()
-    now[0] += 30 * 24 * 3600
-    assert door.current() == code != first and door.take(code) and door.current() != code
-    door.lives(lasting=False)  # a terminal somebody sits at holds it as well
-    code = door.current()
-    now[0] += LIFE + 1
-    assert door.current() != code
 
 
 def test_a_code_cannot_be_guessed_at_leisure():
@@ -195,6 +181,16 @@ def test_a_path_is_taken_as_people_type_it(desk, tmp_path, monkeypatch):
     for method, typed, key, where in (("export", "~/gone/x.md", "trayNoFolder", home / "gone"), ("choose_project", "~/gone", "trayNoFolder", home / "gone"), ("open_text_file", "gone.json", "pathNoFile", home / "gone.json")):
         assert page.ask(method, paths=[typed], id=session["id"])["wrong"] | {"values": None} == {"key": key, "values": None, "field": "", "row": None, "tab": ""}, method
         assert page.ask(method, paths=[typed], id=session["id"])["wrong"]["values"] == {"path": str(where)}
+    # What is there already is written over by nobody's mistake: neither as it was typed, nor with the ending it gets.
+    mine = home / "three.md"
+    mine.write_text("mine", encoding="utf-8")
+    for typed in ("three.md", "~/three"):
+        refused = page.ask("export", paths=[typed], id=session["id"])["wrong"]
+        assert refused["key"] == "consoleFileThere" and refused["values"] == {"name": "three.md"} and mine.read_text(encoding="utf-8") == "mine", typed
+    assert page.ask("export", paths=["three"], id=session["id"], write_over=True)["result"]["path"] == str(mine) and mine.read_text(encoding="utf-8") != "mine"
+    # A folder: the file goes into it under the name that was offered.
+    (home / "kept").mkdir()
+    assert page.ask("export", paths=["~/kept"], id=session["id"])["result"]["path"] == str(home / "kept" / Path(start).name)
 
 
 def test_a_window_over_an_app_without_a_screen_is_asked_for_paths_too(tmp_path, monkeypatch):
@@ -292,8 +288,7 @@ def test_the_page_is_there_while_a_console_holds_it_open(tmp_path):
     Door(bridge, tmp_path / "data")
     bridge.settings.save({"schedules": [{"id": "morning", "name": "Утренний отчёт", "enabled": True, "prompt": "x", "repeat": "daily", "time": "09:00", "folder": ""}]})
     first, second = Looks(bridge), Looks(bridge)
-    state = first.ask("serve_page", action="open", lasting=True)["result"]
-    assert bridge.served.door.life > LIFE
+    state = first.ask("serve_page", action="open")["result"]
     assert state["page"]["url"].startswith("http://127.0.0.1:") and state["schedule"]["name"] == "Утренний отчёт" and state["webhooks"] == {"on": False, "url": "", "count": 0, "error": "", "open": False} and state["phone"] == ""
     assert second.ask("serve_page", action="open")["result"]["page"]["port"] == state["page"]["port"]
     bridge.leave(first.viewer)

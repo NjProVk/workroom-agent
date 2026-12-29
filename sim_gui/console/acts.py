@@ -65,18 +65,18 @@ def export(talk, rest: str) -> None:
     if chat is None:
         return
 
-    def save(path: Path):
+    def save(path: Path, **over):
         def saved(result, refused):
             if refused:
                 return talk.refuse(refused)
             hidden = f" ({t('exportHidden', count=result['hidden'])})" if result.get("hidden") else ""
             return talk.say(f"{t('exportSaved')}: {at_home(result['path'])}{hidden}", "g")
-        talk.ask("export", saved, paths=[path], id=chat["id"])
+        talk.ask("export", saved, paths=[path], id=chat["id"], **over)
     if rest:
         path = place_of(talk, rest)
         path = path / f"{file_name(chat)}.md" if path.is_dir() else path if path.suffix else path.with_name(path.name + ".md")
         if path.exists():
-            return talk.choose_from(t("consoleFileThere", name=path.name), "", [(t("consoleWriteOver"), "", lambda: save(path)), (t("cancel"), "", lambda: None)])
+            return talk.choose_from(t("consoleFileThere", name=path.name), "", [(t("consoleWriteOver"), "", lambda: save(path, write_over=True)), (t("cancel"), "", lambda: None)])
         return save(path)
     paths = [free_name(Path(talk.folder) / f"{file_name(chat)}.{kind}") for kind, _words in SAVED_AS]
     return talk.choose_from(t("consoleSaveTitle"), at_home(talk.folder), [(t(words), path.name, lambda path=path: save(path)) for path, (_kind, words) in zip(paths, SAVED_AS)] + [(t("cancel"), "", lambda: None)])

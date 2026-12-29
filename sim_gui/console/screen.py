@@ -222,11 +222,11 @@ class Screen:
         self.write("".join([START, "\x1b[H", WIPE, self.printed(lines[-room:] if room else []), END]))
 
     def repaint(self) -> None:
-        """The same in other colours, in its place."""
+        """The same in other colours, or in another language, in its place."""
         if self.paged is None:
             self.again()
         else:
-            self.was, self.paged = self.was or (self.columns, self.rows), [""] * self.rows
+            self.was, self.paged = self.was or (self.columns, self.rows), [None] * self.rows
 
     def rest(self) -> None:
         """The terminal is the shell's for a while; the next draw() begins under what is there then."""

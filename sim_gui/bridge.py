@@ -578,9 +578,9 @@ class Bridge(QObject):
             self.serve_page(viewer, "close")
         self.forget_terminals()
 
-    def serve_page(self, viewer, action, folder="", lasting=False) -> dict:
+    def serve_page(self, viewer, action, folder="") -> dict:
         """workroom serve: the page at 127.0.0.1 for a browser at the other end of an SSH line, for as long as a console holds it open. What else
-        works without a screen is told with it. folder: where the command was typed. lasting: as a service, with nobody before it."""
+        works without a screen is told with it. folder: where the command was typed."""
         from .served_page import Served, no_project
         if action == "open" and viewer not in self.serving_for:
             if self.served is None:
@@ -597,7 +597,6 @@ class Bridge(QObject):
             self.serving_for.append(viewer)
         if action == "open":  # as every other command, it works in the folder it was typed in, and with what that terminal has
             self.served.folder, self.served.terminal = folder if folder and not no_project(folder) else None, viewer.terminal
-            self.served.door.lives(lasting)
         elif action == "close" and viewer in self.serving_for:
             self.serving_for.remove(viewer)
             if not self.serving_for:
@@ -628,14 +627,16 @@ class Bridge(QObject):
         return self.viewer.terminal or (self.terminals.of_chat(session["id"], session.get("parent_id")) if session else "")
 
     @contextmanager
-    def serving(self, viewer, paths=None):
-        """What is done meanwhile is done for this one. paths: those that came with their request, in place of the system's dialogs."""
-        held, given = self.viewer, QFileDialog.given
+    def serving(self, viewer, paths=None, over=False):
+        """What is done meanwhile is done for this one. paths: those that came with their request, in place of the system's dialogs. over: the user
+        has said that a file which is there may be written over."""
+        held, given, let = self.viewer, QFileDialog.given, QFileDialog.over
         self.viewer, QFileDialog.given = viewer, None if viewer is self.page and paths is None and not self.blind() else paths or []
+        QFileDialog.over = bool(over)
         try:
             yield
         finally:
-            self.viewer, QFileDialog.given = held, given
+            self.viewer, QFileDialog.given, QFileDialog.over = held, given, let
 
     @property
     def window_focused(self) -> bool:
@@ -2367,8 +2368,9 @@ class Bridge(QObject):
         try:
             message = json.loads(raw)
             identifier = message["id"] if viewer is self.page else Asked(viewer, message["id"])
-            with self.serving(viewer, message.get("paths")):
-                self.handle(identifier, message["method"], message.get("args", {}))
+            args = message.get("args", {})
+            with self.serving(viewer, message.get("paths"), args.get("write_over")):
+                self.handle(identifier, message["method"], args)
         except Exception as exc:  # the answer itself could not be given
             self.reply(identifier, error=said(exc))
 
@@ -2603,7 +2605,7 @@ class Bridge(QObject):
             elif method == "serve_page":
                 if self.viewer.draws_page:
                     raise ValueError("Only a terminal holds the page open")
-                self.reply(identifier, self.serve_page(self.viewer, args.get("action"), str(args.get("folder") or ""), args.get("lasting") is True))
+                self.reply(identifier, self.serve_page(self.viewer, args.get("action"), str(args.get("folder") or "")))
             elif method == "step_aside":
                 self.reply(identifier, self.step_aside())
             elif method == "chat_glance":

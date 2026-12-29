@@ -139,7 +139,7 @@ def test_a_file_that_is_there_is_not_written_over_by_itself(desk, tmp_path):
     run(one, "/экспорт talk.md")
     assert one.wanted("export") == [] and one.shows("talk.md уже есть. Записать поверх?")
     one.press("1")
-    assert len(one.wanted("export")) == 1
+    assert one.wanted("export") == [{"id": "c", "write_over": True}]
     one.answer("export", {"path": str(tmp_path / "talk.md"), "hidden": 0})
     (tmp_path / "Скидка.md").write_text("mine", encoding="utf-8")
     run(one, "/экспорт")
