@@ -54,15 +54,10 @@ def counts(before: str, after: str) -> dict:
 
 
 def one_way(old: bytes, new: bytes) -> bytes:
-    """A content from Git with the line ends the file has in the folder, where Git writes others there than it keeps."""
-    if b"\0" in old[:8192] or b"\0" in new[:8192] or b"\n" not in new:
+    """A content from Git with the line ends most lines of the file have in the folder: Git may write \\r\\n there and keep \\n."""
+    if b"\0" in old[:8192] or b"\0" in new[:8192] or b"\r\n" in old or new.count(b"\r\n") * 2 <= new.count(b"\n"):
         return old
-    crlf, was = new.count(b"\r\n"), old.count(b"\r\n")
-    if not crlf and was and was == old.count(b"\n"):
-        return old.replace(b"\r\n", b"\n")
-    if crlf == new.count(b"\n") and not was:
-        return old.replace(b"\n", b"\r\n")
-    return old
+    return old.replace(b"\n", b"\r\n")
 
 
 class ChangeTracker:
@@ -141,6 +136,9 @@ class ChangeTracker:
         from it. Of line ends alone it is only noted that they may be others."""
         told = (self.ask("ls-files", "-v", "-z") or b"").decode("utf-8", errors="replace").split("\0")
         found = {row[2:] for row in told if row[:1].islower()}
+        left = [row[2:] for row in told if row[:1] == "S"]  # not laid out in the folder; or laid out, and told to be left alone
+        if left and (self.ask("config", "--type=bool", "--get", "core.sparseCheckout") or b"").strip() != b"true":
+            found.update(name for name in left if (self.project / name).is_file())
         about = self.ask("check-attr", "-z", "--stdin", "filter", "ident", "working-tree-encoding", "text", "eol", input="\0".join(self.listed).encode("utf-8")) if self.listed else b""
         rows = (about or b"").decode("utf-8", errors="replace").split("\0")
         said = [(name, what) for name, what, value in zip(rows[0::3], rows[1::3], rows[2::3]) if value not in ("unspecified", "unset")]
@@ -153,7 +151,11 @@ class ChangeTracker:
         names = [name for name in names if name in self.listed and name not in self.contents]
         if not names:
             return
-        told = self.ask("cat-file", "--batch", input="".join(self.listed[name][1] + "\n" for name in names).encode())
+        asked = "".join(self.listed[name][1] + "\n" for name in names).encode()
+        sizes = [row.rpartition(b" ")[2] for row in (self.ask("cat-file", "--batch-check", input=asked) or b"").splitlines()]
+        self.contents.update((name, None) for name, size in zip(names, sizes) if size.isdigit() and int(size) > MAX_BYTES)
+        names = [name for name in names if name not in self.contents]
+        told = self.ask("cat-file", "--batch", input="".join(self.listed[name][1] + "\n" for name in names).encode()) if names else b""
         at, told = 0, told or b""
         for name in names:
             head, _, _rest = told[at:at + 300].partition(b"\n")

@@ -189,6 +189,31 @@ def test_line_ends_are_no_changes(repository, tmp_path):
     (project / "b.py").write_bytes(b"one of b.py\r\nTWO\r\n")
     (project / "a.py").write_bytes(b"one of a.py\nTWO\n")  # it stands with the ends Git would not have given it
     assert listed(tracker) == [("a.py", "M", 1, 1), ("b.py", "M", 1, 1)]
+    (project / "b.py").write_bytes(b"one of b.py\r\ntwo\r\nthree\n")  # a tool that ends its own line its own way
+    assert listed(tracker) == [("a.py", "M", 1, 1), ("b.py", "M", 1, 0)]
+
+
+def test_files_git_was_told_to_pass_by(repository, tmp_path):
+    project, git = repository
+    git("update-index", "--skip-worktree", "a.py", "b.py")
+    (project / "a.py").write_bytes(b"one of a.py\nmy own line\n")  # as people keep a setting of their own out of git
+    (project / "b.py").unlink()
+    tracker = ChangeTracker(project, tmp_path / "runtime")
+    assert listed(tracker) == []
+    (project / "a.py").write_bytes(b"one of a.py\nmy own line\nthe agent's\n")
+    assert listed(tracker) == [("a.py", "M", 1, 0)]
+
+
+def test_a_content_too_large_to_show_is_not_fetched(repository, tmp_path, monkeypatch):
+    project, git = repository
+    (project / "film.bin").write_bytes(b"x\n" * 4000)
+    git("add", "-A")
+    git("commit", "-qm", "film")
+    monkeypatch.setattr("sim_gui.services.changes.MAX_BYTES", 1000)
+    tracker = ChangeTracker(project, tmp_path / "runtime")
+    (project / "film.bin").write_bytes(b"short\n")
+    row = tracker.summary()["files"][0]
+    assert row["path"] == "film.bin" and row["limited"] and tracker.contents["film.bin"] is None and tracker.diff("film.bin")["binary"]
 
 
 def test_a_folder_inside_a_repository_and_files_git_does_not_look_at(repository, tmp_path):
