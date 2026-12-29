@@ -227,7 +227,7 @@ Junto a lo que elegiste aparece una tarjeta pequeña. Escribe una pregunta o pul
 
 - **Qué se ve.** La pantalla solo se mira cuando pulsas la tecla. La imagen se guarda en la carpeta del chat y en ningún otro sitio. Si no preguntaste nada, no se guarda nada.
 - **Adónde va.** Si el modelo no está en tu equipo ni en tu red, la tarjeta pregunta antes de que la primera imagen vaya a ese servidor y recuerda el sí. Las contraseñas y claves de una imagen no se ocultan: los marcadores y los candados funcionan con texto. **Configuración → Atajos de teclado** enumera los servidores que aceptaste y puede volver a preguntar.
-- **Quién mira.** El modelo de un chat nuevo. Si no ve imágenes, mira el elegido en **Configuración → Atajos de teclado → Quién mira la pantalla**, uno de «Otros modelos».
+- **Quién mira.** El modelo de un chat nuevo. Si no ve imágenes, mira el elegido en **Configuración → Atajos de teclado → Quién mira la pantalla**, uno de «Otros modelos». Si el servidor de ese modelo está apagado, la tarjeta lo dice y puede iniciarlo.
 - **Qué puede hacer.** Es un chat temporal cuyas herramientas solo leen hasta que lo abras en la aplicación.
 - **La tecla.** Cámbiala o desactívala en **Configuración → Atajos de teclado**. Si la tiene otro programa, o si escribe una letra en alguna de tus distribuciones de teclado (`Ctrl+Alt` es `AltGr`), la aplicación lo dice y ofrece una libre.
 - **Juegos.** En un juego que ocupa toda la pantalla, la imagen se toma al momento y la tarjeta espera a que salgas del juego.

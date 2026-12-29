@@ -227,7 +227,7 @@ Une petite carte apparaît à côté de ce que vous avez choisi. Saisissez une q
 
 - **Ce qui est vu.** L’écran n’est regardé que lorsque vous appuyez sur la touche. L’image est conservée dans le dossier de la discussion et nulle part ailleurs. Si vous n’avez rien demandé, rien n’est conservé.
 - **Où cela va.** Si le modèle n’est ni sur votre ordinateur ni sur votre réseau, la carte demande avant que la première image parte vers ce serveur et retient un oui. Les mots de passe et les clés d’une image ne sont pas masqués : les substituts et les verrous agissent sur le texte. **Paramètres → Raccourcis clavier** énumère les serveurs que vous avez acceptés et peut redemander.
-- **Qui regarde.** Le modèle d’une nouvelle discussion. S’il ne voit pas les images, c’est celui choisi sous **Paramètres → Raccourcis clavier → Qui regarde l’écran**, l’un des « Autres modèles ».
+- **Qui regarde.** Le modèle d’une nouvelle discussion. S’il ne voit pas les images, c’est celui choisi sous **Paramètres → Raccourcis clavier → Qui regarde l’écran**, l’un des « Autres modèles ». Si le serveur de ce modèle est éteint, la carte le dit et peut le démarrer.
 - **Ce qu’il peut faire.** C’est une discussion temporaire dont les outils ne font que lire tant que vous ne l’ouvrez pas dans l’application.
 - **La touche.** Changez-la ou désactivez-la dans **Paramètres → Raccourcis clavier**. Si un autre programme la tient, ou si elle écrit une lettre dans l’une de vos dispositions de clavier (`Ctrl+Alt` correspond à `AltGr`), l’application le dit et en propose une libre.
 - **Jeux.** Dans un jeu qui occupe tout l’écran, l’image est prise aussitôt et la carte attend que vous quittiez le jeu.

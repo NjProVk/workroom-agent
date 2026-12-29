@@ -227,7 +227,7 @@ Một thẻ nhỏ hiện cạnh phần bạn đã chọn. Nhập câu hỏi, ho�
 
 - **Những gì được xem.** Màn hình chỉ được xem khi bạn nhấn phím. Ảnh được giữ trong thư mục của cuộc trò chuyện và không ở đâu khác. Nếu bạn không hỏi gì thì không có gì được giữ lại.
 - **Ảnh đi đâu.** Nếu mô hình không nằm trên máy tính hay trong mạng của bạn, thẻ sẽ hỏi trước khi ảnh đầu tiên được gửi đến máy chủ đó và ghi nhớ khi bạn đồng ý. Mật khẩu và khóa trong ảnh không được ẩn: ký hiệu giữ chỗ và mục “Khóa” chỉ có tác dụng với văn bản. **Cài đặt → Phím tắt** liệt kê các máy chủ bạn đã đồng ý và có thể cho hỏi lại.
-- **Ai xem.** Mô hình của cuộc trò chuyện mới. Nếu nó không xem được ảnh, mô hình chọn trong **Cài đặt → Phím tắt → Ai xem màn hình** sẽ xem thay, một trong các “Mô hình khác”.
+- **Ai xem.** Mô hình của cuộc trò chuyện mới. Nếu nó không xem được ảnh, mô hình chọn trong **Cài đặt → Phím tắt → Ai xem màn hình** sẽ xem thay, một trong các “Mô hình khác”. Nếu máy chủ của mô hình đó đang tắt, thẻ sẽ báo và có thể khởi động nó.
 - **Nó được làm gì.** Đó là một cuộc trò chuyện tạm, các công cụ của nó chỉ đọc cho đến khi bạn mở nó trong ứng dụng.
 - **Phím.** Đổi hoặc tắt trong **Cài đặt → Phím tắt**. Nếu chương trình khác đang giữ phím này, hoặc nó gõ ra một chữ trong một bố cục bàn phím của bạn (`Ctrl+Alt` là `AltGr`), ứng dụng cho biết điều đó và đề nghị một phím còn trống.
 - **Trò chơi.** Trong trò chơi chiếm trọn màn hình, ảnh được chụp ngay và thẻ chờ đến khi bạn thoát trò chơi.

@@ -227,7 +227,7 @@ Obok tego, co wybierzesz, pojawia się mała karta. Wpisz pytanie albo kliknij �
 
 - **Na co patrzy.** Aplikacja patrzy na ekran tylko wtedy, gdy naciśniesz klawisz. Obraz jest przechowywany w folderze czatu i nigdzie indziej. Jeśli nie zadasz pytania, nic nie zostaje.
 - **Dokąd to trafia.** Jeśli model nie działa na Twoim komputerze ani w Twojej sieci, karta pyta, zanim pierwszy obraz trafi na ten serwer, i zapamiętuje zgodę. Hasła i klucze na obrazie nie są zakrywane: zamienniki i blokady działają na tekście. **Ustawienia → Skróty klawiszowe** wymienia serwery, na które już się zgadzasz, i może znowu zacząć pytać.
-- **Kto patrzy.** Model nowego czatu. Jeśli nie widzi obrazów, patrzy ten wybrany w **Ustawienia → Skróty klawiszowe → Kto patrzy na ekran**, jeden z sekcji „Inne modele”.
+- **Kto patrzy.** Model nowego czatu. Jeśli nie widzi obrazów, patrzy ten wybrany w **Ustawienia → Skróty klawiszowe → Kto patrzy na ekran**, jeden z sekcji „Inne modele”. Jeśli serwer tego modelu jest wyłączony, karta powie o tym i może go uruchomić.
 - **Co mu wolno.** To czat tymczasowy, którego narzędzia tylko czytają, dopóki nie otworzysz go w aplikacji.
 - **Klawisz.** Zmień go lub wyłącz w **Ustawienia → Skróty klawiszowe**. Jeśli zajmuje go inny program albo jeśli wpisuje literę w jednym z Twoich układów klawiatury (`Ctrl+Alt` to `AltGr`), aplikacja mówi o tym i proponuje wolny.
 - **Gry.** W grze na pełnym ekranie obraz jest robiony od razu, a karta czeka, aż wyjdziesz z gry.
