@@ -6,7 +6,10 @@ window.Sidebar = (() => {
   const atWork = (session) => running(session) || session.agents_running > 0;
   const asks = (session) => session.status === "waiting" || session.asks;
 
-  function create({ state, t, escape, icon, plural, folderName, formatNumber, waits = () => "" }) {
+  const WANTS = { allow: ["shield", "wantsAllow"], change: ["edit", "wantsChange"], answer: ["question", "wantsAnswer"], plan: ["plan", "wantsPlan"], review: ["diff", "wantsReview"], server: ["plug", "wantsServer"] };
+  const SHOWN = 3;
+
+  function create({ state, t, escape, icon, plural, folderName, formatNumber, filled, keyOf, waits = () => "" }) {
 
     function age(value) {
       const minutes = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 60000));
@@ -49,13 +52,38 @@ window.Sidebar = (() => {
     /* The chats in their order. While a hand moves over the list none goes up from under it and one that has just come waits:
        they take their places once the hand has gone, or has lain still for a while: a chat that a schedule began is to be seen. */
     const REST = 5000;
-    let shown = { archive: null, places: new Map() };
+    let shown = { archive: null, places: new Map(), above: new Set() };
     function listed() {
-      const sessions = state.sessions.filter((session) => !!session.archived === state.archive).sort(order), { archive, places } = shown;
-      if (archive === state.archive && Aim.holds("#sessions", () => render(document.querySelector("#sessions")), REST))
+      const { archive, places } = shown, again = () => render(document.querySelector("#sessions"));
+      const held = ["#sessions", "#waiting-chats"].map((list) => Aim.holds(list, again, REST)).some(Boolean) && archive === state.archive;
+      // Those that wait for the user stand above the list, and not in it.
+      if (!held) shown.above = new Set(state.sessions.filter((session) => session.wants).sort((a, b) => a.wants.since - b.wants.since).map(({ id }) => id));
+      const sessions = state.sessions.filter((session) => !!session.archived === state.archive && (state.archive || !shown.above.has(session.id))).sort(order);
+      if (held)
         return sessions.filter(({ id }) => places.has(id) || id === state.current?.id).sort((a, b) => (places.get(a.id) ?? -1) - (places.get(b.id) ?? -1));
-      shown = { archive: state.archive, places: new Map(sessions.map(({ id }, at) => [id, at])) };
+      shown = { archive: state.archive, above: shown.above, places: new Map(sessions.map(({ id }, at) => [id, at])) };
       return sessions;
+    }
+    const waiting = () => state.sessions.filter((session) => session.wants).sort((a, b) => a.wants.since - b.wants.since);
+    /* A chat that waits: what for, and for how long. */
+    function wanting(session) {
+      const [sign, key] = WANTS[session.wants?.kind] || WANTS.allow, words = session.wants ? filled(key, { what: session.wants.what }) : "";
+      return `<button class="session-row ${session.id === state.current?.id ? "active" : ""}" data-action="session" data-id="${escape(session.id)}" title="${escape(`${session.title || t("untitled")}\n${words}`)}">` +
+        `<span class="session-row-text"><strong>${escape(session.title || t("untitled"))}</strong><small class="row-wants">${words ? icon(sign) : ""}<span>${escape(words)}</span></small></span>` +
+        `<time>${session.wants ? escape(age(session.wants.since * 1000)) : ""}</time></button>`;
+    }
+    /* The block above the list. In a low window it is one line, and its press opens the rows beside it. */
+    const low = matchMedia("(max-height: 819px)");
+    low.addEventListener("change", () => render(document.querySelector("#sessions")));
+    function above(target) {
+      const rows = [...shown.above].map((id) => state.sessions.find((session) => session.id === id)).filter(Boolean);
+      target.classList.toggle("hidden", !rows.length || state.archive);
+      if (!rows.length || state.archive) return draw(target, []);
+      // The open chat is always among those that are seen.
+      const key = keyOf(), few = rows.filter((session, at) => at < SHOWN || session.id === state.current?.id), more = rows.length - few.length, all = state.waitingAll || !more;
+      const head = `<button class="waiting-head" data-action="${low.matches ? "waiting-list" : "next-waiting"}">${escape(t("waitForYou"))} <b>${formatNumber(rows.length)}</b>${key ? `<span>${escape(filled("waitNext", { key }))}</span>` : ""}</button>`;
+      draw(target, [{ key: "head", html: head }, ...(low.matches ? [] : [...(all ? rows : few).map((session) => ({ key: session.id, html: wanting(session) })),
+        ...(more ? [{ key: "more", html: `<button class="waiting-more" data-action="waiting-more">${escape(all ? t("waitFewer") : filled("waitMore", { count: more }))}</button>` }] : [])])]);
     }
 
     function workspace(space, sessions) {
@@ -110,6 +138,7 @@ window.Sidebar = (() => {
       const spaces = state.settings.workspaces || [];
       const known = new Set(spaces.map((space) => space.id));
       const sessions = listed();
+      above(document.querySelector("#waiting-chats"));
       if (state.archive) {
         draw(target, sessions.length ? rows(sessions, false) : [{ key: "none", html: `<div class="sidebar-empty">${escape(t("noArchive"))}</div>` }]);
         return;
@@ -123,7 +152,7 @@ window.Sidebar = (() => {
       draw(target, [...groups, ...hint, ...chats]);
     }
 
-    return { render, visibleOrder };
+    return { render, visibleOrder, waiting, waitingRows: () => waiting().map(wanting).join("") };
   }
   return { create, atWork };
 })();

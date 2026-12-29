@@ -721,6 +721,35 @@
     for (const id of [...state.selected]) if (!known.has(id)) state.selected.delete(id);
     sidebar.render($("#sessions"));
     renderBulkBar();
+    const count = sidebar.waiting().length;
+    document.title = (count ? `(${count}) ` : "") + "Workroom Agent"; // the taskbar shows it
+    waitingElsewhere();
+  }
+  /* On the card of the open chat: how many more wait, and the way to the next. */
+  function waitingElsewhere() {
+    const others = sidebar.waiting().filter((session) => session.id !== state.current?.id).length, key = controls.keyOf("next-waiting");
+    for (const header of $$("#question:not(.hidden) .question-header, #server-card:not(.hidden) .question-header")) {
+      let button = header.querySelector(".waiting-also");
+      if (!others) {
+        button?.remove();
+        continue;
+      }
+      if (!button) header.insertAdjacentHTML("beforeend", `<button class="waiting-also" data-action="next-waiting"></button>`);
+      button ||= header.querySelector(".waiting-also");
+      setMarkup(button, `${escape(filled(key ? "waitAlso" : "waitMore", { count: formatNumber(others), key }))}${icon("arrow-right")}`);
+    }
+  }
+  /* The next chat that waits for the user, after the one that is open; in the order they wait in. */
+  let onTheWay = ""; // the chat the last press has not opened yet: the next press goes on from it
+  async function nextWaiting() {
+    const ids = sidebar.waiting().map((session) => session.id), at = ids.indexOf(onTheWay || state.current?.id);
+    const next = ids[(at + 1) % (ids.length || 1)];
+    if (!next) return toast(t("waitNobody"));
+    if (next !== state.current?.id) {
+      onTheWay = next;
+      await selectSession(next).finally(() => { if (onTheWay === next) onTheWay = ""; });
+    }
+    if (state.current?.id === next) $("#conversation-scroll").scrollTop = $("#conversation-scroll").scrollHeight;
   }
 
   /* Several chats chosen at once: what can be done to all of them. */
@@ -792,7 +821,7 @@
   }
 
   const summaryKeys = ["title", "description", "project", "workspace_id", "pinned", "archived", "status", "updated", "created", "source",
-    "background_running", "agents_running", "asks", "unread", "holds", "temporary", "parent_id", "worktree"];
+    "background_running", "agents_running", "asks", "wants", "unread", "holds", "temporary", "parent_id", "worktree"];
   const same = (one, other) => one === other || !!one && !!other && typeof one === "object" && JSON.stringify(one) === JSON.stringify(other);
   function updateSummary(session) {
     const summary = { id: session.id };
@@ -1523,7 +1552,7 @@
     if (!layerStates.has(shown)) layerStates.set(shown, ++layerCount);
     return layerStates.get(shown);
   }).join("/");
-  const sidebar = Sidebar.create({ state, t, escape, icon, plural, folderName, formatNumber, waits: (session) => talk.waits(session) });
+  const sidebar = Sidebar.create({ state, t, escape, icon, plural, folderName, formatNumber, filled, keyOf: () => controls.keyOf("next-waiting"), waits: (session) => talk.waits(session) });
   const prompts = PromptLibrary.create({ state, rpc, t, escape, icon, toast, popover, closePopover, setPrompt, saveDraft,
     renderComposer, renderSettings, settingsModal, setMarkup, chatMode, chooseMode, field });
   // Who serves a model on OpenRouter: for the chat's own model and for the other models alike.
@@ -2464,6 +2493,7 @@
     if (shown !== !!question) resizePrompt(); // the message box keeps to a line while a card waits (short windows)
     else if (other) renderComposer(); // the keys of this card
     serverCard.render();
+    waitingElsewhere();
   }
   function drawQuestion(target, question) {
     if (question.kind === "hunks") {
@@ -6545,6 +6575,16 @@
           toast(t("localAddressSaved"));
           break;
         }
+        case "next-waiting":
+          await nextWaiting();
+          break;
+        case "waiting-more":
+          state.waitingAll = !state.waitingAll;
+          renderSidebar();
+          break;
+        case "waiting-list":
+          popover(button, `<div class="waiting-list">${sidebar.waitingRows()}</div>`);
+          break;
         case "server-wait":
           await serverCard.handle(button.dataset.act, button);
           break;
@@ -7675,6 +7715,7 @@
       help: free(() => shortcutSheet()),
       terminal: () => { if (!$("#modal-root").children.length) toggleTerminal(); },
       stop: () => stopNow().catch((error) => toast(error.message, true)),
+      "next-waiting": () => { if (!$("#modal-root").children.length) nextWaiting().catch((error) => toast(error.message, true)); },
     };
     if (command === "send" && event.target.matches?.("[data-subagent-prompt]")) {
       // The field under a subagent's transcript sends with the same key as the main one.
@@ -8086,7 +8127,7 @@
     if (chat.subagents) chat.subagents = Object.fromEntries(Object.entries(chat.subagents).map(([id, agent]) => [id, agent.status === "running" ? { ...agent, status: "interrupted" } : agent]));
     if (chat.background_tasks) chat.background_tasks = chat.background_tasks.map((task) => (task.status === "running" ? { ...task, status: "closed" } : task));
     if (chat.check?.status === "running") delete chat.check;
-    return { ...chat, status: "idle", asks: false, agents_running: 0, background_running: 0 };
+    return { ...chat, status: "idle", asks: false, wants: null, agents_running: 0, background_running: 0 };
   }
   function showGone() {
     const bar = $("#lost-bar"), moved = gone === "connectionMoved";

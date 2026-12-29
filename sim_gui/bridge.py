@@ -43,6 +43,7 @@ from .services import answer_extras, chat_titles, proxies, workspace, worktrees
 from .services import export as chat_export, extensions, notifications, search as chat_search
 from .services.outputs import Outputs
 from .server_wait import ServerWait, near, place
+from .task_queue import wants
 from .services.changes import ChangeTracker
 from .services.channels.base import ALWAYS
 from .services.browser import relay_request
@@ -2227,7 +2228,7 @@ class Bridge(QObject):
     def summary(session):
         """A chat's row in the list. A subagent goes on, and may ask for the user's word, after the main agent has answered: the
         chat's own status is "idle" then, so both are told apart from it."""
-        return {**{key: session[key] for key in SUMMARY_KEYS if key in session}, "agents_running": agents_at_work(session), "asks": bool(session.get("question")),
+        return {**{key: session[key] for key in SUMMARY_KEYS if key in session}, "agents_running": agents_at_work(session), "asks": bool(session.get("question")), "wants": wants(session),
                 "worktree": session.get("worktree")}  # said when there is none any more, too
 
     def summaries(self):
@@ -2339,7 +2340,7 @@ class Bridge(QObject):
                 self.published_agents.pop(identifier, None)
                 continue
             self.published_summaries[identifier] = summary
-            counted = {key: summary[key] for key in ("agents_running", "asks")}
+            counted = {key: summary[key] for key in ("agents_running", "asks", "wants")}
             previous = self.published.get(identifier)
             if self.incremental and not full and previous is not None and session["messages"]:
                 delta = {**{key: value for key, value in session.items() if key not in STREAM_EXCLUDED}, **counted}
@@ -6218,6 +6219,7 @@ class Bridge(QObject):
         elif event["type"] == "error":
             self.server_wait.said[identifier] = str(event.get("payload") or "")[:1000]
         if event["type"] == "question" and isinstance(event.get("payload"), dict):
+            event["payload"].setdefault("asked", time.time())
             timeout = int(self.settings.values.get("ask_user_timeout", 0) or 0)
             if event["payload"].get("timeout"):
                 event["payload"]["deadline"] = time.time() + int(event["payload"]["timeout"])

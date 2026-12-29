@@ -138,6 +138,26 @@ def asked(question) -> dict:
             "subagent": str(question.get("subagent_name") or "")[:80]}
 
 
+CHANGES = {"edit_file", "write_file", "multi_edit", "apply_patch", "create_directory", "delete_file"}
+
+
+def wants(session) -> dict | None:
+    """What a chat waits for its user with, for its row in the list of chats: {"kind", "what", "since"}. None: it does not."""
+    question, server = session.get("question"), session.get("server")
+    if question and (session.get("status") == "waiting" or question.get("subagent_id")):
+        call, view = question.get("call") or {}, question.get("view") or {}
+        args = call.get("args") or {}
+        command, path = args.get("cmd_command") or args.get("command"), args.get("path") or args.get("file_path") or (question.get("hunks") or {}).get("path")
+        file = str(path or "").replace("\\", "/").rstrip("/").split("/")[-1]
+        kind, what = ("answer", question.get("message")) if question.get("kind") == "text" else ("plan", "") if question.get("purpose") == "plan" else \
+            ("review", file) if question.get("kind") == "hunks" else ("allow", command) if command else ("change", file) if file and call.get("name") in CHANGES else \
+            ("allow", (question.get("mcp") or {}).get("tool") or view.get("title") or question.get("message"))
+        return {"kind": kind, "what": " ".join(str(what or "").split())[:140], "since": question.get("asked") or 0}
+    if server and server["state"] != "starting":
+        return {"kind": "server", "what": server.get("name") or server.get("address") or "", "since": server.get("since") or 0}
+    return None
+
+
 def board(bridge) -> dict:
     """The chats by what they are doing now. Archived chats and chats in the trash stay out."""
     working, waiting, done = [], [], []

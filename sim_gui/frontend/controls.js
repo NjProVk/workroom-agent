@@ -8,6 +8,7 @@ window.DesktopControls = (function desktopControls() {
     details: ["Ctrl+Shift+E", "shortcutDetails"], stop: ["Ctrl+P", "shortcutStop"],
     palette: ["Ctrl+Shift+P", "palette"], help: ["F1", "shortcutsSheet"],
     send: ["Enter", "shortcutSend"],
+    "next-waiting": ["F8", "shortcutNextWaiting"],
     // While a card waits and nothing is written (app.js, cardButton); otherwise these keys do what they always do.
     approve: ["Ctrl+Enter", "shortcutApprove"], refuse: ["Ctrl+Backspace", "shortcutRefuse"],
     // Settings -> Appearance, "Keys in the chat": between messages and the tabs above the chat.
@@ -20,7 +21,7 @@ window.DesktopControls = (function desktopControls() {
      with the right Ctrl, as the right Alt writes letters in many layouts. Letters that lie in one place in QWERTY, QWERTZ
      and AZERTY, and none that edits text. */
   const HANDS = {
-    left: { new: "Alt+1", search: "Alt+2", palette: "Alt+3", settings: "Alt+4", send: "Alt+S", stop: "Alt+X", approve: "Alt+R", refuse: "Alt+C", "message-previous": "Alt+T", "message-next": "Alt+G" },
+    left: { new: "Alt+1", search: "Alt+2", palette: "Alt+3", settings: "Alt+4", send: "Alt+S", stop: "Alt+X", approve: "Alt+R", refuse: "Alt+C", "next-waiting": "Alt+V", "message-previous": "Alt+T", "message-next": "Alt+G" },
     right: { sidebar: "Ctrl+I", details: "Ctrl+O", terminal: "Ctrl+J", help: "Ctrl+L", "tab-previous": "Ctrl+PageUp", "tab-next": "Ctrl+PageDown",
       "message-previous": "Ctrl+ArrowUp", "message-next": "Ctrl+ArrowDown" },
   };
