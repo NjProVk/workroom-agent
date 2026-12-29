@@ -107,6 +107,7 @@
   "launchOnDemand": "Démarrer automatiquement quand il le faut",
   "launchOnDemandHelp": "Vous envoyez un message et le serveur est éteint : l’application le démarre et envoie le message quand le modèle répond. Les tâches planifiées et les webhooks le démarrent aussi.",
   "serverWaits": "Le serveur « {name} » n’est pas démarré, le message attend.",
+  "serverNotSent": "Ce message n’est pas parti : {name} ne répondait pas, et l’application a été fermée entre-temps.",
   "noteOnlyTemporary": "Seulement dans le dossier temporaire",
   "noteHideTemporary": "Montrer seulement dans le dossier temporaire",
   "lockClosedInTemporary": "Fermé dans le dossier temporaire",

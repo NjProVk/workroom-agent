@@ -107,6 +107,7 @@
   "launchOnDemand": "Von selbst starten, wenn er gebraucht wird",
   "launchOnDemandHelp": "Sie senden eine Nachricht, und der Server ist aus: Die App startet ihn und sendet sie, wenn das Modell antwortet. Geplante Aufgaben und Webhooks starten ihn auch.",
   "serverWaits": "Der Server „{name}“ läuft nicht, die Nachricht wartet.",
+  "serverNotSent": "Diese Nachricht wurde nicht gesendet: {name} hat nicht geantwortet, und die App wurde inzwischen geschlossen.",
   "noteOnlyTemporary": "Nur im temporären Ordner",
   "noteHideTemporary": "Nur im temporären Ordner zeigen",
   "lockClosedInTemporary": "Gesperrt im temporären Ordner",

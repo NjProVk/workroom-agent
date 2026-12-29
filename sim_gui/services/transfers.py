@@ -233,11 +233,21 @@ ENGINE_DIED = ("[The engine stopped here, in the middle of the turn: it crashed 
                "incomplete: look at how things are before you go on.]")
 
 
-def add_lost_turn(path, messages, started=None) -> bool:
+NEVER_BEGUN = "[Nothing was done: the model server did not answer, and the app was closed before this message reached a model.]"
+
+
+def request(message) -> str:
+    """A message as a model is given it once more, when it may not have had it: the words, the marks, and where the pictures and files are that came with it."""
+    paths = [*(row.get("copy") for row in message.get("images") or []), *(row.get("copy") or row.get("path") for row in message.get("attachments") or [])]
+    listed = "\n".join(f"- {path}" for path in paths if path)
+    return points.content(message) + (f"\n\n<attached_files>\nThe user attached these to this message. Open them with your file tools, pictures with view_image:\n{listed}\n</attached_files>" if listed else "")
+
+
+def add_lost_turn(path, messages, started=None, begun=True) -> bool:
     """The turn whose engine died before it saved its memory joins that memory, from what the chat holds
     of it: the request, the calls with their results, the answer so far. Rebuilt only then: saving the
     memory after every step would write all of a long chat (megabytes) each time. started: when the turn
-    began, in seconds; a memory saved since has it already."""
+    began, in seconds; a memory saved since has it already. begun: no when the request never reached an engine."""
     path, asked = Path(path), next((i for i in range(len(messages) - 1, -1, -1) if messages[i].get("role") == "user"), None)
     if asked is None:
         return False
@@ -261,7 +271,7 @@ def add_lost_turn(path, messages, started=None) -> bool:
                   for index, block in enumerate(blocks) if index >= at]
         rows = [{"role": "user", "content": "Go on with your previous answer."}]
     else:
-        said = [points.content(messages[asked])]
+        said = [request(messages[asked])]
         said += [f"[Sent while you worked:]\n{points.content(row)}" for row in messages[asked + 1:] if row.get("role") == "steering"]
         rows = [{"role": "user", "content": "\n\n".join(said)}]
     text = ""
@@ -278,7 +288,7 @@ def add_lost_turn(path, messages, started=None) -> bool:
             rows.append({"role": "tool", "content": result if len(result) <= 8000 else result[:5000] + "\n…\n" + result[-3000:],
                          "name": str(block.get("name") or "tool"), "tool_call_id": identifier})
             text = ""
-    rows.append({"role": "assistant", "content": "\n\n".join(part for part in (text, ENGINE_DIED) if part)})
+    rows.append({"role": "assistant", "content": "\n\n".join(part for part in (text, ENGINE_DIED if begun else NEVER_BEGUN) if part)})
     atomic_json(path, {**(data if isinstance(data, dict) else {}), "messages": [*kept, *rows]})
     return True
 

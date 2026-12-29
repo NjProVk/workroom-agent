@@ -385,17 +385,19 @@ class Bridge(QObject):
                 session.pop("check", None)
                 session["check_fixes"] = 0
                 self.store.save(session)
-            cut = session.get("status") != "idle"
+            waited = (session.pop("server", None) or {})
+            if waited.get("held"):
+                ServerWait.never_sent(session, waited)
+            cut = session.get("status") != "idle" or waited.get("held")
             if cut or agents_at_work(session):  # an answered chat's subagents went with their engine too
                 apply_event(session, {"type": "worker_exit"})
                 if cut:
-                    self.lost_turn(session, started)
+                    self.lost_turn(session, started, begun=not waited.get("held"))
                 self.store.save(session)
             if session.get("background_running") or any(row.get("status") == "running" for row in session.get("background_tasks") or []):
                 stale_background(session)
                 self.store.save(session)
             session.pop("retry", None)  # its timer went with the app
-            session.pop("server", None)
             if is_temporary(session.get("project")):
                 session["temporary"] = True
         # Until 0.11.2 a new chat begun from a temporary one took its folder for a project, and so did all the chats after it.
@@ -1174,10 +1176,10 @@ class Bridge(QObject):
         session["pending_note"] = "\n\n".join(part for part in (session.get("pending_note"), note) if part)
         self.mark(session, True)
 
-    def lost_turn(self, session, started=None):
-        """The engine went in the middle of a turn, before it saved its memory: the next one has to know of it."""
+    def lost_turn(self, session, started=None, begun=True):
+        """The engine went in the middle of a turn, before it saved its memory: the next one has to know of it. begun: whether any engine had it at all."""
         try:
-            transfers.add_lost_turn(self.settings.directory / "runtime" / session["id"] / "memory.json", session["messages"], started)
+            transfers.add_lost_turn(self.settings.directory / "runtime" / session["id"] / "memory.json", session["messages"], started, begun)
         except OSError as exc:
             print(f"The interrupted turn of {session['id']} is not in its memory: {exc}")
 
@@ -5246,15 +5248,16 @@ class Bridge(QObject):
 
     def continue_last(self, session, args):
         last = session["messages"][-1]
-        request = next((page_points.content(row) for row in reversed(session["messages"]) if row["role"] == "user"), "")
+        asked = next((row for row in reversed(session["messages"]) if row["role"] == "user"), {})
+        request = page_points.content(asked)
         partial = "\n\n".join(block["text"] for block in last.get("blocks", []) if block["type"] == "content")
         # The answer resumes in place, so the reader sees one reply instead of two fragments.
         last["blocks"] = [block for block in last.get("blocks", [])
-                          if block["type"] != "error" and block.get("key") not in {"answerCut", "contextTooLong"}]
+                          if block["type"] != "error" and block.get("key") not in {"answerCut", "contextTooLong", "serverNotSent"}]
         for key in ("interrupted", "cancelled", "ended_as"):
             last.pop(key, None)
         last["complete"] = False
-        prompt = request
+        prompt = transfers.request(asked)
         if partial:
             # Where the answer stood: what the continuation repeats at the seam is taken out at its end.
             written = [index for index, block in enumerate(last["blocks"]) if block["type"] == "content"]

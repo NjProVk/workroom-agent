@@ -107,6 +107,7 @@
   "launchOnDemand": "Iniciar sozinho quando for preciso",
   "launchOnDemandHelp": "Você envia uma mensagem e o servidor está desligado: o aplicativo o inicia e envia quando o modelo responder. Tarefas agendadas e webhooks também o iniciam.",
   "serverWaits": "O servidor “{name}” não está em execução; a mensagem espera.",
+  "serverNotSent": "Esta mensagem não foi enviada: {name} não respondia, e o aplicativo foi fechado nesse meio-tempo.",
   "noteOnlyTemporary": "Só na pasta temporária",
   "noteHideTemporary": "Mostrar só na pasta temporária",
   "lockClosedInTemporary": "Fechado na pasta temporária",

@@ -106,6 +106,7 @@
   "launchOnDemand": "필요할 때 자동으로 시작",
   "launchOnDemandHelp": "메시지를 보냈는데 서버가 꺼져 있으면 앱이 서버를 시작하고 모델이 응답할 때 전송합니다. 예약 작업과 웹훅도 서버를 시작합니다.",
   "serverWaits": "서버 “{name}”가 실행 중이 아니어서 메시지가 기다립니다.",
+  "serverNotSent": "이 메시지는 전송되지 않았습니다. {name}에서 응답이 없는 동안 앱이 닫혔습니다.",
   "noteOnlyTemporary": "임시 폴더에만",
   "noteHideTemporary": "임시 폴더에만 표시",
   "lockClosedInTemporary": "임시 폴더에서 닫힌 항목",

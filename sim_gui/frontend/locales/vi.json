@@ -106,6 +106,7 @@
   "launchOnDemand": "Tự khởi động khi cần",
   "launchOnDemandHelp": "Bạn gửi tin nhắn mà máy chủ đang tắt: ứng dụng sẽ khởi động nó và gửi khi mô hình trả lời. Tác vụ theo lịch và webhook cũng khởi động nó.",
   "serverWaits": "Máy chủ “{name}” chưa chạy, tin nhắn đang chờ.",
+  "serverNotSent": "Tin nhắn này chưa được gửi: {name} không phản hồi và ứng dụng đã bị đóng trong lúc đó.",
   "noteOnlyTemporary": "Chỉ ở thư mục tạm",
   "noteHideTemporary": "Chỉ hiện ở thư mục tạm",
   "lockClosedInTemporary": "Đã đóng trong thư mục tạm",

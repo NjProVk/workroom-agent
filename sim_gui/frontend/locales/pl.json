@@ -109,6 +109,7 @@
   "launchOnDemand": "Uruchamiaj samodzielnie, gdy jest potrzebny",
   "launchOnDemandHelp": "Wysyłasz wiadomość, a serwer jest wyłączony: aplikacja go uruchomi i wyśle ją, gdy model odpowie. Zadania z harmonogramu i webhooki też go uruchamiają.",
   "serverWaits": "Serwer „{name}” nie działa, wiadomość czeka.",
+  "serverNotSent": "Ta wiadomość nie została wysłana: {name} nie odpowiadał, a aplikacja została w międzyczasie zamknięta.",
   "noteOnlyTemporary": "Tylko w folderze tymczasowym",
   "noteHideTemporary": "Pokazuj tylko w folderze tymczasowym",
   "lockClosedInTemporary": "Zamknięte w folderze tymczasowym",

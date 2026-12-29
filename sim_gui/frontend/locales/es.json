@@ -107,6 +107,7 @@
   "launchOnDemand": "Iniciarlo solo cuando haga falta",
   "launchOnDemandHelp": "Envías un mensaje y el servidor está apagado: la aplicación lo inicia y lo envía cuando el modelo responde. Las tareas programadas y los webhooks también lo inician.",
   "serverWaits": "El servidor «{name}» no está en marcha; el mensaje espera.",
+  "serverNotSent": "Este mensaje no se envió: {name} no respondía y la aplicación se cerró mientras tanto.",
   "noteOnlyTemporary": "Solo en la carpeta temporal",
   "noteHideTemporary": "Mostrar solo en la carpeta temporal",
   "lockClosedInTemporary": "Cerrado en la carpeta temporal",

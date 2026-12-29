@@ -10,8 +10,10 @@ import threading
 
 import pytest
 
+from sim_gui.bridge import Bridge
 from sim_gui.server_wait import NO_MODEL, WRONG_KEY, near, place
 from sim_gui.services.model_servers import clean
+from sim_gui.services.settings import Settings
 from test_frontend import page, preload  # noqa: F401 (fixture)
 from test_qt_bridge import FakeProcess, bridge_with_chat, spin_until
 from test_retry_tray_icons import ENGINE
@@ -207,6 +209,33 @@ def test_a_key_that_is_refused_is_told_and_another_one_goes_on(desk, monkeypatch
         server.server_close()
 
 
+@ENGINE
+def test_a_message_that_waited_when_the_app_went(desk, tmp_path):
+    """The power is cut while it waits: nothing runs by itself after the start, and nothing of the message is lost."""
+    app, bridge, session, port, _script, _started = desk
+    picture = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+    say(bridge, session, "count the mugs", images=[{"name": "shelf.png", "data": picture}])
+    say(bridge, session, "and the plates", files=[{"name": "list.txt", "data": "data:text/plain;base64,cGxhdGVz"}])
+    assert session["server"]["held"] == 2
+    bridge.flush()
+    later = Bridge(Settings(tmp_path / "data"))
+    try:
+        chat = later.sessions[session["id"]]
+        assert "server" not in chat and not later.server_wait.held and chat["status"] == "idle"
+        asked, answer = chat["messages"]
+        assert asked["text"] == "count the mugs\n\nand the plates" and (asked["images"][0]["name"], asked["attachments"][0]["path"]) == ("shelf.png", "list.txt")
+        assert [(block["key"], block["params"]) for block in answer["blocks"]] == [("serverNotSent", {"name": f"127.0.0.1:{port}"})] and answer["interrupted"]
+        memory = (tmp_path / "data" / "runtime" / session["id"] / "memory.json").read_text(encoding="utf-8")
+        assert "count the mugs" in memory and "before this message reached a model" in memory
+        later.start_process = lambda one, _options: later.processes.setdefault(one["id"], FakeProcess())
+        later.continue_answer({"id": session["id"]})
+        said = sent(later, chat)[-1]
+        assert said.startswith("count the mugs\n\nand the plates") and all(row["copy"] in said for row in (asked["images"][0], asked["attachments"][0]))
+        assert len(chat["messages"]) == 2 and chat["messages"][1]["blocks"] == [] and not chat["messages"][1].get("interrupted")
+    finally:
+        later.close()
+
+
 def test_whose_server_it_is_and_what_an_error_says():
     assert place("http://localhost:8080/v1") == place("http://127.0.0.1:8080") == ("127.0.0.1", 8080)
     assert all(map(near, ("http://127.0.0.1:1", "http://192.168.1.20:8080/v1", "http://nas:11434", "http://box.local:1", "http://[::1]:8080")))
@@ -222,8 +251,9 @@ CARD = """([card, more]) => { const s = window.__fixture.session; s.status = 'id
 
 def shown(page, card, **more):  # noqa: F811
     page.locator('.session-row[data-id="fixture-session"]').first.click()
+    page.evaluate("document.querySelector('#server-card .question-header')?.setAttribute('data-old', '')")
     page.evaluate(CARD, [card, more])
-    page.locator("#server-card:not(.hidden)").wait_for()
+    page.locator("#server-card:not(.hidden) .question-header:not([data-old])").wait_for()
     return page.locator("#server-card")
 
 

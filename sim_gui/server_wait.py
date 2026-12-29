@@ -7,8 +7,8 @@ in the cloud has the retries of Bridge.after_network_failure. A key that is not 
 says so at once, and the answer goes on when the user has changed it.
 
 chat["server"]: {"state": "off" (in the list and not running), "silent" (not in the list), "starting", "failed" (it was started and did not come up), "key",
-"model"; "name", "address", "id" of the profile, "since", "line": the last its program wrote, "held": a message waits, not an answer begun, "itself": it
-was started without a press}."""
+"model"; "name", "address", "id" of the profile, "since", "line": the last its program wrote, "held": how many messages wait (none: an answer that has
+begun does), "itself": it was started without a press}."""
 from __future__ import annotations
 
 import ipaddress
@@ -70,9 +70,9 @@ class ServerWait:
     def state_of(self, profile) -> str:
         return self.bridge.servers.state(profile["id"])["state"] if profile else ""
 
-    def card(self, url, held) -> dict:
+    def card(self, url, held=0) -> dict:
         profile, (host, port) = self.profile(url), place(url)
-        return {"state": "off" if profile else "silent", "address": f"{host}:{port}", "url": str(url), "since": time.time(), **({"held": True} if held else {}),
+        return {"state": "off" if profile else "silent", "address": f"{host}:{port}", "url": str(url), "since": time.time(), **({"held": held} if held else {}),
                 **({"id": profile["id"], "name": profile["name"]} if profile else {})}
 
     # A message to a server that is not there -------------------------------------------------------------------------------------------------------
@@ -87,14 +87,24 @@ class ServerWait:
         profile = self.profile(url)
         starts = profile is not None and (self.state_of(profile) == "starting" or profile.get("on_demand"))
         if model_servers.listens(url):
-            return starts and self.state_of(profile) == "starting"  # it is loading its model
+            return starts and self.state_of(profile) == "starting" and not model_servers.answers(url, 0.7)  # it is loading its model
         return starts or not alone and not self.bridge.fallback_profile()
 
     def hold(self, session, current, begin, prompt, before):
         """The message is kept until its server is there. A second one written meanwhile goes together with the first."""
         sid, first = session["id"], self.held.get(session["id"])
-        self.held[sid] = {"begin": begin, "prompt": prompt, "before": first["before"] if first else before}
-        self.wait(session, self.card(current.get("ollama_host"), True))
+        self.held[sid] = kept = {"begin": begin, "prompt": prompt, "before": first["before"] if first else before}
+        self.wait(session, self.card(current.get("ollama_host"), len(session["messages"]) - len(kept["before"]["chat"]["messages"])))
+
+    @staticmethod
+    def never_sent(session, card):
+        """The app went while messages waited here. Nothing runs by itself after a start: they stand in the chat as one, with the word that it was not
+        sent, and "Continue" sends it."""
+        at = len(session["messages"]) - card["held"]
+        rows = session["messages"][at:]
+        session["messages"][at:] = [{**rows[0], "text": "\n\n".join(row["text"] for row in rows if row.get("text")),
+                                     **{key: found for key in ("images", "attachments", "points") if (found := [one for row in rows for one in row.get(key) or []])}}]
+        apply_event(session, {"type": "notice", "payload": {"key": "serverNotSent", "params": {"name": card.get("name") or card["address"]}}})
 
     def earlier(self, session) -> str:
         """What waits in this chat already, for the message that is being sent now; it waits no more."""
@@ -112,7 +122,7 @@ class ServerWait:
             return False
         if (alone or self.bridge.fallback_profile()) and not (profile and (profile.get("on_demand") or self.state_of(profile) == "starting")):
             return False
-        self.wait(session, {**self.card(url, False), "message": session["messages"][-1]["id"]})
+        self.wait(session, {**self.card(url), "message": session["messages"][-1]["id"]})
         return True
 
     def refused(self, session, failure) -> bool:
@@ -250,7 +260,7 @@ class ServerWait:
                     self.go_on(session)
             elif place(url) != place(card["url"]):
                 if self.must_wait({"ollama_host": url, "chat": sid}, self.bridge.unattended(sid)):
-                    self.wait(session, {**self.card(url, bool(card.get("held"))), **({"message": card["message"]} if card.get("message") else {})})
+                    self.wait(session, {**self.card(url, card.get("held")), **({"message": card["message"]} if card.get("message") else {})})
                 else:
                     self.go_on(session)
 

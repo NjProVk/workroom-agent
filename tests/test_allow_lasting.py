@@ -95,7 +95,7 @@ def test_the_files_a_card_offers(tmp_path, monkeypatch):
 
 
 ASK = """([call, more]) => { const s = window.__fixture.session; s.status = 'waiting'; s.project = 'C:/work/atlas'; s.question = { id: 'q-' + Math.random(), kind: 'tool_confirm', message: 'Run?',
-  view: { title: 'Подтверждение команды', rows: [['$', (call.args || {}).cmd_command || '']], notes: [], options: { a: 'any' } }, call, ...more }; window.__fixture.emit(); }"""
+  view: { title: 'Подтверждение команды', rows: [['$', (call.args || {}).cmd_command || '']], notes: [], options: { a: 'any' } }, call, ...more }; window.__fixture.emit(); return s.question.id; }"""
 
 
 def calls(page, method):  # noqa: F811
@@ -104,8 +104,8 @@ def calls(page, method):  # noqa: F811
 
 def asked(page, call, **more):  # noqa: F811
     page.locator('.session-row[data-id="fixture-session"]').first.click()
-    page.evaluate(ASK, [call, more])
-    page.locator("#question .question-actions").wait_for()
+    question = page.evaluate(ASK, [call, more])
+    page.locator(f'#question[data-id="{question}"] .question-actions').wait_for()
 
 
 def menu(page):  # noqa: F811
@@ -134,7 +134,8 @@ def test_the_menu_says_what_it_opens(page):  # noqa: F811
     assert [row.replace("\n", " | ") for row in menu(page).all_inner_texts()] == ["src/app.py в проекте atlas | изменения этого файла", "src/* в проекте atlas | изменения файлов этой папки и вложенных в неё"]
     page.keyboard.press("Escape")
     asked(page, {"name": "run_command", "args": {"cmd_command": "git push"}, "allow": ["git push"], "always": [], "looks": False})
-    assert page.locator('#question [data-action="always-menu"]').count() == 0 and page.locator('#question [data-action="allow-here"]').count() == 1
+    page.locator('#question [data-action="always-menu"]').wait_for(state="detached")
+    assert page.locator('#question [data-action="allow-here"]').count() == 1
     # The folder of one chat is no project: only what holds everywhere is offered.
     asked(page, {"name": "run_command", "args": {"cmd_command": "npm test"}, "allow": ["npm test *"], "always": ["npm test *"], "looks": False})
     page.evaluate("() => { const s = window.__fixture.session; s.project = 'C:/Users/me/AppData/Local/Temp/AgentSim/chat-20261229-120000-abcdef'; s.question = { ...s.question, id: 'own' }; window.__fixture.emit(); }")

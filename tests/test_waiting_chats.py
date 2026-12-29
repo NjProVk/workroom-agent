@@ -70,7 +70,7 @@ def test_those_that_wait_stand_above_the_list(page):  # noqa: F811
     assert block.locator("time").all_inner_texts() == ["26 мин", "14 мин", "8 мин"]
     assert not {"Магазин: корзина", "Баннер к праздникам"} & set(names(page, "#sessions")) and "Игра: погоня по крышам" in names(page, "#sessions")
     block.locator('[data-action="waiting-more"]').click()
-    assert names(page, "#waiting-chats")[-1] == "Баннер к праздникам"
+    page.wait_for_function("[...document.querySelectorAll('#waiting-chats .session-row strong')].at(-1)?.innerText === 'Баннер к праздникам'")
     # One answered: it goes back to its place, and the last of them takes the block along.
     page.mouse.move(900, 500)
     page.evaluate(PUT, [["shop", "Магазин: корзина", "", "", 0]])

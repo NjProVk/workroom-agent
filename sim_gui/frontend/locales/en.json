@@ -107,6 +107,7 @@
   "launchOnDemand": "Start by itself when it is needed",
   "launchOnDemandHelp": "You send a message and the server is off: the app starts it and sends the message when the model answers. Tasks of the schedule and webhooks start it too.",
   "serverWaits": "The server “{name}” is not running, and the message waits.",
+  "serverNotSent": "This message was not sent: {name} did not answer, and the app was closed meanwhile.",
   "noteOnlyTemporary": "Only in the temporary folder",
   "noteHideTemporary": "Show only in the temporary folder",
   "lockClosedInTemporary": "Closed in the temporary folder",

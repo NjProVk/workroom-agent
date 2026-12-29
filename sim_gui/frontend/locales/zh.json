@@ -106,6 +106,7 @@
   "launchOnDemand": "需要时自动启动",
   "launchOnDemandHelp": "发送消息时若服务器已关闭，应用会启动它，并在模型响应后发送消息。计划任务和 Webhook 也会启动它。",
   "serverWaits": "服务器“{name}”未运行，消息在等待。",
+  "serverNotSent": "此消息未发送：{name} 没有响应，而应用在此期间被关闭。",
   "noteOnlyTemporary": "仅临时文件夹",
   "noteHideTemporary": "仅在临时文件夹中显示",
   "lockClosedInTemporary": "临时文件夹中已关闭的内容",
