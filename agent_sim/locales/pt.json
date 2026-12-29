@@ -181,6 +181,7 @@
   "refused.key": "O servidor do modelo não aceitou a chave",
   "refused.access": "O servidor do modelo negou o acesso: talvez esta chave não tenha permissão para usar o modelo",
   "refused.model": "O servidor não tem esse modelo. Escolha outro",
+  "refused.companies": "Nenhuma empresa com este modelo no OpenRouter atende à regra de armazenamento (openrouter_zdr). Escolha outro modelo ou desligue a regra",
   "refused.path": "Há um servidor neste endereço, mas nenhum modelo responde ali. Muitas vezes falta /v1 no fim do endereço",
   "refused.web_page": "Neste endereço responde uma página da web, não um servidor de modelo. Confira o endereço da conexão",
   "refused.nothing": "O servidor respondeu, mas não como um modelo. Confira o endereço da conexão",

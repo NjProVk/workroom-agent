@@ -181,6 +181,7 @@
   "refused.key": "Le serveur du modèle n’a pas accepté la clé",
   "refused.access": "Le serveur du modèle a refusé l’accès : cette clé n’a peut-être pas droit à ce modèle",
   "refused.model": "Le serveur n’a pas ce modèle. Choisissez-en un autre",
+  "refused.companies": "Aucune société proposant ce modèle sur OpenRouter ne respecte la règle de conservation (openrouter_zdr). Choisissez un autre modèle ou désactivez la règle",
   "refused.path": "Il y a bien un serveur à cette adresse, mais aucun modèle n’y répond. Il manque souvent /v1 à la fin de l’adresse",
   "refused.web_page": "À cette adresse répond une page web, pas un serveur de modèle. Vérifiez l’adresse de la connexion",
   "refused.nothing": "Le serveur a répondu, mais pas comme un modèle. Vérifiez l’adresse de la connexion",

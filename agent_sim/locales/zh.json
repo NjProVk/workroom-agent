@@ -181,6 +181,7 @@
   "refused.key": "模型服务器不接受该密钥",
   "refused.access": "模型服务器拒绝访问：此密钥可能无权使用该模型",
   "refused.model": "服务器上没有该模型。请选择其他模型",
+  "refused.companies": "OpenRouter 上提供该模型的公司都不符合保存规则（openrouter_zdr）。请选择其他模型，或关闭该规则",
   "refused.path": "该地址有服务器，但没有模型应答。通常是地址末尾缺少 /v1",
   "refused.web_page": "该地址应答的是网页，而不是模型服务器。请检查连接地址",
   "refused.nothing": "服务器有应答，但不是模型的应答方式。请检查连接地址",

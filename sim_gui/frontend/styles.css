@@ -6430,6 +6430,7 @@ textarea.mono {
 /* OpenRouter's companies for a model (provider_picker.js): the chosen ones in their order, and the
    table to compare and choose them in. */
 .provider-picker {
+  position: relative;
   container-type: inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -6720,6 +6721,121 @@ td.pp-company {
   border-color: transparent;
   background: color-mix(in srgb, var(--danger) 16%, transparent);
   color: var(--danger);
+}
+/* The price is with it already, and may be higher tomorrow. */
+.pp-company em.pp-off {
+  padding-inline: 0;
+  border-color: transparent;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+/* What a company does with a request: told by the sign in the shield as well as by its colour. */
+.pp-shield {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-inline-start: 2px;
+  border-radius: 6px;
+  vertical-align: middle;
+}
+.pp-shield:hover {
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.pp-sign {
+  --keeps: #8f620c;
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--accent);
+}
+:root[data-theme="dark"] .pp-sign,
+:root[data-theme="dark"] .pp-wrong {
+  --keeps: #e2a94c;
+}
+.pp-sign.keeps {
+  color: var(--keeps);
+}
+.pp-sign.trains {
+  color: var(--danger);
+}
+.pp-sign.unsure {
+  color: var(--subtle);
+}
+.pp-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 16px;
+  margin: 0;
+  padding: 9px 12px 0;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: calc(10.5px * var(--text-scale, 1));
+  list-style: none;
+}
+.pp-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+/* With the rule "only those who keep nothing": the others are not asked. */
+.pp-scroll tr.barred td {
+  color: var(--muted);
+  font-weight: 400;
+}
+.pp-scroll tr.barred strong,
+.pp-chip.barred > span {
+  text-decoration: line-through;
+}
+.pp-wrong {
+  --keeps: #8f620c;
+  margin: 0;
+  color: var(--keeps);
+  font-size: calc(11px * var(--text-scale, 1));
+}
+.pp-card {
+  position: absolute;
+  z-index: 3;
+  width: min(calc(296px * var(--text-scale, 1)), 100%);
+  padding: 12px 14px 11px;
+  border: 1px solid var(--field-line);
+  border-radius: 11px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  font-size: calc(11.5px * var(--text-scale, 1));
+  line-height: calc(1.45 * var(--line-scale, 1));
+}
+.pp-card header {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 8px;
+}
+.pp-card header strong {
+  font-size: calc(12.5px * var(--text-scale, 1));
+  overflow-wrap: anywhere;
+}
+.pp-card header small {
+  margin-inline-start: auto;
+  color: var(--muted);
+}
+.pp-card dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 5px 14px;
+  margin: 0;
+}
+.pp-card dt {
+  color: var(--muted);
+}
+.pp-card dd,
+.pp-card p {
+  margin: 0;
+}
+.pp-card footer {
+  margin-top: 9px;
+  color: var(--muted);
+  font-size: calc(10.5px * var(--text-scale, 1));
 }
 .pp-number {
   text-align: end;

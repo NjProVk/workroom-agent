@@ -181,6 +181,7 @@
   "refused.key": "Der Modellserver hat den Schlüssel nicht akzeptiert",
   "refused.access": "Der Modellserver hat den Zugriff verweigert: Vielleicht darf dieser Schlüssel das Modell nicht nutzen",
   "refused.model": "Der Server kennt dieses Modell nicht. Wählen Sie ein anderes",
+  "refused.companies": "Keine Firma mit diesem Modell bei OpenRouter passt zur Regel über das Speichern (openrouter_zdr). Wählen Sie ein anderes Modell oder schalten Sie die Regel aus",
   "refused.path": "Unter dieser Adresse gibt es einen Server, aber dort antwortet kein Modell. Oft fehlt am Ende der Adresse /v1",
   "refused.web_page": "Unter dieser Adresse antwortet eine Webseite, kein Modellserver. Prüfen Sie die Adresse der Verbindung",
   "refused.nothing": "Der Server hat geantwortet, aber nicht wie ein Modell. Prüfen Sie die Adresse der Verbindung",

@@ -14,7 +14,7 @@ window.OpenRouterSettings = (function openRouterSettings() {
     /* The model as typed in its field (the draft until the field is left, or when it is not on screen). */
     const model = () => String(document.querySelector('[data-setting="model"]')?.value ?? state.settingsDraft.model ?? "").trim();
     const binding = { id: "main", model, row: () => state.settingsDraft, capture: captureSettings,
-      mark: () => changedMark("openrouter_fallbacks", state.settingsDraft.openrouter_fallbacks !== false) };
+      mark: (key) => changedMark(key, key === "openrouter_zdr" ? !!state.settingsDraft[key] : state.settingsDraft[key] !== false) };
 
     /* What a chat would have cost with this model, wherever it runs (what_if.js). */
     const typedIn = (name) => String(document.querySelector(`[data-setting="${name}"]`)?.value ?? state.settingsDraft[name] ?? "").trim();

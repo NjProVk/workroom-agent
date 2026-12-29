@@ -181,6 +181,7 @@
   "refused.key": "Máy chủ mô hình không chấp nhận khóa",
   "refused.access": "Máy chủ mô hình từ chối truy cập: có thể khóa này không được phép dùng mô hình",
   "refused.model": "Máy chủ không có mô hình này. Hãy chọn mô hình khác",
+  "refused.companies": "Không công ty nào có mô hình này trên OpenRouter đáp ứng quy tắc lưu trữ (openrouter_zdr). Hãy chọn mô hình khác hoặc tắt quy tắc",
   "refused.path": "Có máy chủ ở địa chỉ này nhưng không có mô hình nào trả lời. Thường là thiếu /v1 ở cuối địa chỉ",
   "refused.web_page": "Ở địa chỉ này là một trang web trả lời, không phải máy chủ mô hình. Hãy kiểm tra địa chỉ kết nối",
   "refused.nothing": "Máy chủ đã trả lời nhưng không theo cách của một mô hình. Hãy kiểm tra địa chỉ kết nối",

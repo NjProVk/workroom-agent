@@ -1283,6 +1283,9 @@
         case "model_price":
           result = (window.__fixturePrices || {})[args.model] || { ok: false, error: "unknown" };
           break;
+        case "openrouter_privacy": // what those companies keep; without the test's own word nobody knows
+          result = { ok: !!window.__fixtureRules, offers: window.__fixtureRules || {} };
+          break;
         case "openrouter_endpoints":
           // Who serves a model on OpenRouter (Settings -> Model); a test may set its own answer.
           result = window.__fixtureOpenRouter ? { ok: true, endpoints: window.__fixtureOpenRouter } : {
