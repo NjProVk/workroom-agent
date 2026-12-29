@@ -162,7 +162,11 @@ class Console:
                 self.send("\x1b[1;1R")
 
     def send(self, keys: str) -> None:
-        os.write(self.terminal, keys.encode("utf-8"))
+        try:
+            os.write(self.terminal, keys.encode("utf-8"))
+        except OSError:  # macOS, when the program has ended: nobody is there any more to take a key
+            if self.exit_code(5) is None:
+                raise
 
     @property
     def text(self) -> str:
