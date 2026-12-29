@@ -55,7 +55,7 @@ FOUR = [["roof", "Игра: погоня по крышам", "", "", 0], ["shop"
 
 
 def names(page, where):  # noqa: F811
-    return page.locator(f"{where} .session-row strong").all_inner_texts()
+    return page.locator(f"{where} .session-row strong").all_text_contents()  # a row that has only just come is not laid out yet, and has no inner text
 
 
 def test_those_that_wait_stand_above_the_list(page):  # noqa: F811
