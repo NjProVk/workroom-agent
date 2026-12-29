@@ -196,11 +196,12 @@ def test_the_model_is_asked_by_the_app_unless_it_is_busy(desk, tmp_path, monkeyp
     app, bridge, session, _door = desk
     asked = []
     assert Console(app, tmp_path / "data").ask("model_check")["why"] == "consoleNoModel"
-    monkeypatch.setattr(model_check, "check", lambda host, key, model, provider: asked.append((host, key, model, provider)) or {"ok": True})
-    bridge.settings.save({"ollama_host": "http://127.0.0.1:8080/v1", "model": "qwen3-coder", "api_provider": "llamacpp"})
+    # The rule for OpenRouter's companies goes with the question to the saved server; an address just typed has none.
+    monkeypatch.setattr(model_check, "check", lambda host, key, model, provider, routing: asked.append((host, key, model, provider, routing.get("openrouter_zdr"))) or {"ok": True})
+    bridge.settings.save({"ollama_host": "http://127.0.0.1:8080/v1", "model": "qwen3-coder", "api_provider": "llamacpp", "openrouter_zdr": True})
     console = Console(app, tmp_path / "data")
-    assert console.ask("model_check")["ok"] and asked == [("http://127.0.0.1:8080/v1", "", "qwen3-coder", "llamacpp")]
-    assert console.ask("model_check", url="https://api.example.com/v1", key="sk-1", model="m")["ok"] and asked[-1] == ("https://api.example.com/v1", "sk-1", "m", "auto")
+    assert console.ask("model_check")["ok"] and asked == [("http://127.0.0.1:8080/v1", "", "qwen3-coder", "llamacpp", True)]
+    assert console.ask("model_check", url="https://api.example.com/v1", key="sk-1", model="m")["ok"] and asked[-1] == ("https://api.example.com/v1", "sk-1", "m", "auto", None)
     session["status"] = "running"
     bridge.process_options[session["id"]] = {"ollama_host": "http://127.0.0.1:8080/v1"}
     assert console.ask("model_check") == {"host": "http://127.0.0.1:8080/v1", "model": "qwen3-coder", "saved_key": False, "ok": True, "busy": True, "local": True} and len(asked) == 2
