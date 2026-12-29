@@ -11,6 +11,7 @@ import time
 
 import pytest
 
+from a_folder import what_is_in
 from shown_site import PASSWORD, serve
 from sim_gui.services import mcp as mcp_service
 from sim_gui.services import shown
@@ -167,7 +168,7 @@ def test_a_password_is_nowhere_on_the_disk(office):
     folder = Path(office.panel.runtime)
     # The browser's own folder is its own: it may hold what was typed for as long as it runs; nothing of ours does.
     ours = [path for path in folder.rglob("*") if path.is_file() and "browser-data" not in path.parts]
-    assert ours and not [path for path in ours if PASSWORD.encode() in path.read_bytes()]
+    assert ours and not [path for path in ours if PASSWORD.encode() in what_is_in(path)]
 
 
 # Done again ---------------------------------------------------------------------------------------------------
@@ -369,7 +370,7 @@ def test_shown_once_and_done_for_good(office, tmp_path, monkeypatch):
         assert not [post for post in office.posts if post[0].startswith("/invoice/")]
         kept = (tmp_path / "data" / "shown.json").read_text(encoding="utf-8")
         assert PASSWORD not in kept and "Выгрузить" in kept
-        assert not [path for path in (tmp_path / "data").rglob("*") if path.is_file() and PASSWORD.encode() in path.read_bytes()]
+        assert not [path for path in (tmp_path / "data").rglob("*") if PASSWORD.encode() in what_is_in(path)]
     finally:
         bridge.close()
 

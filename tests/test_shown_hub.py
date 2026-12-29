@@ -8,6 +8,7 @@ import time
 
 import pytest
 
+from a_folder import what_is_in
 from fake_server import Api
 from sim_gui import shown_hub
 from sim_gui.services import notifications, schedules, shown
@@ -135,7 +136,7 @@ def test_a_recording_ends_as_an_action_and_the_password_is_nowhere(desk, tmp_pat
     assert page("list")["actions"] == []  # nothing is kept until the person says so
     row = page("save", row={**row, "name": "Invoice"})["action"]
     assert [one["name"] for one in page("list")["actions"]] == ["Invoice"]
-    files = [path for path in (tmp_path / "data").rglob("*") if path.is_file() and PASSWORD.encode() in path.read_bytes()]
+    files = [path for path in (tmp_path / "data").rglob("*") if PASSWORD.encode() in what_is_in(path)]
     assert files == [] and PASSWORD not in json.dumps(replies) and salt not in json.dumps(row)
 
 

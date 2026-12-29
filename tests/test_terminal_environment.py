@@ -12,6 +12,7 @@ import time
 
 import pytest
 
+from a_folder import what_is_in
 from agent_sim.core import child_env
 from sim_gui.console import link, surroundings
 from sim_gui.console.chats import Chats
@@ -165,14 +166,6 @@ def test_it_is_forgotten_with_the_last_who_needs_it(desk):
     bridge.forget_process(chat)
     bridge.leave(Seat(bridge, {"SHOP": "two"}).viewer)
     assert bridge.terminals.known == {}
-
-
-def what_is_in(file) -> bytes:
-    """Nothing in a folder, nor in a file that is gone by now: a copy of the chats is being made beside, under another name until it is whole."""
-    try:
-        return file.read_bytes() if file.is_file() else b""
-    except FileNotFoundError:
-        return b""
 
 
 def test_no_value_goes_to_the_chats_file_or_to_another_viewer(desk):
