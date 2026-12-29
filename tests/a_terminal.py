@@ -165,6 +165,8 @@ class Terminal:
             self.other = self.wrapped(*self.other, columns, rows)
             self.lines = ([Row(row.cells[:columns]) for row in self.lines] + [Row() for _ in range(rows)])[:rows]
             self.x, self.y = min(self.x, columns - 1), min(self.y, rows - 1)
+        self.lines += [Row() for _ in range(rows - len(self.lines))]
+        self.x, self.y = min(self.x, columns - 1), max(0, min(self.y, rows - 1))
         self.columns, self.rows, self.waits = columns, rows, False
 
     def of_another_height(self, rows):

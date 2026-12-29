@@ -84,6 +84,7 @@ class App:
 
     def wait(self, method, **about):
         self.asked.append(method)
+        self.told = about
         if isinstance(answer := self.answers[method], Exception):
             raise answer
         return answer
@@ -117,7 +118,7 @@ def test_it_goes_over_to_the_app_that_takes_the_place(began):
     first, second = App(), App(code="aaaa-bbbb")
     one.heard("reached", first)
     one.draw()
-    assert "k7f2-9qxd" in said() and first.asked == ["bootstrap", "terminal", "serve_page"]
+    assert "k7f2-9qxd" in said() and first.asked == ["bootstrap", "terminal", "serve_page"] and first.told == {"action": "open", "folder": "/srv/shop"}
     one.heard("news", {"type": "app_gone", "payload": "moved"})
     one.heard("gone", None)
     one.draw()
