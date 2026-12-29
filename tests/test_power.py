@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from sim_gui.power import LEFT, Power
+from sim_gui.power import LEFT, Power, serves
 from sim_gui.services import power as system
 from test_frontend import page, preload  # noqa: F401 (fixture)
 from test_retry_tray_icons import ENGINE, bridge_with_chat
@@ -53,6 +53,29 @@ def _run(work):
         return work(), None
     except OSError as error:
         return None, error
+
+
+@pytest.mark.parametrize("said, more, server", [
+    ("npm run dev", {}, True), ("python -m http.server 8000", {}, True), ("uvicorn app:api --reload", {}, True), ("npx vite", {}, True), ("docker compose up", {}, True), ("tail -f app.log", {}, True),
+    ("npm run build", {}, False), ("npm run build:server", {}, False), ("pytest tests/server", {}, False), ("python train.py", {}, False), ("cargo test --watch", {}, False),
+    ("node api.js", {"serves": True}, True), ("npm run dev", {"status": "completed"}, False)])
+def test_a_server_is_told_from_work(said, more, server):
+    assert serves({"label": said, "status": "running", **more}) is server
+
+
+@ENGINE
+def test_a_server_an_agent_has_left_does_not_keep_the_computer_on(desk, monkeypatch):
+    bridge, session, power, did, _told = desk
+    monkeypatch.setattr("sim_gui.power.LEFT", 0)
+    session.update(background_running=2, background_tasks=[{"id": "a", "label": "npm run dev", "status": "running"}, {"id": "b", "label": "npm run build", "status": "running"}])
+    power.choose("shutdown")
+    power.look()
+    assert power.awake.on and power.ends is None and bridge.at_work()
+    session["background_tasks"][1]["status"], session["background_running"] = "completed", 1
+    power.look()
+    assert not power.awake.on and power.ends is not None, "the build is done, the server has no end"
+    power.look()
+    assert "off" in did
 
 
 @ENGINE

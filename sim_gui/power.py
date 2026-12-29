@@ -2,6 +2,7 @@
 user has asked for that this time (the tray, the queue). A minute is left to cancel it, and a message of the user's cancels it too."""
 from __future__ import annotations
 
+import re
 import time
 
 from PySide6.QtCore import QTimer
@@ -12,6 +13,16 @@ EVERY = 5000  # ms between two looks at what goes on
 LEFT = 60     # seconds from "everything is done" to the sleep
 LOW = 20      # percent of the battery below which the computer may do as it likes
 AFTER = ("none", "sleep", "shutdown")
+# What an agent leaves running for good, by its command; a build of such a thing has an end.
+SERVER = re.compile(r"\b(?:dev|serve|server|start|watch|preview|runserver|uvicorn|gunicorn|hypercorn|nodemon|vite|jupyter|streamlit|storybook|tensorboard|http-server|livereload)\b"
+                    r"|http\.server|flask run|rails s|php -S|compose up|tail -[fF]|--watch", re.I)
+HAS_END = re.compile(r"\b(?:build|test|tests|compile|install|ci|migrate|lint|check|deploy|export|download|pull|push)\b", re.I)
+
+
+def serves(task) -> bool:
+    """Whether a command in the background is a server: it told that it is ready, or it looks like one."""
+    said = str(task.get("label") or "")
+    return task.get("status") == "running" and bool(task.get("serves") or SERVER.search(said) and not HAS_END.search(said))
 
 
 class Power:
@@ -24,8 +35,8 @@ class Power:
         self.timer.start()
 
     def busy(self) -> bool:
-        """A queue that is to start later needs the computer as well."""
-        return self.bridge.at_work(waiting=False) or self.bridge.queue.run["state"] == "scheduled"
+        """A queue that is to start later needs the computer as well; a server left running does not."""
+        return self.bridge.at_work(waiting=False, servers=False) or self.bridge.queue.run["state"] == "scheduled"
 
     def look(self) -> None:
         busy = self.busy()
@@ -33,7 +44,7 @@ class Power:
         if self.after == "none":
             return
         # A question that waits would be gone with the app; sleep takes nothing away.
-        if busy or self.after == "shutdown" and self.bridge.at_work():
+        if busy or self.after == "shutdown" and self.bridge.at_work(servers=False):
             self.seen = True
             if self.ends is not None:
                 self.ends = None

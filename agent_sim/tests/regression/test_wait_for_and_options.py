@@ -33,6 +33,7 @@ def test_wait_for_returns_once_the_ready_line_appears_and_the_command_keeps_runn
     result = manager.wait_for(identifier, "listening on", 10)
     task = manager.tasks[identifier]
     assert result["ready"] is True and "127.0.0.1:8000" in result["matched_line"] and result["waited_seconds"] < 10
+    assert [task.serves for task in manager.tasks.values()] == [True]  # the app does not keep the computer on for it
     assert not task.done.is_set() and task.waiting == 0
     manager.stop(identifier)
 

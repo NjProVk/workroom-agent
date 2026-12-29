@@ -42,7 +42,7 @@ from .services.store import BEGAN, Store, agents_at_work, now, apply_event, back
 from .services import answer_extras, chat_titles, proxies, whose, workspace, worktrees
 from .services import export as chat_export, extensions, notifications, search as chat_search
 from .services.outputs import Outputs
-from .power import Power
+from .power import Power, serves
 from .server_wait import ServerWait, near, place
 from .task_queue import wants
 from .services.changes import ChangeTracker
@@ -4860,10 +4860,11 @@ class Bridge(QObject):
         queued, self.page_queue = self.page_queue[-10:], []
         return queued
 
-    def activity_counts(self):
+    def activity_counts(self, servers=True):
         counts = {"running": 0, "waiting": 0, "background": 0}
         for row in list(self.sessions.values()):
-            counts["background"] += int(row.get("background_running") or 0)
+            if left := int(row.get("background_running") or 0):
+                counts["background"] += left if servers else max(0, left - sum(map(serves, row.get("background_tasks") or [])))
             server = (row.get("server") or {}).get("state")  # its model server does not answer (server_wait.py)
             if row["status"] == "waiting" or row.get("question") or server and server != "starting":
                 counts["waiting"] += 1
@@ -4871,10 +4872,11 @@ class Bridge(QObject):
                 counts["running"] += 1
         return counts
 
-    def at_work(self, waiting=True) -> bool:
+    def at_work(self, waiting=True, servers=True) -> bool:
         """Whether something goes on that would be lost with the app: a chat or what it left running, a project's check, a turn that
-        will be tried again, the queue, a scheme, an action shown once, the download of a model. waiting: a chat that waits for the user counts too."""
-        return any(count for name, count in self.activity_counts().items() if waiting or name != "waiting") \
+        will be tried again, the queue, a scheme, an action shown once, the download of a model. waiting: a chat that waits for the user counts too; servers: and a server an
+        agent has left running, which has no end of its own."""
+        return any(count for name, count in self.activity_counts(servers).items() if waiting or name != "waiting") \
             or bool(self.checks.running or self.shown.runs or self.pending_background or self.pending_steering) \
             or any(row.get("retry") for row in self.sessions.values()) or self.queue.run["state"] == "running" \
             or any(run["status"] in GOING for run in self.schemes.runs.values()) or (self.own_model.job() or {}).get("state") == "running"
@@ -6227,7 +6229,7 @@ class Bridge(QObject):
                     {"id": str(row.get("id", ""))[:40], "label": str(row.get("label") or "")[:500],
                      "description": str(row.get("description") or "")[:120],
                      "status": str(row.get("status") or "")[:20], "started": row.get("started"), "ended": row.get("ended"),
-                     "exit_code": row.get("exit_code"), "output": str(row.get("output") or "")[:1000]}
+                     "exit_code": row.get("exit_code"), "output": str(row.get("output") or "")[:1000], **({"serves": True} if row.get("serves") else {})}
                     for row in payload["tasks"][-BACKGROUND_SHOWN:] if isinstance(row, dict)]
             for message in session["messages"][-60:]:  # a check left in the background may have ended
                 facts = message.get("facts") if message.get("role") == "assistant" else None

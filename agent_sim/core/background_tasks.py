@@ -33,6 +33,8 @@ class BackgroundTask:
     waiting: int = 0
     # The person let it go on after the program that started it.
     kept: bool = False
+    # Its output showed the line it was waited for: a server that is ready, which has no end of its own.
+    serves: bool = False
     # A command that began in the foreground: what is to be let go of once it has ended, its last output first.
     finish: object = None
 
@@ -217,6 +219,7 @@ class BackgroundTaskManager:
                         task.delivered = True
                         return {"ready": False, "matched_line": line[:500], "waited_seconds": waited,
                                 "reason": f"the command failed (exit code {code}) right after; the text was likely part of an error"}
+                    task.serves = code is None
                     return {"ready": True, "matched_line": line[:500], "waited_seconds": waited}
                 if ended and not chunk:
                     task.delivered = True

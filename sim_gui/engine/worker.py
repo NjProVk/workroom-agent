@@ -1613,7 +1613,7 @@ class Worker:
                 ended.setdefault(task.id, wall)
             rows.append({"id": task.id, "label": task.label, "description": getattr(task, "description", ""), "status": task.status,
                          "started": round(wall - (clock - task.started), 1), "ended": ended.get(task.id),
-                         "exit_code": task.process.poll(), "output": str(task.output)})
+                         "exit_code": task.process.poll(), "output": str(task.output), **({"serves": True} if getattr(task, "serves", False) else {})})
         return rows
 
     async def goal_check(self, command):
