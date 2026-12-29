@@ -160,6 +160,14 @@ def test_it_is_forgotten_with_the_last_who_needs_it(desk):
     assert bridge.terminals.known == {}
 
 
+def what_is_in(file) -> bytes:
+    """Nothing in a folder, nor in a file that is gone by now: a copy of the chats is being made beside, under another name until it is whole."""
+    try:
+        return file.read_bytes() if file.is_file() else b""
+    except FileNotFoundError:
+        return b""
+
+
 def test_no_value_goes_to_the_chats_file_or_to_another_viewer(desk):
     bridge, _session = desk
     one, other = Seat(bridge, {"SHOP_KEY": "sekret-7f3a"}), Seat(bridge)
@@ -168,7 +176,7 @@ def test_no_value_goes_to_the_chats_file_or_to_another_viewer(desk):
     bridge.flush()
     assert "sekret-7f3a" not in json.dumps(bridge.sessions[chat], ensure_ascii=False, default=str) and "sekret-7f3a" not in json.dumps(one.heard + other.heard)
     for file in bridge.settings.directory.rglob("*"):
-        assert not file.is_file() or b"sekret-7f3a" not in file.read_bytes(), file
+        assert b"sekret-7f3a" not in what_is_in(file), file
 
 
 def test_a_chat_an_agent_began_has_the_terminal_of_its_own(desk):
@@ -264,7 +272,7 @@ def test_two_terminals_and_a_window_each_with_their_own(tmp_path, monkeypatch):
         assert "sekret-" not in json.dumps(heard)
         for file in folder.rglob("*"):
             try:
-                assert not file.is_file() or b"sekret-" not in file.read_bytes(), file
+                assert b"sekret-" not in what_is_in(file), file
             except PermissionError:
                 pass  # a lock's file of the app at work
     finally:
