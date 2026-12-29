@@ -495,7 +495,8 @@ def test_the_agents_notification_is_sent_by_the_app(tmp_path, monkeypatch):
         assert options["notifications_ready"] is True and "telegram_chat_id" not in options and "protected_telegram_token" not in options
         bridge.receive(sid, {"type": "notify_send", "payload": {"id": "n2", "text": "<b>build</b> waits", "format": "html", "silent": True}})
         spin_until(app, lambda: process.written[-1]["id"] == "n2", timeout=5)
-        assert process.written[-1]["value"] == {"ok": True} and sent[-1][2:] == ("<b>build</b> waits", "html", True)
+        # Among them: a message of a check before this one may still be on its way.
+        assert process.written[-1]["value"] == {"ok": True} and ("<b>build</b> waits", "html", True) in [args[2:] for args in sent]
     finally:
         bridge.close()
 
