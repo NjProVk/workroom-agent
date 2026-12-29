@@ -16,6 +16,8 @@ from test_frontend import page, preload  # noqa: F401 (fixture)
 from test_qt_bridge import FakeProcess, bridge_with_chat, spin_until
 from test_retry_tray_icons import ENGINE
 
+pytestmark = pytest.mark.real_servers  # conftest.py: the other checks have made-up addresses
+
 SERVER = ("import sys, time; from http.server import *; print('loading the model', flush=True); time.sleep(float(sys.argv[2])); "
           "h = type('H', (BaseHTTPRequestHandler,), {'do_GET': lambda s: (s.send_response(200), s.end_headers(), s.wfile.write(b'{}')), 'log_message': lambda *a: None}); "
           "HTTPServer(('127.0.0.1', int(sys.argv[1])), h).serve_forever()")

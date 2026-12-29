@@ -6,6 +6,34 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Fewer questions, by your word.** The card of a command has a button of its own for this kind of command until the end of
+  the chat (`npm run build *`), and “Always…” allows it for good: in this project, in any project, or every command that only
+  looks (`git diff`, `ls`, `cat`), inside the project. For an edit it allows this file or its folder. What takes away, sends out
+  or runs whatever it is given is never offered there. What a chat runs without asking stands in the menu of permissions, and
+  what was allowed for good in Settings → Permissions; a press takes it back.
+- `Ctrl+Enter` allows on a card and `Ctrl+Backspace` denies, while nothing is written in the message. Telegram and the other
+  messengers have the third answer, “Always in this project”, and the console has all of it by digits.
+- **A list goes on by itself.** `Shift+Enter` after “1. milk” begins the next line with “2. ”, after “- milk” with “- ”; in the
+  middle of a list the numbers below move on. A new line in an empty item ends the list, one Backspace takes the number away.
+  In the window and in the console, in the digits of your language.
+- **A message waits for its model server.** When nobody answers at the address of your own server, the message is kept and leaves
+  as soon as the model is there. A server from Settings → Model servers starts from the card in the chat, or by itself from then
+  on, which is switched off where the server is. An answer the server fell away from goes on. A key that is not accepted and a
+  model that is not there are said at once, without retries. The dot under the chats says when the model does not answer.
+- **The chats that wait for you** stand above the list of chats, the longest waiting first, with what each of them wants. `F8`
+  goes to the next one, and their number is in the title of the window.
+- **The computer does not fall asleep while an agent works** (Settings → General), and it can go to sleep or turn off when
+  everything is done: once, from the queue or the tray, with a minute to cancel it.
+- **Whose the changes are.** “Files changed” counts what this chat has changed. What another chat, you or another program changed
+  in the same folder stands apart in the list, with the name of the chat.
+
+### Changed
+
+- A chat on a branch of its own begins about four times sooner in a large Git project (6 s instead of 22 s with 5000 files), and
+  changes are counted in all files of a repository, not only in the first 6000.
+
 ## [0.12.0] - 2026-12-29
 
 The app comes to your terminal: `workroom` opens the chats of the window in any folder, over SSH too. And one request can
