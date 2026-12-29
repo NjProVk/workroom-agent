@@ -92,6 +92,37 @@ CLOSE = r"""() => {
   }
   return told; }"""
 
+# A button with an edge or a ground of its own that touches the words beside, above or below it: a line of a long text that ran on into it.
+STUCK = r"""() => {
+  const clear = (colour) => colour === 'transparent' || /,\s*0\)$/.test(colour), told = [], seen = new Set();
+  const mark = (node) => node.localName + (node.id ? '#' + node.id : [...node.classList].slice(0, 2).map((name) => '.' + name).join(''));
+  const shows = (node) => node.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  const root = [...document.querySelectorAll('#modal-root .modal, #modal-root .settings-confirm')].pop() || document.body, words = [];
+  const onTop = (box, node) => { const at = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2); return !!at && (node.contains(at) || at.contains(node)); };
+  for (const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); walk.nextNode();) {
+    const text = walk.currentNode, at = text.parentElement;
+    if (!text.data.trim() || !at || !shows(at) || at.closest('button, select, textarea, script, style, .btn, [aria-hidden=true]')) continue;
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    for (const box of range.getClientRects()) if (box.width > 2 && box.height > 5 && onTop(box, at)) words.push([box, at]);
+  }
+  for (const node of root.querySelectorAll('button, .btn')) {
+    if (node.matches('.secret-spot, .point-layer *')) continue; // stands in a text for its letters; lies on the picture of a page
+    const box = node.getBoundingClientRect(), style = getComputedStyle(node);
+    if (box.width < 5 || box.height < 5 || !shows(node) || node.closest('[aria-hidden=true]') || !onTop(box, node)) continue;
+    if (clear(style.backgroundColor) && !(parseFloat(style.borderTopWidth) > 0 && style.borderTopStyle !== 'none' && !clear(style.borderTopColor))) continue;
+    for (const [line, at] of words) {
+      if (node.contains(at) || at.contains(node) && getComputedStyle(at).display === 'inline') continue;
+      const along = Math.min(box.right, line.right) - Math.max(box.left, line.left), beside = Math.min(box.bottom, line.bottom) - Math.max(box.top, line.top);
+      const apart = Math.max(line.left - box.right, box.left - line.right), over = Math.max(line.top - box.bottom, box.top - line.bottom);
+      const gap = beside > 5 && apart > -1 && apart < 4.5 ? apart : along > 10 && over > -1 && over < 3 ? over : null, key = mark(node) + mark(at);
+      if (gap === null || seen.has(key)) continue;
+      seen.add(key);
+      told.push(['stuck', `${mark(node)} | ${mark(at)}`, `${Math.round(gap * 10) / 10} px between "${node.textContent.trim().slice(0, 30)}" and "${at.textContent.trim().slice(0, 40)}"`]);
+    }
+  }
+  return told; }"""
+
 # What a checker does not look at: a choice told by its look alone, tabs without their panel, buttons that sound the same.
 WORDS = r"""() => {
   const seen = (node) => { const box = node.getBoundingClientRect(); return box.width && box.height && getComputedStyle(node).visibility !== 'hidden' && !node.closest('[aria-hidden=true], [inert]'); };
@@ -118,7 +149,7 @@ class Walk:
 
     def look(self, screen):
         self.page.wait_for_timeout(250)  # colours fade in
-        for rule, what, why in self.page.evaluate(RUN, RULES) + self.page.evaluate(EDGES) + self.page.evaluate(PALE_HINTS) + self.page.evaluate(WORDS) + self.page.evaluate(CLOSE):
+        for rule, what, why in self.page.evaluate(RUN, RULES) + self.page.evaluate(EDGES) + self.page.evaluate(PALE_HINTS) + self.page.evaluate(WORDS) + self.page.evaluate(CLOSE) + self.page.evaluate(STUCK):
             self.found.setdefault(f"{rule}: {what}", f"on the screen \"{screen}\": {why}")
 
     def settle(self, theme):
@@ -170,7 +201,11 @@ def test_the_chat_and_its_windows(page, theme, seen):  # noqa: F811
     page.locator('[data-action="agent-tab"][data-id="a1"]').first.click()
     walk.look("a helper's tab")
     page.locator("#code-tab").click()
-    page.evaluate("() => { const s = window.__fixture.session; s.status = 'idle'; window.__fixture.emit(); }")
+    page.evaluate("(blocks) => { const s = window.__fixture.session; s.status = 'idle'; s.messages.push({ id: 'refused', role: 'assistant', complete: true, blocks }); window.__fixture.emit(); }",
+                  [{"type": "error", "key": "modelNoCompany", "text": "x", "detail": "Error code: 404 - No endpoints found matching your data policy. Configure: https://openrouter.ai/settings/privacy"},
+                   {"type": "notice", "key": "mcpServerFailed", "text": "x", "params": {"name": "files"}}])
+    expect(page.locator(".with-act button")).to_have_count(2)
+    walk.look("an answer that failed, with what can be done about it")
     page.locator('.topbar [data-action="toggle-details"]').click()
     for name in ("changes", "files", "activity", "subagents", "browser"):
         page.locator(f'.details-tabs [data-tab="{name}"]').click()
@@ -729,6 +764,11 @@ def test_what_is_shown_once(page, tmp_path, monkeypatch, theme, seen):  # noqa: 
         expect(page.locator(".shown-head")).to_be_visible()
         walk.look("actions: one of them")
         row = desk.hub.rows[0]
+        row["steps"][7]["repair"] = "Save as"
+        desk.tell()
+        expect(page.locator(".shown-repair")).to_be_visible()
+        walk.look("actions: a button has another name now")
+        row["steps"][7].pop("repair")
         text = desk.bridge.settings.text
         desk.hub.runs[row["id"]] = SimpleNamespace(end=lambda why: None, join=lambda seconds: None, view=lambda: {"step": 8, "began": "", "by": "person", "chat": "", "asks": {
             "id": "q", "message": "The site has changed", "picture": PIXEL, "options": [text("shownYes"), text("shownStop")], "on_page": None, "secret": None}})

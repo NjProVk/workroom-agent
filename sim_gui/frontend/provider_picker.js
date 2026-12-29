@@ -26,7 +26,7 @@ window.ProviderPicker = (function providerPicker() {
     /* What a company does with a request (services/openrouter_privacy.py), by shape as well as by colour. */
     const SIGNS = { none: '<path d="m9 12 2.2 2.2L15 10"/>', safety: '<path d="M9.4 12h5.2"/>', keeps: '<path d="M12 8.2v4.3M12 15.7v.01"/>',
       trains: '<path d="m9.8 9.8 4.4 4.4m0-4.4-4.4 4.4"/>', unsure: '<path d="M10.2 9.7a1.9 1.9 0 1 1 2.7 1.8c-.6.3-.9.6-.9 1.3M12 15.7v.01"/>' };
-    const sign = (name) => `<svg class="pp-sign ${name}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">` +
+    const sign = (name) => `<svg class="pp-sign ${name}" viewBox="4 2 16 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">` +
       `<path d="M12 3 5 6v5c0 4.6 2.9 8.3 7 10 4.1-1.7 7-5.4 7-10V6z"/>${SIGNS[name]}</svg>`;
     // Who gets a request with the rule "only those who keep nothing" (the request's zdr): OpenRouter lets in those too that keep it only against abuse.
     const fits = (rule) => ["none", "safety"].includes(rule?.state);

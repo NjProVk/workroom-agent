@@ -70,6 +70,24 @@ def test_a_shield_says_what_a_company_does_with_a_request(page):  # noqa: F811
     expect(card.locator("dl")).to_have_count(0)
 
 
+def test_the_sign_stands_evenly_between_the_name_and_what_follows(page):  # noqa: F811
+    """No fields of its own inside or around it, also under the pointer; it is easier to hit than it looks."""
+    opened(page)
+    measure = """(tag) => { const row = document.querySelector(`[data-pp-row="${tag}"]`), words = (node) => { const range = document.createRange(); range.selectNodeContents(node); return range.getBoundingClientRect(); };
+      const name = words(row.querySelector('strong')), sign = row.querySelector('.pp-sign').getBoundingClientRect(), next = row.querySelector('.pp-shield').nextElementSibling;
+      const after = next && (next.matches('em:not(.pp-off)') ? next.getBoundingClientRect() : words(next));
+      return [sign.left - name.right, after ? after.left - sign.right : 7, (sign.top + sign.bottom - name.top - name.bottom) / 2]; }"""
+    for tag in ("calm/fp8", "keeper", "learner/us", "new"):
+        shield(page, tag).hover()
+        before, after, lower = page.evaluate(measure, tag)
+        assert abs(before - 7) < 0.6 and abs(after - 7) < 0.6 and abs(lower) < 1, (tag, before, after, lower)
+        assert shield(page, tag).evaluate("node => getComputedStyle(node).backgroundColor") == "rgba(0, 0, 0, 0)"
+    at = shield(page, "keeper").bounding_box()
+    page.mouse.click(at["x"] - 4, at["y"] - 3)
+    expect(page.locator(".pp-card")).to_contain_text("Keeper Inc")
+    assert chips(page) == []
+
+
 def test_a_press_leaves_the_card_open_and_chooses_nobody(page):  # noqa: F811
     opened(page)
     card = page.locator(".pp-card")

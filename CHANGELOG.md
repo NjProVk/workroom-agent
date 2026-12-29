@@ -57,6 +57,7 @@ All notable changes to Workroom Agent are listed here. The format follows
   is being drawn (Linux and macOS).
 - Watchers, shown actions, lessons and the memory ask OpenRouter's companies as chosen in Settings; they asked any of them before.
 - A `provider` object among your own request parameters goes over the choice of companies word by word, not over all of it.
+- A button in a card of an error or a notice (“Open the connection”, “Set up”) stands apart from the words, under a long text too.
 
 ## [0.12.0] - 2026-12-29
 
