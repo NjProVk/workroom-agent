@@ -6,6 +6,7 @@ window.CodeBlocks = (() => {
   "use strict";
   // Lines: in the field, there when it is opened wide, and in a sent message before the rest is folded.
   const SHOWN = 10, OPENED = 24, FOLDED = 14;
+  const GONE = "code-block"; // the notice that a block was taken away
   const { FENCE, FENCED, LANGS, split, inFence, closes, around, named, langOf, guess, looksLikeCode } = CodeText;
 
   const { text, from, to, choose, chooseAll, replace, focus, put } = OwnText;
@@ -24,7 +25,7 @@ window.CodeBlocks = (() => {
   let quiet = false; // the change is ours: the page hears of it once, when all is done
   window.addEventListener("input", (event) => { if (quiet) event.stopImmediatePropagation(); }, true);
 
-  function create({ t, icon, escape, plural, popover, closePopover, copy, toast, hint, main: mainField }) {
+  function create({ t, icon, escape, plural, popover, closePopover, copy, toast, unsay, hint, main: mainField }) {
     const build = (tag, name, html = "") => Object.assign(document.createElement(tag), { className: name, innerHTML: html });
     const lines = (many) => plural("layerLines", many);
     const say = (node, name, value) => { if (node.getAttribute(name) !== value) node.setAttribute(name, value); };
@@ -56,7 +57,7 @@ window.CodeBlocks = (() => {
           const said = part.words.replace(/^\n+|\n+$/g, "");
           return said.trim() ? [Object.assign(build("span", "message-words"), { textContent: said })] : [];
         }
-        const code = part.code.replace(/\s+$/, ""), many = count(code);
+        const code = part.code.trimEnd(), many = count(code);
         const node = build("div", "code-part sent", `<div class="code-tools"><span class="code-lang"></span><span class="code-count" dir="auto"></span>` +
           `<button type="button" class="code-copy" data-action="code-copy">${icon("copy")}</button></div>` +
           `<div class="code-row"><div class="code-lines" aria-hidden="true"></div><pre class="code-area" tabindex="0"><code></code></pre></div>`);
@@ -102,6 +103,7 @@ window.CodeBlocks = (() => {
       let fresh = null;    // the block only just opened, with nothing done since
       let declined = null; // the line whose ``` were wanted as words: {one, at}
       let leaving = null;  // the block whose empty last line has just gone: one Backspace more leaves it
+      let left = null;     // the block that was left so, until another key: a press too many neither goes back into it nor erases
       let pasted = null;   // what is being pasted: {one, at, words}
       let found = null;    // what was pasted and looks like code: the same
       let cleared = null;  // the message that was taken away as a whole, for the undo
@@ -184,7 +186,8 @@ window.CodeBlocks = (() => {
         const name = lang(one) || t("codeBlockPlain"), button = node.querySelector(".code-lang"), tail = node.querySelector(".code-more");
         numbered(node, many);
         write(button.firstElementChild, name);
-        label(button, t("codeBlockLang"));
+        say(button, "title", t("codeBlockLang"));
+        say(button, "aria-label", `${t("codeBlockLang")}: ${name}`);
         label(node.querySelector(".code-copy"), t("copyCode"));
         label(node.querySelector(".code-drop"), t("codeBlockDrop"));
         say(node, "aria-label", `${t("codeBlock")}: ${name}, ${lines(many)}`);
@@ -209,7 +212,7 @@ window.CodeBlocks = (() => {
         const places = [];
         let all = "", last = null, said = false; // said: there are words since the last code
         for (const one of seen()) {
-          const own = one.code ? text(one.area).replace(/\s+$/, "") : text(one.area);
+          const own = one.code ? text(one.area).trimEnd() : text(one.area);
           if (one.code && !own) {
             places.push({ one, from: all.length, size: 0 });
             continue;
@@ -227,7 +230,7 @@ window.CodeBlocks = (() => {
       const get = () => (row.length === 1 ? text(main) : laid().all);
       /* What was written with its ``` as words is left so when the text comes back: from a draft, or a message sent before. */
       function remember() {
-        for (const one of seen()) if (!one.code && FENCED.test(text(one.area))) for (const part of split(text(one.area))) if (part.whole) meant.add(part.whole);
+        if (on) for (const one of seen()) if (!one.code && FENCED.test(text(one.area))) for (const part of split(text(one.area))) if (part.whole) meant.add(part.whole);
         for (const old of [...meant].slice(0, -50)) meant.delete(old);
       }
       function set(value, anew = false) {
@@ -235,9 +238,10 @@ window.CodeBlocks = (() => {
         const held = box.contains(document.activeElement), now = seen();
         const parts = on ? split(value, meant) : [{ words: String(value ?? "") }], same = now.length === parts.length;
         steps = [];
-        fresh = declined = leaving = pasted = cleared = null;
+        fresh = declined = leaving = left = pasted = cleared = null;
         chosen(false);
         offer(null);
+        unsay(GONE);
         for (const one of row) if (one.gone || (!same && one !== first)) one.node.remove();
         row = same ? now : [first];
         parts.forEach((part, index) => {
@@ -323,21 +327,21 @@ window.CodeBlocks = (() => {
       function step(one, begin, end, own, made, opens, at) {
         const before = text(one.area), after = before.slice(0, begin) + own + before.slice(end);
         forget();
-        if (before !== after) {
+        const now = before === after || large(own, before) ? null : { one, before, after, block: made, opens, at, done: true };
+        if (now) {
           focus(one.area);
           choose(one.area, 0);
           choose(one.area, begin, end); // chosen anew: the typing before it stays a step of its own
-          if (!large(own, before)) {
-            quiet = true;
-            typed(own);
-            quiet = false;
-            steps.push({ one, before, after, block: made, opens, at, done: true });
-          }
-          if (text(one.area) !== after) put(one.area, after);
-          one.area.dispatchEvent(new Event("drawn"));
-          one.was = after;
+          quiet = true;
+          typed(own);
+          quiet = false;
+          steps.push(now);
         }
+        if (text(one.area) !== after) put(one.area, after);
+        one.area.dispatchEvent(new Event("drawn"));
+        one.was = after;
         hide(made, !opens);
+        return now;
       }
       /* What was taken back can no longer be done again: something else was written. */
       function forget() {
@@ -354,6 +358,7 @@ window.CodeBlocks = (() => {
           const comes = back !== made.opens;
           made.done = !back;
           hide(made.block, !comes);
+          if (comes) unsay(GONE);
           if (comes) return place(made.block, back ? 0 : text(made.block.area).length);
           if (back) declined = { one, at: lineAt(now, made.at) }; // its ``` were to be words
           return back ? place(one, made.at) : place(row.slice(0, row.indexOf(made.block)).findLast((other) => !other.gone));
@@ -396,9 +401,7 @@ window.CodeBlocks = (() => {
       /* The block goes, and the words under it join those above. Returns the way back, for whoever thinks of it later than an undo would do. */
       function drop(one) {
         const above = beside(one, -1), under = text(one.under.area), own = text(above.area), code = text(one.area);
-        if (under) step(above, own.length, own.length, (own ? "\n" : "") + under, one, false);
-        else step(one, 0, code.length, "", one, false);
-        const made = steps.at(-1);
+        const made = under ? step(above, own.length, own.length, (own ? "\n" : "") + under, one, false) : step(one, 0, code.length, "", one, false);
         place(above, own.length);
         done();
         return !code.trim() ? null : () => {
@@ -415,7 +418,7 @@ window.CodeBlocks = (() => {
       }
       /* Into the words above with its ```, which stay words. */
       function plain(one) {
-        const above = beside(one, -1), under = text(one.under.area), own = text(above.area), code = text(one.area).replace(/\s+$/, ""), said = around(code, info(one), one.fence).join(code);
+        const above = beside(one, -1), under = text(one.under.area), own = text(above.area), code = text(one.area).trimEnd(), said = around(code, info(one), one.fence).join(code);
         meant.add(said);
         step(above, own.length, own.length, (own ? "\n" : "") + said + (under ? "\n" + under : ""), one, false);
         place(above, own.length + (own ? 1 : 0) + said.length);
@@ -467,7 +470,7 @@ window.CodeBlocks = (() => {
         return true;
       }
       function backspace(event, one) {
-        const { area } = one, own = text(area), begin = lineAt(own, own.length), last = own.replace(/\s+$/, "").length;
+        const { area } = one, own = text(area), begin = lineAt(own, own.length), last = own.trimEnd().length;
         if (!own) return fresh === one ? back(one) : drop(one), true;
         if (from(area) !== own.length) return false;
         // Twice on the empty last line, one press after another: out of the block. Held down it only erases.
@@ -478,7 +481,9 @@ window.CodeBlocks = (() => {
             choose(area, last, own.length);
             type(one, "");
           }
-          return leave(one), true;
+          leave(one);
+          left = one;
+          return true;
         }
         if (!begin || own.slice(begin).trim()) return false;
         choose(area, begin < own.length ? begin : begin - 1, own.length); // the indent it was given first, then the line
@@ -522,6 +527,7 @@ window.CodeBlocks = (() => {
         const own = text(one.area), at = from(one.area), same = at === to(one.area), above = beside(one, -1), bare = bareOf(event);
         if (event.key === "Enter" && bare && opened(one)) return true;
         if (event.key !== "Backspace" || !bare || !same || at || !above?.code) return edge(event, one, own, at, same);
+        if (left === above) return true;
         if (text(above.area)) leave(one, -1);
         else drop(above);
         return true;
@@ -530,6 +536,7 @@ window.CodeBlocks = (() => {
         const one = pieceOf(event.target);
         if (!one || event.isComposing || event.keyCode === 229 || ["Shift", "Control", "Alt", "Meta"].includes(event.key)) return;
         const armed = leaving;
+        if (event.key !== "Backspace") left = null;
         let taken = box.classList.contains("all") ? overAll(event) : everything(event, one);
         if (!taken && one === pieceOf(event.target)) taken = one.code ? inCode(event, one) : inWords(event, one);
         if (armed && leaving === armed) { // another key: it was no way out
@@ -644,6 +651,7 @@ window.CodeBlocks = (() => {
         const was = one.was, now = text(one.area), what = event.inputType === "insertFromPaste" ? pasted : null;
         one.was = now;
         pasted = null;
+        if (was !== now) left = null;
         chosen(false);
         if (/^history/.test(event.inputType || "")) followed(one, was, now, event.inputType === "historyUndo");
         else if (was !== now) {
@@ -679,22 +687,24 @@ window.CodeBlocks = (() => {
         fit();
         hint(main);
       }));
-      const codeAt = (node) => (node.matches?.(".code-lines") ? row.find((one) => one.code && one.node.contains(node)) : null);
+      const codeAt = (node) => row.find((one) => one.code && one.node.contains(node));
       box.addEventListener("mousedown", (event) => {
         const one = codeAt(event.target);
         chosen(false);
-        if (event.target.closest("button")) return void event.preventDefault(); // the caret stays where it is
-        if (!one && event.target !== box) return;
-        event.preventDefault();
-        if (!one) return place(seen().at(-1)); // the empty place under the pieces
+        left = null;
+        if (event.target.matches("textarea") || (!one && event.target !== box)) return undefined;
+        event.preventDefault(); // a press on a button, or beside the words, takes the caret nowhere else
+        if (!one) return place(seen().at(-1));
+        if (event.target.closest("button")) return undefined;
+        if (!event.target.matches(".code-lines")) return focus(one.area);
         // The numbers are the code's edge: a press there goes to that line.
         const style = getComputedStyle(one.area), all = text(one.area).split("\n");
         const line = Math.floor((event.offsetY + one.area.scrollTop - parseFloat(style.paddingTop)) / parseFloat(style.lineHeight));
         return place(one, all.slice(0, Math.max(0, line)).reduce((sum, other) => sum + other.length + 1, 0));
       });
       box.addEventListener("wheel", (event) => {
-        const one = codeAt(event.target), was = one?.area.scrollTop;
-        if (!one || event.ctrlKey) return;
+        const one = event.target.matches(".code-lines") && !event.ctrlKey && codeAt(event.target), was = one && one.area.scrollTop;
+        if (!one) return;
         one.area.scrollTop += event.deltaMode === 1 ? event.deltaY * 19 : event.deltaY;
         if (one.area.scrollTop !== was) event.preventDefault();
       }, { passive: false });
@@ -724,6 +734,11 @@ window.CodeBlocks = (() => {
           for (const one of row) one.marks?.enable(colours);
           if (again) set(get(), true);
           else if (row.length > 1) requestAnimationFrame(fit); // the size of the letters may be another
+        },
+        out() {
+          if (!active.code) return;
+          active = active.gone ? seen().at(-1) : active.under;
+          choose(active.area, 0);
         },
         hint: () => (pieceOf(document.activeElement)?.code ? (leaving ? "leave" : "code") : ""),
       };
@@ -767,7 +782,7 @@ window.CodeBlocks = (() => {
           return true;
         case "code-drop": {
           const again = field.drop(one);
-          if (again) toast(t("codeBlockGone"), false, "code-block", [{ words: t("codeBlockBack"), run: again }]);
+          if (again) toast(t("codeBlockGone"), false, GONE, [{ words: t("codeBlockBack"), run: again }]);
           return true;
         }
         case "code-more":
@@ -795,6 +810,8 @@ window.CodeBlocks = (() => {
       on: () => on,
       has: (main) => !!fields.get(main)?.has(),
       hint: (main) => fields.get(main)?.hint() || "",
+      /* Words are about to be put at the caret (a quotation, what was dictated): not into the code, but under it. */
+      out: (main) => fields.get(main)?.out(),
       /* The switch in Settings, and the colours of Markdown while typing. */
       use(yes, marks) {
         const again = yes !== on;

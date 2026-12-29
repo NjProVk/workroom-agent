@@ -444,6 +444,7 @@ Cambia los atajos en **Configuración → Atajos de teclado**. Por defecto:
 
 - `Enter` envía un mensaje o una aclaración de la tarea.
 - `Shift+Enter` añade una línea. Tras «1. leche» empieza con «2. », tras «- leche» con «- »; una línea nueva en un punto vacío termina la lista, y un Retroceso quita el número.
+- `` ``` `` al principio de una línea y luego un espacio o un salto de línea abren un bloque para código con números de línea. Para salir: `Esc`, los `` ``` `` de cierre o `Backspace` dos veces en la última línea vacía; `Ctrl+Enter` envía el mensaje desde dentro. `Backspace` en un bloque nuevo y vacío devuelve los `` ``` `` como texto normal. «+» → «Bloque de código» también abre uno, y «Bloques de código en el campo de mensaje» (**Configuración → Apariencia**) los desactiva.
 - `F8` — El siguiente chat que te espera.
 - `Ctrl+Enter` también envía, sea cual sea la tecla elegida en la configuración.
 - `Ctrl+N` crea una sesión en el espacio actual.

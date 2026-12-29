@@ -444,6 +444,7 @@ Altere os atalhos em **Configurações → Atalhos de teclado**. Por padrão:
 
 - `Enter` envia a mensagem ou um esclarecimento para a tarefa atual.
 - `Shift+Enter` insere uma linha. Depois de “1. leite” ela começa com “2. ”, depois de “- leite” com “- ”; uma nova linha em um item vazio encerra a lista, e um Backspace tira o número.
+- `` ``` `` no início de uma linha e depois um espaço ou uma nova linha abrem um bloco para código com números de linha. Para sair: `Esc`, os `` ``` `` de fechamento ou `Backspace` duas vezes na última linha vazia; `Ctrl+Enter` envia a mensagem de dentro do bloco. `Backspace` em um bloco novo e vazio devolve os `` ``` `` como texto comum. “+” → “Bloco de código” também abre um, e “Blocos de código no campo de mensagem” (**Configurações → Aparência**) os desliga.
 - `F8` — Próximo chat que espera por você.
 - `Ctrl+Enter` também envia, seja qual for a tecla escolhida nas configurações.
 - `Ctrl+N` abre uma sessão no espaço atual.

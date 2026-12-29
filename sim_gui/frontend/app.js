@@ -1672,16 +1672,16 @@
     showTab: () => { state.terminalTab = true; renderAgentTray(); } });
   // rpc: which file names in an answer are files of the project (a link only for those); redraw:
   // the answers once that is known.
-  const chatAids = ChatAids.create({ state, t, escape, icon, rpc, redraw: () => renderConversation() });
+  const chatAids = ChatAids.create({ state, t, escape, icon, rpc, redraw: () => renderConversation(), outOfCode: () => codeBlocks.out($("#prompt")) });
   const statsPage = StatsPage.create({ state, rpc, t, escape, icon, formatNumber, plural,
     openTurn: async (chat, message) => {
       closeModal(true);
       if (state.current?.id !== chat) await selectSession(chat);
       if (message) setTimeout(() => revealMessage(message), 80);
     } });
-  const voice = VoiceInput.create({ state, rpc, t, toast, send: () => send() });
+  const voice = VoiceInput.create({ state, rpc, t, toast, send: () => send(), outOfCode: () => codeBlocks.out($("#prompt")) });
   // Code in blocks of its own, in the message field and in the messages sent.
-  const codeBlocks = CodeBlocks.create({ t, icon, escape, plural, popover, closePopover, toast, main: () => $("#prompt"),
+  const codeBlocks = CodeBlocks.create({ t, icon, escape, plural, popover, closePopover, toast, unsay, main: () => $("#prompt"),
     copy: (text) => rpc("copy", { text }).catch((error) => toast(error.message, true)),
     hint: (field) => { if (field.id === "prompt") renderComposerHint(); } });
   codeBlocks.attach($("#prompt"), { marks: true });
@@ -4567,7 +4567,7 @@
   function shortcutSheet() {
     closePopover();
     const keys = controls.shortcutList().filter(([key]) => key).concat([
-      ["Shift+Enter", t("sheetNewLine")], ["Esc", t("sheetEscape")], ["↑ / ↓", t("sheetHistory")],
+      ["Shift+Enter", t("sheetNewLine")], ...(codeBlocks.on() ? [["```", t("codeBlock")]] : []), ["Esc", t("sheetEscape")], ["↑ / ↓", t("sheetHistory")],
       ["1–9", t("sheetOptions")], ["Ctrl+F", t("sheetSettingsSearch")], [t("sheetClickKeys"), t("sheetChoose")],
       ["Ctrl+V", t("sheetPaste")], ["← / →, Delete", t("sheetTabs")],
     ]);

@@ -161,6 +161,18 @@ def test_backspace_twice_on_the_empty_last_line_goes_on_under_the_block(page, ke
     expect(page.locator("#composer-hint")).to_contain_text("отправить")
 
 
+def test_a_press_too_many_does_not_go_back_into_the_code(page, keys):  # noqa: F811
+    open_block(keys, "import os")
+    keys.press("Enter")
+    for _ in range(5):
+        keys.press("Backspace")
+    assert pieces(page) == ["", ["python", "import os"], ""] and caret(page) == ["words", 2, 0, 0]
+    # After any other key it is the way back into it.
+    keys.press("ArrowRight")
+    keys.press("Backspace")
+    assert caret(page) == ["code", 1, 9, 9]
+
+
 def test_an_indent_goes_first_and_two_empty_lines_go_at_once(page, keys):  # noqa: F811
     open_block(keys)
     keys.type("def f():")
@@ -265,6 +277,17 @@ def test_a_long_piece_shows_ten_lines_until_it_is_opened_wide(page, keys):  # no
     assert page.locator(".code-part .code-lines").inner_text().split()[-1] == "30"
 
 
+def test_a_press_beside_the_code_keeps_the_caret_in_it(page, keys):  # noqa: F811
+    open_block(keys, "a = 1\nb = 2\nc = 3")
+    page.locator(".code-part .code-count").click()
+    assert caret(page) == ["code", 1, 17, 17]
+    page.locator(".code-part .code-copy").click()
+    assert caret(page) == ["code", 1, 17, 17]
+    lines = page.locator(".code-part .code-lines")
+    lines.click(position={"x": 12, "y": 9 + 19.2 * 1.5})
+    assert caret(page) == ["code", 1, 6, 6]
+
+
 def test_the_language_is_guessed_and_can_be_said(page, keys):  # noqa: F811
     open_block(keys, "const a = () => 1;")
     name = page.locator(".code-part .code-lang")
@@ -298,8 +321,10 @@ def test_the_cross_takes_it_away_and_two_ways_bring_it_back(page, keys):  # noqa
     whole = pieces(page)
     page.locator(".code-part .code-drop").click()
     assert pieces(page) == ["сверху\nснизу"] and caret(page) == ["words", 0, 6, 6]
+    expect(page.locator("#toasts")).to_contain_text("Блок кода убран")
     keys.press("Control+z")
     assert pieces(page) == whole
+    expect(page.locator("#toasts")).not_to_contain_text("Блок кода убран")
     page.locator(".code-part:not(.gone) .code-drop").click()
     keys.type("!")
     page.locator("#toasts").get_by_role("button", name="Вернуть").click()
@@ -443,6 +468,17 @@ def test_dictated_and_quoted_words_never_break_a_block(page, keys):  # noqa: F81
     assert pieces(page) == ["", ["код", "x = 1"], "сказано"] and caret(page) == ["words", 2, 7, 7]
 
 
+def test_a_quotation_goes_under_the_code_the_caret_is_in(page):  # noqa: F811
+    page.locator('[data-action="session"]').first.click()
+    page.locator("#messages .markdown p").first.wait_for()
+    page.locator("#prompt").click()
+    open_block(page.keyboard, "x = 1")
+    page.evaluate("""() => { const at = document.querySelector('#messages .markdown p'), range = document.createRange(); range.selectNodeContents(at); getSelection().removeAllRanges(); getSelection().addRange(range); }""")
+    page.locator('[data-action="quote-ask"]').click()
+    above, code, under = pieces(page)
+    assert (above, code) == ("", ["код", "x = 1"]) and under.strip().startswith("> ") and caret(page)[:2] == ["words", 2]
+
+
 def test_a_message_sent_before_comes_back_with_its_blocks(page, keys):  # noqa: F811
     chat(page, "первое", "второе\n```python\nx = 1\n```\nконец")
     page.locator("#prompt").click()
@@ -582,6 +618,8 @@ def test_markdown_colours_follow_every_piece_of_words(page):  # noqa: F811
     keys.type("**тоже**")
     page.wait_for_function("document.querySelectorAll('#composer .prompt-mirror .md-strong').length === 2")
     assert page.locator("#composer .prompt-mirror .md-strong").all_text_contents() == ["жирно", "тоже"]
+    # The words themselves are seen once: what the mirror draws, not the field over it.
+    assert page.evaluate("[...document.querySelectorAll('#composer .prompt-field > textarea')].map((area) => getComputedStyle(area).color)") == ["rgba(0, 0, 0, 0)"] * 2
 
 
 def test_the_second_chat_and_a_changed_message_have_blocks_too(page):  # noqa: F811

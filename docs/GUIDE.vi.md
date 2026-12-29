@@ -444,6 +444,7 @@ Thẻ phê duyệt và các nội dung khác do lõi tạo (câu hỏi, thông b
 
 - `Enter` — gửi tin nhắn hoặc nội dung làm rõ cho nhiệm vụ hiện tại.
 - `Shift+Enter` — xuống dòng mới. Sau “1. sữa”, dòng mới bắt đầu bằng “2. ”, sau “- sữa” bằng “- ”; xuống dòng ở mục trống sẽ kết thúc danh sách, và một lần Backspace sẽ bỏ số.
+- Gõ `` ``` `` ở đầu dòng rồi dấu cách hoặc xuống dòng sẽ mở một khối mã có số dòng. Để ra khỏi khối: `Esc`, `` ``` `` đóng hoặc `Backspace` hai lần ở dòng cuối trống; `Ctrl+Enter` gửi tin nhắn ngay từ trong khối. `Backspace` trong khối mới còn trống trả `` ``` `` về văn bản thường. “+” → “Khối mã” cũng mở một khối, còn “Khối mã trong ô nhập” (**Cài đặt → Giao diện**) tắt chúng.
 - `F8` — Cuộc trò chuyện tiếp theo đang chờ bạn.
 - `Ctrl+Enter` cũng gửi, dù phím gửi trong cài đặt là phím nào.
 - `Ctrl+N` — tạo phiên mới trong không gian làm việc hiện tại.

@@ -15,6 +15,11 @@ All notable changes to Workroom Agent are listed here. The format follows
   what was allowed for good in Settings → Permissions; a press takes it back.
 - `Ctrl+Enter` allows on a card and `Ctrl+Backspace` denies, while nothing is written in the message. Telegram and the other
   messengers have the third answer, “Always in this project”, and the console has all of it by digits.
+- **Code in a message stands in a block of its own.** ` ``` ` at the start of a line and a space, or a new line, opens it: its
+  language, numbered lines, ten of them until you open it wide, `Tab` to move code in and out. `Esc`, closing ` ``` ` or
+  `Backspace` twice on the empty last line leads back to the words, and the undo goes through all of it. The model gets ordinary
+  Markdown, a sent message shows the same blocks with a button to copy, and pasted code is offered one. Whoever wants ` ``` ` as
+  words has them back with one `Backspace`, or switches the blocks off (Settings → Appearance).
 - **A list goes on by itself.** `Shift+Enter` after “1. milk” begins the next line with “2. ”, after “- milk” with “- ”; in the
   middle of a list the numbers below move on. A new line in an empty item ends the list, one Backspace takes the number away.
   In the window and in the console, in the digits of your language.

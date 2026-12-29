@@ -57,7 +57,7 @@ window.VoiceInput = (function voiceInput() {
   }
 
   return { wav, resample, create(host) {
-    const { state, rpc, t, toast, send } = host;
+    const { state, rpc, t, toast, send, outOfCode } = host;
     const $ = (selector) => document.querySelector(selector);
     let starting = null; // { check }: the browser is asked for the microphone and has not given it yet
     let take = null; // {stream, context, source, node, chunks, started, timer, check}
@@ -167,6 +167,7 @@ window.VoiceInput = (function voiceInput() {
     function insert(text) {
       const prompt = $("#prompt");
       if (!prompt) return;
+      outOfCode();
       const before = prompt.value.slice(0, prompt.selectionStart), after = prompt.value.slice(prompt.selectionEnd);
       const space = before && !/\s$/.test(before) ? " " : "";
       prompt.value = before + space + text + after;

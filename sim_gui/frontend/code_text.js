@@ -79,7 +79,7 @@ window.CodeText = (() => {
       try { return typeof JSON.parse(code) === "object"; } catch { return /^\s*(?:\[\s*)?\{\s*"[^"\n]+"\s*:/.test(code); }
     }],
     ["dockerfile", /^FROM \S+[\s\S]*^(?:RUN|CMD|COPY|ENTRYPOINT|WORKDIR|ENV) /m],
-    ["cpp", /^\s*#include\s*<(?:iostream|vector|string|map|memory|algorithm)>|\bstd::|^\s*template\s*</m],
+    ["cpp", /^\s*#include\s*<(?:iostream|vector|string|map|memory|algorithm)>|^(?!\s*use ).*\bstd::|^\s*template\s*</m],
     ["c", /^\s*#include\s*[<"]|\bprintf\([^\n]*;/m],
     ["csharp", /^\s*using [A-Z][\w.]*;|^\s*namespace [A-Z]|\bConsole\.\w+\(/m],
     ["java", /^\s*import (?:static )?(?:java|javax|org|com)\.|\bSystem\.out\.|\bpublic (?:static |final |abstract )*(?:class|interface|enum|void)\b/m],
@@ -90,7 +90,7 @@ window.CodeText = (() => {
     ["python", /^\s*(?:(?:async )?def \w+\s*\([^\n]*(?::|,|\()\s*(?:#.*)?$|class \w+[^{;\n]*:\s*$|from [\w.]+ import |import \w[\w.]*(?: as \w+)?(?:, \w[\w.]*)*\s*$|(?:if|elif|for|while|with|try|except|else)\b[^{;\n]*:\s*(?:#.*)?$|print\()/m],
     ["sql", /^\s*(?:select\b[\s\S]*\bfrom\b|insert into\b|update \S+\s+set\b|delete from\b|(?:create|alter|drop) (?:table|index|view|database)\b)/im],
     ["typescript", /^\s*(?:export )?(?:interface \w+[^\n]*\{|type \w+(?:<[^>\n]*>)? =)|[\w)\]?]: (?:string|number|boolean|void|unknown|any|Promise<|Record<)/m],
-    ["ruby", (code) => /^\s*(?:def \w+|class [A-Z]\w*|module [A-Z]\w*|\w+.* do(?: \|[^|\n]*\|)?)[^\n:{]*$/m.test(code) && /^\s*end\s*$/m.test(code)],
+    ["ruby", (code) => /^\s*(?:def \w+|class [A-Z]\w*|module [A-Z]\w*|\S.* do(?: \|[^|\n]*\|)?)[^\n:{]*$/m.test(code) && /^\s*end\s*$/m.test(code)],
     ["javascript", /\b(?:const|let|var) [\w$[{][^\n]*=|\bfunction\b\s*\*?\s*[\w$]*\s*\(|=>|\brequire\(|^\s*(?:import|export)\b[^\n]*['"]|\bconsole\.\w+\(|\bdocument\.\w+/m],
     ["css", /^\s*[.#@:*\w][^\n{};]*\{\s*(?:\n\s*)?(?:\/\*[^\n]*\*\/\s*)?[\w-]+\s*:\s*[^;{}\n]+;/m],
     ["powershell", /^\s*(?:\$\w+\s*=|(?:Get|Set|New|Remove|Start|Stop|Write|Invoke|Test|Select|Where|ForEach|Import|Export)-[A-Z]\w+)|\$env:\w/m],
@@ -106,19 +106,22 @@ window.CodeText = (() => {
 
   const LETTERS = /[^\u0000-\u02ff\u2000-\u2bff]/; // of an alphabet that programs are not written in
   const WORD = /^\s*(?:import|from|def|class|function|func|fn|fun|const|let|var|val|return|if|elif|else|for|foreach|while|try|except|finally|catch|switch|case|public|private|protected|static|package|using|namespace|struct|enum|interface|type|async|await|export|with|raise|throw|yield|select|insert|update|where|join|begin|end)\b/i;
+  const ENDS = /^\s*(?:end|done|fi|esac|else|pass|break;?|continue;?)\s*$/;
+  const QUERY = /^\s*(?:SELECT|FROM|WHERE|JOIN|LEFT JOIN|INNER JOIN|ORDER BY|GROUP BY|HAVING|LIMIT|INSERT INTO|VALUES|UPDATE|SET|DELETE FROM|CREATE|ALTER|DROP)\s*[\w(*"`]/;
+  const CHANGE = /^(?:diff --git |index [0-9a-f]{7}|@@ -\d|(?:---|\+\+\+) [ab]\/)/;
   const TOOL = /^\s*(?:\$ |(?:sudo|npm|npx|yarn|pnpm|pip3?|uv|git|docker|curl|wget|cargo|brew|apt|apt-get|cd|mkdir|chmod) [\w./-])/;
   function codey(line) {
     const bare = line.replace(/(["'`]).*?\1|(?:^|\s)\/\/.*$|(?:^|\s)#.*$/g, "''"); // without its texts and remarks
     if (/^\s*(?:[-*•–—] |\d+[.)] )/.test(line) || LETTERS.test(bare)) return false;
-    if (/^\s*(?:\/\/|\/\*|\*\/|#include|#!|@\w+|<\/?[a-z!][^>]*>|[{}()[\]]+[;,]?\s*$|"[^"\n]+"\s*:\s*\S)/.test(line) || TOOL.test(line)) return true;
+    if (/^\s*(?:\/\/|\/\*|\*\/|#include|#!|@\w+|<\?php|<\/?[a-z!][^>]*>|[{}()[\]]+[;,]?\s*$|"[^"\n]+"\s*:\s*\S)/.test(line) || [TOOL, ENDS, QUERY, CHANGE].some((one) => one.test(line))) return true;
     if (/[;{}]\s*$/.test(bare) && /[=().[\]<>:]|^\s*(?:return|break|continue|\})/.test(bare)) return true;
     if (WORD.test(line) && !/[.!?]\s*$/.test(bare) && /[=(){}[\]]|:\s*$|^\s*(?:return|from|import) [\w.]+(?:\s*$| import )/.test(bare)) return true;
     return /^\s*[\w$.[\]]+\s*(?:[-+*/|&:]?=|=>)\s*\S/.test(bare) || /^\s*[\w$.]+\([^)]*\)\s*[;:,{]?\s*$/.test(bare) || /^\s{2,}[\w$.]+\s*[({[]/.test(bare);
   }
-  /* Whether pasted words are code: lines enough of it, and half of them at the least. */
+  /* Whether pasted words are code: more than two lines, and half of them look so; a fifth is enough where the whole has the signs of a language. */
   function looksLikeCode(text) {
     const lines = text.split("\n").filter((line) => line.trim()).slice(0, 400), found = lines.filter(codey).length;
-    return lines.length > 2 && found > 1 && found * 2 >= lines.length;
+    return lines.length > 2 && ((found > 1 && found * 2 >= lines.length) || (found * 5 >= lines.length && !!guess(text)));
   }
   return { FENCE, FENCED, LANGS, split, inFence, closes, around, named, langOf, guess, looksLikeCode };
 })();

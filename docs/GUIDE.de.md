@@ -444,6 +444,7 @@ Tastenkürzel ändern Sie in **Einstellungen → Tastenkürzel**. Standard:
 
 - `Enter` sendet eine Nachricht oder eine Ergänzung zur laufenden Aufgabe.
 - `Shift+Enter` fügt eine Zeile ein. Nach „1. Milch“ beginnt sie mit „2. “, nach „- Milch“ mit „- “; eine neue Zeile in einem leeren Punkt beendet die Liste, und eine Rücktaste nimmt die Zahl weg.
+- `` ``` `` am Zeilenanfang und danach ein Leerzeichen oder eine neue Zeile öffnen einen Block für Code mit Zeilennummern. Hinaus führen `Esc`, schließende `` ``` `` oder zweimal `Backspace` in der leeren letzten Zeile; `Ctrl+Enter` sendet die Nachricht direkt aus dem Block. `Backspace` in einem neuen, leeren Block macht `` ``` `` wieder zu normalem Text. Auch „+“ → „Codeblock“ öffnet einen Block, und „Codeblöcke im Eingabefeld“ (**Einstellungen → Darstellung**) schaltet sie aus.
 - `F8` — Nächster Chat, der auf Sie wartet.
 - `Ctrl+Enter` sendet ebenfalls, egal welche Taste in den Einstellungen steht.
 - `Ctrl+N` startet eine Sitzung im aktuellen Arbeitsbereich.

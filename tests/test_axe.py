@@ -16,6 +16,7 @@ import test_locks_page
 import test_secrets_page
 import test_shown_page
 from test_accessibility import PALE_HINTS
+from test_code_blocks import chat, open_block, paste
 from test_devices_page import machine
 from test_devices_page import tab as devices  # noqa: F401 (fixture)
 from test_finding_page import ORDER
@@ -62,6 +63,8 @@ EDGES = r"""() => {
   for (const field of document.querySelectorAll('input:not([type=hidden], [type=checkbox], [type=radio], [type=range], [type=file]), textarea, .inline-select-trigger, select')) {
     const box = field.getBoundingClientRect(), style = getComputedStyle(field);
     if (!box.width || !box.height || style.visibility === 'hidden' || field.closest('[aria-hidden=true], [inert]')) continue;
+    // A message in pieces is one field: its words have the frame that goes round all of them, however high it is.
+    if (!field.matches('.code-area') && field.closest('.composer .prompt-parts.has-code')) continue;
     let best = 0;
     for (let at = field, up = 0; at && up < 4 && at.offsetHeight <= box.height + 160; at = at.parentElement, up++) {
       const own = getComputedStyle(at);
@@ -203,6 +206,27 @@ def test_the_chat_and_its_windows(page, theme, seen):  # noqa: F811
         page.keyboard.press("Escape")
         expect(page.locator(".modal")).to_have_count(0)
     seen.setdefault("chat", set()).update(walk.settle(theme))
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_code_in_a_message(page, theme, seen):  # noqa: F811
+    dress(page, theme)
+    walk = Walk(page)
+    code = "\n".join(f"line_{n} = call({n})" for n in range(30))
+    chat(page, f"Вот:\n```python\n{code}\n```\nчто не так?")
+    page.locator("#prompt").click()
+    page.keyboard.insert_text("Смотри:")
+    page.keyboard.press("Shift+Enter")
+    open_block(page.keyboard, code)
+    walk.look("a message with code, being written and sent")
+    page.locator(".code-part .code-lang").first.click()
+    walk.look("menu: the language of the code")
+    page.keyboard.press("Escape")
+    page.evaluate("document.querySelector('#prompt').value = ''")
+    page.locator("#prompt").click()
+    paste(page, "def pay(cart):\n    total = cart.total()\n    return total")
+    walk.look("pasted code, offered a block")
+    seen.setdefault("code in a message", set()).update(walk.settle(theme))
 
 
 @pytest.mark.parametrize("theme", ["light", "dark"])

@@ -320,6 +320,10 @@ code {
 ::-webkit-scrollbar-thumb:hover {
   background: var(--subtle);
 }
+/* Where two of them meet: white by itself. */
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
 .hidden {
   display: none !important;
 }
@@ -1698,12 +1702,14 @@ code {
 .prompt-field.md-live .prompt-mirror {
   display: block;
 }
+.prompt-field.md-live #prompt,
 .prompt-field.md-live > textarea {
   position: relative;
   z-index: 1;
   color: transparent;
   caret-color: var(--composer-text, var(--ink));
 }
+.prompt-field.md-live #prompt::selection,
 .prompt-field.md-live > textarea::selection {
   color: transparent;
   background: color-mix(in srgb, var(--accent) 30%, transparent);
@@ -1771,7 +1777,6 @@ code {
   max-height: min(560px, calc(52vh / var(--ui-zoom, 1)));
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
   padding: 13px 0 5px;
 }
 .prompt-parts.has-code:has(.code-part.wide) {
@@ -1844,6 +1849,7 @@ code {
   text-align: left;
 }
 .prompt-parts .code-part {
+  border-color: var(--code-block-border, var(--field-line)); /* a field of its own: its edge is seen */
   animation: code-opens 0.14s ease-out;
 }
 @keyframes code-opens {
@@ -1916,7 +1922,7 @@ code {
   overflow: hidden;
   border-right: 1px solid var(--code-block-border, var(--line));
   background: color-mix(in srgb, var(--ink) 6%, transparent);
-  color: var(--subtle);
+  color: var(--muted);
   font-family: var(--font-code);
   font-size: calc(10.5px * var(--text-scale, 1));
   font-variant-numeric: tabular-nums;
@@ -1938,7 +1944,6 @@ code {
   margin: 0;
   padding: 9px 13px;
   overflow: auto;
-  scrollbar-width: thin;
   resize: none;
   border: 0;
   border-radius: 0;
@@ -2027,7 +2032,9 @@ code {
 }
 .code-part.sent.folded .code-row {
   max-height: calc(var(--code-line) * var(--shown) + 9px);
-  overflow: hidden;
+}
+.code-part.sent.folded .code-area {
+  overflow: hidden; /* what is folded is not scrolled past its numbers */
 }
 
 /* When the switches on the left do not fit beside the model and the send button (a narrow window,

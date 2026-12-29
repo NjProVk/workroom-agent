@@ -444,6 +444,7 @@ Skróty zmienisz w **Ustawienia → Skróty klawiszowe**. Domyślnie:
 
 - `Enter` wysyła wiadomość lub uzupełnienie bieżącego zadania.
 - `Shift+Enter` wstawia nowy wiersz. Po „1. mleko” zaczyna się on od „2. ”, po „- mleko” od „- ”; nowy wiersz w pustym punkcie kończy listę, a jeden Backspace usuwa numer.
+- `` ``` `` na początku wiersza, a po nich spacja lub nowy wiersz, otwierają blok na kod z numerami wierszy. Wyjście: `Esc`, zamykające `` ``` `` albo dwa razy `Backspace` w pustym ostatnim wierszu; `Ctrl+Enter` wysyła wiadomość prosto z bloku. `Backspace` w nowym, pustym bloku przywraca `` ``` `` jako zwykły tekst. Blok otwiera też „+” → „Blok kodu”, a wyłącza je „Bloki kodu w polu wiadomości” (**Ustawienia → Wygląd**).
 - `F8` — Następny czat, który na ciebie czeka.
 - `Ctrl+Enter` też wysyła, niezależnie od klawisza wybranego w ustawieniach.
 - `Ctrl+N` tworzy nową sesję w bieżącym obszarze.

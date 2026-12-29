@@ -444,6 +444,7 @@ Modifiez les combinaisons dans **Paramètres → Raccourcis clavier**. Par défa
 
 - `Enter` envoie un message ou une précision sur la tâche actuelle.
 - `Shift+Enter` insère une nouvelle ligne. Après « 1. lait », elle commence par « 2. », après « - lait » par « - » ; une nouvelle ligne dans un élément vide termine la liste, et un seul Retour arrière enlève le numéro.
+- `` ``` `` en début de ligne, puis une espace ou un saut de ligne, ouvrent un bloc pour le code avec les numéros de ligne. Pour en sortir : `Esc`, les `` ``` `` de fermeture ou deux fois `Backspace` sur la dernière ligne vide ; `Ctrl+Enter` envoie le message depuis le bloc. `Backspace` dans un bloc nouveau et vide rend les `` ``` `` en texte simple. « + » → « Bloc de code » en ouvre un aussi, et « Blocs de code dans la zone de saisie » (**Paramètres → Apparence**) les désactive.
 - `F8` — La discussion suivante qui vous attend.
 - `Ctrl+Enter` envoie aussi, quelle que soit la touche choisie dans les paramètres.
 - `Ctrl+N` ouvre une nouvelle session dans l’espace courant.

@@ -74,7 +74,7 @@ window.ChatAids = (function chatAids() {
   }
 
   return { pathOf, linkPaths, over, create(host) {
-    const { state, t, escape, icon } = host;
+    const { state, t, escape, icon, outOfCode } = host;
     const $ = (selector) => document.querySelector(selector);
     const on = (key) => state.settings[key] !== false;
 
@@ -117,6 +117,7 @@ window.ChatAids = (function chatAids() {
       if (!text) return;
       const prompt = $("#prompt");
       if (!prompt) return;
+      outOfCode();
       const block = text.split(/\r?\n/).map((line) => "> " + line).join("\n") + "\n\n";
       const before = prompt.value.slice(0, prompt.selectionStart), after = prompt.value.slice(prompt.selectionEnd);
       const lead = before && !before.endsWith("\n\n") ? (before.endsWith("\n") ? "\n" : "\n\n") : "";

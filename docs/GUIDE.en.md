@@ -444,6 +444,7 @@ Change shortcuts in **Settings → Keyboard shortcuts**. Defaults:
 
 - `Enter` sends the message or a clarification for the current task.
 - `Shift+Enter` inserts a new line. After “1. milk” it begins with “2. ”, after “- milk” with “- ”; a new line in an empty item ends the list, and one Backspace takes the number away.
+- `` ``` `` at the start of a line, then a space or a new line, opens a block for code with numbered lines. `Esc`, closing `` ``` `` or `Backspace` twice on the empty last line leads out of it; `Ctrl+Enter` sends the message from inside. `Backspace` in a new, empty block gives the `` ``` `` back as plain text. “+” → “Code block” opens one too, and “Code blocks in the prompt box” (**Settings → Appearance**) switches them off.
 - `F8` — The next chat that waits for you.
 - `Ctrl+Enter` sends as well, whichever key you chose for sending.
 - `Ctrl+N` starts a new session in the current workspace.
