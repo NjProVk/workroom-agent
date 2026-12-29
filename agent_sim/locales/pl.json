@@ -181,7 +181,7 @@
   "refused.key": "Serwer modelu nie przyjął klucza",
   "refused.access": "Serwer modelu odmówił dostępu: być może ten klucz nie ma prawa do modelu",
   "refused.model": "Serwer nie ma takiego modelu. Wybierz inny",
-  "refused.companies": "Żadna firma z tym modelem na OpenRouter nie spełnia zasady przechowywania (openrouter_zdr). Wybierz inny model albo wyłącz zasadę",
+  "refused.companies": "Żadna firma z tym modelem na OpenRouter nie spełnia zasad dotyczących danych: openrouter_zdr tutaj albo ustawień prywatności na openrouter.ai. Wybierz inny model albo zmień zasadę",
   "refused.path": "Pod tym adresem jest serwer, ale model tam nie odpowiada. Często na końcu adresu brakuje /v1",
   "refused.web_page": "Pod tym adresem odpowiada zwykła strona internetowa, a nie serwer modelu. Sprawdź adres połączenia",
   "refused.nothing": "Serwer odpowiedział, ale nie tak, jak odpowiada model. Sprawdź adres połączenia",

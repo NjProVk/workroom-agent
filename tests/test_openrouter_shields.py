@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gzip
 import json
+from pathlib import Path
 import time
 from types import SimpleNamespace as Values
 
@@ -17,6 +18,7 @@ from sim_gui.services import connections, external_models, openrouter_privacy, r
 from sim_gui.services.settings import PROFILE_KEYS, Settings
 from test_qt_bridge import bridge_with_chat, spin_until
 
+ROOT = Path(__file__).resolve().parents[1]
 ROUTER = "https://openrouter.ai/api/v1"
 OWN = {"ollama_host": ROUTER, "api_provider": "openrouter", "model": "a/one", "openrouter_order": ["z-ai"], "openrouter_fallbacks": False, "openrouter_zdr": True}
 
@@ -85,7 +87,7 @@ def test_the_library_asks_for_vectors_by_the_same_rule(tmp_path, monkeypatch):
     try:
         def asked(**values):
             bridge.settings.values.update(values)
-            bridge.library.embed(["a refund"])
+            bridge.library.embed(bridge.library.embedder(), ["a refund"])
             return sent[-1].get("provider")
         assert asked() == {"zdr": True} and sent[-1]["model"] == "a/embed" and sent[-1]["input"] == ["a refund"]
         assert asked(library_embed_url="http://127.0.0.1:8081/v1") is None  # no other server knows the word
@@ -128,6 +130,15 @@ def test_nobody_left_to_ask_is_no_missing_model(tmp_path, text):
         assert bridge.server_wait.refused(session, text) is False and "server" not in session
     finally:
         bridge.close()
+
+
+def test_the_refusal_names_both_places_a_rule_may_stand_in():
+    """OpenRouter says the same when the rule is not the app's, but one of the account's privacy settings there."""
+    theirs = "Error code: 404 - {'error': {'message': 'No endpoints found matching your data policy (Paid model training). Configure: https://openrouter.ai/settings/privacy', 'code': 404}}"
+    assert refusals.key_of(theirs) == "modelNoCompany"
+    for folder, key in (("sim_gui/frontend/locales", "modelNoCompany"), ("agent_sim/locales", "refused.companies")):
+        for path in sorted((ROOT / folder).glob("*.json")):
+            assert "openrouter.ai" in json.loads(path.read_text(encoding="utf-8"))[key], path
 
 
 def test_the_fallback_does_not_lift_the_rule_of_the_chat(tmp_path):

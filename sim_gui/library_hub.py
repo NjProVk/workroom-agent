@@ -81,9 +81,9 @@ class LibraryHub(QObject):
             key = next((keys[row["id"]] for row in rows if keys.get(row["id"])), "")
         return url, model, key
 
-    def embed(self, texts: list[str], timeout=120) -> list[list[float]]:
+    def embed(self, embedder, texts: list[str], timeout=120) -> list[list[float]]:
         """The vectors, from the address the user named. The words of the documents go there: at OpenRouter by the rule for its companies."""
-        url, model, key = self.embedder()
+        url, model, key = embedder
         quiet = "openrouter.ai" in url.lower() and self.bridge.settings.zdr_for(url)
         return library.embed(url, model, key, texts, timeout=timeout, **({"provider": {"zdr": True}} if quiet else {}))
 
@@ -294,7 +294,7 @@ class LibraryHub(QObject):
                 self.errors.pop(folder, None)
                 return
             try:
-                found = self.embed([(row["heading"] + "\n" if row["heading"] else "") + row["text"] for row in rows])
+                found = self.embed(embedder, [(row["heading"] + "\n" if row["heading"] else "") + row["text"] for row in rows])
             except ValueError as exc:
                 self.errors[folder] = str(exc)[:300]
                 return
@@ -342,7 +342,7 @@ class LibraryHub(QObject):
         by_meaning = []
         if embedder is not None:
             try:
-                by_meaning = shelf.by_vector(self.embed([query], timeout=40)[0], embedder[1], limit * 2)
+                by_meaning = shelf.by_vector(self.embed(embedder, [query], timeout=40)[0], embedder[1], limit * 2)
             except ValueError as exc:
                 self.errors[str(Path(folder).resolve())] = str(exc)[:300]
                 if not by_words:

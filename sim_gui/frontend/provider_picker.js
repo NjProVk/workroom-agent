@@ -4,11 +4,12 @@
    are asked that keep nothing. One picker for the chat's own model (openrouter.js) and for each of the
    other models (external.js); each says through its binding where the choice is kept.
 
-   A binding: { id, model(), row(), capture(), request(), mark(key) }
+   A binding: { id, model(), row(), capture(), request(), mark(key), others() }
      row       the object that holds openrouter_order, openrouter_fallbacks and openrouter_zdr
      capture   takes the page's fields into the draft, before a part of the page is drawn anew
      request   what else the app needs to ask OpenRouter (an other model's own key)
-     mark      what says that one of the two choices is not as it comes */
+     mark      what says that one of the two choices is not as it comes
+     others    the other models that are asked without the rule "only those who keep nothing" */
 window.ProviderPicker = (function providerPicker() {
   "use strict";
   const TAG = /^[a-z0-9][a-z0-9._/-]{0,80}$/;
@@ -101,13 +102,15 @@ window.ProviderPicker = (function providerPicker() {
         `${(value === "on") === only ? " checked" : ""}><span${value === "on" ? " data-label" : ""}>${escape(t(label))}</span></label>`;
       const chosen = order(binding).map((tag) => endpoints.find((one) => one.tag === tag)).filter((one) => one?.rule), barred = chosen.filter((one) => !fits(one.rule));
       const nobody = only && ruled && !endpoints.some((one) => fits(one.rule));
-      const names = new Intl.ListFormat(state.settings.language || "en", { type: "conjunction" }).format([...new Set(barred.map((one) => one.name))]);
+      const listed = (rows) => new Intl.ListFormat(state.settings.language || "en", { type: "conjunction" }).format([...new Set(rows.map((one) => one.name || one.model || one.tag))]);
       const wrong = nobody ? t("orAskNobody") : !only || !barred.length ? ""
-        : barred.length === order(binding).length && row.openrouter_fallbacks === false ? t("orAskAllBarred") : t("orAskBarred").replace("{names}", names);
+        : barred.length === order(binding).length && row.openrouter_fallbacks === false ? t("orAskAllBarred") : t("orAskBarred").replace("{names}", listed(barred));
+      const others = only ? binding.others?.() || [] : [];
       return `<div class="pp-fallbacks pp-asking" role="radiogroup" aria-label="${escape(t("orAskWhom"))}">` +
         `<span class="pp-order-label">${escape(t("orAskWhom"))}</span>${way("off", "orAskAny")}${way("on", "orAskNone")}` +
         `<small><span data-help>${escape(t("orAskParam")).replace("{name}", "<code>zdr</code>")}</span>${endpoints.some((one) => one.rule?.state === "safety") ? " " + escape(t("orAskSafety")) : ""}</small>` +
-        `${binding.mark?.("openrouter_zdr") || ""}${wrong ? `<p class="pp-wrong" role="status">${escape(wrong)}</p>` : ""}</div>`;
+        `${binding.mark?.("openrouter_zdr") || ""}${wrong ? `<p class="pp-wrong" role="status">${escape(wrong)}</p>` : ""}` +
+        `${others.length ? `<p class="pp-others">${escape(t("orAskOthers").replace("{names}", listed(others)))} <button type="button" class="link-button" data-pp-zdr-all>${escape(t("orAskOthersToo"))}</button></p>` : ""}</div>`;
     }
 
     function rowsShown(id, endpoints) {
@@ -363,6 +366,11 @@ window.ProviderPicker = (function providerPicker() {
           showCard(id, tag, !event.detail); // pressed by a key or a screen reader, not by a pointer
           if (card) card.open = true;
         }
+      } else if (hit("data-pp-zdr-all")) {
+        for (const row of bindings.get(id).others()) row.openrouter_zdr = true;
+        state.settingsTouched = true;
+        draw(id);
+        rootOf(id).querySelector('[data-pp-zdr="on"]').focus({ preventScroll: true });
       } else if (hit("data-pp-remove")) toggle(id, hit("data-pp-remove").dataset.ppRemove, false);
       else if (hit("data-pp-clear")) choose(id, []);
       else if (hit("data-pp-add")) add(id, hit("data-pp-add").dataset.ppAdd);

@@ -181,7 +181,7 @@
   "refused.key": "The model server did not accept the key",
   "refused.access": "The model server refused access: this key may not be allowed to use the model",
   "refused.model": "The server has no such model. Choose another one",
-  "refused.companies": "No company that serves this model on OpenRouter fits the rule for what they keep (openrouter_zdr). Choose another model or switch the rule off",
+  "refused.companies": "No company with this model on OpenRouter fits the data rules: openrouter_zdr here, or the privacy settings on openrouter.ai. Choose another model or change the rule",
   "refused.path": "There is a server at this address, but no model answers there. Often /v1 is missing at the end of the address",
   "refused.web_page": "A web page answers at this address, not a model server. Check the address of the connection",
   "refused.nothing": "The server answered, but not the way a model does. Check the address of the connection",

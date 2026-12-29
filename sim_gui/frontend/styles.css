@@ -6754,8 +6754,7 @@ td.pp-company {
   height: 15px;
   color: var(--accent);
 }
-:root[data-theme="dark"] .pp-sign,
-:root[data-theme="dark"] .pp-wrong {
+:root[data-theme="dark"] :is(.pp-sign, .pp-wrong, .pp-others) {
   --keeps: #e2a94c;
 }
 .pp-sign.keeps {
@@ -6796,7 +6795,8 @@ td.pp-company {
 .pp-chip.barred > span {
   text-decoration: line-through;
 }
-.pp-wrong {
+.pp-wrong,
+.pp-others {
   --keeps: #8f620c;
   margin: 5px 0 0;
   color: var(--keeps);

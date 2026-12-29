@@ -234,7 +234,8 @@ def test_the_companies_behind_a_model(page, theme, seen):  # noqa: F811
     from test_openrouter_shields_page import ROWS, RULES, opened, shield
     dress(page, theme)
     walk = Walk(page)
-    opened(page, [*ROWS, {**ROWS[0], "tag": "calm/fp8/eu"}], {**RULES, "calm/fp8/eu": RULES["calm/fp8"]})
+    helper = {"id": "one", "name": "Helper", "model": "a/b", "api_provider": "openrouter", "host": "https://openrouter.ai/api/v1", "access": "read"}
+    opened(page, [*ROWS, {**ROWS[0], "tag": "calm/fp8/eu"}], {**RULES, "calm/fp8/eu": RULES["calm/fp8"]}, external_agents=[helper])
     shield(page, "keeper").click()
     walk.look("the companies: a card")
     for tag in ("keeper", "calm/fp8"):

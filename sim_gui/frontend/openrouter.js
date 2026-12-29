@@ -13,7 +13,9 @@ window.OpenRouterSettings = (function openRouterSettings() {
     }
     /* The model as typed in its field (the draft until the field is left, or when it is not on screen). */
     const model = () => String(document.querySelector('[data-setting="model"]')?.value ?? state.settingsDraft.model ?? "").trim();
-    const binding = { id: "main", model, row: () => state.settingsDraft, capture: captureSettings,
+    // The other models that go to OpenRouter by a choice of their own (Settings -> Other models), and any company may get.
+    const others = () => (state.settingsDraft.external_agents || []).filter((row) => !row.openrouter_zdr && active({ api_provider: row.api_provider, ollama_host: row.host }));
+    const binding = { id: "main", model, others, row: () => state.settingsDraft, capture: captureSettings,
       mark: (key) => changedMark(key, key === "openrouter_zdr" ? !!state.settingsDraft[key] : state.settingsDraft[key] !== false) };
 
     /* What a chat would have cost with this model, wherever it runs (what_if.js). */

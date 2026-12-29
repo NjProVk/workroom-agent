@@ -181,7 +181,7 @@
   "refused.key": "모델 서버가 키를 받아들이지 않았습니다",
   "refused.access": "모델 서버가 접근을 거부했습니다. 이 키로는 해당 모델을 쓸 수 없을 수 있습니다",
   "refused.model": "서버에 해당 모델이 없습니다. 다른 모델을 선택하세요",
-  "refused.companies": "OpenRouter에서 이 모델을 제공하는 회사 중 보관 규칙(openrouter_zdr)에 맞는 곳이 없습니다. 다른 모델을 선택하거나 규칙을 끄세요",
+  "refused.companies": "OpenRouter에서 이 모델을 제공하는 회사 중 데이터 규칙에 맞는 곳이 없습니다: 여기의 openrouter_zdr 또는 openrouter.ai의 개인정보 설정. 다른 모델을 선택하거나 규칙을 바꾸세요",
   "refused.path": "이 주소에 서버는 있지만 모델이 응답하지 않습니다. 주소 끝에 /v1이 빠진 경우가 많습니다",
   "refused.web_page": "이 주소에서는 모델 서버가 아니라 일반 웹 페이지가 응답합니다. 연결 주소를 확인하세요",
   "refused.nothing": "서버가 응답했지만 모델의 응답 형식이 아닙니다. 연결 주소를 확인하세요",

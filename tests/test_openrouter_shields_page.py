@@ -226,6 +226,22 @@ def test_an_other_model_begins_with_the_rule_of_the_chat(page):  # noqa: F811
     assert kept["external_agents"][-1]["openrouter_zdr"] is False and kept.get("openrouter_zdr", True) is True
 
 
+def test_other_models_without_the_rule_are_named_and_get_it_in_one_press(page):  # noqa: F811
+    """They go to OpenRouter too, with a choice of their own, which nobody remembers on this page."""
+    model = {"model": "a/b", "api_provider": "auto", "host": "https://openrouter.ai/api/v1", "access": "read"}
+    setting(page, external_agents=[{**model, "id": "one", "name": "Helper"}, {**model, "id": "two", "name": "Judge", "openrouter_zdr": True},
+                                   {**model, "id": "three", "name": "Mine", "host": "http://127.0.0.1:8080/v1"}, {**model, "id": "four", "name": "Painter"}])
+    opened(page)
+    others = page.locator(".pp-others")
+    expect(others).to_have_count(0)
+    page.locator('[data-pp-zdr="on"]').check()
+    expect(others).to_contain_text("Другие модели на OpenRouter всё ещё спрашивают любые компании: Helper и Painter.")
+    others.locator("button").click()
+    expect(others).to_have_count(0)
+    expect(page.locator('[data-pp-zdr="on"]')).to_be_focused()
+    assert [(row["name"], bool(row.get("openrouter_zdr"))) for row in saved(page)["external_agents"]] == [("Helper", True), ("Judge", True), ("Mine", False), ("Painter", True)]
+
+
 def test_the_rule_is_found_by_the_words_people_use(page):  # noqa: F811
     setting(page, api_provider="openrouter", model=MODEL)
     page.evaluate("([rows, rules]) => { window.__fixtureOpenRouter = rows; window.__fixtureRules = rules; }", [ROWS, RULES])
