@@ -48,6 +48,8 @@ def test_accept_edits_asks_before_changing_anything_inside_git(project):
         hook = "--- /dev/null\n+++ b/.git/hooks/pre-commit\n@@ -0,0 +1 @@\n+run\n"
         assert check_tool_permission("apply_patch", {"patch": hook}).behavior == "ask"
         assert check_tool_permission("edit_file", {"path": "src/app.py"}).behavior == "allow"
+        # With a HEAD and a config in it any folder is a repository to git.
+        assert check_tool_permission("write_file", {"path": "docs/HEAD"}).behavior == "ask" and check_tool_permission("write_file", {"path": "src/head.py"}).behavior == "allow"
     # Full access stays full access, and the user's own allow rule still counts.
     with isolated_permissions(PermissionContext(mode="bypassPermissions")):
         assert check_tool_permission("edit_file", {"path": ".git/config"}).behavior == "allow"

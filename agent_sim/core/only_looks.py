@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import re
+import subprocess
 from pathlib import Path
 from typing import Any, Iterable, List, Optional
 
@@ -17,7 +18,8 @@ WINDOWS = os.name == "nt"
 
 WORD = re.compile(r"""(-{1,2}[\w-]+[=:])?(?:"([^"]*)"|'([^']*)')|[^\s"']+""")
 # A dash or a quote that a shell takes for its own though it is another sign, a sign that is not written, a variable of cmd.
-ODD = re.compile("[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f-\\xa0\\u1680\\u2000-\\u200f\\u2010-\\u201f\\u2028-\\u202f\\u205f-\\u206f\\u2212\\u3000\\ufeff]|%\\w+%")
+# \uff02 is made a real quote on the way to an older program of Windows.
+ODD = re.compile("[\\uff02\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f-\\xa0\\u1680\\u2000-\\u200f\\u2010-\\u201f\\u2028-\\u202f\\u205f-\\u206f\\u2212\\u3000\\ufeff]|%\\w+%")
 
 GOES = {"cd", "chdir", "sl", "set-location"}
 MOVES = GOES | {"pushd", "popd", "push-location", "pop-location"}
@@ -45,6 +47,11 @@ GIT_LISTS = {"branch": re.compile(r"-(?:[arv]+|-(?:all|remotes|verbose|show-curr
 LISTS = re.compile("-l|" + lists)
 GIT_O = {"--oneline", "--ours", "--others", "--or", "--only-matching", "--objects", "--object-only"}  # any other long key that begins so may be --output, cut short
 
+# Settings of a repository that name programs git starts while it looks. The user's own (global) ones are the user's word.
+RUNS = re.compile(r"core\.(?:fsmonitor|sshcommand|gitproxy|askpass|alternaterefscommand)|diff\.(?:.+\.)?(?:external|command|textconv)|filter\..+\.(?:clean|smudge|process)"
+                  r"|gpg\.(?:.+\.)?(?:program|defaultkeycommand)|hook\..+|remote\..+\.(?:vcs|uploadpack)|protocol\..+", re.I | re.S)
+NO_PROGRAM = re.compile(r"|true|false|yes|no|on|off|[01]|git-lfs [\w% .-]+", re.I)
+
 SORT = re.compile(r"-(?:[bdfgiMhnRrVuzcC]+|k?[\d.,]+[bdfgiMhnRrV]*|k|t.?|-(?:reverse|numeric-sort|general-numeric-sort|human-numeric-sort|version-sort|unique|ignore-case|ignore-leading-blanks|stable"
                   r"|key=[\w.,]+|field-separator=.)|(?:Descending|Unique|Property|CaseSensitive|Stable|Top|Bottom))", re.S)
 UNIQ = re.compile(r"-(?:[cdDuiz]+|[fsw]\d*|\d+|-(?:count|repeated|unique|ignore-case|zero-terminated|(?:skip-fields|skip-chars|check-chars)=\d+))")
@@ -53,10 +60,10 @@ SED = re.compile(r"\d+(?:,\+?\d+)?p")
 FILE = re.compile(r"-(?:[bikLNhsz]+|-(?:brief|mime|mime-type|mime-encoding|dereference))")
 FINDSTR = re.compile(r"/(?:[bdefilmnoprsvx]{1,12}|c:.*|off(?:line)?)", re.I | re.S)
 TREE = re.compile(r"-(?:[adfilpsughDFNqxJXC]+|[LIP]|-(?:dirsfirst|noreport|gitignore|prune|du|si|matchdirs|ignore-case|filelimit=\d+))|/[afAF]")
-VERSION = {"--version": None, "-version": {"java", "javac"}, "version": {"go"}, "-V": {"python", "python3", "py", "cargo", "rustc", "ruby", "tsc"},
-           "-v": {"node", "npm", "pnpm", "yarn", "tsc", "ruby", "php", "perl"}}
-PROGRAMS = {"python", "python3", "py", "node", "npm", "npx", "pnpm", "yarn", "bun", "deno", "cargo", "rustc", "rustup", "go", "java", "javac", "dotnet", "gcc", "g++", "clang", "cmake", "make", "git", "php",
-            "ruby", "perl", "tsc", "docker", "pip", "uv", "ruff", "pytest", "mypy", "gradle", "mvn", "gh", "rg", "bash", "pwsh"}
+# Not yarn, pnpm, cargo, rustc, dotnet, mvn, gradle and pytest: a file of the project (.yarnrc.yml, rust-toolchain.toml, global.json) says which program answers there.
+VERSION = {"--version": None, "-version": {"java", "javac"}, "version": {"go"}, "-V": {"python", "python3", "py", "ruby", "tsc"}, "-v": {"node", "npm", "tsc", "ruby", "php", "perl"}}
+PROGRAMS = {"python", "python3", "py", "node", "npm", "npx", "bun", "deno", "go", "java", "javac", "gcc", "g++", "clang", "cmake", "make", "git", "php", "ruby", "perl", "tsc", "docker", "pip", "uv",
+            "ruff", "mypy", "gh", "rg", "bash", "pwsh"}
 
 
 def words_of(said: str) -> Optional[List[str]]:
@@ -72,6 +79,36 @@ def words_of(said: str) -> Optional[List[str]]:
         found.append((match[1] or "") + (match[2] if match[2] is not None else match[3]) if match[2] is not None or match[3] is not None else match[0])
         at = match.end()
     return found
+
+
+def runs_nothing(folder: Path) -> bool:
+    """Whether git, looking from this folder, starts no other program. To git any folder with the right plain files in it (HEAD, config) is a
+    repository, and the settings of a repository name programs that "git status" and "git diff" run; so does a hook of "git status"."""
+    place = Path(os.path.realpath(folder))
+    for top in (place, *place.parents):
+        if (top / ".git").is_file() or (top / ".git" / "HEAD").exists():
+            break
+        if (top / "HEAD").exists():
+            return False
+    else:
+        return True  # no repository at all
+    def git(*said): return subprocess.run(["git", *said], cwd=place, capture_output=True, timeout=10, stdin=subprocess.DEVNULL,  # noqa: E306
+                                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout.decode("utf-8", "replace")
+    try:
+        rows = git("config", "--list", "--show-scope", "-z").split("\0")
+        found = list(zip(rows[::2], rows[1::2]))
+        if not found:  # a git before 2.26 does not say whose they are
+            found = [("local", row) for row in git("config", "--list", "-z").split("\0") if row]
+        hooks = [os.path.join(git("rev-parse", "--git-common-dir").strip() or ".git", "hooks")]
+    except (OSError, subprocess.SubprocessError):
+        return False
+    for scope, row in found:
+        name, _, value = row.partition("\n")
+        if scope in ("local", "worktree") and RUNS.fullmatch(name) and not NO_PROGRAM.fullmatch(value):
+            return False
+        if name == "core.hookspath":
+            hooks.append(os.path.join(top, os.path.expanduser(value)))
+    return bool(found) and not any(Path(place, one, "post-index-change" + tail).exists() for one in hooks for tail in ("", ".exe"))
 
 
 class Looking:
@@ -93,6 +130,8 @@ class Looking:
             absolute = WINDOWS and re.fullmatch(r"[A-Za-z]:[\\/][^:]*", piece)
             if revision and ":" in piece and not absolute:  # git: a commit, or lines, and a file
                 piece = piece.split(":", 1)[1]
+            if WINDOWS and re.search("[\uff0e\uff0f\uff1a\uff3c\xa5\u20a9]", piece):
+                return False  # . / : \\ to an older program, which is given the nearest sign it knows
             if ":" in piece and not absolute and (WINDOWS or re.match(r"[A-Za-z][\w+.-]*:", piece)):
                 return False  # env:PATH, HKLM:\Software, c:file, http://...
             if re.match(r"[\\/]{2}", piece):
@@ -260,7 +299,7 @@ class Looking:
                     looked_for = False
                 elif not self.inside(word, revision=True):
                     return False
-            return True
+            return all(map(runs_nothing, self.folders))
         finally:
             self.folders = came
 

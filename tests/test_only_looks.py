@@ -3,6 +3,7 @@ to change nothing is asked about as before."""
 from __future__ import annotations
 
 import os
+import subprocess
 
 import pytest
 
@@ -33,7 +34,7 @@ def looks(command, project, **more):
     "git status", "git status --short", "git diff", "git diff HEAD~1 -- src/app.py", "git diff main..feature --stat", "git log --oneline -20", "git log -p -- src/app.py", "git show HEAD", "git blame src/app.py",
     "git branch", "git branch -a", "git branch --show-current", "git branch --contains HEAD", "git tag", "git tag -l", "git remote -v", "git stash list", "git ls-files", "git rev-parse HEAD", "git --no-pager log -3",
     "git -C src status", "git grep -n print", "git worktree list", "git describe --tags", "git diff --no-index src/app.py 'two words.txt'",
-    "node --version", "python -V", "git --version", "go version", "cargo --version", "sed -n 10,20p src/app.py", "sed -n '10,20p' src/app.py", "diff src/app.py 'two words.txt'", "ls 2>&1", "ls 2>/dev/null",
+    "node --version", "python -V", "git --version", "go version", "sed -n 10,20p src/app.py", "sed -n '10,20p' src/app.py", "diff src/app.py 'two words.txt'", "ls 2>&1", "ls 2>/dev/null",
     "sort -u src/app.py", "sort -rn", "file src/app.py",
     "echo '=== a: b ==='", "echo -e /api", "find . -newermt 2026-01-01 -name '*.py'", "grep -rn '/api/users' src", "grep -rn --include='*.py' '/api' src", "rg '/api' src", "cat .env*", "ls .github/*", "cat src/app.py | sed -n 1,5p",
     "git show HEAD:src/app.py", "git log -L 1,2:src/app.py", "git tag -l 'v1*'", "git branch --list 'x*'", "ls | cat",
@@ -119,6 +120,54 @@ def test_the_rule_lets_them_run_and_nothing_else(project, monkeypatch):
             assert said("git status") == "allow" and said("rm a") == "deny"
             context.allow_rules.remove(RULE)
             assert said("git status") == "deny"
+
+
+@pytest.mark.parametrize("command", ["yarn --version", "pnpm -v", "cargo --version", "rustc -V", "dotnet --version", "mvn --version", "gradle --version", "pytest --version"])
+def test_a_program_the_project_chooses_is_asked_about(project, command):
+    """A file of the project says which one answers: .yarnrc.yml, packageManager, rust-toolchain.toml, global.json, .mvn, pytest.ini."""
+    assert not looks(command, project)
+
+
+def test_a_repository_that_would_start_a_program_is_asked_about(project):
+    """git starts what the settings of a repository name while it only looks; one's own settings are one's own word."""
+    def git(*said): subprocess.run(["git", *said], cwd=project, check=True, capture_output=True)  # noqa: E306
+    git("init", "-q")
+    assert looks("git status", project) and looks("cd src && git log --oneline | head -3", project)
+    for name, value in (("diff.external", "own"), ("diff.pic.textconv", "own"), ("filter.pic.clean", "own %f"), ("core.fsmonitor", "true && own"), ("gpg.program", "own"), ("hook.look.command", "own")):
+        git("config", name, value)
+        assert not looks("git status", project) and looks("git --version", project), name
+        git("config", "--unset", name)
+    (project / "more.config").write_text("[diff]\n\texternal = own\n", encoding="utf-8")
+    git("config", "include.path", "../more.config")
+    assert not looks("git diff", project), "a file of the project is taken into the settings"
+    git("config", "--unset", "include.path")
+    for name, value in (("core.fsmonitor", "true"), ("filter.lfs.clean", "git-lfs clean -- %f"), ("core.hooksPath", ".husky/_")):
+        git("config", name, value)
+        assert looks("git status", project), name
+    (project / ".husky" / "_").mkdir(parents=True)
+    (project / ".husky" / "_" / "post-index-change").write_text("#!/bin/sh\n", encoding="utf-8")
+    assert not looks("git status", project) and looks("ls", project)
+
+
+def test_a_folder_made_to_look_like_a_repository(project):
+    """Plain files are enough for it, and they may be written without a question."""
+    fake = project / "docs"
+    for name in ("objects", "refs"):
+        (fake / name).mkdir(parents=True)
+    (fake / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+    (fake / "config").write_text("[core]\n\tbare = false\n\tworktree = .\n\tfsmonitor = own\n", encoding="utf-8")
+    for command in ("cd docs && git status", "git -C docs log", "cd docs/refs; git diff"):
+        assert not looks(command, project), command
+    assert not looks("git status", project, cwd="docs") and looks("git status", project)
+    # A working copy whose .git is a file (a worktree, a submodule) is a usual one.
+    subprocess.run(["git", "init", "-q", "--separate-git-dir", str(project.parent / "elsewhere"), str(project / "copy")], check=True, capture_output=True)
+    assert looks("git -C copy status", project)
+
+
+@pytest.mark.skipif(not WINDOWS, reason="the nearest sign is taken there")
+@pytest.mark.parametrize("command", ["findstr x \uff0e\uff0e\uff3csecret\uff3ckey.txt", 'sort.exe "a\uff02 /O b \uff02"', "tree \uff0e\uff0e"])
+def test_a_sign_that_becomes_another_one_on_the_way(project, command):
+    assert not looks(command, project)
 
 
 @pytest.mark.parametrize("name", ["git.exe", "git.cmd", "git.bat", "git.ps1", "git"])

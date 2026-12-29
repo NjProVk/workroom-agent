@@ -844,9 +844,12 @@ def path_is_blocked(path, operation: str = "read") -> bool:
 def _inside_git_folder(name: str, arguments: dict[str, Any]) -> bool:
     """A call that changes something inside a .git folder. Its config and hooks name programs git
     starts by itself (core.fsmonitor on every status, hooks on a commit), so such a change is never
-    let through by acceptEdits alone: it would turn "may edit files" into "may run programs"."""
+    let through by acceptEdits alone: it would turn "may edit files" into "may run programs".
+    A file named HEAD is the same: with a config beside it any folder is a repository to git."""
+    def names_git(parts):
+        return any(part.casefold() == ".git" for part in parts) or bool(parts) and parts[-1].casefold() == "head"
     for raw in call_paths(name, arguments):
-        if any(part.casefold() == ".git" for part in re.split(r"[\\/]+", raw)):
+        if names_git(re.split(r"[\\/]+", raw)):
             return True
         if remote_path(raw):
             continue
@@ -856,7 +859,7 @@ def _inside_git_folder(name: str, arguments: dict[str, Any]) -> bool:
             target = Path(raw).expanduser()
             target = target.resolve() if target.is_absolute() else (root / target).resolve()
             # Resolved, so that "sub/../.git", a short 8.3 name or a link into .git are caught too.
-            if any(part.casefold() == ".git" for part in target.parts):
+            if names_git(target.parts):
                 return True
         except (OSError, ValueError):
             pass
