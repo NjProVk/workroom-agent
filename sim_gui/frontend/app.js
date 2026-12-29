@@ -3600,6 +3600,25 @@
     );
   }
 
+  /* What the chat runs without asking. Its rules are known here; whether any command is allowed its engine alone remembers: that is asked for,
+     and the menu does not wait for the answer. */
+  const anyCommands = new Set(); // the chats where any is, as far as it is known here
+  const knowAny = (id, any) => anyCommands[any ? "add" : "delete"](id);
+  const permitsOf = (chat) => ({ any: anyCommands.has(chat.id), rules: (chat.permits || []).map((rule) => ({ rule, said: chat.permits_said?.[rule] || rule })) });
+  function openPermissions(anchor) {
+    const chat = state.current, menu = $("#popover");
+    permissionMenu(anchor, chat && permitsOf(chat));
+    if (!chat) return;
+    rpc("chat_permits", { id: chat.id }).then(({ any }) => {
+      if (!!any === anyCommands.has(chat.id)) return;
+      knowAny(chat.id, any);
+      if (menu._anchor !== anchor || menu.classList.contains("hidden") || state.current?.id !== chat.id) return;
+      const at = menu.contains(document.activeElement) ? document.activeElement.dataset : null;
+      permissionMenu(anchor, permitsOf(state.current));
+      if (at) [...menu.querySelectorAll(".menu-item")].find(({ dataset }) => dataset.action === at.action && dataset.value === at.value && dataset.rule === at.rule)?.focus();
+    }).catch(() => {}); // the menu is there without it
+  }
+
   /* A chat keeps the folder it was made in: in an open one another folder means another chat, and the menu says so. */
   function folderMenu(anchor) {
     const space = currentWorkspace(), chat = state.current;
@@ -7042,12 +7061,12 @@
           renderComposer();
           break;
         case "permission-menu":
-          // Asked for before it opens, so that nothing in it moves under the pointer; a slow answer is not waited for.
-          permissionMenu(button, state.current && await Promise.race([rpc("chat_permits", { id: state.current.id }).catch(() => null), new Promise((done) => setTimeout(done, 300))]));
+          openPermissions(button);
           break;
         case "permit-drop": {
           const menu = $("#popover"), anchor = menu._anchor, rows = () => [...menu.querySelectorAll('[data-action="permit-drop"]')], at = rows().indexOf(button);
-          const here = await rpc("chat_permits", { id: state.current.id, drop: button.dataset.rule });
+          const { id } = state.current, here = await rpc("chat_permits", { id, drop: button.dataset.rule });
+          knowAny(id, here.any);
           if (!anchor?.isConnected || menu.classList.contains("hidden")) break;
           permissionMenu(anchor, here);
           (rows()[Math.min(at, rows().length - 1)] || menu.querySelector(".menu-item"))?.focus(); // the keyboard goes on from where it was
@@ -7126,6 +7145,7 @@
                 ? question.options[Number(button.dataset.index)]
                 : button.dataset.value;
           whyNot = value === "r";
+          if (value === "a" && aCommand(question)) knowAny(state.current.id, true);
           await rpc("answer", {
             id: state.current.id,
             question_id: question.id,

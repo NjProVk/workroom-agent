@@ -73,10 +73,11 @@ def test_the_menu_lists_what_the_chat_runs_without_asking(page):  # noqa: F811
     page.evaluate("""() => { const here = { rules: [{ rule: 'npm run *', said: 'npm run *' }, { rule: '=0f', said: 'cat a.txt > b.txt' }], any: true };
       window.__fixtureReply = (method, args) => { if (method !== 'chat_permits') return {};
         if (args.drop === '*') here.any = false; else if (args.drop) here.rules = here.rules.filter((one) => one.rule !== args.drop);
-        return { result: structuredClone(here) }; }; }""")
+        return { result: structuredClone(here) }; };
+      const s = window.__fixture.session; s.permits = here.rules.map((one) => one.rule); s.permits_said = { '=0f': 'cat a.txt > b.txt' }; window.__fixture.emit(); }""")
     page.locator('[data-action="permission-menu"]').first.click()
     rows = page.locator('#popover [data-action="permit-drop"]')
-    rows.first.wait_for()
+    page.wait_for_function("document.querySelectorAll('#popover [data-action=\"permit-drop\"]').length === 3")  # whether any command is allowed only the engine knows
     assert page.locator("#popover").inner_text().casefold().count("разрешено в этом чате") == 1 and rows.all_inner_texts() == ["Любые команды", "npm run *", "cat a.txt > b.txt"]
     assert rows.nth(1).get_attribute("title") == "Снова спрашивать: npm run *"
     rows.nth(1).click()
@@ -87,6 +88,20 @@ def test_the_menu_lists_what_the_chat_runs_without_asking(page):  # noqa: F811
     page.keyboard.press("Enter")
     page.wait_for_function("document.querySelectorAll('#popover [data-action=\"permit-drop\"]').length === 1")
     assert [one.get("drop") for one in calls(page, "chat_permits")] == [None, "npm run *", "*"] and page.locator("#popover .menu-item.selected").count() == 1
+
+
+def test_the_menu_does_not_wait_for_the_program(page):  # noqa: F811
+    """It opens with the press, and the next key is its own, however long the answer takes."""
+    page.locator('.session-row[data-id="fixture-session"]').first.click()
+    page.evaluate("""() => { const s = window.__fixture.session; s.permits = ['npm run *']; window.__fixture.emit();
+      window.__fixtureReply = (method) => method === 'chat_permits' ? { result: new Promise(() => {}) } : {}; }""")
+    page.wait_for_timeout(200)
+    opened = page.evaluate("""async () => { document.querySelector('[data-action="permission-menu"]').click();
+      await new Promise((done) => setTimeout(done)); // before any other key can come
+      const menu = document.querySelector('#popover'); return [!menu.classList.contains('hidden'), [...menu.querySelectorAll('[data-action="permit-drop"]')].map((row) => row.innerText)]; }""")
+    assert opened == [True, ["npm run *"]]
+    page.keyboard.press("Escape")
+    assert page.locator("#popover").is_hidden()
 
 
 def test_a_chat_with_nothing_allowed_has_no_list(page):  # noqa: F811
