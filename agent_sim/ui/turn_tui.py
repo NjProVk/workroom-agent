@@ -28,7 +28,7 @@ from agent_sim.core import StreamEvent
 from agent_sim.core.llm_stream import format_cache_stats_suffix
 from agent_sim.core.run_control import RunControl, end_task
 from agent_sim.ui import notices
-from agent_sim.ui.live_keys import QUIET
+from agent_sim.ui.live_keys import QUIET, keep_writers
 from agent_sim.ui.tui_render import Transcript, TranscriptLexer
 from agent_sim.core.debug import ignored as _ignored
 
@@ -467,6 +467,7 @@ class TurnTUI:
                     self._app.exit()
 
         with prompt_handler(self._ask_from_worker), redirect_stdout(LogOutput()), redirect_stderr(LogOutput()):
+            keep_writers()
             consumer = asyncio.create_task(consume())
             try:
                 await self._app.run_async()

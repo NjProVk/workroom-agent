@@ -7,6 +7,7 @@ never answers the question.
 from __future__ import annotations
 
 import _thread
+from collections import deque
 import sys
 import threading
 import time
@@ -76,6 +77,15 @@ def _pasting(on: bool) -> None:
         return
     screen.write("\x1b[?2004h" if on else "\x1b[?2004l")
     screen.flush()
+
+
+_writers = deque(maxlen=64)
+
+
+def keep_writers() -> None:
+    """Something has just been put in place of sys.stdout: it is held on to for a while after it is taken away again. A word of another thread,
+    a key's or a tool's, may be on its way into it then, and print() of an older Python does not hold on to what it writes to."""
+    _writers.append((sys.stdout, sys.stderr))
 
 
 _kept = False

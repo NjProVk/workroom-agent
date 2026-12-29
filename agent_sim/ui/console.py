@@ -23,7 +23,7 @@ from agent_sim.core.run_control import RunControl, end_task
 from agent_sim.core.debug import ignored as _ignored
 from agent_sim.core.vocabulary import encoding
 from agent_sim.ui import notices
-from agent_sim.ui.live_keys import LiveKeys
+from agent_sim.ui.live_keys import LiveKeys, keep_writers
 
 console = Console()
 cl100k_base = encoding()
@@ -303,6 +303,7 @@ def stream_file_write_preview(
         accumulated = ""
         # transient=True: animate during write, do not leave a huge code panel in history
         with Live(console=console, refresh_per_second=20, transient=True) as live:
+            keep_writers()
             for i in range(0, len(lines), batch):
                 accumulated += "".join(lines[i : i + batch])
                 all_shown = accumulated.splitlines()
@@ -522,6 +523,7 @@ async def print_stream(
             vertical_overflow="crop",
         )
         live.start()
+        keep_writers()
 
     def stop_live(finalize: bool = True, keep_footer: bool = False) -> None:
         nonlocal live, mode, current_block, current_thinking, current_tool_args, live_transient

@@ -1,12 +1,14 @@
 """The keyboard while the agent works (ui/live_keys.py): the same reader on every system."""
 import asyncio
 from contextlib import contextmanager
+import gc
 import io
 import os
 import signal
 import sys
 import threading
 import time
+import weakref
 
 from prompt_toolkit.input import create_pipe_input
 import pytest
@@ -80,6 +82,31 @@ def test_a_ctrl_c_in_the_last_moment_of_an_answer_still_ends_the_program(monkeyp
         assert beside.cancelled()
         return "went on"
     assert asyncio.run(ends_what_went_along()) == "went on"
+
+
+def test_what_an_answer_writes_through_outlives_it(monkeypatch):
+    """A key's own word may be on its way into it when the answer ends. print() of Python 3.12.3, which is Ubuntu 24.04's, does not hold on to
+    what it writes to: the whole program crashed, once in a hundred times."""
+    from agent_sim.core import StreamEvent
+    from agent_sim.ui import console, turn_tui
+    from prompt_toolkit.application import create_app_session
+    from prompt_toolkit.output import DummyOutput
+    monkeypatch.setattr(console, "console", console.Console(file=io.StringIO(), force_terminal=True, width=100))
+    writers = []
+
+    async def answer():
+        yield StreamEvent(type="content", payload="word")
+        writers.append((type(sys.stdout).__name__, weakref.ref(sys.stdout)))
+        yield StreamEvent(type="done", payload="word")
+
+    async def at_full_screen(pipe):
+        with create_app_session(input=pipe, output=DummyOutput()):
+            await turn_tui.TurnTUI(RunControl(ui_mode="tui")).run_stream(answer())
+    asyncio.run(console.print_stream(answer(), control=RunControl()))
+    with create_pipe_input() as pipe:
+        asyncio.run(asyncio.wait_for(at_full_screen(pipe), 10))
+    gc.collect()
+    assert [name for name, _writer in writers] == ["FileProxy", "LogOutput"] and all(writer() is not None for _name, writer in writers)
 
 
 def test_ctrl_c_while_a_word_is_on_its_way_to_the_screen(monkeypatch):
