@@ -255,6 +255,19 @@ def test_a_closed_file_does_not_go_to_a_cloud_after_the_wait(desk, tmp_path):
 
 
 @ENGINE
+def test_who_began_it_hears_that_it_was_not_sent(desk):
+    _app, bridge, session, _port, _script, _started = desk
+    told = []
+    bridge.schemes.finished = lambda sid, failed=False: told.append(("scheme", sid, failed))
+    bridge.queue.chat_finished = lambda sid, stopped=False: told.append(("queue", sid, stopped))
+    bridge.watchers.steps.chat_finished = lambda sid: told.append(("watcher", sid))
+    say(bridge, session, "count the mugs")
+    session["scheme_block"] = "block"
+    bridge.server_wait.action({"id": session["id"], "action": "drop"})
+    assert told == [("queue", session["id"], True), ("scheme", session["id"], True), ("watcher", session["id"])] and session["messages"] == []
+
+
+@ENGINE
 def test_what_could_not_go_on_says_why(desk, tmp_path):
     app, bridge, session, port, _script, started = desk
     def gone(_chat, _options): raise ValueError("The engine did not start")  # noqa: E306
@@ -357,6 +370,19 @@ def test_the_other_cards(page):  # noqa: F811
     page.evaluate("() => { const s = window.__fixture.session; s.question = { id: 'q', kind: 'text', message: 'Which?' }; s.status = 'waiting'; window.__fixture.emit(); }")
     page.locator("#question:not(.hidden)").wait_for()
     assert page.locator("#server-card").evaluate("(node) => node.classList.contains('hidden') && !node.innerHTML")
+
+
+def test_the_chat_beside_says_that_its_server_is_off(page):  # noqa: F811
+    page.locator('.session-row[data-id="fixture-session"]').first.click()
+    page.evaluate("""() => { const f = window.__fixture, now = new Date().toISOString();
+      f.sessions.push({ id: 'docs', title: 'Документация', project: 'F:/work/atlas', status: 'idle', created: now, updated: now, messages: [{ id: 'd1', role: 'user', text: 'Write the docs', attachments: [] }],
+        server: { state: 'off', id: 'qwen', name: 'Qwen4 35B', address: '127.0.0.1:8080', url: 'http://127.0.0.1:8080/v1', since: Date.now() / 1000, held: 1 }, options: {}, stats: {}, subagents: {} });
+      f.send('session_summary', f.sessions.at(-1)); }""")
+    page.locator('.session-row[data-id="docs"]').click(button="right")
+    page.locator('#popover [data-action="split-open"]').click()
+    told = page.locator("#split-pane .split-waiting")
+    told.wait_for()
+    assert told.locator("strong").inner_text() == "Сервер «Qwen4 35B» не запущен" and told.locator('[data-action="split-main"]').inner_text() == "Сделать основным"
 
 
 def test_the_dot_says_that_nobody_is_there(page):  # noqa: F811

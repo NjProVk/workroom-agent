@@ -4074,7 +4074,13 @@ class Bridge(QObject):
         session.update(held["chat"], status="idle")
         self.help.returned(session, held["offer"])
         self.mark(session, True)
+        # Whoever began it goes on without an answer.
         self.queue.chat_finished(sid, stopped=True)
+        if sid in self.webhooks.runs:
+            self.webhooks.finished(sid, failed=True)
+        if session.get("scheme_block") or session.get("scheme_helper"):
+            self.schemes.finished(sid, failed=True)
+        self.watchers.steps.chat_finished(sid)
         return {"withdrawn": True, "deleted": False, "written": written}
 
     # Writing to a subagent while it works (Settings -> Subagents) ---------------------------------

@@ -82,5 +82,7 @@ window.ServerCard = { create(host) {
   document.addEventListener("visibilitychange", look);
   /* The address nobody answers at, or "". */
   const away = () => ["off", "silent", "failed", "starting"].includes(state.current?.server?.state) ? state.current.server.address : silent.get(here) ? here : "";
-  return { render, handle, away, look: () => { asked = 0; return look(); } };
+  /* What a chat waits for, in a line: its sign and its words (split.js). */
+  const says = (card) => CARDS[card.state](card).slice(0, 2);
+  return { render, handle, away, says, look: () => { asked = 0; return look(); } };
 } };

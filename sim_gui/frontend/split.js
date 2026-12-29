@@ -68,11 +68,12 @@ window.SplitView = (function splitView() {
         `<button class="icon-button small" data-action="split-close" title="${escape(t("close"))}" aria-label="${escape(t("close"))}">${icon("close")}</button>`);
       // Under the title: a subagent's figures, what its model does now and its buttons (as in its
       // tab); a chat's question waiting for the user, which is answered where the chat is open.
-      const question = session?.question;
+      const question = session?.question, server = !question && session?.server ? host.serverSays(session.server) : null;
+      const waits = question ? ["shield", t("splitWaiting"), question.view?.title || question.message || "", t("splitAnswer")]
+        : server && [server[0], server[1], "", t("splitOpenHere")]; // its model's server does not answer: the card with the buttons is where the chat is open
       const info = agent ? ["", ...host.subagentInfo(agent)]
-        : [question ? `<div class="split-waiting">${icon("shield")}<span><strong>${escape(t("splitWaiting"))}</strong>` +
-          `<small>${escape(question.view?.title || question.message || "")}</small></span>` +
-          `<button class="btn primary small" data-action="split-main">${escape(t("splitAnswer"))}</button></div>` : "", "", ""];
+        : [waits ? `<div class="split-waiting">${icon(waits[0])}<span><strong>${escape(waits[1])}</strong>${waits[2] ? `<small>${escape(waits[2])}</small>` : ""}</span>` +
+          `<button class="btn primary small" data-action="split-main">${escape(waits[3])}</button></div>` : "", "", ""];
       const infoNode = pane.querySelector(".split-info");
       // The figures change all the time; the buttons under them stay the ones being pressed.
       if (!infoNode.firstElementChild) infoNode.innerHTML = "<div></div><div></div><div></div>";
