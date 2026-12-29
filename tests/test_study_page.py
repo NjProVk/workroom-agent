@@ -27,6 +27,9 @@ class World:
         bridge.changed.connect(lambda raw: self.told.append(json.loads(raw)))
         bridge.response.connect(lambda raw: self.answers.update({json.loads(raw)["id"]: json.loads(raw)}))
         page.expose_function("fixtureAnswer", self.answer)
+        # What was pressed and has no answer yet: a slow machine takes its time to bring it here.
+        page.evaluate("""() => { const ask = window.fixtureAnswer; window.asking = 0;
+          window.fixtureAnswer = async (...asked) => { window.asking += 1; try { return await ask(...asked); } finally { window.asking -= 1; } }; }""")
 
     def answer(self, method, args):
         self.answers.pop("p", None)
@@ -36,6 +39,7 @@ class World:
         return json.dumps({"error": answer.get("error"), "result": answer.get("result"), "wrong": answer.get("wrong")})
 
     def settle(self):
+        self.page.wait_for_function("() => !window.asking")
         spin_until(self.app, lambda: self.hub.worker is None and not self.hub.threads, timeout=30)
         self.app.processEvents()  # the last thing it told, a moment before it was done
 
