@@ -8,6 +8,7 @@ import signal
 import sys
 import threading
 import time
+from types import SimpleNamespace
 import weakref
 
 from prompt_toolkit.input import create_pipe_input
@@ -300,3 +301,29 @@ def test_a_closed_window_stops_what_was_started(monkeypatch):
             control.finish()
         threading.Thread(target=the_turn, daemon=True).start()
         assert told(2) == 0 and control.cancelled and not control.running
+
+
+@pytest.mark.parametrize("beside", [False, True])
+def test_the_beginning_of_an_answer_is_kept_when_the_end_comes_while_it_is_drawn(monkeypatch, beside):
+    """The signal finds the program at work on the turn, or on what goes along with it, not waiting for the next words."""
+    from agent_sim import main
+    from agent_sim.core import StreamEvent
+    from agent_sim.core.memory import ChatMemory
+    from agent_sim.core.model_info import ModelInfo
+    from agent_sim.ui.session import ends_with_the_terminal
+    memory, saved, control = ChatMemory(), [], RunControl()
+
+    async def told():
+        signal.raise_signal(signal.SIGTERM)
+
+    async def stream(text):
+        memory.add_user(text)
+        yield StreamEvent("content", "word1 word2")
+        await (asyncio.create_task(told()) if beside else told())
+
+    monkeypatch.setattr("agent_sim.core.session_history.save_session_snapshot", lambda mode: saved.append(memory.get_all()[-1]))
+    mode = SimpleNamespace(memory=memory, stream=stream, _model_info=ModelInfo(display_name="test"))
+    with ends_with_the_terminal(control), pytest.raises(SystemExit) as end:
+        asyncio.run(main.run_loop("chat", False, mode=mode, control=control, single_message="hi"))
+    assert end.value.code == 128 + signal.SIGTERM
+    assert saved[-1].type == "ai" and saved[-1].content.startswith("word1 word2")

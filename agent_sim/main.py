@@ -309,7 +309,7 @@ async def run_loop(
             from agent_sim.core.working_memory import tap_stream
 
             await run_turn(tap_stream(mode.stream(user_input), mode), session, control)
-        except (asyncio.CancelledError, KeyboardInterrupt):
+        except (asyncio.CancelledError, KeyboardInterrupt, SystemExit):
             _keep_what_was_written(mode, control)
             raise
         except Exception as e:
