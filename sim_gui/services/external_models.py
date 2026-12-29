@@ -69,6 +69,7 @@ def clean(profiles, previous=()):
         item["openrouter_sort"] = sort if sort in SORTS else ""
         fallbacks = row.get("openrouter_fallbacks", True)
         item["openrouter_fallbacks"] = True if fallbacks is None else bool(fallbacks)
+        item["openrouter_zdr"] = bool(row.get("openrouter_zdr"))
         old = stored.get(item["id"], {})
         protected = old.get("protected_key", "")
         if row.get("clear_key"):
@@ -120,7 +121,8 @@ def as_chat_model(profile):
             "api_provider": provider if provider in PROVIDERS else "auto",
             "openrouter_order": list(profile.get("openrouter_order") or []),
             "openrouter_sort": str(profile.get("openrouter_sort") or ""),
-            "openrouter_fallbacks": profile.get("openrouter_fallbacks") is not False}
+            "openrouter_fallbacks": profile.get("openrouter_fallbacks") is not False,
+            "openrouter_zdr": bool(profile.get("openrouter_zdr"))}
 
 
 def provider_of(profile, api_key="", probe=True):
@@ -141,9 +143,19 @@ def provider_of(profile, api_key="", probe=True):
     return "openai"
 
 
+def routing_of(values, model="") -> dict:
+    """What a connection says of OpenRouter's companies, for a request the app makes itself, outside of a chat's
+    engine. Another model than the connection's own is served by others: of the chosen ones only the rule
+    that they keep nothing goes with it, as in a chat (Bridge.chosen_options)."""
+    own = not model or model == values.get("model")
+    return {"openrouter_order": list(values.get("openrouter_order") or []) if own else [], "openrouter_sort": str(values.get("openrouter_sort") or ""),
+            "openrouter_fallbacks": not own or values.get("openrouter_fallbacks") is not False, "openrouter_zdr": bool(values.get("openrouter_zdr"))}
+
+
 def openrouter_routing(profile):
     """The request's `provider` object for OpenRouter, or {} for its own choice: the companies to
-    try first (in that order), only those when fallbacks are off, and how to sort the rest."""
+    try first (in that order), only those when fallbacks are off, how to sort the rest, and whether
+    only those are asked that keep nothing."""
     provider = {}
     order = [str(tag).strip() for tag in (profile.get("openrouter_order") or []) if str(tag).strip()]
     if order:
@@ -153,6 +165,8 @@ def openrouter_routing(profile):
     sort = str(profile.get("openrouter_sort") or "")
     if sort in ("throughput", "price", "latency"):
         provider["sort"] = sort
+    if profile.get("openrouter_zdr"):
+        provider["zdr"] = True
     return provider
 
 

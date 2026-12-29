@@ -51,7 +51,7 @@ from .services.browser import relay_request
 from .services import cli_import, external_models, goals, icons as icon_files, points as page_points, research, sampling, schedules, skills, themes, transfers, turns
 from .services import stats as chat_stats_service, turn_facts, voice
 from . import answer_checks, i18n, task_queue
-from .services import connections, kept_base, providers, settings_transfer, updates as app_updates
+from .services import connections, kept_base, openrouter_privacy, providers, settings_transfer, updates as app_updates
 from datetime import datetime
 from .services.mcp import NAME, bundled_servers, configured_servers, import_servers, names_of_own, server_config
 from .services.mcp_rename import RULE_LISTS, Rename, without_permits
@@ -242,7 +242,7 @@ def is_temporary(folder) -> bool:
 # subagents, and in its advanced settings its model, reasoning, generation parameters and more).
 OVERRIDABLE = {"disabled_tools", "use_mcp", "mcp_enabled", "subagents_enabled", "permission_allow", "permission_deny",
                "plan_read", "ollama_host", "api_provider", "model", "model_profile", "use_think", "reasoning_effort",
-               "openrouter_order", "openrouter_sort", "openrouter_fallbacks",
+               "openrouter_order", "openrouter_sort", "openrouter_fallbacks", "openrouter_zdr",
                "sampling", "model_context_tokens", "context_auto", "max_tool_concurrency", "model_silence_timeout",
                "subagents_max_concurrent", "subagents_max_turns", "subagents_timeout", "subagents_allow_tools",
                "subagents_allow_mcp", "skills_enabled", "persistent_memory", "vision_enabled", "scheme_block",
@@ -3165,6 +3165,10 @@ class Bridge(QObject):
                 else:
                     self.background(identifier, lambda: providers.openrouter_endpoints(model, key),
                                     lambda found: self.keep_price_list((model, bool(key)), found))
+            elif method == "openrouter_privacy":
+                # What the companies of that table do with a request: asked after it, without a key.
+                tags = [tag[:120] for tag in args.get("tags") or [] if isinstance(tag, str)][:500]
+                self.background(identifier, lambda: openrouter_privacy.rules(str(args.get("model") or "")[:200], tags, bool(args.get("fresh"))))
             elif method == "proxy_save":
                 self.reply(identifier, self.proxy_save(args))
             elif method == "proxy_remove":
@@ -3420,7 +3424,8 @@ class Bridge(QObject):
                 # Its generation parameters go over the app's, one by one.
                 current[key] = {**(current.get("sampling") or {}), **value} if key == "sampling" else value
         if not current.get("model_profile") and current.get("model") != (row["values"] if row else values).get("model"):
-            # The companies on OpenRouter were chosen among those that serve the model in Settings.
+            # The companies on OpenRouter were chosen among those that serve the model in Settings; that
+            # only those are asked who keep nothing (openrouter_zdr) is said of any model.
             current.update(openrouter_order=[], openrouter_fallbacks=True)
         if terminal := self.terminal_of(session, args):
             current["terminal"] = terminal
@@ -3457,7 +3462,10 @@ class Bridge(QObject):
         if profile and (session.get("locks_read") or self.lock_desk.closed(session)) and not self.lock_desk.own(external_models.as_chat_model(profile)):
             profile = None  # a closed project, or a chat that read closed files: no cloud model takes over
         if profile:
+            kept_nowhere = current.get("openrouter_zdr")
             current.update(external_models.as_chat_model(profile), fallback_profile=profile["id"])
+            # The chat's own rule for the companies on OpenRouter is not lifted by a server that fell away.
+            current["openrouter_zdr"] = bool(kept_nowhere or current["openrouter_zdr"])
         # Settings -> Research: the project's library, by its documents' names (None: no library), for the model that answers.
         current["library"] = self.library.listed(session, current)
         # The agent is told it works in a throwaway folder, not in a user's project.
@@ -4594,7 +4602,8 @@ class Bridge(QObject):
             self.reply(identifier, {**about, "ok": True, "busy": True, "local": True})
             return
         key, provider = key or self.main_key(host), str(args.get("provider") or ("auto" if url else values.get("api_provider")) or "auto")
-        self.background(identifier, lambda: {**about, **model_check.check(host, key, model, provider)})
+        routing = {} if url else external_models.routing_of(values, model)
+        self.background(identifier, lambda: {**about, **model_check.check(host, key, model, provider, routing=routing)})
 
     def setup_check(self, identifier, args):
         """The models of the server at an address, with the key typed for it, else the saved one: the chat's own or,

@@ -531,10 +531,11 @@ class Exit:
         from . import external_models
         from .goals import strip_thinking
         provider, reasoning = external_models.provider_of(profile, key), profile.get("reasoning") or "default"
-        extra = external_models.extra_body(provider, reasoning, external_models.openrouter_routing(profile))
+        routing = external_models.openrouter_routing(profile)
+        extra = external_models.extra_body(provider, reasoning, routing)
         if (extra.get("thinking") or {}).get("budget_tokens", 0) > ANSWER_TOKENS * 0.6:
             # Such a budget of thoughts would leave no room for the words.
-            less = external_models.extra_body(provider, "medium")
+            less = external_models.extra_body(provider, "medium", routing)
             extra = less if claude.by_budget(str(profile.get("model") or "")) else {**extra, "thinking": less["thinking"]}
         # The limit goes last: it is what the price on the card was counted for.
         body = {"model": profile.get("model") or "", "stream": False, "messages": [{"role": "user", "content": text}], **extra, "max_tokens": ANSWER_TOKENS}

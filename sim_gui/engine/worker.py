@@ -1173,6 +1173,7 @@ class Worker:
         settings.openrouter_sort = str(options.get("openrouter_sort") or "")
         settings.openrouter_order = [str(tag) for tag in options.get("openrouter_order") or [] if str(tag).strip()]
         settings.openrouter_fallbacks = options.get("openrouter_fallbacks") is not False
+        settings.openrouter_zdr = bool(options.get("openrouter_zdr"))
         from sim_gui.services.skills import extra_dir
         folder = extra_dir(runtime.parent.parent, options.get("skills_install_target"), options.get("skills_custom_path", ""))
         if folder is not None:

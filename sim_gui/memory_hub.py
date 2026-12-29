@@ -240,7 +240,7 @@ class MemoryHub:
         key = external_models.keys(self.values["external_agents"]).get(chosen, "") if chosen \
             else settings.connection_key(options.get("connection")) or settings.environment_key(options.get("ollama_host"))
         profile = {"host": options.get("ollama_host"), "model": options.get("model"), "api_provider": options.get("api_provider"), "reasoning": "off",
-                   **{name: options.get(name) for name in ("openrouter_order", "openrouter_sort", "openrouter_fallbacks")}}
+                   **external_models.routing_of(options)}
         return profile, key
 
     def tidy_plan(self, session, books, args):

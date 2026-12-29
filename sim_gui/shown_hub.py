@@ -274,7 +274,8 @@ class ShownHub(QObject):
     def model(self) -> tuple[dict, str]:
         """The app's own model."""
         values = self.bridge.settings.values
-        return ({"host": values.get("ollama_host") or "http://localhost:11434", "model": values.get("model") or "", "api_provider": values.get("api_provider") or "auto"},
+        return ({"host": values.get("ollama_host") or "http://localhost:11434", "model": values.get("model") or "", "api_provider": values.get("api_provider") or "auto",
+                 **external_models.routing_of(values)},
                 self.bridge.settings.api_key())
 
     # Runs ------------------------------------------------------------------------------------------------

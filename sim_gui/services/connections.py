@@ -19,7 +19,7 @@ from .wrong import Wrong
 
 # What depends on the server. The mode, the permissions, the tools and the rest of the agent stay as they are.
 KEYS = ("ollama_host", "api_provider", "model", "model_context_tokens", "context_auto", "use_think", "reasoning_effort",
-        "sampling", "sampling_extra", "openrouter_sort", "openrouter_order", "openrouter_fallbacks", "single_model_stream",
+        "sampling", "sampling_extra", "openrouter_sort", "openrouter_order", "openrouter_fallbacks", "openrouter_zdr", "single_model_stream",
         "llama_slots", "slot_save", "slot_save_min_tokens", "claude_prompt_cache", "model_silence_timeout")
 LIMIT, NAME = 50, 60
 USUAL = "http://localhost:11434"  # where the engine looks when no address is given
@@ -249,7 +249,7 @@ def aimed(values, updates, how="match") -> tuple[dict, bool]:
             return used(values, row["id"]), True
     new = begun(values)
     if values.get("openrouter_order") or values.get("openrouter_sort"):
-        new.update(openrouter_order=[], openrouter_sort="", openrouter_fallbacks=True)  # companies of the server left behind
+        new.update(openrouter_order=[], openrouter_sort="", openrouter_fallbacks=True)  # companies of the server left behind; the rule for them stays
     if "api_provider" not in updates:
         new["api_provider"] = "auto"
     return new, True

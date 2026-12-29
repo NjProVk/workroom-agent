@@ -6,7 +6,7 @@ from agent_sim.core.model_retry import WEB_PAGE
 from agent_sim.core.refusals import kind_of
 
 KEYS = {"web_page": "modelNotAServer", "nothing": "modelNothingCame", "no_money": "modelNoMoney", "key": "modelKeyRefused",
-        "access": "modelAccessRefused", "model": "modelUnknown", "path": "modelWrongPath"}
+        "access": "modelAccessRefused", "companies": "modelNoCompany", "model": "modelUnknown", "path": "modelWrongPath"}
 
 
 def key_of(text: str) -> str:

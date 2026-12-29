@@ -165,7 +165,7 @@ def openrouter_endpoints(model: str, key: str = "", timeout: float = 10.0) -> di
         speed = row.get("throughput_last_30m") if isinstance(row.get("throughput_last_30m"), dict) else {}
         delay = row.get("latency_last_30m") if isinstance(row.get("latency_last_30m"), dict) else {}
         first = _number(delay.get("p50"))  # milliseconds to the first token
-        parameters = row.get("supported_parameters")
+        parameters, off = row.get("supported_parameters"), _number(pricing.get("discount")) or 0  # the prices are with it already
         endpoints.append({
             "tag": str(row["tag"]).strip(), "name": str(row.get("provider_name") or "")[:80],
             "quantization": str(row.get("quantization") or "")[:20],
@@ -173,8 +173,10 @@ def openrouter_endpoints(model: str, key: str = "", timeout: float = 10.0) -> di
             **_per_million(pricing),
             "uptime": _number(row.get("uptime_last_30m")), "throughput": _number(speed.get("p50")),
             "latency": None if first is None else first / 1000,
-            "tools": "tools" in parameters if isinstance(parameters, list) else None})
-    return {"ok": True, "endpoints": endpoints}
+            "tools": "tools" in parameters if isinstance(parameters, list) else None,
+            **({"discount": round(off * 100)} if 0.005 <= off < 1 else {})})
+    # Its own name for the model, whatever it was asked for by.
+    return {"ok": True, "id": str(body.get("id") or model) if isinstance(body, dict) else model, "endpoints": endpoints}
 
 
 MODELS_AGE = 6 * 3600  # how long OpenRouter's list of models serves, in seconds

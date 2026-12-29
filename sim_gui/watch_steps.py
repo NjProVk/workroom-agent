@@ -392,7 +392,7 @@ class Steps:
         values = connections.options(row) if row else settings.values
         host = values.get("ollama_host") or connections.USUAL
         key = connections.key_of(row) if row else self.bridge.server_of(None)[1]
-        return {"host": host, "model": name or values.get("model") or "", "api_provider": values.get("api_provider") or "auto"}, key
+        return {"host": host, "model": name or values.get("model") or "", "api_provider": values.get("api_provider") or "auto", **external_models.routing_of(values, name)}, key
 
     def weigh(self, row, state, event, line):
         profile, key = self.model(row["judge"])

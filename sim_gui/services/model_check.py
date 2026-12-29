@@ -12,7 +12,7 @@ from . import external_models, model_sight, providers, refusals
 UNREACHED = re.compile(r"Connect(?:ion)?(?:Error|Timeout|Refused|Reset)|connection (?:attempts )?(?:failed|refused|error)|refused|unreachable|getaddrinfo|Name or service|No route|timed? ?out", re.I)
 
 
-def check(host: str, key: str = "", model: str = "", provider: str = "auto", timeout: float = 90) -> dict:
+def check(host: str, key: str = "", model: str = "", provider: str = "auto", timeout: float = 90, routing: dict | None = None) -> dict:
     """{"ok", "host", "model", "models": what the server lists, "local", "seconds", "context": 0 when nobody says, "sees": None when nobody
     says; "why": a key of the locales, "detail": the server's own words}."""
     from agent_sim.core.server_probe import detect_context
@@ -25,7 +25,7 @@ def check(host: str, key: str = "", model: str = "", provider: str = "auto", tim
         return {**out, "ok": False, "why": "consoleOffline", "detail": listed["error"]}
     if not out["model"]:
         return {**out, "ok": False, "why": "consoleNoModel", "detail": ""}
-    asked = external_models.test({"host": host, "model": out["model"], "api_provider": provider}, key, timeout)
+    asked = external_models.test({"host": host, "model": out["model"], "api_provider": provider, **(routing or {})}, key, timeout)
     if not asked["ok"]:
         error = str(asked.get("error") or "")
         why = refusals.key_of(re.sub(r"^HTTP (\d+): ", r"Error code: \1 - ", error)) or ("modelUnknown" if models and out["model"] not in models else "consoleOffline" if UNREACHED.search(error) else "consoleModelFailed")

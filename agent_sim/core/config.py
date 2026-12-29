@@ -38,10 +38,12 @@ class Settings(BaseSettings):
     reasoning_effort: Literal["low", "medium", "high"] = "medium"
     # OpenRouter: how it picks the company that serves the model. sort: "" (its own balance),
     # "throughput", "price" or "latency"; order: provider tags to try first; fallbacks: whether others
-    # may serve when those cannot. Sent as the request's `provider` object (build_chat_extra_body).
+    # may serve when those cannot; zdr: only offers that keep nothing of a request. Sent as the request's
+    # `provider` object (build_chat_extra_body).
     openrouter_sort: str = ""
     openrouter_order: Annotated[list[str], NoDecode] = []
     openrouter_fallbacks: bool = True
+    openrouter_zdr: bool = False
     # Cache marks for Claude and Qwen through OpenRouter, the models that cache only where they are
     # told (agent_sim/core/prompt_cache.py).
     prompt_cache_marks: bool = False
@@ -305,7 +307,8 @@ def llm_api_key(host: str | None = None) -> str:
 
 def openrouter_provider(settings: Any = None) -> dict[str, Any]:
     """The request's `provider` object for OpenRouter, or {} for its own choice: the companies to
-    try first (in that order), only those when fallbacks are off, and how to sort the rest."""
+    try first (in that order), only those when fallbacks are off, how to sort the rest, and whether
+    only those are asked that keep nothing."""
     settings = settings or get_settings()
     provider: dict[str, Any] = {}
     order = [str(tag).strip() for tag in (getattr(settings, "openrouter_order", None) or []) if str(tag).strip()]
@@ -316,6 +319,8 @@ def openrouter_provider(settings: Any = None) -> dict[str, Any]:
     sort = str(getattr(settings, "openrouter_sort", "") or "")
     if sort in ("throughput", "price", "latency"):
         provider["sort"] = sort
+    if getattr(settings, "openrouter_zdr", False):
+        provider["zdr"] = True
     return provider
 
 

@@ -106,6 +106,7 @@ ASKED = (
     Asked("server", "serverTitle", {
         "ollama_host": ("baseUrl", elsewhere), "api_provider": ("providerType", other), "model": ("model", other),
         "openrouter_sort": ("orSort", other), "openrouter_order": ("orOrder", other), "openrouter_fallbacks": ("orFallbacksOthers", other),
+        "openrouter_zdr": ("orAskNone", other),
         "sampling_extra": ("samplingExtra", other)}),
     Asked("connections", "connections", {"connections": ("connections", lambda new, now: len(connections.taken_from({"connections": now}, new)[0]) > len(now))}),
     Asked("models", "external", {
@@ -253,10 +254,10 @@ def own_fields(rows, present) -> list:
     """What the connections of a file would add to every request, and which companies would answer: nothing of it is seen
     in their names."""
     new = connections.taken_from({"connections": present}, rows)[0][len(present):]
-    shown = (("sampling_extra", "samplingExtra"), ("openrouter_order", "orOrder"), ("openrouter_sort", "orSort"), ("openrouter_fallbacks", "orFallbacksOthers"))
+    shown = (("sampling_extra", "samplingExtra"), ("openrouter_order", "orOrder"), ("openrouter_sort", "orSort"), ("openrouter_fallbacks", "orFallbacksOthers"), ("openrouter_zdr", "orAskNone"))
     found = []
     for key, label in shown:
-        told = [f"{row['name']}: {', '.join(value) if isinstance(value, list) else value or '–'}" for row in new
+        told = [f"{row['name']}: {', '.join(value) if isinstance(value, list) else '+' if value is True else value or '–'}" for row in new
                 for value in [row["values"].get(key)] if (value is False if key == "openrouter_fallbacks" else value)]
         if told:
             found.append({"label": label, "from": "", "to": said("\n".join(told))})

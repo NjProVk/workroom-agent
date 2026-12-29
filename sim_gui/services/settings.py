@@ -64,8 +64,8 @@ DEFAULTS = {
     "ollama_host": "", "model": "", "api_provider": "auto", "reasoning_effort": "medium",
     # With OpenRouter: how it picks the company that serves the model ("" its own balance, or by
     # throughput, price or latency), the companies to try first (their tags), and whether others may
-    # take the request when those cannot (the request's `provider` object).
-    "openrouter_sort": "", "openrouter_order": [], "openrouter_fallbacks": True, "openrouter_attribution": True,
+    # take the request when those cannot (the request's `provider` object); zdr: only those who keep nothing of it.
+    "openrouter_sort": "", "openrouter_order": [], "openrouter_fallbacks": True, "openrouter_zdr": False, "openrouter_attribution": True,
     "model_context_tokens": 200000, "max_tool_concurrency": 10,
     "embedded_browser": True, "browser_privacy": True, "interface_gpu": True, "composer_markdown": False, "composer_code_blocks": True,
     # A command the agent left running in the background ends after its answer: start the next turn with it.
@@ -410,7 +410,7 @@ PROFILE_KEYS = ("ollama_host", "api_provider", "model", "reasoning_effort", "use
                 "turn_limit_enabled", "turn_limit_minutes", "turn_limit_calls", "loop_guard_enabled",
                 "thinking_stop_mode", "goal_judge", "goal_max_turns", "hunk_review", "command_snapshots",
                 "planning_shared_prefix", "mode_in_system_prompt", "stable_tool_list", "slot_save", "slot_save_min_tokens",
-                "openrouter_sort", "openrouter_order", "openrouter_fallbacks", "claude_prompt_cache")
+                "openrouter_sort", "openrouter_order", "openrouter_fallbacks", "openrouter_zdr", "claude_prompt_cache")
 PROFILE_PREFIXES = ("subagents_",)
 LASTING_RULE = re.compile(r"(?:run_command|edit_file)\(.+\)", re.S)  # what "Always" on a card keeps (permission_projects)
 TRAY_ACTIONS = {"prompt", "task", "url", "folder", "settings", "chat"}

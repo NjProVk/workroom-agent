@@ -18,6 +18,7 @@ import urllib.parse
 
 from PySide6.QtCore import QTimer
 
+from agent_sim.core.refusals import COMPANIES
 from .server_said import said
 from .services import model_servers, notifications
 from .services.store import apply_event
@@ -128,6 +129,8 @@ class ServerWait:
     def refused(self, session, failure) -> bool:
         """The server answers, and not this key or not this model: trying again is of no use."""
         state = "key" if WRONG_KEY.search(failure) else "model" if NO_MODEL.search(failure) else ""
+        if COMPANIES.search(failure):
+            return False  # the model is there: the rule for its companies on OpenRouter leaves none, and the answer says so
         if not state or self.bridge.unattended(session["id"]) or not session["messages"]:
             return False
         url, key = self.bridge.server_of(session)
