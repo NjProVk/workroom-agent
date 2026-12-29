@@ -236,6 +236,58 @@ def test_a_message_that_waited_when_the_app_went(desk, tmp_path):
         later.close()
 
 
+@ENGINE
+def test_a_closed_file_does_not_go_to_a_cloud_after_the_wait(desk, tmp_path):
+    """It was given to a model of one's own; the chat is switched to a cloud while the message waits."""
+    _app, bridge, session, port, _script, started = desk
+    (tmp_path / ".env").write_text("KEY=1\n", encoding="utf-8")
+    bridge.lock_setting("locks_enabled", True)
+    bridge.lock_desk.add(bridge.lock_desk.list(tmp_path), tmp_path, {"paths": [".env"]})
+    say(bridge, session, "what is in it?", attachments=[".env"])
+    assert session["server"]["held"] == 1 and session["locks_read"] == [".env"]
+    session["overrides"] = {}
+    bridge.settings.save({"ollama_host": "https://api.example.com/v1", "model": "big"})
+    session["options"].update(ollama_host="https://api.example.com/v1", model="big")
+    bridge.server_wait.changed()
+    assert started == [] and "server" not in session and not bridge.server_wait.held
+    answer = session["messages"][-1]
+    assert answer["interrupted"] and answer["blocks"][-1]["type"] == "error" and answer["blocks"][-1]["text"] == bridge.settings.text("lockedChatError")
+
+
+@ENGINE
+def test_what_could_not_go_on_says_why(desk, tmp_path):
+    app, bridge, session, port, _script, started = desk
+    def gone(_chat, _options): raise ValueError("The engine did not start")  # noqa: E306
+    bridge.start_process, told = gone, []
+    bridge.run_done = lambda sid, failed=False: told.append((sid, failed))
+    say(bridge, session, "count the mugs")
+    server = listen(port)
+    try:
+        spin_until(app, lambda: "server" not in session, 15)
+        answer = session["messages"][-1]
+        assert (session["status"], answer["interrupted"], answer["blocks"][-1]["type"], answer["blocks"][-1]["text"]) == ("idle", True, "error", "The engine did not start")
+        assert told == [(session["id"], True)], "the queue goes on to its next task"
+    finally:
+        server.shutdown()
+        server.server_close()
+    from sim_gui.services.wrong import Wrong
+    assert "C:/gone" in bridge.server_wait.words(Wrong("x", "folderGone", path="C:/gone")) and bridge.server_wait.words(ValueError("lockedChat")) == bridge.settings.text("lockedChatError")
+
+
+@ENGINE
+def test_what_was_chosen_for_the_message_is_what_it_leaves_with(desk):
+    app, bridge, session, port, script, started = desk
+    say(bridge, session, "count the mugs", permission_mode="acceptEdits", planning_enabled=False)
+    waited = dict(session["options"])
+    server = listen(port)
+    try:
+        spin_until(app, lambda: started, 15)
+        assert {key: value for key, value in started[-1].items() if waited.get(key) != value and key != "mcp_overrides"} == {} and started[-1]["permission_mode"] == "acceptEdits"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def test_whose_server_it_is_and_what_an_error_says():
     assert place("http://localhost:8080/v1") == place("http://127.0.0.1:8080") == ("127.0.0.1", 8080)
     assert all(map(near, ("http://127.0.0.1:1", "http://192.168.1.20:8080/v1", "http://nas:11434", "http://box.local:1", "http://[::1]:8080")))

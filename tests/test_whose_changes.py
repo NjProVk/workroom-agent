@@ -102,3 +102,19 @@ def test_the_card_counts_only_what_this_chat_changed(page):  # noqa: F811
     page.evaluate(CHANGES, False)
     page.wait_for_function("document.querySelector('#change-card').classList.contains('hidden')")
     assert [" ".join(text.split()) for text in rows.locator(".change-group").all_inner_texts()] == ["Не этот чат 2"]
+
+
+def test_a_chat_read_before_is_read_on_from_there():
+    def answer(name, at, **more): return {"id": name, "role": "assistant", "complete": True, "ended": at, "blocks": [{"type": "tool", "name": "edit_file", "state": "done", "args": {"path": name + ".py"}}], **more}  # noqa: E306
+    chat = {"id": "read-on", "project": "C:/work/atlas" if os.name == "nt" else "/work/atlas", "messages": [answer("a", "2026-12-01T10:00:00"), answer("b", "2026-12-02T10:00:00")]}
+    said = lambda since="2026-11-01T00:00:00": sorted(whose.written(chat, chat["project"], whose.moment(since)))
+    assert said() == ["a.py", "b.py"] and said("2026-12-02T00:00:00") == ["b.py"]
+    chat["messages"][-1]["blocks"].append({"type": "tool", "name": "write_file", "state": "done", "args": {"path": "late.py"}})  # the last answer was not finished
+    chat["messages"].append(answer("c", "2026-12-03T10:00:00"))
+    assert said() == ["a.py", "b.py", "c.py", "late.py"]
+    del chat["messages"][1:]  # cut back to the first
+    assert said() == ["a.py"]
+    chat["messages"].append(answer("d", "2026-12-04T10:00:00"))
+    assert said() == ["a.py", "d.py"] and said("2026-12-04T00:00:00") == ["d.py"]
+    chat["messages"] = []
+    assert said() == []

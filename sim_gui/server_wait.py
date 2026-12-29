@@ -238,15 +238,36 @@ class ServerWait:
         self.bridge.channels.forget("server:" + sid)
         try:
             if kept and kept["begin"]:
-                kept["begin"](self.bridge.options_now(session))
+                now = self.bridge.options_now(session)
+                # Written for a model of the user's own, with a closed file perhaps, and the chat has been given another one meanwhile.
+                if why := self.bridge.help.exit.locks.closed(session, {"host": now.get("ollama_host"), "model": now.get("model")}):
+                    return self.stands(session, why)
+                kept["begin"](now)
             elif card and session["status"] == "idle" and last.get("id") == card.get("message") and last.get("interrupted"):
                 self.bridge.continue_answer({"id": sid, "automatic": True})
             else:
                 self.bridge.mark(session, True)
-        except Exception as error:  # the project's folder is gone, the engine does not start
-            apply_event(session, {"type": "notice", "payload": f"Retry failed: {error}"})
-            apply_event(session, {"type": "turn_finished"})
-            self.bridge.mark(session, True)
+        except Exception as error:  # the project's folder is gone, the engine does not start, the chat may not work with this model
+            self.stands(session, self.words(error), begun=not (kept and kept["begin"]))
+
+    def stands(self, session, why, begun=False):
+        """It could not go on: the reason stands under the message, and "Continue" is there for later."""
+        apply_event(session, {"type": "error", "payload": why})
+        apply_event(session, {"type": "worker_exit"})
+        if not begun:
+            self.bridge.lost_turn(session, begun=False)
+        self.bridge.mark(session, True)
+        self.bridge.turn_done(session["id"])  # the queue, a webhook, whoever began it
+
+    def words(self, error) -> str:
+        """An error in the user's language, where it has words there."""
+        text, told = self.bridge.settings.text, getattr(error, "told", None)
+        if told:
+            said = text(told["key"])
+            for name, value in told["values"].items():
+                said = said.replace("{" + name + "}", str(value))
+            return said
+        return text(f"{error}Error") if str(error) in ("lockedChat", "lockedProject") else str(error)
 
     def changed(self):
         """Settings, or the model of a chat, are other than they were: a chat whose key or model was refused tries once more with the new ones, and one
