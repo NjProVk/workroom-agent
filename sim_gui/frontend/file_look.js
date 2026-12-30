@@ -67,23 +67,23 @@ window.FileLook = (() => {
       : `<span class="diff-count"><span class="added">+${file.added || 0}</span> <span class="removed">−${file.removed || 0}</span></span>`;
 
     // Pictures, sounds, clips, arrays --------------------------------------------------------------------------------
-    /* title: which of two this is; one that stands alone has its size in the head above it. */
-    function figure(look, title = "", alone = false) {
+    /* title: which of two this is. sized: its size is said here, for no head above says it. */
+    function figure(look, title = "", sized = true) {
       const array = look.kind === "array", url = look.pictures ? look.pictures[look.order] : look.url;
       const facts = array
         ? [t("lookArray"), look.shape.length ? Way.ltr(look.shape.join(" × ")) : t("lookSingle"), Way.ltr(look.type), look.high !== undefined && filled("lookRange", { low: look.low, high: look.high })] : [];
-      if (!alone) facts.push(fileSize(look.size));
+      if (sized) facts.push(fileSize(look.size));
       const order = look.pictures ? `<span class="look-order" role="group" aria-label="${escape(t("lookOrder"))}" title="${escape(t("lookOrderHelp"))}">` +
         ["RGB", "BGR"].map((name) => `<button type="button" data-action="look-order" data-url="${escape(look.pictures[name])}" aria-pressed="${name === look.order}">${name}</button>`).join("") + `</span>` : "";
-      const told = `<span class="look-facts"${array || /\.svg$/i.test(look.name) ? ' data-sized="1"' : ""}>${escape(Way.dots(...facts.filter(Boolean)))}</span>`, head = title ? `<b>${escape(t(title))}</b>` : "";
-      if (array && !url) return `<figure class="look-side">${head ? `<figcaption>${head}</figcaption>` : ""}<div class="look-told">${icon("layers")}${told}</div></figure>`;
-      const caption = look.kind === "audio" && alone && !head ? "" : `<figcaption>${head}${told}${order}</figcaption>`;
+      const about = `<span class="look-facts"${array || /\.svg$/i.test(look.name) ? ' data-sized="1"' : ""}>${escape(Way.dots(...facts.filter(Boolean)))}</span>`, head = title ? `<b>${escape(t(title))}</b>` : "";
+      if (array && !url) return `<figure class="look-side">${head ? `<figcaption>${head}</figcaption>` : ""}<div class="look-told">${icon("layers")}${about}</div></figure>`;
+      const caption = look.kind === "audio" && !sized && !head ? "" : `<figcaption>${head}${about}${order}</figcaption>`;
       return `<figure class="look-side">${caption}${media.ready(array ? { kind: "image", url, name: look.name } : look)}</figure>`;
     }
     const note = (said, kind = "") => `<p class="look-note${kind}">${escape(said)}</p>`;
-    function pictures(file) {
+    function pictures(file, told = true) {
       const { was, now } = file, both = !!(was && now);
-      return `<div class="look${both ? " both" : ""}">` + (was ? figure(was, "lookWas", !both) : "") + (now ? figure(now, both ? "lookNow" : "", !both) : "") + `</div>` +
+      return `<div class="look${both ? " both" : ""}">` + (was ? figure(was, "lookWas", both) : "") + (now ? figure(now, both ? "lookNow" : "", both || !told) : "") + `</div>` +
         (file.lost && now ? note(t("lookLost")) : was && !file.new_bytes ? note(t("lookGone")) : "");
     }
 
@@ -129,13 +129,13 @@ window.FileLook = (() => {
       const button = (plain, label) => `<button type="button" data-action="look-side" data-look="${file.look}"${plain ? ' data-text="1"' : ""} aria-pressed="${asText === plain}">${escape(t(label))}</button>`;
       return `<span class="look-switch" role="group" aria-label="${escape(t("lookAs"))}">${button(false, kind === "table" ? "lookTable" : "lookPicture")}${button(true, "lookText")}</span>`;
     }
-    /* What stands under the head: the file, or why there is nothing to see. */
-    function body(file) {
+    /* What stands under the head: the file, or why there is nothing to see. told: the head says how large the file is. */
+    function body(file, told = true) {
       if (file.closed) return panelEmpty("lock", t("lookClosed"), "");
       const cut = file.cut ? note(filled("fileCut", { shown: fileSize(new Blob([file.content]).size), size: fileSize(file.size) }), " cut") : "";
       if (other(file)) return `${cut}<div class="look-view" data-look="${file.look}">${side(file)}</div>`;
-      if (file.was || file.now) return pictures(file);
-      if (file.binary) return panelEmpty("files", t("binaryFile"), "");
+      if (file.was || file.now) return pictures(file, told);
+      if (file.binary) return panelEmpty("files", t("binaryFile"), told ? "" : fileSize(file.size));
       if (file.large) return panelEmpty("files", t("largeFile"), "");
       return cut + words(file);
     }

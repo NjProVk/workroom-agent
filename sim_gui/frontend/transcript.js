@@ -410,16 +410,14 @@ window.Transcript = (() => {
       const image = build("img", "");
       image.alt = t("toolImage");
       image.loading = "lazy";
-      const open = build("button", "chat-media-zoom", icon("zoom-in"));
-      open.type = "button";
-      open.dataset.action = "media-view";
-      open.title = t("mediaOpen");
-      open.setAttribute("aria-label", open.title);
+      // The whole picture is the button: its magnifier is a sign for the eye.
+      const sign = build("span", "chat-media-zoom", icon("zoom-in"));
+      sign.setAttribute("aria-hidden", "true");
       figure.dataset.action = "media-view";
       figure.tabIndex = 0;
       figure.setAttribute("role", "button");
-      figure.setAttribute("aria-label", open.title);
-      figure.append(image, open, caption);
+      figure.setAttribute("aria-label", t("mediaOpen"));
+      figure.append(image, sign, caption);
       if (known.has(descriptor.id))
         image.src = known.get(descriptor.id);
       else

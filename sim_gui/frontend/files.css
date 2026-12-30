@@ -20,7 +20,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 10px;
-  min-height: 26px;
+  min-height: 27px;
   margin-bottom: 10px;
   color: var(--muted);
   font-size: calc(11px * var(--text-scale, 1));
@@ -182,10 +182,10 @@
 .data-table tbody tr:not(.table-place):hover > * {
   background: linear-gradient(var(--hover), var(--hover)), var(--bg);
 }
-.data-table .row-added > * {
+.data-table tbody .row-added > :is(th, td) {
   background: linear-gradient(var(--diff-added-bg, #55875516), var(--diff-added-bg, #55875516)), var(--bg);
 }
-.data-table .row-removed > * {
+.data-table tbody .row-removed > :is(th, td) {
   background: linear-gradient(var(--diff-removed-bg, #bd625b13), var(--diff-removed-bg, #bd625b13)), var(--bg);
 }
 .data-table .row-added :is(th, .other) {
@@ -199,22 +199,24 @@
 }
 .data-table .table-place td {
   max-width: none;
+  overflow: visible; /* the words hold on to the edge of the table, not to that of their cell */
   padding-block: 5px;
   background: var(--sidebar);
   color: var(--muted);
   font-size: calc(11px * var(--text-scale, 1));
 }
+.data-table .table-place td:first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  border-inline-end: 1px solid var(--line);
+}
 .data-table .table-place span {
   position: sticky;
-  inset-inline-start: 14px;
+  inset-inline-start: 62px;
   display: inline-block;
 }
 .data-table .table-place span::first-letter {
   text-transform: uppercase;
-}
-/* Words of the interface among columns that go from left to right in every language. */
-[dir="rtl"] .data-table .table-place span {
-  direction: rtl;
 }
 .look-more {
   position: sticky;
@@ -257,7 +259,7 @@
 .files-acts {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   margin-inline-start: auto;
 }
 
@@ -289,8 +291,9 @@
 .files-head {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 10px 12px;
+  gap: 8px;
+  min-height: 49px;
+  padding: 8px 12px;
   border-bottom: 1px solid var(--line);
 }
 .files-search {
@@ -301,13 +304,14 @@
   gap: 8px;
   height: 32px;
   padding: 0 10px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-line);
   border-radius: 8px;
   background: var(--card);
   color: var(--muted);
 }
 .files-search:focus-within {
   border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
 }
 .files-search svg {
   flex: none;
@@ -391,16 +395,6 @@
 .files-row .filename b {
   overflow: hidden;
   font-weight: 450;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* A folder is cut at its start: its end is what tells two files of one name apart. */
-.files-row .file-dir {
-  overflow: hidden;
-  color: var(--muted);
-  font-size: calc(10px * var(--text-scale, 1));
-  direction: rtl;
-  text-align: end;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

@@ -266,6 +266,48 @@ def test_code_in_a_message(page, theme, seen):  # noqa: F811
 
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
+def test_the_files_and_what_has_changed_in_them(page, theme, seen):  # noqa: F811
+    from test_files_page import files, give, open_change, open_files_tab
+    dress(page, theme)
+    walk = Walk(page)
+    page.locator('[data-action="session"][data-id="fixture-session"]').click()
+    page.locator('.message.assistant').last.hover()
+    page.locator('.message.assistant').last.locator('[data-action="message-regenerate"]').click()
+    expect(page.locator(".settings-confirm")).to_be_visible()
+    walk.look("window: whether to answer again")
+    page.keyboard.press("Escape")
+    give(page)
+    files(page)
+    for path in ("img/other.png", "img/0.npy", "labels.npy", "hit.wav", "prices.csv", "bench.csv", "logo.svg", "img/big.png", "model.bin", ".secret.png"):
+        open_change(page, path)
+        walk.look(f"changes: {path}")
+    page.locator('.changes-page-file[data-path="prices.csv"]').click()
+    page.locator(".look-switch button").last.click()
+    walk.look("changes: a table as its text")
+    page.locator(".look-switch button").first.click()
+    page.locator("#code-tab").click()
+    tab = open_files_tab(page)
+    walk.look("files: nothing open")
+    tab.locator('[data-path="img"]').click()
+    tab.locator('[data-path="img/0.jpg"]').click()
+    expect(tab.locator(".look-side img")).to_be_visible()
+    walk.look("files: a picture")
+    tab.locator('[data-path="README.md"]').click()
+    walk.look("files: the beginning of a long text")
+    tab.locator('[data-path="bench.csv"]').click()
+    tab.locator('.files-row[data-path="bench.csv"]').click(button="right")
+    walk.look("menu of a file")
+    page.keyboard.press("Escape")
+    page.locator(".files-find").fill("0.")
+    expect(tab.locator(".files-row.found").first).to_be_visible()
+    walk.look("files: found by a name")
+    page.locator(".files-find").fill("nothing")
+    expect(tab.locator(".sidebar-empty")).to_be_visible()
+    walk.look("files: nothing found")
+    seen.setdefault("files", set()).update(walk.settle(theme))
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
 def test_the_companies_behind_a_model(page, theme, seen):  # noqa: F811
     from test_openrouter_shields_page import ROWS, RULES, opened, shield
     dress(page, theme)

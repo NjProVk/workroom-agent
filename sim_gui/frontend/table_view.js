@@ -140,7 +140,7 @@ window.TableView = (() => {
     }
     function lines(made, from, to) {
       return made.rows.slice(from, to).map((row) => row.place
-        ? `<tr class="table-place"><td colspan="${made.width + 1}"><span>${escape(row.place)}</span></td></tr>`
+        ? `<tr class="table-place"><td></td><td colspan="${made.width}"><span>${escape(row.place)}</span></td></tr>`
         : `<tr${(!made.fresh && { "+": ' class="row-added"', "−": ' class="row-removed"' }[row.mark]) || ""}><th scope="row">${!made.fresh && row.mark?.trim() ? `<i>${row.mark}</i>` : ""}${row.line}</th>${cells(row, made)}</tr>`).join("");
     }
     function markup(made, label) {

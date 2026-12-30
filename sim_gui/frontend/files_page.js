@@ -49,7 +49,7 @@ window.FilesPage = (() => {
       const list = root?.querySelector(".files-list");
       if (!list) return;
       const { found } = place, there = place.rows.get("");
-      list.setAttribute("role", found ? "listbox" : "tree");
+      list.setAttribute("role", found?.files.length ? "listbox" : !found && there?.length && !place.error ? "tree" : "status");
       setMarkup(list, place.error ? panelEmpty("info", t("error"), place.error)
         : found ? found.files.map((one) => row(one, 1, true)).join("") + (found.more ? `<p class="files-note">${escape(filled("filesFindMore", { count: found.files.length }))}</p>` : "") ||
             `<div class="sidebar-empty">${escape(t("filesFindNone"))}</div>`

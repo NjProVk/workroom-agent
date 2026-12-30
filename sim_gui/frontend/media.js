@@ -41,9 +41,10 @@ window.ChatMedia = (function chatMedia() {
       const open = `<button class="chat-media-zoom" type="button" data-action="media-zoom" title="${escape(t("mediaOpen"))}" aria-label="${escape(t("mediaOpen"))}">${icon("zoom-in")}</button>`;
       if (found.kind === "audio") return `<audio controls preload="metadata" src="${escape(found.url)}" title="${escape(words)}"></audio>`;
       if (found.kind === "video") return `<span class="chat-media-frame"><video controls preload="metadata" src="${escape(found.url)}" title="${escape(words)}"></video>${open}</span>`;
-      const still = found.kind === "gif" && !plays();
+      // The whole picture is the button: its magnifier is a sign for the eye, not another button inside of it.
+      const still = found.kind === "gif" && !plays(), sign = `<span class="chat-media-zoom" aria-hidden="true">${icon("zoom-in")}</span>`;
       return `<span class="chat-media-frame picture${still ? " still" : ""}" data-action="media-zoom" role="button" tabindex="0" aria-label="${escape(t("mediaOpen"))}">` +
-        `<img src="${escape(found.url)}" alt="${escape(words)}" title="${escape(words)}" decoding="async">` + (still ? `<span class="chat-media-badge">GIF</span>` : "") + open + `</span>`;
+        `<img src="${escape(found.url)}" alt="${escape(words)}" title="${escape(words)}" decoding="async">` + (still ? `<span class="chat-media-badge">GIF</span>` : "") + sign + `</span>`;
     }
     /* The same with what the viewer needs to open it; settle(root), once it is on the page, stops the GIFs that are not to play. */
     const ready = (found, words = found.name || "") =>

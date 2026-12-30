@@ -278,7 +278,7 @@ def test_a_press_on_a_picture_in_the_files_shows_it(page):  # noqa: F811
     page.locator('.file-row[data-path="img/0.jpg"]').click()
     panel = page.locator("#details-content")
     expect(panel.locator(".look-side img")).to_have_attribute("src", RED)
-    expect(panel.locator(".diff-statline")).to_have_text("6,9 КБ")
+    expect(panel.locator(".look-facts")).to_have_text("40 × 30 · 6,9 КБ")
     # The same file in the tab above the chat, the panel out of its way and the folders open around it.
     page.locator("#files-in-tab").click()
     expect(page.locator("#details")).to_be_hidden()

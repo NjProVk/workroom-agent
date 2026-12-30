@@ -1943,7 +1943,7 @@
     const drawn = [files, totals, page.path, page.file, page.error, page.git, t("changes")];
     if (page.drawn && page.drawn.length === drawn.length && page.drawn.every((value, index) => value === drawn[index])) return;
     page.drawn = drawn;
-    const scope = (name, label) => `<button class="${page.scope === name ? "active" : ""}" data-action="changes-tab-scope" data-scope="${name}">${escape(t(label))}</button>`;
+    const scope = (name, label) => `<button class="${page.scope === name ? "active" : ""}" aria-pressed="${page.scope === name}" data-action="changes-tab-scope" data-scope="${name}">${escape(t(label))}</button>`;
     setMarkup(list,
       `<div class="changes-page-head"><div class="change-scope">${scope("session", "sessionChanges")}${scope("git", "gitChanges")}</div>` +
       `<button class="icon-button small" data-action="changes-tab-refresh" title="${escape(t("refresh"))}" aria-label="${escape(t("refresh"))}">${icon("refresh")}</button></div>` +
@@ -1954,7 +1954,7 @@
           : page.scope === "git" && page.git && !page.git.available ? panelEmpty("git-branch", t("noGit"), t("noGitDesc"))
             : !files.length ? panelEmpty("check", t(page.scope === "git" ? "noChanges" : "noSessionChanges"), "")
               : byWhom(files, (file) =>
-                `<button class="changes-page-file${file.path === page.path ? " active" : ""}" data-action="changes-tab-file" data-path="${escape(file.path)}" title="${escape(file.path)}">` +
+                `<button class="changes-page-file${file.path === page.path ? " active" : ""}"${file.path === page.path ? ' aria-current="true"' : ""} data-action="changes-tab-file" data-path="${escape(file.path)}" title="${escape(file.path)}">` +
                 // The file's own name first, whole; its folder under it, cut at its start when long,
                 // so files deep in one folder are told apart (the whole path cut at its end was not).
                 `${icon(changeIcon(file))}<span class="filename"><b>${escape(String(file.path).split(/[\\/]/).pop())}</b>` +
@@ -4040,10 +4040,10 @@
     );
     if (generation !== state.panelGeneration) return;
     const tab = diff && state.current ? changesTabButton(sessionDiff ? "session" : "git", path) : "", shown = diff ? file : { ...file, whole: true };
-    const facts = (sessionDiff || diff && fileLook.sized(file) ? changedWords(file) : file.now || file.binary ? `<span>${escape(fileSize(file.size))}</span>` : "") + fileLook.switcher(shown);
+    const facts = (sessionDiff || diff && fileLook.sized(file) ? changedWords(file) : "") + fileLook.switcher(shown);
     const node = freshDetails(), top = node.scrollTop, aside = node.querySelector(".file-preview")?.scrollLeft;
     node.innerHTML =
-      `<div class="file-back-row"><button class="file-back" data-action="refresh-details">${icon("arrow-left")}${escape(t("back"))}</button>${tab}</div>${facts ? `<div class="diff-statline">${facts}</div>` : ""}${fileLook.body(shown)}`;
+      `<div class="file-back-row"><button class="file-back" data-action="refresh-details">${icon("arrow-left")}${escape(t("back"))}</button>${tab}</div>${facts ? `<div class="diff-statline">${facts}</div>` : ""}${fileLook.body(shown, diff)}`;
     fileLook.settle(node);
     if (!again) return;
     node.scrollTop = top;

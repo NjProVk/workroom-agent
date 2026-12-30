@@ -3047,7 +3047,7 @@ details:not([open])::details-content {
   text-transform: uppercase;
 }
 /* These are words of the interface: they go as the page does, over code that goes from left to right in every language. */
-[dir="rtl"] .diff-place {
+[dir="rtl"] :is(.diff-place, .table-place span) {
   direction: rtl;
 }
 .diff-note {
@@ -9328,6 +9328,9 @@ mark,
   font-size: calc(12px * var(--text-scale, 1));
   line-height: calc(1.6 * var(--line-scale, 1));
 }
+.confirm-never input {
+  margin: 0;
+}
 .confirm-never {
   display: flex;
   align-items: center;
@@ -10381,7 +10384,7 @@ svg.custom-icon {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-block: 12px;
+  min-height: 49px; /* as high as the head of the file beside it: one line goes under both */
   padding-inline: 0 10px;
   border-bottom: 1px solid var(--line);
 }
@@ -10438,7 +10441,7 @@ svg.custom-icon {
   white-space: nowrap;
 }
 /* The folder, cut at its start: its end, nearest the file, is what tells two files apart. */
-.changes-page-file .file-dir {
+:is(.changes-page-file, .files-row) .file-dir {
   color: var(--muted);
   font-size: calc(10px * var(--text-scale, 1));
   direction: rtl;
@@ -10454,6 +10457,10 @@ svg.custom-icon {
 .changes-page-file .diff-count {
   flex: none;
   white-space: nowrap;
+}
+/* On the accent's own ground the red of a small number is too dim. */
+.changes-page-file.active .diff-count .removed {
+  color: color-mix(in srgb, var(--diff-removed-marker) 55%, var(--ink));
 }
 .changes-page-file .file-status {
   flex: none;
