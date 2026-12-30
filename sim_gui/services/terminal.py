@@ -124,6 +124,7 @@ class Terminal:
         self.process = None
         self.family = ""
         self.entries = []
+        self.went = []  # those the agent was told of with the last message
         self.queue = []
         self.current = None
         self.generation = 0
@@ -368,6 +369,12 @@ class Terminal:
             rows = ["…"] + rows[-lines:]
         return "\n".join(rows) if rows else "The console is empty: nothing has run there yet."
 
+    def untell(self):
+        with self.lock:
+            for entry in self.went:
+                entry["told"] = False
+            self.went = []
+
     def unseen(self, limit=6000):
         """What the user ran since the agent was last told, for the user's next message; "" if nothing."""
         with self.lock:
@@ -375,6 +382,7 @@ class Terminal:
                      if entry["source"] == "user" and entry["ended"] is not None and not entry.get("told")]
             for entry in fresh:
                 entry["told"] = True
+            self.went = fresh
         if not fresh:
             return ""
         blocks, budget = [], limit

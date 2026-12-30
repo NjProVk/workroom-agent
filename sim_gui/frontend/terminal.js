@@ -9,7 +9,7 @@ window.TerminalPage = (function terminalPage() {
   return { create(host) {
     const { state, rpc, t, escape, icon, toast } = host;
     const consoles = new Map(); // chat id -> {cwd, family, running, alive, entries, history, cursor, draft}
-    const renamed = new Map(); // a new chat's console key -> the chat it became
+    const renamed = new Map(); // a new chat's console key -> the chat it became, for what was on its way under the old name
     const OUTPUT_SHOWN = 200000;
     let mounted = null;
     const key = () => host.key();
@@ -23,6 +23,7 @@ window.TerminalPage = (function terminalPage() {
     const prompt = (view, folder) => (view.family === "bash" ? `${folder || ""} $` : `PS ${folder || ""}>`);
 
     async function load(chat) {
+      renamed.delete(chat); // the next new chat in the same folder: this console is another one of that name
       const view = of(chat);
       const data = await rpc("terminal_open", { id: chat });
       Object.assign(view, { cwd: data.cwd, family: data.family, running: data.running, alive: data.alive,
@@ -125,12 +126,12 @@ window.TerminalPage = (function terminalPage() {
     /* Events from the app: queued, start, output, end, reset, cleared, exited; "agent" opens the tab;
        "adopted": a new chat's console is now the chat's (output still on its way keeps the old name). */
     function receive(event) {
-      const chat = renamed.get(event.chat) || event.chat;
-      if (!chat) return;
       if (event.kind === "adopted") {
-        adopt(event.from, chat);
+        adopt(event.from, event.chat);
         return;
       }
+      const chat = renamed.get(event.chat) || event.chat;
+      if (!chat) return;
       if (event.kind === "agent") {
         if (chat === key() && state.settings.terminal_enabled !== false) host.showTab();
         return;
@@ -256,9 +257,11 @@ window.TerminalPage = (function terminalPage() {
       return true;
     }
     /* The console of a new chat, carried over to the chat its first message made: the same
-       entries, history and typed line; the open page stays as it is. */
+       entries, history and typed line; the open page stays as it is. And back again, when that
+       message is taken back and its chat goes with it. */
     function adopt(from, chat) {
-      if (!from || from === chat) return;
+      if (!from || !chat || from === chat) return;
+      renamed.delete(chat);
       renamed.set(from, chat);
       if (consoles.has(from)) {
         consoles.set(chat, consoles.get(from));

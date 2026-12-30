@@ -21,6 +21,10 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Fixed
 
+- **The console of a new chat answers before the first message.** Only the first new chat's did: in every next one the
+  commands ran and nothing was seen of them, for what they said went to the console of the chat before. A chat without a project
+  has its console in the temporary folder it will work in, not in your home folder, so the agent finds what your commands
+  have made; and a first message taken back leaves the console as it was, to go with the corrected one.
 - A press on a picture in the list of files answered in red and in English: “Binary file: open it in its associated application”.
   A text larger than 500 KB shows its beginning now, and a log in UTF-16, as PowerShell writes them, is text.
 - A file of the project that is no text can be attached: a picture goes as one, any other by its path for the agent to open. The

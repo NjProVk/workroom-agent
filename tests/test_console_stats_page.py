@@ -126,6 +126,51 @@ def test_a_new_chat_has_its_console_before_the_first_message(page):  # noqa: F81
     assert len([call for call in page.evaluate("window.__fixture.calls") if call["method"] == "terminal_open"]) == 1
 
 
+def test_every_new_chat_has_a_console_that_answers(page):  # noqa: F811
+    """Only the first one did. The next new chat's console goes by the same name ("new:" and its folder), and what it said went on
+    to the chat that had taken the first one over: the commands ran, and nothing was seen of them."""
+    draft = "new:F:/work/atlas"
+    said = lambda name, words: [send(page, "terminal", {"chat": draft, **event}) for event in (  # noqa: E731
+        {"kind": "queued", "entry": {"id": name, "source": "user", "command": words, "output": "", "exit": None, "started": None, "ended": None, "cwd": "F:/work/atlas"}},
+        {"kind": "output", "id": name, "text": words + " said\n"}, {"kind": "end", "id": name, "exit": 0, "cwd": "F:/work/atlas"})]
+    entries = page.locator('#terminal-tab-content .term-entry')
+    page.locator('#terminal-open').click()
+    expect(page.locator('#term-line')).to_be_focused()
+    said("d1", "one")
+    expect(entries).to_have_count(1)
+    page.locator('#code-tab').click()
+    page.locator('#prompt').fill('Look')
+    page.locator('#prompt').press('Enter')
+    expect(page.locator('#session-topline')).to_be_visible()
+    send(page, "terminal", {"chat": "fixture-session", "kind": "adopted", "from": draft})
+    # The next new chat in the same folder: a console of its own, empty, and it answers.
+    page.locator('[data-action="new"]').first.click()
+    page.locator('#terminal-open').click()
+    expect(page.locator('#terminal-tab-content .term-empty')).to_be_visible()
+    said("d2", "two")
+    expect(entries).to_have_count(1)
+    expect(entries.locator('.term-text')).to_have_text('two said\n')
+    # And the first chat has its own alone.
+    open_chat(page)
+    page.locator('#terminal-open').click()
+    expect(entries.locator('.term-text')).to_have_text('one said\n')
+
+
+def test_a_message_taken_back_gives_the_console_back(page):  # noqa: F811
+    draft = "new:F:/work/atlas"
+    page.locator('#terminal-open').click()
+    expect(page.locator('#term-line')).to_be_focused()
+    queued = {"id": "d1", "source": "user", "command": "dir", "output": "a.txt\n", "exit": 0, "started": 1, "ended": 2, "cwd": "F:/work/atlas"}
+    send(page, "terminal", {"chat": draft, "kind": "queued", "entry": queued})
+    send(page, "terminal", {"chat": "fixture-session", "kind": "adopted", "from": draft})
+    send(page, "terminal", {"chat": draft, "kind": "adopted", "from": "fixture-session"})
+    send(page, "terminal", {"chat": draft, "kind": "queued", "entry": {**queued, "id": "d2"}})
+    expect(page.locator('#terminal-tab-content .term-entry')).to_have_count(2)
+    page.locator('#term-line').fill('dir')
+    page.locator('#term-line').press('Enter')
+    assert wait_call(page, "terminal_run")["id"] == draft  # not the chat that is gone
+
+
 def test_the_agent_working_in_the_console_brings_its_tab_up(page):  # noqa: F811
     open_chat(page)
     expect(page.locator('.surface-tab.terminal-tab')).to_have_count(0)

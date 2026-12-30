@@ -42,10 +42,11 @@ class TerminalHost(QObject):
         return bool(self.values().get("terminal_enabled", True))
 
     def folder(self, sid):
-        # A new chat has no id until its first message: its console is "new:<folder>" till then.
+        # A new chat has no id until its first message: its console is "new:<folder>" till then. Without
+        # a project it is in the temporary folder the chat will get, where the agent will find what was made.
         if sid.startswith(DRAFT):
-            project = Path(sid[len(DRAFT):]) if sid[len(DRAFT):] else None
-            return project if project is not None and project.is_dir() else Path.home()
+            project = Path(sid[len(DRAFT):] or self.bridge.next_folder())
+            return project if project.is_dir() else Path.home()
         session = self.bridge.session(sid)
         project = Path(self.bridge.chat_folder(session)[0])
         if not project.is_dir():  # not the home folder instead: what is typed is meant for the project
@@ -72,18 +73,26 @@ class TerminalHost(QObject):
     def adopt(self, draft, sid):
         """A new chat's console (opened before its first message) becomes the chat's own; what the
         user ran there goes with that first message."""
-        if not draft.startswith(DRAFT) or not sid or sid in self.terminals:
+        if not draft.startswith(DRAFT) or not sid or sid in self.terminals or draft not in self.terminals:
             return False
-        terminal = self.terminals.pop(draft, None)
-        if terminal is None:
-            return False
-        self.flush()  # output already gathered goes out under the name the page knows
-        self.terminals[sid] = terminal
-        terminal.owner["sid"] = sid
-        self.bridge.program_hub.forget(draft)
-        self.bridge.lock_desk.forget(draft)
-        self.bridge.notify("terminal", {"chat": sid, "kind": "adopted", "from": draft})
+        self.terminals[draft].owner["draft"] = draft
+        self.hand_over(draft, sid)
         return True
+
+    def give_back(self, sid):
+        """The first message was taken back, and its chat goes with it: the console waits for the corrected one."""
+        terminal = self.terminals.get(sid)
+        draft = terminal.owner.pop("draft", "") if terminal is not None else ""
+        if draft and draft not in self.terminals:
+            self.hand_over(sid, draft)
+
+    def hand_over(self, one, other):
+        self.flush()  # output already gathered goes out under the name the page knows
+        terminal = self.terminals[other] = self.terminals.pop(one)
+        terminal.owner["sid"] = other
+        self.bridge.program_hub.forget(one)
+        self.bridge.lock_desk.forget(one)
+        self.bridge.notify("terminal", {"chat": other, "kind": "adopted", "from": one})
 
     # -- the page ----------------------------------------------------------------------------------
     def rpc(self, method, args):
@@ -196,6 +205,11 @@ class TerminalHost(QObject):
         if terminal is None or not self.values().get("terminal_share", True):
             return ""
         return terminal.unseen(int(self.values().get("terminal_share_chars", 6000) or 6000))
+
+    def untell(self, sid):
+        """The message these commands went with was taken back before the agent had it: they go with the next one."""
+        if (terminal := self.terminals.get(sid)) is not None:
+            terminal.untell()
 
     # -- the end -------------------------------------------------------------------------------------------
     def forget(self, sid):

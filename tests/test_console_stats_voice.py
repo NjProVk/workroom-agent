@@ -9,6 +9,7 @@ import shutil
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 import pytest
 
@@ -243,6 +244,83 @@ def test_a_new_chats_console_goes_to_the_chat_its_first_message_makes(tmp_path, 
         assert not host.adopt("not-a-draft", "x") and not host.adopt(draft, session["id"])
     finally:
         bridge.terminal_host.close()
+        bridge.close()
+
+
+@SHELL
+def test_a_console_before_the_first_message_is_in_the_folder_the_chat_gets(tmp_path, monkeypatch):
+    """With no project chosen it was open in the user's home folder, and the agent then worked in another one, a temporary
+    folder made for the chat: what the user had run before was out of its reach."""
+    app, bridge, _session = bridge_with_chat(tmp_path)
+    monkeypatch.setattr("tempfile.gettempdir", lambda: str(tmp_path / "temp"))
+    monkeypatch.setattr(bridge, "start_process", lambda session, options: type("Process", (), {"send": lambda self, command: None})())
+    bridge.settings.values["default_project"] = ""
+    host = bridge.terminal_host
+    try:
+        folder = Path(host.rpc("terminal_open", {"id": "new:"})["cwd"])
+        assert folder.parent == tmp_path / "temp" / "AgentSim" and folder.is_dir()
+        assert Path(host.rpc("terminal_open", {"id": "new:"})["cwd"]) == folder  # looked at again: the same one
+        session = bridge.send_message({"text": "It failed", "terminal_draft": "new:"})
+        assert Path(session["project"]) == folder and session["temporary"]
+        assert host.terminals[session["id"]].cwd == str(folder) and "new:" not in host.terminals
+        # The next chat has a folder of its own.
+        other = Path(host.rpc("terminal_open", {"id": "new:"})["cwd"])
+        assert other != folder and other.is_dir()
+    finally:
+        host.close()
+        bridge.close()
+    assert folder.is_dir() and not other.exists()  # one that no chat has taken goes with the app
+
+
+@SHELL
+def test_a_first_message_taken_back_leaves_the_console(tmp_path, monkeypatch):
+    app, bridge, _session = bridge_with_chat(tmp_path)
+    monkeypatch.setattr("tempfile.gettempdir", lambda: str(tmp_path / "temp"))
+    process = type("Process", (), {"send": lambda self, command: None, "outbox": [], "ready": False, "alive": lambda self: True, "kill_tree": lambda self: None})()
+
+    def start(session, options):
+        bridge.processes[session["id"]], session["status"] = process, "starting"
+        return process
+    monkeypatch.setattr(bridge, "start_process", start)
+    monkeypatch.setattr(bridge.ready, "on", lambda: False)
+    pushed = []
+    bridge.changed.connect(lambda raw: pushed.append(json.loads(raw)))
+    bridge.settings.values["default_project"] = ""
+    host = bridge.terminal_host
+    try:
+        folder = host.rpc("terminal_open", {"id": "new:"})["cwd"]
+        terminal = host.terminals["new:"]
+        ran = terminal.run("Write-Output 'ran before'" if POWERSHELL else "echo 'ran before'")
+        assert ran["done"].wait(60)
+        session = bridge.send_message({"text": "Look", "terminal_draft": "new:"})
+        assert host.terminals[session["id"]] is terminal
+        assert bridge.withdraw(bridge.sessions[session["id"]], process)["deleted"]
+        assert host.terminals == {"new:": terminal} and terminal.owner["sid"] == "new:" and Path(folder).is_dir()
+        assert "ran before" in host.unseen("new:")  # the agent never had it: it goes with the next message
+        host.untell("new:")
+        assert any(row["type"] == "terminal" and row["payload"] == {"chat": "new:", "kind": "adopted", "from": session["id"]} for row in pushed)
+        # The corrected message begins a chat in the same folder, with the same console.
+        again = bridge.send_message({"text": "Look here", "terminal_draft": "new:"})
+        assert again["project"] == folder and host.terminals[again["id"]] is terminal
+    finally:
+        host.close()
+        bridge.processes.clear()
+        bridge.close()
+
+
+def test_the_engine_that_waits_is_in_the_folder_of_the_console(tmp_path, monkeypatch):
+    app, bridge, _session = bridge_with_chat(tmp_path)
+    monkeypatch.setattr("tempfile.gettempdir", lambda: str(tmp_path / "temp"))
+    bridge.settings.values["default_project"] = ""
+    try:
+        ahead = bridge.next_folder()
+        assert str(bridge.terminal_host.folder("new:")) == ahead
+        made = []
+        monkeypatch.setattr(bridge, "make_process", lambda session, options: made.append(session) or type("Process", (), {"event": type("Signal", (), {"connect": lambda self, to: None})()})())
+        assert bridge.ready.warm_draft({}) and made[0]["project"] == ahead and made[0]["temporary"]
+        assert bridge.chat_folder(None, bridge.ready.waiting_draft("")) == (ahead, True)
+        bridge.ready.draft = None
+    finally:
         bridge.close()
 
 

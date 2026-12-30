@@ -24,7 +24,7 @@ from .qt_parts import QDesktopServices, QFileDialog, QGuiApplication, QImage
 from .engine.process import AgentProcess
 from .engine.subagent_questions import at_computer
 from .ready_engines import NEXT_SPARE, SPOKEN, ReadyEngines
-from .terminal_host import TerminalHost
+from .terminal_host import DRAFT, TerminalHost
 from .channel_hub import ChannelHub
 from .console import place as console_place
 from .console.surroundings import Terminals
@@ -410,6 +410,7 @@ class Bridge(QObject):
         # The pictures and clips answers show: the local server gives each out by its ticket.
         from sim_gui.services.media import Tickets
         self.media_tickets = Tickets()
+        self.folder_ahead = ""  # the temporary folder of the next chat that begins without a project (next_folder)
         # Questions sent to Telegram to be answered there: message id -> (chat id, question id).
         self.telegram_questions = {}
         # Buttons under those messages: token -> {sid, qid, choices, message_id}. A token is made
@@ -1200,6 +1201,30 @@ class Bridge(QObject):
     def new_temporary_folder() -> str:
         return temporary_folder()
 
+    def next_folder(self) -> str:
+        """The temporary folder of the next chat that begins without a project. Its console and its engine may be at work before the
+        first message: they are where the chat will be."""
+        if not self.folder_ahead or not Path(self.folder_ahead).is_dir():
+            self.folder_ahead = temporary_folder()
+        return self.folder_ahead
+
+    def leave_folder(self, folder) -> None:
+        """The engine that waited there has ended. The next chat's folder stays while its console or another engine is in it."""
+        if folder == self.folder_ahead:
+            if DRAFT in self.terminal_host.terminals or self.ready.draft and self.ready.draft["session"]["project"] == folder:
+                return
+            self.folder_ahead = ""
+        self.drop_empty(folder)
+
+    @staticmethod
+    def drop_empty(folder) -> None:
+        """A temporary folder that no chat has taken and nothing was put into."""
+        if is_temporary(folder):
+            try:
+                os.rmdir(folder)  # only when it is empty
+            except OSError:
+                pass
+
     def cancel(self, args) -> dict:
         """Stop, on the page or on the card over another program."""
         session = self.session(args["id"])
@@ -1241,6 +1266,7 @@ class Bridge(QObject):
         session["status"] = "idle"
         session["stats"].pop("turn_started", None)
         session.pop("question", None)
+        self.terminal_host.untell(sid)
         aside = self.put_back(session)
         messages = session["messages"]
         if aside is None and messages and messages[-1]["role"] == "user":
@@ -1254,19 +1280,20 @@ class Bridge(QObject):
             # A chat made for this very message disappears with it. Any other chat stays, with
             # its folder, even when nothing is left in it: deleting it lost a user's chat.
             self.store.delete(sid)
+            self.terminal_host.give_back(sid)
             self.forget_session(sid)
             self.layers.forget([sid])
             if kept:
                 self.processes.pop(sid, None)
                 self.process_options.pop(sid, None)
                 self.ready.back_to_draft(session, options, process)
+            if session.get("temporary"):  # with what stands in it already: the console, the engine
+                self.drop_empty(self.folder_ahead)
+                self.folder_ahead = session["project"]
+            if kept:
                 return {"withdrawn": True, "deleted": True, "sessions": self.summaries()}
             self.remove_folder(self.settings.directory / "runtime" / sid, self.settings.directory / "runtime")
             self.drop_branch(session.get("worktree"))
-            folder = Path(session["project"])
-            if session.get("temporary") and folder.is_dir() and not any(folder.iterdir()) and \
-                    folder.resolve().is_relative_to((Path(tempfile.gettempdir()) / "AgentSim").resolve()):
-                folder.rmdir()  # the empty temporary folder made for this chat
             return {"withdrawn": True, "deleted": True, "sessions": self.summaries()}
         if kept:
             self.ready.keep(sid)
@@ -3545,7 +3572,7 @@ class Bridge(QObject):
         chosen. draft: the engine that waits for this chat has made it already."""
         if session is None:
             chosen = self.new_folder()
-            return chosen or (draft["session"]["project"] if draft else temporary_folder()), not chosen
+            return chosen or (draft["session"]["project"] if draft else self.next_folder()), not chosen
         if session.get("temporary"):
             Path(session["project"]).mkdir(parents=True, exist_ok=True)  # the system may have cleared Temp since
         return session["project"], bool(session.get("temporary"))
@@ -3557,6 +3584,8 @@ class Bridge(QObject):
             raise ValueError("Choose a project folder first")
         if not session:
             session = self.begin_chat(args, project, temporary, made=made)
+            if self.viewer is self.page:
+                self.terminal_host.adopt(DRAFT + ("" if temporary else self.new_folder()), session["id"])
             # Until the first message says what the chat is about (services/chat_titles.py).
             session.update(title=f"{self.settings.text('browser')} · {self.settings.text('temporaryFolder') if temporary else Path(project).name}", title_by="words")
             if args.get("connection"):  # chosen on the new chat's page, as its first message would have it
@@ -3585,6 +3614,7 @@ class Bridge(QObject):
         session["workspace_id"] = space
         if temporary:
             session["temporary"] = True
+            self.folder_ahead = ""  # taken: the next one gets its own
         if (run := args.get("run")) and self.viewer is not self.page:  # one task of a terminal's, with what it may do unasked
             session["permits"] = [one for one in (str(one).strip()[:300] for one in (run.get("allow") or [])[:100]) if one]
         self.sessions[session["id"]] = session
@@ -6761,4 +6791,5 @@ class Bridge(QObject):
         self.layers.close()
         self.flush()
         self.pool.waitForDone(10000)
+        self.drop_empty(self.folder_ahead)
         self.store.close()

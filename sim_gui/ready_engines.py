@@ -15,8 +15,6 @@ message starts an engine in the usual way and tells of the failure.
 from __future__ import annotations
 
 from pathlib import Path
-import os
-import tempfile
 import uuid
 
 from PySide6.QtCore import QObject, QProcess, QTimer
@@ -202,7 +200,7 @@ class ReadyEngines(QObject):
             if bridge.same_engine(draft["options"], bridge.engine_options(session, args)):
                 return False
         self.drop_draft()
-        session = {"id": uuid.uuid4().hex, "project": project or bridge.new_temporary_folder(), "messages": [], "stats": {}, "options": {},
+        session = {"id": uuid.uuid4().hex, "project": project or bridge.next_folder(), "messages": [], "stats": {}, "options": {},
                    "status": "idle", "workspace_id": "" if not project else bridge.new_space(),
                    **({} if project else {"temporary": True})}
         options = bridge.engine_options(session, args)
@@ -247,10 +245,8 @@ class ReadyEngines(QObject):
                 self.bridge.program_hub.forget(session["id"])
                 self.bridge.lock_desk.forget(session["id"])
             self.bridge.remove_folder(runtime / session["id"], runtime)
-            folder = Path(session["project"])
-            if session.get("temporary") and folder.is_dir() and not any(folder.iterdir()) \
-                    and folder.resolve().is_relative_to((Path(tempfile.gettempdir()) / "AgentSim").resolve()):
-                os.rmdir(folder)
+            if session.get("temporary"):
+                self.bridge.leave_folder(session["project"])
         process.exited.connect(gone)
         process.stop_later()
 
