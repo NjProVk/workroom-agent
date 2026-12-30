@@ -72,11 +72,17 @@ def window(agent: Path, meanwhile) -> None:
         time.sleep(.5)
     else:
         raise SystemExit("no window came up")
+    if sys.platform.startswith("linux"):  # a screen of its own, with nothing on it but this window: it stays black without it
+        picture = TEMP / "shown" / "window.png"
+        picture.parent.mkdir(exist_ok=True)
+        while run("import", "-window", "root", picture) or picture.stat().st_size < 20_000:
+            if time.monotonic() - began > 90:
+                raise SystemExit("there is a browser, and no window of it")
+            time.sleep(1)
+        print(f"something is drawn after {time.monotonic() - began:.1f} s", flush=True)
     time.sleep(5)
-    camera = {"darwin": ["screencapture", "-x"], "linux": ["import", "-window", "root"]}.get(sys.platform, [""])
-    if shutil.which(camera[0]):  # to be looked at by a person
-        (TEMP / "shown").mkdir(exist_ok=True)
-        subprocess.run([*camera, str(TEMP / "shown" / "window.png")], check=False, timeout=60)
+    if sys.platform.startswith("linux"):
+        run("import", "-window", "root", picture)
     meanwhile()
     run(agent, "--quit")
     if not WINDOWS and typed.wait(timeout=30):
