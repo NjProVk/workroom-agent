@@ -114,6 +114,13 @@ class Words:
                 return self.number(math.floor(value / size * 10) / 10, 1) + sign
         return self.number(value)
 
+    def size(self, value) -> str:
+        """6,9 КБ, as the window says it."""
+        value, unit = float(value or 0), 0
+        while value >= 1024 and unit < 2:
+            value, unit = value / 1024, unit + 1
+        return f"{self.number(value, 1 if unit else 0)} {self(('unitB', 'unitKB', 'unitMB')[unit])}"
+
     def tokens(self, value) -> str:
         return self.count("watchTokens", int(value or 0), self.short(int(value or 0)))
 

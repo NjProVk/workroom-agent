@@ -131,8 +131,9 @@ class Changes(Things):
     def all(self) -> list[Row]:
         return [Row(one["path"], "", (one_line(one["path"]), "", ""), one) for one in self.data.get("files") or []]
 
-    @staticmethod
-    def counted(one: dict) -> list:
+    def counted(self, one: dict) -> list:
+        if one.get("binary"):  # a picture, a large file: it has no lines to count
+            return [(self.words.size(one.get("new_bytes") or one.get("old_bytes")), "d")]
         added, removed = int(one.get("added") or 0), int(one.get("removed") or 0)
         return ([(f"+{added}", "g")] if added else []) + ([(" ", "")] if added and removed else []) + ([(f"−{removed}", "r")] if removed else [])
 

@@ -6,6 +6,30 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **The files of a project in a tab above the chat**: its folders on the left, the open file beside them at full width. A file
+  is found by a part of its name, the arrow keys walk the folders, and what the chat has made or changed is marked. The frame
+  button in the “Files” panel opens it; with “Open files in a tab” in Settings → Appearance a file named in an answer opens
+  there too. The files are there before the first message as well.
+- **A file is shown for what it is**, in the changes of a chat, of Git and of a turn and in the files of the project: a picture, a
+  GIF, a sound or a clip is there itself, and a changed one stands beside what it was. A `.csv` or `.tsv` is a table, its changed
+  cells marked, with its text one press away; an `.svg` too has both. Of a NumPy array the shape and type are told, and one that
+  is a picture is drawn. They used to be “Binary or oversized file, +0 lines”.
+- “Answer again” asks first, so that a chance press sends no request. The window says which model will answer and whether the
+  answer there is stays; “Don't ask again” in it, or Settings → Appearance, switches the question off.
+
+### Fixed
+
+- A press on a picture in the list of files answered in red and in English: “Binary file: open it in its associated application”.
+  A text larger than 500 KB shows its beginning now, and a log in UTF-16, as PowerShell writes them, is text.
+- A file of the project that is no text can be attached: a picture goes as one, any other by its path for the agent to open. The
+  whole message used to be refused.
+- The changes in Git of a project that is a folder of a repository: the files were listed, and each one opened empty. New files
+  tell how many lines they have, and files with letters other than Latin in their names are counted too.
+- A change of tens of thousands of lines opens at once: it is drawn piece by piece.
+- A folder with more than 500 files says how many more there are, and `10.jpg` comes after `2.jpg`.
+
 ## [0.13.0] - 2026-12-30
 
 Fewer questions, less waiting, and a say in who reads your requests. The main things:

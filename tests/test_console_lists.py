@@ -43,6 +43,9 @@ def test_the_changes_of_the_chat_with_their_lines(desk):
     # The agent has written more: the list is asked for anew.
     one.chat(status="running", changes={"count": 3, "added": 6, "removed": 1})
     assert len(one.wanted("session_changes")) == 2
+    # What has no lines tells its size.
+    one.answer("session_changes", {"files": [{"path": "0.jpg", "status": "A", "binary": True, "added": 0, "removed": 0, "old_bytes": 0, "new_bytes": 7065}], "added": 0, "removed": 0})
+    assert one.lines[2].startswith(" › 0.jpg") and one.lines[2].endswith("6,9 КБ") and one.shows("Не текст")
 
 
 NOTES = {"notes": [{"scope": "global", "title": "Коротко", "body": "Отвечать коротко.", "updated": "2026-12-27 10:00:00"}, {"scope": "project", "title": "Цены", "body": "Всегда в гривнах.", "updated": "2026-12-28 10:00:00"}],
