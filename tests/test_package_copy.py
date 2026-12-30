@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -139,6 +140,8 @@ def test_the_packages_of_a_server_come_whole_and_lie_with_the_python(package):
     assert left[0] == "network" and set(left) == set(server_packages.names())
     there = server_packages.bring("network", package.folder)
     assert there.parent == package.prefix / "workroom-servers" and (there / "whole").is_dir() and server_packages.place(package.folder / "network") == there
+    if os.name != "nt":  # root has put it there, and somebody else runs the app
+        assert there.stat().st_mode & 0o777 == 0o755
     assert "network" not in server_packages.missing(package.folder) and len(package.asked) == 1 and "--require-hashes" in package.asked[0]
     # Of another version of the app: new ones, and the old ones go.
     (package.folder / "network/requirements.txt").write_text("network>=2\n")

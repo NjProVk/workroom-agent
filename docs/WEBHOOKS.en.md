@@ -101,7 +101,7 @@ On a server (no screen), run the app without a window:
 ```
 
 It needs no screen and none of the libraries of a desktop: on a bare Debian or Ubuntu
-`sudo apt install libglib2.0-0` is enough. The app itself has to be installed whole (`./setup.sh`, not
+`sudo apt install libglib2.0-0 libgssapi-krb5-2` is enough. The app itself has to be installed whole (`./setup.sh`, not
 `--console`).
 
 It prints the webhooks' addresses and the notification channels, starts the webhook server even if

@@ -40,6 +40,8 @@ def put_in(by: str, what) -> tuple[Path, Path]:
         run("uv", "tool", "install", "--python", sys.executable, what)
         return Path(run("uv", "tool", "dir", "--bin")), Path(run("uv", "tool", "dir")) / "workroom"
     if by == "pipx":
+        if not WINDOWS:  # GitHub's own place for it belongs to everybody, which pipx refuses
+            os.environ.update(PIPX_HOME=str(TEMP / "pipx"), PIPX_BIN_DIR=str(TEMP / "pipx-bin"))
         run("pipx", "install", "--python", sys.executable, what)
         return Path(run("pipx", "environment", "--value", "PIPX_BIN_DIR")), Path(run("pipx", "environment", "--value", "PIPX_LOCAL_VENVS")) / "workroom"
     own = TEMP / "a python of mine"

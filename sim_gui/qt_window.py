@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import sys
+import time
 
 from PySide6.QtCore import Qt, QUrl, QTimer, QSettings
 from PySide6.QtGui import QColor, QDesktopServices
@@ -91,7 +92,7 @@ class Window(QMainWindow):
         self.setCentralWidget(self.view)
         self.view.load(QUrl.fromLocalFile(str(FRONTEND / "index.html")))
         if smoke_path:
-            self.view.loadFinished.connect(lambda ok: QTimer.singleShot(2200, lambda: self.smoke(smoke_path, ok)))
+            self.view.loadFinished.connect(lambda ok: self.smoke_once_ready(smoke_path, ok, time.monotonic() + 60))
 
     def allow_notifications(self):
         """The page's Windows notifications (Settings -> Notifications) appear through the tray;
@@ -119,6 +120,13 @@ class Window(QMainWindow):
             self.profile.setNotificationPresenter(present)
         except (AttributeError, TypeError):
             pass  # an older Qt: the page simply shows none
+
+    def smoke_once_ready(self, directory, ok, until):
+        """The picture is taken when the page says that it is there, however slow the machine is, or after a minute."""
+        def heard(ready):
+            late = time.monotonic() > until
+            QTimer.singleShot(900 if ready or late else 250, lambda: self.smoke(directory, ok) if ready or late else self.smoke_once_ready(directory, ok, until))
+        self.page.runJavaScript("!!window.agentSimReady", heard)
 
     def smoke(self, directory, ok):
         directory.mkdir(parents=True, exist_ok=True)

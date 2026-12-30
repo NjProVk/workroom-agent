@@ -33,8 +33,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Fixed
 
-- **The first start after installing or updating a ready build is several times quicker.** Python compiled all its packages
-  anew each time on Windows, and its own library at every start of the AppImage and of an app on a Mac.
+- **The first start after installing or updating a ready build is several times quicker.** On Windows Python compiled all the
+  packages anew after each of them, and in the AppImage its own library at every start.
 - **The console of a new chat answers before the first message.** Only the first new chat's did: in every next one the
   commands ran and nothing was seen of them, for what they said went to the console of the chat before. A chat without a project
   has its console in the temporary folder it will work in, not in your home folder, so the agent finds what your commands

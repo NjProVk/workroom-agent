@@ -20,7 +20,11 @@ needs() { # needs WHAT: until nothing is missing for it
     command="$(sed -n 's/^ *sudo \(\(apt\|dnf\|pacman\|zypper\) .*\)$/\1/p' /tmp/said)"
     [ -n "$command" ] || { cat /tmp/said; exit 1; }
     echo "$1, time $time: $(head -1 /tmp/said)"; echo "  $command"
-    sh -c "$command $yes" >/tmp/log 2>&1 || { tail -20 /tmp/log; exit 1; }
+    case "$command" in
+      zypper*) command="zypper --non-interactive ${command#zypper }" ;;
+      *) command="$command $yes" ;;
+    esac
+    sh -c "$command" >/tmp/log 2>&1 || { tail -20 /tmp/log; exit 1; }
   done
   cat /tmp/said
   exit 1

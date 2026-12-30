@@ -110,6 +110,7 @@ def bring(name: str, folder: Path | None = None, held: list | None = None) -> Pa
 
 def settled(part: Path, there: Path, name: str) -> Path:
     if not there.is_dir():
+        part.chmod(0o755)  # what root has installed is for everybody: a folder made for a while is its maker's alone
         part.rename(there)
     for old in there.parent.glob(f"{name}-*"):  # of the version before
         if old != there:

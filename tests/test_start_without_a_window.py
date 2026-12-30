@@ -65,13 +65,13 @@ def test_each_linux_is_told_its_own_command(told, monkeypatch, about, command):
     assert "To install it:\n  " + command + " " in words and "Debian" not in words
     _code, words = told("--server", error=ImportError("libgthread-2.0.so.0: cannot open shared object file"))
     line = words[words.index(command):].splitlines()[0]
-    assert line.count(" ") == command.count(" ") + 1  # one package: a server needs nothing else
+    assert line.count(" ") == command.count(" ") + 2  # two packages: a server needs nothing else
 
 
 def test_a_linux_nobody_knows_is_told_of_debian(told, monkeypatch):
     for about in ({"ID": "nixos"}, {}):
         monkeypatch.setattr(launch.platform, "freedesktop_os_release", lambda about=about: about)
-        assert "On Debian and Ubuntu it comes with:\n  sudo apt install libglib2.0-0 libegl1" in told(screen=":0", error=ImportError("libGL.so.1: cannot open"))[1]
+        assert "On Debian and Ubuntu it comes with:\n  sudo apt install libglib2.0-0 libgssapi-krb5-2 libegl1" in told(screen=":0", error=ImportError("libGL.so.1: cannot open"))[1]
 
 
 def test_the_app_is_asked_to_end_where_no_window_can_open(tmp_path):
@@ -95,7 +95,7 @@ def test_a_missing_library_is_named_with_the_command_for_it(told, monkeypatch):
     monkeypatch.setattr("sim_gui.services.browsers.find_browser", lambda: None)  # there is none: what comes next is named at once
     assert "libnss3 " in told(screen=":0", error=error)[1]
     code, words = told("--server", error=ImportError("libglib-2.0.so.0: cannot open shared object file"))
-    assert code == 1 and "sudo apt install libglib2.0-0\n" in words  # a server needs nothing else
+    assert code == 1 and "sudo apt install libglib2.0-0 libgssapi-krb5-2\n" in words  # a server needs nothing else
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="only there may a screen be named and be gone")
@@ -163,7 +163,7 @@ def test_the_installer_asks_which_libraries_are_missing(told, monkeypatch):
     code, words = told("--libraries", screen=":0")
     assert code == 1 and "mesa-libGL" in words and "nss " in words
     code, words = told("--libraries")  # nobody opens a window there: only what serves a terminal is asked for
-    assert code == 1 and "sudo dnf install glib2\n" in words and seen == [True, False]
+    assert code == 1 and "sudo dnf install glib2 krb5-libs\n" in words and seen == [True, False]
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="only there do they come from the system")
