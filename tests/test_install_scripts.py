@@ -86,25 +86,27 @@ def test_a_file_that_is_not_the_one_named_changes_nothing(releases, tmp_path):
 
 
 @LINUX
-def test_it_waits_for_an_open_app_and_leaves_a_folder_of_somebody_elses_alone(releases, tmp_path):
-    there = tmp_path / ".local/share/workroom-agent"
+@pytest.mark.parametrize("name", ["me", "c++ [me] (home"])
+def test_it_waits_for_an_open_app_and_leaves_a_folder_of_somebody_elses_alone(releases, tmp_path, name):
+    home = tmp_path / name
+    there = home / ".local/share/workroom-agent"
     releases.put("9.9.9", "WorkroomAgent-9.9.9-linux-x64.tar.xz", archive("9.9.9"))
     there.mkdir(parents=True)
     (there / "letters.txt").write_text("mine")
-    said = line(releases, tmp_path)
+    said = line(releases, home)
     assert said.code == 1 and "holds something else" in said.err and (there / "letters.txt").read_text() == "mine"
-    assert line(releases, tmp_path, "--uninstall").code == 1 and (there / "letters.txt").is_file()
+    assert line(releases, home, "--uninstall").code == 1 and (there / "letters.txt").is_file()
     shutil.rmtree(there)
-    assert line(releases, tmp_path).code == 0
+    assert line(releases, home).code == 0
     working = there / "runtime/python/bin/python3"
     working.write_text("#!/bin/sh\nread wait\n")
     app = subprocess.Popen(["sh", str(working), "main.py"], stdin=subprocess.PIPE)
     for words in ([], ["--uninstall"]):
-        said = line(releases, tmp_path, *words, wait="1")
+        said = line(releases, home, *words, wait="1")
         assert said.code == 1 and "It is open. Close it" in said.out and "still open" in said.err and "read wait" in working.read_text()
     closing = threading.Timer(3, app.communicate, [b"\n"])
     closing.start()
-    said = line(releases, tmp_path)
+    said = line(releases, home)
     closing.join()
     assert said.code == 0 and "It is open. Close it" in said.out and "read wait" not in working.read_text()
 

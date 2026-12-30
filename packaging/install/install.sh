@@ -53,12 +53,14 @@ sum_of() {
   if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d ' ' -f 1
 }
 
+# Whether a program of the app in that folder is at work. The folder is looked for as it is written: a "+" or "(" in it is no pattern.
+at_work() { ps -A -ww -o args= 2>/dev/null | grep -F -- "$1/" | grep -q "runtime/python"; }
+
 # An app at work would lose what it is running, and files it still has to read. One that a terminal has started goes by itself, a minute
 # after that terminal.
 closed() {
-  command -v pgrep >/dev/null 2>&1 || return 0
   second=0
-  while pgrep -f "$1/.*runtime/python" >/dev/null 2>&1; do
+  while at_work "$1"; do
     if [ "$second" = 0 ]; then say "It is open. Close it, its icon near the clock and the terminals with workroom too: this goes on by itself then."; fi
     if [ "$second" -ge "${WORKROOM_WAIT:-600}" ]; then fail "it is still open. Nothing was changed; close it and type the line again."; fi
     sleep 1
