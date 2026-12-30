@@ -12,6 +12,7 @@ import io
 import re
 import sys
 import zipfile
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -20,16 +21,16 @@ GOOGLE = "https://github.com/google/fonts/raw/d50d12f162efc7bde4ce60f64b03949c56
 EMOJI = "https://github.com/googlefonts/noto-emoji/raw/3f09871afd5de7289104b2feb6192f5c196af32a/2D/fonts/"
 DEJAVU = "https://github.com/dejavu-fonts/dejavu-fonts/releases/download/version_2_37/"
 SOURCES = {  # script → its original and that file's SHA-256
-    "arabic": (GOOGLE + "notosansarabic/NotoSansArabic%5Bwdth,wght%5D.ttf", ""),
-    "armenian": (GOOGLE + "notosansarmenian/NotoSansArmenian%5Bwdth,wght%5D.ttf", ""),
-    "bengali": (GOOGLE + "notosansbengali/NotoSansBengali%5Bwdth,wght%5D.ttf", ""),
-    "devanagari": (GOOGLE + "notosansdevanagari/NotoSansDevanagari%5Bwdth,wght%5D.ttf", ""),
-    "emoji": (EMOJI + "Noto-COLRv1.ttf", ""),
-    "georgian": (GOOGLE + "notosansgeorgian/NotoSansGeorgian%5Bwdth,wght%5D.ttf", ""),
-    "han": (GOOGLE + "notosanssc/NotoSansSC%5Bwght%5D.ttf", ""),
-    "hangul": (GOOGLE + "notosanskr/NotoSansKR%5Bwght%5D.ttf", ""),
-    "signs": (DEJAVU + "dejavu-sans-ttf-2.37.zip", ""),
-    "thai": (GOOGLE + "notosansthai/NotoSansThai%5Bwdth,wght%5D.ttf", ""),
+    "arabic": (GOOGLE + "notosansarabic/NotoSansArabic%5Bwdth,wght%5D.ttf", "63111b5b2e074dd48cc67692e0a2726d86ee94c1c37fe8598257b7b4e87e869e"),
+    "armenian": (GOOGLE + "notosansarmenian/NotoSansArmenian%5Bwdth,wght%5D.ttf", "0870908d8318435a5daf1cd280ae15063f990cd9ad60f3e94c734ce9e1ffef71"),
+    "bengali": (GOOGLE + "notosansbengali/NotoSansBengali%5Bwdth,wght%5D.ttf", "dcd42978094e584a849c84a51450eeac40c8826057d566ea6d4b9627a403a05a"),
+    "devanagari": (GOOGLE + "notosansdevanagari/NotoSansDevanagari%5Bwdth,wght%5D.ttf", "14ec4af41f27482216d1c2229f417ff9b1425e1babb014e57d1d40d03229853e"),
+    "emoji": (EMOJI + "Noto-COLRv1.ttf", "b8e25ea68db82f9e4d0aee921f4420be2be39887bd5c893a2ad98710531f9d0c"),
+    "georgian": (GOOGLE + "notosansgeorgian/NotoSansGeorgian%5Bwdth,wght%5D.ttf", "dc591156f36842d38996c4a7a17fee9bb58e45da3e2cac7a31b7d33de700adb9"),
+    "han": (GOOGLE + "notosanssc/NotoSansSC%5Bwght%5D.ttf", "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da"),
+    "hangul": (GOOGLE + "notosanskr/NotoSansKR%5Bwght%5D.ttf", "194018e6b2b293a7964f037b25c0249ce1418bc9ab3c971060a03aa57861e252"),
+    "signs": (DEJAVU + "dejavu-sans-ttf-2.37.zip", "5c6e497a2f36552cb5ffb112c413a6af39c0f3c47653662b90b4fa6499822fd7"),
+    "thai": (GOOGLE + "notosansthai/NotoSansThai%5Bwdth,wght%5D.ttf", "5a1c559bb539583c8a1fd99d1c5b9491e5e14478c9cd2bd0970d5c3096cc9ef8"),
 }
 VERTICAL = {"valt", "vert", "vkrn", "vpal", "vrt2"}
 
@@ -68,13 +69,13 @@ def make(name: str, original: bytes, target: Path) -> int:
     from fontTools.varLib.instancer import instantiateVariableFont
     font = TTFont(io.BytesIO(original), fontNumber=0)
     if "fvar" in font:
-        font = instantiateVariableFont(font, {axis.axisTag: {"wght": 400, "wdth": 100}.get(axis.axisTag, axis.defaultValue) for axis in font["fvar"].axes})
+        font = instantiateVariableFont(font, {axis.axisTag: {"wght": 400, "wdth": 100}.get(axis.axisTag, axis.defaultValue) for axis in font["fvar"].axes}, updateFontNames=True)
     wanted = ranges()[name]
     if name == "han":
         wanted = {code for code in wanted if not 0x4E00 <= code <= 0x9FFF} | modern_han()
     options = subset.Options(hinting=False, notdef_outline=False, name_IDs=[0, 1, 2, 3, 4, 5, 6, 13, 14])
     options.layout_features = [one for one in options.layout_features if one not in VERTICAL]
-    options.drop_tables += ["SVG ", "STAT", "meta", "vhea", "vmtx", "VORG"]
+    options.drop_tables += ["MATH", "SVG ", "STAT", "meta", "vhea", "vmtx", "VORG"]
     chosen = subset.Subsetter(options)
     chosen.populate(unicodes=wanted)
     chosen.subset(font)
@@ -98,9 +99,10 @@ def main(folder: Path) -> int:
             with zipfile.ZipFile(path) as box:
                 data = box.read(next(one for one in box.namelist() if one.endswith("/DejaVuSans.ttf")))
         originals[name] = data
-    for name, data in originals.items():
-        target = FRONTEND / "fonts" / f"letters-{name}.woff2"
-        print(f"{target.name}: {make(name, data, target)} letters, {target.stat().st_size / 1000:.0f} KB")
+    targets = [FRONTEND / "fonts" / f"letters-{name}.woff2" for name in originals]
+    with ProcessPoolExecutor() as side_by_side:
+        for target, letters in zip(targets, side_by_side.map(make, originals, originals.values(), targets)):
+            print(f"{target.name}: {letters} letters, {target.stat().st_size / 1000:.0f} KB")
     return 0
 
 

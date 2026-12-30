@@ -35,6 +35,9 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Fixed
 
+- On a Linux without the fonts for them (WSL, a server, a minimal installation) Hindi, Bengali, Korean and Chinese were empty boxes, in
+  the list of languages on the first screen and everywhere once chosen; so were some letters of Urdu, the emoji of an answer and signs
+  such as ✓ and ⚠. The app now has these letters with it and uses them only where the system has none.
 - **The first start after installing or updating a ready build is several times quicker.** On Windows Python compiled all the
   packages anew after each of them, and in the AppImage its own library at every start.
 - **The console of a new chat answers before the first message.** Only the first new chat's did: in every next one the

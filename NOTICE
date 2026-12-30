@@ -20,6 +20,17 @@ each under the SIL Open Font License, Version 1.1, whose text lies beside it:
   OpenDyslexic. Copyright (c) 2019-07-29, Abbie Gonzalez (https://abbiecod.es), with Reserved Font Name
   OpenDyslexic. Copyright (c) 12/2012 - 2019. OFL-OpenDyslexic.txt
 
+The letters for a system that has none (letters-*.woff2 in the same folder) are cut by scripts/letters.py out of these fonts,
+the letters of one script in each file:
+
+  Noto Sans Arabic, Armenian, Bengali, Devanagari, Georgian and Thai. Copyright 2022-2025 The Noto Project Authors
+  (https://github.com/notofonts). Noto Sans KR and Noto Sans SC. Copyright 2014-2021 Adobe (http://www.adobe.com/), with
+  Reserved Font Name 'Source'. Noto Color Emoji. Copyright 2022 Google Inc. (https://github.com/googlefonts/noto-emoji).
+  All under the SIL Open Font License, Version 1.1. OFL-Noto.txt
+
+  DejaVu Sans 2.37 (https://dejavu-fonts.github.io). Copyright (c) 2003 by Bitstream, Inc. Copyright (c) 2006 by Tavmjong Bah.
+  LICENSE-DejaVu.txt
+
 The engine counts tokens by the table cl100k_base (agent_sim/core/cl100k_base.tiktoken), which OpenAI publishes for its
 library tiktoken (https://github.com/openai/tiktoken, MIT License, Copyright (c) 2022 OpenAI, Shantanu Jain).
 

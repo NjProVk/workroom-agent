@@ -13,8 +13,9 @@ FRONTEND = ROOT / "sim_gui" / "frontend"
 spec = importlib.util.spec_from_file_location("letters_tool", ROOT / "scripts" / "letters.py")
 tool = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tool)
-# Fonts of any system have these: Latin with its marks, Greek, Cyrillic, Hebrew, punctuation, money, "№" and "™".
-USUAL = [(0x00, 0x52F), (0x590, 0x5FF), (0x1E00, 0x1EFF), (0x2000, 0x206F), (0x20A0, 0x20CF), (0x2100, 0x214F)]
+# Fonts of any system have these: Latin with its marks, Greek, Cyrillic, Hebrew, punctuation, money, "№" and "™". The last one is never drawn: it asks
+# for the picture of the sign before it.
+USUAL = [(0x00, 0x52F), (0x590, 0x5FF), (0x1E00, 0x1EFF), (0x2000, 0x206F), (0x20A0, 0x20CF), (0x2100, 0x214F), (0xFE0F, 0xFE0F)]
 # A Linux whose fonts have none of the letters: each comes out as the same box.
 BARE = """Object.defineProperty(navigator, 'platform', { get: () => 'Linux x86_64' });
 CanvasRenderingContext2D.prototype.fillText = function (text, x, y) { this.fillRect(x, y - 16, 10, 16); };"""
@@ -41,7 +42,6 @@ def test_every_letter_of_the_interface_is_in_the_files():
     for path in [*FRONTEND.glob("*.js"), *FRONTEND.glob("*.css"), *(FRONTEND / "locales").glob("*.json"), *(ROOT / "sim_gui" / "builtin_extensions").rglob("*.js*")]:
         for letter in path.read_text(encoding="utf-8"):
             said.setdefault(ord(letter), path.name)
-    # "\\u0378" is no letter: letters.js draws the box with it.
     lost = {chr(code): name for code, name in said.items() if not any(low <= code <= high for low, high in USUAL) and not any(code in letters for letters in have.values())}
     assert not lost
     for name, letters in have.items():

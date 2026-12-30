@@ -383,10 +383,10 @@ def test_the_settings_are_checked_and_stay_out_of_the_engine(tmp_path):
             settings.save(wrong)
 
 
-@pytest.mark.parametrize("name", ["OFL-AtkinsonHyperlegibleNext.txt", "OFL-Andika.txt", "OFL-OpenDyslexic.txt"])
+@pytest.mark.parametrize("name", ["OFL-AtkinsonHyperlegibleNext.txt", "OFL-Andika.txt", "OFL-OpenDyslexic.txt", "OFL-Noto.txt", "LICENSE-DejaVu.txt"])
 def test_a_font_comes_with_its_licence(name):
     root = FRONTEND.parents[1]
     text = (FRONTEND / "fonts" / name).read_text(encoding="utf-8")
-    assert "SIL OPEN FONT LICENSE Version 1.1" in text and text.startswith("Copyright")
+    assert "SIL OPEN FONT LICENSE Version 1.1" in text and text.startswith("Copyright") or "Bitstream Vera Fonts Copyright" in text
     assert name in (root / "NOTICE").read_text(encoding="utf-8")
     assert '"frontend/fonts/*"' in (root / "pyproject.toml").read_text(encoding="utf-8")
