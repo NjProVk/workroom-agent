@@ -12,6 +12,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tarfile
 import zipfile
 from pathlib import Path
 
@@ -172,6 +173,17 @@ def test_what_is_compiled_stays_good_whatever_time_a_file_gets(tmp_path):
     os.utime(module, (1, 1))
     said = subprocess.run([sys.executable, "-c", "import pack.m; print(pack.m.WHERE)"], cwd=tmp_path / "app", capture_output=True, text=True, timeout=60)
     assert said.returncode == 0 and compiled.read_bytes() == raw
+
+
+@pytest.mark.skipif(not shutil.which("xz"), reason="xz packs it")
+def test_the_programs_of_the_linux_archive_can_be_run(tmp_path):
+    folder, out = tmp_path / "app", tmp_path / "app.tar.xz"
+    for name in ("workroom-agent", "bin/workroom", "app/notes.txt"):
+        write(folder / name, "x")
+        (folder / name).chmod(0o644)
+    build_bundle().tar_folder(folder, out, "Top")
+    with tarfile.open(out, "r:xz") as archive:
+        assert {one.name: bool(one.mode & 0o111) for one in archive if one.isfile()} == {"Top/workroom-agent": True, "Top/bin/workroom": True, "Top/app/notes.txt": False}
 
 
 def test_scripts_unpack_executable_from_an_archive_made_anywhere(tmp_path):
