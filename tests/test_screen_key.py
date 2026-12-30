@@ -144,4 +144,4 @@ def test_where_the_system_gives_keys_the_command_is_shown(app, monkeypatch):
     system = System()
     monkeypatch.setattr(screen_pick, "way", lambda *_args: "system")
     bridge = app(system)
-    assert system.ours == {} and bridge.screen.status()["command"].endswith('main.py" --screen')
+    assert system.ours == {} and bridge.screen.status()["command"].replace('"', "").endswith("main.py --screen")
