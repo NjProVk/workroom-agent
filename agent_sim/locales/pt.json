@@ -532,6 +532,7 @@
   "start.noScreen": "Não há tela aqui, então a janela do Workroom Agent não pode abrir.\n\nO console, neste terminal:\n  {console}\nSem janela, para webhooks e notificações:\n  {server}",
   "start.noLibraries": "O programa precisa de uma biblioteca que não está aqui: {error}\n\nNo Debian e no Ubuntu ela vem com:\n  {command}\nO console funciona sem ela:\n  {console}",
   "start.noWindowPackages": "Os pacotes da janela não estão instalados: {error}\n\nPara instalar:\n  {command}\nO console funciona sem eles:\n  {console}",
+  "start.noBrowser": "A janela do Workroom Agent abre no Google Chrome, no Chromium ou no Microsoft Edge, e nenhum deles está aqui.\n\nInstale um deles, ou a janela própria do aplicativo:\n  {command}\nNeste terminal, as mesmas conversas abrem com:\n  workroom",
   "start.noPackages": "Os pacotes do console não estão instalados: {error}\n\nPara instalar:\n  {command}",
   "view.changes": "Alterações"
 }

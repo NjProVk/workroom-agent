@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import urllib.request
 
+from agent_sim.core.own_files import beside
 from sim_gui.engine.browser_tabs import AGENT, DONE
 
 
@@ -27,7 +28,7 @@ def relay_request(runtime: Path, action="frame", arguments=None):
 
 
 # The browser MCP that comes with the app (scripts/vendor_mcp.py).
-BUNDLED_SERVER = Path(__file__).resolve().parents[2] / "mcp-servers" / "browser" / "server.py"
+BUNDLED_SERVER = beside("mcp-servers") / "browser" / "server.py"
 
 
 def browser_source(value):

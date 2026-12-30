@@ -532,6 +532,7 @@
   "start.noScreen": "Ở đây không có màn hình nên không thể mở cửa sổ Workroom Agent.\n\nBảng điều khiển, trong terminal này:\n  {console}\nKhông cần cửa sổ, cho webhook và thông báo:\n  {server}",
   "start.noLibraries": "Chương trình cần một thư viện không có ở đây: {error}\n\nTrên Debian và Ubuntu, cài bằng:\n  {command}\nBảng điều khiển chạy không cần nó:\n  {console}",
   "start.noWindowPackages": "Các gói của cửa sổ chưa được cài: {error}\n\nĐể cài:\n  {command}\nBảng điều khiển chạy không cần chúng:\n  {console}",
+  "start.noBrowser": "Cửa sổ của Workroom Agent mở trong Google Chrome, Chromium hoặc Microsoft Edge, nhưng ở đây không có trình duyệt nào.\n\nHãy cài một trong số đó, hoặc cửa sổ riêng của ứng dụng:\n  {command}\nTrong terminal này, các cuộc trò chuyện đó mở bằng:\n  workroom",
   "start.noPackages": "Các gói của bảng điều khiển chưa được cài: {error}\n\nĐể cài:\n  {command}",
   "view.changes": "Thay đổi"
 }

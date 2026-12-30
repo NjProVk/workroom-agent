@@ -6095,8 +6095,8 @@
         html += `<div class="about-brand"><span class="brand-symbol">${Icons.logo()}</span>Workroom Agent</div><p class="settings-description">${escape(t("aboutDescription"))}</p><div class="about-detail about-version"><span>${escape(t("aboutVersion").replace("{version}", state.version || ""))}</span><button class="btn" data-action="about-copy">${icon("copy")}${escape(t("aboutCopy"))}</button></div><div class="about-detail"><strong>${escape(t("dataDirectory"))}</strong><br><code>${escape(state.settings.data_directory)}</code><br><button class="btn" data-action="open-data" style="margin-top:12px">${icon("folder")}${escape(t("openData"))}</button></div>` +
           `<div class="about-detail"><strong>${escape(t("updatesTitle"))}</strong>${toggle("update_check", "updateCheck", "updateCheckHelp")}` +
           `<button class="btn" data-action="update-check-now">${icon("refresh")}${escape(t("updateCheckNow"))}</button><div id="update-result" class="connection-result" role="status"></div></div>` +
-          // Windows: a shortcut that opens the window with no console beside it.
-          (state.settings.can_make_shortcut ? `<div class="about-detail"><strong>${escape(t("shortcutTitle"))}</strong><br>${escape(t("shortcutHelp"))}<br><button class="btn" data-action="make-shortcut" style="margin-top:12px">${icon("link")}${escape(t("shortcutMake"))}</button><div id="shortcut-result" class="connection-result"></div></div>` : "") +
+          // On Windows it opens the window with no console beside it; on a Mac it is an app, on Linux an entry of the menu.
+          (state.settings.can_make_shortcut ? `<div class="about-detail"><strong>${escape(t("shortcutTitle"))}</strong><br>${escape(t("shortcutHelp_" + state.settings.can_make_shortcut))}<br><button class="btn" data-action="make-shortcut" style="margin-top:12px">${icon("link")}${escape(t("shortcutMake"))}</button><div id="shortcut-result" class="connection-result"></div></div>` : "") +
           terminalCommand.section();
         break;
     }
@@ -8057,7 +8057,7 @@
       }
       return;
     }
-    if (event.type === "tools" || event.type === "probe" || event.type === "probe_error") {
+    if (["tools", "probe", "probe_error", "own_servers"].includes(event.type)) {
       controls.toolEvent(event);
       return;
     }

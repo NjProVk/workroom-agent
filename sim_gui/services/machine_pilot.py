@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import sys
 
+from agent_sim.core import server_packages
 from .mcp import BUNDLED
 
 FOLDER = BUNDLED / "machine-pilot"
@@ -21,11 +22,11 @@ PROGRAM = FOLDER / "device" / "machine_pilot_device.py"
 
 def places(folder: Path = FOLDER) -> list[Path]:
     """Where its modules are, its own packages first: it needs version 2 of the MCP SDK."""
-    return [folder / "packages", folder / "src", folder / "device"]
+    return [server_packages.place(folder), folder / "src", folder / "device"]
 
 
 def available(folder: Path = FOLDER) -> bool:
-    return (folder / "packages" / "cryptography").is_dir() and (folder / "src" / "machine_pilot").is_dir() and (folder / "device" / PROGRAM.name).is_file()
+    return (server_packages.place(folder) / "cryptography").is_dir() and (folder / "src" / "machine_pilot").is_dir() and (folder / "device" / PROGRAM.name).is_file()
 
 
 def load():

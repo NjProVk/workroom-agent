@@ -25,6 +25,8 @@ from pathlib import Path
 import re
 import shutil
 
+from agent_sim.core.own_files import beside
+
 ID = re.compile(r"[a-z0-9][a-z0-9-]{1,59}")
 # activity: a block in the Statistics panel; panel: in the side panel's Extensions tab (can be
 # pinned beside the chat); tab: its own tab beside Code; composer: a slim line under the composer.
@@ -39,7 +41,7 @@ CODE_LIMIT, STYLE_LIMIT, MANIFEST_LIMIT = 512 * 1024, 256 * 1024, 32 * 1024
 TEXTS_LIMIT, TEXTS_FILES = 64 * 1024, 60
 EXAMPLES = Path(__file__).resolve().parents[1] / "extension_examples"
 BUILTIN = Path(__file__).resolve().parents[1] / "builtin_extensions"
-DOCS = Path(__file__).resolve().parents[2] / "docs"
+DOCS = beside("docs")
 
 
 def folder_of(directory: Path) -> Path:

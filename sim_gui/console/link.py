@@ -16,6 +16,7 @@ import sys
 import threading
 import time
 
+from agent_sim.core import own_files
 from agent_sim.core.own_command import own_image
 
 from . import place
@@ -79,9 +80,7 @@ def start_command(folder: Path) -> list[str]:
         python = quiet
     # As this program was started itself: a PYTHONHOME of the terminal's would end the app before its first line.
     alone = [flag for flag, on in (("-E", sys.flags.ignore_environment), ("-s", sys.flags.no_user_site)) if on]
-    # A package installed with pip has no main.py beside it.
-    program = [str(ROOT / "main.py")] if (ROOT / "main.py").is_file() else ["-c", "import sys; from sim_gui.launch import main; sys.exit(main())"]
-    return [str(python), *alone, *program, *after]
+    return [str(python), *alone, *own_files.start(ROOT), *after]
 
 
 def begin(folder: Path, blind: bool = False):

@@ -13,6 +13,7 @@ from urllib.parse import urlparse
 from .secrets import forget_key, protect, storage, unprotect
 from . import connections, external_models, icons, kept_file, own_keys, providers, research, schedules, themes
 from .skills import list_skills, test_dir
+from agent_sim.core import server_packages
 from .mcp import approval_rules, bundled_servers, configured_servers, is_own
 from .wrong import Wrong
 from sim_gui import i18n
@@ -829,9 +830,10 @@ class Settings:
         # settings.json even once a keyring is there, until it is entered again.
         values["key_storage"] = "file" if str(self.values.get("protected_key") or "").startswith("plain:") else storage()
         values["data_directory"] = str(self.directory)
-        # Settings -> About: a shortcut without a console (Windows), or an app in ~/Applications (macOS).
-        values["can_make_shortcut"] = os.name == "nt" or sys.platform == "darwin"
-        from sim_gui.services import terminal_command
+        # Settings -> About: a shortcut without a console (Windows), an app in ~/Applications (macOS), or a place in the menu (Linux),
+        # where the package of the system has put one there already.
+        from sim_gui.services import terminal_command, updates
+        values["can_make_shortcut"] = "" if updates.bundle().get("kind") == "deb" else {"win32": "windows", "darwin": "mac"}.get(sys.platform, "linux")
         values["has_terminal_command"] = terminal_command.program() is not None
         # What a bug report needs besides the app's version.
         system = "Windows %d.%d.%d" % sys.getwindowsversion()[:3] if os.name == "nt" else " ".join((os.uname().sysname, os.uname().release))
@@ -1269,16 +1271,17 @@ class Settings:
 
     def catalog(self) -> dict:
         engine = Path(self.values["engine_path"])
-        bundled = bundled_servers()
+        bundled, coming = bundled_servers(coming=True), server_packages.missing()
         mcp = configured_servers(engine, self.values["mcp_overrides"], bundled)
         # What the engine's file or the app itself has: hidden, it can be brought back (removed_mcp).
         base = configured_servers(engine, {}, bundled)
         # "bundled": the app's own server, as it comes (not replaced by a configuration of the same name);
-        # "own": added in Settings only, so taking it out is for good; "browser": runs the app's own browser.
+        # "own": added in Settings only, so taking it out is for good; "browser": runs the app's own browser;
+        # "coming": what it runs on is being installed.
         servers = [{"name": name, "transport": conf.get("transport", "stdio"),
                     "overridden": name in self.values["mcp_overrides"],
                     "enabled": name in self.values["mcp_enabled"], "bundled": bundled.get(name) == conf, "own": name not in base,
-                    "browser": is_own(conf, "browser")}
+                    "browser": is_own(conf, "browser"), "coming": name in coming and bundled.get(name) == conf}
                    for name, conf in mcp.items() if isinstance(conf, dict)] if isinstance(mcp, dict) else []
         skills = list_skills(engine, self.directory, self.values["skills_install_target"], self.values["skills_custom_path"])
         return {"modes": self.modes(engine), "mcp": servers, "skills": skills,

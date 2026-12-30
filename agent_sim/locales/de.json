@@ -532,6 +532,7 @@
   "start.noScreen": "Hier gibt es keinen Bildschirm, daher kann sich das Fenster von Workroom Agent nicht öffnen.\n\nDie Konsole, in diesem Terminal:\n  {console}\nOhne Fenster, für Webhooks und Benachrichtigungen:\n  {server}",
   "start.noLibraries": "Das Programm braucht eine Bibliothek, die hier fehlt: {error}\n\nUnter Debian und Ubuntu kommt sie mit:\n  {command}\nDie Konsole läuft ohne sie:\n  {console}",
   "start.noWindowPackages": "Die Pakete des Fensters sind nicht installiert: {error}\n\nSo installieren Sie sie:\n  {command}\nDie Konsole läuft ohne sie:\n  {console}",
+  "start.noBrowser": "Das Fenster von Workroom Agent öffnet sich in Google Chrome, Chromium oder Microsoft Edge, und keiner davon ist hier.\n\nInstallieren Sie einen davon oder das eigene Fenster der App:\n  {command}\nIn diesem Terminal öffnet dieselben Chats:\n  workroom",
   "start.noPackages": "Die Pakete der Konsole sind nicht installiert: {error}\n\nSo installieren Sie sie:\n  {command}",
   "view.changes": "Änderungen"
 }

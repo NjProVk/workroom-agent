@@ -117,7 +117,7 @@
     pinned_tabs: [],
     changes_open_in_tab: false,
     mcp_background: false,
-    can_make_shortcut: true, has_terminal_command: true,
+    can_make_shortcut: "windows", has_terminal_command: true,
     subagents_background: true,
     subagents_messages: true,
     openrouter_sort: "",

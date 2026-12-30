@@ -532,6 +532,7 @@
   "start.noScreen": "لا توجد شاشة هنا، لذلك لا يمكن فتح نافذة Workroom Agent.\n\nالطرفية، هنا مباشرة:\n  {console}\nمن دون نافذة، للويب هوك والإشعارات:\n  {server}",
   "start.noLibraries": "يحتاج البرنامج إلى مكتبة غير موجودة هنا: {error}\n\nتأتي في Debian وUbuntu مع:\n  {command}\nتعمل الطرفية من دونها:\n  {console}",
   "start.noWindowPackages": "حزم النافذة غير مثبّتة: {error}\n\nلتثبيتها:\n  {command}\nتعمل الطرفية من دونها:\n  {console}",
+  "start.noBrowser": "تُفتح نافذة Workroom Agent في Google Chrome أو Chromium أو Microsoft Edge، ولا يوجد أي منها هنا.\n\nثبّت واحدًا منها، أو نافذة التطبيق الخاصة:\n  {command}\nوفي هذه الطرفية تُفتح المحادثات نفسها بالأمر:\n  workroom",
   "start.noPackages": "حزم الطرفية غير مثبّتة: {error}\n\nلتثبيتها:\n  {command}",
   "view.changes": "التغييرات"
 }

@@ -22,12 +22,13 @@ import uuid
 
 from PySide6.QtCore import QBuffer, QObject, Qt, QTimer
 
+from agent_sim.core import own_files
+from agent_sim.core.own_command import quoted
 from . import i18n
 from .qt_parts import QCursor, QGuiApplication
 from .server_said import said
 from .services import external_models, providers
 
-ROOT = Path(__file__).resolve().parents[1]
 LARGEST = 2048  # pixels of the longer side, as the page scales a picture put into a message
 FADE = 180  # ms until a menu or the card before this one is gone from the screen
 FOLLOW = 100
@@ -134,7 +135,7 @@ class ScreenAsk(QObject):
 
     def status(self) -> dict:
         """For Settings -> Keyboard shortcuts: whether the key is the app's, and the command where the system gives keys."""
-        command = f'"{sys.executable}" "{ROOT / "main.py"}" --screen' if self.way() == "system" else ""
+        command = " ".join(quoted(part) for part in (sys.executable, *own_files.start(), "--screen")) if self.way() == "system" else ""
         return {"key": self.taken, "command": command, **self.wrong}
 
     def close(self):

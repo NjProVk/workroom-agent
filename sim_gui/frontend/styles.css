@@ -6290,6 +6290,7 @@ textarea.mono {
   background: var(--warn);
 }
 .mcp-dot.starting,
+.mcp-dot.installing,
 .mcp-dot.restarting {
   background: var(--accent);
 }

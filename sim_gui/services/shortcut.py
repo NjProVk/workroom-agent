@@ -1,7 +1,8 @@
 """A shortcut that opens Workroom Agent: on Windows a .lnk with no console window beside it, on
-macOS a small Workroom Agent.app in ~/Applications (Launchpad and Spotlight find it).
+macOS a small Workroom Agent.app in ~/Applications (Launchpad and Spotlight find it), on Linux an
+entry of the applications menu.
 
-The shortcut starts pythonw.exe (Python without a console) with main.py, on the desktop and in
+The shortcut starts pythonw.exe (Python without a console) with the app, on the desktop and in
 the Start menu, with the app's icon (the user's logo when there is one). Paths reach PowerShell
 through the environment, never inside the script, so no name can change what it runs.
 """
@@ -10,14 +11,24 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import plistlib
+import re
 import shlex
 import subprocess
 import sys
 
+from agent_sim.core import own_files
+from agent_sim.core.own_command import own_image, quoted
 from sim_gui.version import VERSION
 
 ROOT = Path(__file__).resolve().parents[2]
 NAME = "Workroom Agent.lnk"
+
+
+def works_in() -> Path:
+    """The folder it is started in. A copy that is a package of Python must not hold its own: an update could not replace it on Windows."""
+    return Path.home() if own_files.installer() else ROOT
+
+
 SCRIPT = r"""
 $shell = New-Object -ComObject WScript.Shell
 if ($env:AGENT_SIM_LINK_FOLDERS) {
@@ -58,8 +69,8 @@ def save_icon(icon, path: Path) -> Path:
 
 MAC_LAUNCHER = """#!/bin/sh
 # Workroom Agent: started from the Dock, Launchpad or Spotlight. The app writes its output to its log.
-cd {root} || exit 1
-exec {python} {main} "$@"
+cd {folder} || exit 1
+exec {start} "$@"
 """
 
 
@@ -77,8 +88,7 @@ def make_mac_app(icon, folder: Path | None = None) -> list[str]:
     (contents / "MacOS").mkdir(parents=True, exist_ok=True)
     (contents / "Resources").mkdir(parents=True, exist_ok=True)
     launcher = contents / "MacOS" / "workroom-agent"
-    launcher.write_text(MAC_LAUNCHER.format(root=shlex.quote(str(ROOT)), python=shlex.quote(str(mac_python())),
-                                            main=shlex.quote(str(ROOT / "main.py"))), encoding="utf-8")
+    launcher.write_text(MAC_LAUNCHER.format(folder=shlex.quote(str(works_in())), start=shlex.join([str(mac_python()), *own_files.start()])), encoding="utf-8")
     launcher.chmod(0o755)
     info = {"CFBundleName": "Workroom Agent", "CFBundleDisplayName": "Workroom Agent", "CFBundleExecutable": "workroom-agent",
             "CFBundleIdentifier": "app.workroom.agent", "CFBundlePackageType": "APPL", "CFBundleShortVersionString": VERSION,
@@ -94,12 +104,43 @@ def make_mac_app(icon, folder: Path | None = None) -> list[str]:
     return [str(bundle)]
 
 
+MENU_ENTRY = """[Desktop Entry]
+Type=Application
+Name=Workroom Agent
+Comment=A desktop workspace for AI agents on your own models
+Exec={program}
+Icon={icon}
+Categories=Development;
+Terminal=false
+StartupWMClass=workroom-agent
+"""
+
+
+def as_entry(part) -> str:
+    """A word of a command as a menu entry has it: in quotes, with the signs that mean something there marked."""
+    marked = re.sub(r'(["`$\\\\])', r"\\\1", str(part)).replace("\\", "\\\\").replace("%", "%%")
+    return marked if re.fullmatch(r"[\w@%+=:,./-]+", marked) else f'"{marked}"'
+
+
+def make_menu_entry(icon, folder: Path | None = None) -> list[str]:
+    """Linux: Workroom Agent in the applications menu of this user."""
+    from PySide6.QtCore import QSize
+    share = folder or Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+    picture, entry = share / "icons/hicolor/256x256/apps/workroom-agent.png", share / "applications/workroom-agent.desktop"
+    for path in (picture, entry):
+        path.parent.mkdir(parents=True, exist_ok=True)
+    if not icon.pixmap(QSize(256, 256)).toImage().save(str(picture), "PNG"):
+        raise ValueError("Could not save the icon for the menu")
+    built = ROOT.parent / "workroom-agent"
+    program = [own_image()] if own_image() else [built] if built.is_file() else [sys.executable, *own_files.start()]
+    entry.write_text(MENU_ENTRY.format(program=" ".join(map(as_entry, program)), icon=picture), encoding="utf-8")
+    return [str(entry)]
+
+
 def make(icon_file: Path, folders: list[Path] | None = None) -> list[str]:
-    """Write the shortcut; returns where it was put."""
-    if os.name != "nt":
-        raise ValueError("Shortcuts are made on Windows and macOS; on Linux the release's install-desktop-entry.sh adds the menu entry")
+    """Windows: write the shortcut; returns where it was put."""
     environment = {**os.environ, "AGENT_SIM_LINK_NAME": NAME, "AGENT_SIM_LINK_TARGET": str(pythonw()),
-                   "AGENT_SIM_LINK_ARGUMENTS": f'"{ROOT / "main.py"}"', "AGENT_SIM_LINK_DIRECTORY": str(ROOT),
+                   "AGENT_SIM_LINK_ARGUMENTS": " ".join(map(quoted, own_files.start())), "AGENT_SIM_LINK_DIRECTORY": str(works_in()),
                    "AGENT_SIM_LINK_ICON": str(icon_file), "AGENT_SIM_LINK_FOLDERS": "\n".join(map(str, folders or []))}
     result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", SCRIPT],
                             env=environment, capture_output=True, text=True, encoding="utf-8", errors="replace",

@@ -532,6 +532,7 @@
   "start.noScreen": "这里没有屏幕，因此无法打开 Workroom Agent 的窗口。\n\n在这个终端里使用控制台：\n  {console}\n不用窗口，仅用于 webhook 和通知：\n  {server}",
   "start.noLibraries": "程序需要一个这里没有的库：{error}\n\n在 Debian 和 Ubuntu 上这样安装：\n  {command}\n控制台不需要它：\n  {console}",
   "start.noWindowPackages": "窗口所需的软件包未安装：{error}\n\n安装：\n  {command}\n控制台不需要它们：\n  {console}",
+  "start.noBrowser": "Workroom Agent 的窗口在 Google Chrome、Chromium 或 Microsoft Edge 中打开，而这里一个都没有。\n\n请安装其中之一，或安装应用自带的窗口：\n  {command}\n在这个终端里，用下面的命令打开同样的聊天：\n  workroom",
   "start.noPackages": "控制台所需的软件包未安装：{error}\n\n安装：\n  {command}",
   "view.changes": "更改"
 }

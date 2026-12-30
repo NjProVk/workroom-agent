@@ -342,7 +342,7 @@ window.DesktopControls = (function desktopControls() {
       const tools = normalized(current?.tools);
       const attrs = attr("name", server.name);
       const everything = ruleIndex(server.name, "*") >= 0;
-      const status = current?.status || "unknown";
+      const status = server.coming ? "installing" : current?.status || "unknown", trouble = server.coming && state.catalog.own_servers?.trouble;
       const label = status === "ready" ? plural("toolCount", tools.length) : t("mcpStatus_" + status) === "mcpStatus_" + status ? status : t("mcpStatus_" + status);
       const rows = tools.map(tool =>
         `<div class="mcp-tool-row"><span><code>${escape(tool.name)}</code>${tool.description ? `<small>${escape(tool.description)}</small>` : ""}</span><input type="checkbox" data-rule-server="${escape(server.name)}" data-rule-tool="${escape(tool.name)}" ${(everything ? exceptIndex(server.name, tool.name) < 0 : ruleIndex(server.name, tool.name) >= 0) ? "checked" : ""} aria-label="${escape(t("mcpNoAsk"))}: ${escape(tool.name)}"></div>`).join("");
@@ -351,9 +351,10 @@ window.DesktopControls = (function desktopControls() {
         `${server.owned ? "" : `<input class="switch" type="checkbox" data-mcp="${escape(server.name)}" ${state.settingsDraft.mcp_enabled.includes(server.name) ? "checked" : ""} aria-label="${escape(server.name)}">`}</header>` +
         (current?.error ? `<div class="mcp-error"><strong>${escape(t("mcpNotStarted"))}</strong> ${escape(t(/^It timed out\b/.test(current.error) ? "mcpTakesLong" : server.transport && server.transport !== "stdio" ? "mcpCheckAddress" : "mcpCheckCommand"))}<code>${escape(current.error)}</code>` +
           `<div class="form-actions">${server.owned ? "" : button("mcp-edit", "mcpSetUp", attrs)}${button("mcp-restart", "mcpStartAgain", attrs)}</div></div>` : "") +
+        (trouble ? `<div class="mcp-error"><strong>${escape(t("mcpNotInstalled"))}</strong> ${escape(trouble)}<div class="form-actions">${button("own-servers-again", "mcpInstallAgain")}</div></div>` : "") +
         (tools.length
           ? `<details class="mcp-tool-list" data-keep="${escape("tools-" + server.name)}"><summary>${escape(t("mcpTools"))} · ${formatNumber(tools.length)}</summary><div class="mcp-tool-row all"><span>${escape(t("mcpAllowAll"))}${everything ? `<small>${escape(t("mcpAllowAllHint"))}</small>` : ""}</span><input type="checkbox" data-rule-server="${escape(server.name)}" data-rule-tool="*" ${everything ? "checked" : ""} aria-label="${escape(t("mcpAllowAll"))}"></div><div class="mcp-tool-head"><span>${escape(t("mcpTool"))}</span><span>${escape(t("mcpNoAsk"))}</span></div><div class="mcp-tool-rows">${rows}</div></details>`
-          : current?.error ? "" : `<button class="mcp-tools-load" data-action="mcp-load" data-then="${escape(`[data-keep="${CSS.escape("tools-" + server.name)}"] > summary`)}" ${attrs} ${state.catalog.probing ? "disabled" : ""}>${escape(t(state.catalog.probing ? "toolsLoading" : "mcpLoadTools"))}</button>`) +
+          : current?.error || server.coming ? "" : `<button class="mcp-tools-load" data-action="mcp-load" data-then="${escape(`[data-keep="${CSS.escape("tools-" + server.name)}"] > summary`)}" ${attrs} ${state.catalog.probing ? "disabled" : ""}>${escape(t(state.catalog.probing ? "toolsLoading" : "mcpLoadTools"))}</button>`) +
         `</article>`;
     }
     function mcpSettings() {
@@ -401,7 +402,13 @@ window.DesktopControls = (function desktopControls() {
     document.addEventListener("focusout", event => { if (late && event.target.closest?.("#settings-main")) afterPress(refreshToolPages); });
     let toolQuery = "";
     const unlike = tool => !(tool.name + " " + tool.description).toLowerCase().includes(toolQuery.trim().toLowerCase());
+    /* What a server of the app's own runs on has come, or did not. */
+    async function ownServers() {
+      state.catalog = await rpc("catalog");
+      refreshToolPages();
+    }
     function toolEvent(event) {
+      if (event.type === "own_servers") return ownServers().catch(() => {});
       if (event.type === "tools") state.catalog.tools = event.payload;
       if (event.type === "probe") state.catalog.probing = event.payload;
       if (event.type === "probe_error") toast(event.payload, true);
@@ -713,6 +720,9 @@ window.DesktopControls = (function desktopControls() {
           await rpc("mcp_live", sessionArgs());
           return true;
         case "mcp-load":
+        case "own-servers-again":
+          await rpc("own_servers_again");
+          break;
         case "mcp-restart": {
           const result = await rpc("mcp_live", { ...sessionArgs(), server: data.name });
           if (action === "mcp-restart") toast(t(result.probe ? "mcpChecking" : "mcpRestarting"));

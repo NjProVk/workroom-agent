@@ -1,5 +1,6 @@
 """The MCP servers that come with the app (mcp-servers/, copied in at pinned versions by scripts/vendor_mcp.py). Each runs on a
-packages folder of its own, which setup and the release builds fill; without it a server is not offered."""
+packages folder of its own, which setup, the release builds or the app itself fill (server_packages.py); without it a server is not
+offered."""
 from __future__ import annotations
 
 import json
@@ -8,26 +9,31 @@ from pathlib import Path
 import re
 import sys
 
-BUNDLED = Path(__file__).resolve().parents[2] / "mcp-servers"
+from . import server_packages
+from .own_files import beside
+
+BUNDLED = beside("mcp-servers")
 ANY_PYTHON = re.compile(r"(python|pythonw|py)[\d.]*(\.exe)?", re.I)  # named without its folder: whichever is found first
 
 
-def bundled_servers(folder=BUNDLED, python=None):
+def bundled_servers(folder=BUNDLED, python=None, coming=False):
     """name -> its entry, as in mcp_servers.json. desktop-pilot needs version 2 of the MCP SDK while the engine's client needs
     version 1, hence the packages of their own. network gives the agent the internet (HTTP, DNS, a connection check); browser
-    drives the installed Chrome or Edge and shows in the app's browser tab; desktop-pilot runs on Windows and Linux."""
+    drives the installed Chrome or Edge and shows in the app's browser tab; desktop-pilot runs on Windows and Linux. coming: with those
+    whose packages are on their way."""
     python = python or sys.executable
     folder = Path(folder)
+    due = server_packages.missing(folder) if coming else ()
     servers = {}
     network = folder / "network"
-    packages = network / "packages"
-    if (network / "server.py").is_file() and (packages / "curl_cffi").is_dir() and (packages / "bs4").is_dir():
+    packages = server_packages.place(network)
+    if (network / "server.py").is_file() and ("network" in due or (packages / "curl_cffi").is_dir() and (packages / "bs4").is_dir()):
         servers["network"] = {"transport": "stdio", "command": python, "args": [str(network / "server.py")],
                               "env": {"PYTHONPATH": str(packages), "PYTHONNOUSERSITE": "1"}}
     pilot = folder / "desktop-pilot"
-    packages = pilot / "packages"
+    packages = server_packages.place(pilot)
     supported = sys.platform == "win32" or sys.platform.startswith("linux")
-    if supported and (packages / "mcp").is_dir() and (pilot / "src" / "desktop_pilot").is_dir():
+    if supported and ("desktop-pilot" in due or (packages / "mcp").is_dir()) and (pilot / "src" / "desktop_pilot").is_dir():
         # -P: the folder it runs in (the user's project) never goes first on the module path, so a
         # file there named like one of its modules cannot run in its place.
         safe = ["-P"] if sys.version_info >= (3, 11) else []
@@ -35,8 +41,8 @@ def bundled_servers(folder=BUNDLED, python=None):
                                     "env": {"PYTHONPATH": os.pathsep.join([str(packages), str(pilot / "src")]),
                                             "PYTHONNOUSERSITE": "1"}}
     browser = folder / "browser"
-    packages = browser / "packages"
-    if (browser / "server.py").is_file() and (packages / "curl_cffi").is_dir():
+    packages = server_packages.place(browser)
+    if (browser / "server.py").is_file() and ("browser" in due or (packages / "curl_cffi").is_dir()):
         servers["browser"] = {"transport": "stdio", "command": python, "args": [str(browser / "server.py")],
                               "env": {"PYTHONPATH": os.pathsep.join([str(packages), str(browser)]),
                                       "PYTHONNOUSERSITE": "1"}}

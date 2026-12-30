@@ -28,6 +28,7 @@ from PySide6.QtNetwork import QHostAddress
 from PySide6.QtWebSockets import QWebSocketServer
 from PySide6.QtWidgets import QApplication, QWidget
 
+from agent_sim.core import own_files
 from .console_door import Door, Stays
 from .one_app import ask_running_instance, single_instance  # noqa: F401
 from .page_server import SHUNNED, PageServer, first_paint, static_handler  # noqa: F401
@@ -494,8 +495,8 @@ def windows_brand(directory: Path, icon: QIcon):
     try:
         write_brand_files(directory, icon)
         win_identity.register_app_id(directory / "notify-icon.png")
-        from .services.shortcut import ROOT, pythonw
-        command = f'"{pythonw()}" "{ROOT / "main.py"}"'
+        from .services.shortcut import pythonw
+        command = " ".join(f'"{part}"' for part in (pythonw(), *own_files.start()))
     except Exception:
         return None
     return win_identity.WindowBrand(directory / "window-icon.ico", command)

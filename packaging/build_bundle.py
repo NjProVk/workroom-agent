@@ -2,6 +2,7 @@
 
     python packaging/build_bundle.py full       on the system it is for (Windows, macOS, Linux)
     python packaging/build_bundle.py source     anywhere: the light archive
+    python packaging/build_bundle.py wheel      anywhere: the packages for PyPI, in dist/pypi (needs the package build)
     options: --engine PATH (default: agent_sim/ of this repository)  --out DIR (default: dist)  --keep-stage
 
 Full build, in dist/:
@@ -641,9 +642,102 @@ def source(args) -> list[Path]:
     return [out]
 
 
+HATCHLING = "hatchling==1.33.0"  # builds the wheels
+ABOUT = "AI agents that work in your folders, with the model you choose: a desktop app, and the same chats in your terminal."
+PROJECT = """[build-system]
+requires = ["{hatchling}"]
+build-backend = "hatchling.build"
+
+[project]
+name = "{name}"
+version = "{version}"
+description = {about}
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+keywords = ["ai", "agent", "coding-agent", "llm", "llama.cpp", "ollama", "mcp", "desktop", "terminal"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Environment :: Web Environment",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Software Development",
+]
+dependencies = {needs}
+{extras}
+[project.urls]
+Homepage = "https://github.com/NjProVk/workroom-agent"
+Changes = "https://github.com/NjProVk/workroom-agent/blob/main/CHANGELOG.md"
+Issues = "https://github.com/NjProVk/workroom-agent/issues"
+
+[project.scripts]
+workroom = "sim_gui.launch:terminal"
+workroom-agent = "sim_gui.launch:window"
+
+[tool.hatch.build.targets.wheel]
+{what}
+"""
+ALIASES = ("workroom-agent", "workroom-cli", "workroom-app")  # other names people look for it by; each brings workroom
+
+
+def project(name: str, v: str, needs: list[str], extras: dict[str, list[str]] | None = None) -> str:
+    """pyproject.toml of a package for PyPI. A list or a string is written alike in JSON and in TOML."""
+    rows = "".join(f"{extra} = {json.dumps(more, indent=4)}\n" for extra, more in (extras or {}).items())
+    return PROJECT.format(hatchling=HATCHLING, name=name, version=v, about=json.dumps("Workroom Agent. " + ABOUT), needs=json.dumps(needs, indent=4),
+                          extras=f"\n[project.optional-dependencies]\n{rows}" if rows else "",
+                          what='packages = ["sim_gui", "agent_sim"]' if name == "workroom" else "bypass-selection = true")
+
+
+def wheel(args) -> list[Path]:
+    """The packages for PyPI: workroom, and those that bring it under another name. What lies beside the code in a checkout is inside of
+    it here (agent_sim/core/own_files.py)."""
+    v, lock = version(), lock_module()
+    check_locks()
+    stage = args.out / "stage-wheel"
+    remove(stage)
+    made: list[Path] = []
+    for name in ("workroom", *ALIASES):
+        root = stage / name
+        root.mkdir(parents=True)
+        copy_tracked(GUI, ("LICENSE", "NOTICE"), root)
+        if name == "workroom":
+            copy_tracked(GUI, ("sim_gui",), root)
+            put_engine(args.engine, root / "agent_sim")
+            beside = root / "sim_gui" / "beside"
+            copy_tracked(GUI, ("docs",), beside, keep=APP_DOCS.match)
+            copy_tracked(GUI, ("mcp-servers",), beside)
+            for server, places in lock.SERVERS.items():
+                locks = beside / "mcp-servers" / server / "locks"
+                locks.mkdir()
+                for where in places:
+                    shutil.copy2(lock.lock_path(f"mcp-{server}", where), locks / f"{where}.txt")
+            own = lock.pinned("wheel")
+            extras = {extra: [line for line in lock.pinned(f"wheel-{extra}") if line not in own] for extra in lock.wheel_requirements() if extra}
+            shutil.copy2(PACKAGING / "pypi" / "README.md", root / "README.md")
+            about = project(name, v, own, extras)
+        else:
+            (root / "README.md").write_text(f"# {name}\n\nWorkroom Agent. {ABOUT}\n\nThis package brings "
+                                            "[workroom](https://pypi.org/project/workroom/) and gives the same two commands.\n", encoding="utf-8")
+            about = project(name, v, [f"workroom>={v}"])
+        (root / "pyproject.toml").write_text(about, encoding="utf-8")
+        check_staged(root, args.engine)
+        step(f"Building {name} for PyPI")
+        subprocess.run([sys.executable, "-m", "build", "--quiet", "--outdir", str(args.out / "pypi"), str(root)], check=True)
+        slug = f"{name.replace('-', '_')}-{v}"
+        made += [args.out / "pypi" / f"{slug}-py3-none-any.whl", args.out / "pypi" / f"{slug}.tar.gz"]
+    if not args.keep_stage:
+        remove(stage)
+    return made
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("kind", choices=["full", "source"])
+    parser.add_argument("kind", choices=["full", "source", "wheel"])
     parser.add_argument("--engine", type=Path, default=GUI / "agent_sim")
     parser.add_argument("--out", type=Path, default=GUI / "dist")
     parser.add_argument("--keep-stage", action="store_true", help="keep the unpacked folder to look at")
@@ -651,7 +745,7 @@ def main():
     args.engine, args.out = args.engine.resolve(), args.out.resolve()
     args.out.mkdir(parents=True, exist_ok=True)
     sys.path.insert(0, str(PACKAGING))
-    made = full(args) if args.kind == "full" else source(args)
+    made = {"full": full, "source": source, "wheel": wheel}[args.kind](args)
     with (args.out / "SHA256SUMS.txt").open("a", encoding="utf-8") as sums:
         for path in made:
             sums.write(f"{sha256(path)}  {path.name}\n")

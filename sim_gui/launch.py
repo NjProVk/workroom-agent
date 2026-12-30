@@ -17,6 +17,8 @@ import re
 import sys
 from pathlib import Path
 
+from agent_sim.core import own_files
+
 ROOT = Path(__file__).resolve().parents[1]
 # What a bare Debian or Ubuntu lacks: for --server, for the window, and for the built-in one, which opens where there is no Chrome.
 SERVER_PACKAGES = "libglib2.0-0"
@@ -68,6 +70,8 @@ def main(argv: list[str] | None = None) -> int:
     except ModuleNotFoundError as error:
         if (error.name or "").split(".")[0] not in ("PySide6", "shiboken6", "yaml", "psutil"):
             raise
+        if "WebEngine" in str(error.name):
+            return say("start.noBrowser", command=own_files.with_window() or setup())
         return say("start.noWindowPackages", error=error, command=setup(), console=own("--cli"))
     except ImportError as error:
         if ".so" not in str(error):
@@ -76,8 +80,21 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def terminal() -> int:
-    """The command workroom of a package installed with pip; every other copy has bin/workroom."""
+    """The command workroom of a package installed with pip or uv; every other copy has bin/workroom."""
     return main(["--terminal", *sys.argv[1:]])
+
+
+def window() -> int:
+    """The command workroom-agent of such a package. On Windows the window is no child of the terminal it is opened from, which would
+    wait for it, and take it along when it is closed."""
+    arguments = sys.argv[1:]
+    quiet = Path(sys.executable).with_name("pythonw.exe")
+    if os.name != "nt" or not quiet.is_file() or any(word.split("=")[0] in (*WITHOUT_A_SCREEN, "--cli", "--terminal") for word in arguments):
+        return main(arguments)
+    import subprocess
+    subprocess.Popen([str(quiet), *own_files.start(), *arguments], cwd=Path.home(), close_fds=True,
+                     creationflags=subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS)
+    return 0
 
 
 def no_libraries(error, server=False) -> int:

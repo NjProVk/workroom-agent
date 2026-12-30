@@ -290,7 +290,7 @@ def test_the_shortcut_opens_the_app_with_pythonw(tmp_path):
     from sim_gui.bridge import Bridge
     qt_app()
     values = settings(tmp_path / "data")
-    assert values.public()["can_make_shortcut"] is True
+    assert values.public()["can_make_shortcut"] == "windows"
     bridge = Bridge(values)
     try:
         paths = bridge.make_shortcut([tmp_path])
@@ -303,4 +303,4 @@ def test_the_shortcut_opens_the_app_with_pythonw(tmp_path):
             "Write-Output $l.TargetPath; Write-Output $l.Arguments; Write-Output $l.WorkingDirectory")
     shown = subprocess.run(["powershell", "-NoProfile", "-Command", read], env={**os.environ, "LINK": str(link)},
                            capture_output=True, text=True, timeout=60).stdout.splitlines()
-    assert shown[0].lower().endswith("pythonw.exe") and shown[1] == f'"{ROOT / "main.py"}"' and shown[2] == str(ROOT)
+    assert shown[0].lower().endswith("pythonw.exe") and shown[1].strip('"') == str(ROOT / "main.py") and shown[2] == str(ROOT)

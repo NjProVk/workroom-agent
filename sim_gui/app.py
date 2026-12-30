@@ -52,6 +52,7 @@ def run_server(app, settings):
     bridge = Bridge(settings)
     bridge.has_window = lambda: False
     Door(bridge, settings.directory)
+    bridge.own_servers.begin()
     bridge.webhooks.apply(force=True)
     server = bridge.webhooks
     print("Workroom Agent runs without a window.")
@@ -99,6 +100,7 @@ def start_bridge(settings):
     bridge = Bridge(settings)
     bridge.ready.activate()
     bridge.start_update_checks()  # once a day at most, and only while Settings -> About allows it
+    bridge.own_servers.begin()
     return bridge
 
 

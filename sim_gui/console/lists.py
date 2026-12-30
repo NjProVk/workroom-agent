@@ -565,6 +565,8 @@ class Servers(Things):
     def news(self, event: dict) -> None:
         if event.get("type") == "settings" and self.data is not None:
             self.fill(self.all())
+        elif event.get("type") == "own_servers":
+            self.load()
 
     def all(self) -> list[Row]:
         return [Row(one["name"], "", (one_line(one["name"]), "", ""), one) for one in self.data.get("mcp") or []]
@@ -573,11 +575,15 @@ class Servers(Things):
         return bool(self.talk.settings.get("use_mcp")) and one.key in (self.talk.settings.get("mcp_enabled") or [])
 
     def line(self, one: Row, room: int) -> list:
+        if one.data.get("coming"):
+            return self.pair(one, room, self.words("mcpStatus_installing"), "y")
         known = ((self.data.get("tools") or {}).get("mcp") or {}).get(one.key) or {}
         return self.pair(one, room, self.words("settingOn") if self.on(one) else self.words("settingOff"), "g" if self.on(one) else "d", self.words.count("toolsAvailable", len(known["tools"])) if known.get("tools") else "")
 
     def about(self, one: Row, room: int, most: int) -> list:
         known = ((self.data.get("tools") or {}).get("mcp") or {}).get(one.key) or {}
+        if one.data.get("coming") and (trouble := (self.data.get("own_servers") or {}).get("trouble")):
+            known = {"error": self.words("mcpNotInstalled") + " " + trouble}
         tools = ", ".join(one_line(tool.get("name") if isinstance(tool, dict) else tool) for tool in known.get("tools") or [])
         return [*(wrap([("✗ ", "r"), (one_line(known["error"], 300), "")], room, [], [("  ", "")]) if known.get("error") else []), *(wrap([(tools, "d")], room) if tools else wrap([(self.words("mcpAbout"), "d")], room))]
 

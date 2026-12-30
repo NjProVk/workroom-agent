@@ -20,6 +20,7 @@ import uuid
 
 from PySide6.QtCore import QCoreApplication, QObject, QProcess, QRunnable, QThreadPool, QTimer, Signal, Slot, QUrl
 
+from agent_sim.core.own_files import beside
 from .qt_parts import QDesktopServices, QFileDialog, QGuiApplication, QImage
 from .engine.process import AgentProcess
 from .engine.subagent_questions import at_computer
@@ -32,6 +33,7 @@ from .page_view import to_json
 from .viewers import OF_ONE, Asked, Viewer, of_the_viewer
 from . import lock_desk
 from .file_desk import FileDesk
+from .own_servers import OwnServers
 from .secret_desk import without_secrets
 from .webhooks import WebhookServer
 from .scheme_team import EVENTS as TEAM_EVENTS
@@ -223,7 +225,7 @@ def stale_background(session):
 
 def channel_docs() -> str:
     """How to write a notification channel of your own (docs/CHANNELS.en.md), for an AI to read."""
-    return (Path(__file__).resolve().parents[1] / "docs" / "CHANNELS.en.md").read_text(encoding="utf-8")
+    return (beside("docs") / "CHANNELS.en.md").read_text(encoding="utf-8")
 
 
 def temporary_folder() -> str:
@@ -461,6 +463,7 @@ class Bridge(QObject):
         self.help.exit.locks = lock_desk.HelpLocks(self.lock_desk)
         self.lock_desk.guard_own_requests()
         self.file_desk = FileDesk(self)  # what the page shows of files: a project's, and their changes
+        self.own_servers = OwnServers(self)  # those that come with the app, where their packages have yet to come
         from .chat_talk import ChatTalk
         self.talk = ChatTalk(self)  # chats that write to each other
         self.talk.load()
@@ -1525,14 +1528,14 @@ class Bridge(QObject):
         return self.update_configuration(updates)
 
     def names_of_own(self, server):
-        return names_of_own(server, configured_servers(self.settings.values["engine_path"], self.settings.values["mcp_overrides"]))
+        return names_of_own(server, configured_servers(self.settings.values["engine_path"], self.settings.values["mcp_overrides"], bundled_servers(coming=True)))
 
     def setup_server(self, server):
         """Whether the setup offers a server that comes with the app (it came with its packages)
         and whether it is on. The network is on at first: an agent without the internet guesses."""
         values = self.settings.values
         chosen = bool(values.get("use_mcp")) and any(name in values.get("mcp_enabled", []) for name in self.names_of_own(server))
-        return {"available": server in bundled_servers(),
+        return {"available": server in bundled_servers(coming=True),
                 "enabled": chosen or (server == "network" and not values.get("setup_done"))}
 
     # Settings in one file, for another computer (Settings -> Profiles) -------------------------
@@ -2484,6 +2487,9 @@ class Bridge(QObject):
                 self.reply(identifier, True)
             elif method == "catalog":
                 self.background(identifier, self.catalog)
+            elif method == "own_servers_again":
+                self.own_servers.begin()
+                self.reply(identifier, self.own_servers.state())
             elif method == "get_session":
                 session = self.session(args["id"])
                 if not args.get("beside"):  # shown beside the open chat, which stays the one in front
@@ -3482,6 +3488,7 @@ class Bridge(QObject):
         if roots:
             current["rule_roots"] = roots
         current.update(self.chat_rules(session))
+        current.update(self.own_servers.mark())
         # A chat's tools do not change under it (services/store.py, BEGAN): what is switched on in Settings when it begins
         # is what it has. One from before has its tools of then, and none of those that came since.
         began = session.setdefault("began", BEGAN)
@@ -4516,14 +4523,14 @@ class Bridge(QObject):
                 self.goal_pause(session, "error", str(exc)[:300])
 
     def make_shortcut(self, folders=None):
-        """Settings -> About: a shortcut that opens the app with no console window (Windows), or
-        Workroom Agent.app in ~/Applications (macOS)."""
+        """Settings -> About: a shortcut that opens the app with no console window (Windows),
+        Workroom Agent.app in ~/Applications (macOS), or its place in the applications menu (Linux)."""
         from sim_gui.app import app_icon
         from sim_gui.services import shortcut
         from sim_gui.tray import logo_icon
         logo = logo_icon(self.settings.values.get("app_logo") or "", app_icon())
-        if sys.platform == "darwin":
-            return shortcut.make_mac_app(logo, folders[0] if folders else None)
+        if os.name != "nt":
+            return (shortcut.make_mac_app if sys.platform == "darwin" else shortcut.make_menu_entry)(logo, folders[0] if folders else None)
         icon = shortcut.save_icon(logo, self.settings.directory / "agent-sim.ico")
         return shortcut.make(icon, folders)
 
@@ -5390,7 +5397,7 @@ class Bridge(QObject):
             QTimer.singleShot(0, self.schemes.tools_known)
 
     def catalog(self):
-        return {**self.settings.catalog(), "tools": self.tool_cache, "probing": self.probe is not None}
+        return {**self.settings.catalog(), "tools": self.tool_cache, "probing": self.probe is not None, "own_servers": self.own_servers.state()}
 
     def start_probe(self, servers=None):
         """A short-lived engine with no chat attached; it only reports what tools exist."""
@@ -6761,6 +6768,7 @@ class Bridge(QObject):
 
     def close(self):
         self.power.close()
+        self.own_servers.close()
         from sim_gui.services.proxy_relay import RELAY
         if self.door is not None:
             self.door.close()  # first of all: the engines take their time to end, and the consoles say at once what happens
