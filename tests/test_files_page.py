@@ -281,11 +281,11 @@ def test_a_press_on_a_picture_in_the_files_shows_it(page):  # noqa: F811
     expect(panel.locator(".look-facts")).to_have_text("40 × 30 · 6,9 КБ")
     page.locator('#details-content .file-back').click()
     expect(page.locator('.file-row[data-path="img/0.jpg"]')).to_be_visible()
-    page.locator('#details-content .file-back').click()
+    page.locator('#details-content .file-back').press("Enter")  # by a key: a second click there would come too soon (aim.js)
     page.locator('.file-row[data-path="src"]').click()
     page.locator('.file-row[data-action="folder-more"]').click()  # a long folder, further
     page.wait_for_function("() => window.__fixture.calls.filter((c) => c.method === 'files').at(-1).args.rows === 2500")
-    page.locator('#details-content .file-back').click()
+    page.locator('#details-content .file-back').press("Enter")
     page.wait_for_function("() => window.__fixture.calls.filter((c) => c.method === 'files').at(-1).args.rows === 500")
     page.locator('.file-row[data-path="img"]').click()
     page.locator('.file-row[data-path="img/0.jpg"]').click()
