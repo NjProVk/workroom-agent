@@ -45,20 +45,18 @@ window.Letters = (function letters() {
   const brought = missing();
   if (brought.length) document.head.append(Object.assign(document.createElement("style"), { textContent: brought.map((name) => face(name, file(name))).join("\n") }));
 
-  /* The same for a frame that may load nothing (extension.html, visual.html): the letters which that text has, with their files in the style itself. */
-  const has = (name, text) => new RegExp("[" + SCRIPTS[name][1].replace(/U\+/g, "").replace(/[0-9A-F]+/g, "\\u{$&}").replace(/, /g, "") + "]", "u").test(text);
-  const written = new Map();
-  async function read(name) {
+  /* The same for a frame that may load nothing (extension.html, visual.html): the letters which that text has, with their files in the style itself.
+     Asked at every news a frame is told, so each style, of megabytes, is written once and is the same one afterwards. */
+  const ranges = Object.fromEntries(brought.map((name) => [name, new RegExp("[" + SCRIPTS[name][1].replace(/U\+/g, "").replace(/[0-9A-F]+/g, "\\u{$&}").replace(/, /g, "") + "]", "u")]));
+  const once = (make, kept = new Map()) => (key) => (kept.has(key) || kept.set(key, make(key)), kept.get(key));
+  const read = once(async (name) => {
     try {
       const reader = new FileReader(), whole = new Promise((done) => { reader.onload = () => done(reader.result); });
       reader.readAsDataURL(await (await fetch(file(name))).blob());
       return face(name, await whole);
     } catch { return ""; }
-  }
-  async function inside(text) {
-    const names = brought.filter((name) => has(name, text));
-    for (const name of names) if (!written.has(name)) written.set(name, read(name));
-    return (await Promise.all(names.map((name) => written.get(name)))).join("\n");
-  }
+  });
+  const written = once(async (names) => (await Promise.all(names.split(" ").filter(Boolean).map(read))).join("\n"));
+  const inside = (text) => written(brought.filter((name) => ranges[name].test(text)).join(" "));
   return { FAMILY, SCRIPTS, missing, brought, inside };
 })();

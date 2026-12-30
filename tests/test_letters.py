@@ -110,6 +110,14 @@ def test_the_letters_reach_the_frames_that_may_load_nothing(bare):
     told = lambda name: [frame.evaluate("[...document.fonts].map((font) => font.family.replaceAll('\"', '') + ' ' + font.status)") for frame in bare.frames if frame.url.endswith(name)]
     for name in ("extension.html", "visual.html"):
         assert until(bare, lambda: told(name) and all("Workroom letters loaded" in one for one in told(name))), (name, told(name))
+    # A block is told its news several times a second, and the letters are megabytes: it is given them once.
+    block = next(frame for frame in bare.frames if frame.url.endswith("extension.html"))
+    block.evaluate("() => { window.__given = window.__news = 0; Workroom.onData(() => window.__news++);"
+                   " new MutationObserver(() => window.__given++).observe(document.getElementById('letters'), { childList: true }); }")
+    for total in range(1, 5):
+        bare.evaluate("(total) => { const session = window.__fixture.session; session.context_breakdown = { ...session.context_breakdown, total }; window.__fixture.emit(); }", total)
+        bare.wait_for_timeout(250)
+    assert block.evaluate("[window.__given, window.__news > 3]") == [0, True]
 
 
 def test_an_original_is_the_one_that_was_published(tmp_path, capsys):
