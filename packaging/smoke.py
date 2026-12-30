@@ -76,12 +76,13 @@ def main() -> int:
     which = parser.add_mutually_exclusive_group(required=True)
     which.add_argument("--root", type=Path, help="the built folder: runtime/, app/ with app/agent_sim/")
     which.add_argument("--installed", action="store_true", help="the package workroom of this Python")
+    parser.add_argument("--no-screen", action="store_true", help="where the libraries of a desktop are not: a container, a server")
     parser.add_argument("--timeout", type=float, default=120)
     args = parser.parse_args()
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     os.environ.pop("AGENT_SIM_API_KEY", None)
     # The built-in window is an extra of the package: the app opens in Chrome or Edge without it.
-    built_in = [] if args.installed else ["QtWebEngineCore", "QtWebEngineWidgets"]
+    drawn = [] if args.no_screen else ["QtGui", "QtWidgets", "QtWebChannel", "QtSvg", *([] if args.installed else ["QtWebEngineCore", "QtWebEngineWidgets"])]
     if args.root:
         sys.path.insert(0, str(args.root.resolve() / "app"))
     else:
@@ -89,10 +90,10 @@ def main() -> int:
         if not own_files.installer() or not own_files.beside("docs").is_relative_to(sys.prefix):
             print("Smoke test failed: this is no installed package:", own_files.ROOT, file=sys.stderr)
             return 1
-        server_packages.main([])
+        server_packages.main(["network", "machine-pilot"] if args.no_screen else [])
     # Every Qt module the app uses loads (the build leaves parts of Qt out; one it needs would fail here).
     import importlib
-    for module in ("QtCore", "QtGui", "QtWidgets", "QtNetwork", "QtWebSockets", "QtWebChannel", "QtSvg", *built_in):
+    for module in ("QtCore", "QtNetwork", "QtWebSockets", *drawn):
         importlib.import_module("PySide6." + module)
     from PySide6.QtCore import QCoreApplication
     from sim_gui.bridge import Bridge
@@ -143,7 +144,7 @@ def main() -> int:
     if cli.returncode != 0 or b"--context-compression" not in cli.stdout:
         print("Smoke test failed: main.py --cli --help", cli.stderr.decode("utf-8", "replace")[-2000:], file=sys.stderr)
         return 1
-    problem = bundled_servers_problem(args.timeout)
+    problem = bundled_servers_problem(args.timeout, args.no_screen)
     if problem:
         print("Smoke test failed:", problem, file=sys.stderr)
         return 1
@@ -165,7 +166,7 @@ def guides_problem(bridge) -> str:
     return ""
 
 
-def bundled_servers_problem(timeout: float) -> str:
+def bundled_servers_problem(timeout: float, no_screen: bool) -> str:
     """The MCP servers that come with the app are in the build with their own packages: network (the
     agent's internet) and the browser everywhere, desktop-pilot on Windows and Linux. The network
     server's code loads on those packages, so a release never ships without the internet; and so does
@@ -174,7 +175,7 @@ def bundled_servers_problem(timeout: float) -> str:
     from sim_gui.services import machine_pilot
     from sim_gui.services.mcp import bundled_servers
     servers = bundled_servers()
-    wanted = {"network", "browser"} | ({"desktop-pilot"} if sys.platform != "darwin" else set())
+    wanted = {"network"} | (set() if no_screen else {"browser"} | ({"desktop-pilot"} if sys.platform != "darwin" else set()))
     if wanted - set(servers):
         return f"the build lacks MCP servers that come with the app: {sorted(wanted - set(servers))}"
     network = servers["network"]

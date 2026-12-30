@@ -151,7 +151,7 @@ def test_the_release_takes_only_the_builds_files_from_pinned_tools():
 
 
 def test_workflows_keep_no_token_on_disk_and_pin_every_action():
-    for workflow in ("release.yml", "tests.yml"):
+    for workflow in ("release.yml", "tests.yml", "install.yml"):
         text = (ROOT / ".github/workflows" / workflow).read_text(encoding="utf-8")
         flow = yaml.safe_load(text)
         for name, job in flow["jobs"].items():
