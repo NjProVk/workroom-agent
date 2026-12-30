@@ -6,7 +6,20 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-30
+
+Fewer questions, less waiting, and a say in who reads your requests. The main things:
+
+- **Fewer questions**: allow a kind of command until the end of the chat, or for good in this project, right on the card.
+- **Code in a message** stands in a block of its own with numbered lines, and a list goes on by itself.
+- **OpenRouter**: a shield says what each company does with your requests, and you can have only those asked that keep nothing.
+- **A message waits for your model server**, which you can start from the chat.
+- **The chats that wait for you** stand above the list, and `F8` goes to the next one.
+- **The computer** stays awake while an agent works, and can go to sleep or turn off when everything is done.
+
 ### Added
+
+#### Questions and permissions
 
 - **Fewer questions, by your word.** The card of a command has a button of its own for this kind of command until the end of
   the chat (`npm run build *`), and “Always…” allows it for good: in this project, in any project, or every command that only
@@ -15,6 +28,11 @@ All notable changes to Workroom Agent are listed here. The format follows
   what was allowed for good in Settings → Permissions; a press takes it back.
 - `Ctrl+Enter` allows on a card and `Ctrl+Backspace` denies, while nothing is written in the message. Telegram and the other
   messengers have the third answer, “Always in this project”, and the console has all of it by digits.
+- **The chats that wait for you** stand above the list of chats, the longest waiting first, with what each of them wants. `F8`
+  goes to the next one, and their number is in the title of the window.
+
+#### Writing a message
+
 - **Code in a message stands in a block of its own.** ` ``` ` at the start of a line and a space, or a new line, opens it: its
   language, numbered lines, ten of them until you open it wide, `Tab` to move code in and out. `Esc`, closing ` ``` ` or
   `Backspace` twice on the empty last line leads back to the words, and the undo goes through all of it. The model gets ordinary
@@ -23,18 +41,24 @@ All notable changes to Workroom Agent are listed here. The format follows
 - **A list goes on by itself.** `Shift+Enter` after “1. milk” begins the next line with “2. ”, after “- milk” with “- ”; in the
   middle of a list the numbers below move on. A new line in an empty item ends the list, one Backspace takes the number away.
   In the window and in the console, in the digits of your language.
+
+#### Models and servers
+
+- **What a company on OpenRouter does with your requests.** A shield beside each name in the table (Settings → Connection): it
+  keeps nothing, keeps requests only against abuse, keeps them, keeps them and learns from them, or nobody confirms that it keeps
+  nothing. Point at it to see how long, whether the company checks the content, and its own rules. “Only those who keep nothing”
+  goes with every request of the connection (`zdr`), whichever part of the app asks: OpenRouter then sends it to nobody else, and
+  a refusal says when no company is left.
+  Your other models have this choice of their own, and are named here while they still ask any company. Discounts of the moment
+  stand in the table too.
 - **A message waits for its model server.** When nobody answers at the address of your own server, the message is kept and leaves
   as soon as the model is there. A server from Settings → Model servers starts from the card in the chat, or by itself from then
   on, which is switched off where the server is. An answer the server fell away from goes on. A key that is not accepted and a
   model that is not there are said at once, without retries. The dot under the chats says when the model does not answer.
   The card over the screen, where you ask about a selected piece, says it too and starts the server.
-- **The chats that wait for you** stand above the list of chats, the longest waiting first, with what each of them wants. `F8`
-  goes to the next one, and their number is in the title of the window.
-- **What a company on OpenRouter does with your requests.** A shield beside each name in the table (Settings → Connection): it
-  keeps nothing, keeps requests only against abuse, keeps them, keeps them and learns from them, or nobody confirms that it keeps
-  nothing. Point at it to see how long, whether the company checks the content, and its own rules. “Only those who keep nothing”
-  goes with every request to OpenRouter (`zdr`), which then sends it to nobody else, and a refusal says when no company is left.
-  Discounts of the moment stand there too.
+
+#### The computer and the files
+
 - **The computer does not fall asleep while an agent works** (Settings → General), and it can go to sleep or turn off when
   everything is done: once, from the queue or the tray, with a minute to cancel it.
 - **Whose the changes are.** “Files changed” counts what this chat has changed. What another chat, you or another program changed
@@ -1927,7 +1951,8 @@ keeps closed files and secrets away from models. The main things:
 - First version in this repository: the desktop workspace for agents on your own GPU, with
   approvals, the turn timeline, changes and undo per turn, themes, extensions and the browser tab.
 
-[Unreleased]: https://github.com/NjProVk/workroom-agent/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/NjProVk/workroom-agent/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/NjProVk/workroom-agent/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/NjProVk/workroom-agent/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/NjProVk/workroom-agent/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/NjProVk/workroom-agent/compare/v0.10.1...v0.11.0
