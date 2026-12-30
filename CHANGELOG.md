@@ -19,7 +19,8 @@ All notable changes to Workroom Agent are listed here. The format follows
     or with `serve` the whole window in your browser, for Intel and ARM.
 - A copy that was installed by a command is told of a newer version with that very command, ready to copy.
 - On Linux too Settings → About puts the app into the applications menu.
-- Less to download: the build for a Mac has only what its own processor runs, and the Linux archive is a `.tar.xz`.
+- Less to download: the build for a Mac has only what its own processor runs, and the Linux archive is a `.tar.xz`, a third
+  smaller.
 
 - **The files of a project in a tab above the chat**: its folders on the left, the open file beside them at full width. A file
   is found by a part of its name, the arrow keys walk the folders, and what the chat has made or changed is marked. The frame

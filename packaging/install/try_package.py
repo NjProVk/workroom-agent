@@ -73,6 +73,9 @@ def window(agent: Path, meanwhile) -> None:
     else:
         raise SystemExit("no window came up")
     time.sleep(5)
+    if camera := {"darwin": ["screencapture", "-x"], "linux": ["import", "-window", "root"]}.get(sys.platform):  # to be looked at by a person
+        (TEMP / "shown").mkdir(exist_ok=True)
+        subprocess.run([*camera, str(TEMP / "shown" / "window.png")], check=False, timeout=60)
     meanwhile()
     run(agent, "--quit")
     if not WINDOWS and typed.wait(timeout=30):

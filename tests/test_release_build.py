@@ -149,6 +149,21 @@ def test_a_build_for_a_mac_has_the_half_for_its_processor(tmp_path, monkeypatch)
     assert both.stat().st_size == 50 and sorted(path.name for path in both.parent.iterdir()) == ["QtCore", "notes.txt", "sip.so"]
 
 
+def test_a_framework_has_nothing_twice(tmp_path):
+    for name in ("QtCore", "QtOdd"):
+        for place in ("Resources", "Versions/A/Resources"):
+            write(tmp_path / f"{name}.framework" / place / "a" / "icudtl.dat", "x" * 90)
+        write(tmp_path / f"{name}.framework" / "Versions" / "A" / name, "program")
+    write(tmp_path / "QtOdd.framework" / "Resources" / "own.txt", "only here")
+    try:
+        freed = build_bundle().linked_frameworks(tmp_path)
+    except OSError:
+        pytest.skip("This Windows makes no links")
+    core = tmp_path / "QtCore.framework"
+    assert freed == 90 and (core / "Resources").is_symlink() and (core / "Resources" / "a" / "icudtl.dat").read_text() == "x" * 90
+    assert os.readlink(core / "Versions" / "Current") == "A" and not (tmp_path / "QtOdd.framework" / "Resources").is_symlink()
+
+
 def test_the_oldest_system_is_the_one_every_package_runs_on(tmp_path, monkeypatch):
     """README said macOS 11, and Qt had needed 13 for a year: the app did not open on the two in between."""
     bundle = build_bundle()

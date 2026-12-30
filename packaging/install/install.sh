@@ -102,16 +102,15 @@ mac() {
   arch="$(uname -m)"
   if [ "$(sysctl -n sysctl.proc_translated 2>/dev/null || echo 0)" = 1 ]; then arch=arm64; fi # a terminal that runs in Rosetta
   case "$arch" in arm64) arch=arm64 ;; *) arch=x64 ;; esac
-  take "macos-$arch.dmg"
-  mkdir -p "$place" "$work/image"
-  hdiutil attach -quiet -nobrowse -readonly -mountpoint "$work/image" "$file"
-  least="$(plutil -extract LSMinimumSystemVersion raw "$work/image/$name/Contents/Info.plist" 2>/dev/null || echo 0)"
+  take "macos-$arch.tar.xz"
+  part="$place/.$name.new-$$" # beside its place: moved there in one go
+  mkdir -p "$part"
+  tar -xJf "$file" -C "$part"
+  least="$(plutil -extract LSMinimumSystemVersion raw "$part/$name/Contents/Info.plist" 2>/dev/null || echo 0)"
   have="$(sw_vers -productVersion)"
   if [ "${have%%.*}" -lt "${least%%.*}" ]; then fail "it needs macOS ${least%%.*} or newer, and this is $have. Nothing was changed."; fi
-  ditto "$work/image/$name" "$place/.$name.new-$$"
-  hdiutil detach -quiet "$work/image"
   closed "$app" # opened again while the new one was on its way
-  swap "$place/.$name.new-$$" "$app"
+  swap "$part/$name" "$app"
   mkdir -p "$(dirname "$RECEIPT")" && printf '%s\n' "$app" >"$RECEIPT"
   command_of "$inside" add || true
   "$inside/bin/workroom" --version
@@ -169,7 +168,6 @@ take() {
 }
 
 tidy() {
-  if [ -d "$work/image" ] && [ "$(uname -s)" = Darwin ]; then hdiutil detach -quiet "$work/image" 2>/dev/null || true; fi
   rm -rf "$work"
   if [ -n "$part" ]; then rm -rf "$part"; fi
 }

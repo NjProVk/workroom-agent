@@ -8,7 +8,8 @@
 Full build, in dist/:
     Windows   WorkroomAgent-<v>-windows-x64-portable.zip, and with Inno Setup (ISCC) on PATH
               WorkroomAgent-<v>-windows-x64-setup.exe (per-user, no administrator rights)
-    macOS     WorkroomAgent-<v>-macos-<arm64|x64>.dmg (the app, to drag into Applications)
+    macOS     WorkroomAgent-<v>-macos-<arm64|x64>.dmg (the app, to drag into Applications) and .tar.xz (the same
+              for packaging/install/install.sh, half of the size)
     Linux     WorkroomAgent-<v>-linux-x64.tar.xz, WorkroomAgent-<v>-linux-x64.AppImage
               (appimagetool and the AppImage runtime are pinned below with their sha256)
               and, with dpkg-deb on PATH, WorkroomAgent-<v>-linux-x64.deb
@@ -378,6 +379,23 @@ def one_half(root: Path, where: str) -> int:
     return freed
 
 
+def linked_frameworks(root: Path) -> int:
+    """macOS: a wheel holds no links, so what a framework of Qt has in Versions/A lies beside it once more. Links there, as Apple has them."""
+    def held(folder: Path) -> dict[str, str]:
+        return {path.relative_to(folder).as_posix(): sha256(path) for path in folder.rglob("*") if path.is_file()}
+    freed = 0
+    for framework in [path for path in root.rglob("*.framework") if (path / "Versions" / "A").is_dir()]:
+        if not (framework / "Versions" / "Current").exists():
+            (framework / "Versions" / "Current").symlink_to("A")
+        for twin in [path for path in framework.iterdir() if path.name != "Versions" and path.is_dir() and not path.is_symlink()]:
+            inside = framework / "Versions" / "A" / twin.name
+            if inside.is_dir() and held(twin) == held(inside):
+                freed += sum(path.stat().st_size for path in twin.rglob("*") if path.is_file())
+                remove(twin)
+                twin.symlink_to(f"Versions/Current/{twin.name}")
+    return freed
+
+
 def prune_qt(site: Path) -> int:
     qt = site / "PySide6"
     prefixes = tuple(f"{lead}{module}" for module in QT_UNUSED for lead in ("Qt", "Qt6", "libQt6")) + FFMPEG
@@ -556,6 +574,11 @@ def macos(stage: Path, out: Path, icons: dict, made: list, where: str):
                        "LSMinimumSystemVersion": "{}.{}".format(*oldest), "NSHighResolutionCapable": True}, handle)
     # Signed for this machine only (not notarized): macOS asks once whether to open it.
     subprocess.run(["codesign", "--force", "--deep", "--sign", "-", str(bundle)], check=False)
+    # The same app for packaging/install/install.sh: half of what the image weighs, for that is packed piece by piece.
+    archive = out / f"{SLUG}-{v}-{where}.tar.xz"
+    step(f"Packing {archive.name}")
+    subprocess.run(["tar", "--options", "xz:threads=0", "-cJf", str(archive), "-C", str(stage / "dmg"), bundle.name], check=True)
+    made.append(archive)
     os.symlink("/Applications", stage / "dmg" / "Applications")
     image = out / f"{SLUG}-{v}-{where}.dmg"
     step(f"Building {image.name}")
@@ -721,6 +744,7 @@ def full(args) -> list[Path]:
     step(f"Left out of Qt what the app never loads: {prune_qt(site) / 1e6:.0f} MB")
     if where.startswith("macos"):
         step(f"Left out the halves for the other processor: {one_half(root, where) / 1e6:.0f} MB")
+        step(f"Left out what the frameworks of Qt have twice: {linked_frameworks(root) / 1e6:.0f} MB")
     compile_bytecode(python, site.parent, root)
     bundle_marker(root / "app", "portable", where)  # it tells the app that this Python is its own; each kind below writes its name
     smoke(python, root)
