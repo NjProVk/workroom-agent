@@ -196,12 +196,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {image: "ubuntu:22.04", first: "apt-get update && apt-get install -y curl procps", yes: "-y"}
-          - {image: "ubuntu:26.04", first: "apt-get update && apt-get install -y curl procps", yes: "-y"}
-          - {image: "debian:13", first: "apt-get update && apt-get install -y curl procps", yes: "-y"}
-          - {image: "fedora:latest", first: "dnf install -y tar gzip procps-ng findutils", yes: "-y"}
+          - {image: "ubuntu:22.04", first: "apt-get update && apt-get install -y curl procps xz-utils", yes: "-y"}
+          - {image: "ubuntu:26.04", first: "apt-get update && apt-get install -y curl procps xz-utils", yes: "-y"}
+          - {image: "debian:13", first: "apt-get update && apt-get install -y curl procps xz-utils", yes: "-y"}
+          - {image: "fedora:latest", first: "dnf install -y tar xz procps-ng findutils", yes: "-y"}
           - {image: "archlinux:latest", first: "pacman -Sy --noconfirm procps-ng", yes: "--noconfirm"}
-          - {image: "opensuse/tumbleweed:latest", first: "zypper --non-interactive install tar gzip procps findutils curl", yes: ""}
+          - {image: "opensuse/tumbleweed:latest", first: "zypper --non-interactive install tar xz procps findutils curl", yes: ""}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -216,7 +216,7 @@ jobs:
       - name: The files at an address of this machine
         if: inputs.built
         run: |
-          version="$(basename dist/*.tar.gz | sed 's/^WorkroomAgent-\(.*\)-linux-x64.tar.gz$/\1/')"
+          version="$(basename dist/*.tar.xz | sed 's/^WorkroomAgent-\(.*\)-linux-x64.tar.xz$/\1/')"
           nohup python3 packaging/install/release_here.py dist "$version" >/dev/null 2>&1 &
           sleep 3
       - name: Installed, given what it asks for, used, and taken away

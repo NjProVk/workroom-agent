@@ -36,7 +36,7 @@ body:
         - Portable zip
         - macOS disk image (dmg)
         - Linux AppImage
-        - Linux tar.gz
+        - Linux tar.xz
         - Source archive / git checkout
     validations:
       required: true

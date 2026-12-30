@@ -374,7 +374,7 @@ Python and everything the app needs are inside.
 | Windows, no install | `WorkroomAgent-<version>-windows-x64-portable.zip` | Unpack anywhere, run `Workroom Agent.exe` |
 | macOS 13+ (Apple silicon / Intel) | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | Drag *Workroom Agent* to Applications |
 | Linux x64 | `WorkroomAgent-<version>-linux-x64.AppImage` | `chmod +x` it and run |
-| Linux x64, a folder | `WorkroomAgent-<version>-linux-x64.tar.gz` | Unpack, run `./workroom-agent`; `./install-desktop-entry.sh` adds it to the menu and `workroom` to your terminal |
+| Linux x64, a folder | `WorkroomAgent-<version>-linux-x64.tar.xz` | Unpack, run `./workroom-agent`; `./install-desktop-entry.sh` adds it to the menu and `workroom` to your terminal |
 | Any system, light | `WorkroomAgent-<version>-source.zip` | About 7 MB; needs Python 3.11+. Unpack it, then run `setup` and `start` in its `app/` folder |
 
 `SHA256SUMS.txt` beside them lists every file's checksum. The builds are not signed yet: Windows may

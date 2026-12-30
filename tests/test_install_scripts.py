@@ -40,7 +40,7 @@ def archive(version, more=()):
     files = {"app/BUNDLE.json": "{}", "runtime/python/bin/python3": said, "install-desktop-entry.sh": said,
              "bin/workroom": f'#!/bin/sh\necho "Workroom Agent {version}"\n', "workroom-agent": said, **dict(more)}
     out = io.BytesIO()
-    with tarfile.open(fileobj=out, mode="w:gz") as tar:
+    with tarfile.open(fileobj=out, mode="w:xz") as tar:
         for name, text in files.items():
             row = tarfile.TarInfo(f"WorkroomAgent/{name}")
             row.size, row.mode = len(text.encode()), 0o755
@@ -63,13 +63,13 @@ class SimpleSaid:
 @LINUX
 def test_the_line_installs_the_newest_version_and_later_replaces_it(releases, tmp_path):
     there = tmp_path / ".local/share/workroom-agent"
-    releases.put("9.9.9", "WorkroomAgent-9.9.9-linux-x64.tar.gz", archive("9.9.9", {"app/old.py": ""}))
+    releases.put("9.9.9", "WorkroomAgent-9.9.9-linux-x64.tar.xz", archive("9.9.9", {"app/old.py": ""}))
     first = line(releases, tmp_path)
     assert first.code == 0, first.err
     assert "Workroom Agent 9.9.9" in first.out and "type: workroom" in first.out and (there / "app/old.py").is_file()
     assert (tmp_path / "said").read_text().splitlines() == ["install-desktop-entry.sh ", "workroom-agent --libraries"]
     releases.newest = "10.0.0"
-    releases.put("10.0.0", "WorkroomAgent-10.0.0-linux-x64.tar.gz", archive("10.0.0"))
+    releases.put("10.0.0", "WorkroomAgent-10.0.0-linux-x64.tar.xz", archive("10.0.0"))
     assert line(releases, tmp_path).code == 0 and not (there / "app/old.py").exists()
     assert "10.0.0" in (there / "bin/workroom").read_text() and [one.name for one in there.parent.iterdir()] == ["workroom-agent"]
     assert line(releases, tmp_path, "--version", "v9.9.9").code == 0 and (there / "app/old.py").is_file()
@@ -77,7 +77,7 @@ def test_the_line_installs_the_newest_version_and_later_replaces_it(releases, tm
 
 @LINUX
 def test_a_file_that_is_not_the_one_named_changes_nothing(releases, tmp_path):
-    releases.put("9.9.9", "WorkroomAgent-9.9.9-linux-x64.tar.gz", archive("9.9.9"), told="f" * 64)
+    releases.put("9.9.9", "WorkroomAgent-9.9.9-linux-x64.tar.xz", archive("9.9.9"), told="f" * 64)
     said = line(releases, tmp_path)
     assert said.code == 1 and "not the one the release names" in said.err and not (tmp_path / ".local").exists()
     for words, why in ((["--version", "1.2.3"], "no release 1.2.3"), (["--version"], "needs one"), (["--please"], "does not know --please")):
@@ -88,7 +88,7 @@ def test_a_file_that_is_not_the_one_named_changes_nothing(releases, tmp_path):
 @LINUX
 def test_it_waits_for_an_open_app_and_leaves_a_folder_of_somebody_elses_alone(releases, tmp_path):
     there = tmp_path / ".local/share/workroom-agent"
-    releases.put("9.9.9", "WorkroomAgent-9.9.9-linux-x64.tar.gz", archive("9.9.9"))
+    releases.put("9.9.9", "WorkroomAgent-9.9.9-linux-x64.tar.xz", archive("9.9.9"))
     there.mkdir(parents=True)
     (there / "letters.txt").write_text("mine")
     said = line(releases, tmp_path)
@@ -113,7 +113,7 @@ def test_it_waits_for_an_open_app_and_leaves_a_folder_of_somebody_elses_alone(re
 @pytest.mark.parametrize("machine, libc, words", [("x86_64", "glibc 2.31", "x86_64, glibc 2.31"), ("x86_64", "", "x86_64, no glibc"), ("aarch64", "glibc 2.36", "aarch64, glibc 2.36"),
                                                   ("aarch64", "glibc 2.39", "uv tool install workroom"), ("x86_64", "glibc 2.34", "")])
 def test_a_linux_it_does_not_run_on_is_told_of_a_way_that_works_there(releases, tmp_path, machine, libc, words):
-    releases.put("9.9.9", "WorkroomAgent-9.9.9-linux-x64.tar.gz", archive("9.9.9"))
+    releases.put("9.9.9", "WorkroomAgent-9.9.9-linux-x64.tar.xz", archive("9.9.9"))
     for name, said in (("uname", f'[ "$1" = -m ] && echo {machine} || echo Linux'), ("getconf", f'[ -n "{libc}" ] && echo "{libc}"')):
         (tmp_path / "bin").mkdir(exist_ok=True)
         (tmp_path / "bin" / name).write_text("#!/bin/sh\n" + said + "\n")
@@ -126,7 +126,7 @@ def test_a_linux_it_does_not_run_on_is_told_of_a_way_that_works_there(releases, 
 
 @LINUX
 def test_the_same_line_takes_it_away_and_leaves_the_chats(releases, tmp_path):
-    releases.put("9.9.9", "WorkroomAgent-9.9.9-linux-x64.tar.gz", archive("9.9.9"))
+    releases.put("9.9.9", "WorkroomAgent-9.9.9-linux-x64.tar.xz", archive("9.9.9"))
     chats = tmp_path / ".local/share/AgentSim/Agent Sim/sessions.sqlite3"
     chats.parent.mkdir(parents=True)
     chats.write_text("chats")
@@ -138,7 +138,7 @@ def test_the_same_line_takes_it_away_and_leaves_the_chats(releases, tmp_path):
 
 @LINUX
 def test_of_a_script_that_did_not_arrive_whole_nothing_runs(releases, tmp_path):
-    releases.put("9.9.9", "WorkroomAgent-9.9.9-linux-x64.tar.gz", archive("9.9.9"))
+    releases.put("9.9.9", "WorkroomAgent-9.9.9-linux-x64.tar.xz", archive("9.9.9"))
     whole = (SCRIPTS / "install.sh").read_text(encoding="utf-8")
     for share in (.3, .6, .9, .98):
         line(releases, tmp_path, script=whole[:int(len(whole) * share)])

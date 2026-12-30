@@ -49,7 +49,7 @@ def test_the_release_text_names_a_file_for_every_system():
     version = release.current()
     text = release.notes("v" + version)
     for suffix in ("windows-x64-setup.exe", "windows-x64-portable.zip", "macos-arm64.dmg", "macos-x64.dmg",
-                   "linux-x64.deb", "linux-x64.AppImage", "linux-x64.tar.gz", "source.zip"):
+                   "linux-x64.deb", "linux-x64.AppImage", "linux-x64.tar.xz", "source.zip"):
         assert f"WorkroomAgent-{version}-{suffix}" in text
     assert release.section(version).splitlines()[0] in text and "SHA256SUMS.txt" in text and "Run anyway" in text
 

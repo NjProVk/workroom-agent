@@ -116,6 +116,7 @@ def test_pip_writes_no_bytecode_that_names_the_build_folder():
 
 
 def test_pip_takes_the_files_for_the_oldest_mac_the_build_is_for(monkeypatch):
+    pytest.importorskip("pip")
     bundle = build_bundle()
     monkeypatch.setattr(bundle, "target", lambda: "linux-x64")
     assert bundle.pip() == ["-m", "pip"]

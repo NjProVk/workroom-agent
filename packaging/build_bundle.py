@@ -9,7 +9,7 @@ Full build, in dist/:
     Windows   WorkroomAgent-<v>-windows-x64-portable.zip, and with Inno Setup (ISCC) on PATH
               WorkroomAgent-<v>-windows-x64-setup.exe (per-user, no administrator rights)
     macOS     WorkroomAgent-<v>-macos-<arm64|x64>.dmg (the app, to drag into Applications)
-    Linux     WorkroomAgent-<v>-linux-x64.tar.gz, WorkroomAgent-<v>-linux-x64.AppImage
+    Linux     WorkroomAgent-<v>-linux-x64.tar.xz, WorkroomAgent-<v>-linux-x64.AppImage
               (appimagetool and the AppImage runtime are pinned below with their sha256)
               and, with dpkg-deb on PATH, WorkroomAgent-<v>-linux-x64.deb
 Each holds a relocatable Python (python-build-standalone, pinned below with its sha256), the
@@ -424,12 +424,18 @@ def zip_folder(folder: Path, out: Path, top: str):
 
 
 def tar_folder(folder: Path, out: Path, top: str):
+    """By xz: a third less to download than by gzip."""
     def mode(info):
         if info.isfile() and (info.name.endswith((".sh", "/workroom-agent", "/AppRun")) or "/bin/" in info.name):
             info.mode |= 0o755
         return info
-    with tarfile.open(out, "w:gz", compresslevel=9) as archive:
-        archive.add(folder, arcname=top, filter=mode)
+    with out.open("wb") as packed:
+        xz = subprocess.Popen(["xz", "-6", "--threads=0", "--stdout"], stdin=subprocess.PIPE, stdout=packed)
+        with tarfile.open(fileobj=xz.stdin, mode="w|") as archive:
+            archive.add(folder, arcname=top, filter=mode)
+        xz.stdin.close()
+        if xz.wait():
+            raise SystemExit(f"xz did not pack {out.name}: {xz.returncode}")
 
 
 def tool(name: str, *candidates: str) -> str | None:
@@ -600,7 +606,7 @@ def linux(stage: Path, out: Path, icons: dict, made: list):
                        f'cd "$HERE/app" && "$HERE/runtime/python/bin/python3" {ALONE} -m sim_gui.services.terminal_command add\n', encoding="utf-8")
     install.chmod(0o755)
     bundle_marker(root / "app", "portable", "linux-x64")
-    archive = out / f"{SLUG}-{v}-linux-x64.tar.gz"
+    archive = out / f"{SLUG}-{v}-linux-x64.tar.xz"
     step(f"Packing {archive.name}")
     tar_folder(root, archive, SLUG)
     made.append(archive)

@@ -19,6 +19,7 @@ All notable changes to Workroom Agent are listed here. The format follows
     or with `serve` the whole window in your browser, for Intel and ARM.
 - A copy that was installed by a command is told of a newer version with that very command, ready to copy.
 - On Linux too Settings → About puts the app into the applications menu.
+- Less to download: the build for a Mac has only what its own processor runs, and the Linux archive is a `.tar.xz`.
 
 - **The files of a project in a tab above the chat**: its folders on the left, the open file beside them at full width. A file
   is found by a part of its name, the arrow keys walk the folders, and what the chat has made or changed is marked. The frame
@@ -50,7 +51,7 @@ All notable changes to Workroom Agent are listed here. The format follows
 - A folder with more than 500 files says how many more there are, and `10.jpg` comes after `2.jpg`.
 - In Arabic the size of a file had its unit before the number, as if one read “MB 1.5”.
 - The first screen in a terminal began with “Nothing found. Try another word” for the moment until the servers were known.
-- The README said macOS 11, and the app needs 13: a Mac that is older says so itself now.
+- The README said macOS 11, and the app needs 13: a Mac that is older says so itself now. On 13 the document base works too.
 - On Linux a missing library is named with the command for that very system: Fedora, Arch and openSUSE as well as Debian and
   Ubuntu. `workroom-agent --quit` ends an app that a terminal has started also where no window can open.
 

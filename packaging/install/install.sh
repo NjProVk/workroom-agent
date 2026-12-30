@@ -141,10 +141,11 @@ linux() {
 In a container it runs here too: docker run -it --rm -v \"\$PWD:/work\" -v workroom:/data ghcr.io/njprovk/workroom-agent"
   fi
   if [ "$(uname -m)" = aarch64 ]; then fail "there is no ready file for ARM. With uv it installs all the same: uv tool install workroom"; fi
-  take "linux-x64.tar.gz"
+  command -v xz >/dev/null 2>&1 || fail "xz is needed to unpack it: the package xz-utils on Debian and Ubuntu, and xz elsewhere."
+  take "linux-x64.tar.xz"
   mkdir -p "$there.new-$$"
   part="$there.new-$$"
-  tar -xzf "$file" -C "$part" --strip-components 1
+  tar -xJf "$file" -C "$part" --strip-components 1
   closed "$there" # opened again while the new one was on its way
   swap "$part" "$there"
   sh "$there/install-desktop-entry.sh"

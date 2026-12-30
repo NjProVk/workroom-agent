@@ -90,7 +90,7 @@ def notes(tag: str, root: Path = ROOT) -> str:
         ("macOS 13 and later, Intel", f"{name}-macos-x64.dmg", "drag the app into Applications"),
         ("Debian 12, Ubuntu 22.04 and later", f"{name}-linux-x64.deb", f"`sudo apt install ./{name}-linux-x64.deb`"),
         ("Linux x64", f"{name}-linux-x64.AppImage", "`chmod +x` it and run it"),
-        ("Linux x64, archive", f"{name}-linux-x64.tar.gz", "unpack and run `./workroom-agent`"),
+        ("Linux x64, archive", f"{name}-linux-x64.tar.xz", "unpack and run `./workroom-agent`"),
         ("Any system, your own Python 3.11+", f"{name}-source.zip", "unpack, run `setup`, then `start`"),
     ]
     base = f"https://github.com/{REPOSITORY}/releases/download/{tag}"
