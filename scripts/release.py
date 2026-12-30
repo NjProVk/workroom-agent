@@ -86,8 +86,8 @@ def notes(tag: str, root: Path = ROOT) -> str:
     files = [
         ("Windows 10 and 11", f"{name}-windows-x64-setup.exe", "installer, no administrator rights needed"),
         ("Windows, no install", f"{name}-windows-x64-portable.zip", "unpack anywhere and run `Workroom Agent.exe`"),
-        ("macOS, Apple silicon (M1 and later)", f"{name}-macos-arm64.dmg", "drag the app into Applications"),
-        ("macOS, Intel", f"{name}-macos-x64.dmg", "drag the app into Applications"),
+        ("macOS 13 and later, Apple silicon", f"{name}-macos-arm64.dmg", "drag the app into Applications"),
+        ("macOS 13 and later, Intel", f"{name}-macos-x64.dmg", "drag the app into Applications"),
         ("Debian 12, Ubuntu 22.04 and later", f"{name}-linux-x64.deb", f"`sudo apt install ./{name}-linux-x64.deb`"),
         ("Linux x64", f"{name}-linux-x64.AppImage", "`chmod +x` it and run it"),
         ("Linux x64, archive", f"{name}-linux-x64.tar.gz", "unpack and run `./workroom-agent`"),

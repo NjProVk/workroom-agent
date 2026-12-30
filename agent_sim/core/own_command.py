@@ -9,6 +9,8 @@ import shlex
 from shutil import which
 import sys
 
+from .own_files import packaged
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -78,7 +80,7 @@ def own_pip(words: str) -> str:
 def own_name() -> str:
     script, words = _start()
     if script is None:
-        return "workroom-agent --cli" if not (ROOT / "main.py").is_file() and which("workroom-agent") else "main.py --cli"
+        return "workroom-agent --cli" if packaged() and which("workroom-agent") else "main.py --cli"
     return script.name + words
 
 
@@ -87,9 +89,9 @@ def own_command(arguments: str = "") -> str:
     script, words = _start()
     if script is not None:
         return typed(script, f"{words} {arguments}".strip())
+    if packaged():  # by uv, pipx or pip, whose folder of commands may not be one that terminals look in
+        return f"workroom-agent --cli {arguments}".rstrip() if which("workroom-agent") else typed(sys.executable, f"-P -m sim_gui --cli {arguments}")
     main = ROOT / "main.py"
     if main.is_file():
         return typed(sys.executable, f"{quoted(main)} --cli {arguments}")
-    if which("workroom-agent"):  # installed with pip
-        return f"workroom-agent --cli {arguments}".rstrip()
     return typed(sys.executable, f"{quoted(ROOT / 'agent_sim' / 'main.py')} {arguments}")

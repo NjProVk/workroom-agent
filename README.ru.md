@@ -259,7 +259,7 @@ English, العربية, বাংলা, Deutsch, Español, Français, हि�
 |---|---|---|
 | Windows 10/11 | `WorkroomAgent-<version>-windows-x64-setup.exe` | Установи для своего пользователя без прав администратора. Появятся пункт в меню «Пуск» и команда `workroom` в терминалах, обновления устанавливаются поверх. |
 | Windows, без установки | `WorkroomAgent-<version>-windows-x64-portable.zip` | Распакуй в любую папку и запусти `Workroom Agent.exe`. |
-| macOS 11+ (Apple silicon / Intel) | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | Перетащи *Workroom Agent* в папку «Программы». |
+| macOS 13+ (Apple silicon / Intel) | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | Перетащи *Workroom Agent* в папку «Программы». |
 | Linux x64 | `WorkroomAgent-<version>-linux-x64.AppImage` | Сделай файл исполняемым через `chmod +x` и запусти. |
 | Linux x64, папка | `WorkroomAgent-<version>-linux-x64.tar.gz` | Распакуй и запусти `./workroom-agent`. Скрипт `./install-desktop-entry.sh` добавляет приложение в меню, а `workroom` в терминал. |
 | Любая система, лёгкая сборка | `WorkroomAgent-<version>-source.zip` | Около 7 МБ. Нужен Python 3.11+. Распакуй и в папке `app/` внутри архива выполни `setup`, затем `start`. |

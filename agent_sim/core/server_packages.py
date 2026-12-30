@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 from . import own_files
 
@@ -76,18 +77,23 @@ def writable(home: Path) -> bool:
         return False
 
 
-def bring(name: str, folder: Path | None = None, held: list | None = None) -> Path:
+def bring(name: str, folder: Path | None = None, held: list | None = None, stopped=lambda: False) -> Path:
     """The packages of one server, whole or not at all: they get their name once all of them are there. held: is given the pip at work, for
-    whoever may have to end it."""
+    whoever may have to end it, and says so in stopped()."""
     server = (folder or own_files.beside("mcp-servers")) / name
     home = next((home for home in homes() if writable(home)), None)
     if home is None:
         raise OSError(f"No folder can be written to: {homes()[0]}")
+    for left in home.glob(".*-*"):  # of an app that was ended in the middle of it
+        if time.time() - left.stat().st_mtime > 2 * LIMIT:
+            shutil.rmtree(left, ignore_errors=True)
     lock, asked = wanted(server)
     ways = [["--require-hashes", "--no-deps", "-r", str(lock)]] if lock.is_file() else []
     trouble = ""
     # The versions the builds were tried with; another Python or system may have no files of those, and takes what fits.
     for words in [*ways, ["-r", str(asked)]]:
+        if stopped():
+            raise OSError(f"The packages of {name} were not waited for")
         part = Path(tempfile.mkdtemp(prefix=f".{name}-", dir=home))
         try:
             pip = subprocess.Popen([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "--no-input", "--quiet", "--only-binary=:all:",
@@ -95,6 +101,8 @@ def bring(name: str, folder: Path | None = None, held: list | None = None) -> Pa
                                    text=True, encoding="utf-8", errors="replace", creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
             if held is not None:
                 held[:] = [pip]
+            if stopped():  # this very moment
+                pip.kill()
             try:
                 said = pip.communicate(timeout=LIMIT)[1]
             except subprocess.TimeoutExpired:

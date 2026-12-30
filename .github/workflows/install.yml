@@ -113,6 +113,15 @@ jobs:
           Start-Process "$folder\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait
           for ($second = 0; $second -lt 90 -and (Test-Path "$folder\app"); $second++) { Start-Sleep 1 }
           if (Test-Path "$folder\app") { throw 'Left behind' }
+      - name: An app in a folder of somebody's choice stays in it
+        if: inputs.built && matrix.shell == 'powershell'
+        shell: powershell
+        run: |
+          Start-Process (Get-Item dist\*-setup.exe).FullName -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/DIR=C:\tools\my agent' -Wait
+          Remove-Item 'C:\tools\my agent\app\main.py'
+          irm "$env:WORKROOM_RELEASES/latest/download/install.ps1" | iex
+          if (-not (Test-Path 'C:\tools\my agent\app\main.py') -or (Test-Path "$env:LOCALAPPDATA\Programs\Workroom Agent\app")) { throw 'It went elsewhere' }
+          if ((Get-Command workroom).Source -notlike 'C:\tools\my agent\*') { throw 'This terminal finds another one' }
 
   line-mac:
     name: The line on ${{ matrix.os }}
@@ -200,7 +209,7 @@ jobs:
         if: matrix.image == 'debian:13'
         run: |
           said="$(docker run --rm --network host -e WORKROOM_RELEASES -v "$PWD/packaging:/packaging:ro" alpine:latest sh -c 'apk add --quiet curl && sh /packaging/install/install.sh' 2>&1)" && exit 1
-          echo "$said"; echo "$said" | grep -q "uv tool install workroom"
+          echo "$said"; echo "$said" | grep -q "docker run -it --rm"
 
   deb:
     name: The .deb in ${{ matrix.image }}

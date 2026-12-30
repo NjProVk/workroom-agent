@@ -830,9 +830,9 @@ class Settings:
         values["key_storage"] = "file" if str(self.values.get("protected_key") or "").startswith("plain:") else storage()
         values["data_directory"] = str(self.directory)
         # Settings -> About: a shortcut without a console (Windows), an app in ~/Applications (macOS), or a place in the menu (Linux),
-        # where the package of the system has put one there already.
+        # where the package of the system has put one there already. A container has no such menu.
         from sim_gui.services import terminal_command, updates
-        values["can_make_shortcut"] = "" if updates.bundle().get("kind") == "deb" else {"win32": "windows", "darwin": "mac"}.get(sys.platform, "linux")
+        values["can_make_shortcut"] = "" if updates.bundle().get("kind") == "deb" or os.environ.get("WORKROOM_CONTAINER") else {"win32": "windows", "darwin": "mac"}.get(sys.platform, "linux")
         values["has_terminal_command"] = terminal_command.program() is not None
         # What a bug report needs besides the app's version.
         system = "Windows %d.%d.%d" % sys.getwindowsversion()[:3] if os.name == "nt" else " ".join((os.uname().sysname, os.uname().release))

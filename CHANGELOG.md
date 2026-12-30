@@ -50,6 +50,7 @@ All notable changes to Workroom Agent are listed here. The format follows
 - A folder with more than 500 files says how many more there are, and `10.jpg` comes after `2.jpg`.
 - In Arabic the size of a file had its unit before the number, as if one read “MB 1.5”.
 - The first screen in a terminal began with “Nothing found. Try another word” for the moment until the servers were known.
+- The README said macOS 11, and the app needs 13: a Mac that is older says so itself now.
 - On Linux a missing library is named with the command for that very system: Fedora, Arch and openSUSE as well as Debian and
   Ubuntu. `workroom-agent --quit` ends an app that a terminal has started also where no window can open.
 

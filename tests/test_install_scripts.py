@@ -48,10 +48,10 @@ def archive(version, more=()):
     return out.getvalue()
 
 
-def line(releases, home, *words, script=None, wait="600"):
-    """The line of the README: the script comes through a pipe."""
+def line(releases, home, *words, script=None, wait="600", first=""):
+    """The line of the README: the script comes through a pipe. first: a folder of programs that are found before the system's."""
     said = subprocess.run(["sh", "-s", "--", *words], input=script or (SCRIPTS / "install.sh").read_text(encoding="utf-8"), capture_output=True, text=True, timeout=60,
-                          env={"PATH": os.environ["PATH"], "HOME": str(home), "WORKROOM_RELEASES": releases.address, "WORKROOM_WAIT": wait})
+                          env={"PATH": f"{first}:{os.environ['PATH']}" if first else os.environ["PATH"], "HOME": str(home), "WORKROOM_RELEASES": releases.address, "WORKROOM_WAIT": wait})
     return SimpleSaid(said.returncode, said.stdout, said.stderr)
 
 
@@ -110,6 +110,21 @@ def test_it_waits_for_an_open_app_and_leaves_a_folder_of_somebody_elses_alone(re
 
 
 @LINUX
+@pytest.mark.parametrize("machine, libc, words", [("x86_64", "glibc 2.31", "x86_64, glibc 2.31"), ("x86_64", "", "x86_64, no glibc"), ("aarch64", "glibc 2.36", "aarch64, glibc 2.36"),
+                                                  ("aarch64", "glibc 2.39", "uv tool install workroom"), ("x86_64", "glibc 2.34", "")])
+def test_a_linux_it_does_not_run_on_is_told_of_a_way_that_works_there(releases, tmp_path, machine, libc, words):
+    releases.put("9.9.9", "WorkroomAgent-9.9.9-linux-x64.tar.gz", archive("9.9.9"))
+    for name, said in (("uname", f'[ "$1" = -m ] && echo {machine} || echo Linux'), ("getconf", f'[ -n "{libc}" ] && echo "{libc}"')):
+        (tmp_path / "bin").mkdir(exist_ok=True)
+        (tmp_path / "bin" / name).write_text("#!/bin/sh\n" + said + "\n")
+        (tmp_path / "bin" / name).chmod(0o755)
+    said = line(releases, tmp_path, first=tmp_path / "bin")
+    assert said.code == bool(words) and words in said.err, said.err
+    if words:
+        assert releases.asked == [] and ("docker run -it --rm -v \"$PWD:/work\"" in said.err) is (words[0] in "xa")
+
+
+@LINUX
 def test_the_same_line_takes_it_away_and_leaves_the_chats(releases, tmp_path):
     releases.put("9.9.9", "WorkroomAgent-9.9.9-linux-x64.tar.gz", archive("9.9.9"))
     chats = tmp_path / ".local/share/AgentSim/Agent Sim/sessions.sqlite3"
@@ -157,7 +172,7 @@ def typed(shell, releases, home, after="", **more):
     (home / "Local").mkdir(exist_ok=True)
     command = f"irm {releases.address}/latest/download/install.ps1 | iex; {after}Write-Output 'the window is still there'"
     done = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", command], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=100,
-                          env={**os.environ, "LOCALAPPDATA": str(home / "Local"), "WORKROOM_RELEASES": releases.address, **more})
+                          env={**os.environ, "LOCALAPPDATA": str(home / "Local"), "WORKROOM_RELEASES": releases.address, "WORKROOM_TRIAL": "1", **more})
     assert "the window is still there" in done.stdout, done.stdout + done.stderr
     return done.stdout
 

@@ -259,7 +259,7 @@ English, العربية, বাংলা, Deutsch, Español, Français, हि�
 |---|---|---|
 | Windows 10/11 | `WorkroomAgent-<version>-windows-x64-setup.exe` | অ্যাডমিন অনুমতি ছাড়া নিজের অ্যাকাউন্টে ইনস্টল করুন। অ্যাপ Start মেনুতে আর `workroom` কমান্ড আপনার টার্মিনালে যোগ হয়, এবং একই ইনস্টলেশনে আপডেট হয়। |
 | Windows, ইনস্টল ছাড়া | `WorkroomAgent-<version>-windows-x64-portable.zip` | যেকোনো জায়গায় আনজিপ করে `Workroom Agent.exe` চালান। |
-| macOS 11+ (Apple silicon / Intel) | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | *Workroom Agent* টেনে Applications-এ নিন। |
+| macOS 13+ (Apple silicon / Intel) | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | *Workroom Agent* টেনে Applications-এ নিন। |
 | Linux x64 | `WorkroomAgent-<version>-linux-x64.AppImage` | `chmod +x` দিয়ে চালানোর অনুমতি দিন, তারপর চালান। |
 | Linux x64, ফোল্ডার | `WorkroomAgent-<version>-linux-x64.tar.gz` | ফাইল বের করে `./workroom-agent` চালান। `./install-desktop-entry.sh` অ্যাপটি মেনুতে আর `workroom` আপনার টার্মিনালে যোগ করে। |
 | যেকোনো সিস্টেম, হালকা বিল্ড | `WorkroomAgent-<version>-source.zip` | প্রায় 7 MB। Python 3.11+ দরকার। আনজিপ করে প্যাকেজের `app/` ফোল্ডারে আগে `setup`, তারপর `start` চালান। |

@@ -259,7 +259,7 @@ Las distribuciones listas para usar están en la **[página de versiones](https:
 |---|---|---|
 | Windows 10/11 | `WorkroomAgent-<version>-windows-x64-setup.exe` | Instala para tu usuario sin permisos de administrador. Añade una entrada al menú Inicio y el comando `workroom` a tus terminales, y se actualiza sobre la instalación existente. |
 | Windows, sin instalación | `WorkroomAgent-<version>-windows-x64-portable.zip` | Descomprime donde quieras y ejecuta `Workroom Agent.exe`. |
-| macOS 11+ (Apple silicon / Intel) | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | Arrastra *Workroom Agent* a Aplicaciones. |
+| macOS 13+ (Apple silicon / Intel) | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | Arrastra *Workroom Agent* a Aplicaciones. |
 | Linux x64 | `WorkroomAgent-<version>-linux-x64.AppImage` | Dale permiso de ejecución con `chmod +x` y ejecútalo. |
 | Linux x64, en carpeta | `WorkroomAgent-<version>-linux-x64.tar.gz` | Descomprime y ejecuta `./workroom-agent`. `./install-desktop-entry.sh` añade la aplicación al menú y `workroom` a tu terminal. |
 | Cualquier sistema, versión ligera | `WorkroomAgent-<version>-source.zip` | Unos 7 MB. Necesita Python 3.11+. Descomprime y, en la carpeta `app/` del archivo, ejecuta `setup` y después `start`. |

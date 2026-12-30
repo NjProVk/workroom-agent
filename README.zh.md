@@ -259,7 +259,7 @@ English、العربية、বাংলা、Deutsch、Español、Français、�
 |---|---|---|
 | Windows 10/11 | `WorkroomAgent-<version>-windows-x64-setup.exe` | 为当前用户安装，无需管理员权限。应用会添加到“开始”菜单，终端中可用命令 `workroom`，并可在原位置更新。 |
 | Windows 免安装版 | `WorkroomAgent-<version>-windows-x64-portable.zip` | 解压到任意位置并运行 `Workroom Agent.exe`。 |
-| macOS 11+（Apple 芯片 / Intel） | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | 将 *Workroom Agent* 拖到“应用程序”。 |
+| macOS 13+（Apple 芯片 / Intel） | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | 将 *Workroom Agent* 拖到“应用程序”。 |
 | Linux x64 | `WorkroomAgent-<version>-linux-x64.AppImage` | 用 `chmod +x` 添加执行权限后运行。 |
 | Linux x64 文件夹版 | `WorkroomAgent-<version>-linux-x64.tar.gz` | 解压后运行 `./workroom-agent`。`./install-desktop-entry.sh` 会将应用添加到菜单，并将 `workroom` 添加到终端。 |
 | 任意系统，精简版 | `WorkroomAgent-<version>-source.zip` | 约 7 MB，需要 Python 3.11+。解压后，在压缩包的 `app/` 文件夹中依次运行 `setup` 和 `start`。 |

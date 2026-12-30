@@ -35,7 +35,7 @@ class OwnServers(QObject):
     def work(self) -> None:
         while not self.closed and (left := self.due()):
             try:
-                server_packages.bring(left[0], held=self.held)
+                server_packages.bring(left[0], held=self.held, stopped=lambda: self.closed)
             except Exception as error:  # noqa: BLE001 - offline, most often: the others would not come either
                 if not self.closed:
                     self.came.emit(str(error) or type(error).__name__)

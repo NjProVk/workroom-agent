@@ -15,6 +15,8 @@
 set -eu
 
 RELEASES="${WORKROOM_RELEASES:-https://github.com/NjProVk/workroom-agent/releases}"
+# Which app of a Mac came by this line: that one is told of a newer version with the line (agent_sim/core/own_files.py), any other with a link.
+RECEIPT="$HOME/.local/state/workroom-agent/installed"
 
 say() { printf '%s\n' "$*"; }
 fail() {
@@ -92,7 +94,7 @@ mac() {
     ours "$inside" || fail "it is not in $place."
     closed "$app"
     command_of "$inside" remove || true
-    rm -rf "$app"
+    rm -rf "$app" "$RECEIPT"
     return
   fi
   if [ -e "$app" ] && ! ours "$inside"; then fail "$app is something else. Move it away first."; fi
@@ -103,10 +105,14 @@ mac() {
   take "macos-$arch.dmg"
   mkdir -p "$place" "$work/image"
   hdiutil attach -quiet -nobrowse -readonly -mountpoint "$work/image" "$file"
+  least="$(plutil -extract LSMinimumSystemVersion raw "$work/image/$name/Contents/Info.plist" 2>/dev/null || echo 0)"
+  have="$(sw_vers -productVersion)"
+  if [ "${have%%.*}" -lt "${least%%.*}" ]; then fail "it needs macOS ${least%%.*} or newer, and this is $have. Nothing was changed."; fi
   ditto "$work/image/$name" "$place/.$name.new-$$"
   hdiutil detach -quiet "$work/image"
   closed "$app" # opened again while the new one was on its way
   swap "$place/.$name.new-$$" "$app"
+  mkdir -p "$(dirname "$RECEIPT")" && printf '%s\n' "$app" >"$RECEIPT"
   command_of "$inside" add || true
   "$inside/bin/workroom" --version
   say "It is in $place. In the folder of a project, type: workroom"
@@ -123,9 +129,18 @@ linux() {
   fi
   if [ -e "$there" ] && ! ours "$there"; then fail "$there holds something else. Move it away first."; fi
   closed "$there"
-  if [ "$(uname -m)" != x86_64 ] || ! getconf GNU_LIBC_VERSION >/dev/null 2>&1; then
-    fail "there is no ready file for this Linux ($(uname -m)). It installs with uv all the same: uv tool install workroom"
+  # The C library, as the packages of the app were built for it; Alpine has another one altogether.
+  libc="$(getconf GNU_LIBC_VERSION 2>/dev/null | sed -n 's/^glibc 2\.\([0-9]*\).*/\1/p')"
+  case "$(uname -m)" in
+    x86_64) least=34 ;;
+    aarch64) least=39 ;;
+    *) least=1000 ;;
+  esac
+  if [ "${libc:-0}" -lt "$least" ]; then
+    fail "it does not run on this Linux itself ($(uname -m), ${libc:+glibc 2.}${libc:-no glibc}); on Ubuntu 22.04, Debian 12, Fedora 35 and newer it does.
+In a container it runs here too: docker run -it --rm -v \"\$PWD:/work\" -v workroom:/data ghcr.io/njprovk/workroom-agent"
   fi
+  if [ "$(uname -m)" = aarch64 ]; then fail "there is no ready file for ARM. With uv it installs all the same: uv tool install workroom"; fi
   take "linux-x64.tar.gz"
   mkdir -p "$there.new-$$"
   part="$there.new-$$"

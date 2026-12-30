@@ -36,6 +36,8 @@ def test_what_lies_beside_the_code_is_found_in_a_checkout_and_in_a_package(tmp_p
 def test_who_has_installed_a_package_and_what_brings_it_up_to_date(tmp_path, mark, prefix, by, typed):
     place = tmp_path / prefix
     place.mkdir(parents=True)
+    (tmp_path / "sim_gui/beside").mkdir(parents=True)
+    (tmp_path / "main.py").write_text("")  # of somebody's package that lies beside: it is not the app's
     if mark:
         (place / mark).write_text("")
     assert own_files.installer(tmp_path, place) == by
@@ -46,13 +48,27 @@ def test_who_has_installed_a_package_and_what_brings_it_up_to_date(tmp_path, mar
 
 def test_a_build_that_the_line_has_installed_names_the_line_again(tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    for place, said in ((".local/share/workroom-agent/app", own_files.LINE), ("Applications/Workroom Agent.app/Contents/Resources/app", own_files.LINE), ("Downloads/WorkroomAgent/app", "")):
+    receipt = tmp_path / own_files.RECEIPT
+    receipt.parent.mkdir(parents=True)
+    receipt.write_text(f"{tmp_path}/Applications/Workroom Agent.app\n")
+    # An app that was dragged out of its image is told of with a link, as before.
+    for place, said in ((".local/share/workroom-agent/app", own_files.LINE), ("Applications/Workroom Agent.app/Contents/Resources/app", own_files.LINE),
+                        ("System/Applications/Workroom Agent.app/Contents/Resources/app", ""), ("Downloads/WorkroomAgent/app", "")):
         (tmp_path / place).mkdir(parents=True)
         for name in ("main.py", "BUNDLE.json"):
             (tmp_path / place / name).write_text("{}")
         assert own_files.upgrade(tmp_path / place) == said
     monkeypatch.setenv("WORKROOM_UPGRADE", "docker pull ghcr.io/njprovk/workroom-agent")
     assert own_files.upgrade() == "docker pull ghcr.io/njprovk/workroom-agent"
+
+
+def test_its_console_is_named_as_it_can_be_typed(monkeypatch):
+    from agent_sim.core import own_command
+    monkeypatch.setattr(own_command, "packaged", lambda: True)
+    monkeypatch.setattr(own_command, "_start", lambda: (None, ""))
+    for found, wanted in (("/home/oleh/.local/bin/workroom-agent", "workroom-agent --cli"), (None, " -P -m sim_gui --cli")):  # uv says it when its folder is not looked in
+        monkeypatch.setattr(own_command, "which", lambda _name, found=found: found)
+        assert own_command.own_command("").endswith(wanted) and launch.own("--server").endswith(wanted.replace("--cli", "--server"))
 
 
 def test_a_checkout_is_no_package():
@@ -161,6 +177,27 @@ def test_what_did_not_come_leaves_nothing_behind_and_says_why(package):
     with pytest.raises(OSError, match="No matching distribution"):
         server_packages.bring("network", package.folder)
     assert list((package.prefix / "workroom-servers").iterdir()) == [] and "network" in server_packages.missing(package.folder)
+
+
+def test_an_app_that_is_closed_meanwhile_leaves_no_pip_at_work(package):
+    """The first pip was ended with the app, and the second way was tried after that by a pip that nobody would end."""
+    package.pip.offline, closed, held = True, [], []
+    kept = server_packages.subprocess.Popen
+
+    def ended(command, **more):
+        closed.append(True)
+        return kept(command, **more)
+    server_packages.subprocess.Popen = ended
+    with pytest.raises(OSError, match="not waited for"):
+        server_packages.bring("network", package.folder, held, lambda: bool(closed))
+    home = package.prefix / "workroom-servers"
+    assert len(package.asked) == 1 and list(home.iterdir()) == []
+    server_packages.subprocess.Popen, package.pip.offline = kept, False
+    for name, age in ((".network-old", 7200), (".browser-now", 5)):  # one of a computer that lost its power, one of another app at work
+        (home / name).mkdir()
+        os.utime(home / name, (time.time() - age,) * 2)
+    server_packages.bring("network", package.folder)
+    assert sorted(one.name for one in home.iterdir() if one.name.startswith(".")) == [".browser-now"]
 
 
 def test_a_python_of_the_system_is_left_alone(package, tmp_path, monkeypatch):

@@ -31,7 +31,8 @@ workroom check         what is set up, and what is missing
 
 To try it without installing: `uvx workroom`.
 
-- **Python** 3.11 or newer; Windows, macOS, Linux.
+- **Python** 3.11 or newer, on Windows, macOS 14 or newer, and Linux: Ubuntu 22.04, Debian 12, Fedora 35 and newer (on ARM
+  Ubuntu 24.04, Debian 13).
 - **The window** opens in Google Chrome, Chromium or Microsoft Edge. Without any of them take the app's own:
   `uv tool install "workroom[window]"`.
 - **A document base** the agent searches: `uv tool install "workroom[rag]"`.

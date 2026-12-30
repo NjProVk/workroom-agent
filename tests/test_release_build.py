@@ -115,6 +115,20 @@ def test_pip_writes_no_bytecode_that_names_the_build_folder():
     assert order == sorted(order)
 
 
+def test_the_oldest_system_is_the_one_every_package_runs_on(tmp_path, monkeypatch):
+    """README said macOS 11, and Qt had needed 13 for a year: the app did not open on the two in between."""
+    bundle = build_bundle()
+    for name, tags in (("PySide6", ["cp310-abi3-macosx_13_0_universal2", "cp310-abi3-manylinux_2_34_x86_64"]), ("pure", ["py3-none-any"]),
+                       ("cffi", ["cp312-cp312-macosx_10_9_x86_64", "cp312-cp312-macosx_11_0_arm64", "cp312-cp312-manylinux_2_17_x86_64", "cp312-cp312-manylinux2014_x86_64"])):
+        write(tmp_path / "site" / f"{name}-1.0.dist-info" / "WHEEL", "Wheel-Version: 1.0\n" + "".join(f"Tag: {tag}\n" for tag in tags))
+    assert bundle.oldest_system(tmp_path, "macosx") == (13, 0) and bundle.oldest_system(tmp_path, "manylinux") == (2, 34)
+    write(tmp_path / "README.md", "| macOS 13+ |")
+    monkeypatch.setattr(bundle, "GUI", tmp_path)
+    bundle.said_truly({"README.md": "macOS 13+"})
+    with pytest.raises(SystemExit, match="README.md has to say: macOS 14"):
+        bundle.said_truly({"README.md": "macOS 14+"})
+
+
 def test_what_is_compiled_stays_good_whatever_time_a_file_gets(tmp_path):
     """An installer and an archive for Windows gave every file another time: at the first start all of the packages were compiled anew."""
     module = write(tmp_path / "app" / "pack" / "m.py", "WHERE = (lambda: 1).__code__.co_filename\n")

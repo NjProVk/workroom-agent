@@ -11,6 +11,11 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = "workroom"  # its name on PyPI
 LINE = "curl -fsSL https://github.com/NjProVk/workroom-agent/releases/latest/download/install.sh | sh"  # packaging/install
+RECEIPT = ".local/state/workroom-agent/installed"  # in the home folder: the app of a Mac that this line has installed
+
+
+def packaged(root: Path = ROOT) -> bool:
+    return (root / "sim_gui" / "beside").is_dir()
 
 
 def beside(name: str, root: Path = ROOT) -> Path:
@@ -20,7 +25,7 @@ def beside(name: str, root: Path = ROOT) -> Path:
 
 def installer(root: Path = ROOT, prefix="") -> str:
     """Who has installed this copy as a package of Python: "uv", "uvx" (for this once), "pipx" or "pip"; "": it is no package."""
-    if (root / "main.py").is_file():
+    if not packaged(root):
         return ""
     prefix = Path(prefix or sys.prefix)
     if (prefix / "uv-receipt.toml").is_file():
@@ -36,12 +41,19 @@ def upgrade(root: Path = ROOT, prefix="") -> str:
     from .own_command import own_pip
     if said := os.environ.get("WORKROOM_UPGRADE"):
         return said
-    if (root / "BUNDLE.json").is_file():  # a build where the line for the terminal puts it: the line brings the next one too
-        return LINE if "/Applications/" in root.as_posix() or root.parent == Path.home() / ".local/share/workroom-agent" else ""
+    if (root / "BUNDLE.json").is_file():  # what the line for the terminal has installed, it brings up to date as well
+        return LINE if root.parent == Path.home() / ".local/share/workroom-agent" or by_the_line(root) else ""
     tool = Path(prefix or sys.prefix).name  # the folder has the name it was asked for by: workroom, or workroom-agent
     by = installer(root, prefix)
     return {"uv": f"uv tool upgrade {tool}", "pipx": f"pipx upgrade {tool}", "uvx": f"uvx {PACKAGE}@latest"}.get(by, "") \
         or (own_pip(f"install --upgrade {PACKAGE}") if by else "")
+
+
+def by_the_line(root: Path) -> bool:
+    try:
+        return root.is_relative_to((Path.home() / RECEIPT).read_text(encoding="utf-8").strip())
+    except OSError:
+        return False
 
 
 def with_window(root: Path = ROOT, prefix="") -> str:
@@ -54,5 +66,4 @@ def with_window(root: Path = ROOT, prefix="") -> str:
 
 def start(root: Path = ROOT) -> list[str]:
     """What Python is given to start this copy. -P: no file of the folder it is started in is taken for a module."""
-    main = root / "main.py"
-    return [str(main)] if main.is_file() else ["-P", "-m", "sim_gui"]
+    return ["-P", "-m", "sim_gui"] if packaged(root) else [str(root / "main.py")]

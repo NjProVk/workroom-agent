@@ -69,7 +69,10 @@ function Install-WorkroomAgent {
         # An app at work would lose what it is running: the installer would end it. One that a terminal has started goes by itself, a
         # minute after that terminal.
         $there = Join-Path $env:LOCALAPPDATA 'Programs\Workroom Agent'
-        $open = { @(Get-Process | Where-Object { $_.Path -like "$there\*" }).Count -gt 0 }
+        # ... or the folder somebody has chosen once: the installer goes there again.
+        $before = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{6B1E5D2A-8F43-4C7E-9B0A-2D5C8E1F7A34}_is1' -ErrorAction SilentlyContinue
+        if ($before.'Inno Setup: App Path' -and -not $env:WORKROOM_TRIAL) { $there = $before.'Inno Setup: App Path' }
+        $open = { @(Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith("$there\", 'OrdinalIgnoreCase') }).Count -gt 0 }
         if (& $open) {
             Write-Host 'It is open. Close it, its icon near the clock and the terminals with workroom too: this goes on by itself then.' -ForegroundColor Yellow
             for ($second = 0; (& $open); $second++) {

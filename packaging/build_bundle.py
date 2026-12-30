@@ -475,8 +475,26 @@ def command_works(root: Path):
         raise SystemExit(f"{program.name} --version does not name this build: {said.returncode} {said.stdout} {said.stderr}")
 
 
+def oldest_system(root: Path, kind: str) -> tuple[int, int]:
+    """The oldest macOS ("macosx"), or C library of a Linux ("manylinux"), on which every package in here runs, by the packages' own tags."""
+    needed = (0, 0)
+    for about in root.rglob("*.dist-info/WHEEL"):
+        own = [(int(one), int(two)) for one, two in re.findall(rf"^Tag: \S*?{kind}_(\d+)_(\d+)_", about.read_text(encoding="utf-8"), re.M)]
+        needed = max(needed, min(own, default=needed))
+    return needed
+
+
+def said_truly(words: dict[str, str]):
+    """What is written for people about the systems the app runs on is what this build needs: file -> the words it must have."""
+    for name, wanted in words.items():
+        if wanted not in (GUI / name).read_text(encoding="utf-8"):
+            raise SystemExit(f"{name} has to say: {wanted}. That is what the packages of this build need.")
+
+
 def macos(stage: Path, out: Path, icons: dict, made: list, where: str):
     v, root = version(), stage / SLUG
+    oldest = oldest_system(root, "macosx")
+    said_truly({"README.md": f"macOS {oldest[0]}+", "scripts/release.py": f"macOS {oldest[0]} and later"})
     put_command(root, "workroom")
     command_works(root)
     bundle = stage / "dmg" / f"{NAME}.app"
@@ -499,7 +517,7 @@ def macos(stage: Path, out: Path, icons: dict, made: list, where: str):
         plistlib.dump({"CFBundleName": NAME, "CFBundleDisplayName": NAME, "CFBundleExecutable": NAME,
                        "CFBundleIdentifier": "dev.workroomagent.app", "CFBundlePackageType": "APPL",
                        "CFBundleShortVersionString": v, "CFBundleVersion": v, "CFBundleIconFile": icon_file,
-                       "LSMinimumSystemVersion": "11.0", "NSHighResolutionCapable": True}, handle)
+                       "LSMinimumSystemVersion": "{}.{}".format(*oldest), "NSHighResolutionCapable": True}, handle)
     # Signed for this machine only (not notarized): macOS asks once whether to open it.
     subprocess.run(["codesign", "--force", "--deep", "--sign", "-", str(bundle)], check=False)
     os.symlink("/Applications", stage / "dmg" / "Applications")
@@ -590,7 +608,7 @@ Installed-Size: {size}
 Section: devel
 Priority: optional
 Homepage: https://github.com/NjProVk/workroom-agent
-Depends: libc6 (>= 2.35), {needs}
+Depends: libc6 (>= {libc}), {needs}
 Recommends: {window}
 Description: desktop workspace for AI agents on your own models
  Agents that work in your folders with the model you choose: one on your own
@@ -629,7 +647,10 @@ def debian(root: Path, stage: Path, out: Path, desktop: str) -> Path:
     size = sum(path.lstat().st_size for path in folder.rglob("*") if path.is_file() or path.is_symlink()) // 1024
     control = folder / "DEBIAN"
     control.mkdir()
-    (control / "control").write_text(DEBIAN.format(version=v.replace("-", "~"), size=size, needs=listed[0], window=listed[1]), encoding="utf-8")
+    libc = oldest_system(opt, "manylinux")
+    said_truly({"packaging/install/install.sh": f"x86_64) least={libc[1]} ;;"})
+    (control / "control").write_text(DEBIAN.format(version=v.replace("-", "~"), size=size, libc="{}.{}".format(*libc), needs=listed[0], window=listed[1]),
+                                     encoding="utf-8")
     (control / "postrm").write_text(DEBIAN_GONE, encoding="utf-8")
     (control / "postrm").chmod(0o755)
     for path in folder.rglob("*"):  # whatever the build machine's umask is
