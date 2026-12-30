@@ -253,22 +253,49 @@ Un petit modèle écrit en français, en anglais ou en allemand et glisse soudai
 <a name="download"></a>
 ## Télécharger
 
-Des versions prêtes à l’emploi sont disponibles sur **[la page des versions](https://github.com/NjProVk/workroom-agent/releases/latest)**. Elles contiennent Python et tout ce dont l’application a besoin.
+Une ligne dans un terminal prend sur **[la page des versions](https://github.com/NjProVk/workroom-agent/releases/latest)** le fichier de votre système, le vérifie et l’installe pour votre compte. Tapée de nouveau plus tard, elle apporte la version plus récente.
+
+Windows, dans PowerShell :
+
+```powershell
+irm https://github.com/NjProVk/workroom-agent/releases/latest/download/install.ps1 | iex
+```
+
+macOS et Linux :
+
+```sh
+curl -fsSL https://github.com/NjProVk/workroom-agent/releases/latest/download/install.sh | sh
+```
+
+Avec Python 3.11 ou plus récent, par [uv](https://docs.astral.sh/uv/) ou pipx. Ensuite, `workroom-agent` ouvre la fenêtre et `workroom` les mêmes discussions dans le terminal :
+
+```sh
+uv tool install workroom
+```
+
+Dans un conteneur. De votre ordinateur, l’agent n’a alors que le dossier que vous lui donnez ([en savoir plus](docs/GUIDE.fr.md#in-a-container)) :
+
+```sh
+docker run -it --rm -v "${PWD}:/work" -v workroom:/data ghcr.io/njprovk/workroom-agent
+```
+
+Ou prenez un fichier prêt à l’emploi. Il contient Python et tout ce dont l’application a besoin :
 
 | Système | Fichier | Utilisation |
 |---|---|---|
 | Windows 10/11 | `WorkroomAgent-<version>-windows-x64-setup.exe` | Installez pour votre compte sans droits administrateur. L’application entre dans le menu Démarrer, la commande `workroom` dans vos terminaux, et les mises à jour se font sur place. |
 | Windows, sans installation | `WorkroomAgent-<version>-windows-x64-portable.zip` | Décompressez où vous voulez, puis lancez `Workroom Agent.exe`. |
 | macOS 13+ (Apple silicon / Intel) | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | Glissez *Workroom Agent* dans Applications. |
+| Debian 12+, Ubuntu 22.04+ | `WorkroomAgent-<version>-linux-x64.deb` | `sudo apt install ./WorkroomAgent-<version>-linux-x64.deb`. L’application entre dans le menu et `workroom` dans votre terminal. |
 | Linux x64 | `WorkroomAgent-<version>-linux-x64.AppImage` | Rendez le fichier exécutable avec `chmod +x`, puis lancez-le. |
-| Linux x64, en dossier | `WorkroomAgent-<version>-linux-x64.tar.gz` | Décompressez et lancez `./workroom-agent`. `./install-desktop-entry.sh` ajoute l’application au menu et `workroom` à votre terminal. |
+| Linux x64, en dossier | `WorkroomAgent-<version>-linux-x64.tar.xz` | Décompressez et lancez `./workroom-agent`. `./install-desktop-entry.sh` ajoute l’application au menu et `workroom` à votre terminal. |
 | Tout système, version légère | `WorkroomAgent-<version>-source.zip` | Environ 7 Mo. Nécessite Python 3.11+. Décompressez, puis lancez `setup` et ensuite `start` dans le dossier `app/` de l’archive. |
 
 Le fichier `SHA256SUMS.txt` fournit les sommes de contrôle. Les versions ne sont pas encore signées. Windows peut afficher *Windows a protégé votre ordinateur* (**Informations complémentaires → Exécuter quand même**). Au premier lancement sur macOS, faites un clic droit sur l’application et choisissez **Ouvrir**.
 
 Chaque fichier porte aussi la provenance de build de GitHub : `gh attestation verify <FILE> --repo NjProVk/workroom-agent` confirme qu’il a été construit depuis ce dépôt par son workflow de publication.
 
-La commande `workroom` pour votre terminal est fournie par l’installateur Windows ; avec tout autre fichier, appuyez sur **Paramètres → À propos → Ajouter au terminal**.
+La commande `workroom` pour votre terminal vient avec ces lignes, l’installateur Windows et le `.deb` ; avec tout autre fichier, appuyez sur **Paramètres → À propos → Ajouter au terminal**.
 
 **Il vous faut aussi** Google Chrome ou Microsoft Edge. L’application s’ouvre dans une fenêtre d’un de ces navigateurs, ou dans sa fenêtre intégrée si aucun n’est disponible. Il vous faut aussi un modèle : `llama-server` de [llama.cpp](https://github.com/ggml-org/llama.cpp), Ollama, LM Studio ou une API compatible OpenAI.
 

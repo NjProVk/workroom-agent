@@ -253,22 +253,49 @@ Mały model pisze po polsku, angielsku albo niemiecku i nagle wtrąca chińskie 
 <a name="download"></a>
 ## Pobierz
 
-Gotowe pakiety są na **[stronie wydań](https://github.com/NjProVk/workroom-agent/releases/latest)**. Zawierają Pythona i wszystkie składniki potrzebne aplikacji.
+Jeden wiersz w terminalu pobiera ze **[strony wydań](https://github.com/NjProVk/workroom-agent/releases/latest)** plik dla Twojego systemu, sprawdza go i instaluje na Twoim koncie. Wpisany później jeszcze raz, przynosi nowszą wersję.
+
+Windows, w PowerShell:
+
+```powershell
+irm https://github.com/NjProVk/workroom-agent/releases/latest/download/install.ps1 | iex
+```
+
+macOS i Linux:
+
+```sh
+curl -fsSL https://github.com/NjProVk/workroom-agent/releases/latest/download/install.sh | sh
+```
+
+Z Pythonem 3.11 lub nowszym, przez [uv](https://docs.astral.sh/uv/) albo pipx. Potem `workroom-agent` otwiera okno, a `workroom` te same czaty w terminalu:
+
+```sh
+uv tool install workroom
+```
+
+W kontenerze. Z Twojego komputera agent ma wtedy tylko folder, który mu dasz ([więcej](docs/GUIDE.pl.md#in-a-container)):
+
+```sh
+docker run -it --rm -v "${PWD}:/work" -v workroom:/data ghcr.io/njprovk/workroom-agent
+```
+
+Albo weź gotowy plik. Zawiera Pythona i wszystkie składniki potrzebne aplikacji:
 
 | System | Plik | Uruchomienie |
 |---|---|---|
 | Windows 10/11 | `WorkroomAgent-<version>-windows-x64-setup.exe` | Zainstaluj na swoim koncie bez praw administratora. Aplikacja pojawi się w menu Start, polecenie `workroom` w terminalach, a aktualizacje instalują się w miejscu. |
 | Windows bez instalacji | `WorkroomAgent-<version>-windows-x64-portable.zip` | Rozpakuj w dowolnym miejscu i uruchom `Workroom Agent.exe`. |
 | macOS 13+ (Apple silicon / Intel) | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | Przeciągnij *Workroom Agent* do folderu Programy. |
+| Debian 12+, Ubuntu 22.04+ | `WorkroomAgent-<version>-linux-x64.deb` | `sudo apt install ./WorkroomAgent-<version>-linux-x64.deb`. Dodaje aplikację do menu, a `workroom` do terminala. |
 | Linux x64 | `WorkroomAgent-<version>-linux-x64.AppImage` | Nadaj uprawnienie do wykonania przez `chmod +x` i uruchom. |
-| Linux x64, folder | `WorkroomAgent-<version>-linux-x64.tar.gz` | Rozpakuj i uruchom `./workroom-agent`. `./install-desktop-entry.sh` dodaje aplikację do menu, a `workroom` do terminala. |
+| Linux x64, folder | `WorkroomAgent-<version>-linux-x64.tar.xz` | Rozpakuj i uruchom `./workroom-agent`. `./install-desktop-entry.sh` dodaje aplikację do menu, a `workroom` do terminala. |
 | Dowolny system, lekki pakiet | `WorkroomAgent-<version>-source.zip` | Około 7 MB. Wymaga Pythona 3.11+. Rozpakuj i w folderze `app/` z archiwum uruchom `setup`, a potem `start`. |
 
 Plik `SHA256SUMS.txt` obok pakietów zawiera sumy kontrolne wszystkich plików. Pakiety nie są jeszcze podpisane. Windows może wyświetlić komunikat *System Windows ochronił ten komputer* (**Więcej informacji → Uruchom mimo to**). W macOS przy pierwszym uruchomieniu kliknij aplikację prawym przyciskiem i wybierz **Otwórz**.
 
 Każdy plik ma też poświadczenie pochodzenia od GitHuba: `gh attestation verify <FILE> --repo NjProVk/workroom-agent` potwierdza, że zbudował go workflow wydań tego repozytorium.
 
-Polecenie `workroom` dla terminala dodaje instalator Windows; przy każdym innym pliku naciśnij **Ustawienia → O aplikacji → Dodaj do terminala**.
+Polecenie `workroom` dla terminala dodają te wiersze, instalator Windows i `.deb`; przy każdym innym pliku naciśnij **Ustawienia → O aplikacji → Dodaj do terminala**.
 
 **Potrzebujesz też** Google Chrome lub Microsoft Edge, ponieważ okno aplikacji otwiera się w jednej z tych przeglądarek. Jeśli nie ma żadnej z nich, aplikacja używa wbudowanego okna. Potrzebny jest też model: `llama-server` z [llama.cpp](https://github.com/ggml-org/llama.cpp), Ollama, LM Studio lub dowolne API zgodne z OpenAI.
 

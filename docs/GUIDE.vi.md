@@ -28,6 +28,22 @@ Bạn có thể chỉ định bộ máy hoặc dự án khác khi khởi chạy.
 
 `--data-dir "D:\agent-sim-data"` cho phép chọn một thư mục dữ liệu riêng, chẳng hạn cho một hồ sơ thử nghiệm độc lập.
 
+<a name="in-a-container"></a>
+### Trong container
+
+```sh
+docker run -it --rm -v "${PWD}:/work" -v workroom:/data ghcr.io/njprovk/workroom-agent
+```
+
+Các cuộc trò chuyện mở ngay trong terminal này. Trên máy của bạn, tác nhân chỉ có thư mục nơi bạn khởi chạy nó, dưới tên `/work`, và không gì khác. Cuộc trò chuyện, cài đặt và khóa API nằm trong volume `workroom`, nên lần sau vẫn còn.
+
+- **Cửa sổ.** Thêm `-p 127.0.0.1:8770:8770` trước tên image và `serve` sau nó: cửa sổ mở trong trình duyệt của bạn, tại địa chỉ mà terminal hiện ra. Chỉ máy này vào được.
+- **Máy chủ mô hình trên máy của bạn** được tự tìm thấy khi dùng Docker Desktop. Trên Linux hãy thêm `--network host`: khi đó `127.0.0.1` chính là máy của bạn, và không cần `-p`.
+- **Tệp thuộc về ai.** Trên Linux hãy thêm `--user "$(id -u):$(id -g)"`, và những gì tác nhân tạo trong thư mục sẽ là của bạn.
+- **Những gì dự án của bạn cần** được thêm lên trên, trong Dockerfile của riêng bạn: `FROM ghcr.io/njprovk/workroom-agent`, `USER root`, các gói, `USER workroom`.
+
+Ở đó tác nhân không với tới trình duyệt, màn hình và các chương trình của máy. Để cập nhật: `docker pull ghcr.io/njprovk/workroom-agent`.
+
 ## Phiên đầu tiên
 
 1. Trong **Cài đặt → Kết nối**, kiểm tra địa chỉ máy chủ và chọn mô hình: nhấp vào ô sẽ hỏi máy chủ danh sách mô hình. “Kiểm tra kết nối” thử những gì đã nhập ở đó mà không lưu. Lần chạy đầu tiên, giao diện đọc các giá trị này từ `agent_sim/config.ini` và `AGENT_SIM_*`.

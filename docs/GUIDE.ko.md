@@ -28,6 +28,22 @@ GUI는 콘솔 프로젝트를 직접 사용합니다. 에이전트 로직을 복
 
 `--data-dir "D:\agent-sim-data"`로 별도 데이터 폴더를 지정할 수 있습니다. 예를 들어 독립된 테스트 프로필에 사용할 수 있습니다.
 
+<a name="in-a-container"></a>
+### 컨테이너에서
+
+```sh
+docker run -it --rm -v "${PWD}:/work" -v workroom:/data ghcr.io/njprovk/workroom-agent
+```
+
+채팅이 이 터미널에서 열립니다. 에이전트는 사용자의 컴퓨터에서 실행한 폴더만 `/work`라는 이름으로 볼 수 있고, 그 밖의 것은 볼 수 없습니다. 채팅, 설정, 키는 `workroom` 볼륨에 남아 다음에 실행할 때 그대로 있습니다.
+
+- **창.** 이미지 이름 앞에 `-p 127.0.0.1:8770:8770`을, 뒤에 `serve`를 붙이면 터미널에 표시된 주소로 브라우저에서 창이 열립니다. 이 컴퓨터에서만 접속할 수 있습니다.
+- **컴퓨터에 있는 모델 서버**는 Docker Desktop에서 자동으로 찾습니다. Linux에서는 `--network host`를 추가하세요. 그러면 `127.0.0.1`이 사용자의 컴퓨터이고 `-p`는 필요 없습니다.
+- **파일의 소유자.** Linux에서 `--user "$(id -u):$(id -g)"`를 추가하면 에이전트가 폴더에 만드는 파일이 사용자의 것이 됩니다.
+- **프로젝트에 필요한 것**은 직접 만든 Dockerfile에서 위에 얹습니다: `FROM ghcr.io/njprovk/workroom-agent`, `USER root`, 패키지, `USER workroom`.
+
+그 안에서 에이전트는 브라우저, 화면, 컴퓨터의 프로그램에 접근할 수 없습니다. 업데이트: `docker pull ghcr.io/njprovk/workroom-agent`.
+
 ## 첫 세션
 
 1. **설정 → 연결**에서 서버 주소를 확인하고 모델을 선택하세요. 입력란을 누르면 서버에 모델 목록을 묻습니다. “연결 테스트”는 입력한 내용을 저장하지 않고 시험해 봅니다. 처음 실행할 때 GUI는 이 값을 `agent_sim/config.ini`와 `AGENT_SIM_*`에서 읽습니다.

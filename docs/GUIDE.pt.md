@@ -28,6 +28,22 @@ Você pode indicar outro motor ou projeto ao iniciar.
 
 `--data-dir "D:\agent-sim-data"` permite escolher uma pasta de dados separada, por exemplo para um perfil de teste independente.
 
+<a name="in-a-container"></a>
+### Em um contêiner
+
+```sh
+docker run -it --rm -v "${PWD}:/work" -v workroom:/data ghcr.io/njprovk/workroom-agent
+```
+
+Os chats abrem neste terminal. Do seu computador, o agente tem a pasta em que você o inicia, com o nome `/work`, e mais nada. Os chats, as configurações e as chaves ficam no volume `workroom`, e o próximo início os encontra.
+
+- **A janela.** Com `-p 127.0.0.1:8770:8770` antes do nome da imagem e `serve` depois, a janela abre no seu navegador, no endereço que o terminal mostra. Só este computador chega a ela.
+- **Um servidor de modelo no seu computador** é encontrado sozinho com o Docker Desktop. No Linux, acrescente `--network host`: aí `127.0.0.1` é o seu computador, e `-p` não é necessário.
+- **De quem são os arquivos.** No Linux, acrescente `--user "$(id -u):$(id -g)"`, e o que o agente criar na pasta será seu.
+- **O que o seu projeto precisa** vai por cima, em um Dockerfile seu: `FROM ghcr.io/njprovk/workroom-agent`, `USER root`, os pacotes, `USER workroom`.
+
+O navegador, a tela e os programas do computador ficam ali fora do alcance do agente. Para atualizar: `docker pull ghcr.io/njprovk/workroom-agent`.
+
 ## Primeira sessão
 
 1. Em **Configurações → Conexão**, confira o endereço do servidor e escolha um modelo: um clique no campo pede a lista ao servidor. “Testar conexão” experimenta o que está escrito ali sem salvar. Na primeira execução, a interface lê esses valores de `agent_sim/config.ini` e `AGENT_SIM_*`.

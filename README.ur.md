@@ -253,22 +253,49 @@ English، العربية، বাংলা، Deutsch، Español، Français، �
 <a name="download"></a>
 ## ڈاؤن لوڈ کرو
 
-تیار بلڈز **[ریلیز صفحے](https://github.com/NjProVk/workroom-agent/releases/latest)** پر ہیں۔ ان میں Python اور ایپ کے لیے درکار سب کچھ ہے۔
+ٹرمینل میں ایک سطر **[ریلیز صفحے](https://github.com/NjProVk/workroom-agent/releases/latest)** سے آپ کے نظام کی فائل لیتی ہے، اسے جانچتی ہے اور آپ کے صارف اکاؤنٹ کے لیے انسٹال کرتی ہے۔ بعد میں دوبارہ لکھیں تو نیا ورژن آ جاتا ہے۔
+
+Windows، PowerShell میں:
+
+```powershell
+irm https://github.com/NjProVk/workroom-agent/releases/latest/download/install.ps1 | iex
+```
+
+macOS اور Linux:
+
+```sh
+curl -fsSL https://github.com/NjProVk/workroom-agent/releases/latest/download/install.sh | sh
+```
+
+Python 3.11 یا اس سے نئے کے ساتھ، [uv](https://docs.astral.sh/uv/) یا pipx سے۔ اس کے بعد `workroom-agent` ونڈو کھولتا ہے اور `workroom` وہی چیٹس ٹرمینل میں:
+
+```sh
+uv tool install workroom
+```
+
+کنٹینر میں۔ آپ کے کمپیوٹر میں سے ایجنٹ کو صرف وہی فولڈر ملتا ہے جو آپ اسے دیں ([مزید](docs/GUIDE.ur.md#in-a-container)):
+
+```sh
+docker run -it --rm -v "${PWD}:/work" -v workroom:/data ghcr.io/njprovk/workroom-agent
+```
+
+یا تیار فائل لیں۔ اس میں Python اور ایپ کے لیے درکار سب کچھ ہے:
 
 | نظام | فائل | طریقہ |
 |---|---|---|
 | Windows 10/11 | `WorkroomAgent-<version>-windows-x64-setup.exe` | ایڈمن کے اختیارات کے بغیر اپنے صارف اکاؤنٹ کے لیے انسٹال کریں۔ Start مینو میں اندراج اور آپ کے ٹرمینلز میں کمانڈ `workroom` آتی ہے، اور اسی انسٹالیشن پر اپ ڈیٹ ہوتی ہے۔ |
 | Windows، بغیر انسٹال کیے | `WorkroomAgent-<version>-windows-x64-portable.zip` | کہیں بھی فائلیں نکالیں اور `Workroom Agent.exe` چلائیں۔ |
 | macOS 13+ (Apple silicon / Intel) | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | *Workroom Agent* کو Applications میں کھینچیں۔ |
+| Debian 12+, Ubuntu 22.04+ | `WorkroomAgent-<version>-linux-x64.deb` | `sudo apt install ./WorkroomAgent-<version>-linux-x64.deb`۔ ایپ مینو میں اور `workroom` آپ کے ٹرمینل میں شامل ہوتا ہے۔ |
 | Linux x64 | `WorkroomAgent-<version>-linux-x64.AppImage` | `chmod +x` سے چلانے کی اجازت دیں اور فائل چلائیں۔ |
-| Linux x64، فولڈر | `WorkroomAgent-<version>-linux-x64.tar.gz` | فائلیں نکالیں اور `./workroom-agent` چلائیں۔ `./install-desktop-entry.sh` ایپ کو مینو میں اور `workroom` کو آپ کے ٹرمینل میں شامل کرتا ہے۔ |
+| Linux x64، فولڈر | `WorkroomAgent-<version>-linux-x64.tar.xz` | فائلیں نکالیں اور `./workroom-agent` چلائیں۔ `./install-desktop-entry.sh` ایپ کو مینو میں اور `workroom` کو آپ کے ٹرمینل میں شامل کرتا ہے۔ |
 | کوئی بھی نظام، ہلکا بلڈ | `WorkroomAgent-<version>-source.zip` | تقریباً 7 MB۔ Python 3.11+ چاہیے۔ پیکیج کھول کر اس کے `app/` فولڈر میں پہلے `setup` پھر `start` چلائیں۔ |
 
 ساتھ موجود `SHA256SUMS.txt` میں ہر فائل کا چیک سم ہے۔ بلڈز پر ابھی دستخط نہیں ہیں۔ Windows پیغام *Windows protected your PC* دکھا سکتا ہے (**More info → Run anyway**)۔ macOS پر پہلی بار ایپ پر دائیں کلک کرکے **Open** منتخب کریں۔
 
 ہر فائل کے ساتھ GitHub کا بلڈ ماخذ ثبوت بھی ہے: `gh attestation verify <FILE> --repo NjProVk/workroom-agent` تصدیق کرتا ہے کہ یہ اسی ریپوزٹری سے اس کے ریلیز ورک فلو نے بنائی ہے۔
 
-آپ کے ٹرمینل کے لیے کمانڈ `workroom` Windows انسٹالر کے ساتھ آتی ہے؛ کسی اور فائل کے ساتھ **ترتیبات ← ایپ کے بارے میں ← ٹرمینل میں شامل کریں** دبائیں۔
+آپ کے ٹرمینل کے لیے کمانڈ `workroom` ان سطروں، Windows انسٹالر اور `.deb` کے ساتھ آتی ہے؛ کسی اور فائل کے ساتھ **ترتیبات ← ایپ کے بارے میں ← ٹرمینل میں شامل کریں** دبائیں۔
 
 **آپ کو یہ بھی چاہیے:** Google Chrome یا Microsoft Edge۔ ایپ ان میں سے کسی براؤزر کی ایپ ونڈو میں کھلتی ہے۔ دونوں نہ ہوں تو اندرونی ونڈو استعمال ہوتی ہے۔ ماڈل کے لیے [llama.cpp](https://github.com/ggml-org/llama.cpp) کا `llama-server`، Ollama، LM Studio یا OpenAI سے مطابقت رکھنے والا API چاہیے۔
 

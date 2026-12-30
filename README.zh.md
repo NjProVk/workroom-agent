@@ -253,22 +253,49 @@ English、العربية、বাংলা、Deutsch、Español、Français、�
 <a name="download"></a>
 ## 下载
 
-可直接运行的构建包在 **[发布页面](https://github.com/NjProVk/workroom-agent/releases/latest)**，内含 Python 和应用运行所需的所有组件。
+在终端输入一行命令，它会从 **[发布页面](https://github.com/NjProVk/workroom-agent/releases/latest)** 取得适合你系统的文件，校验后为当前用户安装。以后再次输入，就会装上更新的版本。
+
+Windows，在 PowerShell 中：
+
+```powershell
+irm https://github.com/NjProVk/workroom-agent/releases/latest/download/install.ps1 | iex
+```
+
+macOS 和 Linux：
+
+```sh
+curl -fsSL https://github.com/NjProVk/workroom-agent/releases/latest/download/install.sh | sh
+```
+
+如果有 Python 3.11 或更高版本，可用 [uv](https://docs.astral.sh/uv/) 或 pipx 安装。之后 `workroom-agent` 打开窗口，`workroom` 在终端中打开同样的聊天：
+
+```sh
+uv tool install workroom
+```
+
+在容器中运行。对你的电脑，智能体只能看到你交给它的文件夹（[详情](docs/GUIDE.zh.md#in-a-container)）：
+
+```sh
+docker run -it --rm -v "${PWD}:/work" -v workroom:/data ghcr.io/njprovk/workroom-agent
+```
+
+也可以下载现成的文件，内含 Python 和应用运行所需的所有组件：
 
 | 系统 | 文件 | 用法 |
 |---|---|---|
 | Windows 10/11 | `WorkroomAgent-<version>-windows-x64-setup.exe` | 为当前用户安装，无需管理员权限。应用会添加到“开始”菜单，终端中可用命令 `workroom`，并可在原位置更新。 |
 | Windows 免安装版 | `WorkroomAgent-<version>-windows-x64-portable.zip` | 解压到任意位置并运行 `Workroom Agent.exe`。 |
 | macOS 13+（Apple 芯片 / Intel） | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | 将 *Workroom Agent* 拖到“应用程序”。 |
+| Debian 12+, Ubuntu 22.04+ | `WorkroomAgent-<version>-linux-x64.deb` | `sudo apt install ./WorkroomAgent-<version>-linux-x64.deb`。应用会添加到菜单，`workroom` 会添加到终端。 |
 | Linux x64 | `WorkroomAgent-<version>-linux-x64.AppImage` | 用 `chmod +x` 添加执行权限后运行。 |
-| Linux x64 文件夹版 | `WorkroomAgent-<version>-linux-x64.tar.gz` | 解压后运行 `./workroom-agent`。`./install-desktop-entry.sh` 会将应用添加到菜单，并将 `workroom` 添加到终端。 |
+| Linux x64 文件夹版 | `WorkroomAgent-<version>-linux-x64.tar.xz` | 解压后运行 `./workroom-agent`。`./install-desktop-entry.sh` 会将应用添加到菜单，并将 `workroom` 添加到终端。 |
 | 任意系统，精简版 | `WorkroomAgent-<version>-source.zip` | 约 7 MB，需要 Python 3.11+。解压后，在压缩包的 `app/` 文件夹中依次运行 `setup` 和 `start`。 |
 
 旁边的 `SHA256SUMS.txt` 列出了各文件的校验和。构建包尚未签名。Windows 可能提示 *Windows 已保护你的电脑*（**更多信息 → 仍要运行**）。macOS 首次打开时，右键点击应用并选择 **打开**。
 
 每个文件还附有 GitHub 的构建来源证明：`gh attestation verify <FILE> --repo NjProVk/workroom-agent` 可确认它由本仓库的发布工作流构建。
 
-终端命令 `workroom` 随 Windows 安装程序一起提供；使用其他文件时，请按 **设置 → 关于 → 添加到终端**。
+终端命令 `workroom` 随上面的命令、Windows 安装程序和 `.deb` 一起提供；使用其他文件时，请按 **设置 → 关于 → 添加到终端**。
 
 **你还需要** Google Chrome 或 Microsoft Edge。应用会使用其中一个浏览器的应用窗口。如果两者都没有，就使用内置窗口。此外还需要一个模型，可通过 [llama.cpp](https://github.com/ggml-org/llama.cpp) 的 `llama-server`、Ollama、LM Studio 或兼容 OpenAI 的 API 提供。
 

@@ -253,22 +253,49 @@ Ein kleines Modell schreibt auf Deutsch, Englisch oder Ukrainisch und streut pl�
 <a name="download"></a>
 ## Herunterladen
 
-Startfertige Pakete finden Sie auf der **[Releases-Seite](https://github.com/NjProVk/workroom-agent/releases/latest)**. Python und alles Nötige sind enthalten.
+Eine Zeile im Terminal holt von der **[Releases-Seite](https://github.com/NjProVk/workroom-agent/releases/latest)** die Datei für Ihr System, prüft sie und installiert sie für Ihr Benutzerkonto. Später noch einmal eingegeben, bringt sie die neuere Version.
+
+Windows, in der PowerShell:
+
+```powershell
+irm https://github.com/NjProVk/workroom-agent/releases/latest/download/install.ps1 | iex
+```
+
+macOS und Linux:
+
+```sh
+curl -fsSL https://github.com/NjProVk/workroom-agent/releases/latest/download/install.sh | sh
+```
+
+Mit Python 3.11 oder neuer, über [uv](https://docs.astral.sh/uv/) oder pipx. Danach öffnet `workroom-agent` das Fenster und `workroom` dieselben Chats im Terminal:
+
+```sh
+uv tool install workroom
+```
+
+In einem Container. Von Ihrem Rechner hat der Agent dann nur den Ordner, den Sie ihm geben ([mehr dazu](docs/GUIDE.de.md#in-a-container)):
+
+```sh
+docker run -it --rm -v "${PWD}:/work" -v workroom:/data ghcr.io/njprovk/workroom-agent
+```
+
+Oder nehmen Sie eine fertige Datei. Python und alles Nötige sind enthalten:
 
 | System | Datei | Anleitung |
 |---|---|---|
 | Windows 10/11 | `WorkroomAgent-<version>-windows-x64-setup.exe` | Installation für Ihr Benutzerkonto ohne Administratorrechte. Eintrag im Startmenü, der Befehl `workroom` in Ihren Terminals und Updates über die bestehende Installation. |
 | Windows, ohne Installation | `WorkroomAgent-<version>-windows-x64-portable.zip` | An einem beliebigen Ort entpacken und `Workroom Agent.exe` starten. |
 | macOS 13+ (Apple Silicon / Intel) | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | *Workroom Agent* in den Ordner „Programme“ ziehen. |
+| Debian 12+, Ubuntu 22.04+ | `WorkroomAgent-<version>-linux-x64.deb` | `sudo apt install ./WorkroomAgent-<version>-linux-x64.deb`. Die App steht dann im Menü und `workroom` im Terminal bereit. |
 | Linux x64 | `WorkroomAgent-<version>-linux-x64.AppImage` | Mit `chmod +x` ausführbar machen und starten. |
-| Linux x64, Ordner | `WorkroomAgent-<version>-linux-x64.tar.gz` | Entpacken und `./workroom-agent` starten. `./install-desktop-entry.sh` fügt die App zum Menü und `workroom` zum Terminal hinzu. |
+| Linux x64, Ordner | `WorkroomAgent-<version>-linux-x64.tar.xz` | Entpacken und `./workroom-agent` starten. `./install-desktop-entry.sh` fügt die App zum Menü und `workroom` zum Terminal hinzu. |
 | Beliebiges System, kleines Paket | `WorkroomAgent-<version>-source.zip` | Etwa 7 MB. Benötigt Python 3.11+. Entpacken, dann im Ordner `app/` des Archivs erst `setup`, dann `start` ausführen. |
 
 Die Datei `SHA256SUMS.txt` neben den Paketen enthält alle Prüfsummen. Die Pakete sind noch nicht signiert. Windows kann *Der Computer wurde durch Windows geschützt* anzeigen (**Weitere Informationen → Trotzdem ausführen**). Unter macOS klicken Sie beim ersten Start mit der rechten Maustaste auf die App und wählen **Öffnen**.
 
 Jede Datei trägt außerdem GitHubs Herkunftsnachweis: `gh attestation verify <FILE> --repo NjProVk/workroom-agent` bestätigt, dass sie aus diesem Repository von seinem Release-Workflow gebaut wurde.
 
-Den Befehl `workroom` für Ihr Terminal bringt der Windows-Installer mit; bei jeder anderen Datei drücken Sie **Einstellungen → Über die App → Zum Terminal hinzufügen**.
+Den Befehl `workroom` für Ihr Terminal bringen diese Zeilen, der Windows-Installer und das `.deb` mit; bei jeder anderen Datei drücken Sie **Einstellungen → Über die App → Zum Terminal hinzufügen**.
 
 **Außerdem benötigen Sie** Google Chrome oder Microsoft Edge. Das Fenster öffnet sich als App-Fenster eines dieser Browser. Fehlen beide, nutzt die App ein eingebautes Fenster. Sie brauchen auch ein Modell: `llama-server` von [llama.cpp](https://github.com/ggml-org/llama.cpp), Ollama, LM Studio oder eine OpenAI-kompatible API.
 

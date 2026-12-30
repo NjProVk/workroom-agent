@@ -253,22 +253,49 @@ English, العربية, বাংলা, Deutsch, Español, Français, हि�
 <a name="download"></a>
 ## 다운로드
 
-바로 실행할 수 있는 빌드는 [**릴리스 페이지**](https://github.com/NjProVk/workroom-agent/releases/latest)에 있습니다. Python과 앱에 필요한 구성 요소가 포함되어 있습니다.
+터미널에 한 줄을 입력하면 [**릴리스 페이지**](https://github.com/NjProVk/workroom-agent/releases/latest)에서 시스템에 맞는 파일을 받아 확인하고 사용자 계정에 설치합니다. 나중에 같은 줄을 다시 입력하면 새 버전을 설치합니다.
+
+Windows, PowerShell에서:
+
+```powershell
+irm https://github.com/NjProVk/workroom-agent/releases/latest/download/install.ps1 | iex
+```
+
+macOS와 Linux:
+
+```sh
+curl -fsSL https://github.com/NjProVk/workroom-agent/releases/latest/download/install.sh | sh
+```
+
+Python 3.11 이상이 있으면 [uv](https://docs.astral.sh/uv/)나 pipx로 설치합니다. 그다음 `workroom-agent`는 창을 열고 `workroom`은 같은 채팅을 터미널에서 엽니다:
+
+```sh
+uv tool install workroom
+```
+
+컨테이너에서 실행할 수도 있습니다. 에이전트는 사용자의 컴퓨터에서 직접 지정한 폴더만 볼 수 있습니다([자세히](docs/GUIDE.ko.md#in-a-container)):
+
+```sh
+docker run -it --rm -v "${PWD}:/work" -v workroom:/data ghcr.io/njprovk/workroom-agent
+```
+
+또는 준비된 파일을 받으세요. Python과 앱에 필요한 구성 요소가 포함되어 있습니다:
 
 | 시스템 | 파일 | 사용 방법 |
 |---|---|---|
 | Windows 10/11 | `WorkroomAgent-<version>-windows-x64-setup.exe` | 관리자 권한 없이 사용자 계정에 설치합니다. 시작 메뉴에 앱이, 터미널에 `workroom` 명령이 추가되며 기존 설치 위에 업데이트합니다. |
 | Windows, 설치 없이 실행 | `WorkroomAgent-<version>-windows-x64-portable.zip` | 원하는 위치에 압축을 풀고 `Workroom Agent.exe`를 실행합니다. |
 | macOS 13+ (Apple silicon / Intel) | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | *Workroom Agent*를 응용 프로그램 폴더로 드래그합니다. |
+| Debian 12+, Ubuntu 22.04+ | `WorkroomAgent-<version>-linux-x64.deb` | `sudo apt install ./WorkroomAgent-<version>-linux-x64.deb`. 메뉴에 앱이, 터미널에 `workroom`이 추가됩니다. |
 | Linux x64 | `WorkroomAgent-<version>-linux-x64.AppImage` | `chmod +x`로 실행 권한을 주고 실행합니다. |
-| Linux x64, 폴더 버전 | `WorkroomAgent-<version>-linux-x64.tar.gz` | 압축을 풀고 `./workroom-agent`를 실행합니다. `./install-desktop-entry.sh`는 메뉴에 앱을, 터미널에 `workroom`을 추가합니다. |
+| Linux x64, 폴더 버전 | `WorkroomAgent-<version>-linux-x64.tar.xz` | 압축을 풀고 `./workroom-agent`를 실행합니다. `./install-desktop-entry.sh`는 메뉴에 앱을, 터미널에 `workroom`을 추가합니다. |
 | 모든 시스템, 경량 버전 | `WorkroomAgent-<version>-source.zip` | 약 7 MB. Python 3.11+가 필요합니다. 압축을 풀고 그 안의 `app/` 폴더에서 `setup`을 실행한 후 `start`를 실행합니다. |
 
 같은 위치의 `SHA256SUMS.txt`에 각 파일의 체크섬이 있습니다. 빌드는 아직 서명되지 않았습니다. Windows에 *Windows의 PC 보호*가 표시되면 **추가 정보 → 실행**을 선택합니다. macOS에서는 처음 한 번 앱을 마우스 오른쪽 버튼으로 클릭하고 **열기**를 선택합니다.
 
 각 파일에는 GitHub의 빌드 출처 증명도 있습니다. `gh attestation verify <FILE> --repo NjProVk/workroom-agent` 명령으로 이 저장소의 릴리스 워크플로가 빌드했는지 확인할 수 있습니다.
 
-터미널용 `workroom` 명령은 Windows 설치 프로그램에 함께 들어 있습니다. 다른 파일을 쓴다면 **설정 → 정보 → 터미널에 추가**를 누르세요.
+터미널용 `workroom` 명령은 위의 한 줄 설치, Windows 설치 프로그램, `.deb`에 함께 들어 있습니다. 다른 파일을 쓴다면 **설정 → 정보 → 터미널에 추가**를 누르세요.
 
 **Google Chrome 또는 Microsoft Edge도 필요합니다.** 둘 중 하나의 앱 창으로 열리며 둘 다 없으면 내장 창을 사용합니다. 모델은 [llama.cpp](https://github.com/ggml-org/llama.cpp)의 `llama-server`, Ollama, LM Studio 또는 OpenAI 호환 API를 통해 연결할 수 있습니다.
 

@@ -28,6 +28,22 @@
 
 `--data-dir "D:\agent-sim-data"` 可以指定单独的数据文件夹，例如用于独立的测试配置档。
 
+<a name="in-a-container"></a>
+### 在容器中运行
+
+```sh
+docker run -it --rm -v "${PWD}:/work" -v workroom:/data ghcr.io/njprovk/workroom-agent
+```
+
+聊天会在这个终端中打开。对你的电脑，智能体只能看到你启动它的文件夹（名为 `/work`），看不到其他内容。聊天、设置和密钥保存在卷 `workroom` 中，下次启动时仍在。
+
+- **窗口。** 在镜像名前加上 `-p 127.0.0.1:8770:8770`，在其后加上 `serve`，窗口就会在浏览器中按终端显示的地址打开。只有这台电脑能访问。
+- **你电脑上的模型服务器**在 Docker Desktop 中会自动找到。在 Linux 上请加 `--network host`：这时 `127.0.0.1` 就是你的电脑，不需要 `-p`。
+- **文件归谁所有。** 在 Linux 上加 `--user "$(id -u):$(id -g)"`，智能体在文件夹中创建的文件就归你所有。
+- **项目需要的东西**可以在你自己的 Dockerfile 中叠加：`FROM ghcr.io/njprovk/workroom-agent`、`USER root`、所需的软件包、`USER workroom`。
+
+在那里，智能体无法使用浏览器、屏幕和电脑上的程序。更新：`docker pull ghcr.io/njprovk/workroom-agent`。
+
 ## 第一次会话
 
 1. 在 **设置 → 连接** 中检查服务器地址并选择模型：点击输入框，应用会向服务器询问模型列表。“测试连接”会检查那里填写的内容，但不保存。首次启动时，图形界面会从 `agent_sim/config.ini` 和 `AGENT_SIM_*` 中读取它们。

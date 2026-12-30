@@ -253,22 +253,49 @@ Mô hình nhỏ đang viết tiếng Việt, tiếng Anh hay tiếng Đức đô
 <a name="download"></a>
 ## Tải xuống
 
-Các bản dựng chạy ngay có trên **[trang phát hành](https://github.com/NjProVk/workroom-agent/releases/latest)**. Chúng có sẵn Python và mọi thành phần ứng dụng cần.
+Một dòng trong terminal lấy từ **[trang phát hành](https://github.com/NjProVk/workroom-agent/releases/latest)** tệp dành cho hệ thống của bạn, kiểm tra rồi cài cho tài khoản của bạn. Về sau gõ lại dòng đó, bạn sẽ có phiên bản mới hơn.
+
+Windows, trong PowerShell:
+
+```powershell
+irm https://github.com/NjProVk/workroom-agent/releases/latest/download/install.ps1 | iex
+```
+
+macOS và Linux:
+
+```sh
+curl -fsSL https://github.com/NjProVk/workroom-agent/releases/latest/download/install.sh | sh
+```
+
+Với Python 3.11 trở lên, dùng [uv](https://docs.astral.sh/uv/) hoặc pipx. Sau đó `workroom-agent` mở cửa sổ, còn `workroom` mở cùng những cuộc trò chuyện đó trong terminal:
+
+```sh
+uv tool install workroom
+```
+
+Trong container. Trên máy của bạn, tác nhân chỉ có thư mục mà bạn giao cho nó ([chi tiết](docs/GUIDE.vi.md#in-a-container)):
+
+```sh
+docker run -it --rm -v "${PWD}:/work" -v workroom:/data ghcr.io/njprovk/workroom-agent
+```
+
+Hoặc lấy một tệp dựng sẵn. Tệp có sẵn Python và mọi thành phần ứng dụng cần:
 
 | Hệ thống | Tệp | Cách dùng |
 |---|---|---|
 | Windows 10/11 | `WorkroomAgent-<version>-windows-x64-setup.exe` | Cài cho tài khoản của bạn, không cần quyền quản trị. Ứng dụng xuất hiện trong menu Start, lệnh `workroom` có trong terminal, và bản cập nhật cài lên bản hiện có. |
 | Windows, không cài đặt | `WorkroomAgent-<version>-windows-x64-portable.zip` | Giải nén ở nơi tùy ý, chạy `Workroom Agent.exe`. |
 | macOS 13+ (Apple silicon / Intel) | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | Kéo *Workroom Agent* vào Applications. |
+| Debian 12+, Ubuntu 22.04+ | `WorkroomAgent-<version>-linux-x64.deb` | `sudo apt install ./WorkroomAgent-<version>-linux-x64.deb`. Thêm ứng dụng vào menu và `workroom` vào terminal của bạn. |
 | Linux x64 | `WorkroomAgent-<version>-linux-x64.AppImage` | Cấp quyền thực thi bằng `chmod +x` rồi chạy. |
-| Linux x64, dạng thư mục | `WorkroomAgent-<version>-linux-x64.tar.gz` | Giải nén và chạy `./workroom-agent`. `./install-desktop-entry.sh` thêm ứng dụng vào menu và `workroom` vào terminal của bạn. |
+| Linux x64, dạng thư mục | `WorkroomAgent-<version>-linux-x64.tar.xz` | Giải nén và chạy `./workroom-agent`. `./install-desktop-entry.sh` thêm ứng dụng vào menu và `workroom` vào terminal của bạn. |
 | Mọi hệ thống, gói nhẹ | `WorkroomAgent-<version>-source.zip` | Khoảng 7 MB, cần Python 3.11+. Giải nén rồi chạy `setup`, sau đó `start` trong thư mục `app/` của gói. |
 
 Tệp `SHA256SUMS.txt` bên cạnh chứa mã kiểm tra của từng tệp. Các bản dựng chưa được ký. Windows có thể hiện *Windows protected your PC* (**More info → Run anyway**). Trên macOS, lần đầu nhấp chuột phải vào ứng dụng rồi chọn **Open**.
 
 Mỗi tệp còn có chứng nhận nguồn gốc bản dựng của GitHub: `gh attestation verify <FILE> --repo NjProVk/workroom-agent` xác nhận tệp được dựng từ kho này bởi quy trình phát hành của nó.
 
-Lệnh `workroom` cho terminal đi kèm bộ cài Windows; với tệp khác, hãy nhấn **Cài đặt → Giới thiệu → Thêm vào terminal**.
+Lệnh `workroom` cho terminal đi kèm các dòng trên, bộ cài Windows và tệp `.deb`; với tệp khác, hãy nhấn **Cài đặt → Giới thiệu → Thêm vào terminal**.
 
 **Bạn cũng cần** Google Chrome hoặc Microsoft Edge. Ứng dụng mở trong cửa sổ của một trong hai trình duyệt, hoặc dùng cửa sổ tích hợp nếu cả hai đều không có. Bạn cần một mô hình qua `llama-server` của [llama.cpp](https://github.com/ggml-org/llama.cpp), Ollama, LM Studio hoặc API tương thích OpenAI.
 

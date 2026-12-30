@@ -28,6 +28,21 @@ A different engine or project at launch:
 
 `--data-dir "D:\agent-sim-data"` lets you choose a separate data folder, for example for an independent test profile.
 
+### In a container
+
+```sh
+docker run -it --rm -v "${PWD}:/work" -v workroom:/data ghcr.io/njprovk/workroom-agent
+```
+
+The chats open in this terminal. Of your computer the agent has the folder you start it in, under the name `/work`, and nothing else. Chats, settings and keys are kept in the volume `workroom`, so the next start finds them.
+
+- **The window.** With `-p 127.0.0.1:8770:8770` before the name of the image and `serve` after it, the window opens in your browser, at the address the terminal shows. Only this computer reaches it.
+- **A model server on your computer** is found by itself with Docker Desktop. On Linux add `--network host`: `127.0.0.1` is your computer then, and `-p` is not needed.
+- **Whose files they are.** On Linux add `--user "$(id -u):$(id -g)"`, and what the agent makes in the folder is yours.
+- **What your project needs** goes on top, in a Dockerfile of your own: `FROM ghcr.io/njprovk/workroom-agent`, `USER root`, the packages, `USER workroom`.
+
+The browser, the screen and the programs of the computer are out of the agent's reach there. To update: `docker pull ghcr.io/njprovk/workroom-agent`.
+
 ## First session
 
 1. In **Settings → Connection**, check the server's address and choose a model: a click on the field asks the server for its list. “Test connection” tries what is written there without saving it. On first launch, the GUI reads them from `agent_sim/config.ini` and `AGENT_SIM_*`.

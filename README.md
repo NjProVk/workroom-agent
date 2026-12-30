@@ -365,16 +365,44 @@ is held back once.
 
 ## Download
 
-Ready-to-run builds are on the **[Releases page](https://github.com/NjProVk/workroom-agent/releases/latest)**:
-Python and everything the app needs are inside.
+One line in a terminal takes the file for your system from the **[Releases page](https://github.com/NjProVk/workroom-agent/releases/latest)**, checks it and installs it for your
+user. Typed again later, it brings the newer version.
+
+Windows, in PowerShell:
+
+```powershell
+irm https://github.com/NjProVk/workroom-agent/releases/latest/download/install.ps1 | iex
+```
+
+macOS and Linux:
+
+```sh
+curl -fsSL https://github.com/NjProVk/workroom-agent/releases/latest/download/install.sh | sh
+```
+
+With Python 3.11 or newer, by [uv](https://docs.astral.sh/uv/) or pipx. Then `workroom-agent` opens the window, and `workroom` the same chats in the
+terminal:
+
+```sh
+uv tool install workroom
+```
+
+In a container. Of your computer the agent has the folder you give it, and nothing else ([more](docs/GUIDE.en.md#in-a-container)):
+
+```sh
+docker run -it --rm -v "${PWD}:/work" -v workroom:/data ghcr.io/njprovk/workroom-agent
+```
+
+Or take a file. Python and everything the app needs are inside:
 
 | System | File | How |
 |---|---|---|
 | Windows 10/11 | `WorkroomAgent-<version>-windows-x64-setup.exe` | Install for your user (no administrator rights); Start menu entry, the command `workroom` in your terminals, updates in place |
 | Windows, no install | `WorkroomAgent-<version>-windows-x64-portable.zip` | Unpack anywhere, run `Workroom Agent.exe` |
 | macOS 13+ (Apple silicon / Intel) | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | Drag *Workroom Agent* to Applications |
+| Debian 12+, Ubuntu 22.04+ | `WorkroomAgent-<version>-linux-x64.deb` | `sudo apt install ./WorkroomAgent-<version>-linux-x64.deb`; adds the app to the menu and `workroom` to the terminal |
 | Linux x64 | `WorkroomAgent-<version>-linux-x64.AppImage` | `chmod +x` it and run |
-| Linux x64, a folder | `WorkroomAgent-<version>-linux-x64.tar.gz` | Unpack, run `./workroom-agent`; `./install-desktop-entry.sh` adds it to the menu and `workroom` to your terminal |
+| Linux x64, a folder | `WorkroomAgent-<version>-linux-x64.tar.xz` | Unpack, run `./workroom-agent`; `./install-desktop-entry.sh` adds it to the menu and `workroom` to your terminal |
 | Any system, light | `WorkroomAgent-<version>-source.zip` | About 7 MB; needs Python 3.11+. Unpack it, then run `setup` and `start` in its `app/` folder |
 
 `SHA256SUMS.txt` beside them lists every file's checksum. The builds are not signed yet: Windows may
@@ -383,7 +411,7 @@ say *Windows protected your PC* (**More info → Run anyway**), and macOS asks o
 
 Each file also carries GitHub's build provenance: `gh attestation verify <FILE> --repo NjProVk/workroom-agent` confirms it was built from this repository by its release workflow.
 
-The command `workroom` for your terminal comes with the Windows installer; with any other file press
+The command `workroom` for your terminal comes with these lines, the Windows installer and the `.deb`; with any other file press
 **Settings → About → Add to the terminal**.
 
 **You also need** Google Chrome or Microsoft Edge (the window opens as an app window of either; without
