@@ -11,6 +11,10 @@
 # Built from the wheel:
 #   python packaging/build_bundle.py wheel && docker build -t workroom-agent -f packaging/docker/Dockerfile .
 FROM python:3.12-slim-trixie
+LABEL org.opencontainers.image.title="Workroom Agent" \
+      org.opencontainers.image.description="A workspace for AI agents on your own models, in a terminal or in your browser" \
+      org.opencontainers.image.source="https://github.com/NjProVk/workroom-agent" \
+      org.opencontainers.image.licenses="Apache-2.0"
 
 # git, ssh, curl and ripgrep are for the agent; what else a project needs is put on top: FROM ghcr.io/njprovk/workroom-agent
 RUN apt-get update \

@@ -49,7 +49,7 @@ def test_the_release_text_names_a_file_for_every_system():
     version = release.current()
     text = release.notes("v" + version)
     for suffix in ("windows-x64-setup.exe", "windows-x64-portable.zip", "macos-arm64.dmg", "macos-x64.dmg",
-                   "linux-x64.AppImage", "linux-x64.tar.gz", "source.zip"):
+                   "linux-x64.deb", "linux-x64.AppImage", "linux-x64.tar.gz", "source.zip"):
         assert f"WorkroomAgent-{version}-{suffix}" in text
     assert release.section(version).splitlines()[0] in text and "SHA256SUMS.txt" in text and "Run anyway" in text
 
@@ -153,7 +153,7 @@ def test_the_release_takes_only_the_builds_files_from_pinned_tools():
 
 
 def test_workflows_keep_no_token_on_disk_and_pin_every_action():
-    for workflow in ("release.yml", "tests.yml", "install.yml"):
+    for workflow in ("release.yml", "tests.yml", "install.yml", "image.yml"):
         text = (ROOT / ".github/workflows" / workflow).read_text(encoding="utf-8")
         flow = yaml.safe_load(text)
         for name, job in flow["jobs"].items():
@@ -166,6 +166,14 @@ def test_workflows_keep_no_token_on_disk_and_pin_every_action():
                     # Dependabot moves both.
                     assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", uses), (workflow, name, uses)
                     assert re.search(re.escape(uses) + r" # v\d+\.\d+\.\d+$", text, re.M), (workflow, uses)
+
+
+def test_the_image_is_public_only_after_the_release_is():
+    flow = yaml.safe_load((ROOT / ".github/workflows/image.yml").read_text(encoding="utf-8"))
+    assert flow[True] == {"release": {"types": ["published"]}}  # PyYAML reads the key "on" as True
+    assert flow["permissions"] == {"contents": "read"}
+    together = str(flow["jobs"]["together"]["steps"])
+    assert "$PRE" in together and "$IMAGE:latest" in together
 
 
 def test_every_released_file_gets_build_provenance():

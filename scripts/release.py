@@ -88,6 +88,7 @@ def notes(tag: str, root: Path = ROOT) -> str:
         ("Windows, no install", f"{name}-windows-x64-portable.zip", "unpack anywhere and run `Workroom Agent.exe`"),
         ("macOS, Apple silicon (M1 and later)", f"{name}-macos-arm64.dmg", "drag the app into Applications"),
         ("macOS, Intel", f"{name}-macos-x64.dmg", "drag the app into Applications"),
+        ("Debian 12, Ubuntu 22.04 and later", f"{name}-linux-x64.deb", f"`sudo apt install ./{name}-linux-x64.deb`"),
         ("Linux x64", f"{name}-linux-x64.AppImage", "`chmod +x` it and run it"),
         ("Linux x64, archive", f"{name}-linux-x64.tar.gz", "unpack and run `./workroom-agent`"),
         ("Any system, your own Python 3.11+", f"{name}-source.zip", "unpack, run `setup`, then `start`"),
@@ -103,18 +104,30 @@ def notes(tag: str, root: Path = ROOT) -> str:
 
 ## Download
 
-Pick the one file for your system. Each full build has Python inside: nothing else to install.
+One line in a terminal takes the file for your system, checks it and installs it. Typed again later, it brings the newer version.
+
+```powershell
+irm https://github.com/{REPOSITORY}/releases/latest/download/install.ps1 | iex   # Windows, in PowerShell
+```
+
+```sh
+curl -fsSL https://github.com/{REPOSITORY}/releases/latest/download/install.sh | sh   # macOS and Linux
+```
+
+With Python 3.11 or newer: `uv tool install workroom`, or the same with pipx. In a container: [how](https://github.com/{REPOSITORY}#download).
+
+Or pick the one file for your system. Each full build has Python inside: nothing else to install.
 
 | System | File | |
 |---|---|---|
 {rows}
 
-The same chats open in a terminal with the command `workroom`. The Windows installer adds it by itself; with any other file
-press **Settings → About → Add to the terminal**.
+The same chats open in a terminal with the command `workroom`. The line above, the Windows installer and the `.deb` bring it
+along; with any other file press **Settings → About → Add to the terminal**.
 
 ## First start
 
-The builds are not signed yet, so the system asks once:
+The builds are not signed yet, so the system asks once about a file that a browser has downloaded:
 
 - **Windows**: "Windows protected your PC" → **More info** → **Run anyway**.
 - **macOS**: open the app with right-click → **Open**, or **System Settings → Privacy & Security → Open Anyway**.

@@ -8,6 +8,18 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Added
 
+- **New ways to install, each of them one line in a terminal:**
+  - on Windows, macOS and Linux a script takes the newest file for your system, checks it against the sums of the release and
+    installs it for your user. The same line brings a newer version later, and waits until an open app is closed;
+  - with Python 3.11 or newer, `uv tool install workroom` (or pipx, or pip). It gives two commands: `workroom` for the terminal
+    and `workroom-agent` for the window. What the app's own servers run on is downloaded at the first start, with its progress
+    and any trouble shown in Settings → MCP;
+  - a `.deb` for Debian 12, Ubuntu 22.04 and later, with its place in the menu and the libraries it needs;
+  - a container, where the agent has the folder you give it and nothing else of your computer. The chats open in the terminal,
+    or with `serve` the whole window in your browser, for Intel and ARM.
+- A copy that was installed by a command is told of a newer version with that very command, ready to copy.
+- On Linux too Settings → About puts the app into the applications menu.
+
 - **The files of a project in a tab above the chat**: its folders on the left, the open file beside them at full width. A file
   is found by a part of its name, the arrow keys walk the folders, and what the chat has made or changed is marked. The frame
   button in the “Files” panel opens it; with “Open files in a tab” in Settings → Appearance a file named in an answer opens
@@ -21,6 +33,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Fixed
 
+- **The first start after installing or updating a ready build is several times quicker.** Python compiled all its packages
+  anew each time on Windows, and its own library at every start of the AppImage and of an app on a Mac.
 - **The console of a new chat answers before the first message.** Only the first new chat's did: in every next one the
   commands ran and nothing was seen of them, for what they said went to the console of the chat before. A chat without a project
   has its console in the temporary folder it will work in, not in your home folder, so the agent finds what your commands
@@ -36,6 +50,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 - A folder with more than 500 files says how many more there are, and `10.jpg` comes after `2.jpg`.
 - In Arabic the size of a file had its unit before the number, as if one read “MB 1.5”.
 - The first screen in a terminal began with “Nothing found. Try another word” for the moment until the servers were known.
+- On Linux a missing library is named with the command for that very system: Fedora, Arch and openSUSE as well as Debian and
+  Ubuntu. `workroom-agent --quit` ends an app that a terminal has started also where no window can open.
 
 ## [0.13.0] - 2026-12-30
 

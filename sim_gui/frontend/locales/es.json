@@ -4252,7 +4252,7 @@
   "updateChecking": "Comprobando…",
   "updateAvailable": "Salió Workroom Agent {version}",
   "updateCurrent": "Tienes {version}",
-  "updateByCommand": "Tienes la {version}. Cierra la aplicación, también su icono del área de notificación, y escribe en una terminal:",
+  "updateByCommand": "Tienes la {version}. Cierra la aplicación, también su icono del área de notificación, y escribe en un terminal:",
   "updateCopyCommand": "Copiar el comando",
   "updateLatest": "Tienes la última versión ({version})",
   "updateFailed": "No se pudo comprobar: {error}",
@@ -6351,9 +6351,9 @@
   "pathWanted": "Indica la ruta: {what}",
   "pathWantedFile": "Indica la ruta del archivo",
   "pathWantedFolder": "Indica la ruta de la carpeta",
-  "consoleOpensNothing": "Desde la terminal no se puede abrir: {what}",
-  "chatDeletedElsewhere": "Este chat se eliminó desde otra ventana o desde la terminal",
-  "consoleHoldsIt": "Workroom Agent está trabajando en una terminal y no se encontró un navegador para mostrar su ventana. La ventana se abrirá cuando el agente termine allí.",
+  "consoleOpensNothing": "Desde el terminal no se puede abrir: {what}",
+  "chatDeletedElsewhere": "Este chat se eliminó desde otra ventana o desde el terminal",
+  "consoleHoldsIt": "Workroom Agent está trabajando en un terminal y no se encontró un navegador para mostrar su ventana. La ventana se abrirá cuando el agente termine allí.",
   "countPlaces": {
     "one": "lugar",
     "other": "lugares"
