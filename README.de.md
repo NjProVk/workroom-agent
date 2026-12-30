@@ -261,7 +261,7 @@ Startfertige Pakete finden Sie auf der **[Releases-Seite](https://github.com/NjP
 | Windows, ohne Installation | `WorkroomAgent-<version>-windows-x64-portable.zip` | An einem beliebigen Ort entpacken und `Workroom Agent.exe` starten. |
 | macOS 13+ (Apple Silicon / Intel) | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | *Workroom Agent* in den Ordner „Programme“ ziehen. |
 | Linux x64 | `WorkroomAgent-<version>-linux-x64.AppImage` | Mit `chmod +x` ausführbar machen und starten. |
-| Linux x64, Ordner | `WorkroomAgent-<version>-linux-x64.tar.xz` | Entpacken und `./workroom-agent` starten. `./install-desktop-entry.sh` fügt die App zum Menü und `workroom` zum Terminal hinzu. |
+| Linux x64, Ordner | `WorkroomAgent-<version>-linux-x64.tar.gz` | Entpacken und `./workroom-agent` starten. `./install-desktop-entry.sh` fügt die App zum Menü und `workroom` zum Terminal hinzu. |
 | Beliebiges System, kleines Paket | `WorkroomAgent-<version>-source.zip` | Etwa 7 MB. Benötigt Python 3.11+. Entpacken, dann im Ordner `app/` des Archivs erst `setup`, dann `start` ausführen. |
 
 Die Datei `SHA256SUMS.txt` neben den Paketen enthält alle Prüfsummen. Die Pakete sind noch nicht signiert. Windows kann *Der Computer wurde durch Windows geschützt* anzeigen (**Weitere Informationen → Trotzdem ausführen**). Unter macOS klicken Sie beim ersten Start mit der rechten Maustaste auf die App und wählen **Öffnen**.

@@ -261,7 +261,7 @@ English، العربية، বাংলা، Deutsch، Español، Français، �
 | Windows، بغیر انسٹال کیے | `WorkroomAgent-<version>-windows-x64-portable.zip` | کہیں بھی فائلیں نکالیں اور `Workroom Agent.exe` چلائیں۔ |
 | macOS 13+ (Apple silicon / Intel) | `WorkroomAgent-<version>-macos-arm64.dmg` / `-macos-x64.dmg` | *Workroom Agent* کو Applications میں کھینچیں۔ |
 | Linux x64 | `WorkroomAgent-<version>-linux-x64.AppImage` | `chmod +x` سے چلانے کی اجازت دیں اور فائل چلائیں۔ |
-| Linux x64، فولڈر | `WorkroomAgent-<version>-linux-x64.tar.xz` | فائلیں نکالیں اور `./workroom-agent` چلائیں۔ `./install-desktop-entry.sh` ایپ کو مینو میں اور `workroom` کو آپ کے ٹرمینل میں شامل کرتا ہے۔ |
+| Linux x64، فولڈر | `WorkroomAgent-<version>-linux-x64.tar.gz` | فائلیں نکالیں اور `./workroom-agent` چلائیں۔ `./install-desktop-entry.sh` ایپ کو مینو میں اور `workroom` کو آپ کے ٹرمینل میں شامل کرتا ہے۔ |
 | کوئی بھی نظام، ہلکا بلڈ | `WorkroomAgent-<version>-source.zip` | تقریباً 7 MB۔ Python 3.11+ چاہیے۔ پیکیج کھول کر اس کے `app/` فولڈر میں پہلے `setup` پھر `start` چلائیں۔ |
 
 ساتھ موجود `SHA256SUMS.txt` میں ہر فائل کا چیک سم ہے۔ بلڈز پر ابھی دستخط نہیں ہیں۔ Windows پیغام *Windows protected your PC* دکھا سکتا ہے (**More info → Run anyway**)۔ macOS پر پہلی بار ایپ پر دائیں کلک کرکے **Open** منتخب کریں۔
