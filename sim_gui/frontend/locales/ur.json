@@ -1046,6 +1046,7 @@
   "mcpStatus_disabled": "غیر فعال",
   "mcpStatus_unknown": "ابھی شروع نہیں ہوا",
   "mcpStatus_installing": "انسٹال ہو رہا ہے",
+  "mcpStatus_missing": "انسٹال نہیں ہوا",
   "mcpNotInstalled": "سرور جس پر چلتا ہے، وہ ڈاؤن لوڈ نہیں ہو سکا۔",
   "mcpInstallAgain": "دوبارہ کوشش کریں",
   "mcpOwned": "ایجنٹ نے بنایا",

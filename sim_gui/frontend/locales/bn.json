@@ -1046,6 +1046,7 @@
   "mcpStatus_disabled": "বন্ধ",
   "mcpStatus_unknown": "এখনও চালু হয়নি",
   "mcpStatus_installing": "ইনস্টল হচ্ছে",
+  "mcpStatus_missing": "ইনস্টল হয়নি",
   "mcpNotInstalled": "সার্ভার যা দিয়ে চলে, তা ডাউনলোড করা যায়নি।",
   "mcpInstallAgain": "আবার চেষ্টা করুন",
   "mcpOwned": "এজেন্ট তৈরি করেছে",

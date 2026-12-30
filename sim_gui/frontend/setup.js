@@ -337,15 +337,16 @@ window.SetupWizard = (function setupWizard() {
       document.getElementById("update-banner")?.remove();
       const node = document.createElement("div");
       node.id = "update-banner";
-      node.className = "update-banner";
+      node.className = `update-banner${found.command ? " typed" : ""}`;
       node.setAttribute("role", "status");
       node.innerHTML = `${icon("spark")}<span><strong>${escape(t("updateAvailable").replace("{version}", found.version))}</strong>` +
-        (found.command ? `<small>${escape(t("updateByCommand").replace("{version}", found.current))}</small><code dir="ltr">${escape(found.command)}</code></span>`
-          : `<small>${escape(t("updateCurrent").replace("{version}", found.current))}</small></span>`) +
-        `<button class="btn" data-action="update-notes" data-url="${escape(found.page)}">${escape(t("updateNotes"))}</button>` +
+        `<small>${escape(t(found.command ? "updateByCommand" : "updateCurrent").replace("{version}", found.current))}</small></span>` +
+        // A long one goes on after a slash, not in the middle of a word.
+        (found.command ? `<code dir="ltr">${escape(found.command).replace(/\/(?=[^/])/g, "/<wbr>")}</code>` : "") +
+        `<div><button class="btn" data-action="update-notes" data-url="${escape(found.page)}">${escape(t("updateNotes"))}</button>` +
         (found.command ? `<button class="btn primary" data-action="update-copy" data-command="${escape(found.command)}">${icon("copy")}${escape(t("updateCopyCommand"))}</button>`
           : `<button class="btn primary" data-action="update-install">${icon("arrow-up-right")}${escape(t(found.install ? "updateInstall" : "updateDownload"))}</button>`) +
-        `<button class="icon-button small" data-action="update-skip" data-version="${escape(found.version)}" title="${escape(t("updateSkip"))}" aria-label="${escape(t("updateSkip"))}">${icon("close")}</button>`;
+        `</div><button class="icon-button small" data-action="update-skip" data-version="${escape(found.version)}" title="${escape(t("updateSkip"))}" aria-label="${escape(t("updateSkip"))}">${icon("close")}</button>`;
       document.body.append(node);
     }
     async function install() {

@@ -1038,6 +1038,7 @@
   "mcpStatus_disabled": "꺼짐",
   "mcpStatus_unknown": "아직 시작되지 않음",
   "mcpStatus_installing": "설치 중",
+  "mcpStatus_missing": "설치되지 않음",
   "mcpNotInstalled": "서버 실행에 필요한 것을 내려받지 못했습니다.",
   "mcpInstallAgain": "다시 시도",
   "mcpOwned": "에이전트가 생성함",

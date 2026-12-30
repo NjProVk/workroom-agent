@@ -171,6 +171,18 @@ def test_a_build_has_it_beside_the_app_and_a_checkout_inside(copy, tmp_path, mon
         assert command.program() == tmp_path / "bin" / ("workroom" + ending)
 
 
+def test_a_deb_has_its_command_and_its_place_in_the_menu_from_the_system(copy, tmp_path, monkeypatch):
+    from sim_gui.services import updates
+    from sim_gui.services.settings import Settings
+    built = copy.parent / "bin" / ("workroom.exe" if os.name == "nt" else "workroom")
+    built.parent.mkdir(exist_ok=True)
+    built.write_text("")
+    for kind, own in (("portable", built), ("deb", None)):
+        monkeypatch.setattr(command, "bundle", lambda kind=kind: {"kind": kind})
+        monkeypatch.setattr(updates, "bundle", lambda kind=kind: {"kind": kind})
+        assert command.program() == own and bool(Settings(tmp_path / "data").public()["can_make_shortcut"]) is bool(own)
+
+
 @pytest.mark.parametrize("place", ["private/var/folders/x/AppTranslocation/7F-2/d", "Volumes/Workroom Agent"])
 def test_a_mac_app_that_was_not_moved_out_of_its_image_offers_no_command(copy, tmp_path, monkeypatch, place):
     resources = tmp_path / place / "Workroom Agent.app" / "Contents" / "Resources"

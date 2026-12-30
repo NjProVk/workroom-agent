@@ -1038,6 +1038,7 @@
   "mcpStatus_disabled": "Đã tắt",
   "mcpStatus_unknown": "Chưa khởi động",
   "mcpStatus_installing": "Đang cài đặt",
+  "mcpStatus_missing": "Chưa cài đặt",
   "mcpNotInstalled": "Không tải được những gì máy chủ cần để chạy.",
   "mcpInstallAgain": "Thử lại",
   "mcpOwned": "do tác nhân tạo",

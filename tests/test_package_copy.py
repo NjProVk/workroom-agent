@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import time
@@ -11,6 +12,8 @@ from types import SimpleNamespace
 import pytest
 
 from agent_sim.core import bundled_servers, own_files, server_packages
+from sim_gui import launch
+from sim_gui.services import shortcut
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -53,6 +56,45 @@ def test_a_build_that_the_line_has_installed_names_the_line_again(tmp_path, monk
 
 def test_a_checkout_is_no_package():
     assert own_files.installer() == "" and own_files.upgrade() == "" and own_files.start() == [str(ROOT / "main.py")]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Only there does a terminal wait for a program with a window, and take it along")
+def test_the_window_is_no_child_of_the_terminal_it_is_opened_from(monkeypatch):
+    begun, here = [], []
+    monkeypatch.setattr(subprocess, "Popen", lambda command, **about: begun.append((command, about)))
+    monkeypatch.setattr(launch, "main", lambda words: here.append(words) or 7)
+    monkeypatch.setattr(sys, "argv", ["workroom-agent", "--project", "D:/my shop"])
+    assert launch.window() == 0 and here == []
+    [(command, about)] = begun
+    assert Path(command[0]).name == "pythonw.exe" and command[1:] == [*own_files.start(), "--project", "D:/my shop"]
+    assert about["creationflags"] & subprocess.DETACHED_PROCESS and about["cwd"] == Path.home()  # not a folder somebody will want to delete
+    for words in (["--help"], ["--server"], ["--quit", "--data-dir", "x"], ["--cli"], ["--terminal", "chats"]):  # these speak to the terminal
+        monkeypatch.setattr(sys, "argv", ["workroom-agent", *words])
+        assert launch.window() == 7 and here.pop() == words and len(begun) == 1
+
+
+def test_linux_gets_a_place_in_its_menu(tmp_path, monkeypatch):
+    from PySide6.QtGui import QIcon, QPixmap
+    from PySide6.QtWidgets import QApplication
+    application = QApplication.instance() or QApplication([])  # noqa: F841
+    pixmap = QPixmap(64, 64)
+    pixmap.fill()
+    monkeypatch.setattr(shortcut, "own_image", lambda: None)
+    monkeypatch.setattr(shortcut.sys, "executable", "/home/o leh/.local/uv $tools/bin/python")
+    monkeypatch.setattr(shortcut.own_files, "start", lambda: ["-P", "-m", "sim_gui"])
+    [made] = shortcut.make_menu_entry(QIcon(pixmap), tmp_path)
+    entry = Path(made)
+    assert entry == tmp_path / "applications/workroom-agent.desktop"
+    rows = dict(line.split("=", 1) for line in entry.read_text(encoding="utf-8").splitlines() if "=" in line)
+    assert rows["Exec"] == r'"/home/o leh/.local/uv \\$tools/bin/python" -P -m sim_gui' and Path(rows["Icon"]).is_file()
+    if check := shutil.which("desktop-file-validate"):
+        said = subprocess.run([check, str(entry)], capture_output=True, text=True, timeout=30)
+        assert said.returncode == 0, said.stdout
+
+
+def test_words_of_a_command_are_marked_as_a_menu_entry_has_them():
+    assert [shortcut.as_entry(word) for word in ("/usr/bin/python3", "a b", "100%", 'say "hi"', "back\\slash")] == \
+        ["/usr/bin/python3", '"a b"', "100%%", r'"say \\"hi\\""', r'"back\\\\slash"']
 
 
 def test_the_module_starts_the_same_app(tmp_path):

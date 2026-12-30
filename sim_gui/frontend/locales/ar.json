@@ -1078,6 +1078,7 @@
   "mcpStatus_disabled": "معطّل",
   "mcpStatus_unknown": "لم يبدأ بعد",
   "mcpStatus_installing": "قيد التثبيت",
+  "mcpStatus_missing": "غير مثبّت",
   "mcpNotInstalled": "تعذّر تنزيل ما يعمل عليه الخادم.",
   "mcpInstallAgain": "إعادة المحاولة",
   "mcpOwned": "أنشأه الوكيل",

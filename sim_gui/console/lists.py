@@ -576,7 +576,8 @@ class Servers(Things):
 
     def line(self, one: Row, room: int) -> list:
         if one.data.get("coming"):
-            return self.pair(one, room, self.words("mcpStatus_installing"), "y")
+            missing = bool((self.data.get("own_servers") or {}).get("trouble"))
+            return self.pair(one, room, self.words("mcpStatus_missing" if missing else "mcpStatus_installing"), "r" if missing else "y")
         known = ((self.data.get("tools") or {}).get("mcp") or {}).get(one.key) or {}
         return self.pair(one, room, self.words("settingOn") if self.on(one) else self.words("settingOff"), "g" if self.on(one) else "d", self.words.count("toolsAvailable", len(known["tools"])) if known.get("tools") else "")
 

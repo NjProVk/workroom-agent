@@ -1062,6 +1062,7 @@
   "mcpStatus_disabled": "Отключён",
   "mcpStatus_unknown": "Ещё не запускался",
   "mcpStatus_installing": "Устанавливается",
+  "mcpStatus_missing": "Не установлен",
   "mcpNotInstalled": "Не удалось скачать то, на чём работает сервер.",
   "mcpInstallAgain": "Попробовать ещё раз",
   "mcpOwned": "создан агентом",

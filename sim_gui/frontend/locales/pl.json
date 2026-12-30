@@ -1062,6 +1062,7 @@
   "mcpStatus_disabled": "Wyłączono",
   "mcpStatus_unknown": "Jeszcze nie uruchomiono",
   "mcpStatus_installing": "Instalowanie",
+  "mcpStatus_missing": "Nie zainstalowano",
   "mcpNotInstalled": "Nie udało się pobrać tego, czego serwer potrzebuje do działania.",
   "mcpInstallAgain": "Spróbuj ponownie",
   "mcpOwned": "utworzony przez agenta",

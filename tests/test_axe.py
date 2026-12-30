@@ -338,6 +338,28 @@ def test_the_pages_of_settings(page, theme, seen):  # noqa: F811
 
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
+def test_a_copy_that_a_command_has_installed(page, theme, seen):  # noqa: F811
+    """Its own servers on their way and not come, the shortcut of each system, and the command that updates it."""
+    from test_package_page import UPDATE, servers
+    dress(page, theme)
+    walk = Walk(page)
+    page.locator('.sidebar [data-action="settings"]').click()
+    page.locator('#settings-nav-tabs [data-tab="mcp"]').click()
+    servers(page, ["network", "browser"], told=True)
+    walk.look("package: servers on their way")
+    servers(page, ["network", "browser"], "ERROR: No matching distribution")
+    walk.look("package: servers that did not come")
+    for system in ("mac", "linux"):
+        page.evaluate("(system) => { const f = window.__fixture; f.settings.can_make_shortcut = system; f.send('settings', f.settings); }", system)
+        page.locator('#settings-nav-tabs [data-tab="mcp"]').click()
+        page.locator('#settings-nav-tabs [data-tab="about"]').click()
+        walk.look(f"package: the shortcut on {system}")
+    page.evaluate(UPDATE)
+    walk.look("package: the command that updates it")
+    seen.setdefault("package", set()).update(walk.settle(theme))
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
 def test_the_forms_of_settings(page, theme, seen):  # noqa: F811
     """What a page of Settings shows once something in it is pressed: a list to choose from, a form, a mistake, what a check came to."""
     dress(page, theme)

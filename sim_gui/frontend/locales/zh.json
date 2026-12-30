@@ -1038,6 +1038,7 @@
   "mcpStatus_disabled": "已禁用",
   "mcpStatus_unknown": "尚未启动",
   "mcpStatus_installing": "正在安装",
+  "mcpStatus_missing": "未安装",
   "mcpNotInstalled": "无法下载服务器运行所需的内容。",
   "mcpInstallAgain": "重试",
   "mcpOwned": "由智能体创建",

@@ -1062,6 +1062,7 @@
   "mcpStatus_disabled": "Вимкнено",
   "mcpStatus_unknown": "Ще не запущено",
   "mcpStatus_installing": "Встановлюється",
+  "mcpStatus_missing": "Не встановлено",
   "mcpNotInstalled": "Не вдалося завантажити те, на чому працює сервер.",
   "mcpInstallAgain": "Спробувати ще раз",
   "mcpOwned": "створено агентом",

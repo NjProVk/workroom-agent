@@ -1046,6 +1046,7 @@
   "mcpStatus_disabled": "बंद",
   "mcpStatus_unknown": "अभी शुरू नहीं हुआ",
   "mcpStatus_installing": "इंस्टॉल हो रहा है",
+  "mcpStatus_missing": "इंस्टॉल नहीं हुआ",
   "mcpNotInstalled": "सर्वर जिस पर चलता है, वह डाउनलोड नहीं हो सका।",
   "mcpInstallAgain": "फिर कोशिश करें",
   "mcpOwned": "एजेंट ने बनाया",

@@ -17,6 +17,10 @@ def servers(page, coming, trouble="", told=True):  # noqa: F811
     page.evaluate(CATALOG, {"coming": coming, "trouble": trouble, "told": told})
 
 
+UPDATE = """() => window.__fixture.send("update", { available: true, version: "0.15.0", current: "0.14.0", page: "https://github.com/NjProVk/workroom-agent/releases/tag/v0.15.0", notes: "", install: false,
+  command: "curl -fsSL https://github.com/NjProVk/workroom-agent/releases/latest/download/install.sh | sh" })"""
+
+
 def calls(page, method):  # noqa: F811
     return [call["args"] for call in page.evaluate("window.__fixture.calls") if call["method"] == method]
 
@@ -30,7 +34,9 @@ def test_a_server_on_its_way_says_so_and_one_that_did_not_come_why(page):  # noq
     expect(network.locator(".mcp-tools-load")).to_have_count(0)  # it has nothing to ask yet
     expect(browser.locator(".mcp-tools-load")).to_be_visible()
     servers(page, ["network"], "ERROR: No matching distribution")
-    expect(network.locator(".mcp-error")).to_contain_text("Не удалось скачать то, на чём работает сервер. ERROR: No matching distribution")
+    expect(network.locator("header small")).to_contain_text("Не установлен")
+    expect(network.locator(".mcp-error strong")).to_have_text("Не удалось скачать то, на чём работает сервер.")
+    expect(network.locator(".mcp-error code")).to_have_text("ERROR: No matching distribution")
     network.locator('[data-action="own-servers-again"]').click()
     page.wait_for_function("() => window.__fixture.calls.some((call) => call.method === 'own_servers_again')")
     servers(page, [])
@@ -40,12 +46,17 @@ def test_a_server_on_its_way_says_so_and_one_that_did_not_come_why(page):  # noq
 
 
 def test_the_command_that_updates_the_app_is_there_to_copy(page):  # noqa: F811
-    page.evaluate("""() => window.__fixture.send("update", { available: true, version: "0.15.0", current: "0.14.0", page: "https://github.com/NjProVk/workroom-agent/releases/tag/v0.15.0", notes: "", install: false, command: "uv tool upgrade workroom" })""")
+    page.evaluate(UPDATE)
     banner = page.locator("#update-banner")
     expect(banner).to_contain_text("Вышел Workroom Agent 0.15.0")
-    expect(banner).to_contain_text("У тебя 0.14.0. Чтобы обновить, введи в терминале:")
-    expect(banner.locator("code")).to_have_text("uv tool upgrade workroom")
+    expect(banner).to_contain_text("У тебя 0.14.0. Закрой приложение, и его значок в трее тоже, потом введи в терминале:")
+    command = "curl -fsSL https://github.com/NjProVk/workroom-agent/releases/latest/download/install.sh | sh"
+    expect(banner.locator("code")).to_have_text(command)
     expect(banner.locator('[data-action="update-install"]')).to_have_count(0)
     banner.locator('[data-action="update-copy"]').click()
     expect(page.locator(".toast").last).to_contain_text("Скопировано")
-    assert calls(page, "copy") == [{"text": "uv tool upgrade workroom"}]
+    assert calls(page, "copy") == [{"text": command}]
+    # In a narrow window as well the command has a line of its own, and goes on after a slash.
+    page.set_viewport_size({"width": 460, "height": 900})
+    lines = banner.locator("code").evaluate("(node) => { const words = [...node.childNodes].filter((one) => one.nodeType === 3), lines = {}; for (const one of words) { const range = document.createRange(); range.selectNode(one); for (const box of range.getClientRects()) (lines[Math.round(box.top)] ||= []).push(one.data); } return Object.values(lines).map((line) => line.join('')); }")
+    assert len(lines) == 2 and lines[0].endswith("/") and "".join(lines) == command

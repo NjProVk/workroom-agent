@@ -144,6 +144,37 @@ def test_what_qt_ends_with_is_told_apart(before, words):
     assert ("sudo apt install" in said.stderr) is ("screen" not in words) and launch.own("--cli") in said.stderr
 
 
+def test_where_there_is_no_browser_a_package_names_the_window_it_can_have(told, monkeypatch):
+    """The package for PyPI leaves the built-in window out: 200 MB more, for the few who have neither Chrome nor Edge."""
+    monkeypatch.setattr(launch.own_files, "with_window", lambda: "uv tool install 'workroom[window]'")
+    code, words = told(screen=":0", error=ModuleNotFoundError("No module named 'PySide6.QtWebEngineWidgets'", name="PySide6.QtWebEngineWidgets"))
+    assert code == 1 and "Google Chrome, Chromium or Microsoft Edge" in words and "uv tool install 'workroom[window]'" in words and "\n  workroom" in words
+
+
+def test_the_installer_asks_which_libraries_are_missing(told, monkeypatch):
+    monkeypatch.setattr(launch.platform, "freedesktop_os_release", lambda: {"ID": "fedora"})
+    monkeypatch.setattr("sim_gui.services.browsers.find_browser", lambda: None)
+    seen = []
+
+    def missing(window):
+        seen.append(window)
+        raise ImportError("libGL.so.1: cannot open shared object file: No such file or directory")
+    monkeypatch.setattr(launch, "libraries", missing)
+    code, words = told("--libraries", screen=":0")
+    assert code == 1 and "mesa-libGL" in words and "nss " in words
+    code, words = told("--libraries")  # nobody opens a window there: only what serves a terminal is asked for
+    assert code == 1 and "sudo dnf install glib2\n" in words and seen == [True, False]
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="only there do they come from the system")
+def test_the_libraries_are_looked_for_as_qt_does(monkeypatch):
+    import ctypes
+    assert launch.libraries(False) == 0
+    monkeypatch.setattr(ctypes, "CDLL", lambda path: (_ for _ in ()).throw(OSError("libxcb-cursor.so.0: cannot open shared object file")) if path.endswith("platforms/libqxcb.so") else None)
+    with pytest.raises(ImportError, match="libxcb-cursor"):
+        launch.libraries(True)
+
+
 def test_missing_packages_are_named_with_the_setup_that_brings_them(told):
     code, words = told(screen=":0", error=ModuleNotFoundError("No module named 'PySide6'", name="PySide6"))
     assert code == 1 and "PySide6" in words and launch.setup() in words and launch.own("--cli") in words
