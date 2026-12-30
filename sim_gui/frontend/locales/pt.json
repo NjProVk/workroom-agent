@@ -722,6 +722,7 @@
   "lookNow": "Depois",
   "lookGone": "O arquivo foi excluído.",
   "lookLost": "A versão anterior não foi guardada: não há com o que comparar.",
+  "lookBroken": "O navegador não consegue mostrar isto: o arquivo está danificado ou em um formato que ele não conhece.",
   "lookArray": "Array do NumPy",
   "lookSingle": "um único número",
   "lookRange": "de {low} a {high}",

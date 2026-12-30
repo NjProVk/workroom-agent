@@ -5,7 +5,7 @@ window.FilesPage = (() => {
   const AGAIN = 4000; // milliseconds: folders read longer ago are read again when the tab is looked at
   const ROWS = 500, MORE = 2000; // of a long folder: how many at first, and at each press after
 
-  function create({ state, rpc, t, escape, icon, filled, fileSize, look, locks, panelEmpty, setMarkup, project, projectArgs, folderName, changesOf }) {
+  function create({ state, rpc, t, escape, icon, filled, fileSize, look, locks, panelEmpty, setMarkup, project, projectArgs, changesOf }) {
     const places = new Map(); // project -> what is open in it, for as long as the app is
     let root = null, place = null, typing = 0, looked = false;
     const fresh = (name) => ({ project: name, rows: new Map(), open: new Set([""]), path: "", file: null, line: 0, found: null, words: "", error: "", made: "", at: 0, turn: 0, most: new Map() });
@@ -174,6 +174,7 @@ window.FilesPage = (() => {
       if (place?.project !== now) {
         place = places.get(now) || fresh(now);
         places.set(now, place);
+        look.forget(place.file);
         node.querySelector(".files-find").value = place.words;
         for (const part of node.querySelectorAll(".files-list, .files-file")) part._markup = null;
         drawList();
@@ -207,8 +208,7 @@ window.FilesPage = (() => {
       } else if (action === "files-more") {
         place.most.set(data.path, (place.most.get(data.path) || ROWS) + MORE);
         await read(data.path);
-      }
-      else if (action === "files-file") await choose(data.path);
+      } else if (action === "files-file") await choose(data.path);
       else if (action === "files-refresh") {
         await readAll();
         if (place.path) await openFile(place.path, 0, true);

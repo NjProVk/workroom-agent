@@ -717,6 +717,7 @@
   "lookNow": "之后",
   "lookGone": "文件已删除。",
   "lookLost": "之前的版本没有保留，无法比较。",
+  "lookBroken": "浏览器无法显示：文件已损坏，或是它不认识的格式。",
   "lookArray": "NumPy 数组",
   "lookSingle": "单个数字",
   "lookRange": "{low} 到 {high}",

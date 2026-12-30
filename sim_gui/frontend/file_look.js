@@ -13,24 +13,23 @@ window.FileLook = (() => {
   function Pieces({ escape, icon, filled }) {
     const held = new Map(); // the button -> what is not drawn yet
     let count = 0;
-    const words = ({ total, shown }) => escape(filled("tableMore", { count: total - shown }));
+    const words = (left) => escape(filled("tableMore", { count: left }));
     /* The button after the first piece of `total` rows; "" when there are no others. draw(from, to): the markup of these. */
-    function rest(total, shown, step, draw) {
-      if (total <= shown) return "";
-      const id = "p" + ++count, one = { total, shown, step, draw };
-      held.set(id, one);
+    function rest(total, first, step, draw) {
+      if (total <= first) return "";
+      const id = "p" + ++count;
+      held.set(id, { total, step, draw });
       if (held.size > KEPT) held.delete(held.keys().next().value);
-      return `<button type="button" class="look-more" data-action="look-more" data-piece="${id}">${icon("chevron-down")}<span>${words(one)}</span></button>`;
+      return `<button type="button" class="look-more" data-action="look-more" data-piece="${id}">${icon("chevron-down")}<span>${words(total - first)}</span></button>`;
     }
     /* upTo: this row is wanted now. */
     function more(button, upTo = 0) {
       const one = held.get(button?.dataset.piece), before = button?.previousElementSibling;
       if (!one || !before) return;
-      const to = Math.max(one.shown + one.step, upTo);
-      (before.tBodies?.[0] || before).insertAdjacentHTML("beforeend", one.draw(one.shown, to));
-      one.shown = to;
+      const into = before.tBodies?.[0] || before, from = into.childElementCount, to = Math.max(from + one.step, upTo);
+      into.insertAdjacentHTML("beforeend", one.draw(from, to));
       if (to < one.total) {
-        button.querySelector("span").innerHTML = words(one);
+        button.querySelector("span").innerHTML = words(one.total - to);
         seen.observe(button);
         return;
       }
@@ -110,7 +109,7 @@ window.FileLook = (() => {
         file.side = "";
         if (file.content && (file.was || file.now)) file.side = "picture";
         else if (file.content && TableView.named(file.path)) {
-          file.table = file.whole ? tables.whole(file.path, file.content) : tables.change(file.path, file.content, file.head);
+          file.table = file.whole ? tables.whole(file.path, file.content, file.cut) : tables.change(file.path, file.content, file.head);
           if (file.table) file.side = "table";
         }
         if (file.side) {
@@ -129,8 +128,16 @@ window.FileLook = (() => {
       const button = (plain, label) => `<button type="button" data-action="look-side" data-look="${file.look}"${plain ? ' data-text="1"' : ""} aria-pressed="${asText === plain}">${escape(t(label))}</button>`;
       return `<span class="look-switch" role="group" aria-label="${escape(t("lookAs"))}">${button(false, kind === "table" ? "lookTable" : "lookPicture")}${button(true, "lookText")}</span>`;
     }
-    /* What stands under the head: the file, or why there is nothing to see. told: the head says how large the file is. */
+    /* What stands under the head: the file, or why there is nothing to see. told: the head says how large the file is.
+       It is made once, for a long file is long to make, and news of other files have the page drawn many times a minute. */
     function body(file, told = true) {
+      const key = [asText, told, document.documentElement.lang].join();
+      if (file.drawn?.key !== key) file.drawn = { key, html: made(file, told) };
+      return file.drawn.html;
+    }
+    /* On another page than before: its buttons may be known no more. */
+    const forget = (file) => { if (file) file.drawn = file.side = undefined; };
+    function made(file, told) {
       if (file.closed) return panelEmpty("lock", t("lookClosed"), "");
       const cut = file.cut ? note(filled("fileCut", { shown: fileSize(new Blob([file.content]).size), size: fileSize(file.size) }), " cut") : "";
       if (other(file)) return `${cut}<div class="look-view" data-look="${file.look}">${side(file)}</div>`;
@@ -180,7 +187,11 @@ window.FileLook = (() => {
       facts.dataset.sized = "1";
       facts.textContent = Way.dots(...[Way.ltr(`${width} × ${height}`), facts.textContent].filter(Boolean));
     }, true);
-    return { iconOf, sized, sizes, counts, body, switcher, again, settle, handle, lineOf };
+    document.addEventListener("error", ({ target }) => {
+      const box = target.closest?.(".look-side .chat-media");
+      if (box) box.outerHTML = `<div class="look-told">${icon("image")}<span>${escape(t("lookBroken"))}</span></div>`;
+    }, true);
+    return { iconOf, sized, sizes, counts, body, forget, switcher, again, settle, handle, lineOf };
   }
   return { create };
 })();

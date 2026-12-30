@@ -717,6 +717,7 @@
   "lookNow": "Sau",
   "lookGone": "Tệp đã bị xóa.",
   "lookLost": "Phiên bản trước không được giữ lại nên không có gì để so sánh.",
+  "lookBroken": "Trình duyệt không thể hiển thị: tệp bị hỏng hoặc ở định dạng mà nó không biết.",
   "lookArray": "Mảng NumPy",
   "lookSingle": "một số duy nhất",
   "lookRange": "{low} đến {high}",

@@ -69,10 +69,11 @@ window.TableView = (() => {
       const numbers = Array.from({ length: width }, (_one, column) => mostly(there, column, (cell) => NUMBER.test(cell.trim())));
       return { head, rows, width, numbers, ...more };
     }
-    /* A whole file. null: it cannot be read as a table. */
-    function whole(path, text) {
+    /* A whole file; cut: its beginning, which may end inside of a cell. null: it cannot be read as a table. */
+    function whole(path, text, cut = false) {
       const { rows, closed } = read(text, signOf(path, text));
-      if (!closed || !rows.length) return null;
+      if (!closed && cut) rows.pop();
+      if (!closed && !cut || !rows.length) return null;
       const made = table(rows[0].cells, rows.slice(1));
       return made.head ? made : table(null, rows);
     }

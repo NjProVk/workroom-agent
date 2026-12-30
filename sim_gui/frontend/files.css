@@ -60,6 +60,10 @@
   color: var(--muted);
   font-size: calc(12px * var(--text-scale, 1));
 }
+.look-told span {
+  max-width: 46ch;
+  text-align: center;
+}
 .look-told svg {
   width: 24px;
   height: 24px;

@@ -726,6 +726,7 @@
   "lookNow": "Po",
   "lookGone": "Plik został usunięty.",
   "lookLost": "Poprzednia wersja nie została zachowana, nie ma z czym porównać.",
+  "lookBroken": "Przeglądarka nie może tego pokazać: plik jest uszkodzony albo w formacie, którego nie zna.",
   "lookArray": "Tablica NumPy",
   "lookSingle": "jedna liczba",
   "lookRange": "od {low} do {high}",

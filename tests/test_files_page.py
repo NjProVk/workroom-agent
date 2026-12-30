@@ -141,6 +141,37 @@ def test_a_sound_has_its_player_and_the_rest_says_what_it_is(page):  # noqa: F81
     expect(closed.locator("img")).to_have_count(0)
 
 
+def test_what_the_browser_cannot_show_is_said(page):  # noqa: F811
+    """A clip in a coding the browser does not know, or a broken picture, was an empty frame and not a word."""
+    open_chat(page)
+    broken = "data:image/png;base64," + base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"no picture").decode()
+    give(page, {"broken.png": {"content": "", "binary": True, "old_bytes": 0, "new_bytes": 18, "now": look(broken, "broken.png", size=18)}, "clip.mp4": {"content": "", "binary": True, "old_bytes": 0, "new_bytes": 18, "now": look("data:video/mp4;base64,AAAA", "clip.mp4", "video", 18)}})
+    for path in ("broken.png", "clip.mp4"):
+        shown = open_change(page, path)
+        expect(shown.locator(".look-told")).to_contain_text("Браузер не может это показать")
+        expect(shown.locator("img, video")).to_have_count(0)
+
+
+def test_news_of_other_files_leaves_the_open_one_as_it_is(page):  # noqa: F811
+    """Each file the agent touched had the open one drawn anew, a long one line by line."""
+    open_chat(page)
+    log = "--- /dev/null\n+++ b/x\n@@ -0,0 +1,9000 @@\n" + "".join(f"+line {n}\n" for n in range(9000))
+    both = {"long.log": {"content": log, "added": 9000}, "a.py": {"content": "", "added": 1}}
+    give(page, both)
+    shown = open_change(page, "long.log")
+    expect(shown.locator(".diff-line")).to_have_count(3000)
+    page.evaluate("() => { document.querySelector('.changes-page-diff .diff-line').mark = 1; }")
+    both["a.py"]["added"] = 2
+    give(page, both)
+    expect(row(page, "a.py")).to_have_text("+2 −0")
+    assert page.evaluate("document.querySelector('.changes-page-diff .diff-line').mark") == 1
+    # Its button goes on from what is drawn, and the last piece is the end of the file.
+    shown.locator(".look-more").focus()
+    page.keyboard.press("Enter")
+    page.wait_for_function("() => document.querySelectorAll('.changes-page-diff .diff-line').length === 9001")
+    assert page.evaluate("[...document.querySelectorAll('.changes-page-diff .diff-line')].slice(2999, 3002).map((one) => one.textContent)") == ["+line 2998", "+line 2999", "+line 3000"]
+
+
 def test_what_stands_under_the_head_does_not_jump_from_file_to_file(page):  # noqa: F811
     open_chat(page)
     give(page)
@@ -484,6 +515,15 @@ def test_a_file_goes_with_the_message_from_the_tab(page):  # noqa: F811
     assert sent["attachments"] == ["bench.csv"] and sent["images"][0]["name"] == "0.jpg"
     head = base64.b64decode(sent["images"][0]["data"].split(",")[1])[:3]
     assert head == b"\xff\xd8\xff"
+
+
+def test_a_long_table_cut_inside_of_a_cell_is_a_table_still(page):  # noqa: F811
+    open_chat(page)
+    files(page)
+    page.evaluate("() => { window.__fixture.opened['bench.csv'] = { path: 'bench.csv', content: 'n,words\\n1,one\\n2,\"two\\nlines\"\\n3,\"cut he\\n', size: 9000000, cut: true }; }")
+    tab = open_files_tab(page)
+    tab.locator('[data-path="bench.csv"]').click()
+    expect(tab.locator(".data-table tbody tr")).to_have_text(["21one", "32two\nlines"])
 
 
 def test_a_folder_that_is_gone_is_said_and_the_rest_stays(page):  # noqa: F811

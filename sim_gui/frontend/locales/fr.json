@@ -722,6 +722,7 @@
   "lookNow": "Après",
   "lookGone": "Le fichier a été supprimé.",
   "lookLost": "La version précédente n’a pas été conservée : rien à comparer.",
+  "lookBroken": "Le navigateur ne peut pas l’afficher : le fichier est abîmé ou dans un format qu’il ne connaît pas.",
   "lookArray": "Tableau NumPy",
   "lookSingle": "un seul nombre",
   "lookRange": "de {low} à {high}",

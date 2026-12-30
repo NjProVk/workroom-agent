@@ -720,6 +720,7 @@
   "lookNow": "After",
   "lookGone": "The file has been deleted.",
   "lookLost": "The earlier version was not kept, so there is nothing to compare with.",
+  "lookBroken": "The browser cannot show this: the file is broken, or in a format it does not know.",
   "lookArray": "NumPy array",
   "lookSingle": "a single number",
   "lookRange": "{low} to {high}",

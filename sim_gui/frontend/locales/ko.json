@@ -717,6 +717,7 @@
   "lookNow": "이후",
   "lookGone": "파일이 삭제되었습니다.",
   "lookLost": "이전 버전이 보관되지 않아 비교할 대상이 없습니다.",
+  "lookBroken": "브라우저가 표시할 수 없습니다. 파일이 손상되었거나 알 수 없는 형식입니다.",
   "lookArray": "NumPy 배열",
   "lookSingle": "숫자 하나",
   "lookRange": "{low}~{high}",
