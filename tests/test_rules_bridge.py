@@ -187,7 +187,7 @@ def test_a_server_that_was_off_stays_off_under_its_new_name(app):
 def test_a_bundled_server_renamed_leaves_the_apps_own_to_bring_back(app, monkeypatch):
     name = "comes-along"
     for module in ("sim_gui.services.mcp", "sim_gui.services.settings"):
-        monkeypatch.setattr(module + ".bundled_servers", lambda *a: {name: {"transport": "stdio", "command": "python", "args": [], "env": {}}})
+        monkeypatch.setattr(module + ".bundled_servers", lambda *_, **__: {name: {"transport": "stdio", "command": "python", "args": [], "env": {}}})
     app.ask("mcp_config", action="save", name="mine", was=name, config={"transport": "stdio", "command": "npx", "args": [], "env": {}})
     catalog = app.settings.catalog()
     assert name in catalog["removed_mcp"] and "mine" in [row["name"] for row in catalog["mcp"]]
@@ -197,7 +197,7 @@ def test_the_apps_own_browser_is_known_under_another_name(app, monkeypatch):
     script = str(BUNDLED / "browser" / "server.py")
     own = {"browser": {"transport": "stdio", "command": "python", "args": [script], "env": {}}}
     for module in ("sim_gui.bridge", "sim_gui.services.mcp", "sim_gui.services.settings"):
-        monkeypatch.setattr(module + ".bundled_servers", lambda *a: own)
+        monkeypatch.setattr(module + ".bundled_servers", lambda *_, **__: own)
     app.settings.save({"use_mcp": True, "mcp_enabled": ["browser"]})
     app.ask("mcp_config", action="save", name="web", was="browser", config=own["browser"])
     assert [(row["name"], row["enabled"]) for row in app.settings.catalog()["mcp"] if row["browser"]] == [("web", True)]

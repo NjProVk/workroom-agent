@@ -14048,8 +14048,8 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
   padding: 8px 10px;
   border-radius: 8px;
   background: var(--code);
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: calc(12px * var(--text-scale, 1));
+  line-height: calc(1.5 * var(--line-scale, 1));
   text-align: start;
   overflow-wrap: anywhere;
 }
