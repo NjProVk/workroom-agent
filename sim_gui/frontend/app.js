@@ -1996,7 +1996,7 @@
   const changesTabButton = (scope, path = "") =>
     `<button class="icon-button small changes-tab-open" data-action="changes-tab-open" data-scope="${scope}"${path ? ` data-path="${escape(path)}"` : ""} title="${escape(t("openInTab"))}" aria-label="${escape(t("openInTab"))}">${icon("maximize")}</button>`;
   const changeLines = ChangeLines.create({ t, escape, formatNumber });
-  const fileLook = FileLook.create({ t, escape, icon, filled, formatNumber, fileSize: (size) => fileSize(size), media: chatMedia, changeLines, panelEmpty: (...of) => panelEmpty(...of) });
+  const fileLook = FileLook.create({ t, escape, icon, filled, formatNumber, fileSize: (...of) => fileSize(...of), media: chatMedia, changeLines, panelEmpty: (...of) => panelEmpty(...of) });
   const filesPage = FilesPage.create({ state, rpc, t, escape, icon, filled, fileSize: (size) => fileSize(size), look: fileLook, locks: locksPage, panelEmpty: (...of) => panelEmpty(...of), setMarkup,
     project: () => currentProject(), projectArgs: () => projectArgs(), changesOf: () => state.current?.changes?.files });
 
@@ -3134,11 +3134,13 @@
   }
   /* As much of a text as fits, up to a whole word. */
   const shortly = (text, most) => (text.length <= most ? text : (text.slice(0, text.lastIndexOf(" ", most)) || text.slice(0, most)).trimEnd() + "…");
-  function fileSize(bytes) {
+  /* "1.5 MB"; sign: "+" or "−" before it, as with the counts of lines. An Arabic unit follows its number the way Arabic is read. */
+  function fileSize(bytes, sign = "") {
     const units = [t("unitB"), t("unitKB"), t("unitMB")];
     let value = Number(bytes) || 0, unit = 0;
     while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
-    return Way.ltr(`${value.toLocaleString(state.settings.language || "en", { maximumFractionDigits: unit ? 1 : 0 })} ${units[unit]}`);
+    const number = value.toLocaleString(state.settings.language || "en", { maximumFractionDigits: unit ? 1 : 0 });
+    return Way.apart(`${sign ? Way.ltr(sign + number) : number} ${units[unit]}`);
   }
   async function addFiles(files) {
     let added = 0;

@@ -149,7 +149,20 @@ def test_what_the_browser_cannot_show_is_said(page):  # noqa: F811
     for path in ("broken.png", "clip.mp4"):
         shown = open_change(page, path)
         expect(shown.locator(".look-told")).to_contain_text("Браузер не может это показать")
-        expect(shown.locator("img, video")).to_have_count(0)
+        expect(shown.locator("img, video, figcaption")).to_have_count(0)  # nor an empty line where its size would be
+
+
+def test_in_arabic_the_unit_follows_its_number(page):  # noqa: F811
+    """It was read as "MB 1.5": the size was laid from left to right with a unit that is an Arabic word."""
+    open_chat(page)
+    setting(page, language="ar")
+    expect(page.locator("html")).to_have_attribute("dir", "rtl")
+    give(page, {"model.bin": {"content": "", "binary": True, "old_bytes": 0, "new_bytes": 408}})
+    head = open_change(page, "model.bin").locator(".changes-page-path .added")
+    expect(head).to_contain_text("بايت")
+    # From the right: the number, its sign on its left as in the counts of lines, then the word.
+    places = head.evaluate("(node) => { const text = node.firstChild, at = (sign) => { const one = document.createRange(), from = text.data.indexOf(sign); one.setStart(text, from); one.setEnd(text, from + 1); return one.getBoundingClientRect().x; }; return ['ب', '+', '4', '8'].map(at); }")
+    assert places == sorted(places)
 
 
 def test_news_of_other_files_leaves_the_open_one_as_it_is(page):  # noqa: F811

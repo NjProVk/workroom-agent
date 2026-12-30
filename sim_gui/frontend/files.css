@@ -63,6 +63,7 @@
 .look-told span {
   max-width: 46ch;
   text-align: center;
+  text-wrap: balance;
 }
 .look-told svg {
   width: 24px;

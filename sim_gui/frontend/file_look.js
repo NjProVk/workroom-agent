@@ -57,7 +57,7 @@ window.FileLook = (() => {
     // How much has changed in what has no lines ----------------------------------------------------------------------
     const sized = (file) => !!(file.binary || file.large || file.limited);
     function sizes(file) {
-      const was = file.old_bytes || 0, now = file.new_bytes || 0, one = (kind, sign, size) => `<span class="${kind}">${Way.ltr(sign + fileSize(size))}</span>`;
+      const was = file.old_bytes || 0, now = file.new_bytes || 0, one = (kind, sign, size) => `<span class="${kind}">${escape(fileSize(size, sign))}</span>`;
       if (was && now) return `<span class="size-change">${Way.along(fileSize(was), fileSize(now))}</span>`;
       return was ? one("removed", "−", was) : file.lost ? one("size-change", "", now) : one("added", "+", now);
     }
@@ -188,7 +188,8 @@ window.FileLook = (() => {
       facts.textContent = Way.dots(...[Way.ltr(`${width} × ${height}`), facts.textContent].filter(Boolean));
     }, true);
     document.addEventListener("error", ({ target }) => {
-      const box = target.closest?.(".look-side .chat-media");
+      const box = target.closest?.(".look-side .chat-media"), caption = box?.closest(".look-side").querySelector("figcaption");
+      if (caption && !caption.textContent) caption.remove(); // it was to say how large the picture is
       if (box) box.outerHTML = `<div class="look-told">${icon("image")}<span>${escape(t("lookBroken"))}</span></div>`;
     }, true);
     return { iconOf, sized, sizes, counts, body, forget, switcher, again, settle, handle, lineOf };
