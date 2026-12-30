@@ -4215,7 +4215,7 @@
   "updateChecking": "正在检查…",
   "updateAvailable": "Workroom Agent {version} 已发布",
   "updateCurrent": "你的版本是 {version}",
-  "updateByCommand": "你的版本是 {version}。要更新，请在终端中输入：",
+  "updateByCommand": "你的版本是 {version}。请先退出应用（包括托盘图标），再在终端中输入：",
   "updateCopyCommand": "复制命令",
   "updateLatest": "你已是最新版本（{version}）",
   "updateFailed": "无法检查：{error}",

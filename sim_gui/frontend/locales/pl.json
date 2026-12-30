@@ -4278,7 +4278,7 @@
   "updateChecking": "Sprawdzam…",
   "updateAvailable": "Wyszedł Workroom Agent {version}",
   "updateCurrent": "Masz {version}",
-  "updateByCommand": "Masz {version}. Aby zaktualizować, wpisz w terminalu:",
+  "updateByCommand": "Masz {version}. Zamknij aplikację, także jej ikonę zasobnika, a potem wpisz w terminalu:",
   "updateCopyCommand": "Skopiuj polecenie",
   "updateLatest": "Masz najnowszą wersję ({version})",
   "updateFailed": "Nie udało się sprawdzić: {error}",

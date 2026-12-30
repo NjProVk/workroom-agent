@@ -4236,7 +4236,7 @@
   "updateChecking": "যাচাই করছি…",
   "updateAvailable": "Workroom Agent {version} বেরিয়েছে",
   "updateCurrent": "তোমার আছে {version}",
-  "updateByCommand": "আপনার কাছে {version} আছে। আপডেট করতে টার্মিনালে লিখুন:",
+  "updateByCommand": "আপনার কাছে {version} আছে। অ্যাপ ও তার ট্রে আইকন বন্ধ করুন, তারপর টার্মিনালে লিখুন:",
   "updateCopyCommand": "কমান্ড কপি করুন",
   "updateLatest": "তোমার কাছে সর্বশেষ সংস্করণ ({version})",
   "updateFailed": "যাচাই করা গেল না: {error}",

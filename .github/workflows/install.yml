@@ -1,48 +1,28 @@
 # Every way to install the app, on machines that have nothing of it: the package for Python (uv, pipx, pip; each system, and each Python it
 # says it works with), the lines for a terminal, the .deb in the systems it is for, and the container.
 #
-# Started by hand from the Actions tab, or by a push to a branch called trial-install-something. The package, the .deb and the image are
-# built from the commit; the lines take the newest published release, as they do with everybody.
+# release.yml calls it with the files it has just built: a release that one of these ways cannot install stays a run, and becomes no draft.
+# Started by hand from the Actions tab it takes what everybody gets: the newest published release, PyPI and the image, by their own addresses.
 name: Ways to install
 
 on:
+  workflow_call:
+    inputs:
+      built:
+        description: The files this very run has built
+        type: boolean
+        default: false
   workflow_dispatch:
-  push:
-    branches: ["trial-install-*"]
 
 permissions:
   contents: read
 
-concurrency:
-  group: install-${{ github.ref }}
-  cancel-in-progress: true
+env:
+  WORKROOM_RELEASES: ${{ inputs.built && 'http://127.0.0.1:8099/releases' || 'https://github.com/NjProVk/workroom-agent/releases' }}
 
 jobs:
-  wheel:
-    name: Build the package
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-      - run: python -m pip install --quiet "build==1.3.0" "twine==6.2.0"
-      - run: python packaging/build_bundle.py wheel
-      - name: Its page is one that PyPI can show
-        run: python -m twine check --strict dist/pypi/*
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: package
-          path: dist/pypi
-          if-no-files-found: error
-          retention-days: 3
-
   package:
-    name: ${{ matrix.by }} on ${{ matrix.os }}, Python ${{ matrix.python }}
-    needs: wheel
+    name: ${{ matrix.by }}, ${{ matrix.os }}, Python ${{ matrix.python }}
     strategy:
       fail-fast: false
       matrix:
@@ -67,16 +47,17 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: inputs.built
         with:
           name: package
           path: dist/pypi
-      - run: python -m pip install --quiet "uv==0.10.0" "pipx==1.8.0" psutil
+      - run: python -m pip install --quiet "uv==0.14.0" "pipx==1.22.0" "psutil==7.2.2"
       - name: The libraries of a desktop
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
-      - run: python packaging/install/try_package.py ${{ matrix.by }} dist/pypi
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libfontconfig1 libdbus-1-3 xvfb
+      - run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} python packaging/install/try_package.py ${{ matrix.by }} ${{ inputs.built && 'dist/pypi' || 'workroom' }}
         env:
           PYTHONUTF8: "1"
 
@@ -87,25 +68,45 @@ jobs:
       matrix:
         shell: [powershell, pwsh]
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: inputs.built
+        with:
+          name: files-windows-2022
+          path: dist
+      - name: The files at an address of this machine
+        if: inputs.built
+        shell: pwsh
+        run: |
+          $version = (Get-ChildItem dist\*-setup.exe).Name -replace '^WorkroomAgent-(.+)-windows-x64-setup\.exe$', '$1'
+          Start-Process python -ArgumentList 'packaging\install\release_here.py', 'dist', $version -WindowStyle Hidden
+          Start-Sleep 3
       - name: Installed, and once more over itself
         shell: pwsh
         run: |
           foreach ($time in 1, 2) {
-            & ${{ matrix.shell }} -NoProfile -Command "Get-Content -Raw packaging/install/install.ps1 | iex; workroom --version"
+            & ${{ matrix.shell }} -NoProfile -Command 'irm "$env:WORKROOM_RELEASES/latest/download/install.ps1" | iex; if ($LASTEXITCODE) { exit 1 }; workroom --version'
             if ($LASTEXITCODE) { throw "ended with $LASTEXITCODE" }
           }
-      - name: The file it has fetched was not marked as one from the internet
-        shell: powershell
+      - name: A new terminal knows the command, and the first start compiles nothing
+        shell: pwsh
         run: |
-          $file = Join-Path $env:RUNNER_TEMP 'sums.txt'
-          Invoke-WebRequest -UseBasicParsing https://github.com/NjProVk/workroom-agent/releases/latest/download/SHA256SUMS.txt -OutFile $file
-          "its streams: $((Get-Item $file -Stream *).Stream -join ', ')"
-      - name: Taken away
+          $env:PATH = [Environment]::GetEnvironmentVariable('PATH', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('PATH', 'User')
+          $folder = "$env:LOCALAPPDATA\Programs\Workroom Agent"
+          $before = @(Get-ChildItem $folder -Recurse -Filter *.pyc).Count
+          $began = Get-Date
+          workroom chats
+          "the first chats after $([int]((Get-Date) - $began).TotalSeconds) s"
+          & "$folder\runtime\python\python.exe" -E -s -c "import sys; sys.path.insert(0, r'$folder\app'); import langgraph.prebuilt, langchain_openai, sim_gui.bridge"
+          $new = @(Get-ChildItem $folder -Recurse -Filter *.pyc | Where-Object { $_.LastWriteTime -gt $began })
+          "compiled files: $before, new ones after the first start: $($new.Count)"
+          $new | Select-Object -First 5 -ExpandProperty FullName
+          if ($new.Count) { exit 1 }
+      - name: Taken away while the app of that terminal is still there
         shell: pwsh
         run: |
           $folder = "$env:LOCALAPPDATA\Programs\Workroom Agent"
@@ -118,21 +119,32 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, macos-15-intel]
+        include:
+          - {os: macos-latest, files: files-macos-15}
+          - {os: macos-15-intel, files: files-macos-15-intel}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: inputs.built
+        with:
+          name: ${{ matrix.files }}
+          path: dist
+      - name: The files at an address of this machine
+        if: inputs.built
+        run: |
+          version="$(basename dist/*.dmg | sed 's/^WorkroomAgent-\(.*\)-macos-.*$/\1/')"
+          nohup python3 packaging/install/release_here.py dist "$version" >/dev/null 2>&1 &
+          sleep 3
       - name: Installed, and once more over itself
         run: |
-          app="/Applications/Workroom Agent.app"
-          for time in 1 2; do sh < packaging/install/install.sh; done
+          for time in 1 2; do curl -fsSL "$WORKROOM_RELEASES/latest/download/install.sh" | sh; done
           "$HOME/.local/bin/workroom" --version
-          codesign --verify --deep --strict "$app"
-          echo "marks on it: $(xattr "$app" | tr '\n' ' ')"
-          if xattr "$app" | grep -q com.apple.quarantine; then echo "it is in quarantine"; exit 1; fi
+          echo "marks on it: $(xattr "/Applications/Workroom Agent.app" | tr '\n' ' ')"
+          if xattr "/Applications/Workroom Agent.app" | grep -q com.apple.quarantine; then echo "it is in quarantine"; exit 1; fi
       - name: Opened, and not touched while it is open
         run: |
           app="/Applications/Workroom Agent.app"
@@ -140,12 +152,14 @@ jobs:
           for second in $(seq 1 60); do sleep 1; ps -axo command | grep -v grep | grep -q "app=http://127.0.0.1" && break; done
           [ "$second" -lt 60 ] || { echo "it did not come up"; exit 1; }
           echo "up after $second s"; sleep 8
-          if sh -s -- --uninstall < packaging/install/install.sh; then echo "it was taken away while it was open"; exit 1; fi
+          if curl -fsSL "$WORKROOM_RELEASES/latest/download/install.sh" | WORKROOM_WAIT=3 sh -s -- --uninstall; then echo "it was taken away while it was open"; exit 1; fi
           "$app/Contents/MacOS/Workroom Agent" --quit
-          sleep 3
-      - name: Taken away
+          "$HOME/.local/bin/workroom" chats
+      - name: Its signature is whole after it has been used
+        run: codesign --verify --deep --strict --verbose=2 "/Applications/Workroom Agent.app"
+      - name: Taken away, once the app of that terminal has gone
         run: |
-          sh -s -- --uninstall < packaging/install/install.sh
+          curl -fsSL "$WORKROOM_RELEASES/latest/download/install.sh" | sh -s -- --uninstall
           [ ! -e "/Applications/Workroom Agent.app" ] && [ ! -L "$HOME/.local/bin/workroom" ]
           ls "$HOME/Library/Application Support" | grep -i agent
 
@@ -155,65 +169,41 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {image: "ubuntu:22.04", first: "apt-get update && apt-get install -y curl procps"}
-          - {image: "debian:12", first: "apt-get update && apt-get install -y curl procps"}
-          - {image: "fedora:latest", first: "dnf install -y tar gzip procps-ng findutils"}
-          - {image: "archlinux:latest", first: "pacman -Sy --noconfirm procps-ng"}
-          - {image: "opensuse/tumbleweed:latest", first: "zypper --non-interactive install tar gzip procps findutils wget"}
+          - {image: "ubuntu:22.04", first: "apt-get update && apt-get install -y curl procps", yes: "-y"}
+          - {image: "ubuntu:26.04", first: "apt-get update && apt-get install -y curl procps", yes: "-y"}
+          - {image: "debian:13", first: "apt-get update && apt-get install -y curl procps", yes: "-y"}
+          - {image: "fedora:latest", first: "dnf install -y tar gzip procps-ng findutils", yes: "-y"}
+          - {image: "archlinux:latest", first: "pacman -Sy --noconfirm procps-ng", yes: "--noconfirm"}
+          - {image: "opensuse/tumbleweed:latest", first: "zypper --non-interactive install tar gzip procps findutils curl", yes: "-y"}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Installed, once more over itself, and taken away
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: inputs.built
+        with:
+          name: files-ubuntu-22.04
+          path: dist
+      - name: The files at an address of this machine
+        if: inputs.built
         run: |
-          cat > "$RUNNER_TEMP/inside.sh" <<'END'
-          set -eu
-          (${{ matrix.first }}) >/dev/null 2>&1
-          export HOME=/root
-          for time in 1 2; do sh < /repo/packaging/install/install.sh; done
-          "$HOME/.local/bin/workroom" --version
-          "$HOME/.local/bin/workroom" chats || true
-          "$HOME/.local/share/workroom-agent/workroom-agent" --quit || true
-          sh -s -- --uninstall < /repo/packaging/install/install.sh
-          [ ! -e "$HOME/.local/share/workroom-agent" ] && [ ! -L "$HOME/.local/bin/workroom" ]
-          END
-          docker run --rm -v "$PWD:/repo:ro" -v "$RUNNER_TEMP:/inside:ro" ${{ matrix.image }} sh /inside/inside.sh
-      - name: A Linux it is not for is told so
-        if: matrix.image == 'debian:12'
+          version="$(basename dist/*.tar.gz | sed 's/^WorkroomAgent-\(.*\)-linux-x64.tar.gz$/\1/')"
+          nohup python3 packaging/install/release_here.py dist "$version" >/dev/null 2>&1 &
+          sleep 3
+      - name: Installed, given what it asks for, used, and taken away
+        run: >
+          docker run --rm --network host -e WORKROOM_RELEASES -v "$PWD/packaging:/packaging:ro" ${{ matrix.image }}
+          sh /packaging/install/try_line.sh '${{ matrix.first }}' '${{ matrix.yes }}'
+      - name: A Linux it is not for is told of the way that is
+        if: matrix.image == 'debian:13'
         run: |
-          docker run --rm -i alpine:latest sh -c 'apk add --quiet curl && cat > /i.sh && sh /i.sh' < packaging/install/install.sh > said.txt 2>&1 && exit 1
-          cat said.txt; grep -q "uv tool install workroom" said.txt
-
-  linux-build:
-    name: Build the .deb
-    runs-on: ubuntu-22.04
-    timeout-minutes: 60
-    env:
-      APPIMAGE_EXTRACT_AND_RUN: "1"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-      - run: python -m pip install "PySide6>=6.10.3,<6.13"
-      - run: |
-          sudo apt-get update
-          sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3 file
-      - run: python packaging/build_bundle.py full --out dist
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: deb
-          path: dist/WorkroomAgent-*.deb
-          if-no-files-found: error
-          retention-days: 3
+          said="$(docker run --rm --network host -e WORKROOM_RELEASES -v "$PWD/packaging:/packaging:ro" alpine:latest sh -c 'apk add --quiet curl && sh /packaging/install/install.sh' 2>&1)" && exit 1
+          echo "$said"; echo "$said" | grep -q "uv tool install workroom"
 
   deb:
     name: The .deb in ${{ matrix.image }}
-    needs: linux-build
     strategy:
       fail-fast: false
       matrix:
@@ -225,30 +215,20 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: inputs.built
         with:
-          name: deb
+          name: files-ubuntu-22.04
           path: dist
-      - run: |
-          cat > "$RUNNER_TEMP/inside.sh" <<'END'
-          set -eu
-          export DEBIAN_FRONTEND=noninteractive
-          apt-get update >/dev/null
-          began=$(date +%s)
-          apt-get install -y /repo/dist/*.deb desktop-file-utils >/tmp/said 2>&1 || { tail -30 /tmp/said; exit 1; }
-          echo "installed in $(( $(date +%s) - began )) s, $(du -sm /opt/workroom-agent | cut -f1) MB"
-          desktop-file-validate /usr/share/applications/workroom-agent.desktop
-          useradd --create-home someone
-          cp -r /repo/packaging /tmp/packaging && chmod -R a+rX /tmp/packaging
-          su someone -c 'cd && workroom --version && /opt/workroom-agent/runtime/python/bin/python3 -I -B /tmp/packaging/smoke.py --root /opt/workroom-agent && workroom chats; workroom-agent --quit'
-          echo "code left there by a user: $(find /opt/workroom-agent -newer /tmp/said -type f | wc -l)"
-          apt-get remove -y workroom-agent >/dev/null
-          [ ! -e /opt/workroom-agent ] && [ ! -e /usr/bin/workroom ] && [ ! -L /usr/bin/workroom-agent ]
-          END
-          docker run --rm -v "$PWD:/repo:ro" -v "$RUNNER_TEMP:/inside:ro" ${{ matrix.image }} sh /inside/inside.sh
+      - name: The package of the newest release
+        if: ${{ !inputs.built }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download --repo "$GITHUB_REPOSITORY" --pattern "*.deb" --dir dist
+      - name: Installed, used, and taken away
+        run: docker run --rm -v "$PWD/dist:/dist:ro" -v "$PWD/packaging:/packaging:ro" ${{ matrix.image }} sh /packaging/install/try_deb.sh
 
   container:
     name: The container on ${{ matrix.os }}
-    needs: wheel
     strategy:
       fail-fast: false
       matrix:
@@ -260,12 +240,19 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: inputs.built
         with:
           name: package
           path: dist/pypi
-      - run: docker build --quiet -t workroom-agent -f packaging/docker/Dockerfile . && docker images workroom-agent
+      - name: The image of this commit
+        if: inputs.built
+        run: docker build --quiet -t workroom-agent -f packaging/docker/Dockerfile .
+      - name: The published image
+        if: ${{ !inputs.built }}
+        run: docker pull ghcr.io/njprovk/workroom-agent && docker tag ghcr.io/njprovk/workroom-agent workroom-agent
       - name: The engine answers in it
         run: |
+          docker images workroom-agent
           docker run --rm workroom-agent --version
           docker run --rm -v "$PWD/packaging:/packaging:ro" --entrypoint python workroom-agent /packaging/smoke.py --installed --no-screen
       - name: A task for a model server of this computer, and the chat is there the next time

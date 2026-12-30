@@ -4278,7 +4278,7 @@
   "updateChecking": "Перевіряю…",
   "updateAvailable": "Вийшов Workroom Agent {version}",
   "updateCurrent": "У вас {version}",
-  "updateByCommand": "У Вас {version}. Щоб оновити, введіть у терміналі:",
+  "updateByCommand": "У Вас {version}. Закрийте програму, і її піктограму в області сповіщень також, потім введіть у терміналі:",
   "updateCopyCommand": "Скопіювати команду",
   "updateLatest": "У вас остання версія ({version})",
   "updateFailed": "Не вдалося перевірити: {error}",

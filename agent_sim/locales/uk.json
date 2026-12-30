@@ -531,6 +531,7 @@
   "sub.skillsName": "інша назва для папки скіла",
   "start.noScreen": "Екрана тут немає, тому вікно Workroom Agent не відкрити.\n\nКонсоль, просто в цьому терміналі:\n  {console}\nБез вікна, для вебхуків і сповіщень:\n  {server}",
   "start.noLibraries": "Програмі потрібна бібліотека, якої тут немає: {error}\n\nУ Debian та Ubuntu вона встановлюється так:\n  {command}\nКонсоль працює й без неї:\n  {console}",
+  "start.noLibrariesHere": "Програмі потрібна бібліотека, якої тут немає: {error}\n\nВстановити її:\n  {command}\nКонсоль працює й без неї:\n  {console}",
   "start.noWindowPackages": "Пакети вікна не встановлено: {error}\n\nВстановити їх:\n  {command}\nКонсоль працює й без них:\n  {console}",
   "start.noBrowser": "Вікно Workroom Agent відкривається в Google Chrome, Chromium або Microsoft Edge, а тут немає жодного з них.\n\nУстановіть будь-який із них або власне вікно програми:\n  {command}\nУ цьому терміналі ті самі чати відкриває команда:\n  workroom",
   "start.noPackages": "Пакети консолі не встановлено: {error}\n\nВстановити їх:\n  {command}",

@@ -4215,7 +4215,7 @@
   "updateChecking": "확인하는 중…",
   "updateAvailable": "Workroom Agent {version} 출시",
   "updateCurrent": "현재 버전 {version}",
-  "updateByCommand": "현재 버전은 {version}입니다. 업데이트하려면 터미널에 입력하세요:",
+  "updateByCommand": "현재 버전은 {version}입니다. 앱을 트레이 아이콘까지 종료한 다음 터미널에 입력하세요:",
   "updateCopyCommand": "명령 복사",
   "updateLatest": "최신 버전입니다 ({version})",
   "updateFailed": "확인하지 못했습니다: {error}",

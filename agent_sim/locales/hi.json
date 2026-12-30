@@ -531,6 +531,7 @@
   "sub.skillsName": "स्किल के फ़ोल्डर का दूसरा नाम",
   "start.noScreen": "यहाँ कोई स्क्रीन नहीं है, इसलिए Workroom Agent की विंडो नहीं खुल सकती।\n\nइसी टर्मिनल में कंसोल:\n  {console}\nविंडो के बिना, वेबहुक और सूचनाओं के लिए:\n  {server}",
   "start.noLibraries": "प्रोग्राम को एक लाइब्रेरी चाहिए जो यहाँ नहीं है: {error}\n\nDebian और Ubuntu पर यह इससे आती है:\n  {command}\nकंसोल इसके बिना चलता है:\n  {console}",
+  "start.noLibrariesHere": "प्रोग्राम को एक लाइब्रेरी चाहिए जो यहाँ नहीं है: {error}\n\nइसे इंस्टॉल करने के लिए:\n  {command}\nकंसोल इसके बिना चलता है:\n  {console}",
   "start.noWindowPackages": "विंडो के पैकेज इंस्टॉल नहीं हैं: {error}\n\nइंस्टॉल करने के लिए:\n  {command}\nकंसोल इनके बिना चलता है:\n  {console}",
   "start.noBrowser": "Workroom Agent की विंडो Google Chrome, Chromium या Microsoft Edge में खुलती है, और यहाँ इनमें से कोई नहीं है।\n\nइनमें से एक इंस्टॉल करें, या ऐप की अपनी विंडो:\n  {command}\nइस टर्मिनल में वही चैट इससे खुलती हैं:\n  workroom",
   "start.noPackages": "कंसोल के पैकेज इंस्टॉल नहीं हैं: {error}\n\nइंस्टॉल करने के लिए:\n  {command}",

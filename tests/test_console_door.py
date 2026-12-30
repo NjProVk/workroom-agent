@@ -191,6 +191,18 @@ def test_an_app_nobody_needs_goes_by_itself(desk, tmp_path):
     assert goes()
 
 
+def test_an_app_whose_update_is_typed_next_does_not_linger(desk, monkeypatch):
+    """uv, pipx and pip cannot replace files that are in use on Windows: `workroom check` names their command, and leaves the app behind it."""
+    _app, bridge, _session, door = desk
+    left = []
+    monkeypatch.setattr("sim_gui.console_door.ON_ITS_WAY_OUT", 0)
+    stays = Stays(door, lambda: False, lambda: left.append(1))
+    for found, goes in (({"available": False, "command": "uv tool upgrade workroom"}, []), ({"available": True, "command": ""}, []), ({"available": True, "command": "uv tool upgrade workroom"}, [1])):
+        bridge.update_checked(found)
+        stays.look()
+        assert left == goes
+
+
 def test_the_model_is_asked_by_the_app_unless_it_is_busy(desk, tmp_path, monkeypatch):
     from sim_gui.services import model_check
     app, bridge, session, _door = desk

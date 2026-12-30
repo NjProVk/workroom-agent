@@ -4236,7 +4236,7 @@
   "updateChecking": "जाँच रहे हैं…",
   "updateAvailable": "Workroom Agent {version} आ गया",
   "updateCurrent": "आपके पास {version} है",
-  "updateByCommand": "आपके पास {version} है। अपडेट करने के लिए टर्मिनल में लिखें:",
+  "updateByCommand": "आपके पास {version} है। ऐप और उसका ट्रे आइकन बंद करें, फिर टर्मिनल में लिखें:",
   "updateCopyCommand": "कमांड कॉपी करें",
   "updateLatest": "आपके पास नवीनतम संस्करण है ({version})",
   "updateFailed": "जाँच नहीं हो सकी: {error}",

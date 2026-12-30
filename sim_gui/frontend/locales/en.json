@@ -4167,7 +4167,7 @@
   "updateChecking": "Checking…",
   "updateAvailable": "Workroom Agent {version} is out",
   "updateCurrent": "You have {version}",
-  "updateByCommand": "You have {version}. To update, type in a terminal:",
+  "updateByCommand": "You have {version}. Quit the app, its tray icon too, then type in a terminal:",
   "updateCopyCommand": "Copy the command",
   "updateLatest": "You have the latest version ({version})",
   "updateFailed": "Could not check: {error}",

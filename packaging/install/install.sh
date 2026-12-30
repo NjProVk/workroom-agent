@@ -51,11 +51,17 @@ sum_of() {
   if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d ' ' -f 1
 }
 
-# An app at work would lose what it is running, and files it still has to read.
+# An app at work would lose what it is running, and files it still has to read. One that a terminal has started goes by itself, a minute
+# after that terminal.
 closed() {
-  if command -v pgrep >/dev/null 2>&1 && pgrep -f "$1/.*runtime/python" >/dev/null 2>&1; then
-    fail "it is open. Close it, its icon near the clock too, and type the line again."
-  fi
+  command -v pgrep >/dev/null 2>&1 || return 0
+  second=0
+  while pgrep -f "$1/.*runtime/python" >/dev/null 2>&1; do
+    if [ "$second" = 0 ]; then say "It is open. Close it, its icon near the clock and the terminals with workroom too: this goes on by itself then."; fi
+    if [ "$second" -ge "${WORKROOM_WAIT:-600}" ]; then fail "it is still open. Nothing was changed; close it and type the line again."; fi
+    sleep 1
+    second=$((second + 1))
+  done
 }
 
 # The new one in the place of the old one, which comes back when that does not work.
@@ -99,6 +105,7 @@ mac() {
   hdiutil attach -quiet -nobrowse -readonly -mountpoint "$work/image" "$file"
   ditto "$work/image/$name" "$place/.$name.new-$$"
   hdiutil detach -quiet "$work/image"
+  closed "$app" # opened again while the new one was on its way
   swap "$place/.$name.new-$$" "$app"
   command_of "$inside" add || true
   "$inside/bin/workroom" --version
@@ -123,11 +130,12 @@ linux() {
   mkdir -p "$there.new-$$"
   part="$there.new-$$"
   tar -xzf "$file" -C "$part" --strip-components 1
+  closed "$there" # opened again while the new one was on its way
   swap "$part" "$there"
   sh "$there/install-desktop-entry.sh"
   "$there/bin/workroom" --version
-  # What the window needs of the system, if it is not here: the app says it, with the command that brings it.
-  "$there/workroom-agent" --help >/dev/null || true
+  # What the app needs of the system, if it is not here: it says so, with the command that brings it.
+  "$there/workroom-agent" --libraries || true
   say "It is in $there. In the folder of a project, type: workroom"
 }
 

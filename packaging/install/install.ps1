@@ -66,11 +66,12 @@ function Install-WorkroomAgent {
         Save-Address "$Releases/download/v$version/$name" "$folder\$name" "Workroom Agent $version"
         if ((Get-FileHash "$folder\$name" -Algorithm SHA256).Hash -ne $wanted) { throw 'The file is not the one the release names. Nothing was changed; type the line again.' }
 
-        # An app at work would lose what it is running: the installer would end it.
+        # An app at work would lose what it is running: the installer would end it. One that a terminal has started goes by itself, a
+        # minute after that terminal.
         $there = Join-Path $env:LOCALAPPDATA 'Programs\Workroom Agent'
         $open = { @(Get-Process | Where-Object { $_.Path -like "$there\*" }).Count -gt 0 }
         if (& $open) {
-            Write-Host 'It is open. Close it, its icon near the clock too: the installation goes on by itself then.' -ForegroundColor Yellow
+            Write-Host 'It is open. Close it, its icon near the clock and the terminals with workroom too: this goes on by itself then.' -ForegroundColor Yellow
             for ($second = 0; (& $open); $second++) {
                 if ($second -ge 600) { throw 'It is still open. Nothing was changed; close it and type the line again.' }
                 Start-Sleep 1

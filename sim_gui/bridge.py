@@ -531,6 +531,7 @@ class Bridge(QObject):
         self.dialog_owner = None
         self.make_way = lambda: None  # the page in a window of another program: see web_host.DialogOwner
         self.door = None  # where consoles come in, once the app has opened it (console_door.py)
+        self.told_of_command = False  # a newer version is out, and it comes by a command in a terminal (own_files.upgrade)
         # Shows a notification as the app's own (the tray's notify); None: the page shows it.
         self.notifier = None
         self.page.page_view.cover = self.lock_desk.secret_desk.cover
@@ -1633,6 +1634,7 @@ class Bridge(QObject):
         """Back on the app's thread: when it was asked, so the next check waits a day."""
         self.settings.values["update_checked"] = time.time()
         self.settings.keep()
+        self.told_of_command = bool(found["available"] and found["command"])
         return found
 
     def install_update(self, identifier):

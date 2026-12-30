@@ -110,9 +110,21 @@ def test_nothing_in_a_package_names_the_folder_it_was_built_in(tmp_path):
 def test_pip_writes_no_bytecode_that_names_the_build_folder():
     text = (ROOT / "packaging" / "build_bundle.py").read_text(encoding="utf-8")
     assert text.count('"--no-compile"') == 2 and '"compileall"' in text and '"-I", "-B"' in text
-    order = [text.index(call) for call in ("compile_bytecode(python, site, root)", "smoke(python, root)",
+    order = [text.index(call) for call in ("compile_bytecode(python, site.parent, root)", "smoke(python, root)", 'compile_bytecode(python, root / "app", root)',
                                            "scrub_build_paths(root, stage)")]
     assert order == sorted(order)
+
+
+def test_what_is_compiled_stays_good_whatever_time_a_file_gets(tmp_path):
+    """An installer and an archive for Windows gave every file another time: at the first start all of the packages were compiled anew."""
+    module = write(tmp_path / "app" / "pack" / "m.py", "WHERE = (lambda: 1).__code__.co_filename\n")
+    build_bundle().compile_bytecode(Path(sys.executable), tmp_path / "app", tmp_path)
+    compiled = next((module.parent / "__pycache__").glob("m.*.pyc"))
+    raw = compiled.read_bytes()
+    assert int.from_bytes(raw[4:8], "little") == 1 and str(tmp_path).encode() not in raw  # by the hash of the source, which nobody asks for
+    os.utime(module, (1, 1))
+    said = subprocess.run([sys.executable, "-c", "import pack.m; print(pack.m.WHERE)"], cwd=tmp_path / "app", capture_output=True, text=True, timeout=60)
+    assert said.returncode == 0 and compiled.read_bytes() == raw
 
 
 def test_scripts_unpack_executable_from_an_archive_made_anywhere(tmp_path):
@@ -186,8 +198,9 @@ def test_the_package_locks_match_the_requirements():
         for where in lock.systems(what):
             text = lock.lock_path(what, where).read_text(encoding="utf-8")
             pins = [line for line in text.splitlines() if "==" in line and not line.lstrip().startswith("#")]
-            # Every package pinned, every pin with the sha256 of its files, no path of this computer.
-            assert pins and text.count("--hash=sha256:") >= len(pins), (what, where)
+            # Every package pinned, every pin with the sha256 of its files, no path of this computer. The package for PyPI names
+            # what it needs in its own description, where there is no place for a sha256: the index has them.
+            assert pins and (where == "any" or text.count("--hash=sha256:") >= len(pins)), (what, where)
             assert str(Path.home()).replace("\\", "/").lower() not in text.replace("\\", "/").lower()
 
 

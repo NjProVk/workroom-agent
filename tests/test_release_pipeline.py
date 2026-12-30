@@ -111,7 +111,9 @@ def test_nothing_is_built_until_every_test_passed():
     jobs = flow["jobs"]
     assert jobs["tests"]["uses"] == "./.github/workflows/tests.yml" and jobs["tests"]["needs"] == "version"
     assert jobs["build"]["needs"] == "tests" and "needs.tests.result == 'success'" in jobs["build"]["if"]
-    assert jobs["release"]["needs"] == "build"
+    # ... and nothing becomes a draft that one of the ways to install it could not install.
+    assert jobs["install"]["needs"] == "build" and jobs["install"]["uses"] == "./.github/workflows/install.yml" and jobs["install"]["with"] == {"built": True}
+    assert jobs["release"]["needs"] == ["build", "install"] and all(f"needs.{name}.result == 'success'" in jobs["release"]["if"] for name in ("build", "install"))
     # The builds can be tried without the tests, by hand alone: a tag has every test before it, and nothing else makes a release.
     assert "!inputs.builds_only" in jobs["tests"]["if"] and "github.event_name == 'workflow_dispatch'" in jobs["build"]["if"]
     assert "startsWith(github.ref, 'refs/tags/v')" in jobs["release"]["if"]
@@ -142,8 +144,8 @@ def test_the_release_takes_only_the_builds_files_from_pinned_tools():
     jobs = flow["jobs"]
     uploads = [step for step in jobs["build"]["steps"] if str(step.get("uses", "")).startswith("actions/upload-artifact")]
     download = next(step for step in jobs["release"]["steps"] if str(step.get("uses", "")).startswith("actions/download-artifact"))
-    # Only the builds' files go into dist/ and the release (not screenshots a failed try kept).
-    assert uploads and all(step["with"]["name"].startswith("files-") for step in uploads)
+    # Only the builds' files go into dist/ and the release (not screenshots a failed try kept). The packages for PyPI stay with the run.
+    assert [(step["with"]["name"], step["with"]["path"]) for step in uploads] == [("package", "dist/pypi"), ("files-${{ matrix.os }}", "dist/WorkroomAgent-*")]
     assert download["with"]["pattern"] == "files-*"
     # appimagetool and its runtime come pinned from build_bundle.py, not from a "continuous" download.
     text = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
@@ -171,7 +173,7 @@ def test_every_released_file_gets_build_provenance():
     release = jobs["release"]
     assert release["permissions"]["id-token"] == "write" and release["permissions"]["attestations"] == "write"
     attest = next(step for step in release["steps"] if str(step.get("uses", "")).startswith("actions/attest@"))
-    assert attest["with"]["subject-path"] == "dist/WorkroomAgent-*"
+    assert attest["with"]["subject-path"].split() == ["dist/WorkroomAgent-*", "dist/install.*"]
     # The build jobs themselves get no token that could sign anything.
     assert "permissions" not in jobs["build"]
     # The release's text says how to check it.

@@ -4320,7 +4320,7 @@
   "updateChecking": "جارٍ التحقق…",
   "updateAvailable": "صدر Workroom Agent {version}",
   "updateCurrent": "لديك {version}",
-  "updateByCommand": "لديك الإصدار {version}. للتحديث اكتب في الطرفية:",
+  "updateByCommand": "لديك الإصدار {version}. أغلق التطبيق وأيقونته في منطقة الإعلام، ثم اكتب في الطرفية:",
   "updateCopyCommand": "نسخ الأمر",
   "updateLatest": "لديك أحدث إصدار ({version})",
   "updateFailed": "تعذّر التحقق: {error}",

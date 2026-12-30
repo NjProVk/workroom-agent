@@ -1,6 +1,7 @@
-"""The package for PyPI, installed the way people do it on a machine that has nothing of it (.github/workflows/install.yml):
+"""The package for Python, installed the way people do it on a machine that has nothing of it (.github/workflows/install.yml):
 
-    python packaging/install/try_package.py uv|pipx|pip dist/pypi
+    python packaging/install/try_package.py uv|pipx|pip dist/pypi      the wheel in this folder
+    python packaging/install/try_package.py uv|pipx|pip workroom       what PyPI has
 
 It is put in, the commands answer, the engine answers one message (packaging/smoke.py), the window comes up and is closed, and all of it
 goes without a trace but the chats. It changes the PATH and the programs of whoever runs it: for a build machine alone."""
@@ -19,26 +20,31 @@ PYTHON = "Scripts/python.exe" if WINDOWS else "bin/python"
 TEMP = Path(os.environ.get("RUNNER_TEMP") or "/tmp")
 
 
-def run(*command, **more) -> str:
+def tried(*command, **more) -> subprocess.CompletedProcess:
     print("$", *command, flush=True)
     done = subprocess.run([str(part) for part in command], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900, **more)
     print((done.stdout + done.stderr).strip()[-3000:], flush=True)
+    return done
+
+
+def run(*command, **more) -> str:
+    done = tried(*command, **more)
     if done.returncode:
         raise SystemExit(f"ended with {done.returncode}")
     return done.stdout.strip()
 
 
-def put_in(by: str, wheel: Path) -> tuple[Path, Path]:
+def put_in(by: str, what) -> tuple[Path, Path]:
     """(the folder with the commands, the folder of its Python)"""
     if by == "uv":
-        run("uv", "tool", "install", "--python", sys.executable, wheel)
+        run("uv", "tool", "install", "--python", sys.executable, what)
         return Path(run("uv", "tool", "dir", "--bin")), Path(run("uv", "tool", "dir")) / "workroom"
     if by == "pipx":
-        run("pipx", "install", "--python", sys.executable, wheel)
+        run("pipx", "install", "--python", sys.executable, what)
         return Path(run("pipx", "environment", "--value", "PIPX_BIN_DIR")), Path(run("pipx", "environment", "--value", "PIPX_LOCAL_VENVS")) / "workroom"
     own = TEMP / "a python of mine"
     run(sys.executable, "-m", "venv", own)
-    run(own / PYTHON, "-m", "pip", "install", "--quiet", wheel)
+    run(own / PYTHON, "-m", "pip", "install", "--quiet", what)
     return (own / PYTHON).parent, own
 
 
@@ -49,10 +55,10 @@ def take_out(by: str, own: Path) -> None:
         run(*(["uv", "tool"] if by == "uv" else ["pipx"]), "uninstall", "workroom")
 
 
-def window(command: Path) -> None:
+def window(agent: Path, meanwhile) -> None:
     """workroom-agent typed in a terminal: a window of Chrome or Edge comes up. On Windows the terminal is free at once."""
     began = time.monotonic()
-    typed = subprocess.Popen([str(command)])
+    typed = subprocess.Popen([str(agent)])
     if WINDOWS:
         typed.wait(timeout=20)
         print(f"the terminal is free after {time.monotonic() - began:.1f} s")
@@ -65,35 +71,47 @@ def window(command: Path) -> None:
     else:
         raise SystemExit("no window came up")
     time.sleep(5)
-    run(command, "--quit")
+    meanwhile()
+    run(agent, "--quit")
     if not WINDOWS and typed.wait(timeout=30):
         raise SystemExit(f"the app ended with {typed.returncode}")
 
 
-def main(by: str, folder: str) -> int:
+def main(by: str, what: str) -> int:
     if not os.environ.get("GITHUB_ACTIONS"):
         raise SystemExit("It installs the app for whoever runs it: for the build machine alone.")
-    wheel = next(Path(folder).glob("workroom-[0-9]*.whl"))
-    version = wheel.name.split("-")[1]
+    wheel = next(Path(what).glob("workroom-[0-9]*.whl"), None)
     began = time.monotonic()
-    commands, own = put_in(by, wheel)
+    commands, own = put_in(by, wheel or what)
     size = sum(path.stat().st_size for path in own.rglob("*") if path.is_file() and not path.is_symlink())
     print(f"put in by {by} in {time.monotonic() - began:.0f} s, {size / 1e6:.0f} MB")
     ending = ".exe" if WINDOWS else ""
     workroom, agent = commands / f"workroom{ending}", commands / f"workroom-agent{ending}"
     project = TEMP / "a shop"
     project.mkdir(exist_ok=True)
-    if version not in run(workroom, "--version", cwd=project):
+    version = run(workroom, "--version", cwd=project)
+    if wheel and wheel.name.split("-")[1] not in version or not version.startswith("Workroom Agent "):
         raise SystemExit("another version answers")
     run(own / PYTHON, HERE / "smoke.py", "--installed", cwd=project)
     said = run(own / PYTHON, "-c", "from agent_sim.core import own_files as o; print(o.installer(), '|', o.upgrade())", cwd=project)
     if said.split(" | ")[0] != by or not said.split(" | ")[1]:
         raise SystemExit(f"it takes itself for another copy: {said}")
-    # The app without a window, as the command in a terminal starts it.
-    subprocess.run([str(workroom), "chats"], cwd=project, timeout=120)
+    run(workroom, "chats", cwd=project)  # it starts the app without a window
     run(agent, "--quit")
-    if WINDOWS or sys.platform == "darwin":  # Linux here has no screen
-        window(agent)
+
+    def over_it():
+        """What happens to whoever updates it without closing it: on Windows no file that is in use can be replaced."""
+        if WINDOWS and by == "uv" and wheel:
+            tried("uv", "tool", "install", "--reinstall", "--python", sys.executable, wheel)
+    if run(own / PYTHON, "-c", "from sim_gui.services.browsers import find_browser; print(find_browser() or '')", cwd=project):
+        window(agent, over_it)
+        if WINDOWS and by == "uv" and wheel:  # closed now, as the app asks for: the same command puts everything right
+            run("uv", "tool", "install", "--reinstall", "--python", sys.executable, wheel)
+            run(workroom, "--version", cwd=project)
+    else:
+        done = tried(agent, cwd=project)
+        if done.returncode != 1 or "workroom[window]" not in done.stderr:
+            raise SystemExit("without a browser it does not say what to do")
     take_out(by, own)
     if own.exists() or workroom.exists():
         raise SystemExit(f"left behind: {[str(path) for path in own.rglob('*')][:5] or workroom}")

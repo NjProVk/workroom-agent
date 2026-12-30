@@ -4236,7 +4236,7 @@
   "updateChecking": "Prüfe…",
   "updateAvailable": "Workroom Agent {version} ist da",
   "updateCurrent": "Sie haben {version}",
-  "updateByCommand": "Sie haben {version}. Zum Aktualisieren im Terminal eingeben:",
+  "updateByCommand": "Sie haben {version}. Beenden Sie die App, auch ihr Infobereichssymbol, und geben Sie dann im Terminal ein:",
   "updateCopyCommand": "Befehl kopieren",
   "updateLatest": "Sie haben die neueste Version ({version})",
   "updateFailed": "Prüfung fehlgeschlagen: {error}",

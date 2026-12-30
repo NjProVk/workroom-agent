@@ -6,8 +6,9 @@
 # 1. The tag must match sim_gui/version.py and have its section in CHANGELOG.md.
 # 2. Every test runs (the Tests workflow); one failure and nothing is built.
 # 3. Each system builds its own full package (Python inside, started once before packing); Linux
-#    also makes the light source archive.
-# 4. A draft release gets every file, SHA256SUMS.txt and its text: the CHANGELOG section, which file
+#    also makes the light source archive and the packages for PyPI (kept with the run, as "package").
+# 4. Every way to install the app is tried with these files on clean machines (install.yml).
+# 5. A draft release gets every file, SHA256SUMS.txt and its text: the CHANGELOG section, which file
 #    to download for which system, how to start it and how to check it. Each file gets GitHub's
 #    signed build provenance (gh attestation verify <file> --repo <this repository>). Read it over and
 #    publish it yourself. A tag with a suffix (v0.5.0-rc1) becomes a pre-release.
@@ -121,6 +122,19 @@ jobs:
       - name: Light archive
         if: runner.os == 'Linux'
         run: python packaging/build_bundle.py source --out dist
+      - name: The packages for PyPI, with a page it can show
+        if: runner.os == 'Linux'
+        run: |
+          python -m pip install "build==1.6.1" "twine==7.0.0"
+          python packaging/build_bundle.py wheel --out dist
+          python -m twine check --strict dist/pypi/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: runner.os == 'Linux'
+        with:
+          name: package
+          path: dist/pypi
+          if-no-files-found: error
+          retention-days: 14
       - name: Keep the files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -129,10 +143,19 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  install:
+    name: Install
+    needs: build
+    # Not a word about the jobs before the builds: the tests are left out when only the builds are asked for.
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    uses: ./.github/workflows/install.yml
+    with:
+      built: true
+
   release:
     name: Draft the release
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, install]
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') && needs.build.result == 'success' && needs.install.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -156,11 +179,15 @@ jobs:
           merge-multiple: true
       - name: Checksums
         working-directory: dist
-        run: sha256sum WorkroomAgent-* > SHA256SUMS.txt
+        run: |
+          cp ../packaging/install/install.sh ../packaging/install/install.ps1 .
+          sha256sum WorkroomAgent-* install.* > SHA256SUMS.txt
       - name: Build provenance for every file
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: dist/WorkroomAgent-*
+          subject-path: |
+            dist/WorkroomAgent-*
+            dist/install.*
       - name: The release's text
         run: python scripts/release.py notes "$GITHUB_REF_NAME" > notes.md
       - name: Draft release with the files

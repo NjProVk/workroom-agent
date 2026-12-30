@@ -322,13 +322,15 @@ def install_mcp_packages(python: Path, app: Path):
                     str(locked), check=True)
 
 
-def compile_bytecode(python: Path, site: Path, root: Path):
-    """The bytecode of the installed packages (site), and of the app's own code, so the app starts quickly even from
-    a read-only AppImage, DMG or /opt, compiled with paths relative to the package (pip would write the build folder's
-    own path into every file; Python puts the real path in when it loads them)."""
-    step(f"Compiling the bytecode of {site.relative_to(root).as_posix()}")
-    run_bundled(python, "-m", "compileall", "-q", "-j", "0", "-d", site.relative_to(root).as_posix(), str(site),
-                stdout=subprocess.DEVNULL)
+def compile_bytecode(python: Path, folder: Path, root: Path):
+    """The bytecode of all that Python loads (its own library, the installed packages, the app's code), so the app starts quickly from
+    the first time on and even from a read-only AppImage, DMG or /opt, and adds no file to a signed Mac app. Compiled with paths relative
+    to the package (pip would write the build folder's own path into every file; Python puts the real path in when it loads them), and
+    never compared with the source's time: an archive and an installer give a file another one in every time zone, and Python would
+    compile all of it once more at the first start."""
+    step(f"Compiling the bytecode of {folder.relative_to(root).as_posix()}")
+    run_bundled(python, "-m", "compileall", "-q", "-j", "0", "--invalidation-mode", "unchecked-hash", "-d", folder.relative_to(root).as_posix(),
+                str(folder), stdout=subprocess.DEVNULL)
 
 
 # Parts of Qt the app never loads: its tools, files for building against it, and whole modules.
@@ -619,10 +621,11 @@ def debian(root: Path, stage: Path, out: Path, desktop: str) -> Path:
     picture.parent.mkdir(parents=True)
     shutil.copy2(root / "workroom-agent.png", picture)
     sys.path.insert(0, str(GUI))
-    from sim_gui.launch import BUILT_IN_PACKAGES, DESKTOP_PACKAGES
+    from sim_gui.launch import PACKAGES
+    _command, server, desktop_ones, built_in = PACKAGES["debian ubuntu"]
     # Ubuntu 24.04 and Debian 13 gave these two other names. The new one first: by the old one apt takes another program's there.
     other = {"libglib2.0-0": "libglib2.0-0t64 | libglib2.0-0", "alsa-utils": "libasound2t64 | libasound2"}
-    listed = [", ".join(other.get(name, name) for name in names.split()) for names in (DESKTOP_PACKAGES, BUILT_IN_PACKAGES)]
+    listed = [", ".join(other.get(name, name) for name in names.split()) for names in (f"{server} {desktop_ones}", built_in)]
     size = sum(path.lstat().st_size for path in folder.rglob("*") if path.is_file() or path.is_symlink()) // 1024
     control = folder / "DEBIAN"
     control.mkdir()
@@ -659,7 +662,7 @@ def full(args) -> list[Path]:
     install_mcp_packages(python, root / "app")
     site = next(runtime.rglob("site-packages"))
     step(f"Left out of Qt what the app never loads: {prune_qt(site) / 1e6:.0f} MB")
-    compile_bytecode(python, site, root)
+    compile_bytecode(python, site.parent, root)
     bundle_marker(root / "app", "portable", where)  # it tells the app that this Python is its own; each kind below writes its name
     smoke(python, root)
     # What the smoke test and pip left beside the sources (caches of this machine's paths).

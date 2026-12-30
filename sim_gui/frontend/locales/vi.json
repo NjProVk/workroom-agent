@@ -4215,7 +4215,7 @@
   "updateChecking": "Đang kiểm tra…",
   "updateAvailable": "Workroom Agent {version} đã ra mắt",
   "updateCurrent": "Bạn đang dùng {version}",
-  "updateByCommand": "Bạn đang có {version}. Để cập nhật, gõ trong terminal:",
+  "updateByCommand": "Bạn đang có {version}. Hãy thoát ứng dụng, cả biểu tượng khay, rồi gõ trong terminal:",
   "updateCopyCommand": "Sao chép lệnh",
   "updateLatest": "Bạn đang dùng phiên bản mới nhất ({version})",
   "updateFailed": "Không kiểm tra được: {error}",

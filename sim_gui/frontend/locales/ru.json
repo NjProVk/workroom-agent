@@ -4278,7 +4278,7 @@
   "updateChecking": "Проверяю…",
   "updateAvailable": "Вышел Workroom Agent {version}",
   "updateCurrent": "У тебя {version}",
-  "updateByCommand": "У тебя {version}. Чтобы обновить, введи в терминале:",
+  "updateByCommand": "У тебя {version}. Закрой приложение, и его значок в трее тоже, потом введи в терминале:",
   "updateCopyCommand": "Скопировать команду",
   "updateLatest": "У тебя последняя версия ({version})",
   "updateFailed": "Не удалось проверить: {error}",

@@ -531,6 +531,7 @@
   "sub.skillsName": "un autre nom pour le dossier de la skill",
   "start.noScreen": "Il n'y a pas d'écran ici, la fenêtre de Workroom Agent ne peut donc pas s'ouvrir.\n\nLa console, dans ce terminal :\n  {console}\nSans fenêtre, pour les webhooks et les notifications :\n  {server}",
   "start.noLibraries": "Le programme a besoin d'une bibliothèque absente ici : {error}\n\nSous Debian et Ubuntu, elle vient avec :\n  {command}\nLa console fonctionne sans elle :\n  {console}",
+  "start.noLibrariesHere": "Le programme a besoin d'une bibliothèque absente ici : {error}\n\nPour l'installer :\n  {command}\nLa console fonctionne sans elle :\n  {console}",
   "start.noWindowPackages": "Les paquets de la fenêtre ne sont pas installés : {error}\n\nPour les installer :\n  {command}\nLa console fonctionne sans eux :\n  {console}",
   "start.noBrowser": "La fenêtre de Workroom Agent s’ouvre dans Google Chrome, Chromium ou Microsoft Edge, et aucun n’est présent ici.\n\nInstallez l’un d’eux, ou la fenêtre propre à l’application :\n  {command}\nDans ce terminal, les mêmes discussions s’ouvrent avec :\n  workroom",
   "start.noPackages": "Les paquets de la console ne sont pas installés : {error}\n\nPour les installer :\n  {command}",

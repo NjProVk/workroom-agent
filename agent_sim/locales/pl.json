@@ -531,6 +531,7 @@
   "sub.skillsName": "inna nazwa folderu skilla",
   "start.noScreen": "Nie ma tu ekranu, więc okno Workroom Agent się nie otworzy.\n\nKonsola, w tym terminalu:\n  {console}\nBez okna, dla webhooków i powiadomień:\n  {server}",
   "start.noLibraries": "Program potrzebuje biblioteki, której tu nie ma: {error}\n\nW Debianie i Ubuntu instaluje się ją tak:\n  {command}\nKonsola działa bez niej:\n  {console}",
+  "start.noLibrariesHere": "Program potrzebuje biblioteki, której tu nie ma: {error}\n\nAby ją zainstalować:\n  {command}\nKonsola działa bez niej:\n  {console}",
   "start.noWindowPackages": "Pakiety okna nie są zainstalowane: {error}\n\nŻeby je zainstalować:\n  {command}\nKonsola działa bez nich:\n  {console}",
   "start.noBrowser": "Okno Workroom Agent otwiera się w Google Chrome, Chromium lub Microsoft Edge, a żadnego z nich tu nie ma.\n\nZainstaluj jeden z nich albo własne okno aplikacji:\n  {command}\nW tym terminalu te same czaty otwiera polecenie:\n  workroom",
   "start.noPackages": "Pakiety konsoli nie są zainstalowane: {error}\n\nŻeby je zainstalować:\n  {command}",

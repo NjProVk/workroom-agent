@@ -19,6 +19,7 @@ PLENTY = 1_000_000     # bytes on their way to a console that does not take them
 TOO_MUCH = 64_000_000  # ... and with so many its line is cut: it comes back and asks for what it shows
 LONGEST = 200_000_000  # one request: a message with its pictures
 ALONE = 60             # seconds the app stays once nobody needs it: the next console finds it at the ready
+ON_ITS_WAY_OUT = 2     # ... and when the next thing typed is likely the command that updates it: on Windows no file of an app at work can be replaced
 
 
 class Line(QObject):
@@ -141,6 +142,6 @@ class Stays(QObject):
     def look(self):
         if self.door.lines or self.window() or self.door.bridge.at_work():
             self.since = time.monotonic()
-        elif time.monotonic() - self.since >= self.alone:
+        elif time.monotonic() - self.since >= (min(self.alone, ON_ITS_WAY_OUT) if self.door.bridge.told_of_command else self.alone):
             self.timer.stop()
             self.leave()

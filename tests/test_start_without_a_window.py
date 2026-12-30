@@ -57,13 +57,43 @@ def test_with_a_screen_or_without_need_of_one_it_starts(told):
     assert told(system="win32") == (0, "") and told(system="darwin") == (0, "")
 
 
-def test_a_missing_library_is_named_with_the_command_for_it(told):
+@pytest.mark.parametrize("about, command", [({"ID": "ubuntu", "ID_LIKE": "debian"}, "sudo apt install"), ({"ID": "fedora"}, "sudo dnf install"), ({"ID": "rocky", "ID_LIKE": "rhel centos fedora"}, "sudo dnf install"),
+                                            ({"ID": "manjaro", "ID_LIKE": "arch"}, "sudo pacman -S --needed"), ({"ID": "opensuse-tumbleweed", "ID_LIKE": "opensuse suse"}, "sudo zypper install")])
+def test_each_linux_is_told_its_own_command(told, monkeypatch, about, command):
+    monkeypatch.setattr(launch.platform, "freedesktop_os_release", lambda: about)
+    _code, words = told(screen=":0", error=ImportError("libGL.so.1: cannot open shared object file: No such file or directory"))
+    assert "To install it:\n  " + command + " " in words and "Debian" not in words
+    _code, words = told("--server", error=ImportError("libgthread-2.0.so.0: cannot open shared object file"))
+    line = words[words.index(command):].splitlines()[0]
+    assert line.count(" ") == command.count(" ") + 1  # one package: a server needs nothing else
+
+
+def test_a_linux_nobody_knows_is_told_of_debian(told, monkeypatch):
+    for about in ({"ID": "nixos"}, {}):
+        monkeypatch.setattr(launch.platform, "freedesktop_os_release", lambda about=about: about)
+        assert "On Debian and Ubuntu it comes with:\n  sudo apt install libglib2.0-0 libegl1" in told(screen=":0", error=ImportError("libGL.so.1: cannot open"))[1]
+
+
+def test_the_app_is_asked_to_end_where_no_window_can_open(tmp_path):
+    """An app that a terminal has started goes on there without a window; --quit asked for the libraries of one."""
+    script = ("import sys; sys.modules['PySide6.QtGui'] = sys.modules['PySide6.QtWidgets'] = None; from sim_gui import qt_parts; assert qt_parts.MISSING; "
+              f"sys.argv = ['main.py', '--quit', '--data-dir', {str(tmp_path)!r}]; from sim_gui.launch import main; sys.exit(main())")
+    said = subprocess.run([sys.executable, "-c", script], cwd=ROOT, capture_output=True, text=True, timeout=60)
+    assert said.returncode == 0 and not said.stderr, said.stderr
+
+
+def test_a_missing_library_is_named_with_the_command_for_it(told, monkeypatch):
+    monkeypatch.setattr(launch.platform, "freedesktop_os_release", lambda: {"ID": "debian"})
+    monkeypatch.setattr("sim_gui.services.browsers.find_browser", lambda: "/usr/bin/chromium")
     error = ImportError("libEGL.so.1: cannot open shared object file: No such file or directory")
     code, words = told(screen=":0", error=error)
     assert code == 1 and "libEGL.so.1" in words and "sudo apt install" in words and "libegl1" in words and launch.own("--cli") in words
     assert "libnss3" not in words
-    code, words = told(screen=":0", error=ImportError("libnss3.so: cannot open shared object file"))  # the window without Chrome
-    assert code == 1 and "libnss3 " in words and "libegl1" in words
+    for library in ("libnss3.so", "libXfixes.so.3"):  # of the window without Chrome
+        code, words = told(screen=":0", error=ImportError(f"{library}: cannot open shared object file"))
+        assert code == 1 and "libnss3 " in words and "libxfixes3 " in words and "libegl1" in words
+    monkeypatch.setattr("sim_gui.services.browsers.find_browser", lambda: None)  # there is none: what comes next is named at once
+    assert "libnss3 " in told(screen=":0", error=error)[1]
     code, words = told("--server", error=ImportError("libglib-2.0.so.0: cannot open shared object file"))
     assert code == 1 and "sudo apt install libglib2.0-0\n" in words  # a server needs nothing else
 

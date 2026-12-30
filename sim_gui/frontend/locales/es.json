@@ -4251,7 +4251,7 @@
   "updateChecking": "Comprobando…",
   "updateAvailable": "Salió Workroom Agent {version}",
   "updateCurrent": "Tienes {version}",
-  "updateByCommand": "Tienes la {version}. Para actualizar, escribe en una terminal:",
+  "updateByCommand": "Tienes la {version}. Cierra la aplicación, también su icono del área de notificación, y escribe en una terminal:",
   "updateCopyCommand": "Copiar el comando",
   "updateLatest": "Tienes la última versión ({version})",
   "updateFailed": "No se pudo comprobar: {error}",

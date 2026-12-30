@@ -2,9 +2,8 @@
 and that nothing is changed when something is wrong. On clean machines they are tried by .github/workflows/install.yml."""
 from __future__ import annotations
 
-import hashlib
+import importlib.util
 import io
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
 from pathlib import Path
 import shutil
@@ -17,53 +16,18 @@ import time
 import pytest
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "packaging" / "install"
+spec = importlib.util.spec_from_file_location("release_here", SCRIPTS / "release_here.py")
+release_here = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(release_here)
 LINUX = pytest.mark.skipif(not sys.platform.startswith("linux") or not shutil.which("curl"), reason="Linux, with curl")
 WINDOWS = pytest.mark.skipif(os.name != "nt", reason="Windows")
 
 
-class Releases:
-    """GitHub's page of releases, as far as the scripts know it."""
-
-    def __init__(self):
-        self.files, self.newest, self.asked = {}, "9.9.9", []
-        releases = self
-
-        class Answer(BaseHTTPRequestHandler):
-            def log_message(self, *_):
-                pass
-
-            def do_GET(self):
-                path = self.path.removeprefix("/releases")
-                releases.asked.append(path)
-                if path == "/latest":
-                    self.send_response(302)
-                    self.send_header("Location", f"/releases/tag/v{releases.newest}")
-                    self.end_headers()
-                    return
-                if path.startswith("/latest/download/"):
-                    path = f"/download/v{releases.newest}/" + path.rpartition("/")[2]
-                body = b"the page" if path.startswith("/tag/") else releases.files.get(path)
-                self.send_response(200 if body is not None else 404)
-                self.send_header("Content-Type", "application/octet-stream")
-                self.send_header("Content-Length", str(len(body or b"")))
-                self.end_headers()
-                if self.command == "GET":
-                    self.wfile.write(body or b"")
-
-            do_HEAD = do_GET
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Answer)
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
-        self.address = f"http://127.0.0.1:{self.server.server_port}/releases"
-
-    def put(self, version, name, body, told=None):
-        """told: the sum the release names, when it is another one."""
-        self.files[f"/download/v{version}/{name}"] = body
-        self.files[f"/download/v{version}/SHA256SUMS.txt"] = (f"{'0' * 64}  other-{name}\n{told or hashlib.sha256(body).hexdigest()}  {name}\n").encode()
-
-
 @pytest.fixture
 def releases():
-    made = Releases()
+    made = release_here.Releases()
+    made.newest = "9.9.9"
+    threading.Thread(target=made.server.serve_forever, daemon=True).start()
     yield made
     made.server.shutdown()
     made.server.server_close()
@@ -84,10 +48,10 @@ def archive(version, more=()):
     return out.getvalue()
 
 
-def line(releases, home, *words, script=None):
+def line(releases, home, *words, script=None, wait="600"):
     """The line of the README: the script comes through a pipe."""
     said = subprocess.run(["sh", "-s", "--", *words], input=script or (SCRIPTS / "install.sh").read_text(encoding="utf-8"), capture_output=True, text=True, timeout=60,
-                          env={"PATH": os.environ["PATH"], "HOME": str(home), "WORKROOM_RELEASES": releases.address})
+                          env={"PATH": os.environ["PATH"], "HOME": str(home), "WORKROOM_RELEASES": releases.address, "WORKROOM_WAIT": wait})
     return SimpleSaid(said.returncode, said.stdout, said.stderr)
 
 
@@ -103,7 +67,7 @@ def test_the_line_installs_the_newest_version_and_later_replaces_it(releases, tm
     first = line(releases, tmp_path)
     assert first.code == 0, first.err
     assert "Workroom Agent 9.9.9" in first.out and "type: workroom" in first.out and (there / "app/old.py").is_file()
-    assert (tmp_path / "said").read_text().splitlines() == ["install-desktop-entry.sh ", "workroom-agent --help"]
+    assert (tmp_path / "said").read_text().splitlines() == ["install-desktop-entry.sh ", "workroom-agent --libraries"]
     releases.newest = "10.0.0"
     releases.put("10.0.0", "WorkroomAgent-10.0.0-linux-x64.tar.gz", archive("10.0.0"))
     assert line(releases, tmp_path).code == 0 and not (there / "app/old.py").exists()
@@ -122,7 +86,7 @@ def test_a_file_that_is_not_the_one_named_changes_nothing(releases, tmp_path):
 
 
 @LINUX
-def test_an_open_app_and_a_folder_of_somebody_elses_are_left_alone(releases, tmp_path):
+def test_it_waits_for_an_open_app_and_leaves_a_folder_of_somebody_elses_alone(releases, tmp_path):
     there = tmp_path / ".local/share/workroom-agent"
     releases.put("9.9.9", "WorkroomAgent-9.9.9-linux-x64.tar.gz", archive("9.9.9"))
     there.mkdir(parents=True)
@@ -135,12 +99,14 @@ def test_an_open_app_and_a_folder_of_somebody_elses_are_left_alone(releases, tmp
     working = there / "runtime/python/bin/python3"
     working.write_text("#!/bin/sh\nread wait\n")
     app = subprocess.Popen(["sh", str(working), "main.py"], stdin=subprocess.PIPE)
-    try:
-        for words in ([], ["--uninstall"]):
-            said = line(releases, tmp_path, *words)
-            assert said.code == 1 and "it is open" in said.err and working.is_file()
-    finally:
-        app.communicate(b"\n", timeout=10)
+    for words in ([], ["--uninstall"]):
+        said = line(releases, tmp_path, *words, wait="1")
+        assert said.code == 1 and "It is open. Close it" in said.out and "still open" in said.err and "read wait" in working.read_text()
+    closing = threading.Timer(3, app.communicate, [b"\n"])
+    closing.start()
+    said = line(releases, tmp_path)
+    closing.join()
+    assert said.code == 0 and "It is open. Close it" in said.out and "read wait" not in working.read_text()
 
 
 @LINUX

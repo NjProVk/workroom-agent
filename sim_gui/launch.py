@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 import os
+import platform
 import re
 import sys
 from pathlib import Path
@@ -20,14 +21,25 @@ from pathlib import Path
 from agent_sim.core import own_files
 
 ROOT = Path(__file__).resolve().parents[1]
-# What a bare Debian or Ubuntu lacks: for --server, for the window, and for the built-in one, which opens where there is no Chrome.
-SERVER_PACKAGES = "libglib2.0-0"
-DESKTOP_PACKAGES = ("libglib2.0-0 libegl1 libgl1 libfontconfig1 libdbus-1-3 libgssapi-krb5-2 libxkbcommon-x11-0 "
-                    "libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0")
-# alsa-utils: the library itself has another name on every second system.
-BUILT_IN_PACKAGES = "libnss3 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libxkbfile1 alsa-utils"
-OF_THE_BUILT_IN = re.compile(r"lib(?:nss|nspr|smime|plc|plds|xcomposite|xdamage|xrandr|xtst|xkbfile|asound)", re.I)
-WITHOUT_A_SCREEN = ("--server", "--for-console", "--quit", "--help", "-h", "--smoke-test")
+# What a bare Linux lacks, by the words of its /etc/os-release: the command, the packages for --server, those for the window, and those for
+# the built-in one, which opens where there is no Chrome. .github/workflows/install.yml tries each command on such a system.
+PACKAGES = {
+    "debian ubuntu": ("sudo apt install", "libglib2.0-0",
+                      "libegl1 libgl1 libfontconfig1 libdbus-1-3 libgssapi-krb5-2 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0",
+                      # alsa-utils: the library itself has another name on every second system.
+                      "libnss3 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libxtst6 libxkbfile1 alsa-utils"),
+    "fedora rhel centos": ("sudo dnf install", "glib2",
+                           "mesa-libEGL mesa-libGL fontconfig dbus-libs krb5-libs libxkbcommon-x11 xcb-util-cursor xcb-util-wm xcb-util-keysyms",
+                           "nss libXcomposite libXdamage libXfixes libXrandr libXtst libxkbfile alsa-lib"),
+    "arch": ("sudo pacman -S --needed", "glib2",
+             "mesa libglvnd fontconfig dbus krb5 libxkbcommon-x11 xcb-util-cursor xcb-util-wm xcb-util-keysyms",
+             "nss libxcomposite libxdamage libxfixes libxrandr libxtst libxkbfile alsa-lib"),
+    "suse opensuse": ("sudo zypper install", "libgthread-2_0-0",
+                      "Mesa-libEGL1 Mesa-libGL1 libfontconfig1 libdbus-1-3 krb5 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0",
+                      "mozilla-nss libXcomposite1 libXdamage1 libXfixes3 libXrandr2 libXtst6 libxkbfile1 libasound2"),
+}
+OF_THE_BUILT_IN = re.compile(r"lib(?:nss|nspr|smime|plc|plds|xcomposite|xdamage|xfixes|xrandr|xtst|xkbfile|asound)", re.I)
+WITHOUT_A_SCREEN = ("--server", "--for-console", "--quit", "--help", "-h", "--smoke-test", "--libraries")
 
 
 def console(arguments: list[str]) -> int:
@@ -61,10 +73,12 @@ def main(argv: list[str] | None = None) -> int:
         return console(arguments)
     # Qt ends the whole program where it finds no screen, with a word about reinstalling.
     here = os.environ.get
-    if sys.platform.startswith("linux") and not (here("DISPLAY") or here("WAYLAND_DISPLAY") or here("QT_QPA_PLATFORM")) \
-            and not any(argument.split("=")[0] in WITHOUT_A_SCREEN for argument in arguments):
+    screen = here("DISPLAY") or here("WAYLAND_DISPLAY") or here("QT_QPA_PLATFORM")
+    if sys.platform.startswith("linux") and not screen and not any(argument.split("=")[0] in WITHOUT_A_SCREEN for argument in arguments):
         return say("start.noScreen", console=own("--cli"), server=own("--server"))
     try:
+        if arguments == ["--libraries"]:
+            return libraries(bool(screen))
         from sim_gui.app import main as window
         return window()
     except ModuleNotFoundError as error:
@@ -76,7 +90,7 @@ def main(argv: list[str] | None = None) -> int:
     except ImportError as error:
         if ".so" not in str(error):
             raise
-        return no_libraries(error, bool({"--server", "--for-console"} & set(arguments)))
+        return no_libraries(error, bool({"--server", "--for-console"} & set(arguments)) or "--libraries" in arguments and not screen)
 
 
 def terminal() -> int:
@@ -97,9 +111,39 @@ def window() -> int:
     return 0
 
 
+def family() -> str:
+    """Which of PACKAGES this system is one of, by its own name or by those it says it is like; "": none of them."""
+    try:
+        about = platform.freedesktop_os_release()
+    except OSError:
+        return ""
+    names = f"{about.get('ID', '')} {about.get('ID_LIKE', '')}".lower().split()
+    return next((family for name in names for family in PACKAGES if name.split("-")[0] in family.split()), "")
+
+
+def libraries(window: bool) -> int:
+    """--libraries: whether this Linux has what the window needs, or, where there is no screen, what the app needs that serves a terminal. If not,
+    main() says what is missing, with the command that brings it. packaging/install/install.sh asks for this."""
+    from PySide6 import QtNetwork
+    if window:
+        import ctypes
+        from PySide6 import QtSvg, QtWebChannel, QtWidgets  # noqa: F401
+        from sim_gui.services.browsers import find_browser
+        try:  # Qt looks for this one when the window opens, and ends the program without it
+            ctypes.CDLL(str(Path(QtNetwork.__file__).parent / "Qt" / "plugins" / "platforms" / "libqxcb.so"))
+        except OSError as error:
+            raise ImportError(str(error)) from error
+        if find_browser() is None:
+            from PySide6 import QtWebEngineWidgets  # noqa: F401
+    return 0
+
+
 def no_libraries(error, server=False) -> int:
-    packages = SERVER_PACKAGES if server else DESKTOP_PACKAGES + (" " + BUILT_IN_PACKAGES if OF_THE_BUILT_IN.search(str(error)) else "")
-    return say("start.noLibraries", error=error, command=f"sudo apt install {packages}", console=own("--cli"))
+    from sim_gui.services.browsers import find_browser
+    known = family()
+    command, *packages = PACKAGES[known or "debian ubuntu"]
+    needed = packages[:1 if server else 3 if OF_THE_BUILT_IN.search(str(error)) or find_browser() is None else 2]
+    return say("start.noLibrariesHere" if known else "start.noLibraries", error=error, command=" ".join([command, *needed]), console=own("--cli"))
 
 
 @contextmanager

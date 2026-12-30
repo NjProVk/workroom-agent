@@ -531,6 +531,7 @@
   "sub.skillsName": "스킬 폴더의 다른 이름",
   "start.noScreen": "여기에는 화면이 없어 Workroom Agent 창을 열 수 없습니다.\n\n이 터미널에서 콘솔:\n  {console}\n창 없이, 웹훅과 알림용:\n  {server}",
   "start.noLibraries": "프로그램에는 여기에 없는 라이브러리가 필요합니다: {error}\n\nDebian과 Ubuntu에서는 이렇게 설치합니다:\n  {command}\n콘솔은 그것 없이 동작합니다:\n  {console}",
+  "start.noLibrariesHere": "프로그램에는 여기에 없는 라이브러리가 필요합니다: {error}\n\n설치하려면:\n  {command}\n콘솔은 그것 없이 동작합니다:\n  {console}",
   "start.noWindowPackages": "창의 패키지가 설치되지 않았습니다: {error}\n\n설치하려면:\n  {command}\n콘솔은 그것 없이 동작합니다:\n  {console}",
   "start.noBrowser": "Workroom Agent의 창은 Google Chrome, Chromium 또는 Microsoft Edge에서 열리는데, 여기에는 하나도 없습니다.\n\n그중 하나를 설치하거나 앱 자체 창을 설치하세요:\n  {command}\n이 터미널에서는 같은 채팅을 다음 명령으로 엽니다:\n  workroom",
   "start.noPackages": "콘솔의 패키지가 설치되지 않았습니다: {error}\n\n설치하려면:\n  {command}",

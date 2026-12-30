@@ -140,6 +140,20 @@ def log_output(directory: Path, limit: int = 2 * 1024 * 1024, whole: bool = Fals
     return log
 
 
+def data_folder(args) -> Path:
+    # It keeps the earlier name (AgentSim/Agent Sim), so chats and settings stay where they are.
+    QCoreApplication.setOrganizationName("AgentSim")
+    QCoreApplication.setApplicationName("Agent Sim")
+    return args.data_dir or named_folder() or Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation))
+
+
+def end_the_app(args) -> int:
+    """--quit. It opens nothing, so it works where the libraries of a desktop are missing, as the app that a terminal has started does."""
+    from .one_app import ask_running_instance
+    program, directory = QCoreApplication(sys.argv[:1]), data_folder(args)  # noqa: F841 - Qt's sockets need the program to be there
+    return 0 if not ask_running_instance(directory, b"quit") or QLockFile(str(directory / "desktop.lock")).tryLock(20_000) else 1
+
+
 def main():
     parser = argparse.ArgumentParser(description="Workroom Agent")
     parser.add_argument("--data-dir", type=Path)
@@ -158,6 +172,8 @@ def main():
     parser.add_argument("--cli", action="store_true",
                         help="The engine's console in this terminal instead of the window (main.py --cli --help: its options)")
     args = parser.parse_args()
+    if args.quit:
+        return end_the_app(args)
     screen, far = (any(os.environ.get(name) for name in names) for names in (("DISPLAY", "WAYLAND_DISPLAY"), ("SSH_CONNECTION", "SSH_TTY")))
     # A server needs no screen, and one that is named may be long gone. The one an SSH line brings along (ssh -X) goes with it, and an app
     # that was started for a console would go too.
@@ -181,9 +197,6 @@ def main():
         configure_renderer("auto" if os.environ.get("AGENT_SIM_GPU") == "1" else "software")
         # Qt WebEngine must be loaded before QApplication exists.
         from . import qt_window  # noqa: F401
-    # The data folder keeps the earlier name (AgentSim/Agent Sim), so chats and settings stay where they are.
-    QCoreApplication.setOrganizationName("AgentSim")
-    QCoreApplication.setApplicationName("Agent Sim")
     if not args.server and not MISSING:
         QApplication.setApplicationDisplayName("Workroom Agent")
         # Windows: the taskbar and notifications know the app by its own id (win_identity.py);
@@ -200,10 +213,7 @@ def main():
         app.setWindowIcon(app_icon())
     if screenless and screen:
         del os.environ["QT_QPA_PLATFORM"]  # what the agents start may show itself there
-    directory = args.data_dir or named_folder() or Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation))
-    if args.quit:
-        from .one_app import ask_running_instance
-        return 0 if not ask_running_instance(directory, b"quit") or QLockFile(str(directory / "desktop.lock")).tryLock(20_000) else 1
+    directory = data_folder(args)
     directory.mkdir(parents=True, exist_ok=True)
     log_output(directory)
     starter = sys.stderr  # who has started the app reads there why it does not go on (console/link.py)

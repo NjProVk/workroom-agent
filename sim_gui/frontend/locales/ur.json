@@ -4236,7 +4236,7 @@
   "updateChecking": "جانچ رہے ہیں…",
   "updateAvailable": "Workroom Agent {version} آ گیا",
   "updateCurrent": "تمہارے پاس {version} ہے",
-  "updateByCommand": "آپ کے پاس {version} ہے۔ اپ ڈیٹ کرنے کے لیے ٹرمینل میں لکھیں:",
+  "updateByCommand": "آپ کے پاس {version} ہے۔ ایپ اور اس کا ٹرے آئیکن بند کریں، پھر ٹرمینل میں لکھیں:",
   "updateCopyCommand": "کمانڈ کاپی کریں",
   "updateLatest": "تمہارے پاس تازہ ترین ورژن ہے ({version})",
   "updateFailed": "جانچ نہیں ہو سکی: {error}",
