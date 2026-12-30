@@ -1209,7 +1209,8 @@ class Bridge(QObject):
         return self.folder_ahead
 
     def leave_folder(self, folder) -> None:
-        """The engine that waited there has ended. The next chat's folder stays while its console or another engine is in it."""
+        """The engine that waited there has ended, or the chat was taken back. The next chat's folder stays while its console or
+        another engine is in it."""
         if folder == self.folder_ahead:
             if DRAFT in self.terminal_host.terminals or self.ready.draft and self.ready.draft["session"]["project"] == folder:
                 return
@@ -1287,9 +1288,10 @@ class Bridge(QObject):
                 self.processes.pop(sid, None)
                 self.process_options.pop(sid, None)
                 self.ready.back_to_draft(session, options, process)
-            if session.get("temporary"):  # with what stands in it already: the console, the engine
+            if session.get("temporary"):  # it is the next chat's while its console or its engine is in it; else it goes
                 self.drop_empty(self.folder_ahead)
                 self.folder_ahead = session["project"]
+                self.leave_folder(session["project"])
             if kept:
                 return {"withdrawn": True, "deleted": True, "sessions": self.summaries()}
             self.remove_folder(self.settings.directory / "runtime" / sid, self.settings.directory / "runtime")
