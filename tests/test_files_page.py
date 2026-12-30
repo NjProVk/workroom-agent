@@ -168,8 +168,8 @@ def test_in_arabic_the_unit_follows_its_number(page):  # noqa: F811
 def test_news_of_other_files_leaves_the_open_one_as_it_is(page):  # noqa: F811
     """Each file the agent touched had the open one drawn anew, a long one line by line."""
     open_chat(page)
-    log = "--- /dev/null\n+++ b/x\n@@ -0,0 +1,9000 @@\n" + "".join(f"+line {n}\n" for n in range(9000))
-    both = {"long.log": {"content": log, "added": 9000}, "a.py": {"content": "", "added": 1}}
+    log = "--- /dev/null\n+++ b/x\n@@ -0,0 +1,8000 @@\n" + "".join(f"+line {n}\n" for n in range(8000))
+    both = {"long.log": {"content": log, "added": 8000}, "a.py": {"content": "", "added": 1}}
     give(page, both)
     shown = open_change(page, "long.log")
     expect(shown.locator(".diff-line")).to_have_count(3000)
@@ -181,7 +181,7 @@ def test_news_of_other_files_leaves_the_open_one_as_it_is(page):  # noqa: F811
     # Its button goes on from what is drawn, and the last piece is the end of the file.
     shown.locator(".look-more").focus()
     page.keyboard.press("Enter")
-    page.wait_for_function("() => document.querySelectorAll('.changes-page-diff .diff-line').length === 9001")
+    page.wait_for_function("() => document.querySelectorAll('.changes-page-diff .diff-line').length === 8001")
     assert page.evaluate("[...document.querySelectorAll('.changes-page-diff .diff-line')].slice(2999, 3002).map((one) => one.textContent)") == ["+line 2998", "+line 2999", "+line 3000"]
 
 
