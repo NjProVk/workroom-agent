@@ -139,7 +139,7 @@ window.FileLook = (() => {
     const forget = (file) => { if (file) file.drawn = file.side = undefined; };
     function made(file, told) {
       if (file.closed) return panelEmpty("lock", t("lookClosed"), "");
-      const cut = file.cut ? note(filled("fileCut", { shown: fileSize(new Blob([file.content]).size), size: fileSize(file.size) }), " cut") : "";
+      const cut = file.cut ? note(filled(file.whole ? "fileCut" : "changeCut", { shown: fileSize(new Blob([file.content]).size), size: fileSize(file.size) }), " cut") : "";
       if (other(file)) return `${cut}<div class="look-view" data-look="${file.look}">${side(file)}</div>`;
       if (file.was || file.now) return pictures(file, told);
       if (file.binary) return panelEmpty("files", t("binaryFile"), told ? "" : fileSize(file.size));

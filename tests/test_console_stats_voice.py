@@ -308,6 +308,37 @@ def test_a_first_message_taken_back_leaves_the_console(tmp_path, monkeypatch):
         bridge.close()
 
 
+def test_a_message_taken_back_leaves_the_next_chat_where_it_has_begun(tmp_path, monkeypatch):
+    """Another new chat was looked at meanwhile, and an engine waits for its message in a folder of its own: that folder was taken
+    away, and the next message was refused for want of one."""
+    app, bridge, _session = bridge_with_chat(tmp_path)
+    monkeypatch.setattr("tempfile.gettempdir", lambda: str(tmp_path / "temp"))
+    process = type("Process", (), {"send": lambda self, command: None, "outbox": [], "ready": True, "alive": lambda self: True, "kill_tree": lambda self: None,
+                                   "event": type("Signal", (), {"connect": lambda self, to: None})()})()
+
+    def start(session, options):
+        bridge.processes[session["id"]], session["status"] = process, "starting"
+        return process
+    monkeypatch.setattr(bridge, "start_process", start)
+    monkeypatch.setattr(bridge, "make_process", lambda session, options: process)
+    bridge.settings.values["default_project"] = ""
+    try:
+        first = bridge.send_message({"text": "Look"})
+        assert bridge.ready.warm_draft({})
+        waits = bridge.ready.draft["session"]["project"]
+        assert waits != first["project"]
+        assert bridge.withdraw(bridge.sessions[first["id"]], process)["deleted"]
+        assert Path(waits).is_dir() and not Path(first["project"]).exists() and bridge.next_folder() == waits
+        assert bridge.chat_folder(None, bridge.ready.waiting_draft("")) == (waits, True)
+        # The system may clear its folder for such things while the app is open.
+        Path(waits).rmdir()
+        assert bridge.chat_folder(None, bridge.ready.waiting_draft("")) == (waits, True) and Path(waits).is_dir()
+    finally:
+        bridge.ready.draft = None
+        bridge.processes.clear()
+        bridge.close()
+
+
 def test_the_engine_that_waits_is_in_the_folder_of_the_console(tmp_path, monkeypatch):
     app, bridge, _session = bridge_with_chat(tmp_path)
     monkeypatch.setattr("tempfile.gettempdir", lambda: str(tmp_path / "temp"))

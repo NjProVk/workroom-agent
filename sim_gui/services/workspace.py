@@ -13,9 +13,11 @@ import urllib.request
 import urllib.error
 
 from agent_sim.core.text_files import decode, is_binary
+from .wrong import Wrong
 
 SKIP = {".git", "node_modules", ".venv", "venv", "__pycache__", ".pytest_cache", "dist", "build", ".idea"}
 MAX_FILE = 512000
+MAX_DIFF = 3 * MAX_FILE  # so that a new file that can be read is shown whole; what was taken away may be of any length
 MAX_BEFORE = 32 * 1024 * 1024  # a version from Git larger than this is not shown
 MAX_READ = 20 * 1024 * 1024  # what is read of the files Git does not know yet, to count their lines
 MAX_ROWS = 500  # of a folder at once; the rest at the user's word
@@ -40,11 +42,11 @@ def remote_path(text) -> bool:
 
 def inside(project: str, relative: str = "") -> Path:
     if remote_path(project) or remote_path(relative):
-        raise ValueError("This path is outside the selected project")
+        raise Wrong("This path is outside the selected project", "pathOutside")
     root = Path(project).resolve(strict=True)
     path = (root / relative).resolve(strict=True)
     if not path.is_relative_to(root):
-        raise ValueError("This path is outside the selected project")
+        raise Wrong("This path is outside the selected project", "pathOutside")
     return path
 
 
@@ -109,13 +111,18 @@ def list_directory(project: str, relative: str = "", most: int = MAX_ROWS) -> li
     return entries
 
 
+def junction(path) -> bool:
+    """A link to a folder as Windows has them besides the symbolic ones, which os.walk itself leaves alone."""
+    return getattr(os.path, "isjunction", lambda _path: False)(path)
+
+
 def find_files(project: str, words: str, limit: int = 200) -> dict:
     """The files whose path has all of these words in it: {files, more}. Those whose name begins so come first."""
     wanted = str(words).casefold().replace("\\", "/").split()
     root, until = Path(project).resolve(strict=True), time.monotonic() + SEARCH_SECONDS
     found, more = [], False
     for directory, folders, files in os.walk(root) if wanted else ():
-        folders[:] = [name for name in folders if name not in SKIP]
+        folders[:] = [name for name in folders if name not in SKIP and not junction(os.path.join(directory, name))]
         folder = os.path.relpath(directory, root).replace(os.sep, "/")
         for name in files:
             path = name if folder == "." else f"{folder}/{name}"
@@ -234,7 +241,14 @@ def diff_file(project: str, relative: str) -> dict:
     if raw:
         lines = decode(raw).splitlines()
         content = f"--- /dev/null\n+++ b/{relative}\n@@ -0,0 +1,{len(lines)} @@\n" + "\n".join("+" + line for line in lines)
-    return {"path": relative, "content": content[:300000]}
+    if len(content) > MAX_DIFF:
+        return {"path": relative, "content": beginning(content[:MAX_DIFF]), "cut": True, "size": len(content.encode("utf-8", "replace"))}
+    return {"path": relative, "content": content}
+
+
+def beginning(text: str) -> str:
+    """A text that was cut somewhere, without its last line, which is not whole; of one very long line without its last letter."""
+    return text[:text.rfind("\n", len(text) // 2) + 1 or -1]
 
 
 def size_in_git(project: str, relative: str) -> int:

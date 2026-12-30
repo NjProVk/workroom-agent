@@ -524,6 +524,21 @@ def test_a_long_table_cut_inside_of_a_cell_is_a_table_still(page):  # noqa: F811
     tab = open_files_tab(page)
     tab.locator('[data-path="bench.csv"]').click()
     expect(tab.locator(".data-table tbody tr")).to_have_text(["21one", "32two\nlines"])
+    # A quote that is left open near the beginning is another thing: all that follows would be gone from the table.
+    left = page.evaluate("() => { const text = 'n,words\\n1,\"open\\n' + '2,two\\n'.repeat(9000), made = window.TableView.create({ t: String, escape: String, formatNumber: String, changeLines: {}, pieces: {} }); return [made.whole('a.csv', text, true), made.whole('a.csv', text, false)]; }")
+    assert left == [None, None]
+
+
+def test_a_folder_that_does_not_open_says_why(page):  # noqa: F811
+    """It closed again without a word, as if it had not been pressed."""
+    open_chat(page)
+    files(page)
+    tab = open_files_tab(page)
+    page.evaluate("() => { window.__fixture.folders.src = 'src: access is denied'; }")
+    tab.locator('[data-path="src"]').click()
+    expect(page.locator(".toast")).to_contain_text("src: access is denied")
+    expect(tab.locator('[data-path="src"]')).to_have_attribute("aria-expanded", "false")
+    expect(names(page)).to_have_text(["img", "src", "bench.csv", "README.md"])
 
 
 def test_a_folder_that_is_gone_is_said_and_the_rest_stays(page):  # noqa: F811

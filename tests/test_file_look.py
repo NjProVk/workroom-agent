@@ -2,6 +2,7 @@
 version before beside it, an array of NumPy drawn and told in words, the head of a table (sim_gui/file_desk.py)."""
 from __future__ import annotations
 
+import os
 from pathlib import Path
 import struct
 import subprocess
@@ -314,6 +315,22 @@ def test_git_shows_pictures_too(desk):
     assert "+два" in desk.of_git(str(desk.project), "a.py")["content"] and "+раз" in desk.of_git(str(desk.project), "новый.txt")["content"]
 
 
+def test_a_change_too_long_to_show_whole_says_so(desk):
+    """It ended in the middle of a line without a word."""
+    git(desk.project, "init", "-q")
+    line = "one more line of a log\n"
+    (desk.project / "run.log").write_text(line * 20000, encoding="utf-8", newline="\n")
+    seen = desk.of_git(str(desk.project), "run.log")
+    assert "cut" not in seen and seen["content"].count("\n+one more") == 20000  # as long a file as is read is shown whole
+    git(desk.project, "add", "run.log")
+    git(desk.project, "commit", "-qm", "log")
+    (desk.project / "run.log").write_text(line * 90000, encoding="utf-8", newline="\n")
+    git(desk.project, "commit", "-qam", "longer")
+    (desk.project / "run.log").write_text("short\n", encoding="utf-8", newline="\n")
+    seen = desk.of_git(str(desk.project), "run.log")
+    assert seen["cut"] and seen["size"] > 90000 * len(line) > len(seen["content"]) > 1_500_000 and seen["content"].endswith("\n-" + line)
+
+
 def test_the_files_of_a_new_folder_are_listed_one_by_one(desk):
     """Git tells of a new folder as one thing, "data/", and there was nothing to open in it."""
     git(desk.project, "init", "-q")
@@ -392,6 +409,46 @@ def test_the_beginning_of_a_long_file_is_shown(desk):
     seen = desk.read(str(desk.project), "log.txt")
     assert seen["cut"] and seen["size"] == len(line.encode()) * 60000 and set(seen["content"].splitlines()) == {line.strip()}
     assert 400_000 < len(seen["content"].encode()) <= workspace.MAX_FILE
+
+
+def test_a_long_log_of_powershell_ends_with_a_whole_line(desk):
+    line = "строка журнала\r\n"
+    (desk.project / "run.log").write_bytes(b"\xff\xfe" + (line * 20000).encode("utf-16-le"))
+    seen = desk.read(str(desk.project), "run.log")
+    assert seen["cut"] and set(seen["content"].splitlines()) == {line.strip()}
+    (desk.project / "one.txt").write_text("a" + "ж" * workspace.MAX_FILE, encoding="utf-8")  # a line without an end, cut inside of a letter
+    assert desk.read(str(desk.project), "one.txt")["content"].strip("aж") == ""
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="Windows keeps its pipes elsewhere")
+def test_a_pipe_in_the_project_is_not_waited_for(desk):
+    os.mkfifo(desk.project / "pipe")
+    assert desk.read(str(desk.project), "pipe") == {"path": "pipe", "content": "", "size": 0, "binary": True}
+
+
+def link(at, to):
+    if os.name == "nt":
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(at), str(to)], check=True, capture_output=True)
+    else:
+        at.symlink_to(to, target_is_directory=True)
+
+
+def test_the_search_does_not_go_where_a_link_leads(desk, tmp_path):
+    """One that led back to the project gave the same file a hundred times, one that led elsewhere files that do not open."""
+    other = tmp_path / "other"
+    for folder in (other, desk.project / "src"):
+        folder.mkdir()
+        (folder / "note.txt").write_text("x")
+    for name, to in (("back", desk.project), ("outside", other)):
+        link(desk.project / name, to)
+    try:
+        assert [row["path"] for row in workspace.find_files(str(desk.project), "note")["files"]] == ["src/note.txt"]
+        with pytest.raises(ValueError, match="outside the selected project") as wrong:
+            workspace.list_directory(str(desk.project), "outside")
+        assert wrong.value.told["key"] == "pathOutside"
+    finally:
+        for name in ("back", "outside"):
+            (os.rmdir if os.name == "nt" else os.unlink)(desk.project / name)
 
 
 def test_a_folder_is_listed_with_sizes_folders_first(desk):

@@ -968,6 +968,7 @@
           };
           break;
         case "files":
+          if (typeof window.__fixture.folders?.[args.path] === "string") throw new Error(window.__fixture.folders[args.path]); // one that cannot be read
           result = window.__fixture.folders ? structuredClone(window.__fixture.folders[args.path || ""] || []) : args.path
             ? [{ name: "search.py", path: "src/search.py", directory: false }]
             : [

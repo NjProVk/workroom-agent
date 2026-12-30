@@ -13,17 +13,21 @@ window.FilesPage = (() => {
     const parents = (path) => path.split("/").slice(0, -1).map((_name, index, all) => all.slice(0, index + 1).join("/"));
 
     // The folders ----------------------------------------------------------------------------------------------------
+    /* The error, when the folder cannot be read. */
     async function read(folder) {
       const from = place;
+      let failed = null;
       try {
         from.rows.set(folder, await ask("files", { path: folder, rows: from.most.get(folder) || ROWS }));
         if (!folder) from.error = "";
       } catch (error) {
+        failed = error;
         from.rows.delete(folder);
         from.open.delete(folder);
         if (!folder) from.error = error.message;
       }
       if (place === from) drawList();
+      return failed;
     }
     /* Every open folder anew: at the button's press, when the tab is looked at again and when the agent made a file or took one away. */
     const readAll = () => {
@@ -201,7 +205,8 @@ window.FilesPage = (() => {
         else {
           place.open.add(path);
           if (!place.rows.has(path)) button.setAttribute("aria-busy", "true");
-          await read(path);
+          const failed = await read(path);
+          if (failed) throw failed;
           return true;
         }
         drawList();

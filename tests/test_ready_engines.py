@@ -3,9 +3,11 @@ and the engine of a chat not made yet. With the real engine, against a local mod
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
 from http.server import ThreadingHTTPServer
+from pathlib import Path
 
 import pytest
 
@@ -124,6 +126,24 @@ def test_a_changed_choice_starts_the_right_engine(bridge):
     assert bridge.processes[session["id"]] is not waiting and session["options"]["model"] == "two"
     assert until(bridge, answered(bridge, session))
     assert until(bridge, lambda: gone, 10)
+
+
+def test_an_engine_let_go_leaves_its_folder_to_the_chat_that_began_in_it(bridge, monkeypatch):
+    """The next chat without a project, its console and the engine that waits for it share one temporary folder. The engine of
+    another model ended after the message was sent, and took the folder, empty still, from under the chat."""
+    monkeypatch.setattr("tempfile.gettempdir", lambda: str(bridge.settings.directory.parent / "temp"))
+    bridge.settings.values["default_project"] = ""
+    bridge.ready.active = True
+    bridge.ready.warm({"model": "one"})
+    waiting, gone, taken, rmdir = bridge.ready.draft["process"], [], [], os.rmdir
+    monkeypatch.setattr("os.rmdir", lambda folder, **more: (taken.append(str(folder)), rmdir(folder, **more)))  # Windows itself keeps a folder a program is in
+    waiting.exited.connect(lambda: gone.append(1))
+    assert bridge.ready.warm({"model": "two"}) is True and not gone  # the model was changed, and the message typed on
+    session = bridge.send_message({"text": "Hello", "model": "two"})
+    assert session["temporary"] and bridge.processes[session["id"]] is not waiting and not gone
+    assert until(bridge, lambda: gone, 20)
+    assert session["project"] not in taken and Path(session["project"]).is_dir()
+    assert until(bridge, answered(bridge, session))
 
 
 def test_a_mode_chosen_after_the_engine_started_is_told_to_it(bridge):

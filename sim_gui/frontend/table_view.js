@@ -2,7 +2,7 @@
    the columns when it looks like names; a long one is drawn piece by piece, as it is scrolled. */
 "use strict";
 window.TableView = (() => {
-  const SIGNS = [",", ";", "\t", "|"], COLUMNS = 200, CELL = 300, FIRST = 1000, MORE = 3000;
+  const SIGNS = [",", ";", "\t", "|"], COLUMNS = 200, CELL = 300, ROW = 20000, FIRST = 1000, MORE = 3000;
   // 12, -0.5, 1e-3, 45 %, 1 450,00, 1,450.00
   const NUMBER = /^[-+−]?(?:\d{1,3}(?:[ \u00a0\u202f']\d{3})+(?:[.,]\d+)?|\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?|[.,]\d+)(?:e[-+]?\d+)?\s?%?$/i;
   const DATE = /^\d{4}-\d\d?-\d\d?(?:[ T]\d|$)|^\d\d?[./]\d\d?[./]\d{2,4}(?: |$)|^\d\d?:\d\d/;
@@ -69,11 +69,12 @@ window.TableView = (() => {
       const numbers = Array.from({ length: width }, (_one, column) => mostly(there, column, (cell) => NUMBER.test(cell.trim())));
       return { head, rows, width, numbers, ...more };
     }
-    /* A whole file; cut: its beginning, which may end inside of a cell. null: it cannot be read as a table. */
+    /* A whole file; cut: its beginning, which may end inside of a cell. null: it cannot be read as a table, or a quote near its
+       beginning was left open, and all that follows would be one cell. */
     function whole(path, text, cut = false) {
       const { rows, closed } = read(text, signOf(path, text));
-      if (!closed && cut) rows.pop();
-      if (!closed && !cut || !rows.length) return null;
+      if (!closed && (!cut || rows.pop()?.cells.join("").length > ROW)) return null;
+      if (!rows.length) return null;
       const made = table(rows[0].cells, rows.slice(1));
       return made.head ? made : table(null, rows);
     }

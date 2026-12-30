@@ -1209,8 +1209,10 @@ class Bridge(QObject):
         return self.folder_ahead
 
     def leave_folder(self, folder) -> None:
-        """The engine that waited there has ended, or the chat was taken back. The next chat's folder stays while its console or
-        another engine is in it."""
+        """The engine that waited there has ended, or the chat was taken back. The folder stays when a chat has begun in it since,
+        or the next one will: its console or another engine is there already."""
+        if any(session["project"] == folder for session in self.sessions.values()):
+            return
         if folder == self.folder_ahead:
             if DRAFT in self.terminal_host.terminals or self.ready.draft and self.ready.draft["session"]["project"] == folder:
                 return
@@ -1280,20 +1282,24 @@ class Bridge(QObject):
         if not messages and fresh:
             # A chat made for this very message disappears with it. Any other chat stays, with
             # its folder, even when nothing is left in it: deleting it lost a user's chat.
+            # Its folder, console and engine are the next chat's, unless that one has begun in another temporary folder meanwhile.
+            following = not (session.get("temporary") and self.folder_ahead)
             self.store.delete(sid)
-            self.terminal_host.give_back(sid)
+            if following:
+                self.terminal_host.give_back(sid)
             self.forget_session(sid)
             self.layers.forget([sid])
+            if following and session.get("temporary"):
+                self.folder_ahead = session["project"]
             if kept:
                 self.processes.pop(sid, None)
                 self.process_options.pop(sid, None)
-                self.ready.back_to_draft(session, options, process)
-            if session.get("temporary"):  # it is the next chat's while its console or its engine is in it; else it goes
-                self.drop_empty(self.folder_ahead)
-                self.folder_ahead = session["project"]
-                self.leave_folder(session["project"])
-            if kept:
+                if following:
+                    self.ready.back_to_draft(session, options, process)
+                else:
+                    self.ready.leave({"process": process, "session": session})
                 return {"withdrawn": True, "deleted": True, "sessions": self.summaries()}
+            self.leave_folder(session["project"])
             self.remove_folder(self.settings.directory / "runtime" / sid, self.settings.directory / "runtime")
             self.drop_branch(session.get("worktree"))
             return {"withdrawn": True, "deleted": True, "sessions": self.summaries()}
@@ -3572,12 +3578,13 @@ class Bridge(QObject):
     def chat_folder(self, session, draft=None) -> tuple[str, bool]:
         """Where the chat works, and whether that is an empty folder of its own in Temp: a new chat gets one when no project is
         chosen. draft: the engine that waits for this chat has made it already."""
-        if session is None:
-            chosen = self.new_folder()
-            return chosen or (draft["session"]["project"] if draft else self.next_folder()), not chosen
-        if session.get("temporary"):
-            Path(session["project"]).mkdir(parents=True, exist_ok=True)  # the system may have cleared Temp since
-        return session["project"], bool(session.get("temporary"))
+        if session is None and (chosen := self.new_folder()):
+            return chosen, False
+        folder = session["project"] if session else draft["session"]["project"] if draft else self.next_folder()
+        temporary = session is None or bool(session.get("temporary"))
+        if temporary:
+            Path(folder).mkdir(parents=True, exist_ok=True)  # the system may have cleared Temp since
+        return folder, temporary
 
     def start_browser(self, args, session, made=None) -> dict:
         """The browser of a chat; before the chat's first message, of one that begins with it (made: begin_chat)."""

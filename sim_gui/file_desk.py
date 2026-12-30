@@ -20,6 +20,8 @@ class FileDesk:
     def read(self, project, relative) -> dict:
         """A file of the project, whatever it is: its text, or what it is shown as. Of a long text its beginning."""
         path = workspace.inside(project, relative)
+        if not path.is_file():  # a pipe or a device: to read one is to wait for whoever writes into it
+            return {"path": relative, "content": "", "size": 0, "binary": True}
         size = path.stat().st_size
         file, seen = {"path": relative, "content": "", "size": size}, look(self.tickets, path, path)
         if seen is not None:
@@ -31,7 +33,7 @@ class FileDesk:
         if is_binary(raw):
             return {**file, "binary": True}
         if size > len(raw):
-            raw, file["cut"] = raw[:raw.rfind(b"\n") + 1 or len(raw)], True
+            return {**file, "content": workspace.beginning(decode(raw)), "cut": True}
         return {**file, "content": decode(raw)}
 
     def find(self, project, words) -> dict:
