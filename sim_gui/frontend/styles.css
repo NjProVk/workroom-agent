@@ -32,9 +32,12 @@
   --warn: #b24832;
   --tool-call-error: #a74f3e;
   --diff-removed-marker: #a45143;
-  --font-ui: SimUI, "Segoe UI", sans-serif;
-  --font-serif: SimSerif, Georgia, serif;
-  --font-code: "Cascadia Code", Consolas, monospace;
+  /* The first of each list: the letters that this system has not, where there are such (letters.js). The last would do too, but
+     the browser then keeps the empty boxes it has drawn before the letters were read. */
+  --font-ui: "Workroom letters", SimUI, "Segoe UI", sans-serif;
+  --font-serif: "Workroom letters", SimSerif, Georgia, serif;
+  --font-code: "Workroom letters", "Cascadia Code", Consolas, monospace;
+  --mono: "Workroom letters", ui-monospace, Consolas, monospace;
   color-scheme: light;
   /* Which way a line goes: 1 from left to right, -1 from right to left. For what has no start and end of its own in CSS:
      a shift, a shadow, a gradient. Sides are said as start and end everywhere else (tests/test_mirror.py). */
@@ -72,7 +75,7 @@
   color-scheme: dark;
 }
 :root:lang(ru) {
-  --font-ui: "Segoe UI", system-ui, sans-serif;
+  --font-ui: "Workroom letters", "Segoe UI", system-ui, sans-serif;
 }
 /* The letters of a word hang together in these scripts: spread or squeezed, the word falls apart. */
 :root:is(:lang(hi), :lang(bn), :lang(ar), :lang(ur)) *:not(.brand, .brand *, .phone-code *, .device-digits *) {
@@ -2743,7 +2746,7 @@ details:not([open])::details-content {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: var(--mono, ui-monospace, Consolas, monospace);
+  font-family: var(--mono);
 }
 .question-input {
   padding: 8px 10px;
@@ -2949,8 +2952,7 @@ details:not([open])::details-content {
 }
 .diff-count {
   font:
-    calc(9px * var(--text-scale, 1)) Consolas,
-    monospace;
+    calc(9px * var(--text-scale, 1)) var(--mono);
   white-space: nowrap;
 }
 .added {
@@ -2987,8 +2989,7 @@ details:not([open])::details-content {
   padding: var(--lines-pad) 0;
   font:
     calc(11px * var(--text-scale, 1)) / calc(1.75 * var(--line-scale, 1)) "Cascadia Code",
-    Consolas,
-    monospace;
+    var(--mono);
   tab-size: 4;
   min-width: 100%;
   width: max-content;
@@ -3060,8 +3061,7 @@ details:not([open])::details-content {
 }
 .diagnostics {
   font:
-    calc(10px * var(--text-scale, 1)) / calc(1.7 * var(--line-scale, 1)) Consolas,
-    monospace;
+    calc(10px * var(--text-scale, 1)) / calc(1.7 * var(--line-scale, 1)) var(--mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   padding: 14px;
@@ -3348,7 +3348,7 @@ details:not([open])::details-content {
 .server-address code,
 .server-last {
   color: var(--muted);
-  font-family: var(--mono, ui-monospace, Consolas, monospace);
+  font-family: var(--mono);
   font-size: calc(12px * var(--text-scale, 1));
 }
 .server-last {
@@ -3364,7 +3364,7 @@ details:not([open])::details-content {
   align-items: center;
   gap: 9px;
   color: var(--muted);
-  font-family: var(--mono, ui-monospace, Consolas, monospace);
+  font-family: var(--mono);
   font-size: calc(12px * var(--text-scale, 1));
 }
 .server-line .spinner {
@@ -3408,13 +3408,13 @@ details:not([open])::details-content {
 }
 .menu-item.lasting code {
   overflow-wrap: anywhere;
-  font-family: var(--mono, ui-monospace, Consolas, monospace);
+  font-family: var(--mono);
 }
 .menu-item .permit-rule {
   max-width: 300px;
   white-space: nowrap;
   text-align: start;
-  font-family: var(--mono, ui-monospace, Consolas, monospace);
+  font-family: var(--mono);
 }
 .menu-label {
   font-size: calc(9px * var(--text-scale, 1));
@@ -3495,8 +3495,7 @@ details:not([open])::details-content {
 }
 .command-picker button > span {
   font:
-    calc(11px * var(--text-scale, 1)) Consolas,
-    monospace;
+    calc(11px * var(--text-scale, 1)) var(--mono);
   min-width: 80px;
   overflow-wrap: anywhere;
   color: var(--accent);
@@ -4504,8 +4503,7 @@ body.scrollbar-drag iframe {
 .sequence-latest {
   color: var(--muted);
   font:
-    calc(10px * var(--text-scale, 1)) Consolas,
-    monospace;
+    calc(10px * var(--text-scale, 1)) var(--mono);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -4725,8 +4723,7 @@ body.scrollbar-drag iframe {
 }
 .change-metrics strong {
   font:
-    calc(14px * var(--text-scale, 1)) Consolas,
-    monospace;
+    calc(14px * var(--text-scale, 1)) var(--mono);
   min-width: 40px;
 }
 .change-metrics span {
@@ -8473,7 +8470,7 @@ body.dropping .composer {
   border-radius: 8px;
   background: var(--panel);
   color: var(--ink);
-  font: calc(11.5px * var(--text-scale, 1)) Consolas, monospace;
+  font: calc(11.5px * var(--text-scale, 1)) var(--mono);
   resize: vertical;
 }
 .param-advanced textarea.invalid {
@@ -9725,7 +9722,7 @@ mark,
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--card);
-  font-family: var(--mono, ui-monospace, Consolas, monospace);
+  font-family: var(--mono);
   font-size: calc(10.5px * var(--text-scale, 1));
   line-height: calc(1.5 * var(--line-scale, 1));
   white-space: pre-wrap;
@@ -12386,7 +12383,7 @@ a.path-link:hover {
   padding: 8px 10px;
   border-radius: 7px;
   background: var(--code);
-  font-family: var(--font-mono, monospace);
+  font-family: var(--mono);
   font-size: calc(12px * var(--text-scale, 1));
   white-space: pre-wrap;
   word-break: break-all;
@@ -16867,7 +16864,7 @@ button.facts-head:hover {
   text-decoration: underline;
 }
 .secret-name.open span {
-  font-family: var(--mono, ui-monospace, Consolas, monospace);
+  font-family: var(--mono);
 }
 .secret-name svg {
   display: inline;

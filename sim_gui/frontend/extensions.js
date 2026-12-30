@@ -104,6 +104,9 @@ window.Extensions = (function extensions() {
       if (key === entry.sent) return;
       entry.sent = key;
       entry.frame.contentWindow?.postMessage({ extensionData: payload }, "*");
+      window.Letters.inside(key).then((style) => {
+        if (style !== (entry.letters || "")) entry.frame.contentWindow?.postMessage({ extensionLetters: entry.letters = style }, "*");
+      });
     }
 
     function frameFor(row, place) {
@@ -163,7 +166,7 @@ window.Extensions = (function extensions() {
       const message = event.data;
       if (message.extensionReady) {
         entry.ready = true;
-        entry.sent = "";
+        entry.sent = entry.letters = "";
         entry.frame.contentWindow.postMessage({ extensionCode: entry.row.code || "", extensionStyle: entry.row.css || "",
           theme: theme(), place: entry.place, direction: document.documentElement.dir }, "*");
         send(entry);

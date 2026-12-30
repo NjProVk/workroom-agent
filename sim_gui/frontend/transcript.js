@@ -152,7 +152,11 @@ window.Transcript = (() => {
       // browser loaded again by itself (its message was moved) gets a new frame, and that one its drawing.
       if (!answered.has(frame)) {
         answered.add(frame);
-        frame.contentWindow.postMessage({ preview: frameSources.get(frame) || "" }, "*");
+        const page = frameSources.get(frame) || "";
+        // A visual may load nothing, the letters that this system has not included (letters.js): they come in its style.
+        const send = (letters) => frame.contentWindow?.postMessage({ preview: letters ? page.replace("<style>", () => "<style>" + letters) : page }, "*");
+        if (frame.closest('[data-preview="visual"]')) window.Letters.inside(page).then(send);
+        else send();
       } else {
         const fresh = frame.cloneNode();
         frameSources.set(fresh, frameSources.get(frame));

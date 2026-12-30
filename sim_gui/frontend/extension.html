@@ -123,6 +123,10 @@
             const promise = waiting.get(result.id);
             waiting.delete(result.id);
             if (promise) result.ok ? promise.resolve(true) : promise.reject(new Error(String(result.error || "refused")));
+          } else if (typeof message.extensionLetters === "string") {
+            // The letters that this system has not (letters.js).
+            const style = document.getElementById("letters") || document.head.appendChild(Object.assign(document.createElement("style"), { id: "letters" }));
+            style.textContent = message.extensionLetters;
           } else if (message.extensionData) {
             last = message.extensionData;
             theme(last.theme, last.direction);

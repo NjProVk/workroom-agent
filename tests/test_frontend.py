@@ -27,7 +27,7 @@ def launch(pw, **options):
         return pw.chromium.launch(headless=True, **options)
 
 
-def open_page(pw, bypass_csp=True):
+def open_page(pw, bypass_csp=True, address=None, before=""):
     browser = launch(pw, args=["--allow-file-access-from-files"])
     # The tests' own waits poll with eval, which the page's policy refuses (see
     # test_the_page_keeps_its_content_policy); the page's own code never needs it.
@@ -38,12 +38,14 @@ def open_page(pw, bypass_csp=True):
     from sim_gui.services.research import catalog
     context.add_init_script("window.__fixtureResearch = " + json.dumps(catalog()))
     context.add_init_script(path=Path(__file__).with_name("ui_fixture.js"))
+    if before:
+        context.add_init_script(before)
     page = context.new_page()
     # UI_SLOW=6: the page's processor six times slower, as on a busy CI runner, to find waits
     # that hold only on a fast machine.
     if os.environ.get("UI_SLOW"):
         context.new_cdp_session(page).send("Emulation.setCPUThrottlingRate", {"rate": float(os.environ["UI_SLOW"])})
-    page.goto((ROOT / "sim_gui" / "frontend" / "index.html").as_uri())
+    page.goto(address or (ROOT / "sim_gui" / "frontend" / "index.html").as_uri())
     page.wait_for_function("window.agentSimReady === true")
     return browser, page
 

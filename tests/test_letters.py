@@ -1,0 +1,121 @@
+"""The letters that a bare Linux has not (frontend/letters.js, scripts/letters.py): no empty boxes for Hindi, Bengali, Korean, Chinese or Urdu."""
+import importlib.util
+import json
+import threading
+from pathlib import Path
+
+import pytest
+
+from test_frontend import BREAKDOWN, builtin, open_page, open_statistics, page, playwright, preload  # noqa: F401
+
+ROOT = Path(__file__).resolve().parents[1]
+FRONTEND = ROOT / "sim_gui" / "frontend"
+spec = importlib.util.spec_from_file_location("letters_tool", ROOT / "scripts" / "letters.py")
+tool = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(tool)
+# Fonts of any system have these: Latin with its marks, Greek, Cyrillic, Hebrew, punctuation, money, "№" and "™".
+USUAL = [(0x00, 0x52F), (0x590, 0x5FF), (0x1E00, 0x1EFF), (0x2000, 0x206F), (0x20A0, 0x20CF), (0x2100, 0x214F)]
+# A Linux whose fonts have none of the letters: each comes out as the same box.
+BARE = """Object.defineProperty(navigator, 'platform', { get: () => 'Linux x86_64' });
+CanvasRenderingContext2D.prototype.fillText = function (text, x, y) { this.fillRect(x, y - 16, 10, 16); };"""
+
+
+def test_only_a_linux_that_lacks_letters_reads_them(page):  # noqa: F811
+    missing = lambda platform, lacks: page.evaluate("([platform, lacks]) => window.Letters.missing(platform, (letter) => !lacks.includes(letter))", [platform, lacks])
+    assert missing("Linux x86_64", "") == []
+    # Urdu's own letters are not in a font that has the Arabic ones.
+    assert missing("Linux x86_64", "한ہ⚠") == ["arabic", "hangul", "signs"]
+    assert missing("Win32", "한ہ⚠") == missing("MacIntel", "한ہ⚠") == []
+
+
+def fonts():
+    ttf = pytest.importorskip("fontTools.ttLib", reason="reads the letters of a font file")
+    pytest.importorskip("brotli", reason="reads a .woff2")
+    return {name: set(ttf.TTFont(FRONTEND / "fonts" / f"letters-{name}.woff2").getBestCmap()) for name in tool.SOURCES}
+
+
+def test_every_letter_of_the_interface_is_in_the_files():
+    have, asked = fonts(), tool.ranges()
+    assert set(asked) == set(tool.SOURCES)
+    said = {}
+    for path in [*FRONTEND.glob("*.js"), *FRONTEND.glob("*.css"), *(FRONTEND / "locales").glob("*.json"), *(ROOT / "sim_gui" / "builtin_extensions").rglob("*.js*")]:
+        for letter in path.read_text(encoding="utf-8"):
+            said.setdefault(ord(letter), path.name)
+    # "\\u0378" is no letter: letters.js draws the box with it.
+    lost = {chr(code): name for code, name in said.items() if not any(low <= code <= high for low, high in USUAL) and not any(code in letters for letters in have.values())}
+    assert not lost
+    for name, letters in have.items():
+        assert letters <= asked[name], f"{name}: what no range asks for is never read"
+        assert len(letters) > 60, name
+
+
+@pytest.fixture
+def bare(tmp_path):
+    """The page from the app's own server, under its own policy, on a Linux without letters."""
+    from sim_gui.page_server import PageServer, static_handler
+    server = PageServer(("127.0.0.1", 0), static_handler(FRONTEND, "light", b""))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with playwright.sync_playwright() as pw:
+            browser, opened = open_page(pw, bypass_csp=False, address=f"http://127.0.0.1:{server.server_port}/index.html", before=BARE)
+            yield opened
+            assert opened.evaluate("window.uiErrors") == []
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def drawn_by(page, selector):  # noqa: F811
+    """Whether each of these is drawn by a font of the page alone."""
+    asked = page.context.new_cdp_session(page)
+    asked.send("DOM.enable")
+    asked.send("CSS.enable")
+    root = asked.send("DOM.getDocument", {"depth": 0})["root"]["nodeId"]
+    nodes = asked.send("DOM.querySelectorAll", {"nodeId": root, "selector": selector})["nodeIds"]
+    told = [asked.send("CSS.getPlatformFontsForNode", {"nodeId": node})["fonts"] for node in nodes]
+    asked.detach()
+    return [bool(fonts) and all(font["isCustomFont"] for font in fonts) for fonts in told]
+
+
+def until(page, check):  # noqa: F811
+    """A page under its policy lets no wait of the test's own be polled in it."""
+    for _ in range(100):
+        if check():
+            return True
+        page.wait_for_timeout(100)
+    return False
+
+
+def test_the_first_screen_names_every_language_in_its_letters(bare):
+    bare.evaluate("() => sessionStorage.setItem('fixtureFresh', '1')")
+    bare.reload()
+    bare.wait_for_selector(".setup-languages")
+    for language in ("ar", "bn", "hi", "ko", "ur", "zh"):
+        assert until(bare, lambda: drawn_by(bare, f'.setup-languages [data-code="{language}"]') == [True]), language
+    assert drawn_by(bare, '.setup-languages [data-code="de"]') == [False]
+    # A line of names is as high as the others: the fonts themselves ask for more.
+    heights = bare.evaluate("[...document.querySelectorAll('.setup-languages button')].map((button) => button.offsetHeight)")
+    assert max(heights) - min(heights) <= 1
+    bare.locator('[data-action="setup-language"][data-code="hi"]').click()
+    assert until(bare, lambda: drawn_by(bare, '#setup-title ~ h3') == [True] * bare.locator("#setup-title ~ h3").count())
+
+
+def test_the_letters_reach_the_frames_that_may_load_nothing(bare):
+    words = json.loads((FRONTEND / "locales" / "ko.json").read_text(encoding="utf-8"))
+    preload(bare, [builtin("context-breakdown")], settings={"language": "ko"})
+    open_statistics(bare)
+    bare.evaluate("""(words) => { const message = window.__fixture.session.messages.at(-1); message.complete = true;
+      message.blocks = [{ type: 'content', text: '```visual\\n<p>' + words + '</p>\\n```' }]; window.__fixture.session.status = 'idle'; window.__fixture.emit(); }""", words["setupLanguage"])
+    told = lambda name: [frame.evaluate("[...document.fonts].map((font) => font.family.replaceAll('\"', '') + ' ' + font.status)") for frame in bare.frames if frame.url.endswith(name)]
+    for name in ("extension.html", "visual.html"):
+        assert until(bare, lambda: told(name) and all("Workroom letters loaded" in one for one in told(name))), (name, told(name))
+
+
+def test_an_original_is_the_one_that_was_published(tmp_path, capsys):
+    assert tool.main(tmp_path) == 1
+    assert "NotoSansArabic[wdth,wght].ttf" in capsys.readouterr().out
+    (tmp_path / "NotoSansArabic[wdth,wght].ttf").write_bytes(b"another")
+    assert tool.main(tmp_path) == 1
+    assert "another file than the one published at https://github.com/google/fonts/raw/" in capsys.readouterr().out
+    assert all(len(sha) == 64 for _, sha in tool.SOURCES.values())
