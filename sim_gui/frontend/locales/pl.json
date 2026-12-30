@@ -3197,6 +3197,7 @@
   "openInTab": "Otwórz w karcie",
   "changesPickFile": "Wybierz plik po lewej",
   "changesPickFileHelp": "Tu będą różnice: co dodano i usunięto.",
+  "changesMore": "I jeszcze plików: {count}",
   "mcpBackground": "Zezwól na narzędzia MCP w tle",
   "mcpBackgroundHelp": "Każde narzędzie MCP dostaje run_in_background jak polecenia konsoli. Po zwykłej zgodzie działa w tle, od razu zwraca numer, a wynik po zakończeniu. Można je zatrzymać pod polem wiadomości. Anulowanie po godzinie. Od następnej wiadomości (restart silnika).",
   "shortcutTitle": "Skrót bez konsoli",

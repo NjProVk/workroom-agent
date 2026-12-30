@@ -88,15 +88,15 @@ def by_number(name: str) -> list:
     return [int(part) if at % 2 else part for at, part in enumerate(re.split(r"([0-9]+)", name.casefold()))]
 
 
-def list_directory(project: str, relative: str = "", whole: bool = False) -> list[dict]:
-    """What lies in a folder of the project, folders first. Of a very long one the beginning, and a last row that says how many more."""
+def list_directory(project: str, relative: str = "", most: int = MAX_ROWS) -> list[dict]:
+    """What lies in a folder of the project, folders first. Of a long one so many rows, and a last one that says how many more."""
     root = Path(project).resolve(strict=True)
     folder = inside(project, relative).relative_to(root).as_posix()
     with os.scandir(root / folder) as found:
         rows = [(not entry.is_dir(), by_number(entry.name), entry) for entry in found if entry.name not in SKIP and not entry.is_symlink()]
     rows.sort(key=lambda row: row[:2])
     entries = []
-    for not_folder, _order, entry in rows if whole else rows[:MAX_ROWS]:
+    for not_folder, _order, entry in rows[:most]:
         one = {"name": entry.name, "path": entry.name if folder == "." else f"{folder}/{entry.name}", "directory": not not_folder}
         if not_folder:
             try:
@@ -162,7 +162,7 @@ def git_status(project: str) -> dict:
             return {"available": False, "files": [], "branch": ""}
         # Git tells the paths from the repository's own folder, and the project may be one inside it.
         above = git(project, "rev-parse", "--show-prefix").stdout.decode("utf-8", errors="replace").strip()
-        status = git(project, "status", "--porcelain=v1", "-z", "--untracked-files=normal", "--", ".")
+        status = git(project, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--", ".")
         items = status.stdout.decode("utf-8", errors="replace").split("\x00")
         files, index = [], 0
         while index < len(items):
@@ -174,9 +174,9 @@ def git_status(project: str) -> dict:
             if "R" in state or "C" in state:
                 index += 1  # -z puts the old name in the next record
             files.append({"path": path.removeprefix(above), "status": state.strip()})
-        files = files[:500]
+        left, files = len(files) - MAX_ROWS, files[:MAX_ROWS]
         count_changes(project, files)
-        return {"available": True, "branch": branch.stdout.decode().strip() or "detached HEAD", "files": files}
+        return {"available": True, "branch": branch.stdout.decode().strip() or "detached HEAD", "files": files, **({"more": left} if left > 0 else {})}
     except (OSError, subprocess.TimeoutExpired) as exc:
         return {"available": False, "files": [], "branch": "", "error": str(exc)}
 

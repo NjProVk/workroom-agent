@@ -3151,7 +3151,7 @@ class Bridge(QObject):
                 if not args.get("id") and str(Path(project).resolve()) != str(Path(self.new_folder()).resolve()):
                     raise ValueError("Choose this project using the folder selector first")
                 # Settings -> Locks: a closed file or folder is marked in the list.
-                functions = {"files": lambda path: self.lock_desk.mark_files(project, workspace.list_directory(project, path, bool(args.get("whole")))),
+                functions = {"files": lambda path: self.lock_desk.mark_files(project, workspace.list_directory(project, path, max(1, min(50_000, int(args.get("rows") or workspace.MAX_ROWS))))),
                              "find_files": lambda _path: self.file_desk.find(project, args.get("words", "")),
                              "read_file": lambda path: self.file_desk.read(project, path), "diff": lambda path: self.file_desk.of_git(project, path),
                              "git_status": lambda _path: workspace.git_status(project)}

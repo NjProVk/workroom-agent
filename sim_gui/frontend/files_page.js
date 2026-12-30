@@ -3,19 +3,20 @@
 "use strict";
 window.FilesPage = (() => {
   const AGAIN = 4000; // milliseconds: folders read longer ago are read again when the tab is looked at
+  const ROWS = 500, MORE = 2000; // of a long folder: how many at first, and at each press after
 
   function create({ state, rpc, t, escape, icon, filled, fileSize, look, locks, panelEmpty, setMarkup, project, projectArgs, folderName, changesOf }) {
     const places = new Map(); // project -> what is open in it, for as long as the app is
     let root = null, place = null, typing = 0, looked = false;
-    const fresh = (name) => ({ project: name, rows: new Map(), open: new Set([""]), path: "", file: null, line: 0, found: null, words: "", error: "", made: "", at: 0, turn: 0 });
+    const fresh = (name) => ({ project: name, rows: new Map(), open: new Set([""]), path: "", file: null, line: 0, found: null, words: "", error: "", made: "", at: 0, turn: 0, most: new Map() });
     const ask = (method, more) => rpc(method, { ...projectArgs(), ...more });
     const parents = (path) => path.split("/").slice(0, -1).map((_name, index, all) => all.slice(0, index + 1).join("/"));
 
     // The folders ----------------------------------------------------------------------------------------------------
-    async function read(folder, whole = false) {
+    async function read(folder) {
       const from = place;
       try {
-        from.rows.set(folder, await ask("files", { path: folder, whole }));
+        from.rows.set(folder, await ask("files", { path: folder, rows: from.most.get(folder) || ROWS }));
         if (!folder) from.error = "";
       } catch (error) {
         from.rows.delete(folder);
@@ -28,7 +29,7 @@ window.FilesPage = (() => {
     const readAll = () => {
       place.at = performance.now();
       place.open.add("");
-      return Promise.all([...place.open].map((folder) => read(folder, !!place.rows.get(folder)?.length && !place.rows.get(folder).at(-1).more && place.rows.get(folder).length > 500)));
+      return Promise.all([...place.open].map((folder) => read(folder)));
     };
     const changed = (path) => changesOf()?.find((file) => file.path === path);
     function row(one, level, found = false) {
@@ -42,7 +43,7 @@ window.FilesPage = (() => {
     }
     function rows(folder = "", level = 1) {
       return (place.rows.get(folder) || []).map((one) => one.more
-        ? `<button type="button" class="files-row files-more" data-action="files-more" data-path="${escape(folder)}" style="--level:${level - 1}" role="treeitem" aria-level="${level}" tabindex="-1"><i class="files-turn"></i>${icon("more")}<span class="filename">${escape(filled("filesMore", { count: one.more }))}</span></button>`
+        ? `<button type="button" class="files-row files-more" data-action="files-more" data-path="${escape(folder)}" style="--level:${level - 1}" role="treeitem" aria-level="${level}" tabindex="-1"><i class="files-turn"></i>${icon("more")}<span class="filename">${escape(filled("filesMore", { count: Math.min(one.more, MORE) }))}</span></button>`
         : row(one, level) + (one.directory && place.open.has(one.path) ? rows(one.path, level + 1) : "")).join("");
     }
     function drawList() {
@@ -68,12 +69,15 @@ window.FilesPage = (() => {
       if (!box) return;
       const { path, file } = place, change = path && changed(path), name = path.slice(path.lastIndexOf("/") + 1);
       const button = (action, ic, label) => `<button type="button" class="icon-button small" data-action="${action}" data-path="${escape(path)}" title="${escape(t(label))}" aria-label="${escape(t(label))}">${icon(ic)}</button>`;
-      setMarkup(box, !path ? panelEmpty("files", t("changesPickFile"), t("filesPickHelp"))
+      const draw = () => setMarkup(box, !path ? panelEmpty("files", t("changesPickFile"), t("filesPickHelp"))
         : `<header class="changes-page-path files-path"><strong title="${escape(path)}"><bdi>${escape(path.slice(0, path.length - name.length))}<b>${escape(name)}</b></bdi></strong>` +
           (file?.size === undefined ? "" : `<span class="files-facts">${escape(fileSize(file.size))}</span>`) + `<span class="files-acts">${file ? look.switcher(file) : ""}` +
           (change ? `<button type="button" class="btn small" data-action="changes-tab-open" data-scope="session" data-path="${escape(path)}">${icon("diff")}<span>${escape(t("changes"))}</span></button>` : "") +
           button("attach-path", "plus", "attachToMessage") + button("copy-path", "copy", "pathCopy") + (state.current ? button("reveal-path", "folder", "openFolder") : "") + `</span></header>` +
           (!file ? `<div class="sidebar-empty">${escape(t("loading"))}</div>` : file.error ? panelEmpty("info", t("error"), file.error) : look.body(file)));
+      if (file && box.shows === path) look.again(box, draw);
+      else draw();
+      box.shows = file ? path : "";
       look.settle(box);
       if (file && place.line) toLine(box);
     }
@@ -200,7 +204,10 @@ window.FilesPage = (() => {
           return true;
         }
         drawList();
-      } else if (action === "files-more") await read(data.path, true);
+      } else if (action === "files-more") {
+        place.most.set(data.path, (place.most.get(data.path) || ROWS) + MORE);
+        await read(data.path);
+      }
       else if (action === "files-file") await choose(data.path);
       else if (action === "files-refresh") {
         await readAll();

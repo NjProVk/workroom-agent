@@ -3157,6 +3157,7 @@
   "openInTab": "In Tab öffnen",
   "changesPickFile": "Datei links auswählen",
   "changesPickFileHelp": "Hier steht der Diff mit hinzugefügten und entfernten Teilen.",
+  "changesMore": "Und {count} weitere Dateien",
   "mcpBackground": "MCP-Werkzeuge im Hintergrund erlauben",
   "mcpBackgroundHelp": "Jedes MCP-Werkzeug erhält run_in_background wie Konsolenbefehle. Nach normaler Genehmigung läuft es im Hintergrund, mit sofortiger Aufgabennummer und späterem Ergebnis. Unter dem Eingabefeld stoppbar. Nach einer Stunde Abbruch. Gilt ab der nächsten Nachricht mit Engine-Neustart.",
   "shortcutTitle": "Verknüpfung ohne Konsole",

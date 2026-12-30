@@ -314,6 +314,20 @@ def test_git_shows_pictures_too(desk):
     assert "+два" in desk.of_git(str(desk.project), "a.py")["content"] and "+раз" in desk.of_git(str(desk.project), "новый.txt")["content"]
 
 
+def test_the_files_of_a_new_folder_are_listed_one_by_one(desk):
+    """Git tells of a new folder as one thing, "data/", and there was nothing to open in it."""
+    git(desk.project, "init", "-q")
+    for name in ("data/0.png", "data/more/1.png"):
+        (desk.project / name).parent.mkdir(parents=True, exist_ok=True)
+        (desk.project / name).write_bytes(PNG)
+    told = workspace.git_status(str(desk.project))
+    assert [row["path"] for row in told["files"]] == ["data/0.png", "data/more/1.png"] and "more" not in told
+    for n in range(workspace.MAX_ROWS + 20):
+        (desk.project / "data" / f"{n + 10}.txt").write_text("x\n", encoding="utf-8")
+    told = workspace.git_status(str(desk.project))
+    assert len(told["files"]) == workspace.MAX_ROWS and told["more"] == 22
+
+
 def test_a_project_that_is_a_folder_of_a_repository(desk):
     """Git tells the paths from the repository's own folder: the files were listed so, and every one of them opened empty."""
     git(desk.project, "init", "-q")
@@ -388,6 +402,14 @@ def test_a_folder_is_listed_with_sizes_folders_first(desk):
     assert workspace.list_directory(str(desk.project)) == [{"name": "b", "path": "b", "directory": True},
                                                           {"name": "a.txt", "path": "a.txt", "directory": False, "size": 5},
                                                           {"name": "B.txt", "path": "B.txt", "directory": False, "size": 0}]
+
+
+def test_a_long_folder_comes_in_parts(desk):
+    for n in range(620):
+        (desk.project / f"{n}.jpg").write_bytes(b"")
+    first = workspace.list_directory(str(desk.project))
+    assert [row["name"] for row in first[8:12]] == ["8.jpg", "9.jpg", "10.jpg", "11.jpg"] and len(first) == 501 and first[-1] == {"more": 120}
+    assert len(workspace.list_directory(str(desk.project), "", 610)) == 611 and len(workspace.list_directory(str(desk.project), "", 5000)) == 620
 
 
 def test_a_file_is_found_by_a_part_of_its_name(desk):

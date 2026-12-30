@@ -279,6 +279,17 @@ def test_a_press_on_a_picture_in_the_files_shows_it(page):  # noqa: F811
     panel = page.locator("#details-content")
     expect(panel.locator(".look-side img")).to_have_attribute("src", RED)
     expect(panel.locator(".look-facts")).to_have_text("40 × 30 · 6,9 КБ")
+    page.locator('#details-content .file-back').click()
+    expect(page.locator('.file-row[data-path="img/0.jpg"]')).to_be_visible()
+    page.locator('#details-content .file-back').click()
+    page.locator('.file-row[data-path="src"]').click()
+    page.locator('.file-row[data-action="folder-more"]').click()  # a long folder, further
+    page.wait_for_function("() => window.__fixture.calls.filter((c) => c.method === 'files').at(-1).args.rows === 2500")
+    page.locator('#details-content .file-back').click()
+    page.wait_for_function("() => window.__fixture.calls.filter((c) => c.method === 'files').at(-1).args.rows === 500")
+    page.locator('.file-row[data-path="img"]').click()
+    page.locator('.file-row[data-path="img/0.jpg"]').click()
+    expect(panel.locator(".look-side img")).to_be_visible()
     # The same file in the tab above the chat, the panel out of its way and the folders open around it.
     page.locator("#files-in-tab").click()
     expect(page.locator("#details")).to_be_hidden()
@@ -298,9 +309,12 @@ def test_the_files_have_a_tab_above_the_chat(page):  # noqa: F811
     expect(names(page)).to_have_text(["img", "raw", "0.jpg", "10.jpg", "src", "bench.csv", "README.md"])
     tab.locator('[data-path="src"]').click()
     expect(names(page).last).to_have_text("README.md")
-    expect(tab.locator(".files-more")).to_have_text("Показать ещё 4 500")
+    expect(tab.locator(".files-more")).to_have_text("Показать ещё 2 000")  # of the 4 500 left: not all of them at once
+    tab.locator(".files-more").click()
+    page.wait_for_function("() => window.__fixture.calls.filter((c) => c.method === 'files').at(-1).args.rows === 2500")
+    assert page.evaluate("window.__fixture.calls.filter((c) => c.method === 'files').at(-1).args") == {"id": "fixture-session", "path": "src", "rows": 2500}
     tab.locator('[data-path="img"]').click()
-    expect(names(page)).to_have_text(["img", "src", "view.py", "Показать ещё 4 500", "bench.csv", "README.md"])
+    expect(names(page)).to_have_text(["img", "src", "view.py", "Показать ещё 2 000", "bench.csv", "README.md"])
     tab.locator('[data-path="bench.csv"]').click()
     expect(tab.locator(".data-table tbody tr")).to_have_count(2)
     expect(tab.locator(".files-facts")).to_have_text("32 Б")
@@ -388,6 +402,40 @@ def test_the_tab_follows_the_agent(page):  # noqa: F811
     expect(page.locator("#changes-tab-content .changes-page-path strong")).to_have_text("bench.csv")
     page.locator('.changes-page-path [data-action="files-tab-open"]').click()
     expect(tab.locator(".files-row.active")).to_have_attribute("data-path", "bench.csv")
+
+
+def test_a_file_that_grows_stays_where_it_is_read(page):  # noqa: F811
+    """A log or a table the agent goes on writing jumped to its first line at every change, by way of "Loading"."""
+    open_chat(page)
+    rows = lambda many: "n,name\n" + "".join(f"{n},row {n}\n" for n in range(1, many + 1))  # noqa: E731
+    change = lambda many: {"content": f"--- /dev/null\n+++ b/x\n@@ -0,0 +1,{many + 1} @@\n" + "".join("+" + line + "\n" for line in rows(many).splitlines()), "head": "n,name", "added": many + 1}  # noqa: E731
+    seen = lambda box: page.evaluate("(box) => { const node = document.querySelector(box); return [node.scrollTop, node.scrollHeight]; }", box)  # noqa: E731
+    give(page, {"log.csv": change(2500)})
+    shown = open_change(page, "log.csv")
+    page.evaluate("() => { window.said = []; new MutationObserver(() => window.said.push(document.querySelector('.changes-page-diff').textContent.slice(0, 40))).observe(document.querySelector('.changes-page-diff'), { childList: true, subtree: true }); }")
+    page.locator(".changes-page-diff .look-more").scroll_into_view_if_needed()
+    page.wait_for_function("() => document.querySelectorAll('.data-table tbody tr').length > 2400")
+    page.locator(".changes-page-diff .data-table").evaluate("(node) => { node.scrollTop = 40000; }")
+    give(page, {"log.csv": change(2600)})
+    page.wait_for_function("() => document.querySelector('.changes-page-path').textContent.includes('2') && window.__fixture.calls.filter((c) => c.method === 'session_diff').length === 2")
+    page.wait_for_timeout(200)
+    assert abs(seen(".changes-page-diff .data-table")[0] - 40000) < 2
+    assert not [words for words in page.evaluate("window.said") if "Загрузка" in words]
+    # The same in the files, as text.
+    files(page)
+    page.evaluate("([a]) => { const f = window.__fixture; f.folders[''].push({ name: 'log.csv', path: 'log.csv', directory: false, size: 9 }); f.opened['log.csv'] = { path: 'log.csv', content: a, size: 9 }; }", [rows(5000)])
+    page.locator("#code-tab").click()
+    tab = open_files_tab(page)
+    tab.locator('[data-path="log.csv"]').click()
+    tab.locator(".look-switch button").last.click()
+    expect(tab.locator(".code-line")).to_have_count(3000)
+    tab.locator(".look-more").scroll_into_view_if_needed()
+    expect(tab.locator(".code-line")).to_have_count(5002)
+    page.locator(".files-file").evaluate("(node) => { node.scrollTop = 80000; }")
+    page.evaluate("([b]) => { const f = window.__fixture; f.opened['log.csv'].content = b; f.session.changes = { files: [{ path: 'log.csv', status: 'M', added: 3, removed: 0, new_bytes: 11, mark: 'z' }], count: 1, added: 3, removed: 0 }; f.emit(); }", [rows(5100)])
+    page.wait_for_function("() => window.__fixture.calls.filter((c) => c.method === 'read_file').length === 2")
+    page.wait_for_timeout(200)
+    assert abs(seen(".files-file")[0] - 80000) < 2
 
 
 def test_a_file_named_in_an_answer_opens_where_it_was_chosen(page):  # noqa: F811

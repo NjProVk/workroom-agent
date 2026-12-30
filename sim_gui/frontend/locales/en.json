@@ -3088,6 +3088,7 @@
   "openInTab": "Open in a tab",
   "changesPickFile": "Choose a file on the left",
   "changesPickFileHelp": "Its difference shows here: what was added and what removed.",
+  "changesMore": "And {count} more files",
   "mcpBackground": "Allow MCP tools in the background",
   "mcpBackgroundHelp": "Every MCP tool gets a run_in_background argument, as a console command has. The call is approved as usual, then goes on by itself: the agent gets a task number at once and keeps working, and hears the result when the call ends. The call is listed under the message field with the background commands and can be stopped. After an hour it is cancelled. Applies from the next message (the engine restarts).",
   "shortcutTitle": "Shortcut without a console",

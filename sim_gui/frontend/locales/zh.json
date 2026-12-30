@@ -3137,6 +3137,7 @@
   "openInTab": "在标签页中打开",
   "changesPickFile": "在左侧选择文件",
   "changesPickFileHelp": "此处显示添加和删除的内容。",
+  "changesMore": "还有 {count} 个文件",
   "mcpBackground": "允许 MCP 工具在后台运行",
   "mcpBackgroundHelp": "每个 MCP 工具获得 run_in_background 参数。照常审批后在后台运行，立即返回任务号，完成后送达结果。可在输入框下的后台命令列表中停止。1 小时后取消，下条消息起生效（引擎重启）。",
   "shortcutTitle": "无控制台快捷方式",

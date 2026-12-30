@@ -3171,6 +3171,7 @@
   "openInTab": "Abrir en una pestaña",
   "changesPickFile": "Elige un archivo a la izquierda",
   "changesPickFileHelp": "Aquí aparecen las diferencias: lo añadido y lo eliminado.",
+  "changesMore": "Y {count} archivos más",
   "mcpBackground": "Permitir herramientas MCP en segundo plano",
   "mcpBackgroundHelp": "Cada herramienta MCP recibe el argumento run_in_background, igual que los comandos de consola. La llamada sigue la aprobación habitual y luego continúa sola. El agente recibe enseguida el número de tarea y al final el resultado. La llamada aparece debajo del campo de mensaje con los comandos en segundo plano y se puede detener. Se cancela tras una hora. Se aplica desde el próximo mensaje tras reiniciar el motor.",
   "shortcutTitle": "Acceso directo sin consola",

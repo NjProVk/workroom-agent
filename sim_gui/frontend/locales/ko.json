@@ -3137,6 +3137,7 @@
   "openInTab": "탭에서 열기",
   "changesPickFile": "왼쪽에서 파일 선택",
   "changesPickFileHelp": "추가·삭제된 내용을 여기에 표시합니다.",
+  "changesMore": "그 외 파일 {count}개",
   "mcpBackground": "백그라운드 MCP 도구 허용",
   "mcpBackgroundHelp": "모든 MCP 도구에 콘솔처럼 run_in_background 인수를 추가합니다. 승인 후 따로 실행하며 작업 번호는 즉시, 결과는 종료 시 전달합니다. 입력창 아래 백그라운드 목록에서 중지할 수 있습니다. 한 시간 후 취소됩니다. 엔진 재시작 후 다음 메시지부터 적용됩니다.",
   "shortcutTitle": "콘솔 없는 바로 가기",

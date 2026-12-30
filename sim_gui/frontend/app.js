@@ -1959,21 +1959,24 @@
                 // so files deep in one folder are told apart (the whole path cut at its end was not).
                 `${icon(changeIcon(file))}<span class="filename"><b>${escape(String(file.path).split(/[\\/]/).pop())}</b>` +
                 `${/[\\/]/.test(file.path) ? `<small class="file-dir"><bdi>${escape(String(file.path).replace(/[\\/][^\\/]*$/, ""))}</bdi></small>` : ""}${whoseWords(file)}</span>` +
-                `${fileLook.counts(file)}<b class="file-status">${escape(file.status || "")}</b></button>`)));
-    const shown = page.file;
-    setMarkup(diff, !page.path
+                `${fileLook.counts(file)}<b class="file-status">${escape(file.status || "")}</b></button>`) +
+                (page.scope === "git" && page.git.more ? `<p class="files-note">${escape(filled("changesMore", { count: page.git.more }))}</p>` : "")));
+    const shown = page.file, draw = () => setMarkup(diff, !page.path
       ? panelEmpty("diff", t("changesPickFile"), t("changesPickFileHelp"))
       : !shown ? `<div class="sidebar-empty">${escape(t("loading"))}</div>`
         : `<header class="changes-page-path"><strong title="${escape(shown.path)}">${escape(shown.path)}</strong>` +
           (!shown.error && (page.scope === "session" || fileLook.sized(shown)) ? changedWords(shown) : "") + `<span class="files-acts">${fileLook.switcher(shown)}` +
           (files?.find((file) => file.path === shown.path)?.status === "D" ? "" : `<button type="button" class="btn small" data-action="files-tab-open" data-path="${escape(shown.path)}">${icon("files")}<span>${escape(t("pathOpen"))}</span></button>`) +
           `</span></header>` + (shown.error ? panelEmpty("info", t("error"), shown.error) : fileLook.body(shown)));
+    if (shown && diff.shows === shown.path) fileLook.again(diff, draw);
+    else draw();
+    diff.shows = shown?.path || "";
     if (shown && !shown.error) fileLook.settle(diff);
   }
   async function loadChangesDiff(path) {
     const page = state.changesPage;
+    if (page.path !== path || page.file?.error) page.file = null; // the open one stays until what has become of it is here
     page.path = path;
-    page.file = null;
     page.signature = stateOf(changesPageFiles()?.find((file) => file.path === path));
     if (page.loadingPath === path) return;  // already on its way
     page.loadingPath = path;
@@ -3999,6 +4002,7 @@
         const files = await rpc("files", {
           ...projectArgs(),
           path: state.folder,
+          rows: state.folderRows || 500,
         });
         if (generation !== state.panelGeneration) return;
         freshDetails().innerHTML =
@@ -4009,7 +4013,7 @@
             ? files
                 .map(
                   (file) =>
-                    file.more ? `<button class="file-row" data-action="files-tab-open" data-path="">${icon("more")}<span class="filename">${escape(filled("filesMore", { count: file.more }))}</span></button>` :
+                    file.more ? `<button class="file-row" data-action="folder-more">${icon("more")}<span class="filename">${escape(filled("filesMore", { count: Math.min(file.more, 2000) }))}</span></button>` :
                     `<button class="file-row" data-action="${file.directory ? "open-folder" : "open-file"}" data-path="${escape(file.path)}"${file.directory ? ' data-folder="1"' : ""}${file.locked ? ` data-lock="${escape(JSON.stringify(file.locked))}"` : ""}>${icon(file.directory ? "folder" : fileLook.iconOf(file.path))}<span class="filename">${escape(file.name)}</span>${locksPage.badge(file.locked, file.directory)}${file.directory ? icon("chevron-right") : ""}</button>`,
                 )
                 .join("")
@@ -4041,13 +4045,13 @@
     if (generation !== state.panelGeneration) return;
     const tab = diff && state.current ? changesTabButton(sessionDiff ? "session" : "git", path) : "", shown = diff ? file : { ...file, whole: true };
     const facts = (sessionDiff || diff && fileLook.sized(file) ? changedWords(file) : "") + fileLook.switcher(shown);
-    const node = freshDetails(), top = node.scrollTop, aside = node.querySelector(".file-preview")?.scrollLeft;
-    node.innerHTML =
-      `<div class="file-back-row"><button class="file-back" data-action="refresh-details">${icon("arrow-left")}${escape(t("back"))}</button>${tab}</div>${facts ? `<div class="diff-statline">${facts}</div>` : ""}${fileLook.body(shown, diff)}`;
+    const node = freshDetails(), aside = node.querySelector(".file-preview")?.scrollLeft;
+    const draw = () => { node.innerHTML =
+      `<div class="file-back-row"><button class="file-back" data-action="refresh-details">${icon("arrow-left")}${escape(t("back"))}</button>${tab}</div>${facts ? `<div class="diff-statline">${facts}</div>` : ""}${fileLook.body(shown, diff)}`; };
+    if (again) fileLook.again(node, draw);
+    else draw();
     fileLook.settle(node);
-    if (!again) return;
-    node.scrollTop = top;
-    if (aside) node.querySelector(".file-preview")?.scrollTo({ left: aside });
+    if (again && aside) node.querySelector(".file-preview")?.scrollTo({ left: aside });
   }
 
   function duration(value) {
@@ -7344,12 +7348,18 @@
         case "refresh-details":
           await refreshDetails();
           break;
+        case "folder-more":
+          state.folderRows = (state.folderRows || 500) + 2000;
+          await refreshDetails();
+          break;
         case "open-folder":
           state.folder = button.dataset.path;
+          state.folderRows = 0;
           await refreshDetails();
           break;
         case "folder-up":
           state.folder = state.folder.split("/").slice(0, -1).join("/");
+          state.folderRows = 0;
           await refreshDetails();
           break;
         case "open-file":

@@ -139,6 +139,14 @@ window.FileLook = (() => {
       if (file.large) return panelEmpty("files", t("largeFile"), "");
       return cut + words(file);
     }
+    /* The same file drawn anew under whoever reads it, for the agent has written to it: they stay where they are. */
+    function again(box, draw) {
+      const rows = () => box.querySelectorAll(".code-line, .diff-line, .data-table tbody tr").length, boxes = () => [box, box.querySelector(".data-table")];
+      const places = boxes().map((node) => node && [node.scrollTop, node.scrollLeft]), drawn = rows();
+      draw();
+      if (rows() < drawn) pieces.more(box.querySelector(".look-more"), drawn);
+      boxes().forEach((node, at) => { if (node && places[at]) [node.scrollTop, node.scrollLeft] = places[at]; });
+    }
     /* Once it is on the page. */
     function settle(root) {
       media.settle(root);
@@ -172,7 +180,7 @@ window.FileLook = (() => {
       facts.dataset.sized = "1";
       facts.textContent = Way.dots(...[Way.ltr(`${width} × ${height}`), facts.textContent].filter(Boolean));
     }, true);
-    return { iconOf, sized, sizes, counts, body, switcher, settle, handle, lineOf };
+    return { iconOf, sized, sizes, counts, body, switcher, again, settle, handle, lineOf };
   }
   return { create };
 })();

@@ -3171,6 +3171,7 @@
   "openInTab": "Ouvrir dans un onglet",
   "changesPickFile": "Choisissez un fichier à gauche",
   "changesPickFileHelp": "Les différences s’affichent ici : ajouts et suppressions.",
+  "changesMore": "Et {count} autres fichiers",
   "mcpBackground": "Autoriser les outils MCP en arrière-plan",
   "mcpBackgroundHelp": "Chaque outil MCP reçoit un argument run_in_background comme les commandes console. L’appel suit l’autorisation habituelle, puis continue seul. L’agent reçoit immédiatement un numéro de tâche et le résultat à la fin. L’appel figure sous la zone de saisie avec les commandes en arrière-plan et peut être arrêté. Il est annulé au bout d’une heure. S’applique au prochain message après redémarrage du moteur.",
   "shortcutTitle": "Raccourci sans console",
