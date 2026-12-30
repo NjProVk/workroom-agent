@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import io
 import mimetypes
 from pathlib import Path
 import re
@@ -98,10 +99,11 @@ def static_handler(root: Path, theme: str, favicon, media=None, language: str = 
             return self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}" and self.headers.get("Sec-Fetch-Site") != "cross-site"
 
         def send_file(self, path, kind):
-            """A media file, whole or the part a player asks for (it seeks with Range)."""
+            """A media file, or bytes that lie in none, whole or the part a player asks for (it seeks with Range)."""
             from sim_gui.services.media import byte_range
+            held = path if isinstance(path, bytes) else None
             try:
-                size = path.stat().st_size
+                size = path.stat().st_size if held is None else len(held)
                 wanted = byte_range(self.headers.get("Range"), size)
                 if wanted is False:
                     self.send_response(416)
@@ -121,7 +123,7 @@ def static_handler(root: Path, theme: str, favicon, media=None, language: str = 
                 if wanted:
                     self.send_header("Content-Range", f"bytes {first}-{last}/{size}")
                 self.end_headers()
-                with path.open("rb") as source:
+                with path.open("rb") if held is None else io.BytesIO(held) as source:
                     source.seek(first)
                     left = last - first + 1
                     while left > 0:

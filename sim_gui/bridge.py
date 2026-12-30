@@ -31,6 +31,7 @@ from .console.surroundings import Terminals
 from .page_view import to_json
 from .viewers import OF_ONE, Asked, Viewer, of_the_viewer
 from . import lock_desk
+from .file_desk import FileDesk
 from .secret_desk import without_secrets
 from .webhooks import WebhookServer
 from .scheme_team import EVENTS as TEAM_EVENTS
@@ -458,6 +459,7 @@ class Bridge(QObject):
         self.lock_desk = lock_desk.LockDesk(self)
         self.help.exit.locks = lock_desk.HelpLocks(self.lock_desk)
         self.lock_desk.guard_own_requests()
+        self.file_desk = FileDesk(self)  # what the page shows of files: a project's, and their changes
         from .chat_talk import ChatTalk
         self.talk = ChatTalk(self)  # chats that write to each other
         self.talk.load()
@@ -2770,7 +2772,7 @@ class Bridge(QObject):
                 elif method == "tool_media":
                     self.background(identifier, lambda: Outputs(runtime).media(args["media_id"]))
                 elif method == "session_diff":
-                    self.background(identifier, lambda: self.lock_desk.only_added(session, ChangeTracker(session["project"], runtime).diff(args["path"])))
+                    self.background(identifier, lambda: self.file_desk.of_chat(session, runtime, args["path"]))
                 elif method == "session_changes":
                     self.background(identifier, lambda: ChangeTracker(session["project"], runtime).summary(), lambda changes: self.whose(session, changes))
                 else:
@@ -2893,7 +2895,7 @@ class Bridge(QObject):
                 write = next((row for row in turns.files_of(message) if row["path"] == args.get("path")), None)
                 if write is None:
                     raise ValueError("This turn did not change that file")
-                self.background(identifier, lambda: self.lock_desk.only_added(session, turns.diff(write)))
+                self.background(identifier, lambda: self.file_desk.of_turn(session, write))
             elif method == "deny_always":
                 self.reply(identifier, self.deny_always(args))
             elif method == "allow_here":
@@ -3118,17 +3120,20 @@ class Bridge(QObject):
                 project = self.session(args["id"])["project"]
                 paths = [str(path)[:300] for path in (args.get("paths") or [])[:200]]
                 self.background(identifier, lambda: workspace.existing(project, paths))
-            elif method in {"files", "read_file", "diff", "git_status"}:
+            elif method in {"files", "find_files", "read_file", "diff", "git_status"}:
                 project = self.session(args["id"])["project"] if args.get("id") else args["project"]
                 if not args.get("id") and str(Path(project).resolve()) != str(Path(self.new_folder()).resolve()):
                     raise ValueError("Choose this project using the folder selector first")
                 # Settings -> Locks: a closed file or folder is marked in the list.
-                functions = {"files": lambda project, path: self.lock_desk.mark_files(project, workspace.list_directory(project, path)), "read_file": workspace.read_file, "diff": workspace.diff_file}
+                functions = {"files": lambda path: self.lock_desk.mark_files(project, workspace.list_directory(project, path, bool(args.get("whole")))),
+                             "find_files": lambda _path: self.file_desk.find(project, args.get("words", "")),
+                             "read_file": lambda path: self.file_desk.read(project, path), "diff": lambda path: self.file_desk.of_git(project, path),
+                             "git_status": lambda _path: workspace.git_status(project)}
 
                 def asked():
                     if not Path(project).is_dir():
                         raise Wrong("Choose an existing project folder first", "folderGone", path=project)
-                    return workspace.git_status(project) if method == "git_status" else functions[method](project, args.get("path", ""))
+                    return functions[method](args.get("path", ""))
                 self.background(identifier, asked)
             elif method == "models":
                 # This task receives the credential only in Python, never through the WebChannel.

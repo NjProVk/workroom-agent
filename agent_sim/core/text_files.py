@@ -58,6 +58,16 @@ def encoding_of(raw: bytes) -> str:
     return _legacy(raw)
 
 
+def is_binary(raw: bytes) -> bool:
+    """Whether these are no words. A text in UTF-16, as PowerShell writes its logs, is full of zeros and is text all the same,
+    when it says so with its first two bytes."""
+    head = raw[:8192]
+    if b"\0" not in head:
+        return False
+    text = head.decode("utf-16", errors="replace") if head.startswith((b"\xff\xfe", b"\xfe\xff")) else "\0"
+    return "\0" in text or text.count("\ufffd") > 1  # one: a letter the head was cut in the middle of
+
+
 def decode(raw: bytes, encoding: str = "") -> str:
     return raw.decode(encoding or encoding_of(raw), errors="replace")
 

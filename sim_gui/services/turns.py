@@ -14,7 +14,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from agent_sim.core.taking_back import Changed, TakingBack, Unfinished, digest  # noqa: F401 (digest: for who compares with after_hash)
-from agent_sim.core.text_files import decode
+from agent_sim.core.text_files import decode, is_binary
 from .wrong import Wrong
 
 
@@ -89,14 +89,18 @@ def revert(messages, index, runtime: Path) -> list[str]:
 def diff(write) -> dict:
     """What a turn did to one file: the copy before it against the file now."""
     import difflib
+    from .changes import MAX_BYTES
     path = Path(write["path"])
     if write.get("moved"):
         kept = Path(write["moved"]).exists()
         return {"path": str(path), "content": "", **({"moved": write["moved"], "kept": kept} if kept or not path.exists() else {})}
-    before = Path(write["backup"]).read_bytes() if write.get("backup") and Path(write["backup"]).is_file() else b""
-    after = path.read_bytes() if path.is_file() else b""
-    if b"\0" in before[:8192] or b"\0" in after[:8192]:
-        return {"path": str(path), "content": "", "binary": True}
+    backup = Path(write["backup"]) if write.get("backup") and Path(write["backup"]).is_file() else None
+    sizes = {"old_bytes": backup.stat().st_size if backup else 0, "new_bytes": path.stat().st_size if path.is_file() else 0}
+    if max(sizes.values()) > MAX_BYTES:
+        return {"path": str(path), "content": "", "large": True, **sizes}
+    before, after = backup.read_bytes() if backup else b"", path.read_bytes() if path.is_file() else b""
+    if is_binary(before) or is_binary(after):
+        return {"path": str(path), "content": "", "binary": True, **sizes}
     old, new = decode(before), decode(after)
     content = "".join(difflib.unified_diff(old.splitlines(keepends=True), new.splitlines(keepends=True),
                                           fromfile="a/" + path.name if write.get("backup") else "/dev/null",

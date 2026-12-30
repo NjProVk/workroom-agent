@@ -21,7 +21,7 @@ import stat
 import subprocess
 import threading
 
-from agent_sim.core.text_files import decode
+from agent_sim.core.text_files import decode, is_binary
 from .settings import atomic_json
 from .workspace import SKIP as FOLDERS, git
 
@@ -80,6 +80,7 @@ class ChangeTracker:
         self.root.mkdir(parents=True, exist_ok=True)
         self.listed = {}   # file -> (its mode, the name of its content) in Git when the chat began
         self.contents = {}  # those contents that were asked for, as they stood in the folder
+        self.sizes = {}    # how large the ones too large to ask for are
         if self.index_path.exists():
             self.index = json.loads(self.index_path.read_text(encoding="utf-8"))
             if self.index.get("git"):
@@ -153,7 +154,8 @@ class ChangeTracker:
             return
         asked = "".join(self.listed[name][1] + "\n" for name in names).encode()
         sizes = [row.rpartition(b" ")[2] for row in (self.ask("cat-file", "--batch-check", input=asked) or b"").splitlines()]
-        self.contents.update((name, None) for name, size in zip(names, sizes) if size.isdigit() and int(size) > MAX_BYTES)
+        self.sizes.update((name, int(size)) for name, size in zip(names, sizes) if size.isdigit() and int(size) > MAX_BYTES)
+        self.contents.update((name, None) for name in names if name in self.sizes)
         names = [name for name in names if name not in self.contents]
         told = self.ask("cat-file", "--batch", input="".join(self.listed[name][1] + "\n" for name in names).encode()) if names else b""
         at, told = 0, told or b""
@@ -180,6 +182,15 @@ class ChangeTracker:
             content = self.contents.get(relative)
             return one_way(content, new) if content is not None and self.index.get("ends") else content
         return None
+
+    def size_before(self, relative: str, old: dict | None) -> int:
+        """How large the file was when the chat began; 0: it was not there, or nobody knows."""
+        if not old:
+            return 0
+        if old.get("bytes") is not None:
+            return old["bytes"]
+        self.fetch([relative])
+        return self.sizes.get(relative) or len(self.contents.get(relative) or b"")
 
     def was(self, relative: str) -> dict | None:
         if relative in self.index["files"]:
@@ -293,7 +304,7 @@ class ChangeTracker:
                         unchanged = old and exists and size == old["bytes"] and found.st_mtime_ns == old.get("mtime_ns")
                         if not unchanged:
                             files.append({"path": relative, "status": "M" if old and exists else "D" if old else "A",
-                                          "binary": True, "old_bytes": (old["bytes"] or 0) if old else 0, "new_bytes": size,
+                                          "binary": True, "old_bytes": self.size_before(relative, old), "new_bytes": size,
                                           "limited": True, "added": 0, "removed": 0, "chars_added": 0, "chars_removed": 0})
                         continue
                     raw = path.read_bytes() if exists else b""
@@ -307,14 +318,14 @@ class ChangeTracker:
                             files.append(known[2])
                         continue
                     previous = self.before(relative, old, raw) if old else b""
-                    if previous is None:  # Git has thrown it away since
-                        files.append({"path": relative, "status": "M" if exists else "D", "binary": True, "old_bytes": 0, "new_bytes": len(raw), "limited": True, "added": 0, "removed": 0,
+                    if previous is None:  # too large to be fetched, or Git has thrown it away since
+                        files.append({"path": relative, "status": "M" if exists else "D", "binary": True, "old_bytes": self.size_before(relative, old), "new_bytes": len(raw), "limited": True, "added": 0, "removed": 0,
                                       "chars_added": 0, "chars_removed": 0})
                         continue
                     if old and exists and previous == raw:
                         self.counted[relative] = (seen, mark, None)
                         continue
-                    binary = b"\0" in raw[:8192] or b"\0" in previous[:8192] or (old and old["binary"])
+                    binary = is_binary(raw) or is_binary(previous)
                     metrics = {"added": 0, "removed": 0, "chars_added": 0, "chars_removed": 0}
                     if not binary:
                         metrics = counts(decode(previous), decode(raw))
@@ -333,15 +344,25 @@ class ChangeTracker:
             if not path.is_relative_to(self.project):
                 raise ValueError("Path outside project")
             old = self.was(relative)
-            if path.exists() and path.stat().st_size > MAX_BYTES:
-                raise ValueError("File exceeds the 2 MB diff limit")
+            sizes = {"old_bytes": self.size_before(relative, old), "new_bytes": path.stat().st_size if path.is_file() else 0}
+            if max(sizes.values()) > MAX_BYTES:  # no copy is kept of such a file: what it was before is not to be had
+                return {"path": relative, "content": "", "large": True, **({"lost": True} if old and self.before(relative, old, b"") is None else {}), **sizes}
             raw = path.read_bytes() if path.is_file() else b""
             kept = self.before(relative, old, raw) if old else b""
             previous = kept or b""
-            if b"\0" in previous[:8192] or b"\0" in raw[:8192] or kept is None:
-                return {"path": relative, "content": "", "binary": True, "old_bytes": len(previous), "new_bytes": len(raw)}
+            if is_binary(previous) or is_binary(raw) or kept is None:
+                return {"path": relative, "content": "", "binary": True, **({"lost": True} if kept is None else {}), **sizes}
             before, after = decode(previous), decode(raw)
             content = "".join(difflib.unified_diff(before.splitlines(keepends=True), after.splitlines(keepends=True),
                                                   fromfile="a/" + relative if old else "/dev/null",
                                                   tofile="b/" + relative if path.is_file() else "/dev/null", n=4))
             return {"path": relative, "content": content, "scope": "session", **counts(before, after)}
+
+    def sides(self, relative) -> tuple:
+        """(the bytes a file had when the chat began, its path now), for what is shown and not compared. None: there was no
+        file then or no copy of it was kept; there is none now."""
+        with self.lock:
+            path, old = (self.project / relative).resolve(), self.was(relative)
+            if not path.is_relative_to(self.project):
+                raise ValueError("Path outside project")
+            return self.before(relative, old, b"") if old else None, path if path.is_file() else None

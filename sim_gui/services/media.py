@@ -19,8 +19,9 @@ from urllib.parse import unquote, urlsplit
 from .workspace import remote_path
 
 IMAGE_BYTES = 64 * 1024 * 1024  # an image or a file from the web larger than this is not shown
+KEPT = 64 * 1024 * 1024  # bytes of what lies in no file, held for the page
 CACHE_DAYS = 30
-EXTENSIONS = {"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp", "image/bmp": ".bmp",
+EXTENSIONS = {"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp", "image/bmp": ".bmp", "image/x-icon": ".ico",
               "image/avif": ".avif", "image/svg+xml": ".svg", "video/mp4": ".mp4", "video/quicktime": ".mov",
               "video/webm": ".webm", "video/ogg": ".ogv", "audio/mpeg": ".mp3", "audio/wav": ".wav", "audio/ogg": ".ogg",
               "audio/flac": ".flac", "audio/mp4": ".m4a"}
@@ -46,6 +47,8 @@ def sniff(head: bytes, name: str = ""):
         return "audio", "audio/wav"
     if head[:2] == b"BM" and suffix == ".bmp":
         return "image", "image/bmp"
+    if head[:4] == b"\0\0\1\0" and suffix == ".ico":
+        return "image", "image/x-icon"
     if head[4:8] == b"ftyp":
         brand = head[8:12]
         if brand in (b"avif", b"avis"):
@@ -114,7 +117,7 @@ class Tickets:
 
     def __init__(self, limit=600):
         self.limit, self.lock = limit, threading.Lock()
-        self.rows, self.given = OrderedDict(), {}
+        self.rows, self.given, self.held = OrderedDict(), {}, 0
 
     def give(self, path: Path, mime: str) -> str:
         stat = path.stat()
@@ -124,19 +127,44 @@ class Tickets:
             if ticket in self.rows:
                 self.rows.move_to_end(ticket)
                 return ticket
-            ticket = secrets.token_urlsafe(18)
-            self.rows[ticket] = (path, mime, key)
-            self.given[key] = ticket
-            while len(self.rows) > self.limit:
-                _old, (_path, _mime, old_key) = self.rows.popitem(last=False)
-                self.given.pop(old_key, None)
+            return self.add(path, mime, key)
+
+    def keep(self, data: bytes, mime: str) -> str:
+        """A ticket for what lies in no file: a picture as it was before a change, an array drawn as one. The same bytes keep
+        their ticket, and the oldest are let go when the page has been shown too many."""
+        key = (hashlib.sha256(data).digest(), mime)
+        with self.lock:
+            ticket = self.given.get(key)
+            if ticket in self.rows:
+                self.rows.move_to_end(ticket)
+                return ticket
+            self.held += len(data)
+            ticket = self.add(data, mime, key)
+            for old in [one for one, row in self.rows.items() if isinstance(row[0], bytes) and one != ticket]:
+                if self.held <= KEPT:
+                    break
+                self.drop(old)
             return ticket
 
+    def add(self, source, mime, key) -> str:
+        ticket = secrets.token_urlsafe(18)
+        self.rows[ticket] = (source, mime, key)
+        self.given[key] = ticket
+        while len(self.rows) > self.limit:
+            self.drop(next(iter(self.rows)))
+        return ticket
+
+    def drop(self, ticket) -> None:
+        source, _mime, key = self.rows.pop(ticket)
+        self.given.pop(key, None)
+        if isinstance(source, bytes):
+            self.held -= len(source)
+
     def file(self, ticket: str):
-        """(path, MIME type) of a ticket, or None."""
+        """(path or bytes, MIME type) of a ticket, or None."""
         with self.lock:
             row = self.rows.get(str(ticket))
-        return (row[0], row[1]) if row and row[0].is_file() else None
+        return (row[0], row[1]) if row and (isinstance(row[0], bytes) or row[0].is_file()) else None
 
 
 def byte_range(header: str, size: int):

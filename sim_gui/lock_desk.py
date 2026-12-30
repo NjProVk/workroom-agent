@@ -308,11 +308,14 @@ class LockDesk:
         place = self.home(session)
         return bool(self.enabled() and place and Path(place).is_dir() and self.home_on(self.chat(place)))
 
+    def closed_file(self, session, path) -> bool:
+        """Whether a file of a chat's project is closed (Settings -> Locks)."""
+        return self.enabled() and self.chat(self.home(session) or session["project"]).of(Path(session["project"]) / path, own_chat=session["id"]) is not None
+
     def only_added(self, session, change) -> dict:
         """A change of a closed file as a screen shows it: what was added, and the names whose value was replaced. The
         lines beside it and the value that was there are for nobody who happens to look."""
-        if not self.enabled() or not change.get("content") \
-                or self.chat(self.home(session) or session["project"]).of(Path(session["project"]) / change["path"], own_chat=session["id"]) is None:
+        if not change.get("content") or not self.closed_file(session, change["path"]):
             return change
         rows = []
         for line in change["content"].splitlines():
@@ -411,6 +414,8 @@ class LockDesk:
             return entries
         locks = self.chat(project)
         for entry in entries:
+            if "path" not in entry:
+                continue  # how many more there are
             lock = locks.of(Path(project) / entry["path"])
             if lock is not None:
                 entry["locked"] = {"rule": lock.rule, "source": lock.source}

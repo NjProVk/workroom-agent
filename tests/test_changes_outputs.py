@@ -213,7 +213,9 @@ def test_a_content_too_large_to_show_is_not_fetched(repository, tmp_path, monkey
     tracker = ChangeTracker(project, tmp_path / "runtime")
     (project / "film.bin").write_bytes(b"short\n")
     row = tracker.summary()["files"][0]
-    assert row["path"] == "film.bin" and row["limited"] and tracker.contents["film.bin"] is None and tracker.diff("film.bin")["binary"]
+    assert row["path"] == "film.bin" and row["limited"] and tracker.contents["film.bin"] is None and row["old_bytes"] == 8000
+    # What it was is not to be had, and that is said: not that the file is binary.
+    assert tracker.diff("film.bin") == {"path": "film.bin", "content": "", "large": True, "lost": True, "old_bytes": 8000, "new_bytes": 6}
 
 
 def test_a_folder_inside_a_repository_and_files_git_does_not_look_at(repository, tmp_path):
