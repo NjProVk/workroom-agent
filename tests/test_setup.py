@@ -149,9 +149,9 @@ def test_the_setup_offers_the_browser_off_and_saves_the_choice(tmp_path, monkeyp
     app, bridge, _session = bridge_with_chat(tmp_path, {"language": "en", "mcp_enabled": ["mine"]})
     try:
         # Offered only when the browser came with its packages; off on a fresh install.
-        monkeypatch.setattr(bridge_module, "bundled_servers", lambda: {})
+        monkeypatch.setattr(bridge_module, "bundled_servers", lambda **_: {})
         assert bridge.setup_server("browser") == {"available": False, "enabled": False}
-        monkeypatch.setattr(bridge_module, "bundled_servers", lambda: {"browser": {}})
+        monkeypatch.setattr(bridge_module, "bundled_servers", lambda **_: {"browser": {}})
         assert bridge.setup_server("browser") == {"available": True, "enabled": False}
         assert DEFAULTS["use_mcp"] is False and DEFAULTS["mcp_enabled"] == []
         # Ticked: MCP on, the browser beside the servers already chosen.
@@ -172,10 +172,10 @@ def test_the_setup_offers_the_internet_on_and_saves_the_choice(tmp_path, monkeyp
     import sim_gui.bridge as bridge_module
     app, bridge, _session = bridge_with_chat(tmp_path, {"language": "en", "mcp_enabled": ["mine"]})
     try:
-        monkeypatch.setattr(bridge_module, "bundled_servers", lambda: {})
+        monkeypatch.setattr(bridge_module, "bundled_servers", lambda **_: {})
         assert bridge.setup_server("network") == {"available": False, "enabled": True}
         # Offered when it came with its packages, and on at first: an agent without the internet guesses.
-        monkeypatch.setattr(bridge_module, "bundled_servers", lambda: {"network": {}, "browser": {}})
+        monkeypatch.setattr(bridge_module, "bundled_servers", lambda **_: {"network": {}, "browser": {}})
         assert bridge.setup_server("network") == {"available": True, "enabled": True}
         bridge.finish_setup({"language": "en", "network": True, "browser": True})
         values = bridge.settings.values

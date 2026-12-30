@@ -4,7 +4,8 @@ Each server runs on packages of its own (bundled_servers.py). setup and the buil
 installed, nothing of it can be run, so there they are brought in at the app's first start. They lie in the folder of that Python: it is
 the user's own, and they go with it when the app is taken away.
 
-    python -m agent_sim.core.server_packages        brings in those that are missing
+    python -m agent_sim.core.server_packages              brings in those that are missing
+    python -m agent_sim.core.server_packages network      that one alone
 """
 from __future__ import annotations
 
@@ -116,8 +117,8 @@ def settled(part: Path, there: Path, name: str) -> Path:
     return there
 
 
-def main() -> int:
-    left = missing()
+def main(asked: list[str]) -> int:
+    left = [name for name in missing() if not asked or name in asked]
     for name in left:
         print(f"{name}...", end=" ", flush=True)
         print(bring(name))
@@ -127,4 +128,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:]))

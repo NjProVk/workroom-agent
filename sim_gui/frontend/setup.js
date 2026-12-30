@@ -297,6 +297,10 @@ window.SetupWizard = (function setupWizard() {
         case "setup-finish": await finish(false); break;
         case "setup-skip": await host.leave(); break;
         case "update-install": await install(); break;
+        case "update-copy":
+          await rpc("copy", { text: data.command });
+          toast(t("copied"));
+          break;
         case "update-notes": await rpc("open_url", { url: data.url }).catch((error) => toast(error.message, true)); break;
         case "update-skip":
           state.settings = await rpc("update_skip", { version: data.version });
@@ -336,9 +340,11 @@ window.SetupWizard = (function setupWizard() {
       node.className = "update-banner";
       node.setAttribute("role", "status");
       node.innerHTML = `${icon("spark")}<span><strong>${escape(t("updateAvailable").replace("{version}", found.version))}</strong>` +
-        `<small>${escape(t("updateCurrent").replace("{version}", found.current))}</small></span>` +
+        (found.command ? `<small>${escape(t("updateByCommand").replace("{version}", found.current))}</small><code dir="ltr">${escape(found.command)}</code></span>`
+          : `<small>${escape(t("updateCurrent").replace("{version}", found.current))}</small></span>`) +
         `<button class="btn" data-action="update-notes" data-url="${escape(found.page)}">${escape(t("updateNotes"))}</button>` +
-        `<button class="btn primary" data-action="update-install">${icon("arrow-up-right")}${escape(t(found.install ? "updateInstall" : "updateDownload"))}</button>` +
+        (found.command ? `<button class="btn primary" data-action="update-copy" data-command="${escape(found.command)}">${icon("copy")}${escape(t("updateCopyCommand"))}</button>`
+          : `<button class="btn primary" data-action="update-install">${icon("arrow-up-right")}${escape(t(found.install ? "updateInstall" : "updateDownload"))}</button>`) +
         `<button class="icon-button small" data-action="update-skip" data-version="${escape(found.version)}" title="${escape(t("updateSkip"))}" aria-label="${escape(t("updateSkip"))}">${icon("close")}</button>`;
       document.body.append(node);
     }

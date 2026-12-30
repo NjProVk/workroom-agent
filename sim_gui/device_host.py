@@ -178,6 +178,7 @@ class DeviceHost(QObject):
         place = machine_pilot.address(self.places[0], port) if self.places and port else ""
         return {
             "on": bool(self.values.get("devices_enabled")), "available": machine_pilot.available(), "state": seen["state"],
+            "coming": machine_pilot.FOLDER.name in self.bridge.own_servers.due(),
             "trouble": seen["trouble"], "failed": self.failed, "trying": self.trying,
             "hub": {**{key: status.get(key) for key in ("name", "port", "listening", "port_error", "folder", "bluetooth")},
                     "listen": config.get("listen", ""), "others": self.others(status)} if status else None,

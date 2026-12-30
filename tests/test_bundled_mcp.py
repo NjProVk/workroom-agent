@@ -157,7 +157,7 @@ def test_a_configuration_of_the_same_name_replaces_the_apps_own(tmp_path):
 def test_settings_list_the_apps_own_servers_switched_off(tmp_path, monkeypatch):
     from sim_gui.services import settings as settings_module
     bundled = {"browser": {"transport": "stdio", "command": "py", "args": ["server.py"], "env": {}}}
-    monkeypatch.setattr(settings_module, "bundled_servers", lambda: bundled)
+    monkeypatch.setattr(settings_module, "bundled_servers", lambda **_: bundled)
     monkeypatch.setattr(mcp_service, "bundled_servers", lambda *args, **kwargs: bundled)
     rows = {row["name"]: row for row in settings_module.Settings(tmp_path).catalog()["mcp"]}
     assert rows["browser"]["bundled"] is True and rows["browser"]["enabled"] is False

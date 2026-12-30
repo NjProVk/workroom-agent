@@ -34,7 +34,7 @@ def program() -> Path | None:
     """What starts the console of this copy. None: there is nothing to give a name to (a package of pip's has its own command)."""
     if image := own_image():
         return image  # called by the name of a link to it, it opens in the terminal (AppRun, packaging/build_bundle.py)
-    if any(place in ROOT.as_posix() for place in FOR_NOW):
+    if any(place in ROOT.as_posix() for place in FOR_NOW) or bundle().get("kind") == "deb":  # that one has its command in /usr/bin
         return None
     folder = (ROOT if bundle().get("kind") == "source" else ROOT.parent) / "bin"
     return next((folder / name for name in ([NAME + ".exe", NAME + ".cmd"] if WINDOWS else [NAME]) if (folder / name).is_file()), None)

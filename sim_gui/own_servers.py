@@ -18,31 +18,39 @@ class OwnServers(QObject):
         self.bridge, self.held, self.trouble, self.thread, self.closed = bridge, [], "", None, False
         self.came.connect(self.told)
 
+    def due(self) -> list[str]:
+        """Those to be brought in now: the internet at once, another when it is switched on, and all of them once there is a window, where
+        they can be. For a terminal alone they are 230 MB that it may never need."""
+        values = self.bridge.settings.values
+        on = {"network", *(values.get("mcp_enabled") or []), *(["machine-pilot"] if values.get("devices_enabled") else [])}
+        return [name for name in server_packages.missing() if self.bridge.page_there or name in on]
+
     def begin(self) -> None:
-        if (self.thread is None or not self.thread.is_alive()) and server_packages.missing():
+        if (self.thread is None or not self.thread.is_alive()) and self.due():
             self.trouble = ""
             self.thread = threading.Thread(target=self.work, name="own-servers", daemon=True)
             self.thread.start()
             self.told("")
 
     def work(self) -> None:
-        for name in server_packages.missing():
-            if self.closed:
-                return
+        while not self.closed and (left := self.due()):
             try:
-                server_packages.bring(name, held=self.held)
+                server_packages.bring(left[0], held=self.held)
             except Exception as error:  # noqa: BLE001 - offline, most often: the others would not come either
                 if not self.closed:
                     self.came.emit(str(error) or type(error).__name__)
                 return
-            self.came.emit("")
+            if not self.closed:
+                self.came.emit("")
 
     def told(self, trouble: str) -> None:
         self.trouble = trouble
+        self.bridge.devices.apply()  # one of them is what Settings -> Devices runs on
+        self.bridge.devices.tell()
         self.bridge.notify("own_servers", self.state())
 
     def state(self) -> dict:
-        return {"coming": server_packages.missing(), "trouble": self.trouble}
+        return {"coming": self.due(), "trouble": self.trouble}
 
     @staticmethod
     def mark() -> dict:

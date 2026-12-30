@@ -1,14 +1,16 @@
 """A copy of the app that uv, pipx or pip has installed: two packages of code, with no main.py, docs/ or mcp-servers/ beside them."""
 from __future__ import annotations
 
+import json
 from pathlib import Path
 import subprocess
 import sys
+import time
 from types import SimpleNamespace
 
 import pytest
 
-from agent_sim.core import own_files, server_packages
+from agent_sim.core import bundled_servers, own_files, server_packages
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -38,6 +40,17 @@ def test_who_has_installed_a_package_and_what_brings_it_up_to_date(tmp_path, mar
     assert own_files.start(tmp_path) == ["-P", "-m", "sim_gui"]
 
 
+def test_a_build_that_the_line_has_installed_names_the_line_again(tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    for place, said in ((".local/share/workroom-agent/app", own_files.LINE), ("Applications/Workroom Agent.app/Contents/Resources/app", own_files.LINE), ("Downloads/WorkroomAgent/app", "")):
+        (tmp_path / place).mkdir(parents=True)
+        for name in ("main.py", "BUNDLE.json"):
+            (tmp_path / place / name).write_text("{}")
+        assert own_files.upgrade(tmp_path / place) == said
+    monkeypatch.setenv("WORKROOM_UPGRADE", "docker pull ghcr.io/njprovk/workroom-agent")
+    assert own_files.upgrade() == "docker pull ghcr.io/njprovk/workroom-agent"
+
+
 def test_a_checkout_is_no_package():
     assert own_files.installer() == "" and own_files.upgrade() == "" and own_files.start() == [str(ROOT / "main.py")]
 
@@ -65,10 +78,11 @@ def package(tmp_path, monkeypatch):
         (there / "half").mkdir()
         refused = "--require-hashes" in command and pip.old or pip.offline
         if not refused:
-            (there / "whole").mkdir()
-        return SimpleNamespace(returncode=int(bool(refused)), stderr="WARNING: x\nERROR: No matching distribution\n")
+            for whole in ("whole", "curl_cffi", "bs4", "mcp", "cryptography"):
+                (there / whole).mkdir()
+        return SimpleNamespace(returncode=int(bool(refused)), kill=lambda: None, communicate=lambda timeout: ("", "WARNING: x\nERROR: No matching distribution\n"))
     pip.old = pip.offline = False
-    monkeypatch.setattr(server_packages.subprocess, "run", pip)
+    monkeypatch.setattr(server_packages.subprocess, "Popen", pip)
     monkeypatch.setattr(server_packages.sys, "prefix", str(prefix))
     monkeypatch.setattr(own_files, "installer", lambda *_: "uv")
     return SimpleNamespace(folder=folder, prefix=prefix, pip=pip, asked=asked)
@@ -110,3 +124,63 @@ def test_a_python_of_the_system_is_left_alone(package, tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     (tmp_path / "cache/workroom-servers").mkdir(parents=True)
     assert server_packages.bring("network", package.folder).is_relative_to(tmp_path / "cache")
+
+
+# ... while the app is at work ------------------------------------------------------------------------------------------------
+@pytest.fixture
+def app(package, tmp_path, monkeypatch):
+    """The app on such a copy, with its real servers in it."""
+    import shutil
+    from sim_gui.services import machine_pilot, mcp
+    from test_console_stats_voice import bridge_with_chat
+    for name in server_packages.NAMES:
+        shutil.copytree(ROOT / "mcp-servers" / name, package.folder / name, dirs_exist_ok=True, ignore=shutil.ignore_patterns("packages", "requirements.txt", "__pycache__"))
+    monkeypatch.setattr(own_files, "beside", lambda name, *_: package.folder)
+    for function in (bundled_servers.bundled_servers, mcp.is_own, mcp.is_network, mcp.bundled_names, mcp.switched_off, mcp.way_out):
+        kept = function.__defaults__
+        monkeypatch.setattr(function, "__defaults__", tuple(package.folder if one == mcp.BUNDLED else one for one in kept))
+    monkeypatch.setattr(machine_pilot, "FOLDER", package.folder / "machine-pilot")
+    _app, bridge, _session = bridge_with_chat(tmp_path)
+    news = []
+    bridge.changed.connect(lambda raw: news.append(json.loads(raw)))
+    yield SimpleNamespace(bridge=bridge, package=package, qt=_app, news=lambda: [row["payload"] for row in news if row["type"] == "own_servers"])
+    bridge.close()
+
+
+def until(app, check, seconds=20):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end and not check():
+        app.qt.processEvents()
+        time.sleep(.01)
+    return check()
+
+
+def rows(bridge):
+    return {row["name"]: row["coming"] for row in bridge.catalog()["mcp"]}
+
+
+def test_a_terminal_brings_in_the_internet_and_a_window_the_rest(app):
+    bridge, own = app.bridge, app.bridge.own_servers
+    assert bridge.setup_server("network") == {"available": True, "enabled": True}  # the first start offers it, though it is only on its way
+    before = bridge.place_options({}, bridge.store.create(str(app.package.prefix), {}))["own_servers"]
+    assert before == [] and rows(bridge)["network"] is True and rows(bridge)["browser"] is False
+    own.begin()
+    assert until(app, lambda: "network" in bundled_servers.bundled_servers()) and until(app, lambda: app.news() and app.news()[-1]["coming"] == [])
+    assert server_packages.missing()[0] == "browser" and rows(bridge)["network"] is False
+    # An engine that began without it makes way for one that has it.
+    assert bridge.place_options({}, bridge.store.create(str(app.package.prefix), {}))["own_servers"] == ["network"]
+    # The browser is switched on in the list of the terminal.
+    bridge.update_configuration({"use_mcp": True, "mcp_enabled": ["network", "browser"]})
+    assert until(app, lambda: "browser" in bundled_servers.bundled_servers()) and "machine-pilot" in server_packages.missing()
+    bridge.request(json.dumps({"id": "1", "method": "bootstrap", "args": {}}))
+    assert until(app, lambda: server_packages.missing() == []) and until(app, lambda: app.news()[-1] == {"coming": [], "trouble": ""})
+
+
+def test_a_server_that_did_not_come_says_why_and_is_asked_for_again(app):
+    app.package.pip.offline = True
+    app.bridge.own_servers.begin()
+    assert until(app, lambda: app.news() and app.news()[-1]["trouble"])
+    assert app.news()[-1] == {"coming": ["network"], "trouble": "ERROR: No matching distribution"}
+    app.package.pip.offline = False
+    app.bridge.request(json.dumps({"id": "2", "method": "own_servers_again", "args": {}}))
+    assert until(app, lambda: app.news()[-1] == {"coming": [], "trouble": ""}) and "network" in bundled_servers.bundled_servers()

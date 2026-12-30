@@ -3,6 +3,10 @@ one message from a model server this script plays. The build runs it before pack
 file never ships with a missing package or an engine that does not start.
 
     <bundle>/runtime/python/python packaging/smoke.py --root <bundle folder>
+
+The same of a copy that uv, pipx or pip has installed, by its own Python, with what the app brings in at its first start:
+
+    <its folder>/bin/python packaging/smoke.py --installed
 """
 from __future__ import annotations
 
@@ -69,17 +73,26 @@ def lay_traps(folder: Path) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--root", type=Path, required=True, help="the built folder: runtime/, app/ with app/agent_sim/")
+    which = parser.add_mutually_exclusive_group(required=True)
+    which.add_argument("--root", type=Path, help="the built folder: runtime/, app/ with app/agent_sim/")
+    which.add_argument("--installed", action="store_true", help="the package workroom of this Python")
     parser.add_argument("--timeout", type=float, default=120)
     args = parser.parse_args()
-    root = args.root.resolve()
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     os.environ.pop("AGENT_SIM_API_KEY", None)
-    sys.path.insert(0, str(root / "app"))
+    # The built-in window is an extra of the package: the app opens in Chrome or Edge without it.
+    built_in = [] if args.installed else ["QtWebEngineCore", "QtWebEngineWidgets"]
+    if args.root:
+        sys.path.insert(0, str(args.root.resolve() / "app"))
+    else:
+        from agent_sim.core import own_files, server_packages
+        if not own_files.installer() or not own_files.beside("docs").is_relative_to(sys.prefix):
+            print("Smoke test failed: this is no installed package:", own_files.ROOT, file=sys.stderr)
+            return 1
+        server_packages.main([])
     # Every Qt module the app uses loads (the build leaves parts of Qt out; one it needs would fail here).
     import importlib
-    for module in ("QtCore", "QtGui", "QtWidgets", "QtNetwork", "QtWebSockets", "QtWebChannel", "QtSvg",
-                   "QtWebEngineCore", "QtWebEngineWidgets"):
+    for module in ("QtCore", "QtGui", "QtWidgets", "QtNetwork", "QtWebSockets", "QtWebChannel", "QtSvg", *built_in):
         importlib.import_module("PySide6." + module)
     from PySide6.QtCore import QCoreApplication
     from sim_gui.bridge import Bridge
@@ -91,11 +104,13 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="workroom-smoke-") as folder:
         base = Path(folder)
         (base / "project").mkdir()
-        if problem := lay_traps(base):
+        # A build keeps to its own packages (sim_gui/own_packages.py); one of a Python's is that Python's to look after.
+        if args.root and (problem := lay_traps(base)):
             print("Smoke test failed:", problem, file=sys.stderr)
             return 1
         settings = Settings(base / "data")
-        settings.save({"engine_path": str(root / "app" / "agent_sim"), "default_project": str(base / "project"), "mode": "chat",
+        engine = {"engine_path": str(args.root.resolve() / "app" / "agent_sim")} if args.root else {}
+        settings.save({**engine, "default_project": str(base / "project"), "mode": "chat",
                        "model": "smoke", "ollama_host": f"http://127.0.0.1:{server.server_port}/v1", "api_provider": "llamacpp",
                        "skills_enabled": False, "persistent_memory": False, "language": "en", "setup_done": True})
         bridge = Bridge(settings)
@@ -120,10 +135,11 @@ def main() -> int:
             server.shutdown()
         # The console without the window starts from the same build (its help lists the engine's options).
         import subprocess
-        cli = subprocess.run([sys.executable, str(root / "app" / "main.py"), "--cli", "--help"], capture_output=True,
+        from agent_sim.core import own_files
+        cli = subprocess.run([sys.executable, *own_files.start(), "--cli", "--help"], capture_output=True,
                              env={**os.environ, "PYTHONIOENCODING": "utf-8"}, timeout=args.timeout)
-    os.environ.pop("PYTHONPATH")
-    os.environ.pop("PYTHONUSERBASE")
+    os.environ.pop("PYTHONPATH", None)
+    os.environ.pop("PYTHONUSERBASE", None)
     if cli.returncode != 0 or b"--context-compression" not in cli.stdout:
         print("Smoke test failed: main.py --cli --help", cli.stderr.decode("utf-8", "replace")[-2000:], file=sys.stderr)
         return 1

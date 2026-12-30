@@ -221,7 +221,9 @@ class Serve:
             if beside and middle + width(beside) > room:
                 out.append([("", ""), At(lead), (cut(beside, room - lead), "d")])
         who, other = way_here(self.environment)
-        out += [[], [("  " + t("serveFromAfar"), "b")], [("    " + f"ssh -L {port}:127.0.0.1:{port} {f'-p {other} ' if other else ''}{who}", "")], [("    " + t("serveThenOpen"), "")], []]
+        if not self.environment.get("WORKROOM_CONTAINER"):  # nobody comes into a container by SSH
+            out += [[], [("  " + t("serveFromAfar"), "b")], [("    " + f"ssh -L {port}:127.0.0.1:{port} {f'-p {other} ' if other else ''}{who}", "")], [("    " + t("serveThenOpen"), "")]]
+        out.append([])
         opened = [one for one in (self.state["webhooks"]["url"] if self.state["webhooks"].get("open") else "", self.state.get("phone") or "") if one]
         out += wrap([(t("serveOpened", list=", ".join(opened)) if opened else t("serveClosed"), "y" if opened else "d")], room, [("  ", "")], [("  ", "")])
         return [*out, []]

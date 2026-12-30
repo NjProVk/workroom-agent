@@ -1,0 +1,12 @@
+#!/bin/sh
+# workroom in a container. The app it starts goes on for a while after it, so that the next terminal finds it ready; here the end of
+# this program is the end of everything, so the app is asked to go first and has written down what was said last.
+leave() { workroom-agent --quit >/dev/null 2>&1; }
+trap 'leave; exit 143' TERM HUP
+case "${1:-}" in
+  sh | bash) exec "$@" ;; # to look around
+esac
+workroom "$@"
+code=$?
+leave
+exit "$code"

@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from agent_sim.core import claude, hosts
 
-from sim_gui.services import app_requests
+from sim_gui.services import app_requests, container
 
 # provider: the engine's own name for how to talk to it ("auto" is a plain OpenAI-compatible API).
 PRESETS = [
@@ -267,6 +267,10 @@ def detect_provider(url: str, timeout: float = 1.5) -> str:
     rows = (ask(models_url(url)) or {}).get("data") if root.startswith(("http://", "https://")) else None
     rows = [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
     return "strata" if rows and all(str(row.get("owned_by", "")).lower() == "strata" for row in rows) else ""
+
+
+if container.own_network():  # the model servers are around the container, and not in it
+    PRESETS = [{**row, "url": container.outward(row["url"])} if row.get("local") else row for row in PRESETS]
 
 
 def detect_local(timeout: float = 1.5) -> list[dict]:

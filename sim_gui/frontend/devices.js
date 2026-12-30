@@ -87,7 +87,7 @@ window.DevicesPage = (function devicesPage() {
       if (data.on && data.state === "on" && (view.adding || view.way)) {
         return back() + `<h3 class="devices-title" id="devices-heading" tabindex="-1">${escape(t("devicesNew"))}</h3>` + failure() + (requests() || adding());
       }
-      return about + mode() + (!data.available ? `<p class="notice-block">${escape(t("devicesMissing"))}</p>` : !data.on ? "" : data.state === "error" ? broken()
+      return about + mode() + (!data.available ? `<p class="notice-block">${escape(t(data.coming ? "devicesComing" : "devicesMissing"))}</p>` : !data.on ? "" : data.state === "error" ? broken()
         : data.state !== "on" ? `<p class="devices-wait"><span class="spinner"></span>${escape(t("devicesStarting"))}</p>`
           : tabs() + `<div role="tabpanel" id="devices-panel" aria-labelledby="devices-tab-${view.tab}">${{ list, journal, connection }[view.tab]()}</div>`);
     }

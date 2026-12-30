@@ -9,8 +9,9 @@ Full build, in dist/:
     Windows   WorkroomAgent-<v>-windows-x64-portable.zip, and with Inno Setup (ISCC) on PATH
               WorkroomAgent-<v>-windows-x64-setup.exe (per-user, no administrator rights)
     macOS     WorkroomAgent-<v>-macos-<arm64|x64>.dmg (the app, to drag into Applications)
-    Linux     WorkroomAgent-<v>-linux-x64.tar.gz and WorkroomAgent-<v>-linux-x64.AppImage
+    Linux     WorkroomAgent-<v>-linux-x64.tar.gz, WorkroomAgent-<v>-linux-x64.AppImage
               (appimagetool and the AppImage runtime are pinned below with their sha256)
+              and, with dpkg-deb on PATH, WorkroomAgent-<v>-linux-x64.deb
 Each holds a relocatable Python (python-build-standalone, pinned below with its sha256), the
 app's and the engine's packages and those of the MCP servers that come with it (exactly the
 versions packaging/locks/ names, each file checked against its sha256: packaging/lock.py), the app
@@ -322,10 +323,10 @@ def install_mcp_packages(python: Path, app: Path):
 
 
 def compile_bytecode(python: Path, site: Path, root: Path):
-    """The installed packages' bytecode, so the app starts quickly even from a read-only AppImage or
-    DMG, compiled with paths relative to the package (pip would write the build folder's own path
-    into every file; Python puts the real path in when it loads them)."""
-    step("Compiling the packages' bytecode")
+    """The bytecode of the installed packages (site), and of the app's own code, so the app starts quickly even from
+    a read-only AppImage, DMG or /opt, compiled with paths relative to the package (pip would write the build folder's
+    own path into every file; Python puts the real path in when it loads them)."""
+    step(f"Compiling the bytecode of {site.relative_to(root).as_posix()}")
     run_bundled(python, "-m", "compileall", "-q", "-j", "0", "-d", site.relative_to(root).as_posix(), str(site),
                 stdout=subprocess.DEVNULL)
 
@@ -570,6 +571,71 @@ def linux(stage: Path, out: Path, icons: dict, made: list):
     subprocess.run([str(appimagetool), "--runtime-file", str(runtime_file), str(appdir), str(image)], check=True,
                    env={**os.environ, "ARCH": "x86_64", "APPIMAGE_EXTRACT_AND_RUN": "1"})
     made.append(image)
+    if tool("dpkg-deb"):
+        made.append(debian(root, stage, out, desktop))
+    else:
+        step("dpkg-deb not found: no .deb this time")
+
+
+# The package of Debian, Ubuntu and what is made of them ---------------------------------------
+# The app with its Python in /opt, a link for each command, and its place in the menu. What Qt needs of the system comes with it
+# (sim_gui/launch.py names the same libraries to whoever takes another file), and the built-in window's as well, unless Chrome or Edge is there.
+DEBIAN = """Package: workroom-agent
+Version: {version}
+Architecture: amd64
+Maintainer: NjProVk <56306561+NjProVk@users.noreply.github.com>
+Installed-Size: {size}
+Section: devel
+Priority: optional
+Homepage: https://github.com/NjProVk/workroom-agent
+Depends: libc6 (>= 2.35), {needs}
+Recommends: {window}
+Description: desktop workspace for AI agents on your own models
+ Agents that work in your folders with the model you choose: one on your own
+ computer (llama.cpp, Ollama, LM Studio), or one in the cloud with your key.
+ workroom-agent opens the window, workroom the same chats in the terminal.
+"""
+# Python writes nothing there as long as the folder is the system's; started as root it may have.
+DEBIAN_GONE = """#!/bin/sh
+set -e
+if [ "$1" = remove ] || [ "$1" = purge ]; then rm -rf /opt/workroom-agent; fi
+"""
+
+
+def debian(root: Path, stage: Path, out: Path, desktop: str) -> Path:
+    v = version()
+    folder = stage / "deb"
+    opt, share = folder / "opt" / "workroom-agent", folder / "usr" / "share"
+    shutil.copytree(root, opt, symlinks=True, ignore=shutil.ignore_patterns("install-desktop-entry.sh"))
+    bundle_marker(opt / "app", "deb", "linux-x64")
+    (folder / "usr" / "bin").mkdir(parents=True)
+    for name, there in (("workroom", "bin/workroom"), ("workroom-agent", "workroom-agent")):
+        os.symlink(f"/opt/workroom-agent/{there}", folder / "usr" / "bin" / name)
+    for path, text in ((share / "applications" / "workroom-agent.desktop", desktop.format(exec="/usr/bin/workroom-agent", icon="workroom-agent")),
+                       (share / "doc" / "workroom-agent" / "copyright", (GUI / "NOTICE").read_text(encoding="utf-8") + "\n" + (GUI / "LICENSE").read_text(encoding="utf-8"))):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    picture = share / "icons" / "hicolor" / "512x512" / "apps" / "workroom-agent.png"
+    picture.parent.mkdir(parents=True)
+    shutil.copy2(root / "workroom-agent.png", picture)
+    sys.path.insert(0, str(GUI))
+    from sim_gui.launch import BUILT_IN_PACKAGES, DESKTOP_PACKAGES
+    # Ubuntu 24.04 and Debian 13 gave these two other names. The new one first: by the old one apt takes another program's there.
+    other = {"libglib2.0-0": "libglib2.0-0t64 | libglib2.0-0", "alsa-utils": "libasound2t64 | libasound2"}
+    listed = [", ".join(other.get(name, name) for name in names.split()) for names in (DESKTOP_PACKAGES, BUILT_IN_PACKAGES)]
+    size = sum(path.lstat().st_size for path in folder.rglob("*") if path.is_file() or path.is_symlink()) // 1024
+    control = folder / "DEBIAN"
+    control.mkdir()
+    (control / "control").write_text(DEBIAN.format(version=v.replace("-", "~"), size=size, needs=listed[0], window=listed[1]), encoding="utf-8")
+    (control / "postrm").write_text(DEBIAN_GONE, encoding="utf-8")
+    (control / "postrm").chmod(0o755)
+    for path in folder.rglob("*"):  # whatever the build machine's umask is
+        if not path.is_symlink():
+            path.chmod(0o755 if path.is_dir() or path.stat().st_mode & 0o100 else 0o644)
+    package = out / f"{SLUG}-{v}-linux-x64.deb"
+    step(f"Building {package.name}")
+    subprocess.run(["dpkg-deb", "--root-owner-group", "-Zxz", "-z6", "--build", str(folder), str(package)], check=True)
+    return package
 
 
 # The two kinds -------------------------------------------------------------------------------
@@ -597,8 +663,9 @@ def full(args) -> list[Path]:
     bundle_marker(root / "app", "portable", where)  # it tells the app that this Python is its own; each kind below writes its name
     smoke(python, root)
     # What the smoke test and pip left beside the sources (caches of this machine's paths).
-    for cache in (root / "app").rglob("__pycache__"):
+    for cache in list((root / "app").rglob("__pycache__")):
         remove(cache)
+    compile_bytecode(python, root / "app", root)
     step(f"Left out {scrub_build_paths(root, stage)} files that named the build folder (bytecode, pip's launchers)")
     from icon import write as write_icons
     icons = write_icons(stage / "icons")

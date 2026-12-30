@@ -1,0 +1,51 @@
+"""What the page shows of a copy that uv, pipx or pip has installed: the app's own servers on their way, and the command that updates it."""
+from __future__ import annotations
+
+import pytest
+
+playwright = pytest.importorskip("playwright.sync_api")
+from playwright.sync_api import expect  # noqa: E402
+
+from test_frontend import page, preload  # noqa: F401,E402 (fixture)
+
+CATALOG = """(own) => { const kept = window.__fixture.kept ||= window.__fixture.catalog, row = (name, coming) => ({ name, transport: "stdio", overridden: false, enabled: name === "network", bundled: true, own: false, browser: false, coming });
+  window.__fixture.catalog = () => ({ ...kept(), mcp: ["network", "browser"].map((name) => row(name, own.coming.includes(name))), tools: { builtins: [], mcp: {} }, own_servers: own });
+  if (own.told) window.__fixture.send("own_servers", own); }"""
+
+
+def servers(page, coming, trouble="", told=True):  # noqa: F811
+    page.evaluate(CATALOG, {"coming": coming, "trouble": trouble, "told": told})
+
+
+def calls(page, method):  # noqa: F811
+    return [call["args"] for call in page.evaluate("window.__fixture.calls") if call["method"] == method]
+
+
+def test_a_server_on_its_way_says_so_and_one_that_did_not_come_why(page):  # noqa: F811
+    servers(page, ["network"], told=False)
+    page.locator('[data-action="settings"]').first.click()
+    page.locator('[data-action="settings-tab"][data-tab="mcp"]').click()
+    network, browser = (page.locator(".mcp-server", has=page.locator("strong", has_text=name)) for name in ("network", "browser"))
+    expect(network.locator("header small")).to_contain_text("Устанавливается")
+    expect(network.locator(".mcp-tools-load")).to_have_count(0)  # it has nothing to ask yet
+    expect(browser.locator(".mcp-tools-load")).to_be_visible()
+    servers(page, ["network"], "ERROR: No matching distribution")
+    expect(network.locator(".mcp-error")).to_contain_text("Не удалось скачать то, на чём работает сервер. ERROR: No matching distribution")
+    network.locator('[data-action="own-servers-again"]').click()
+    page.wait_for_function("() => window.__fixture.calls.some((call) => call.method === 'own_servers_again')")
+    servers(page, [])
+    expect(network.locator("header small")).to_contain_text("Ещё не запускался")
+    expect(network.locator(".mcp-error")).to_have_count(0)
+    assert page.evaluate("window.uiErrors") == []
+
+
+def test_the_command_that_updates_the_app_is_there_to_copy(page):  # noqa: F811
+    page.evaluate("""() => window.__fixture.send("update", { available: true, version: "0.15.0", current: "0.14.0", page: "https://github.com/NjProVk/workroom-agent/releases/tag/v0.15.0", notes: "", install: false, command: "uv tool upgrade workroom" })""")
+    banner = page.locator("#update-banner")
+    expect(banner).to_contain_text("Вышел Workroom Agent 0.15.0")
+    expect(banner).to_contain_text("У тебя 0.14.0. Чтобы обновить, введи в терминале:")
+    expect(banner.locator("code")).to_have_text("uv tool upgrade workroom")
+    expect(banner.locator('[data-action="update-install"]')).to_have_count(0)
+    banner.locator('[data-action="update-copy"]').click()
+    expect(page.locator(".toast").last).to_contain_text("Скопировано")
+    assert calls(page, "copy") == [{"text": "uv tool upgrade workroom"}]

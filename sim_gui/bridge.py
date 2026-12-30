@@ -20,7 +20,7 @@ import uuid
 
 from PySide6.QtCore import QCoreApplication, QObject, QProcess, QRunnable, QThreadPool, QTimer, Signal, Slot, QUrl
 
-from agent_sim.core.own_files import beside
+from agent_sim.core import own_files
 from .qt_parts import QDesktopServices, QFileDialog, QGuiApplication, QImage
 from .engine.process import AgentProcess
 from .engine.subagent_questions import at_computer
@@ -225,7 +225,7 @@ def stale_background(session):
 
 def channel_docs() -> str:
     """How to write a notification channel of your own (docs/CHANNELS.en.md), for an AI to read."""
-    return (beside("docs") / "CHANNELS.en.md").read_text(encoding="utf-8")
+    return (own_files.beside("docs") / "CHANNELS.en.md").read_text(encoding="utf-8")
 
 
 def temporary_folder() -> str:
@@ -1470,6 +1470,7 @@ class Bridge(QObject):
         self.phone.apply()  # switched on or off, or moved to another port
         result = self.settings.public()
         self.notify("settings", result)
+        self.own_servers.begin()
         if covered != self.lock_desk.secret_desk.cover.state():
             self.show_anew()
         self.server_wait.changed()
@@ -1626,7 +1627,7 @@ class Bridge(QObject):
         self.update_release = release
         return {"available": bool(release["version"]) and app_updates.newer(release["version"], VERSION),
                 "version": release["version"], "current": VERSION, "page": release["page"], "notes": release["notes"],
-                "install": app_updates.installer_for(release) is not None, "manual": manual}
+                "install": app_updates.installer_for(release) is not None, "command": own_files.upgrade(), "manual": manual}
 
     def update_checked(self, found):
         """Back on the app's thread: when it was asked, so the next check waits a day."""
@@ -2469,6 +2470,7 @@ class Bridge(QObject):
                 self.ready.page_ready()
                 self.page_there = True
                 QTimer.singleShot(1500, self, self.say_untold)  # once it is drawn
+                QTimer.singleShot(0, self, self.own_servers.begin)
             elif method == "words":
                 self.reply(identifier, i18n.strings(str(args.get("language") or "")))
             elif method == "layout":
@@ -5397,7 +5399,10 @@ class Bridge(QObject):
             QTimer.singleShot(0, self.schemes.tools_known)
 
     def catalog(self):
-        return {**self.settings.catalog(), "tools": self.tool_cache, "probing": self.probe is not None, "own_servers": self.own_servers.state()}
+        found, own = self.settings.catalog(), self.own_servers.state()
+        for row in found["mcp"]:
+            row["coming"] = row["bundled"] and row["name"] in own["coming"]  # what it runs on is being installed
+        return {**found, "tools": self.tool_cache, "probing": self.probe is not None, "own_servers": own}
 
     def start_probe(self, servers=None):
         """A short-lived engine with no chat attached; it only reports what tools exist."""

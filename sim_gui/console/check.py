@@ -121,7 +121,7 @@ def network(once, report: Report) -> None:
         report.say("care", "checkupNetwork", (t("checkupNoGitHub"), ""), (one_line(str(error), 200), "d"), (t("checkupNoGitHubSo"), "d"))
         return
     if found.get("available"):
-        report.say("good", "checkupNetwork", (t("checkupNewer", version=found["version"]), ""), (str(found.get("page") or ""), "d"))
+        report.say("good", "checkupNetwork", (t("checkupNewer", version=found["version"]), ""), (str(found.get("command") or found.get("page") or ""), "d"))
     else:
         report.say("good", "checkupNetwork", (t("checkupNewest"), ""))
 

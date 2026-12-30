@@ -3,6 +3,8 @@ screen. It is at 127.0.0.1 alone, so only that line leads to it; and since other
 and for a few minutes. A browser that is in stays in through a reload, by a word of its own that it keeps for its tab.
 
 One port is all: an SSH line carries one, so the page's socket goes over the port of its files.
+
+In a container it listens to the container's whole network, for the port that is opened there to this computer (services/container.py).
 """
 from __future__ import annotations
 
@@ -22,7 +24,7 @@ from PySide6.QtNetwork import QHostAddress
 from PySide6.QtWebSockets import QWebSocketServer
 
 from .page_server import PageServer, static_handler
-from .services import themes
+from .services import container, themes
 
 PORT, PORTS = 8770, 30        # the usual one, and how many are tried when it is taken
 LETTERS = "23456789abcdefghjkmnpqrstuvwxyz"  # none is taken for another
@@ -165,7 +167,7 @@ class Served(QObject):
         self.pages = None
         for one in range(port, port + PORTS) if port else (0,):
             try:
-                self.pages = Files(("127.0.0.1", one), made)
+                self.pages = Files(("0.0.0.0" if container.own_network() else "127.0.0.1", one), made)
                 break
             except OSError as error:
                 trouble = error

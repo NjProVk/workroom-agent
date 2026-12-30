@@ -4,11 +4,13 @@ A checkout and the builds have docs/, mcp-servers/ and main.py next to the two p
 installed is these packages alone: the folders lie in sim_gui/beside/ there (packaging/build_bundle.py wheel)."""
 from __future__ import annotations
 
+import os
 from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = "workroom"  # its name on PyPI
+LINE = "curl -fsSL https://github.com/NjProVk/workroom-agent/releases/latest/download/install.sh | sh"  # packaging/install
 
 
 def beside(name: str, root: Path = ROOT) -> Path:
@@ -29,8 +31,13 @@ def installer(root: Path = ROOT, prefix="") -> str:
 
 
 def upgrade(root: Path = ROOT, prefix="") -> str:
-    """What brings such a copy up to date, to be typed in a terminal; "" for any other copy."""
+    """What is typed in a terminal to bring this copy up to date; "" for one that is not updated so. Who has packed the app for a place
+    of their own (a container) says it in WORKROOM_UPGRADE."""
     from .own_command import own_pip
+    if said := os.environ.get("WORKROOM_UPGRADE"):
+        return said
+    if (root / "BUNDLE.json").is_file():  # a build where the line for the terminal puts it: the line brings the next one too
+        return LINE if "/Applications/" in root.as_posix() or root.parent == Path.home() / ".local/share/workroom-agent" else ""
     tool = Path(prefix or sys.prefix).name  # the folder has the name it was asked for by: workroom, or workroom-agent
     by = installer(root, prefix)
     return {"uv": f"uv tool upgrade {tool}", "pipx": f"pipx upgrade {tool}", "uvx": f"uvx {PACKAGE}@latest"}.get(by, "") \
