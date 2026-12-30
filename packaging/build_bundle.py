@@ -562,7 +562,7 @@ def macos(stage: Path, out: Path, icons: dict, made: list, where: str):
     # hdiutil sometimes finds the folder still held by the system (Spotlight, a scan) and stops
     # with "Resource busy"; a little later the same command goes through.
     for attempt in range(5):
-        done = subprocess.run(["hdiutil", "create", "-volname", NAME, "-srcfolder", str(stage / "dmg"), "-ov", "-format", "ULMO",
+        done = subprocess.run(["hdiutil", "create", "-volname", NAME, "-srcfolder", str(stage / "dmg"), "-ov", "-format", "ULFO",
                                str(image)], capture_output=True, text=True)
         if done.returncode == 0:
             break
