@@ -124,9 +124,9 @@ def test_the_oldest_system_is_the_one_every_package_runs_on(tmp_path, monkeypatc
     assert bundle.oldest_system(tmp_path, "macosx") == (13, 0) and bundle.oldest_system(tmp_path, "manylinux") == (2, 34)
     write(tmp_path / "README.md", "| macOS 13+ |")
     monkeypatch.setattr(bundle, "GUI", tmp_path)
-    bundle.said_truly({"README.md": "macOS 13+"})
+    bundle.said_truly(("README.md", "macOS 13+"))
     with pytest.raises(SystemExit, match="README.md has to say: macOS 14"):
-        bundle.said_truly({"README.md": "macOS 14+"})
+        bundle.said_truly(("README.md", "macOS 14+"))
 
 
 def test_what_is_compiled_stays_good_whatever_time_a_file_gets(tmp_path):

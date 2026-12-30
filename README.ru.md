@@ -17,7 +17,7 @@ Mistral · Together AI · Fireworks · xAI — или любой OpenAI-compatib
 [![Release](https://img.shields.io/github/v/release/NjProVk/workroom-agent?include_prereleases&sort=semver)](https://github.com/NjProVk/workroom-agent/releases)
 [![License](https://img.shields.io/badge/license-Apache%202.0-0b7f74)](LICENSE)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-2b6cb0)
-![macOS](https://img.shields.io/badge/macOS-11%2B-2b6cb0)
+![macOS](https://img.shields.io/badge/macOS-13%2B-2b6cb0)
 ![Linux](https://img.shields.io/badge/Linux-supported-2b6cb0)
 ![Download](https://img.shields.io/badge/download-ready%20to%20run-2f855a)
 ![Models](https://img.shields.io/badge/models-llama.cpp%20%C2%B7%20any%20OpenAI--compatible-0b7f74)

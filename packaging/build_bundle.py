@@ -484,9 +484,9 @@ def oldest_system(root: Path, kind: str) -> tuple[int, int]:
     return needed
 
 
-def said_truly(words: dict[str, str]):
-    """What is written for people about the systems the app runs on is what this build needs: file -> the words it must have."""
-    for name, wanted in words.items():
+def said_truly(*words: tuple[str, str]):
+    """What is written for people about the systems the app runs on is what this build needs: a file, and the words it must have."""
+    for name, wanted in words:
         if wanted not in (GUI / name).read_text(encoding="utf-8"):
             raise SystemExit(f"{name} has to say: {wanted}. That is what the packages of this build need.")
 
@@ -494,7 +494,7 @@ def said_truly(words: dict[str, str]):
 def macos(stage: Path, out: Path, icons: dict, made: list, where: str):
     v, root = version(), stage / SLUG
     oldest = oldest_system(root, "macosx")
-    said_truly({"README.md": f"macOS {oldest[0]}+", "scripts/release.py": f"macOS {oldest[0]} and later"})
+    said_truly(("README.md", f"| macOS {oldest[0]}+ "), ("README.md", f"macOS-{oldest[0]}%2B"), ("scripts/release.py", f"macOS {oldest[0]} and later"))
     put_command(root, "workroom")
     command_works(root)
     bundle = stage / "dmg" / f"{NAME}.app"
@@ -648,7 +648,7 @@ def debian(root: Path, stage: Path, out: Path, desktop: str) -> Path:
     control = folder / "DEBIAN"
     control.mkdir()
     libc = oldest_system(opt, "manylinux")
-    said_truly({"packaging/install/install.sh": f"x86_64) least={libc[1]} ;;"})
+    said_truly(("packaging/install/install.sh", f"x86_64) least={libc[1]} ;;"))
     (control / "control").write_text(DEBIAN.format(version=v.replace("-", "~"), size=size, libc="{}.{}".format(*libc), needs=listed[0], window=listed[1]),
                                      encoding="utf-8")
     (control / "postrm").write_text(DEBIAN_GONE, encoding="utf-8")
