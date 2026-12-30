@@ -98,7 +98,7 @@ def test_linux_gets_a_place_in_its_menu(tmp_path, monkeypatch):
     pixmap.fill()
     monkeypatch.setattr(shortcut, "own_image", lambda: None)
     monkeypatch.setattr(shortcut.sys, "executable", "/home/o leh/.local/uv $tools/bin/python")
-    monkeypatch.setattr(shortcut.own_files, "start", lambda: ["-P", "-m", "sim_gui"])
+    monkeypatch.setattr(shortcut.own_files, "start", lambda *_: ["-P", "-m", "sim_gui"])
     [made] = shortcut.make_menu_entry(QIcon(pixmap), tmp_path)
     entry = Path(made)
     assert entry == tmp_path / "applications/workroom-agent.desktop"

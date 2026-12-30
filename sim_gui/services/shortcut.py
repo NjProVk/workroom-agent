@@ -88,7 +88,7 @@ def make_mac_app(icon, folder: Path | None = None) -> list[str]:
     (contents / "MacOS").mkdir(parents=True, exist_ok=True)
     (contents / "Resources").mkdir(parents=True, exist_ok=True)
     launcher = contents / "MacOS" / "workroom-agent"
-    launcher.write_text(MAC_LAUNCHER.format(folder=shlex.quote(str(works_in())), start=shlex.join([str(mac_python()), *own_files.start()])), encoding="utf-8")
+    launcher.write_text(MAC_LAUNCHER.format(folder=shlex.quote(str(works_in())), start=shlex.join([str(mac_python()), *own_files.start(ROOT)])), encoding="utf-8")
     launcher.chmod(0o755)
     info = {"CFBundleName": "Workroom Agent", "CFBundleDisplayName": "Workroom Agent", "CFBundleExecutable": "workroom-agent",
             "CFBundleIdentifier": "app.workroom.agent", "CFBundlePackageType": "APPL", "CFBundleShortVersionString": VERSION,
@@ -132,7 +132,7 @@ def make_menu_entry(icon, folder: Path | None = None) -> list[str]:
     if not icon.pixmap(QSize(256, 256)).toImage().save(str(picture), "PNG"):
         raise ValueError("Could not save the icon for the menu")
     built = ROOT.parent / "workroom-agent"
-    program = [own_image()] if own_image() else [built] if built.is_file() else [sys.executable, *own_files.start()]
+    program = [own_image()] if own_image() else [built] if built.is_file() else [sys.executable, *own_files.start(ROOT)]
     entry.write_text(MENU_ENTRY.format(program=" ".join(map(as_entry, program)), icon=picture), encoding="utf-8")
     return [str(entry)]
 
@@ -140,7 +140,7 @@ def make_menu_entry(icon, folder: Path | None = None) -> list[str]:
 def make(icon_file: Path, folders: list[Path] | None = None) -> list[str]:
     """Windows: write the shortcut; returns where it was put."""
     environment = {**os.environ, "AGENT_SIM_LINK_NAME": NAME, "AGENT_SIM_LINK_TARGET": str(pythonw()),
-                   "AGENT_SIM_LINK_ARGUMENTS": " ".join(map(quoted, own_files.start())), "AGENT_SIM_LINK_DIRECTORY": str(works_in()),
+                   "AGENT_SIM_LINK_ARGUMENTS": " ".join(map(quoted, own_files.start(ROOT))), "AGENT_SIM_LINK_DIRECTORY": str(works_in()),
                    "AGENT_SIM_LINK_ICON": str(icon_file), "AGENT_SIM_LINK_FOLDERS": "\n".join(map(str, folders or []))}
     result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", SCRIPT],
                             env=environment, capture_output=True, text=True, encoding="utf-8", errors="replace",

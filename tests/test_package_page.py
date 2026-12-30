@@ -58,5 +58,9 @@ def test_the_command_that_updates_the_app_is_there_to_copy(page):  # noqa: F811
     assert calls(page, "copy") == [{"text": command}]
     # In a narrow window as well the command has a line of its own, and goes on after a slash.
     page.set_viewport_size({"width": 460, "height": 900})
-    lines = banner.locator("code").evaluate("(node) => { const words = [...node.childNodes].filter((one) => one.nodeType === 3), lines = {}; for (const one of words) { const range = document.createRange(); range.selectNode(one); for (const box of range.getClientRects()) (lines[Math.round(box.top)] ||= []).push(one.data); } return Object.values(lines).map((line) => line.join('')); }")
-    assert len(lines) == 2 and lines[0].endswith("/") and "".join(lines) == command
+    # Letter by letter, for a line may also end at a space, and the letters of each system are of another width.
+    lines = banner.locator("code").evaluate("""(node) => { let top = 0; const lines = {}, walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+      for (let text; (text = walker.nextNode());) for (let at = 0; at < text.length; at++) { const range = document.createRange(); range.setStart(text, at); range.setEnd(text, at + 1);
+        const boxes = range.getClientRects(); if (boxes.length) top = Math.round(boxes[boxes.length - 1].top); (lines[top] ||= []).push(text.data[at]); }
+      return Object.values(lines).map((line) => line.join('')); }""")
+    assert len(lines) >= 2 and all(line.endswith(("/", " ")) for line in lines[:-1]) and "".join(lines) == command, lines

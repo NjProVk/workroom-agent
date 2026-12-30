@@ -341,8 +341,8 @@ window.SetupWizard = (function setupWizard() {
       node.setAttribute("role", "status");
       node.innerHTML = `${icon("spark")}<span><strong>${escape(t("updateAvailable").replace("{version}", found.version))}</strong>` +
         `<small>${escape(t(found.command ? "updateByCommand" : "updateCurrent").replace("{version}", found.current))}</small></span>` +
-        // A long one goes on after a slash, not in the middle of a word.
-        (found.command ? `<code dir="ltr">${escape(found.command).replace(/\/(?=[^/])/g, "/<wbr>")}</code>` : "") +
+        // A long one goes on after a slash or a space, not in the middle of a name, nor after the hyphen of an option.
+        (found.command ? `<code dir="ltr">${escape(found.command).replace(/[^\s/\\]+[/\\]*/g, "<span>$&</span><wbr>")}</code>` : "") +
         `<div><button class="btn" data-action="update-notes" data-url="${escape(found.page)}">${escape(t("updateNotes"))}</button>` +
         (found.command ? `<button class="btn primary" data-action="update-copy" data-command="${escape(found.command)}">${icon("copy")}${escape(t("updateCopyCommand"))}</button>`
           : `<button class="btn primary" data-action="update-install">${icon("arrow-up-right")}${escape(t(found.install ? "updateInstall" : "updateDownload"))}</button>`) +

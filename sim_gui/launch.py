@@ -24,17 +24,17 @@ ROOT = Path(__file__).resolve().parents[1]
 # What a bare Linux lacks, by the words of its /etc/os-release: the command, the packages for --server, those for the window, and those for
 # the built-in one, which opens where there is no Chrome. .github/workflows/install.yml tries each command on such a system.
 PACKAGES = {
-    "debian ubuntu": ("sudo apt install", "libglib2.0-0 libgssapi-krb5-2",
+    "debian ubuntu": ("sudo apt install", "libglib2.0-0 libgssapi-krb5-2 libbrotli1",
                       "libegl1 libgl1 libfontconfig1 libdbus-1-3 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libwayland-cursor0",
                       # alsa-utils: the library itself has another name on every second system.
                       "libnss3 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libxtst6 libxkbfile1 alsa-utils"),
-    "fedora rhel centos": ("sudo dnf install", "glib2 krb5-libs",
+    "fedora rhel centos": ("sudo dnf install", "glib2 krb5-libs libbrotli",
                            "mesa-libEGL mesa-libGL fontconfig dbus-libs libxkbcommon-x11 xcb-util-cursor xcb-util-wm xcb-util-keysyms libwayland-cursor",
                            "nss libXcomposite libXdamage libXfixes libXrandr libXtst libxkbfile alsa-lib"),
-    "arch": ("sudo pacman -S --needed", "glib2 krb5",
+    "arch": ("sudo pacman -S --needed", "glib2 krb5 brotli",
              "mesa libglvnd fontconfig dbus libxkbcommon-x11 xcb-util-cursor xcb-util-wm xcb-util-keysyms wayland",
              "nss libxcomposite libxdamage libxfixes libxrandr libxtst libxkbfile alsa-lib"),
-    "suse opensuse": ("sudo zypper install", "libgthread-2_0-0 krb5",
+    "suse opensuse": ("sudo zypper install", "libgthread-2_0-0 krb5 libbrotlidec1",
                       "Mesa-libEGL1 Mesa-libGL1 libfontconfig1 libdbus-1-3 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libwayland-cursor0",
                       "mozilla-nss libXcomposite1 libXdamage1 libXfixes3 libXrandr2 libXtst6 libxkbfile1 libasound2"),
 }

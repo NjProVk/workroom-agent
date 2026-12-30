@@ -112,7 +112,7 @@ def test_nothing_is_built_until_every_test_passed():
     assert jobs["tests"]["uses"] == "./.github/workflows/tests.yml" and jobs["tests"]["needs"] == "version"
     assert jobs["build"]["needs"] == "tests" and "needs.tests.result == 'success'" in jobs["build"]["if"]
     # ... and nothing becomes a draft that one of the ways to install it could not install.
-    assert jobs["install"]["needs"] == "build" and jobs["install"]["uses"] == "./.github/workflows/install.yml" and jobs["install"]["with"] == {"built": True}
+    assert jobs["install"]["needs"] == "build" and jobs["install"]["uses"] == "./.github/workflows/install.yml" and jobs["install"]["with"] == {"run": "${{ github.run_id }}"}
     assert jobs["release"]["needs"] == ["build", "install"] and all(f"needs.{name}.result == 'success'" in jobs["release"]["if"] for name in ("build", "install"))
     # The builds can be tried without the tests, by hand alone: a tag has every test before it, and nothing else makes a release.
     assert "!inputs.builds_only" in jobs["tests"]["if"] and "github.event_name == 'workflow_dispatch'" in jobs["build"]["if"]

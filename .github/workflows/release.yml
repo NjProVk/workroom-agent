@@ -148,9 +148,12 @@ jobs:
     needs: build
     # Not a word about the jobs before the builds: the tests are left out when only the builds are asked for.
     if: ${{ !cancelled() && needs.build.result == 'success' }}
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/install.yml
     with:
-      built: true
+      run: ${{ github.run_id }}
 
   release:
     name: Draft the release
