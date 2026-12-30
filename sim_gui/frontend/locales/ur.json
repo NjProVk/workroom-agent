@@ -6916,6 +6916,7 @@
   "serveRuns": "اسکرین کے بغیر چل رہی ہے۔ روکنے کے لیے: Ctrl+C",
   "serveFromAfar": "دوسرے کمپیوٹر سے",
   "serveThenOpen": "اور صفحے کا پتا براؤزر میں کھولیں",
+  "serveAppGone": "Workroom Agent بند کر دیا گیا ہے، اور صفحہ بھی اس کے ساتھ",
   "serveClosed": "باہر کچھ نہیں کھلا: صفحہ صرف آپ کے SSH سے نظر آتا ہے۔",
   "serveOpened": "نیٹ ورک کے لیے کھلا: {list}۔ خود صفحہ صرف آپ کے SSH سے نظر آتا ہے۔",
   "serveNextDay": "اگلا کام {day} {time} پر",

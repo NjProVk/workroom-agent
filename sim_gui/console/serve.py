@@ -136,7 +136,7 @@ class Serve:
             self.moved = False
             self.reach()
         elif kind == "gone":
-            self.finish([[("✗ ", "r"), (self.words("runAppGone"), "")]], 1)
+            self.finish([[("✗ ", "r"), (self.words("serveAppGone"), "")]], 1)
         elif kind in ("end", "hangup"):
             self.over = True
 

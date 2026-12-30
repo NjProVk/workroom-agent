@@ -7112,6 +7112,7 @@
   "serveRuns": "يعمل بلا شاشة. للإيقاف: Ctrl+C",
   "serveFromAfar": "من حاسوب آخر",
   "serveThenOpen": "ثم افتح عنوان الصفحة في متصفح",
+  "serveAppGone": "أُغلق Workroom Agent وأُغلقت الصفحة معه",
   "serveClosed": "لا شيء مفتوح إلى الخارج: لا تُرى الصفحة إلا عبر SSH الخاص بك.",
   "serveOpened": "مفتوح للشبكة: {list}. أما الصفحة نفسها فلا تُرى إلا عبر SSH الخاص بك.",
   "serveNextDay": "المهمة التالية {day} عند {time}",

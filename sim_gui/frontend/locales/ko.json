@@ -6867,6 +6867,7 @@
   "serveRuns": "화면 없이 실행 중입니다. 중지: Ctrl+C",
   "serveFromAfar": "다른 컴퓨터에서",
   "serveThenOpen": "그런 다음 브라우저에서 페이지 주소를 여세요",
+  "serveAppGone": "Workroom Agent가 종료되어 페이지도 함께 닫혔습니다",
   "serveClosed": "외부로 열린 것은 없습니다. 페이지는 SSH를 통해서만 보입니다.",
   "serveOpened": "네트워크에 열림: {list}. 페이지 자체는 SSH를 통해서만 보입니다.",
   "serveNextDay": "다음 작업 {day} {time}",

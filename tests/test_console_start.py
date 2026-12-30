@@ -20,7 +20,8 @@ def test_why_the_app_did_not_start_reaches_the_console(tmp_path, monkeypatch):
 
 
 def test_a_package_without_main_py_is_started_by_its_module(tmp_path, monkeypatch):
-    monkeypatch.setattr(link, "ROOT", tmp_path)  # as pip installs it: the packages, and nothing beside them
+    monkeypatch.setattr(link, "ROOT", tmp_path)  # as pip installs it: the packages, with what lies beside them in a checkout inside of them
+    (tmp_path / "sim_gui" / "beside").mkdir(parents=True)
     command = link.start_command(tmp_path / "data")
     assert command[-6:] == ["-P", "-m", "sim_gui", "--for-console", "--data-dir", str(tmp_path / "data")]
 

@@ -6867,6 +6867,7 @@
   "serveRuns": "Chạy không cần màn hình. Để dừng: Ctrl+C",
   "serveFromAfar": "Từ máy khác",
   "serveThenOpen": "rồi mở địa chỉ của trang trong trình duyệt",
+  "serveAppGone": "Workroom Agent đã đóng, và trang cũng đóng theo",
   "serveClosed": "Không có gì mở ra bên ngoài: trang chỉ xem được qua SSH của bạn.",
   "serveOpened": "Mở ra mạng: {list}. Bản thân trang chỉ xem được qua SSH của bạn.",
   "serveNextDay": "việc tiếp theo {day} lúc {time}",

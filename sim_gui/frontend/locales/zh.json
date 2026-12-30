@@ -6867,6 +6867,7 @@
   "serveRuns": "正在无屏幕运行。停止：Ctrl+C",
   "serveFromAfar": "从另一台电脑访问",
   "serveThenOpen": "然后在浏览器中打开页面地址",
+  "serveAppGone": "Workroom Agent 已关闭，页面也随之关闭",
   "serveClosed": "没有对外开放任何内容：页面只能通过你的 SSH 查看。",
   "serveOpened": "已对网络开放：{list}。页面本身只能通过你的 SSH 查看。",
   "serveNextDay": "下一个任务：{day} {time}",

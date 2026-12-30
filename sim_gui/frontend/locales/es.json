@@ -6950,6 +6950,7 @@
   "serveRuns": "Funciona sin pantalla. Para parar: Ctrl+C",
   "serveFromAfar": "Desde otro equipo",
   "serveThenOpen": "y abre la dirección de la página en un navegador",
+  "serveAppGone": "Workroom Agent se ha cerrado, y la página con él",
   "serveClosed": "No hay nada abierto al exterior: la página solo se ve a través de tu SSH.",
   "serveOpened": "Abierto a la red: {list}. La página en sí solo se ve a través de tu SSH.",
   "serveNextDay": "la próxima tarea {day} a las {time}",
