@@ -324,7 +324,8 @@ why, and you choose: the agent takes out only this one, or they go together.
 ### Every change in front of you
 
 Files changed in a turn, line by line, against the start of the chat or against Git. Approve edits one by
-one, hunk by hunk, or for the whole session.
+one, hunk by hunk, or for the whole session. Pictures stand side by side, before and after, and a `.csv` is
+a table with its changed cells marked.
 
 ![The session's changes and a file's diff](docs/media/changes.png)
 
@@ -478,6 +479,14 @@ Linux ones. It has settings of its own in `~/.agent_sim/config.ini`. All of it i
 - Media in answers: an image, a GIF, a video or a sound the agent names by a path or a link is drawn
   in the chat and opens larger on a click. GIFs can stand still until opened; a file on the web is
   fetched only when you allow it.
+- The files of the project in a tab above the chat: folders on the left, the open file beside them, and a
+  search by a part of the name. Pictures, sounds, clips, tables (`.csv`) and NumPy arrays are shown for what
+  they are, and a changed picture stands beside what it was.
+- Code in a message stands in a block of its own with numbered lines: type three backticks and a space, or
+  paste code. A list you begin goes on by itself.
+- The chats that wait for you stand above the list, each with what it wants; `F8` goes to the next one.
+- A message waits while your model server is off or still loading, and goes by itself once it answers; the
+  server can be started right from the chat.
 - File paths in answers are links: they open the file at the line, or its changes.
 - Images and files by drag and drop or paste.
 - Ask about anything on the screen: `Ctrl+Alt+S` in any program, then a window or a piece of the screen, and a
@@ -491,6 +500,8 @@ Linux ones. It has settings of its own in `~/.agent_sim/config.ini`. All of it i
 <summary><b>The agent at work</b></summary>
 
 - Permission modes (ask before changes, accept edits, plan only, full access) and allow / ask / deny rules.
+- Fewer questions: a kind of command (`npm run build *`) is allowed until the chat ends, or for good in this
+  project, right on its card, and taken back with a press.
 - A few words from the agent on what each command is for, above the command in the chat, the list of
   background commands and the approval card.
 - A planning step before each turn that may read the project, switchable per message.
@@ -551,6 +562,8 @@ Linux ones. It has settings of its own in `~/.agent_sim/config.ini`. All of it i
   the agent's own.
 - A page for a phone on your network.
 - Scheduled tasks and desktop notifications.
+- The computer stays awake while an agent works, and can go to sleep or turn off by itself when everything
+  is done.
 
 </details>
 
@@ -569,6 +582,8 @@ Linux ones. It has settings of its own in `~/.agent_sim/config.ini`. All of it i
 - The rule of two: a chat that read outside content and touched private data asks before it sends anything out.
 - Security programs: limits for authorised security testing, with targets, rates and a journal of every
   request ([docs/SECURITY_PROGRAMS.en.md](docs/SECURITY_PROGRAMS.en.md)).
+- OpenRouter: a shield beside each company says what it does with your requests, and one switch leaves only
+  those that keep nothing.
 
 </details>
 

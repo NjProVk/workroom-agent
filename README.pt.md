@@ -222,7 +222,7 @@ Um pedido antigo também pode ser dito com outras palavras: o agente muda só o 
 
 ### Todas as alterações à vista
 
-Veja os arquivos alterados durante um turno, linha por linha, em relação ao início do chat ou ao Git. Autorize as edições uma por uma, por trecho ou para toda a sessão.
+Veja os arquivos alterados durante um turno, linha por linha, em relação ao início do chat ou ao Git. Autorize as edições uma por uma, por trecho ou para toda a sessão. As imagens ficam lado a lado, antes e depois, e um `.csv` é uma tabela com as células alteradas marcadas.
 
 ![Alterações da sessão e diferenças de um arquivo](docs/media/changes.png)
 
@@ -345,6 +345,10 @@ O motor também tem um console simples próprio, que não precisa do Qt e funcio
 - «Perguntar sobre isto»: selecione um trecho da resposta para citá-lo em sua próxima mensagem.
 - Elementos visuais nas respostas, com mockups, diagramas e gráficos pequenos nas cores do seu tema e botões que inserem uma resposta no campo de mensagem.
 - Mídia nas respostas: uma imagem, um GIF, um vídeo ou um áudio que o agente cita por caminho ou link aparece na conversa e abre maior com um clique. Os GIFs podem ficar parados até serem abertos; um arquivo da web só é baixado quando você permite.
+- Os arquivos do projeto em uma aba acima do chat: as pastas à esquerda, o arquivo aberto ao lado e busca por parte do nome. Imagens, sons, vídeos, tabelas (`.csv`) e arrays do NumPy aparecem como são, e uma imagem alterada fica ao lado da anterior.
+- O código em uma mensagem fica em um bloco próprio com linhas numeradas: digite três crases e um espaço, ou cole código. Uma lista iniciada continua sozinha.
+- Os chats que esperam por você ficam acima da lista, cada um com o que quer; `F8` leva ao próximo.
+- Uma mensagem espera enquanto o servidor de modelos está desligado ou carregando e sai sozinha assim que ele responde; dá para iniciar o servidor direto do chat.
 - Caminhos de arquivos em respostas são links. Eles abrem o arquivo na linha certa ou mostram suas alterações.
 - Arraste ou cole imagens e arquivos.
 - Perguntas sobre qualquer coisa na tela: `Ctrl+Alt+S` em qualquer programa, depois uma janela ou uma parte da tela, e um pequeno cartão responde ao lado. “Continuar no chat” faz disso um chat.
@@ -357,6 +361,7 @@ O motor também tem um console simples próprio, que não precisa do Qt e funcio
 <summary><b>O agente em ação</b></summary>
 
 - Modos de permissão (perguntar antes de alterar, aceitar edições, apenas planejar ou acesso total) e regras para permitir, perguntar ou negar.
+- Menos perguntas: um tipo de comando (`npm run build *`) é permitido até o fim do chat, ou de vez neste projeto, no próprio cartão, e retirado com um clique.
 - Uma breve explicação do agente sobre a finalidade de cada comando, exibida acima do comando no chat, na lista de comandos em segundo plano e no cartão de permissão.
 - Uma etapa de planejamento antes de cada turno que pode ler o projeto. Você pode ativá-la ou desativá-la a cada mensagem.
 - Lista de tarefas do agente atualizada em tempo real acima do campo de mensagem.
@@ -386,6 +391,7 @@ O motor também tem um console simples próprio, que não precisa do Qt e funcio
 - Sites que precisam de JavaScript são lidos por um Chrome oculto, e cada requisição da página é verificada como as do próprio agente.
 - Uma página para o celular na sua rede.
 - Tarefas agendadas e notificações na área de trabalho.
+- O computador não dorme enquanto um agente trabalha e pode suspender ou desligar sozinho quando tudo termina.
 
 </details>
 
@@ -400,6 +406,7 @@ O motor também tem um console simples próprio, que não precisa do Qt e funcio
 - Uma ferramenta MCP que o servidor dela mudou desde que você a viu fica retida até você ver o que mudou.
 - A regra dos dois: um chat que leu conteúdo de fora e tocou em dados privados pergunta antes de enviar qualquer coisa para fora.
 - Programas de segurança: limites para testes de segurança autorizados, com alvos, ritmo e um diário de cada solicitação ([docs/SECURITY_PROGRAMS.en.md](docs/SECURITY_PROGRAMS.en.md)).
+- OpenRouter: um escudo ao lado de cada empresa diz o que ela faz com as suas solicitações, e uma chave deixa só as que não guardam nada.
 
 </details>
 

@@ -222,7 +222,7 @@ Starą prośbę można też powiedzieć inaczej: agent zmienia tylko to, co zrob
 
 ### Wszystkie zmiany na widoku
 
-Przeglądaj zmienione w danej turze pliki wiersz po wierszu, względem początku czatu lub Git. Zatwierdzaj edycje pojedynczo, fragmentami lub dla całej sesji.
+Przeglądaj zmienione w danej turze pliki wiersz po wierszu, względem początku czatu lub Git. Zatwierdzaj edycje pojedynczo, fragmentami lub dla całej sesji. Obrazy stoją obok siebie, przed i po, a `.csv` to tabela z oznaczonymi zmienionymi komórkami.
 
 ![Zmiany sesji i różnice w pliku](docs/media/changes.png)
 
@@ -345,6 +345,10 @@ Silnik ma też własną prostą konsolę, która nie potrzebuje Qt i działa tam
 - „Zapytaj o to”: zaznacz fragment odpowiedzi, aby zacytować go w następnej wiadomości.
 - Wizualizacje w odpowiedziach, w tym makiety, diagramy i małe wykresy w kolorach Twojego motywu, z przyciskami wstawiającymi odpowiedź do pola wiadomości.
 - Multimedia w odpowiedziach: obraz, GIF, wideo lub dźwięk, które agent wskazuje ścieżką albo linkiem, są pokazywane w czacie i otwierają się większe po kliknięciu. GIF-y mogą stać w miejscu do chwili otwarcia; plik z sieci jest pobierany tylko wtedy, gdy na to pozwolisz.
+- Pliki projektu w karcie nad czatem: po lewej foldery, obok otwarty plik, wyszukiwanie po części nazwy. Obrazy, dźwięk, wideo, tabele (`.csv`) i tablice NumPy są pokazane takie, jakie są, a zmieniony obraz stoi obok poprzedniego.
+- Kod w wiadomości stoi w osobnym bloku z numerami wierszy: wpisz trzy odwrotne apostrofy i spację albo wklej kod. Rozpoczęta lista ciągnie się dalej sama.
+- Czaty, które na Ciebie czekają, stoją nad listą i widać, czego każdy chce; `F8` prowadzi do następnego.
+- Wiadomość czeka, gdy serwer modelu jest wyłączony albo dopiero się ładuje, i wychodzi sama, gdy odpowie; serwer można uruchomić wprost z czatu.
 - Ścieżki w odpowiedziach są linkami. Otwierają plik w odpowiednim wierszu lub widok zmian.
 - Przeciąganie i wklejanie obrazów oraz plików.
 - Pytania o wszystko, co jest na ekranie: `Ctrl+Alt+S` w dowolnym programie, potem okno lub część ekranu, a mała karta odpowiada obok. „Kontynuuj w czacie” robi z tego czat.
@@ -357,6 +361,7 @@ Silnik ma też własną prostą konsolę, która nie potrzebuje Qt i działa tam
 <summary><b>Praca agenta</b></summary>
 
 - Tryby uprawnień: pytanie przed zmianami, akceptowanie edycji, tylko planowanie lub pełny dostęp. Reguły zezwalania, pytania i odmawiania.
+- Mniej pytań: rodzaj poleceń (`npm run build *`) dopuszczasz do końca czatu albo na stałe w tym projekcie wprost na karcie, a cofasz jednym kliknięciem.
 - Krótki opis celu każdego polecenia napisany przez agenta, widoczny nad poleceniem w czacie, na liście poleceń w tle i na karcie zgody.
 - Etap planowania przed każdą turą, w którym agent może czytać projekt. Można włączać go dla poszczególnych wiadomości.
 - Aktualizowana na bieżąco lista zadań agenta nad polem wiadomości.
@@ -386,6 +391,7 @@ Silnik ma też własną prostą konsolę, która nie potrzebuje Qt i działa tam
 - Strony, które potrzebują JavaScriptu, są czytane przez ukryty Chrome, a każde zapytanie strony jest sprawdzane jak zapytania samego agenta.
 - Strona dla telefonu w Twojej sieci.
 - Zaplanowane zadania i powiadomienia na pulpicie.
+- Komputer nie zasypia, gdy agent pracuje, a po wszystkim może sam się uśpić albo wyłączyć.
 
 </details>
 
@@ -400,6 +406,7 @@ Silnik ma też własną prostą konsolę, która nie potrzebuje Qt i działa tam
 - Narzędzie MCP, które serwer zmienił, odkąd zostało Ci pokazane, jest wstrzymywane, dopóki nie zobaczysz, co się zmieniło.
 - Zasada dwóch: czat, który czytał treści z zewnątrz i dotykał prywatnych danych, pyta, zanim cokolwiek wyśle na zewnątrz.
 - Programy bezpieczeństwa: ramy dla dozwolonych testów bezpieczeństwa, z celami, tempem i dziennikiem każdego żądania ([docs/SECURITY_PROGRAMS.en.md](docs/SECURITY_PROGRAMS.en.md)).
+- OpenRouter: tarcza przy każdej firmie mówi, co robi ona z Twoimi zapytaniami, a jeden przełącznik zostawia tylko te, które niczego nie przechowują.
 
 </details>
 

@@ -222,7 +222,7 @@ Ein alter Auftrag lässt sich auch anders formulieren: Der Agent ändert nur, wa
 
 ### Alle Änderungen im Blick
 
-Sehen Sie zeilenweise, welche Dateien sich in einer Runde gegenüber dem Chatbeginn oder Git geändert haben. Genehmigen Sie Änderungen einzeln, nach Abschnitten oder für die gesamte Sitzung.
+Sehen Sie zeilenweise, welche Dateien sich in einer Runde gegenüber dem Chatbeginn oder Git geändert haben. Genehmigen Sie Änderungen einzeln, nach Abschnitten oder für die gesamte Sitzung. Bilder stehen nebeneinander, vorher und nachher, und eine `.csv` ist eine Tabelle mit markierten geänderten Zellen.
 
 ![Die Änderungen der Sitzung und das Diff einer Datei](docs/media/changes.png)
 
@@ -345,6 +345,10 @@ Die Engine hat auch eine eigene einfache Konsole, die kein Qt braucht und dort l
 - „Dazu fragen“: Markieren Sie Text in einer Antwort, um ihn in Ihrer nächsten Nachricht zu zitieren.
 - Visualisierungen in Antworten mit Entwürfen, Schaubildern und kleinen Diagrammen in den Farben Ihres Designs und mit Schaltflächen, die eine Antwort ins Eingabefeld einfügen.
 - Medien in Antworten: Ein Bild, ein GIF, ein Video oder eine Audiodatei, die der Agent per Pfad oder Link nennt, wird im Chat gezeigt und per Klick größer geöffnet. GIFs können bis zum Öffnen stillstehen; eine Datei aus dem Web wird nur geladen, wenn Sie es erlauben.
+- Die Dateien des Projekts in einem Tab über dem Chat: links die Ordner, daneben die offene Datei, Suche nach einem Teil des Namens. Bilder, Töne, Videos, Tabellen (`.csv`) und NumPy-Arrays werden als das gezeigt, was sie sind, und ein geändertes Bild steht neben dem früheren.
+- Code in einer Nachricht steht in einem eigenen Block mit nummerierten Zeilen: drei Backticks und ein Leerzeichen tippen oder Code einfügen. Eine begonnene Liste geht von selbst weiter.
+- Chats, die auf Sie warten, stehen über der Liste, jeder mit seinem Anliegen; `F8` führt zum nächsten.
+- Eine Nachricht wartet, solange Ihr Modellserver aus ist oder noch lädt, und geht von selbst ab, sobald er antwortet; den Server starten Sie direkt aus dem Chat.
 - Dateipfade in Antworten sind anklickbar. Sie öffnen die Zeile in der Datei oder ihre Änderungen.
 - Bilder und Dateien per Drag-and-drop oder Einfügen anhängen.
 - Fragen zu allem auf dem Bildschirm: `Ctrl+Alt+S` in einem beliebigen Programm, dann ein Fenster oder ein Ausschnitt, und eine kleine Karte antwortet daneben. „Im Chat fortsetzen“ macht daraus einen Chat.
@@ -357,6 +361,7 @@ Die Engine hat auch eine eigene einfache Konsole, die kein Qt braucht und dort l
 <summary><b>Der Agent bei der Arbeit</b></summary>
 
 - Berechtigungsmodi (vor Änderungen nachfragen, Änderungen annehmen, nur planen oder Vollzugriff) und Regeln zum Erlauben, Nachfragen und Verweigern.
+- Weniger Rückfragen: Eine Art von Befehlen (`npm run build *`) erlauben Sie bis zum Ende des Chats oder dauerhaft in diesem Projekt direkt auf der Karte und nehmen es mit einem Klick zurück.
 - Eine kurze Beschreibung des Agenten zum Zweck jedes Befehls, die im Chat, in der Liste der Hintergrundbefehle und auf der Freigabekarte über dem Befehl steht.
 - Ein Planungsschritt vor jeder Runde, der das Projekt lesen darf und pro Nachricht ein- oder ausgeschaltet werden kann.
 - Aktuelle Aufgabenliste des Agenten direkt über dem Eingabefeld.
@@ -386,6 +391,7 @@ Die Engine hat auch eine eigene einfache Konsole, die kein Qt braucht und dort l
 - Websites, die JavaScript brauchen, werden über ein verborgenes Chrome gelesen; jede Anfrage der Seite wird wie die des Agenten selbst geprüft.
 - Eine Seite fürs Telefon in Ihrem Netz.
 - Geplante Aufgaben und Desktop-Benachrichtigungen.
+- Der Computer bleibt wach, solange ein Agent arbeitet, und kann danach von selbst in den Ruhezustand gehen oder sich ausschalten.
 
 </details>
 
@@ -400,6 +406,7 @@ Die Engine hat auch eine eigene einfache Konsole, die kein Qt braucht und dort l
 - Ein MCP-Werkzeug, das sein Server geändert hat, seit Sie es zuerst gesehen haben, wird zurückgehalten, bis Sie sich die Änderung angesehen haben.
 - Die Zweierregel: Ein Chat, der fremde Inhalte gelesen und private Daten berührt hat, fragt, bevor er etwas nach außen sendet.
 - Sicherheitsprogramme: Grenzen für genehmigte Sicherheitstests, mit Zielen, Tempo und einem Protokoll jeder Anfrage ([docs/SECURITY_PROGRAMS.en.md](docs/SECURITY_PROGRAMS.en.md)).
+- OpenRouter: Ein Schild bei jedem Anbieter sagt, was er mit Ihren Anfragen macht, und ein Schalter lässt nur die übrig, die nichts speichern.
 
 </details>
 

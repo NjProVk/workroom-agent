@@ -222,7 +222,7 @@ Una petición antigua también se puede decir con otras palabras: el agente camb
 
 ### Todos los cambios a la vista
 
-Consulta en detalle los archivos editados durante un turno y compáralos con el inicio del chat o con Git. Aprueba las ediciones una a una, por fragmentos o para toda la sesión.
+Consulta en detalle los archivos editados durante un turno y compáralos con el inicio del chat o con Git. Aprueba las ediciones una a una, por fragmentos o para toda la sesión. Las imágenes aparecen lado a lado, antes y después, y un `.csv` es una tabla con las celdas cambiadas marcadas.
 
 ![Cambios de la sesión y diferencias de un archivo](docs/media/changes.png)
 
@@ -345,6 +345,10 @@ El motor tiene además una consola sencilla propia, que no necesita Qt y funcion
 - «Preguntar sobre esto»: selecciona texto de una respuesta para citarlo en tu siguiente mensaje.
 - Elementos visuales en las respuestas, con maquetas, diagramas y gráficos pequeños en los colores de tu tema y botones que insertan una respuesta en el cuadro de texto.
 - Contenido multimedia en las respuestas: una imagen, un GIF, un vídeo o un audio que el agente nombra con una ruta o un enlace se muestra en el chat y se abre más grande con un clic. Los GIF pueden quedarse quietos hasta abrirlos; un archivo de la web solo se descarga cuando lo permites.
+- Los archivos del proyecto en una pestaña encima del chat: a la izquierda las carpetas, al lado el archivo abierto, y búsqueda por una parte del nombre. Las imágenes, los sonidos, los vídeos, las tablas (`.csv`) y los arrays de NumPy se muestran como lo que son, y una imagen cambiada aparece junto a la anterior.
+- El código de un mensaje va en un bloque propio con líneas numeradas: escribe tres acentos graves y un espacio, o pega código. Una lista empezada continúa sola.
+- Los chats que te esperan están encima de la lista, cada uno con lo que quiere; `F8` lleva al siguiente.
+- Un mensaje espera mientras tu servidor de modelos está apagado o cargando, y sale solo en cuanto responde; el servidor se puede iniciar desde el propio chat.
 - Las rutas de archivos en respuestas son enlaces. Abren el archivo en la línea indicada o muestran sus cambios.
 - Arrastra o pega imágenes y archivos.
 - Preguntas sobre cualquier cosa de la pantalla: `Ctrl+Alt+S` en cualquier programa, después una ventana o una parte, y una tarjeta pequeña responde al lado. «Continuar en el chat» lo convierte en un chat.
@@ -357,6 +361,7 @@ El motor tiene además una consola sencilla propia, que no necesita Qt y funcion
 <summary><b>El agente en acción</b></summary>
 
 - Modos de permisos (preguntar antes de cambiar, aceptar ediciones, solo planificar o acceso completo) y reglas para permitir, preguntar o denegar.
+- Menos preguntas: un tipo de comandos (`npm run build *`) se permite hasta el final del chat, o para siempre en este proyecto, en su propia tarjeta, y se retira con un clic.
 - Una breve explicación del agente sobre la finalidad de cada comando, encima del comando en el chat, en la lista de comandos en segundo plano y en la tarjeta de permiso.
 - Un paso de planificación antes de cada turno que puede leer el proyecto. Puedes activarlo o desactivarlo para cada mensaje.
 - Lista de tareas del agente actualizada en directo sobre el cuadro de texto.
@@ -386,6 +391,7 @@ El motor tiene además una consola sencilla propia, que no necesita Qt y funcion
 - Los sitios que necesitan JavaScript se leen con un Chrome oculto, y cada petición de la página se comprueba como las del propio agente.
 - Una página para el teléfono en tu red.
 - Tareas programadas y notificaciones de escritorio.
+- El equipo no se suspende mientras un agente trabaja y, cuando todo termina, puede suspenderse o apagarse solo.
 
 </details>
 
@@ -400,6 +406,7 @@ El motor tiene además una consola sencilla propia, que no necesita Qt y funcion
 - Una herramienta MCP que su servidor ha cambiado desde que la viste por primera vez queda retenida hasta que veas qué cambió.
 - La regla de dos: un chat que leyó contenido ajeno y tocó datos privados pregunta antes de enviar algo fuera.
 - Programas de seguridad: límites para pruebas de seguridad autorizadas, con objetivos, ritmo y un diario de cada solicitud ([docs/SECURITY_PROGRAMS.en.md](docs/SECURITY_PROGRAMS.en.md)).
+- OpenRouter: un escudo junto a cada empresa dice qué hace con tus solicitudes, y un interruptor deja solo las que no guardan nada.
 
 </details>
 

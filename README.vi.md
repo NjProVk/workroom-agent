@@ -222,7 +222,7 @@ Một yêu cầu cũ cũng có thể nói lại bằng lời khác: tác nhân c
 
 ### Xem mọi thay đổi
 
-Xem từng dòng trong các tệp đã thay đổi trong một lượt, so với đầu cuộc trò chuyện hoặc với Git. Cho phép chỉnh sửa từng tệp, từng phần hoặc cả phiên.
+Xem từng dòng trong các tệp đã thay đổi trong một lượt, so với đầu cuộc trò chuyện hoặc với Git. Cho phép chỉnh sửa từng tệp, từng phần hoặc cả phiên. Hình trước và sau nằm cạnh nhau, còn `.csv` là một bảng có đánh dấu các ô đã đổi.
 
 ![Thay đổi của phiên và phần khác biệt của một tệp](docs/media/changes.png)
 
@@ -345,6 +345,10 @@ Bộ máy còn có một bảng điều khiển đơn giản của riêng nó, k
 - “Hỏi về nội dung này”: chọn văn bản trong câu trả lời để trích dẫn trong tin nhắn tiếp theo.
 - Nội dung trực quan trong câu trả lời gồm bản mẫu, sơ đồ và biểu đồ nhỏ theo màu giao diện của bạn, với các nút chèn câu trả lời vào ô nhập tin nhắn.
 - Nội dung đa phương tiện trong câu trả lời: hình ảnh, GIF, video hoặc âm thanh mà tác nhân nêu bằng đường dẫn hoặc liên kết được hiện ngay trong cuộc trò chuyện và mở lớn hơn khi nhấp. GIF có thể đứng yên cho đến khi mở; tệp từ web chỉ được tải khi bạn cho phép.
+- Tệp của dự án trong một thẻ phía trên cuộc trò chuyện: thư mục ở bên trái, tệp đang mở ở cạnh, tìm theo một phần tên. Hình, âm thanh, video, bảng (`.csv`) và mảng NumPy hiện đúng như vốn có, còn hình đã đổi nằm cạnh hình cũ.
+- Mã trong tin nhắn nằm trong một khối riêng có đánh số dòng: gõ ba dấu backtick và một dấu cách, hoặc dán mã vào. Danh sách đã bắt đầu sẽ tự tiếp tục.
+- Các cuộc trò chuyện đang chờ bạn nằm phía trên danh sách, kèm điều mỗi cuộc cần; `F8` đưa tới cuộc tiếp theo.
+- Tin nhắn chờ khi máy chủ mô hình đang tắt hoặc còn tải, rồi tự gửi khi máy chủ trả lời; có thể khởi động máy chủ ngay từ cuộc trò chuyện.
 - Đường dẫn trong câu trả lời là liên kết. Nhấp để mở tệp tại dòng cần xem hoặc xem các thay đổi.
 - Kéo thả hoặc dán hình ảnh và tệp.
 - Hỏi về bất cứ thứ gì trên màn hình: `Ctrl+Alt+S` trong bất kỳ chương trình nào, rồi một cửa sổ hoặc một phần màn hình, và một thẻ nhỏ trả lời ngay bên cạnh. “Tiếp tục trong cuộc trò chuyện” biến nó thành một cuộc trò chuyện.
@@ -357,6 +361,7 @@ Bộ máy còn có một bảng điều khiển đơn giản của riêng nó, k
 <summary><b>Tác nhân làm việc</b></summary>
 
 - Các chế độ cấp quyền (hỏi trước khi thay đổi, chấp nhận chỉnh sửa, chỉ lập kế hoạch hoặc toàn quyền) và quy tắc cho phép, hỏi và từ chối.
+- Ít câu hỏi hơn: cho phép một loại lệnh (`npm run build *`) đến hết cuộc trò chuyện, hoặc luôn luôn trong dự án này, ngay trên thẻ của nó, và rút lại bằng một lần bấm.
 - Mô tả ngắn của tác nhân về mục đích của từng lệnh, hiển thị phía trên lệnh trong cuộc trò chuyện, danh sách lệnh chạy nền và thẻ phê duyệt.
 - Bước lập kế hoạch trước mỗi lượt có thể đọc dự án và có thể bật tắt theo từng tin nhắn.
 - Danh sách việc cần làm của tác nhân cập nhật trực tiếp phía trên ô soạn tin.
@@ -386,6 +391,7 @@ Bộ máy còn có một bảng điều khiển đơn giản của riêng nó, k
 - Trang web cần JavaScript được đọc qua Chrome ẩn, mọi yêu cầu của trang đều được kiểm tra như yêu cầu của chính tác nhân.
 - Trang cho điện thoại trong mạng của bạn.
 - Tác vụ theo lịch và thông báo trên màn hình máy tính.
+- Máy tính không ngủ khi tác nhân đang làm việc, và khi xong hết có thể tự ngủ hoặc tắt.
 
 </details>
 
@@ -400,6 +406,7 @@ Bộ máy còn có một bảng điều khiển đơn giản của riêng nó, k
 - Công cụ MCP đã bị máy chủ của nó thay đổi kể từ lần đầu bạn thấy sẽ bị giữ lại cho đến khi bạn xem những gì đã thay đổi.
 - Quy tắc hai điều: cuộc trò chuyện đã đọc nội dung bên ngoài và chạm vào dữ liệu riêng tư sẽ hỏi trước khi gửi bất cứ thứ gì ra ngoài.
 - Chương trình bảo mật: giới hạn cho việc kiểm thử bảo mật được cho phép, với mục tiêu, tốc độ và nhật ký của mọi yêu cầu ([docs/SECURITY_PROGRAMS.en.md](docs/SECURITY_PROGRAMS.en.md)).
+- OpenRouter: chiếc khiên cạnh mỗi công ty cho biết họ làm gì với yêu cầu của bạn, và một công tắc chỉ giữ lại những bên không lưu gì.
 
 </details>
 

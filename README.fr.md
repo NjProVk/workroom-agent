@@ -222,7 +222,7 @@ Une ancienne demande peut aussi être reformulée : l’agent ne change que ce q
 
 ### Tous les changements sous les yeux
 
-Consultez les fichiers modifiés pendant un tour, ligne par ligne, par rapport au début de la discussion ou à Git. Autorisez les modifications une par une, bloc par bloc ou pour toute la session.
+Consultez les fichiers modifiés pendant un tour, ligne par ligne, par rapport au début de la discussion ou à Git. Autorisez les modifications une par une, bloc par bloc ou pour toute la session. Les images se trouvent côte à côte, avant et après, et un `.csv` est un tableau dont les cellules modifiées sont marquées.
 
 ![Les changements de la session et le diff d’un fichier](docs/media/changes.png)
 
@@ -345,6 +345,10 @@ Le moteur a aussi sa propre console simple, qui se passe de Qt et fonctionne là
 - « Poser une question à ce sujet » : sélectionnez du texte dans une réponse pour le citer dans votre prochain message.
 - Visuels dans les réponses, avec des maquettes, des schémas et de petits graphiques aux couleurs de votre thème, et des boutons qui insèrent une réponse dans la zone de saisie.
 - Médias dans les réponses : une image, un GIF, une vidéo ou un son que l’agent cite par un chemin ou un lien s’affiche dans la discussion et s’ouvre en grand d’un clic. Les GIF peuvent rester figés jusqu’à leur ouverture ; un fichier du Web n’est téléchargé que si vous l’autorisez.
+- Les fichiers du projet dans un onglet au-dessus du chat : les dossiers à gauche, le fichier ouvert à côté, recherche par une partie du nom. Images, sons, vidéos, tableaux (`.csv`) et tableaux NumPy s’affichent tels quels, et une image modifiée se trouve à côté de la précédente.
+- Le code d’un message se place dans un bloc à part, aux lignes numérotées : tapez trois accents graves et une espace, ou collez du code. Une liste commencée se poursuit toute seule.
+- Les chats qui vous attendent se trouvent au-dessus de la liste, chacun avec ce qu’il veut ; `F8` mène au suivant.
+- Un message attend tant que votre serveur de modèles est arrêté ou en cours de chargement, et part tout seul dès qu’il répond ; le serveur se démarre depuis le chat.
 - Les chemins de fichiers dans les réponses sont cliquables. Ils ouvrent le fichier à la ligne voulue ou affichent ses modifications.
 - Images et fichiers par glisser-déposer ou collage.
 - Des questions sur tout ce qui est à l’écran : `Ctrl+Alt+S` dans n’importe quel programme, puis une fenêtre ou une partie de l’écran, et une petite carte répond à côté. « Continuer dans la discussion » en fait une discussion.
@@ -357,6 +361,7 @@ Le moteur a aussi sa propre console simple, qui se passe de Qt et fonctionne là
 <summary><b>L’agent au travail</b></summary>
 
 - Modes d’autorisation (demander avant de modifier, accepter les modifications, planifier uniquement ou accès complet) et règles pour autoriser, demander ou refuser.
+- Moins de questions : un type de commandes (`npm run build *`) s’autorise jusqu’à la fin du chat, ou pour de bon dans ce projet, directement sur sa carte, et se retire d’un clic.
 - Quelques mots de l’agent sur le but de chaque commande, affichés au-dessus de la commande dans la discussion, la liste des commandes en arrière-plan et la carte d’autorisation.
 - Étape de planification avant chaque tour, qui peut lire le projet et être activée ou désactivée pour chaque message.
 - Liste des tâches de l’agent mise à jour en direct au-dessus de la zone de saisie.
@@ -386,6 +391,7 @@ Le moteur a aussi sa propre console simple, qui se passe de Qt et fonctionne là
 - Les sites qui ont besoin de JavaScript sont lus via un Chrome caché, et chaque requête de la page est vérifiée comme celles de l’agent.
 - Une page pour le téléphone sur votre réseau.
 - Tâches planifiées et notifications de bureau.
+- L’ordinateur reste éveillé tant qu’un agent travaille et peut se mettre en veille ou s’éteindre tout seul quand tout est fini.
 
 </details>
 
@@ -400,6 +406,7 @@ Le moteur a aussi sa propre console simple, qui se passe de Qt et fonctionne là
 - Un outil MCP que son serveur a changé depuis que vous l’avez vu est retenu jusqu’à ce que vous ayez vu ce qui a changé.
 - La règle de deux : une discussion qui a lu du contenu extérieur et touché à des données privées demande avant d’envoyer quoi que ce soit au dehors.
 - Programmes de sécurité : des limites pour les tests de sécurité autorisés, avec des cibles, un rythme et un journal de chaque requête ([docs/SECURITY_PROGRAMS.en.md](docs/SECURITY_PROGRAMS.en.md)).
+- OpenRouter : un bouclier à côté de chaque entreprise dit ce qu’elle fait de vos requêtes, et un interrupteur ne garde que celles qui ne conservent rien.
 
 </details>
 
