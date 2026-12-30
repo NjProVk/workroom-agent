@@ -133,7 +133,7 @@ jobs:
         if: inputs.run && matrix.shell == 'powershell'
         shell: powershell
         run: |
-          Start-Process (Get-Item dist\*-setup.exe).FullName -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/DIR=C:\tools\my agent' -Wait
+          Start-Process (Get-Item dist\*-setup.exe).FullName -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/DIR="C:\tools\my agent"' -Wait
           Remove-Item 'C:\tools\my agent\app\main.py'
           irm "$env:WORKROOM_RELEASES/latest/download/install.ps1" | iex
           if (-not (Test-Path 'C:\tools\my agent\app\main.py') -or (Test-Path "$env:LOCALAPPDATA\Programs\Workroom Agent\app")) { throw 'It went elsewhere' }
