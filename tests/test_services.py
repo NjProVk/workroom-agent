@@ -9,7 +9,7 @@ import pytest
 
 from sim_gui.services.settings import DEFAULT_ENGINE, Settings
 from sim_gui.services.store import Store, apply_event
-from sim_gui.services.workspace import list_directory, read_file, diff_file, git_status, inside
+from sim_gui.services.workspace import attached, list_directory, diff_file, git_status, inside
 from sim_gui.services.secrets import protect, unprotect
 
 
@@ -77,17 +77,18 @@ def test_question_clears_after_process_crash(tmp_path):
     store.close()
 
 
-def test_file_browser_rejects_traversal_and_binary(tmp_path):
+def test_file_browser_rejects_traversal_and_tells_what_is_no_text(tmp_path):
     project = tmp_path / "project"
     project.mkdir()
     (tmp_path / "outside.txt").write_text("private")
     with pytest.raises(ValueError, match="outside"):
         inside(str(project), "../outside.txt")
     (project / "binary").write_bytes(b"\x00\x01")
-    with pytest.raises(ValueError, match="Binary"):
-        read_file(str(project), "binary")
+    with pytest.raises(ValueError, match="outside"):
+        attached(str(project), "../outside.txt")
+    assert attached(str(project), "binary") == {"path": "binary", "size": 2, "content": None, "why": "binary"}
     (project / "unicode.py").write_text("привет\n", encoding="utf-8", newline="\n")
-    assert read_file(str(project), "unicode.py")["content"] == "привет\n"
+    assert attached(str(project), "unicode.py")["content"] == "привет\n"
     (project / "node_modules").mkdir()
     assert "node_modules" not in [entry["name"] for entry in list_directory(str(project))]
 

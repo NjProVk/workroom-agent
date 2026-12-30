@@ -322,7 +322,7 @@ PAGE_ONLY = frozenset({"keep_awake", "permission_projects", "permission_looks", 
     "show_draft_marks", "auto_retry_enabled", "auto_retry_attempts", "auto_retry_delay", "fallback_model",
     "tray_enabled", "tray_close_to_tray", "tray_notifications", "tray_items", "custom_icons", "app_logo",
     "setup_done", "update_check", "update_skipped", "update_checked",
-    "browser_tab_side", "changes_tab_side", "pinned_tabs", "changes_open_in_tab",
+    "browser_tab_side", "changes_tab_side", "files_tab_side", "pinned_tabs", "changes_open_in_tab", "files_open_in_tab",
     "sidebar_side", "tab_close_side", "split_side", "menu_side",
     "line_spacing", "reading_font", "high_contrast", "safe_colors", "less_motion", "one_hand_keys",
     # Sent with each message, or the app's own: none of them needs a new engine.
@@ -942,7 +942,7 @@ class Bridge(QObject):
         if key not in {"settings", "schemes", "tabs"} or not isinstance(value, dict):
             raise ValueError("Unknown layout")
         if key == "tabs":
-            layout = {**self.layout(), "tabs": {name: value.get(name) is True for name in ("browser", "changes", "terminal", "study")}}
+            layout = {**self.layout(), "tabs": {name: value.get(name) is True for name in ("browser", "changes", "files", "terminal", "study")}}
             atomic_json(self.settings.directory / "ui-layout.json", layout)
             return layout
         try:
@@ -3112,8 +3112,7 @@ class Bridge(QObject):
                     if not path.is_relative_to(root):
                         raise ValueError("Choose attachments inside the selected project")
                     relative = path.relative_to(root).as_posix()
-                    file = workspace.read_file(str(root), relative)
-                    results.append({"path": relative, "size": file["size"]})
+                    results.append({"path": relative, "size": path.stat().st_size})
                 self.reply(identifier, results)
             elif method == "paths_exist":
                 # Inline code in an answer that names a file is a link only when the file is there.
@@ -3671,11 +3670,18 @@ class Bridge(QObject):
         locks_sent, locks_given = self.lock_desk.check_message(session, project, hears, args.get("attachments", [])[:8], args.get("locks_agreed")), []
         if self.lock_desk.own(hears):
             locks_sent, locks_given = [], locks_sent
+        by_path = []
         for relative in args.get("attachments", [])[:8]:
             self.require_file(Path(project) / str(relative), relative)
-            file = workspace.read_file(project, str(relative))
+            file = workspace.attached(project, str(relative))
             attachments.append({"path": file["path"], "size": file["size"]})
-            prompt += f"\n\n<attached_file path={json.dumps(file['path'])}>\n{file['content']}\n</attached_file>"
+            if file["content"] is None:
+                by_path.append(f"- {file['path']} ({file['size']:,} bytes, {file['why']})")
+            else:
+                prompt += f"\n\n<attached_file path={json.dumps(file['path'])}>\n{file['content']}\n</attached_file>"
+        if by_path:
+            prompt += ("\n\n<attached_files>\nThe user attached these files of the project to this message. Open them with your file "
+                       "tools as needed:\n" + "\n".join(by_path) + "\n</attached_files>")
         if len(prompt) > 700000:
             raise ValueError("Attachments exceed 700,000 characters; attach fewer files")
         staying = None

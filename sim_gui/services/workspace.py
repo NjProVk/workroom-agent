@@ -130,17 +130,23 @@ def find_files(project: str, words: str, limit: int = 200) -> dict:
         name = path.rpartition("/")[2].casefold()
         return not name.startswith(last), last not in name, by_number(path)
     found.sort(key=order)
-    return {"files": [{"name": path.rpartition("/")[2], "path": path, "directory": False} for path in found[:limit]], "more": more or len(found) > limit}
+    rows = []
+    for path in found[:limit]:
+        try:
+            rows.append({"name": path.rpartition("/")[2], "path": path, "directory": False, "size": (root / path).stat().st_size})
+        except OSError:
+            pass  # gone meanwhile
+    return {"files": rows, "more": more or len(found) > limit}
 
 
-def read_file(project: str, relative: str) -> dict:
+def attached(project: str, relative: str) -> dict:
+    """A file of the project that goes with a message: {path, size, content}. No content: `why` says what keeps it from going along."""
     path = inside(project, relative)
-    if not path.is_file() or path.stat().st_size > MAX_FILE:
-        raise ValueError("Choose a text file smaller than 500 KB")
-    raw = path.read_bytes()
-    if b"\x00" in raw[:8192]:
-        raise ValueError("Binary file: open it in its associated application")
-    return {"path": relative, "content": decode(raw), "size": len(raw)}
+    size = path.stat().st_size
+    raw = path.read_bytes() if size <= MAX_FILE else None
+    if raw is None or is_binary(raw):
+        return {"path": relative, "size": size, "content": None, "why": "binary" if raw is not None else "too long to include"}
+    return {"path": relative, "size": size, "content": decode(raw)}
 
 
 def git(project: str, *args: str, timeout: int = 12, input: bytes | None = None) -> subprocess.CompletedProcess:

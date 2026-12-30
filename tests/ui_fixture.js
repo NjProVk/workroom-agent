@@ -450,7 +450,7 @@
           break;
         }
         case "turn_diff":
-          result = { path: args.path, content: "--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old line\n+new line" };
+          result = window.__fixture.changed?.[args.path] ? structuredClone(window.__fixture.changed[args.path]) : { path: args.path, content: "--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old line\n+new line" };
           break;
         case "turn_revert": {
           const message = session.messages.find((row) => row.id === args.message_id);
@@ -881,7 +881,7 @@
           result = session.changes;
           break;
         case "session_diff":
-          result = {
+          result = window.__fixture.changed?.[args.path] ? structuredClone(window.__fixture.changed[args.path]) : {
             path: args.path,
             content:
               "--- a/src/search.py\n+++ b/src/search.py\n@@ -1,2 +1,4 @@\n-def search(query):\n+def search_project(query):\n+    query = query.casefold()\n     return []",
@@ -968,7 +968,7 @@
           };
           break;
         case "files":
-          result = args.path
+          result = window.__fixture.folders ? structuredClone(window.__fixture.folders[args.path || ""] || []) : args.path
             ? [{ name: "search.py", path: "src/search.py", directory: false }]
             : [
                 { name: "src", path: "src", directory: true },
@@ -977,15 +977,22 @@
           for (const file of result)  // closed in Settings -> Locks, as lock_desk.mark_files says
             if (window.__fixture.settings.locks_enabled && window.__fixture.locks?.files.includes(file.path)) file.locked = { rule: "/" + file.path, source: "user" };
           break;
+        case "find_files": {
+          // The files of the folders given to the page whose path has all the words.
+          const words = args.words.toLowerCase().split(/\s+/).filter(Boolean);
+          const files = Object.values(window.__fixture.folders || {}).flat().filter((one) => one.path && !one.directory && words.every((word) => one.path.toLowerCase().includes(word)));
+          result = { files, more: false };
+          break;
+        }
         case "read_file":
-          result = {
+          result = window.__fixture.opened?.[args.path] ? structuredClone(window.__fixture.opened[args.path]) : {
             path: args.path,
             content:
               "<script>window.injection=true</script>\ndef search_project(query):\n    return []",
           };
           break;
         case "diff":
-          result = {
+          result = window.__fixture.changed?.[args.path] ? structuredClone(window.__fixture.changed[args.path]) : {
             path: args.path,
             content:
               "--- a/src/search.py\n+++ b/src/search.py\n@@ -1,2 +1,4 @@\n-def search(query):\n+def search_project(query):\n+    query = query.casefold()\n     return []",

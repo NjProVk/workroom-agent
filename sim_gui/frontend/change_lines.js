@@ -47,9 +47,10 @@ window.ChangeLines = (() => {
       return told;
     }
 
-    const markup = (rows) => read(rows).map(([kind, words, line]) =>
+    const drawn = (told) => told.map(([kind, words, line]) =>
       `<span class="diff-line${kind ? " diff-" + kind : ""}"${line ? ` title="${escape(line)}"` : ""}>${escape(words) || " "}</span>`).join("");
-    return { place, read, markup };
+    const markup = (rows) => drawn(read(rows));
+    return { place, read, drawn, markup };
   }
   return { create };
 })();

@@ -1,0 +1,477 @@
+/* What a file is shown as (file_look.js, table_view.js) and the tab of the project's files (files_page.js). */
+
+/* A picture, a sound, a clip or an array; of a change the file before it stands beside the file after it. */
+.look {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  padding: 18px;
+}
+.look-side {
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+}
+.look.both .look-side {
+  flex: 1 1 240px;
+}
+.look-side figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-height: 26px;
+  margin-bottom: 10px;
+  color: var(--muted);
+  font-size: calc(11px * var(--text-scale, 1));
+}
+.look-side figcaption b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.look-side .chat-media {
+  margin: 0;
+}
+/* What is see-through in a picture is told by squares, whatever the theme. */
+.look-side .chat-media-frame.picture {
+  --square: color-mix(in srgb, var(--line) 55%, var(--bg));
+  background: repeating-conic-gradient(var(--square) 0 25%, var(--bg) 0 50%) 0 0 / 16px 16px;
+}
+:is(.changes-page-diff, .files-file) .look-side :is(img, canvas, video) {
+  max-height: min(66vh, 900px);
+}
+.look-side:has(audio) {
+  flex: 1 1 300px;
+  max-width: 460px;
+}
+.look-side .chat-media:has(audio) {
+  display: block;
+}
+.look-side audio {
+  width: 100%;
+}
+.look-told {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 26px 30px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.look-told svg {
+  width: 24px;
+  height: 24px;
+}
+.look-note {
+  margin: 0;
+  padding: 0 18px 16px;
+  color: var(--muted);
+  font-size: calc(11px * var(--text-scale, 1));
+}
+.look-note.cut {
+  padding-top: 14px;
+}
+/* Two ways of showing one file, or of reading the colours of an array. */
+.look-switch,
+.look-order {
+  display: inline-flex;
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  overflow: hidden;
+}
+.look-switch button,
+.look-order button {
+  padding: 4px 10px;
+  color: var(--muted);
+  font-size: calc(11px * var(--text-scale, 1));
+  line-height: 1.5;
+}
+.look-switch button + button,
+.look-order button + button {
+  border-inline-start: 1px solid var(--line);
+}
+.look-switch button:hover,
+.look-order button:hover {
+  background: var(--hover);
+}
+.look-switch button[aria-pressed="true"],
+.look-order button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.look-switch button:focus-visible,
+.look-order button:focus-visible {
+  outline-offset: -2px;
+}
+.size-change,
+.diff-count.size {
+  color: var(--muted);
+}
+.diff-count.size {
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A table that is kept as text. */
+.data-table {
+  max-height: min(70vh, 640px);
+  overflow: auto;
+  background: var(--bg);
+}
+.data-table:focus-visible {
+  outline-offset: -2px;
+}
+.data-table table {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: calc(12px * var(--text-scale, 1));
+  line-height: calc(1.5 * var(--line-scale, 1));
+  font-variant-numeric: tabular-nums;
+}
+.data-table :is(th, td) {
+  padding: 6px 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, var(--bg));
+  text-align: start;
+  white-space: nowrap;
+}
+.data-table td {
+  max-width: 46ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  unicode-bidi: plaintext;
+}
+.data-table .number {
+  text-align: end;
+}
+.data-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  border-bottom-color: var(--line);
+  background: var(--sidebar);
+  font-weight: 600;
+}
+.data-table thead .unnamed {
+  color: var(--muted);
+  font-weight: 400;
+}
+/* The number of a line stays in sight however far the table is moved. */
+.data-table tr > th:first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  min-width: 48px;
+  padding-inline: 10px;
+  border-inline-end: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--muted);
+  font-weight: 400;
+  text-align: end;
+  user-select: none;
+}
+.data-table thead tr > th:first-child {
+  z-index: 2;
+  background: var(--sidebar);
+}
+.data-table tbody th i {
+  margin-inline-end: 6px;
+  font-style: normal;
+}
+.data-table tbody tr:not(.table-place):hover > * {
+  background: linear-gradient(var(--hover), var(--hover)), var(--bg);
+}
+.data-table .row-added > * {
+  background: linear-gradient(var(--diff-added-bg, #55875516), var(--diff-added-bg, #55875516)), var(--bg);
+}
+.data-table .row-removed > * {
+  background: linear-gradient(var(--diff-removed-bg, #bd625b13), var(--diff-removed-bg, #bd625b13)), var(--bg);
+}
+.data-table .row-added :is(th, .other) {
+  color: var(--diff-added-marker, var(--green));
+}
+.data-table .row-removed :is(th, .other) {
+  color: var(--diff-removed-marker);
+}
+.data-table .other {
+  font-weight: 600;
+}
+.data-table .table-place td {
+  max-width: none;
+  padding-block: 5px;
+  background: var(--sidebar);
+  color: var(--muted);
+  font-size: calc(11px * var(--text-scale, 1));
+}
+.data-table .table-place span {
+  position: sticky;
+  inset-inline-start: 14px;
+  display: inline-block;
+}
+.data-table .table-place span::first-letter {
+  text-transform: uppercase;
+}
+/* Words of the interface among columns that go from left to right in every language. */
+[dir="rtl"] .data-table .table-place span {
+  direction: rtl;
+}
+.look-more {
+  position: sticky;
+  inset-inline-start: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 14px;
+  color: var(--accent);
+  font-size: calc(11px * var(--text-scale, 1));
+}
+.look-more svg {
+  width: 13px;
+  height: 13px;
+}
+/* In a tab of its own, and in the window of a turn, the table moves under the head of the file, not the page with it. */
+:is(.changes-page-diff, .files-file, .turn-diff):has(> .look-view > .data-table) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+:is(.changes-page-diff, .files-file, .turn-diff) > .look-view:has(> .data-table) {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  padding: 0;
+}
+:is(.changes-page-diff, .files-file, .turn-diff) > .look-view > .data-table {
+  flex: 1;
+  min-width: 0;
+  max-height: none;
+}
+.diff-statline {
+  align-items: center;
+}
+.turn-diff .file-preview {
+  --lines-pad: 8px;
+  font: inherit;
+}
+.files-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+
+/* The files of the project at the size of the conversation. */
+#files-tab-content {
+  container-type: inline-size;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+#files-tab-content.hidden,
+.conversation.files-surface > :not(#files-tab-content) {
+  display: none;
+}
+.files-page {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(230px, 340px) minmax(0, 1fr);
+}
+.files-side {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-inline-end: 1px solid var(--line);
+}
+.files-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.files-search {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--muted);
+}
+.files-search:focus-within {
+  border-color: var(--accent);
+}
+.files-search svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.files-search .files-find,
+.files-search .files-find:focus,
+.files-search .files-find:focus-visible {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  box-shadow: none;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--ink);
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.files-list {
+  flex: 1;
+  min-height: 0;
+  padding: 6px 0;
+  overflow: auto;
+}
+.files-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 30px;
+  padding-block: 4px;
+  padding-inline: calc(8px + var(--level, 0) * 16px) 12px;
+  border-inline-start: 2px solid transparent;
+  font-size: calc(12px * var(--text-scale, 1));
+  text-align: start;
+}
+.files-row.found {
+  padding-inline-start: 14px;
+}
+.files-row:hover {
+  background: var(--hover);
+}
+.files-row.active {
+  border-inline-start-color: var(--accent);
+  background: var(--accent-soft);
+}
+.files-row:focus-visible {
+  outline-offset: -2px;
+}
+.files-row > svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+}
+.files-turn {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 14px;
+}
+.files-turn svg {
+  width: 12px;
+  height: 12px;
+  color: var(--subtle);
+  transition: rotate 0.12s ease;
+}
+.files-row[aria-expanded="true"] .files-turn svg {
+  rotate: 90deg;
+}
+[dir="rtl"] .files-row[aria-expanded="true"] .files-turn svg {
+  rotate: -90deg;
+}
+.files-row .filename {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+.files-row .filename b {
+  overflow: hidden;
+  font-weight: 450;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A folder is cut at its start: its end is what tells two files of one name apart. */
+.files-row .file-dir {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: calc(10px * var(--text-scale, 1));
+  direction: rtl;
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.files-row .file-status {
+  flex: none;
+  color: var(--accent);
+  font-size: calc(10px * var(--text-scale, 1));
+}
+.files-size {
+  flex: none;
+  min-width: 52px;
+  text-align: end;
+  color: var(--muted);
+  font-size: calc(10px * var(--text-scale, 1));
+  font-variant-numeric: tabular-nums;
+}
+.files-more {
+  color: var(--accent);
+}
+.files-note {
+  margin: 0;
+  padding: 10px 14px;
+  color: var(--muted);
+  font-size: calc(11px * var(--text-scale, 1));
+}
+.files-file {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  outline: 0;
+}
+.files-file > .panel-empty,
+.files-file > .sidebar-empty {
+  margin-top: 60px;
+}
+/* Buttons come and go with the kind of the file: what is under the head stays where it was. */
+.changes-page-path:has(.files-acts) {
+  min-height: 49px;
+  padding-block: 8px;
+}
+.files-path strong {
+  color: var(--muted);
+  font-weight: 400;
+}
+.files-path strong b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.files-facts {
+  color: var(--muted);
+}
+/* In the side panel: the same files in the tab above the chat. */
+.details-toolbar #files-in-tab {
+  margin-inline-start: auto;
+}
+.details-toolbar #files-in-tab:not([hidden]) + #pin-panel {
+  margin-inline-start: 0;
+}
+#files-in-tab[hidden] {
+  display: none;
+}
+.files-file .file-preview {
+  font-size: calc(12px * var(--text-scale, 1));
+}
+@container (max-width: 620px) {
+  .files-page {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 2fr) minmax(0, 3fr);
+  }
+  .files-side {
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--line);
+  }
+}

@@ -169,6 +169,7 @@ samp,
 .ext-row > p,
 .file-row .filename,
 .changes-page-file .filename b,
+.files-row .filename b,
 .agent-chip > span,
 .image-chip > span,
 .media-viewer-name,
@@ -10180,10 +10181,8 @@ mark,
   margin: 10px 0;
 }
 .turn-diff {
-  --lines-pad: 8px;
   max-height: 340px;
   overflow: auto;
-  padding: var(--lines-pad) 0;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--card);
@@ -10448,6 +10447,10 @@ svg.custom-icon {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* A page that is turned begins at the right, as this line does by itself. */
+[dir="rtl"] .file-dir {
+  text-align: start;
+}
 .changes-page-file .diff-count {
   flex: none;
   white-space: nowrap;
@@ -10469,7 +10472,7 @@ svg.custom-icon {
   z-index: 1;
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: 4px 14px;
   padding: 11px 18px;
   background: var(--bg);

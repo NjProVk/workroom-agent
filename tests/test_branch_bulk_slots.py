@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+from pathlib import Path
 import threading
 import time
 
@@ -203,6 +204,25 @@ def test_a_file_dropped_from_any_folder_travels_with_the_message(tmp_path, monke
         assert [row["path"] for row in message["attachments"]] == ["tool.py", "evil.bin"] and message["at"]
         with pytest.raises(ValueError):
             bridge.send_message({"id": sid, "text": "big", "files": [{"name": "x", "data": "not base64!"}]})
+    finally:
+        bridge.close()
+
+
+def test_a_file_of_the_project_that_is_no_text_goes_by_its_place(tmp_path, monkeypatch):
+    """It was refused with the message itself, and in English: "Binary file: open it in its associated application"."""
+    from sim_gui.engine.process import AgentProcess
+    monkeypatch.setattr(AgentProcess, "start", lambda self: None)
+    app, bridge, session = bridge_with_chat(tmp_path, {})
+    project = Path(session["project"])
+    (project / "0.npy").write_bytes(b"\x93NUMPY\1\0" + bytes(300))
+    (project / "run.log").write_bytes(b"line\n" * 120000)
+    (project / "tool.py").write_text("print('hi')\n", encoding="utf-8")
+    try:
+        bridge.send_message({"id": session["id"], "text": "look at these", "attachments": ["0.npy", "tool.py", "run.log"]})
+        sent = bridge.processes[session["id"]].outbox[-1]["text"]
+        assert '<attached_file path="tool.py">\nprint(\'hi\')' in sent
+        assert "- 0.npy (308 bytes, binary)\n- run.log (600,000 bytes, too long to include)\n</attached_files>" in sent
+        assert [(row["path"], row["size"]) for row in session["messages"][-1]["attachments"]] == [("0.npy", 308), ("tool.py", (project / "tool.py").stat().st_size), ("run.log", 600000)]
     finally:
         bridge.close()
 

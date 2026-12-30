@@ -57,6 +57,9 @@
     studyTab: false,
     surfaceStudy: false,
     surfaceChanges: false,
+    // The files of the project in a tab of their own (files_page.js).
+    filesTab: false,
+    surfaceFiles: false,
     changesPage: { scope: "session", path: null },
     selectedSubagent: null,
     surfaceAgent: null,
@@ -1734,13 +1737,15 @@
   const languageList = () => Object.keys(translations).sort().map((lang) => [lang, translations[lang].languageName || lang]);
   const setup = SetupWizard.create({ state, rpc, t, escape, icon, toast, own: ownModel, languages: languageList, closeModal: () => closeModal(), leave: () => requestCloseModal(),
     applyTheme: () => applyTheme(), translateStatic: () => translateStatic(), learnLanguage, rerender: () => { renderConversation(); renderPinned(true); } });
+  /* None of the tabs above the chat is in front. */
+  function leaveTabs() {
+    state.surfaceBrowser = state.surfaceChanges = state.surfaceFiles = state.surfaceTerminal = state.surfaceStudy = false;
+  }
   function openTerminalTab() {
     if (state.settings.terminal_enabled === false) return;
     state.surfaceAgent = null;
-    state.surfaceBrowser = false;
-    state.surfaceChanges = false;
     state.surfaceExtension = null;
-    state.surfaceStudy = false;
+    leaveTabs();
     keepTab("terminal", true);
     state.surfaceTerminal = true;
     renderConversation();
@@ -1750,7 +1755,7 @@
     if (!state.settings.study) return;
     state.surfaceAgent = null;
     state.surfaceExtension = null;
-    state.surfaceBrowser = state.surfaceChanges = state.surfaceTerminal = false;
+    leaveTabs();
     keepTab("study", true);
     state.surfaceStudy = true;
     renderConversation();
@@ -1774,10 +1779,11 @@
       openChangesTab(changed, "session");
       return;
     }
+    if (state.settings.files_open_in_tab) return openFilesTab(chatAids.relative(path), line);
     state.tab = "files";
     if (!state.details) toggleDetails();
     await openFile(chatAids.relative(path));
-    const row = Number(line) ? $$("#details-content .code-line")[Number(line) - 1] : null;
+    const row = Number(line) ? fileLook.lineOf($("#details-content"), Number(line)) : null;
     if (row) {
       row.scrollIntoView({ block: "center" });
       row.classList.add("line-flash");
@@ -1805,7 +1811,7 @@
     if (!state.current || !extensionBlocks.inPlace("tab").some((row) => row.id === id)) return;
     state.surfaceExtension = id;
     state.surfaceAgent = null;
-    state.surfaceBrowser = state.surfaceChanges = state.surfaceTerminal = state.surfaceStudy = false;
+    leaveTabs();
     renderConversation();
   }
   // Who drives the browser, shared by the side panel and the browser tab.
@@ -1858,8 +1864,8 @@
   function openBrowserTab() {
     keepTab("browser", true);
     state.surfaceAgent = null;
+    leaveTabs();
     state.surfaceBrowser = true;
-    state.surfaceChanges = state.surfaceTerminal = state.surfaceStudy = false;
     renderConversation();
   }
 
@@ -1870,12 +1876,23 @@
     if (!state.current) return;
     if (scope && scope !== state.changesPage.scope) state.changesPage = { scope: scope === "git" ? "git" : "session", path: null };
     keepTab("changes", true);
+    leaveTabs();
     state.surfaceChanges = true;
     state.surfaceAgent = null;
-    state.surfaceBrowser = state.surfaceTerminal = state.surfaceStudy = false;
     state.surfaceExtension = null;
     renderConversation();
     if (path) loadChangesDiff(path);
+  }
+  /* The files of the project at the same size, a chat open or not: the folders on the left, a file beside them. */
+  function openFilesTab(path = "", line = 0) {
+    if (!currentProject()) return;
+    keepTab("files", true);
+    leaveTabs();
+    state.surfaceFiles = true;
+    state.surfaceAgent = null;
+    state.surfaceExtension = null;
+    renderConversation();
+    return path ? filesPage.show(path, line) : null;
   }
   /* Which state of a changed file its row speaks of: another one once the file has been changed again. */
   const stateOf = (row) => row ? [row.status, row.added, row.removed, row.new_bytes, row.mark].join() : "";
@@ -1940,18 +1957,18 @@
                 `<button class="changes-page-file${file.path === page.path ? " active" : ""}" data-action="changes-tab-file" data-path="${escape(file.path)}" title="${escape(file.path)}">` +
                 // The file's own name first, whole; its folder under it, cut at its start when long,
                 // so files deep in one folder are told apart (the whole path cut at its end was not).
-                `${icon(file.status === "A" || file.status === "??" ? "plus" : "edit")}<span class="filename"><b>${escape(String(file.path).split(/[\\/]/).pop())}</b>` +
+                `${icon(changeIcon(file))}<span class="filename"><b>${escape(String(file.path).split(/[\\/]/).pop())}</b>` +
                 `${/[\\/]/.test(file.path) ? `<small class="file-dir"><bdi>${escape(String(file.path).replace(/[\\/][^\\/]*$/, ""))}</bdi></small>` : ""}${whoseWords(file)}</span>` +
-                `<span class="diff-count"><span class="added">+${file.added || 0}</span> <span class="removed">−${file.removed || 0}</span></span><b class="file-status">${escape(file.status || "")}</b></button>`)));
+                `${fileLook.counts(file)}<b class="file-status">${escape(file.status || "")}</b></button>`)));
     const shown = page.file;
     setMarkup(diff, !page.path
       ? panelEmpty("diff", t("changesPickFile"), t("changesPickFileHelp"))
       : !shown ? `<div class="sidebar-empty">${escape(t("loading"))}</div>`
         : `<header class="changes-page-path"><strong title="${escape(shown.path)}">${escape(shown.path)}</strong>` +
-          (page.scope === "session" ? changedWords(shown) : "") +
-          `</header>` + (shown.error ? panelEmpty("info", t("error"), shown.error)
-            : shown.binary ? panelEmpty("files", t("binaryFile"), Way.along(fileSize(shown.old_bytes || 0), fileSize(shown.new_bytes || 0)))
-              : (shown.html ||= diffMarkup(shown.content || "", "changes-page-pre"))));
+          (!shown.error && (page.scope === "session" || fileLook.sized(shown)) ? changedWords(shown) : "") + `<span class="files-acts">${fileLook.switcher(shown)}` +
+          (files?.find((file) => file.path === shown.path)?.status === "D" ? "" : `<button type="button" class="btn small" data-action="files-tab-open" data-path="${escape(shown.path)}">${icon("files")}<span>${escape(t("pathOpen"))}</span></button>`) +
+          `</span></header>` + (shown.error ? panelEmpty("info", t("error"), shown.error) : fileLook.body(shown)));
+    if (shown && !shown.error) fileLook.settle(diff);
   }
   async function loadChangesDiff(path) {
     const page = state.changesPage;
@@ -1972,10 +1989,13 @@
     page.file = file;
     drawChangesPage();
   }
+  const changeIcon = (file) => ({ A: "plus", "??": "plus", D: "minus" }[file.status] || "edit");
   const changesTabButton = (scope, path = "") =>
     `<button class="icon-button small changes-tab-open" data-action="changes-tab-open" data-scope="${scope}"${path ? ` data-path="${escape(path)}"` : ""} title="${escape(t("openInTab"))}" aria-label="${escape(t("openInTab"))}">${icon("maximize")}</button>`;
   const changeLines = ChangeLines.create({ t, escape, formatNumber });
-  const diffMarkup = (content, extra = "") => `<pre class="file-preview ${extra}">${changeLines.markup(content.split("\n"))}</pre>`;
+  const fileLook = FileLook.create({ t, escape, icon, filled, formatNumber, fileSize: (size) => fileSize(size), media: chatMedia, changeLines, panelEmpty: (...of) => panelEmpty(...of) });
+  const filesPage = FilesPage.create({ state, rpc, t, escape, icon, filled, fileSize: (size) => fileSize(size), look: fileLook, locks: locksPage, panelEmpty: (...of) => panelEmpty(...of), setMarkup,
+    project: () => currentProject(), projectArgs: () => projectArgs(), changesOf: () => state.current?.changes?.files });
 
   const pinnedPanels = () => state.settings.pinned_panels || [];
   const isPinned = (tab) => pinnedPanels().some((row) => row.tab === tab);
@@ -2025,7 +2045,7 @@
   /* The extension whose tab is shown, if it is still switched on and a chat is open. */
   function extensionSurface() {
     const id = state.surfaceExtension;
-    return id && state.current && !state.surfaceAgent && !state.surfaceBrowser && !state.surfaceChanges && !state.surfaceTerminal && !studyShown()
+    return id && state.current && !state.surfaceAgent && !state.surfaceBrowser && !state.surfaceChanges && !state.surfaceFiles && !state.surfaceTerminal && !studyShown()
       && extensionBlocks.inPlace("tab").some((row) => row.id === id) ? id : null;
   }
   /* Tabs above the chat. The browser and the file changes keep to their side of the row
@@ -2034,7 +2054,7 @@
   const tabPins = () => state.settings.pinned_tabs || [];
   const pinOf = (key) => tabPins().find((row) => row.key === key)?.side || null;
   const sideOf = (key) => (state.settings[key + "_tab_side"] === "right" ? "right" : "left");
-  const TOOL_TABS = new Set(["browser", "changes", "terminal"]);
+  const TOOL_TABS = new Set(["browser", "changes", "files", "terminal"]);
   function renderSurfaceTabs(agents) {
     const open = agents.filter((agent) => !state.closedAgents.has(agent.id));
     const closeButton = (action, id = "") =>
@@ -2053,6 +2073,8 @@
       add("changes", state.surfaceChanges, `<button data-action="changes-tab">${icon("diff")}<span>${escape(t("changes"))}</span>` +
         (ownChanges(state.current.changes)?.count ? `<b class="tab-count">${ownChanges(state.current.changes).count}</b>` : "") + `</button>`,
         closeButton("changes-tab-close"), "changes-tab");
+    if (state.filesTab && currentProject())
+      add("files", state.surfaceFiles, `<button data-action="files-tab">${icon("folder")}<span>${escape(t("files"))}</span></button>`, closeButton("files-tab-close"), "files-tab");
     if (state.terminalTab && state.settings.terminal_enabled !== false)
       add("terminal", state.surfaceTerminal, `<button data-action="terminal-tab">${icon("terminal")}<span>${escape(t("terminalTab"))}</span></button>`,
         closeButton("terminal-tab-close"), "terminal-tab");
@@ -2095,7 +2117,7 @@
       state.settings = settings;
       renderAgentTray();
     }).catch((error) => toast(error.message, true)));
-    $("#code-tab").classList.toggle("active", !state.surfaceAgent && !state.surfaceBrowser && !state.surfaceChanges && !state.surfaceTerminal && !studyShown() && !extensionSurface());
+    $("#code-tab").classList.toggle("active", !state.surfaceAgent && !state.surfaceBrowser && !state.surfaceChanges && !state.surfaceFiles && !state.surfaceTerminal && !studyShown() && !extensionSurface());
   }
   /* The right-click menu of a tab above the chat: which side it keeps to, or pin it there. */
   function tabMenu(tab, event) {
@@ -2109,7 +2131,7 @@
         ? item("tab-pin", side === "left" ? "arrow-right" : "arrow-left", side === "left" ? "tabMoveRight" : "tabMoveLeft",
             ` data-side="${side === "left" ? "right" : "left"}"`) + item("tab-unpin", "pin", "tabUnpin")
         : item("tab-pin", "pin", "tabPinLeft", ' data-side="left"') + item("tab-pin", "pin", "tabPinRight", ' data-side="right"');
-    const close = key === "browser" ? "browser-tab-close" : key === "changes" ? "changes-tab-close" : key === "terminal" ? "terminal-tab-close" : key === "study" ? "study-tab-close"
+    const close = key === "browser" ? "browser-tab-close" : key === "changes" ? "changes-tab-close" : key === "files" ? "files-tab-close" : key === "terminal" ? "terminal-tab-close" : key === "study" ? "study-tab-close"
       : key.startsWith("agent:") ? "agent-tab-close" : "";
     const agent = key.startsWith("agent:") ? tab.querySelector('[data-action="agent-tab"]')?.dataset.id || "" : "";
     if (agent && state.settings.split_view !== false)
@@ -2388,13 +2410,13 @@
   function changeRows(changes) {
     const whole = changes;
     changes = { ...changes, ...ownChanges(changes), files: changes.files };
-    return `<div class="change-metrics"><div><strong class="added">+${changes.added || 0}</strong><span>${escape(t("lines"))}</span><strong class="removed">−${changes.removed || 0}</strong></div><div><strong class="added">+${changes.chars_added || 0}</strong><span>${escape(t("chars"))}</span><strong class="removed">−${changes.chars_removed || 0}</strong></div></div><p class="change-hint">${escape(t("sessionChangesHint"))}</p>${changes.limited ? `<p class="change-hint">${escape(t("changesLimited"))}</p>` : ""}${changes.files?.length ? byWhom(whole.files, (file) => `<button class="change-file" data-action="open-session-diff" data-path="${escape(file.path)}"><span class="change-file-name">${icon(file.status === "A" ? "plus" : "edit")}<span>${escape(file.path)}</span>${locksPage.badge(locksPage.closed(file.path))}<b class="file-status">${escape(file.status)}</b></span>${whoseWords(file)}<span class="change-file-stats"><span class="added">+${file.added || 0}</span><span class="removed">−${file.removed || 0}</span><span>${escape(t("lines"))}</span><span class="added">+${file.chars_added || 0}</span><span class="removed">−${file.chars_removed || 0}</span><span>${escape(t("chars"))}</span></span><small>${escape(t("oldSize"))}: ${fileSize(file.old_bytes)} ${Way.arrow()} ${escape(t("newSize"))}: ${fileSize(file.new_bytes)}${file.binary ? " · " + escape(t("binaryFile")) : ""}</small></button>`) : panelEmpty("check", t("noSessionChanges"), "")}`;
+    return `<div class="change-metrics"><div><strong class="added">+${changes.added || 0}</strong><span>${escape(t("lines"))}</span><strong class="removed">−${changes.removed || 0}</strong></div><div><strong class="added">+${changes.chars_added || 0}</strong><span>${escape(t("chars"))}</span><strong class="removed">−${changes.chars_removed || 0}</strong></div></div><p class="change-hint">${escape(t("sessionChangesHint"))}</p>${changes.limited ? `<p class="change-hint">${escape(t("changesLimited"))}</p>` : ""}${changes.files?.length ? byWhom(whole.files, (file) => `<button class="change-file" data-action="open-session-diff" data-path="${escape(file.path)}"><span class="change-file-name">${icon(changeIcon(file))}<span>${escape(file.path)}</span>${locksPage.badge(locksPage.closed(file.path))}<b class="file-status">${escape(file.status)}</b></span>${whoseWords(file)}${fileLook.sized(file) ? `<span class="change-file-stats">${fileLook.sizes(file)}</span>` : `<span class="change-file-stats"><span class="added">+${file.added || 0}</span><span class="removed">−${file.removed || 0}</span><span>${escape(t("lines"))}</span><span class="added">+${file.chars_added || 0}</span><span class="removed">−${file.chars_removed || 0}</span><span>${escape(t("chars"))}</span></span><small>${escape(t("oldSize"))}: ${fileSize(file.old_bytes)} ${Way.arrow()} ${escape(t("newSize"))}: ${fileSize(file.new_bytes)}</small>`}</button>`) : panelEmpty("check", t("noSessionChanges"), "")}`;
   }
 
   /* The chat in the middle again, in place of the browser, the console, a subagent or a page of its own. */
   function showChat() {
     state.surfaceAgent = null;
-    state.surfaceBrowser = state.surfaceChanges = state.surfaceTerminal = state.surfaceStudy = false;
+    leaveTabs();
     state.surfaceExtension = null;
     renderConversation();
   }
@@ -2441,11 +2463,15 @@
     const surface = !!state.current?.subagents?.[state.surfaceAgent];
     const browser = !surface && !!state.surfaceBrowser && !!state.current;
     const changes = !surface && !browser && !!state.surfaceChanges && !!state.changesTab && !!state.current;
+    const files = !surface && !browser && !changes && !!state.surfaceFiles && !!state.filesTab && !!currentProject();
     // The console needs no chat yet: a new chat's console waits for its first message.
-    const terminal = !surface && !browser && !changes && !!state.surfaceTerminal && !!state.terminalTab
+    const terminal = !surface && !browser && !changes && !files && !!state.surfaceTerminal && !!state.terminalTab
       && state.settings.terminal_enabled !== false;
-    const study = !surface && !browser && !changes && !terminal && studyShown();
-    const extension = !surface && !browser && !changes && !terminal && !study ? extensionSurface() : null;
+    const study = !surface && !browser && !changes && !files && !terminal && studyShown();
+    const extension = !surface && !browser && !changes && !files && !terminal && !study ? extensionSurface() : null;
+    $("#conversation").classList.toggle("files-surface", files);
+    $("#files-tab-content").classList.toggle("hidden", !files);
+    files ? filesPage.mount($("#files-tab-content")) : filesPage.left();
     $("#conversation").classList.toggle("study-surface", study);
     $("#study-tab-content").classList.toggle("hidden", !study);
     if (study) studyPage.mount($("#study-tab-content"));
@@ -2818,7 +2844,7 @@
     if (listed) listed.unread = false; // seen now
     state.surfaceAgent = null;
     // The tabs of the browser, the changes and the console stay for the next chat, which opens on its conversation.
-    state.surfaceBrowser = state.surfaceChanges = state.surfaceTerminal = state.surfaceStudy = false;
+    leaveTabs();
     terminalPage.unmount();
     state.closedAgents = new Set();
     state.current = session;
@@ -2966,7 +2992,7 @@
     if (state.current || loading) rpc("show_session", { id: null }).catch(() => {});
     state.current = null;
     state.surfaceAgent = null;
-    state.surfaceBrowser = state.surfaceChanges = state.surfaceTerminal = state.surfaceStudy = false;
+    leaveTabs();
     state.closedAgents = new Set();
     state.archive = false;
     state.pickedConnection = ""; // what the model menu chose for the chat the next message makes
@@ -3081,6 +3107,16 @@
     renderComposer();
     return pictures.length > 0;
   }
+  /* A picture of the project, which the app has given an address to. */
+  async function addPicture({ url, name }) {
+    if (state.images.length >= MAX_IMAGES) throw new Error(t("tooManyImages"));
+    const image = await decodeImage(url);
+    state.images.push({ name, data: scaled(image, 2048, /\.jpe?g$/i.test(name) ? "image/jpeg" : "image/png", 0.92), thumb: scaled(image, 320, "image/jpeg", 0.8) });
+    if (state.settings.vision_enabled === false) {
+      state.settings = await rpc("save_settings", { vision_enabled: true });
+      toast(t("visionEnabled"));
+    }
+  }
   /* Any other file dragged in or pasted, from any folder (a chat in a temporary folder takes a
      file from a large project too): the page reads it, and the app keeps a copy in the chat's
      own folder. A text file goes into the message; a large or binary one is a path the agent
@@ -3088,6 +3124,7 @@
   const MAX_FILES = 8, MAX_FILE_SIZE = 20 * 2 ** 20;
   /* "+42 lines · +820 characters", "−6 lines · −112 characters": what changed in one file. */
   function changedWords(file) {
+    if (fileLook.sized(file)) return fileLook.sizes(file);
     const part = (cls, sign, lines = 0, chars = 0) =>
       `<span class="${cls}">${Way.ltr(sign + formatNumber(lines))} ${escape(counted("layerLines", lines))} · ${Way.ltr(sign + formatNumber(chars))} ${escape(counted("charsCount", chars))}</span>`;
     return part("added", "+", file.added, file.chars_added) + part("removed", "−", file.removed, file.chars_removed);
@@ -3797,7 +3834,7 @@
       setMarkup(target, `<div class="sidebar-empty">${escape(t("loading"))}</div>`);
       rpc("files", { ...projectArgs(), path: "" }).then((files) => {
         if (!isPinned("files") || currentProject() !== project) return;
-        setMarkup(target, files.map((file) => `<button class="file-row" data-action="${file.directory ? "open-folder" : "open-file"}" data-path="${escape(file.path)}">${icon(file.directory ? "folder" : "files")}<span class="filename">${escape(file.name)}</span></button>`).join("") ||
+        setMarkup(target, files.filter((file) => !file.more).map((file) => `<button class="file-row" data-action="${file.directory ? "open-folder" : "open-file"}" data-path="${escape(file.path)}">${icon(file.directory ? "folder" : fileLook.iconOf(file.path))}<span class="filename">${escape(file.name)}</span></button>`).join("") ||
           `<div class="sidebar-empty">${escape(t("noFile"))}</div>`);
       }).catch((error) => {
         if (isPinned("files") && currentProject() === project)
@@ -3858,6 +3895,7 @@
     // its blocks would move from one to the other and be lost with whichever went first.
     if (isPinned(state.tab)) state.tab = ["changes", "files", "activity", "subagents", "browser"].find((name) => !isPinned(name)) || state.tab;
     const generation = ++state.panelGeneration;
+    $("#files-in-tab").hidden = state.tab !== "files" || !currentProject();
     $("#pin-panel").hidden = state.tab === "sources";  // a list of one chat's sources is not a panel to keep beside every chat
     $$(".details-tabs button").forEach((button) =>
       {
@@ -3954,7 +3992,7 @@
               : git.files
                   .map(
                     (file) =>
-                      `<button class="file-row" data-action="open-diff" data-path="${escape(file.path)}">${icon("files")}<span class="filename" title="${escape(file.path)}">${escape(file.path)}</span>${locksPage.badge(locksPage.closed(file.path))}${file.added || file.removed ? `<span class="diff-count"><span class="added">+${file.added || 0}</span> <span class="removed">−${file.removed || 0}</span></span>` : ""}<span class="file-status">${escape(file.status)}</span></button>`,
+                      `<button class="file-row" data-action="open-diff" data-path="${escape(file.path)}">${icon("files")}<span class="filename" title="${escape(file.path)}">${escape(file.path)}</span>${locksPage.badge(locksPage.closed(file.path))}${fileLook.sized(file) || file.added || file.removed ? fileLook.counts(file) : ""}<span class="file-status">${escape(file.status)}</span></button>`,
                   )
                   .join(""));
       } else if (state.tab === "files") {
@@ -3971,7 +4009,8 @@
             ? files
                 .map(
                   (file) =>
-                    `<button class="file-row" data-action="${file.directory ? "open-folder" : "open-file"}" data-path="${escape(file.path)}"${file.directory ? ' data-folder="1"' : ""}${file.locked ? ` data-lock="${escape(JSON.stringify(file.locked))}"` : ""}>${icon(file.directory ? "folder" : "files")}<span class="filename">${escape(file.name)}</span>${locksPage.badge(file.locked, file.directory)}${file.directory ? icon("chevron-right") : ""}</button>`,
+                    file.more ? `<button class="file-row" data-action="files-tab-open" data-path="">${icon("more")}<span class="filename">${escape(filled("filesMore", { count: file.more }))}</span></button>` :
+                    `<button class="file-row" data-action="${file.directory ? "open-folder" : "open-file"}" data-path="${escape(file.path)}"${file.directory ? ' data-folder="1"' : ""}${file.locked ? ` data-lock="${escape(JSON.stringify(file.locked))}"` : ""}>${icon(file.directory ? "folder" : fileLook.iconOf(file.path))}<span class="filename">${escape(file.name)}</span>${locksPage.badge(file.locked, file.directory)}${file.directory ? icon("chevron-right") : ""}</button>`,
                 )
                 .join("")
             : `<div class="sidebar-empty">${escape(t("noFile"))}</div>`);
@@ -4000,11 +4039,12 @@
       },
     );
     if (generation !== state.panelGeneration) return;
-    const lines = file.content.split("\n");
-    const tab = diff && state.current ? changesTabButton(sessionDiff ? "session" : "git", path) : "";
+    const tab = diff && state.current ? changesTabButton(sessionDiff ? "session" : "git", path) : "", shown = diff ? file : { ...file, whole: true };
+    const facts = (sessionDiff || diff && fileLook.sized(file) ? changedWords(file) : file.now || file.binary ? `<span>${escape(fileSize(file.size))}</span>` : "") + fileLook.switcher(shown);
     const node = freshDetails(), top = node.scrollTop, aside = node.querySelector(".file-preview")?.scrollLeft;
     node.innerHTML =
-      `<div class="file-back-row"><button class="file-back" data-action="refresh-details">${icon("arrow-left")}${escape(t("back"))}</button>${tab}</div>${sessionDiff ? `<div class="diff-statline">${changedWords(file)}</div>` : ""}${file.binary ? panelEmpty("files", t("binaryFile"), Way.along(fileSize(file.old_bytes), fileSize(file.new_bytes))) : diff ? diffMarkup(file.content) : `<pre class="file-preview">${lines.map((line, index) => `<span class="code-line"><span class="line-number">${index + 1}</span><span class="line-text">${escape(line)}</span></span>`).join("")}</pre>`}`;
+      `<div class="file-back-row"><button class="file-back" data-action="refresh-details">${icon("arrow-left")}${escape(t("back"))}</button>${tab}</div>${facts ? `<div class="diff-statline">${facts}</div>` : ""}${fileLook.body(shown)}`;
+    fileLook.settle(node);
     if (!again) return;
     node.scrollTop = top;
     if (aside) node.querySelector(".file-preview")?.scrollTo({ left: aside });
@@ -4373,7 +4413,7 @@
       beyond.map((row) => `<p class="notice-block" title="${escape(row.path)}">${escape(t("turnBeyond_" + row.why).replace("{path}", () => chatAids.relative(row.path) || row.path))}</p>`).join("") +
       `<p class="settings-description">${escape(t(state.settings.command_snapshots === false || unseen ? "turnFilesHelp" : "turnFilesHelpCommands"))}</p><div class="turn-file-list">` +
       files.map((row) => `<button class="change-file" data-action="turn-diff" data-message="${id}" data-path="${escape(row.path)}"><span class="change-file-name" title="${escape(row.path)}">${icon(!row.after_hash ? "trash" : row.backup ? "edit" : "plus")}<span>${escape(chatAids.relative(row.path))}</span></span></button>`).join("") +
-      `</div><pre class="turn-diff" id="turn-diff" hidden></pre></div>` +
+      `</div><div class="turn-diff" id="turn-diff" hidden></div></div>` +
       `<footer class="settings-footer"><span>${later && !message.reverted ? escape(t("turnRevertLater").replace("{count}", later)) : ""}</span><div>` +
       `<button class="btn" data-action="close-modal">${escape(t("close"))}</button>` +
       (message.reverted || !files.length ? "" : `<button class="btn danger" data-action="turn-revert" data-message="${id}">${escape(t("turnRevert"))}</button>`) +
@@ -4477,6 +4517,7 @@
         line(name, icon, t(DesktopControls.KEYS[name][1]), () => chatAids.move(name), { off: !chat, still: true, aside: true })),
       line("statistics", "activity", t("paletteStatistics"), () => openPanel("activity"), { off: !chat }),
       line("changes", "diff", t("paletteChanges"), () => openPanel("changes"), { off: !chat }),
+      line("files", "folder", t("paletteFiles"), () => openFilesTab(), { off: !currentProject() }),
       line("planning", "plan", t(planned ? "palettePlanOff" : "palettePlanOn"), () => clickAction("toggle-planning"), { name: t("plan"), help: t("ownKeySwitch"), still: true, says: filled(planned ? "ownKeyOff" : "ownKeyOn", { name: t("plan") }) }),
       ...permissions.map(([mode, label, ic]) => [mode, ic, `${t("palettePermission")}: ${t(label)}`]).map(([mode, ic, label]) => line("permission:" + mode, ic, label, () => clickAction("set-permission", { value: mode }), { still: true, says: label })),
       line("model", "cpu", t("paletteModel"), () => modelMenu($("#model-button"))),
@@ -5161,7 +5202,8 @@
     return `<h4 class="settings-subheading">${icon("layers")}${escape(t("tabsTitle"))}</h4>` +
       `<p class="settings-description">${escape(t("tabsHelp"))}</p>` +
       `<div class="field-pair">` + field("browser_tab_side", "browserTabSide", "", sides) + field("changes_tab_side", "changesTabSide", "", sides) + `</div>` +
-      toggle("changes_open_in_tab", "changesOpenInTab", "changesOpenInTabHelp") +
+      `<div class="field-pair">` + field("files_tab_side", "filesTabSide", "", sides) + field("terminal_tab_side", "terminalTabSide", "", sides) + `</div>` +
+      toggle("changes_open_in_tab", "changesOpenInTab", "changesOpenInTabHelp") + toggle("files_open_in_tab", "filesOpenInTab", "filesOpenInTabHelp") +
       `<div class="setting-field"><label>${escape(t("pinnedTabs"))}</label>` +
       (pins.length ? `<div class="pinned-tab-list">${pins.map((row) =>
         `<div class="pinned-tab-row">${icon(row.key.startsWith("ext:") ? "layers" : "agents")}<span><strong>${escape(row.label || row.key.slice(row.key.indexOf(":") + 1))}</strong><small>${escape(kind(row.key))} · ${escape(t(row.side === "right" ? "tabSideRight" : "tabSideLeft"))}</small></span>` +
@@ -6377,14 +6419,15 @@
       return;
     }
     // A file or a folder of the project panel, or a changed file.
-    const listed = event.target.closest(".file-row[data-path], .change-file[data-path]");
+    const listed = event.target.closest(".file-row[data-path], .change-file[data-path], .files-row[data-path]:not(.files-more)");
     if (listed) {
       const { path, folder, lock } = listed.dataset;
       const at = `data-path="${escape(path)}"`;
       const item = (action, ic, label) => `<button class="menu-item" data-action="${action}" ${at}>${icon(ic)}<span>${escape(t(label))}</span></button>`;
       const known = lock ? JSON.parse(lock) : locksPage.closed(path) ? { rule: "/" + path, source: "user" } : null;
-      popover(listed, item(folder ? "open-folder" : "open-file", folder ? "folder" : "files", "pathOpen") + item("copy-path", "copy", "pathCopy") +
-        (folder ? "" : item("attach-path", "plus", "attachToMessage")) + '<div class="menu-separator"></div>' + locksPage.menuItem(path, !!folder, known), event);
+      const inTab = listed.matches(".files-row");
+      popover(listed, item(inTab ? listed.dataset.action : folder ? "open-folder" : "open-file", folder ? "folder" : "files", "pathOpen") + (inTab || folder ? "" : item("files-tab-open", "maximize", "openInTab")) +
+        item("copy-path", "copy", "pathCopy") + (folder || !state.current ? "" : item("reveal-path", "folder", "openFolder")) + (folder ? "" : item("attach-path", "plus", "attachToMessage")) + '<div class="menu-separator"></div>' + locksPage.menuItem(path, !!folder, known), event);
       return;
     }
     const text = textMenu(event.target, event);
@@ -6461,7 +6504,7 @@
         renderSidebar();
         return;
       }
-      if (codeBlocks.handle(action, button.dataset, button) || signals.handle(action, button.dataset) || await prompts.handle(action, button.dataset) || ownCommands.handle(action, button.dataset) || await ownKeys.handle(action, button.dataset) ||
+      if (codeBlocks.handle(action, button.dataset, button) || fileLook.handle(action, button.dataset, button) || await filesPage.handle(action, button.dataset, button) || signals.handle(action, button.dataset) || await prompts.handle(action, button.dataset) || ownCommands.handle(action, button.dataset) || await ownKeys.handle(action, button.dataset) ||
           await modelServers.handle(action, button.dataset) || await ownModel.handle(action, button.dataset) ||
           await tasksPage.handle(action, button.dataset) || await answerChecks.handle(action, button.dataset) || await turnFacts.handle(action, button.dataset, button) ||
           await help.handle(action, button.dataset, button) || await talk.handle(action, button.dataset, button) || await layers.handle(action, button.dataset, button) || points.handle(action, button.dataset) || await shownPage.handle(action, button.dataset) || await notesPage.handle(action, button.dataset) ||
@@ -6502,7 +6545,7 @@
           await agentReady(button.dataset.id);
           state.closedAgents.delete(button.dataset.id);
           state.surfaceAgent = button.dataset.id;
-          state.surfaceBrowser = state.surfaceChanges = state.surfaceTerminal = state.surfaceStudy = false;
+          leaveTabs();
           state.surfaceExtension = null;
           renderConversation();
           break;
@@ -6555,12 +6598,19 @@
           closePopover();
           await rpc("reveal_path", { id: state.current.id, path: chatAids.relative(button.dataset.path) });
           break;
-        case "attach-path":
-          if (!state.attachments.some((file) => file.path === button.dataset.path))
-            state.attachments = [...state.attachments, { path: button.dataset.path }].slice(0, 8);
+        case "attach-path": {
+          closePopover();
+          const { path } = button.dataset;
+          // A picture goes as one, for the model to see. Of any other file the app gives the text, or where it lies.
+          const seen = /\.(?:png|jpe?g|gif|webp)$/i.test(path) ? (await rpc("read_file", { ...projectArgs(), path })).now : null;
+          if (seen && ["image", "gif"].includes(seen.kind)) await addPicture(seen);
+          else if (!state.attachments.some((file) => file.path === path)) state.attachments = [...state.attachments, { path }].slice(0, 8);
           saveDraft();
           renderComposer();
+          // From a tab above the chat the message is not in sight.
+          if ($("#conversation").matches(".files-surface, .changes-surface")) toast(filled("attachedToMessage", { name: basename(path) }));
           break;
+        }
         case "copy-path":
           closePopover();
           await rpc("copy", { text: button.dataset.path });
@@ -6582,6 +6632,24 @@
         case "changes-tab-close":
           keepTab("changes", false);
           state.surfaceChanges = false;
+          closePopover();
+          renderConversation();
+          break;
+        case "files-tab":
+          closePopover();
+          openFilesTab();
+          break;
+        case "files-tab-open": {
+          closePopover();
+          // From the side panel: the tab takes over with the same file, as the changes do.
+          const { path = state.tab === "files" && state.openFile?.path || "" } = button.dataset;
+          if (state.details && button.closest("#details")) toggleDetails();
+          await openFilesTab(path);
+          break;
+        }
+        case "files-tab-close":
+          keepTab("files", false);
+          state.surfaceFiles = false;
           closePopover();
           renderConversation();
           break;
@@ -6840,8 +6908,10 @@
           const target = $("#turn-diff");
           const diff = await rpc("turn_diff", { id: state.current.id, message_id: button.dataset.message, path: button.dataset.path });
           target.hidden = false;
-          target.innerHTML = changeLines.markup((diff.binary ? t("binaryFile") : diff.content ||
-            (diff.moved ? t(diff.kept ? "turnMovedWhole" : "turnMovedGone").replace("{place}", () => diff.moved) : t("turnDiffSame"))).split("\n"));
+          const nothing = !diff.content && !fileLook.sized(diff) && !diff.closed;
+          target.innerHTML = nothing ? `<pre class="file-preview">${changeLines.markup([diff.moved ? t(diff.kept ? "turnMovedWhole" : "turnMovedGone").replace("{place}", () => diff.moved) : t("turnDiffSame")])}</pre>`
+            : ((facts) => (facts ? `<div class="diff-statline">${facts}</div>` : ""))((fileLook.sized(diff) ? fileLook.sizes(diff) : "") + fileLook.switcher(diff)) + fileLook.body(diff);
+          fileLook.settle(target);
           break;
         }
         case "turn-revert":
@@ -8170,7 +8240,7 @@
     const left = served.left(state.sessions), show = () => { document.documentElement.dataset.ready = ""; };
     if (!left) show();  // the page takes the place of the starting screen (.first-look)
     state.layout = initial.layout || {};
-    for (const name of ["browser", "changes", "terminal", "study"]) state[name + "Tab"] = !!state.layout.tabs?.[name];
+    for (const name of ["browser", "changes", "files", "terminal", "study"]) state[name + "Tab"] = !!state.layout.tabs?.[name];
     state.defaults = initial.defaults || {};
     restoreDraft();
     renderConversation();

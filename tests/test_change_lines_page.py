@@ -91,7 +91,7 @@ def test_the_changes_of_a_chat_and_of_a_turn_look_like_the_card(page):  # noqa: 
     page.locator('.turn-files-modal .change-file').first.click()
     turn = page.locator("#turn-diff")
     expect(turn.locator(".diff-place")).to_have_text("Строки 1–2")
-    lines = turn.evaluate(SEEN)
+    lines = turn.locator(".file-preview").evaluate(SEEN)
     apart(lines)
     # The names of the file and the last empty line are gone; a line that only looks like a name is not.
     assert [(line["kind"], line["text"]) for line in lines] == [("place", "Строки 1–2"), ("", " select 1"), ("remove", "--- a comment of SQL"), ("remove", "-select 2"), ("add", "+select 3")]

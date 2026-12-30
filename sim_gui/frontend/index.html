@@ -23,6 +23,7 @@
     <link rel="stylesheet" href="shown.css" />
     <link rel="stylesheet" href="access.css" />
     <link rel="stylesheet" href="connections.css" />
+    <link rel="stylesheet" href="files.css" />
     <script defer src="aim.js"></script>
     <script defer src="vendor/marked.js"></script>
     <script defer src="vendor/purify.js"></script>
@@ -38,6 +39,9 @@
     <script defer src="transcript.js"></script>
     <script defer src="sidebar.js"></script>
     <script defer src="change_lines.js"></script>
+    <script defer src="table_view.js"></script>
+    <script defer src="file_look.js"></script>
+    <script defer src="files_page.js"></script>
     <script defer src="finder.js"></script>
     <script defer src="own_keys.js"></script>
     <script defer src="terminal_command.js"></script>
@@ -264,6 +268,7 @@
             <div id="browser-tab-content" class="hidden"></div>
             <div id="extension-tab-content" class="hidden"></div>
             <div id="changes-tab-content" class="hidden"></div>
+            <div id="files-tab-content" class="hidden"></div>
             <div id="terminal-tab-content" class="hidden"></div>
             <div id="study-tab-content" class="hidden"></div>
             <div class="session-topline hidden" id="session-topline">
@@ -482,6 +487,15 @@
             </div>
             <div class="details-toolbar">
               <span id="details-caption"></span
+              ><button
+                class="icon-button small"
+                data-action="files-tab-open"
+                data-icon="maximize"
+                id="files-in-tab"
+                data-i18n-title="openInTab"
+                data-i18n-label="openInTab"
+                hidden
+              ></button
               ><button
                 class="icon-button small"
                 data-action="pin-panel"

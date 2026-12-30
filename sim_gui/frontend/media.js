@@ -36,6 +36,20 @@ window.ChatMedia = (function chatMedia() {
       node.innerHTML = `<span class="chat-media-note ${kind}" title="${escape(node.dataset.src)}">${html}</span>`;
     }
 
+    /* A file the app has given an address to, as it stands on the page: the picture, the clip or the player. */
+    function piece(found, words = found.name || "") {
+      const open = `<button class="chat-media-zoom" type="button" data-action="media-zoom" title="${escape(t("mediaOpen"))}" aria-label="${escape(t("mediaOpen"))}">${icon("zoom-in")}</button>`;
+      if (found.kind === "audio") return `<audio controls preload="metadata" src="${escape(found.url)}" title="${escape(words)}"></audio>`;
+      if (found.kind === "video") return `<span class="chat-media-frame"><video controls preload="metadata" src="${escape(found.url)}" title="${escape(words)}"></video>${open}</span>`;
+      const still = found.kind === "gif" && !plays();
+      return `<span class="chat-media-frame picture${still ? " still" : ""}" data-action="media-zoom" role="button" tabindex="0" aria-label="${escape(t("mediaOpen"))}">` +
+        `<img src="${escape(found.url)}" alt="${escape(words)}" title="${escape(words)}" decoding="async">` + (still ? `<span class="chat-media-badge">GIF</span>` : "") + open + `</span>`;
+    }
+    /* The same with what the viewer needs to open it; settle(root), once it is on the page, stops the GIFs that are not to play. */
+    const ready = (found, words = found.name || "") =>
+      `<span class="chat-media" data-state="ready" data-kind="${escape(found.kind)}" data-url="${escape(found.url)}" data-name="${escape(found.name || "")}" data-alt="${escape(words)}" data-src="">${piece(found, words)}</span>`;
+    const settle = (root) => { for (const image of root.querySelectorAll(".chat-media-frame.still img")) freeze(image); };
+
     /* A GIF that is not to play in the chat: its first frame as a still picture. */
     function freeze(image) {
       const still = () => {
@@ -60,18 +74,8 @@ window.ChatMedia = (function chatMedia() {
         return;
       }
       Object.assign(node.dataset, { state: "ready", kind: found.kind, url: found.url, name: found.name });
-      const open = `<button class="chat-media-zoom" type="button" data-action="media-zoom" title="${escape(t("mediaOpen"))}" aria-label="${escape(t("mediaOpen"))}">${icon("zoom-in")}</button>`;
-      if (found.kind === "audio") {
-        node.innerHTML = `<audio controls preload="metadata" src="${escape(found.url)}" title="${escape(words)}"></audio>`;
-      } else if (found.kind === "video") {
-        node.innerHTML = `<span class="chat-media-frame"><video controls preload="metadata" src="${escape(found.url)}" title="${escape(words)}"></video>${open}</span>`;
-      } else {
-        const still = found.kind === "gif" && !plays();
-        node.innerHTML = `<span class="chat-media-frame picture${still ? " still" : ""}" data-action="media-zoom" role="button" tabindex="0" aria-label="${escape(t("mediaOpen"))}">` +
-          `<img src="${escape(found.url)}" alt="${escape(words)}" title="${escape(words)}" decoding="async">` +
-          (still ? `<span class="chat-media-badge">GIF</span>` : "") + open + `</span>`;
-        if (still) freeze(node.querySelector("img"));
-      }
+      node.innerHTML = piece(found, words);
+      settle(node);
     }
 
     /* confirmed: the user clicked "Show" on a file from the web. */
@@ -223,6 +227,6 @@ window.ChatMedia = (function chatMedia() {
       return [state.settings.media_inline !== false, plays(), state.settings.media_remote || "ask"].join();
     }
 
-    return { placeholder, named, enhance, handle, close, key };
+    return { placeholder, named, enhance, handle, close, key, ready, settle };
   } };
 })();

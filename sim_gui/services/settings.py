@@ -215,7 +215,7 @@ DEFAULTS = {
     "custom_icons": {}, "app_logo": "",
     # Tabs above the chat: the browser and the file changes stay at this side of the row and
     # never scroll away; other tabs (a subagent, an extension) stay put once pinned.
-    "browser_tab_side": "left", "changes_tab_side": "left", "pinned_tabs": [],
+    "browser_tab_side": "left", "changes_tab_side": "left", "files_tab_side": "left", "pinned_tabs": [],
     # The sides of the window (Settings -> Accessibility), by the way the language is read: start is
     # where a line begins. The left-handed mode is all four on the other side.
     "sidebar_side": "start", "tab_close_side": "end", "split_side": "end", "menu_side": "end",
@@ -224,6 +224,8 @@ DEFAULTS = {
     "line_spacing": 100, "reading_font": "", "high_contrast": False, "safe_colors": False, "less_motion": False, "one_hand_keys": "",
     # "View changes" opens the changes in a tab above the chat instead of the side panel.
     "changes_open_in_tab": False,
+    # A file named in an answer opens in the tab of files above the chat, not in the side panel.
+    "files_open_in_tab": False,
     # The agent may run any MCP tool in the background, as it does a console command.
     "mcp_background": False,
     # Subagents may run in the background (the main agent goes on meanwhile). Off: each one is
@@ -921,7 +923,7 @@ class Settings:
             "skills_install_target": {"test", "user", "engine", "custom"},
             "subagents_permission_mode": {"inherit", "plan", "default", "acceptEdits", "bypassPermissions"},
             "turn_limit_default": {"continue", "stop", "answer"},
-            "browser_tab_side": {"left", "right"}, "changes_tab_side": {"left", "right"}, "terminal_tab_side": {"left", "right"},
+            "browser_tab_side": {"left", "right"}, "changes_tab_side": {"left", "right"}, "files_tab_side": {"left", "right"}, "terminal_tab_side": {"left", "right"},
             **dict.fromkeys(("sidebar_side", "tab_close_side", "split_side", "menu_side"), {"start", "end"}),
             "reading_font": {"", "hyperlegible", "andika", "dyslexic"}, "one_hand_keys": {"", "left", "right"},
             "thinking_stop_mode": {"auto", "prefill", "message", "disable"},
