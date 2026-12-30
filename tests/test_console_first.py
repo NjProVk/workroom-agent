@@ -41,6 +41,16 @@ def test_the_first_screen_of_the_mockup(desk):
     assert one.lines[29].startswith("↑↓ выбрать   Enter начать") and one.lines[29].endswith("Esc настрою потом")
 
 
+def test_the_moment_before_the_servers_are_known_is_no_vain_search(monkeypatch):
+    """The app has not told yet which servers there are, and the first words anyone saw of it were "Nothing found. Try another word"."""
+    one = Desk(monkeypatch, settings=NEW, columns=84, rows=30)
+    assert one.shows("С какой моделью работать?") and one.shows("Загрузка…") and not one.shows("Ничего не нашлось")
+    one.answer("setup_presets", OF_THE_APP)
+    one.answer("setup_detect", [OLLAMA])
+    one.press("\r", *"zzz")
+    assert one.shows("Ничего не нашлось") and not one.shows("Загрузка…")  # its models are searched
+
+
 def test_enter_keeps_the_choice_and_the_conversation_begins(desk):
     one = desk(text="Почини тесты")
     assert one.wanted("send") == []

@@ -34,6 +34,7 @@ All notable changes to Workroom Agent are listed here. The format follows
 - A change of tens of thousands of lines opens at once: it is drawn piece by piece. A very long one in Git ended in the middle of
   a line without a word; it goes much further now, and says how much of it is shown.
 - A folder with more than 500 files says how many more there are, and `10.jpg` comes after `2.jpg`.
+- The first screen in a terminal began with “Nothing found. Try another word” for the moment until the servers were known.
 
 ## [0.13.0] - 2026-12-30
 

@@ -40,6 +40,10 @@ class First(Listing):
     def asks(self) -> str:
         return self.words("firstWhichModel", name=self.server["name"]) if self.step == "models" else self.words("firstWhichCloud" if self.step == "cloud" else "firstWhich")
 
+    @property
+    def nothing(self) -> str:
+        return "settingsSearchNothing" if self.searches else "loading"  # the app tells a moment later which servers there are
+
     def right(self) -> list:
         if not self.fresh:
             return []
