@@ -43,9 +43,9 @@ def test_an_answer_shows_its_cache_and_what_was_lost(page):  # noqa: F811
 
 def test_the_last_answer_is_written_again_and_its_variants_paged(page):  # noqa: F811
     open_chat(page)
-    answer = page.locator('.message.assistant').last
-    answer.hover()
-    answer.locator('[data-action="message-regenerate"]').click()
+    answer_again(page)
+    page.locator('.settings-confirm [data-confirm="yes"]').click()
+    expect(page.locator('.settings-confirm')).to_have_count(0)
     assert last_call(page, "regenerate")["id"] == "fixture-session"
     change(page, """(s) => { const last = s.messages.at(-1); last.variants = [{ blocks: [{ type: 'content', text: 'An older answer.' }] }];
       last.variant_index = 1; }""")
@@ -57,6 +57,70 @@ def test_the_last_answer_is_written_again_and_its_variants_paged(page):  # noqa:
     expect(page.locator('.message.assistant').last.locator('.variant-switch')).to_contain_text('1/2')
     setting(page, answer_variants=False)
     expect(page.locator('.variant-switch')).to_have_count(0)
+
+
+def answer_again(page):  # noqa: F811
+    answer = page.locator('.message.assistant').last
+    answer.hover()
+    answer.locator('[data-action="message-regenerate"]').click()
+
+
+def test_an_answer_is_not_written_again_by_a_chance_press(page):  # noqa: F811
+    open_chat(page)
+    answer_again(page)
+    window = page.locator('.settings-confirm')
+    expect(window.locator('h3')).to_have_text('Ответить заново?')
+    # Who will answer, and that nothing is lost by it.
+    expect(window).to_contain_text(page.locator('#model-button span').inner_text())
+    expect(window).to_contain_text('Этот ответ останется')
+    expect(window).not_to_contain_text('Файлы')
+    expect(window.locator('[data-confirm="no"]')).to_be_focused()
+    page.keyboard.press('Escape')
+    expect(window).to_have_count(0)
+    answer_again(page)
+    window.locator('[data-confirm="no"]').click()
+    expect(window).to_have_count(0)
+    assert last_call(page, "regenerate") is None
+    # What the answer did to files is not undone, and an answer that is not kept goes.
+    change(page, "(s) => { s.messages.at(-1).turn_files = [{ path: 'src/search.py', backup: 'b', after_hash: 'h' }]; }")
+    setting(page, answer_variants=False)
+    answer_again(page)
+    expect(window).to_contain_text('Этот ответ пропадёт')
+    expect(window).to_contain_text('Файлы, которые он изменил, останутся как есть')
+    window.locator('[data-confirm="yes"]').click()
+    expect(window).to_have_count(0)
+    assert last_call(page, "regenerate")["id"] == "fixture-session"
+    assert last_call(page, "save_settings") is None
+
+
+def test_the_question_before_answering_again_can_be_switched_off(page):  # noqa: F811
+    open_chat(page)
+    answer_again(page)
+    window = page.locator('.settings-confirm')
+    # Ticked and then Cancel: nothing is sent, nothing is kept.
+    window.get_by_label('Больше не спрашивать').check()
+    window.locator('[data-confirm="no"]').click()
+    assert last_call(page, "save_settings") is None
+    answer_again(page)
+    expect(window.get_by_label('Больше не спрашивать')).not_to_be_checked()
+    window.get_by_label('Больше не спрашивать').check()
+    window.locator('[data-confirm="yes"]').click()
+    expect(window).to_have_count(0)
+    assert last_call(page, "save_settings") == {"confirm_regenerate": False}
+    expect(page.locator('#toasts')).to_contain_text('Внешний вид')
+    answer_again(page)
+    page.wait_for_function("window.__fixture.calls.filter((c) => c.method === 'regenerate').length === 2")
+    expect(window).to_have_count(0)
+    # On again in Settings -> Appearance: it asks.
+    page.locator('[data-action="settings"]').first.click()
+    page.locator('[data-action="settings-tab"][data-tab="appearance"]').click()
+    box = page.locator('[data-setting="confirm_regenerate"]')
+    expect(box).not_to_be_checked()
+    box.evaluate('(one) => one.click()')
+    page.locator('.settings-modal [data-action="save-settings"]').click()
+    expect(page.locator('.settings-modal')).to_have_count(0)
+    answer_again(page)
+    expect(window.locator('h3')).to_have_text('Ответить заново?')
 
 
 def test_a_file_change_is_accepted_hunk_by_hunk(page):  # noqa: F811

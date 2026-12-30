@@ -341,6 +341,8 @@ DEFAULTS = {
     "show_once": True,
     # "Answer again" keeps the earlier answers to page through and pick from.
     "answer_variants": True,
+    # Its button asks before it sends: a chance press is another request to the model.
+    "confirm_regenerate": True,
     # A second chat, or a subagent, beside the open one.
     "split_view": True, "split_width": 520,
     # How many rows the links under the chats gave up to their Menu button, dragged by the shade's bar.

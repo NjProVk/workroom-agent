@@ -9327,6 +9327,15 @@ mark,
   font-size: calc(12px * var(--text-scale, 1));
   line-height: calc(1.6 * var(--line-scale, 1));
 }
+.confirm-never {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  margin: 0 0 16px;
+  font-size: calc(12px * var(--text-scale, 1));
+  cursor: pointer;
+}
 .settings-confirm-actions {
   display: flex;
   justify-content: flex-end;

@@ -61,6 +61,7 @@ ROWS = (
     ('show_todo_panel', 'appearance', '@chatAidsTitle', '@showTodoPanel', '@showTodoPanelHelp', 'switch', (), '', ()),
     ('show_outline', 'appearance', '@chatAidsTitle', '@showOutline', '@showOutlineHelp', 'switch', (), '', ()),
     ('answer_variants', 'appearance', '@chatAidsTitle', '@answerVariants', '@answerVariantsHelp', 'switch', (), '', ()),
+    ('confirm_regenerate', 'appearance', '@chatAidsTitle', '@confirmRegenerate', '@confirmRegenerateHelp', 'switch', (), '', ()),
     ('split_view', 'appearance', '@chatAidsTitle', '@splitView', '@splitViewHelp', 'switch', (), '', ()),
     ('split_width', 'appearance', '@chatAidsTitle', '@splitWidth', '@splitWidthHelp', 'number', (), '', ()),
     ('quote_selection', 'appearance', '@chatAidsTitle', '@quoteSelection', '@quoteSelectionHelp', 'switch', (), '', ()),

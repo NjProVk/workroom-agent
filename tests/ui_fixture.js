@@ -133,6 +133,7 @@
     show_cache_stats: true,
     cache_warn_tokens: 8000,
     answer_variants: true,
+    confirm_regenerate: true,
     split_view: true,
     split_width: 520,
     sidebar_menu_fold: 0,

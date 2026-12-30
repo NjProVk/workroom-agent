@@ -333,7 +333,7 @@ PAGE_ONLY = frozenset({"keep_awake", "permission_projects", "permission_looks", 
     "chat_talk", "chat_talk_limit", "layers_held", "layers_touched", "own_model_tools", "watchers", "study", "study_ahead", "device_trust", "point_edit", "show_once", "memory_line", "screen_key", "screen_key_told", "screen_where", "screen_model", "screen_hosts", "library_before",
     "phone_page", "phone_port", "phone_view_only",
     "goal_judge", "goal_max_turns", "goal_stall_turns",
-    "show_cache_stats", "cache_warn_tokens", "answer_variants", "split_view", "split_width", "sidebar_menu_fold",
+    "show_cache_stats", "cache_warn_tokens", "answer_variants", "confirm_regenerate", "split_view", "split_width", "sidebar_menu_fold",
     "show_todo_panel", "show_outline", "settings_profiles", "profiles_switcher", "active_profile",
     # The page's own: quoting, links, keys, tab order, statistics, voice input; and the
     # console, which the app runs (the engine knows whether its tools are there, and how long a

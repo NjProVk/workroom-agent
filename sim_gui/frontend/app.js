@@ -4280,6 +4280,22 @@
     });
   }
 
+  /* "Answer again" asks first (Settings -> Appearance): a chance press is another request to the model. */
+  async function mayAnswerAgain() {
+    if (state.settings.confirm_regenerate === false) return true;
+    const last = state.current.messages.at(-1), kept = state.settings.answer_variants !== false;
+    const never = Object.assign(document.createElement("label"), { className: "confirm-never" });
+    never.innerHTML = `<input type="checkbox"><span>${escape(t("againAskOff"))}</span>`;
+    const text = [filled("againAskText", { model: basename(state.model) || t("model") }), t(kept ? "againAskKept" : "againAskLost"),
+      last?.turn_files?.length && !last.reverted ? t("againAskFiles") : ""].filter(Boolean).join(" ");
+    if (!await ask({ title: t("againAsk"), text, yes: t("regenerate"), danger: !kept, body: never })) return false;
+    if (never.firstChild.checked) {
+      takeSettings(await rpc("save_settings", { confirm_regenerate: false }));
+      toast(t("againAskOffDone"));
+    }
+    return true;
+  }
+
   let nextWindow = null; // opened once the window that is asked about has closed
   /* A window in place of the open one: what was typed there is asked about first, as its cross does. */
   const instead = (open) => ($("#modal-root").children.length && !$(".setup-modal") ? requestCloseModal(open) : open());
@@ -5640,6 +5656,7 @@
           toggle("show_todo_panel", "showTodoPanel", "showTodoPanelHelp") +
           toggle("show_outline", "showOutline", "showOutlineHelp") +
           toggle("answer_variants", "answerVariants", "answerVariantsHelp") +
+          toggle("confirm_regenerate", "confirmRegenerate", "confirmRegenerateHelp") +
           toggle("split_view", "splitView", "splitViewHelp") +
           field("split_width", "splitWidth", "splitWidthHelp", null, "number") +
           toggle("quote_selection", "quoteSelection", "quoteSelectionHelp") +
@@ -7175,9 +7192,12 @@
           });
           break;
         }
-        case "message-regenerate":
-          showSession(await engineRpc("regenerate", { id: state.current.id, model: state.model, permission_mode: state.permission }));
+        case "message-regenerate": {
+          const { id } = state.current;
+          if (!await mayAnswerAgain() || state.current?.id !== id) break;
+          showSession(await engineRpc("regenerate", { id, model: state.model, permission_mode: state.permission }));
           break;
+        }
         case "variant":
           showSession(await engineRpc("variant", { id: state.current.id, message_id: button.dataset.id, index: Number(button.dataset.to) }));
           break;
