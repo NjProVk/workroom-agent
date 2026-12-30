@@ -979,7 +979,10 @@ def test_every_letter_grows_with_the_text_size():
 
 
 def rounds(page, name):  # noqa: F811
-    """Both ways round the window on top until its first stop comes again: the stops, by their place in the window."""
+    """Both ways round the window on top until its first stop comes again: the stops, by their place in the window. Not before the window
+    has what it shows: what comes in while Tab is pressed draws it anew, and its first field gets the focus."""
+    page.evaluate("""() => new Promise((done) => { let timer; const later = () => { clearTimeout(timer); timer = setTimeout(() => { watch.disconnect(); done(); }, 300); };
+      const watch = new MutationObserver(later); watch.observe(document.querySelector('#modal-root'), { subtree: true, childList: true }); later(); })""")
     ways = {}
     page.evaluate("() => { window.stops = []; }")
     for key in ("Tab", "Shift+Tab"):
@@ -1002,11 +1005,17 @@ def rounds(page, name):  # noqa: F811
     return len(ways["Tab"])
 
 
+# What stands in a window once the app has answered.
+SHOWS = {"notebook": "#memory-panel .memory-card", "schemes-open": ".schemes-modal #scheme-task", "settings": "#settings-main h3"}
+
+
 def test_every_window_keeps_the_keyboard_both_ways(page):  # noqa: F811
     for name in ("F1", "Control+K", "Control+Shift+P", "workspace-edit", "trash", "bookmarks-open", "notebook", "schemes-open", "shown-open", "instructions", "import", "settings"):
         page.keyboard.press(name) if name[0].isupper() else page.locator(f'.sidebar [data-action="{name}"]').first.click()
         expect(page.locator("#modal-root .modal-overlay")).to_be_visible()
         page.wait_for_function("!!document.activeElement?.closest('#modal-root')")
+        if name in SHOWS:
+            expect(page.locator(SHOWS[name]).first).to_be_visible()
         rounds(page, name)
         page.keyboard.press("Escape")
         expect(page.locator("#modal-root .modal-overlay")).to_have_count(0)
