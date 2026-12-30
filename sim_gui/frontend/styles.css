@@ -3569,6 +3569,23 @@ details:not([open])::details-content {
   padding: 4px;
   box-shadow: var(--shadow);
 }
+/* A tooltip that the page draws, where the system has no letters for it (letters.js). */
+.letters-tip {
+  position: fixed;
+  inset: auto;
+  max-width: min(340px, calc(90vw / var(--ui-zoom, 1)));
+  margin: 0;
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--ink);
+  font: calc(12px * var(--text-scale, 1)) / calc(1.45 * var(--line-scale, 1)) var(--font-ui);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  box-shadow: var(--shadow);
+  pointer-events: none;
+}
 /* A choice that says what it means, apart from the plain ones above it. */
 .inline-select-menu .inline-select-noted {
   max-width: 290px;

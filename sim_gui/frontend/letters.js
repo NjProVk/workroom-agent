@@ -58,5 +58,43 @@ window.Letters = (function letters() {
   });
   const written = once(async (names) => (await Promise.all(names.split(" ").filter(Boolean).map(read))).join("\n"));
   const inside = (text) => written(brought.filter((name) => ranges[name].test(text)).join(" "));
+
+  /* A tooltip is drawn by the system itself, with its own letters. Here the page draws those that it cannot: the words are taken from the button
+     while the pointer is over it, or both would be seen, and given back the moment it leaves. After a press there is none until then. */
+  function tips() {
+    const tip = Object.assign(document.createElement("div"), { className: "letters-tip", popover: "manual", ariaHidden: "true" });
+    let over = null, words = "", timer = 0, pressed = null;
+    function end() {
+      clearTimeout(timer);
+      tip.remove();
+      if (over && !over.title) over.title = words;
+      over = null;
+    }
+    function show(x, y) {
+      tip.textContent = words;
+      document.body.append(tip);
+      tip.showPopover();
+      const { page } = window.UiZoom, below = page(y) + 20;
+      tip.style.left = Math.max(8, Math.min(page(x), page(innerWidth) - tip.offsetWidth - 8)) + "px";
+      tip.style.top = (below + tip.offsetHeight + 8 < page(innerHeight) ? below : page(y) - tip.offsetHeight - 8) + "px";
+    }
+    addEventListener("pointermove", ({ target, clientX, clientY }) => {
+      const node = target.closest?.("[title]");
+      if (node !== pressed) pressed = null;
+      if (node !== over) {
+        end();
+        if (pressed || !node || !brought.some((name) => ranges[name].test(node.title))) return;
+        [over, words] = [node, node.title];
+        node.title = "";
+      }
+      if (!over || tip.isConnected) return;
+      clearTimeout(timer);
+      timer = setTimeout(show, 500, clientX, clientY);
+    });
+    addEventListener("pointerdown", ({ target }) => { end(); pressed = target.closest?.("[title]"); }, true);
+    for (const name of ["keydown", "wheel", "blur"]) addEventListener(name, end, true);
+    document.documentElement.addEventListener("pointerleave", end);
+  }
+  if (brought.length) tips();
   return { FAMILY, SCRIPTS, missing, brought, inside };
 })();

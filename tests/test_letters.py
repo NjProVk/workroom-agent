@@ -67,7 +67,7 @@ def bare(tmp_path):
 
 
 def drawn_by(page, selector):  # noqa: F811
-    """Whether each of these is drawn by a font of the page alone."""
+    """What draws each of these: {True} the page's own fonts, {False} those of the system, both when it has Latin words or spaces too."""
     asked = page.context.new_cdp_session(page)
     asked.send("DOM.enable")
     asked.send("CSS.enable")
@@ -75,7 +75,7 @@ def drawn_by(page, selector):  # noqa: F811
     nodes = asked.send("DOM.querySelectorAll", {"nodeId": root, "selector": selector})["nodeIds"]
     told = [asked.send("CSS.getPlatformFontsForNode", {"nodeId": node})["fonts"] for node in nodes]
     asked.detach()
-    return [bool(fonts) and all(font["isCustomFont"] for font in fonts) for fonts in told]
+    return [{font["isCustomFont"] for font in fonts} for fonts in told]
 
 
 def until(page, check):  # noqa: F811
@@ -92,13 +92,13 @@ def test_the_first_screen_names_every_language_in_its_letters(bare):
     bare.reload()
     bare.wait_for_selector(".setup-languages")
     for language in ("ar", "bn", "hi", "ko", "ur", "zh"):
-        assert until(bare, lambda: drawn_by(bare, f'.setup-languages [data-code="{language}"]') == [True]), language
-    assert drawn_by(bare, '.setup-languages [data-code="de"]') == [False]
+        assert until(bare, lambda: drawn_by(bare, f'.setup-languages [data-code="{language}"]') == [{True}]), language
+    assert drawn_by(bare, '.setup-languages [data-code="de"]') == [{False}]
     # A line of names is as high as the others: the fonts themselves ask for more.
     heights = bare.evaluate("[...document.querySelectorAll('.setup-languages button')].map((button) => button.offsetHeight)")
     assert max(heights) - min(heights) <= 1
     bare.locator('[data-action="setup-language"][data-code="hi"]').click()
-    assert until(bare, lambda: drawn_by(bare, '#setup-title ~ h3') == [True] * bare.locator("#setup-title ~ h3").count())
+    assert until(bare, lambda: drawn_by(bare, '#setup-title ~ h3') == [{True}] * bare.locator("#setup-title ~ h3").count())
 
 
 def test_the_letters_reach_the_frames_that_may_load_nothing(bare):
@@ -127,3 +127,37 @@ def test_an_original_is_the_one_that_was_published(tmp_path, capsys):
     assert tool.main(tmp_path) == 1
     assert "another file than the one published at https://github.com/google/fonts/raw/" in capsys.readouterr().out
     assert all(len(sha) == 64 for _, sha in tool.SOURCES.values())
+
+
+def test_a_tooltip_is_drawn_by_the_page_where_the_system_cannot(bare):
+    preload(bare, settings={"language": "ko", "ui_scale": 150})
+    bare.evaluate("() => { [...document.querySelectorAll('button[title]')].find((node) => /[가-힣]/.test(node.title) && node.checkVisibility()).id = 'titled'; }")
+    button, tip = bare.locator("#titled"), bare.locator(".letters-tip")
+    said = button.get_attribute("title")
+    box = button.bounding_box()
+    at = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    bare.mouse.move(at[0] - 1, at[1])
+    bare.mouse.move(*at)
+    playwright.expect(tip).to_have_text(said)
+    assert until(bare, lambda: True in drawn_by(bare, ".letters-tip")[0])
+    assert button.get_attribute("title") == "", "the system would draw its own beside it"
+    # Beside the pointer and whole in the window, at any scale of the interface.
+    seen, wide = tip.bounding_box(), bare.evaluate("innerWidth")
+    assert 0 < seen["y"] - at[1] < 60 and seen["x"] >= 0 and seen["x"] + seen["width"] <= wide
+    bare.mouse.move(wide / 2, 500)
+    playwright.expect(tip).to_have_count(0)
+    assert button.get_attribute("title") == said
+    # A press ends it, and it does not come back while the pointer rests on what was pressed.
+    bare.mouse.move(*at)
+    playwright.expect(tip).to_have_count(1)
+    bare.mouse.down()
+    bare.mouse.up()
+    bare.mouse.move(at[0] + 1, at[1])
+    bare.wait_for_timeout(800)
+    assert tip.count() == 0 and button.get_attribute("title")
+    # What the system can draw is left to it.
+    bare.mouse.move(wide / 2, 500)
+    button.evaluate("(node) => { node.title = 'Ctrl+E'; }")
+    bare.mouse.move(*at)
+    bare.wait_for_timeout(800)
+    assert tip.count() == 0 and button.get_attribute("title") == "Ctrl+E"
