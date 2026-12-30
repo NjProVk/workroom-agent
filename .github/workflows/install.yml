@@ -56,7 +56,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libfontconfig1 libdbus-1-3 xvfb
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libfontconfig1 libdbus-1-3 xvfb desktop-file-utils
       - run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} python packaging/install/try_package.py ${{ matrix.by }} ${{ inputs.built && 'dist/pypi' || 'workroom' }}
         env:
           PYTHONUTF8: "1"
@@ -106,6 +106,13 @@ jobs:
           "compiled files: $before, new ones after the first start: $($new.Count)"
           $new | Select-Object -First 5 -ExpandProperty FullName
           if ($new.Count) { exit 1 }
+      - name: The window of its own is drawn, for a computer without Chrome and Edge
+        shell: pwsh
+        run: |
+          $folder = "$env:LOCALAPPDATA\Programs\Workroom Agent"
+          & "$folder\runtime\python\python.exe" -E -s "$folder\app\main.py" --smoke-test "$env:RUNNER_TEMP\shown" --data-dir "$env:RUNNER_TEMP\data" | Out-Host
+          $seen = Get-Content -Raw "$env:RUNNER_TEMP\shown\smoke.json" | ConvertFrom-Json
+          if (-not $seen.ui.ready) { $seen.ui | Format-List; throw 'It is not there' }
       - name: Taken away while the app of that terminal is still there
         shell: pwsh
         run: |
@@ -154,6 +161,10 @@ jobs:
           "$HOME/.local/bin/workroom" --version
           echo "marks on it: $(xattr "/Applications/Workroom Agent.app" | tr '\n' ' ')"
           if xattr "/Applications/Workroom Agent.app" | grep -q com.apple.quarantine; then echo "it is in quarantine"; exit 1; fi
+      - name: The window of its own is drawn, for a Mac without Chrome
+        run: |
+          "/Applications/Workroom Agent.app/Contents/MacOS/Workroom Agent" --smoke-test "$RUNNER_TEMP/shown" --data-dir "$RUNNER_TEMP/data"
+          grep -q '"ready": true' "$RUNNER_TEMP/shown/smoke.json" || { head -c 900 "$RUNNER_TEMP/shown/smoke.json"; exit 1; }
       - name: Opened, and not touched while it is open
         run: |
           app="/Applications/Workroom Agent.app"
@@ -166,6 +177,13 @@ jobs:
           "$HOME/.local/bin/workroom" chats
       - name: Its signature is whole after it has been used
         run: codesign --verify --deep --strict --verbose=2 "/Applications/Workroom Agent.app"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: shown-${{ matrix.os }}
+          path: ${{ runner.temp }}/shown
+          if-no-files-found: ignore
+          retention-days: 5
       - name: Taken away, once the app of that terminal has gone
         run: |
           curl -fsSL "$WORKROOM_RELEASES/latest/download/install.sh" | sh -s -- --uninstall
@@ -259,6 +277,10 @@ jobs:
       - name: The published image
         if: ${{ !inputs.built }}
         run: docker pull ghcr.io/njprovk/workroom-agent && docker tag ghcr.io/njprovk/workroom-agent workroom-agent
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --quiet playwright
       - name: The engine answers in it
         run: |
           docker images workroom-agent
@@ -266,3 +288,11 @@ jobs:
           docker run --rm -v "$PWD/packaging:/packaging:ro" --entrypoint python workroom-agent /packaging/smoke.py --installed --no-screen
       - name: A task for a model server of this computer, and the chat is there the next time
         run: bash packaging/docker/try_container.sh
+      - name: Its page, as the browser has shown it
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shown-container-${{ matrix.os }}
+          path: page.png
+          if-no-files-found: ignore
+          retention-days: 5

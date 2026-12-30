@@ -301,8 +301,18 @@ def install_packages(python: Path, engine: Path, work: Path):
     lock = lock_module()
     locked = lock.lock_path("bundle", target())
     step(f"Installing the bundled Python's packages ({locked.name})")
-    run_bundled(python, "-m", "pip", "install", "--disable-pip-version-check", "--no-warn-script-location",
+    run_bundled(python, *pip(), "install", "--disable-pip-version-check", "--no-warn-script-location",
                 "--no-cache-dir", "--no-compile", *LOCKED, "-r", str(locked), check=True)
+
+
+# pip takes the files for the system it runs on, and the build machine's macOS is newer than the oldest one a build is for: numpy came
+# in the kind that needs 14, though there is one for older ones.
+OLDER_MACOS = "import platform, runpy, sys; seen = platform.mac_ver(); platform.mac_ver = lambda *_: ({!r}, *seen[1:]); sys.argv[0] = 'pip'; " \
+              "runpy.run_module('pip', run_name='__main__', alter_sys=True)"
+
+
+def pip() -> list[str]:
+    return ["-c", OLDER_MACOS.format(lock_module().MACOS)] if target().startswith("macos") else ["-m", "pip"]
 
 
 def install_mcp_packages(python: Path, app: Path):
@@ -317,7 +327,7 @@ def install_mcp_packages(python: Path, app: Path):
         lock = lock_module()
         locked = lock.lock_path(f"mcp-{name}", target())
         step(f"Installing {name}'s own packages ({locked.name})")
-        run_bundled(python, "-m", "pip", "install", "--disable-pip-version-check", "--no-warn-script-location",
+        run_bundled(python, *pip(), "install", "--disable-pip-version-check", "--no-warn-script-location",
                     "--no-cache-dir", "--no-compile", *LOCKED, "--target", str(server / "packages"), "-r",
                     str(locked), check=True)
 
@@ -346,6 +356,26 @@ QT_PLUGINS = {"multimedia", "sensors", "geoservices", "sceneparsers", "assetimpo
               "designer", "canbus", "virtualkeyboard"}
 FFMPEG = ("avcodec", "avformat", "avutil", "swresample", "swscale", "libavcodec", "libavformat", "libavutil",
           "libswresample", "libswscale")
+
+
+def one_half(root: Path, where: str) -> int:
+    """macOS: many a package brings its programs for Intel and for Apple silicon in one file. A build is for one of them, and Qt with both
+    halves made it twice as large."""
+    ours, freed = "arm64" if where.endswith("arm64") else "x86_64", 0
+    for path in root.rglob("*"):
+        if path.is_symlink() or not path.is_file():
+            continue
+        with path.open("rb") as file:
+            if file.read(4) != b"\xca\xfe\xba\xbe":  # the mark of a file with more halves than one
+                continue
+        both, half = path.stat(), path.with_name(path.name + ".half")
+        if subprocess.run(["lipo", str(path), "-thin", ours, "-output", str(half)], capture_output=True).returncode:
+            half.unlink(missing_ok=True)  # it has none of its own for this processor
+            continue
+        half.chmod(stat.S_IMODE(both.st_mode))
+        half.replace(path)
+        freed += both.st_size - path.stat().st_size
+    return freed
 
 
 def prune_qt(site: Path) -> int:
@@ -526,7 +556,7 @@ def macos(stage: Path, out: Path, icons: dict, made: list, where: str):
     # hdiutil sometimes finds the folder still held by the system (Spotlight, a scan) and stops
     # with "Resource busy"; a little later the same command goes through.
     for attempt in range(5):
-        done = subprocess.run(["hdiutil", "create", "-volname", NAME, "-srcfolder", str(stage / "dmg"), "-ov", "-format", "UDZO",
+        done = subprocess.run(["hdiutil", "create", "-volname", NAME, "-srcfolder", str(stage / "dmg"), "-ov", "-format", "ULMO",
                                str(image)], capture_output=True, text=True)
         if done.returncode == 0:
             break
@@ -683,6 +713,8 @@ def full(args) -> list[Path]:
     install_mcp_packages(python, root / "app")
     site = next(runtime.rglob("site-packages"))
     step(f"Left out of Qt what the app never loads: {prune_qt(site) / 1e6:.0f} MB")
+    if where.startswith("macos"):
+        step(f"Left out the halves for the other processor: {one_half(root, where) / 1e6:.0f} MB")
     compile_bytecode(python, site.parent, root)
     bundle_marker(root / "app", "portable", where)  # it tells the app that this Python is its own; each kind below writes its name
     smoke(python, root)

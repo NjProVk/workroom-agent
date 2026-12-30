@@ -115,6 +115,38 @@ def test_pip_writes_no_bytecode_that_names_the_build_folder():
     assert order == sorted(order)
 
 
+def test_pip_takes_the_files_for_the_oldest_mac_the_build_is_for(monkeypatch):
+    bundle = build_bundle()
+    monkeypatch.setattr(bundle, "target", lambda: "linux-x64")
+    assert bundle.pip() == ["-m", "pip"]
+    monkeypatch.setattr(bundle, "target", lambda: "macos-arm64")
+    # Run for real, on whatever system this is: a pip that finds a newer Mac around it.
+    before = "import platform; platform.mac_ver = lambda *_: ('27.1', ('', '', ''), 'arm64'); "
+    asks = bundle.pip()[1].replace("sys.argv[0] = 'pip'; runpy.run_module('pip', run_name='__main__', alter_sys=True)",
+                                   "from pip._vendor.packaging.tags import mac_platforms; print(*list(mac_platforms())[:3])")
+    said = subprocess.run([sys.executable, "-c", before + asks], capture_output=True, text=True, timeout=60)
+    assert said.stdout.split()[0] == "macosx_13_0_arm64", said.stderr
+    said = subprocess.run([sys.executable, *bundle.pip(), "--version"], capture_output=True, text=True, timeout=60)
+    assert said.returncode == 0 and said.stdout.startswith("pip "), said.stderr
+
+
+def test_a_build_for_a_mac_has_the_half_for_its_processor(tmp_path, monkeypatch):
+    bundle = build_bundle()
+    both, one, text = (tmp_path / "Qt" / name for name in ("QtCore", "sip.so", "notes.txt"))
+    for path, data in ((both, b"\xca\xfe\xba\xbe" + b"\0" * 96), (one, b"\xcf\xfa\xed\xfe" + b"\0" * 46), (text, b"x")):
+        write(path, "")
+        path.write_bytes(data)
+    asked = []
+
+    def lipo(command, **_more):
+        asked.append(command[:4])
+        Path(command[-1]).write_bytes(b"\xcf\xfa\xed\xfe" + b"\0" * 46)
+        return subprocess.CompletedProcess(command, 0)
+    monkeypatch.setattr(bundle.subprocess, "run", lipo)
+    assert bundle.one_half(tmp_path, "macos-arm64") == 50 and asked == [["lipo", str(both), "-thin", "arm64"]]
+    assert both.stat().st_size == 50 and sorted(path.name for path in both.parent.iterdir()) == ["QtCore", "notes.txt", "sip.so"]
+
+
 def test_the_oldest_system_is_the_one_every_package_runs_on(tmp_path, monkeypatch):
     """README said macOS 11, and Qt had needed 13 for a year: the app did not open on the two in between."""
     bundle = build_bundle()

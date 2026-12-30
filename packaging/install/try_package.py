@@ -98,6 +98,10 @@ def main(by: str, what: str) -> int:
     said = run(own / PYTHON, "-c", "from agent_sim.core import own_files as o; print(o.installer(), '|', o.upgrade())", cwd=project)
     if said.split(" | ")[0] != by or not said.split(" | ")[1]:
         raise SystemExit(f"it takes itself for another copy: {said}")
+    if sys.platform.startswith("linux"):
+        entry = run(own / PYTHON, "-c", "from PySide6.QtWidgets import QApplication; a = QApplication([]); from sim_gui.app import app_icon; "
+                    "from sim_gui.services import shortcut; print(shortcut.make_menu_entry(app_icon())[0])", cwd=project)
+        run("desktop-file-validate", entry)
     run(workroom, "chats", cwd=project)  # it starts the app without a window
     run(agent, "--quit")
 

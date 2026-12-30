@@ -22,11 +22,12 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/* \
  && git config --system --add safe.directory '*'
 
-COPY dist/pypi/workroom-[0-9]*.whl /tmp/
+COPY dist/pypi/workroom-[0-9]*.whl packaging/docker/slim_qt.py /tmp/
 # The internet for the agent comes with its packages; the browser and the screen have nothing to work on here.
 RUN pip install --no-cache-dir --root-user-action=ignore /tmp/workroom-*.whl \
+ && python /tmp/slim_qt.py \
  && python -m agent_sim.core.server_packages network \
- && rm /tmp/workroom-*.whl
+ && rm /tmp/workroom-*.whl /tmp/slim_qt.py
 
 COPY --chmod=755 packaging/docker/workroom-container /usr/local/bin/
 ENV WORKROOM_CONTAINER=1 \

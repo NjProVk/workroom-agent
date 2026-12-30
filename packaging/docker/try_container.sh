@@ -10,7 +10,7 @@ import smoke
 ThreadingHTTPServer(("0.0.0.0", 8080), smoke.Model).serve_forever()
 END
 server=$!
-trap 'kill $server; docker rm -f shown >/dev/null 2>&1 || true' EXIT
+trap 'kill $server; docker logs shown 2>/dev/null | tail -30; docker rm -f shown >/dev/null 2>&1 || true' EXIT
 sleep 2
 shop="$(mktemp -d)"
 chmod 777 "$shop"
@@ -40,6 +40,9 @@ grep -qi "workroom" page.html
 docker logs shown | tee shown.txt
 grep -q "http://127.0.0.1:8770/#" shown.txt
 if grep -q "ssh -L" shown.txt; then echo "it speaks of SSH"; exit 1; fi
+if command -v google-chrome >/dev/null; then  # GitHub's ARM machines have none
+  python3 packaging/docker/see_page.py "$(grep -o "http://127.0.0.1:8770/#[^ ]*" shown.txt | head -1)" "Say hello" page.png
+fi
 began=$(date +%s)
 docker stop -t 30 shown >/dev/null
 echo "ended in $(( $(date +%s) - began )) s, code $(docker inspect -f '{{.State.ExitCode}}' shown)"

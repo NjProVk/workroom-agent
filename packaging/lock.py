@@ -21,6 +21,7 @@ something, or was put there by somebody who had stolen a name, is mostly found a
 from __future__ import annotations
 
 import hashlib
+import os
 import shutil
 import subprocess
 import sys
@@ -41,6 +42,7 @@ PLATFORMS = {
     "macos-x64": "x86_64-apple-darwin",
     "linux-x64": "x86_64-manylinux_2_35",
 }
+MACOS = "13.0"  # the oldest one the builds are for: uv looks for versions that run on it, and pip takes their files for it (build_bundle.py)
 # The MCP servers with packages of their own (scripts/vendor_mcp.py), and the systems they come on.
 SERVERS = {
     "network": tuple(PLATFORMS),
@@ -147,7 +149,7 @@ def write(newest: bool = False, only: str = "") -> None:
                     kind = ["--generate-hashes", "--python-version", PYTHON, "--python-platform", PLATFORMS[where]]
                 # Run beside the input, so "# via" lines name it alone, never a temporary folder's path.
                 subprocess.run([uv, "pip", "compile", source.name, "--quiet", "--no-header", "--only-binary", ":all:", *until(newest, datetime.now(timezone.utc)),
-                                *kind, "-o", str(result)], check=True, cwd=temporary)
+                                *kind, "-o", str(result)], check=True, cwd=temporary, env={**os.environ, "MACOSX_DEPLOYMENT_TARGET": MACOS})
                 body = result.read_text(encoding="utf-8").replace("\r\n", "\n")
                 lock_path(what, where).write_bytes((header(what, where, requirements) + body).encode("utf-8"))
                 print(f"{lock_path(what, where).relative_to(GUI).as_posix()}: "
