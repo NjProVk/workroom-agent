@@ -18,7 +18,7 @@ su someone -c 'set -e; cd
   /opt/workroom-agent/runtime/python/bin/python3 -I -B /tmp/packaging/smoke.py --root /opt/workroom-agent
   workroom chats
   workroom-agent --quit
-  QT_QPA_PLATFORM=offscreen QTWEBENGINE_DISABLE_SANDBOX=1 workroom-agent --smoke-test /tmp/shown --data-dir /tmp/data >/tmp/log 2>&1 || { tail -20 /tmp/log; exit 1; }
+  QT_QPA_PLATFORM=offscreen QTWEBENGINE_DISABLE_SANDBOX=1 timeout 120 workroom-agent --smoke-test /tmp/shown --data-dir /tmp/data >/tmp/log 2>&1 || { tail -20 /tmp/log; exit 1; }
   grep -q "\"ready\": true" /tmp/shown/smoke.json || { head -c 900 /tmp/shown/smoke.json; tail -20 /tmp/log; exit 1; }'
 
 workroom --version # by root, who may write there

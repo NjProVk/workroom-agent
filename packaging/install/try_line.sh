@@ -40,7 +40,7 @@ missing="$(find "$qt/lib" "$qt/libexec" "$qt/plugins/platforms" -type f \( -name
 [ -z "$missing" ] || { echo "$missing"; exit 1; }
 
 echo "== the window, drawn"
-QT_QPA_PLATFORM=offscreen QTWEBENGINE_DISABLE_SANDBOX=1 "$app/workroom-agent" --smoke-test /tmp/shown --data-dir /tmp/data >/tmp/log 2>&1 || { tail -20 /tmp/log; exit 1; }
+QT_QPA_PLATFORM=offscreen QTWEBENGINE_DISABLE_SANDBOX=1 timeout 120 "$app/workroom-agent" --smoke-test /tmp/shown --data-dir /tmp/data >/tmp/log 2>&1 || { tail -20 /tmp/log; exit 1; }
 grep -q '"ready": true' /tmp/shown/smoke.json || { head -c 900 /tmp/shown/smoke.json; tail -20 /tmp/log; exit 1; }
 ls -la /tmp/shown
 
