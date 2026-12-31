@@ -6,7 +6,21 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-31
+
+One line installs the app on any system, and on a Mac it runs as it should. The main things:
+
+- **Installed with one line** in a terminal on Windows, macOS or Linux; also from PyPI, as a `.deb`, or in a container.
+- **On a Mac** voice input gets its microphone, and with Apple silicon the app runs natively: every version before went through
+  Rosetta.
+- **The files of a project** have a tab of their own above the chat.
+- **Pictures, sounds, clips, tables and NumPy arrays** are shown for what they are, in the changes and in the files.
+- **“Answer again” asks first**, so that a chance press sends nothing.
+- **The console of a new chat** answers before the first message.
+
 ### Added
+
+#### Installing
 
 - **New ways to install, each of them one line in a terminal:**
   - on Windows, macOS and Linux a script takes the newest file for your system, checks it against the sums of the release and
@@ -19,8 +33,8 @@ All notable changes to Workroom Agent are listed here. The format follows
     or with `serve` the whole window in your browser, for Intel and ARM.
 - A copy that was installed by a command is told of a newer version with that very command, ready to copy.
 - On Linux too Settings → About puts the app into the applications menu.
-- Less to download: the build for a Mac has only what its own processor runs, and the Linux archive is a `.tar.xz`, a third
-  smaller.
+
+#### Files
 
 - **The files of a project in a tab above the chat**: its folders on the left, the open file beside them at full width. A file
   is found by a part of its name, the arrow keys walk the folders, and what the chat has made or changed is marked. The frame
@@ -30,27 +44,44 @@ All notable changes to Workroom Agent are listed here. The format follows
   GIF, a sound or a clip is there itself, and a changed one stands beside what it was. A `.csv` or `.tsv` is a table, its changed
   cells marked, with its text one press away; an `.svg` too has both. Of a NumPy array the shape and type are told, and one that
   is a picture is drawn. They used to be “Binary or oversized file, +0 lines”.
+
+#### In the chat
+
 - “Answer again” asks first, so that a chance press sends no request. The window says which model will answer and whether the
   answer there is stays; “Don't ask again” in it, or Settings → Appearance, switches the question off.
 
-### Fixed
+### Changed
 
-- **On a Mac with Apple silicon the app ran in translation, as one made for Intel**, and so did its browser and whatever the agent
-  started. A Mac without Rosetta may have asked to install it first, and on macOS 26 the window did not come up at all when we tried
-  it. All of it now runs natively.
-- **Voice input on a Mac got no microphone** when the app was opened from Launchpad, Finder or the Dock: macOS was not told why the
-  app needs it, and refused without a word. It asks you now, in your language. For the same reason a program of the agent's that
-  asked for the microphone, the camera or Bluetooth was ended there.
-- Voice input works in the app's own window too, which opens where there is neither Chrome nor Edge.
-- On a Linux without the fonts for them (WSL, a server, a minimal installation) Hindi, Bengali, Korean and Chinese were empty boxes, in
-  the list of languages on the first screen and everywhere once chosen; so were some letters of Urdu, the emoji of an answer and signs
-  such as ✓ and ⚠. The app now has these letters with it and uses them only where the system has none.
+- Less to download: the build for a Mac has only what its own processor runs, and the Linux archive is a `.tar.xz`, a third
+  smaller.
 - **The first start after installing or updating a ready build is several times quicker.** On Windows Python compiled all the
   packages anew after each of them, and in the AppImage its own library at every start.
-- **The console of a new chat answers before the first message.** Only the first new chat's did: in every next one the
-  commands ran and nothing was seen of them, for what they said went to the console of the chat before. A chat without a project
-  has its console in the temporary folder it will work in, not in your home folder, so the agent finds what your commands
-  have made; and a first message taken back leaves the console as it was, to go with the corrected one.
+
+### Fixed
+
+#### On a Mac
+
+- **With Apple silicon the app ran through Rosetta, as one made for Intel**, and so did its browser and whatever the agent started.
+  A Mac without Rosetta may have asked to install it first, and on macOS 26 the window did not come up at all when we tried it.
+  All of it now runs natively.
+- **Voice input got no microphone** when the app was opened from Launchpad, Finder or the Dock: macOS was not told why the app needs
+  it, and refused without a word. It asks you now, in your language. For the same reason a program of the agent's that asked for
+  the microphone, the camera or Bluetooth was ended there.
+- An app that stands in the `Applications` folder of one user spoiled itself when it was asked for a shortcut. The installed app
+  is found by Launchpad as it is, and does not offer one any more.
+- The README said macOS 11, and the app needs 13: a Mac that is older says so itself now. On 13 the document base works too.
+
+#### On Linux
+
+- Without the fonts for them (WSL, a server, a minimal installation) Hindi, Bengali, Korean and Chinese were empty boxes, in the
+  list of languages on the first screen and everywhere once chosen; so were some letters of Urdu, the emoji of an answer and signs
+  such as ✓ and ⚠. The app now has these letters with it and uses them only where the system has none.
+- A missing library is named with the command for that very system: Fedora, Arch and openSUSE as well as Debian and Ubuntu. So is a
+  font: a bare Arch or openSUSE has none, and the app's own window opened there without a single letter.
+- `workroom-agent --quit` ends an app that a terminal has started also where no window can open.
+
+#### Files and changes
+
 - A press on a picture in the list of files answered in red and in English: “Binary file: open it in its associated application”.
   A text larger than 500 KB shows its beginning now, and a log in UTF-16, as PowerShell writes them, is text.
 - A file of the project that is no text can be attached: a picture goes as one, any other by its path for the agent to open. The
@@ -61,11 +92,17 @@ All notable changes to Workroom Agent are listed here. The format follows
   a line without a word; it goes much further now, and says how much of it is shown.
 - A folder with more than 500 files says how many more there are, and `10.jpg` comes after `2.jpg`.
 - In Arabic the size of a file had its unit before the number, as if one read “MB 1.5”.
+
+#### The console, voice and schemes
+
+- **The console of a new chat answers before the first message.** Only the first new chat's did: in every next one the
+  commands ran and nothing was seen of them, for what they said went to the console of the chat before. A chat without a project
+  has its console in the temporary folder it will work in, not in your home folder, so the agent finds what your commands
+  have made; and a first message taken back leaves the console as it was, to go with the corrected one.
+- Voice input works in the app's own window too, which opens where there is neither Chrome nor Edge.
+- With one of the fonts for easier reading the words on the lines of a scheme could lie over its blocks.
 - The first screen in a terminal began with “Nothing found. Try another word” for the moment until the servers were known.
-- The README said macOS 11, and the app needs 13: a Mac that is older says so itself now. On 13 the document base works too.
-- On Linux a missing library is named with the command for that very system: Fedora, Arch and openSUSE as well as Debian and
-  Ubuntu. So is a font: a bare Arch or openSUSE has none, and the app's own window opened there without a single letter.
-- `workroom-agent --quit` ends an app that a terminal has started also where no window can open.
+- On macOS and Linux, taking the command `workroom` away from one copy of the app took it from another copy as well.
 
 ## [0.13.0] - 2026-12-30
 
@@ -2012,7 +2049,8 @@ keeps closed files and secrets away from models. The main things:
 - First version in this repository: the desktop workspace for agents on your own GPU, with
   approvals, the turn timeline, changes and undo per turn, themes, extensions and the browser tab.
 
-[Unreleased]: https://github.com/NjProVk/workroom-agent/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/NjProVk/workroom-agent/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/NjProVk/workroom-agent/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/NjProVk/workroom-agent/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/NjProVk/workroom-agent/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/NjProVk/workroom-agent/compare/v0.11.0...v0.11.1
