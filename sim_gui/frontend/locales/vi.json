@@ -3830,6 +3830,8 @@
   "voiceNoMicrophone": "Mic không khả dụng",
   "voiceTooShort": "Bản ghi quá ngắn",
   "voiceNothing": "Không nhận dạng được nội dung",
+  "macMicrophone": "Bạn đang đọc tin nhắn bằng giọng nói, hoặc một chương trình do tác nhân khởi chạy xin quyền này.",
+  "macAsked": "Một chương trình do tác nhân khởi chạy xin quyền này.",
   "shortcutTerminal": "Bảng điều khiển cuộc trò chuyện",
   "commandSkills": "Xem các kỹ năng đã cài",
   "commandSkill": "Kỹ năng: hướng dẫn của nó được gửi kèm tin nhắn của bạn",

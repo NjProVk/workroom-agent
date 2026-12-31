@@ -3866,6 +3866,8 @@
   "voiceNoMicrophone": "O microfone está indisponível",
   "voiceTooShort": "A gravação é curta demais",
   "voiceNothing": "Nenhum texto reconhecido",
+  "macMicrophone": "Você está ditando uma mensagem, ou um programa iniciado pelo agente pede este acesso.",
+  "macAsked": "Um programa iniciado pelo agente pede este acesso.",
   "shortcutTerminal": "Console do chat",
   "commandSkills": "Ver as habilidades instaladas",
   "commandSkill": "Uma habilidade: as instruções dela vão com a sua mensagem",

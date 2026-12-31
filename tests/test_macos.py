@@ -31,6 +31,11 @@ def test_the_mac_app_launches_main_py_with_quoted_paths(tmp_path, monkeypatch):
     # A script, which macOS would run as an app of Intel's.
     assert info["LSArchitecturePriority"][0] == "arm64" and info["LSRequiresNativeExecution"] is True
     assert (contents / "Resources" / info["CFBundleIconFile"]).is_file()
+    # Why it asks for the microphone, in each language: without a word of it macOS refuses, and ends a program of the agent's that has asked.
+    said = {path.parent.stem: plistlib.loads(path.read_bytes()) for path in (contents / "Resources").glob("*.lproj/InfoPlist.strings")}
+    assert len(said) == 15 and {"en", "ru", "zh-Hans"} <= set(said) and "микрофон" not in said["ru"]["NSCameraUsageDescription"]
+    for asked in ("NSMicrophoneUsageDescription", "NSCameraUsageDescription", "NSBluetoothAlwaysUsageDescription"):
+        assert info[asked] == said["en"][asked] and all(words[asked] for words in said.values())
     launcher = (contents / "MacOS" / "workroom-agent").read_text(encoding="utf-8")
     assert launcher.startswith("#!/bin/sh")
     # A folder name with a space and a quote stays one argument.

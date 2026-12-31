@@ -3851,6 +3851,8 @@
   "voiceNoMicrophone": "Mikrofon nicht verfügbar",
   "voiceTooShort": "Aufnahme zu kurz",
   "voiceNothing": "Nichts erkannt",
+  "macMicrophone": "Sie diktieren eine Nachricht, oder ein vom Agenten gestartetes Programm fragt danach.",
+  "macAsked": "Ein vom Agenten gestartetes Programm fragt danach.",
   "shortcutTerminal": "Chatkonsole",
   "commandSkills": "Installierte Skills anzeigen",
   "commandSkill": "Ein Skill: seine Anweisungen gehen mit Ihrer Nachricht mit",

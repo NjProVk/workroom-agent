@@ -8,6 +8,7 @@ through the environment, never inside the script, so no name can change what it 
 """
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 import plistlib
@@ -81,6 +82,23 @@ def mac_python() -> Path:
     raise ValueError("Python was not found in .venv: run ./setup.sh first")
 
 
+# What macOS asks its user in the app's name: for the app itself, and for all that it has started, its browser and the programs of the agent.
+# Where the app gives no reason, the page gets no microphone and is told nothing, and a program that asks is ended.
+MAC_ASKS = {"NSMicrophoneUsageDescription": "macMicrophone", "NSCameraUsageDescription": "macAsked", "NSBluetoothAlwaysUsageDescription": "macAsked"}
+
+
+def mac_reasons(resources: Path) -> dict:
+    """Puts the reasons into the Resources of an app, in every language of the interface; gives back what its Info.plist has of them."""
+    said = {}
+    for path in sorted((Path(__file__).parents[1] / "frontend" / "locales").glob("*.json")):
+        words = json.loads(path.read_text(encoding="utf-8"))
+        said[path.stem] = {asked: words[key] for asked, key in MAC_ASKS.items()}
+        folder = resources / f"{'zh-Hans' if path.stem == 'zh' else path.stem}.lproj"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "InfoPlist.strings").write_bytes(plistlib.dumps(said[path.stem], fmt=plistlib.FMT_BINARY))
+    return {"CFBundleDevelopmentRegion": "en", **said["en"]}
+
+
 def make_mac_app(icon, folder: Path | None = None) -> list[str]:
     """~/Applications/Workroom Agent.app: a launcher script, its Info.plist and the app's icon."""
     bundle = (folder or Path.home() / "Applications") / "Workroom Agent.app"
@@ -92,7 +110,7 @@ def make_mac_app(icon, folder: Path | None = None) -> list[str]:
     launcher.chmod(0o755)
     info = {"CFBundleName": "Workroom Agent", "CFBundleDisplayName": "Workroom Agent", "CFBundleExecutable": "workroom-agent",
             "CFBundleIdentifier": "app.workroom.agent", "CFBundlePackageType": "APPL", "CFBundleShortVersionString": VERSION,
-            "LSMinimumSystemVersion": "11.0", "NSHighResolutionCapable": True,
+            "LSMinimumSystemVersion": "13.0", "NSHighResolutionCapable": True, **mac_reasons(contents / "Resources"),
             # A script has no architecture. Without these a Mac with Apple silicon takes the app for one of Intel's, and runs it, its browser and
             # whatever the agent starts in translation (Rosetta).
             "LSArchitecturePriority": ["arm64", "x86_64"], "LSRequiresNativeExecution": True}

@@ -179,6 +179,7 @@ jobs:
           "$HOME/.local/bin/workroom" --version
           echo "marks on it: $(xattr "/Applications/Workroom Agent.app" | tr '\n' ' ')"
           if xattr "/Applications/Workroom Agent.app" | grep -q com.apple.quarantine; then echo "it is in quarantine"; exit 1; fi
+          plutil -extract NSMicrophoneUsageDescription raw "/Applications/Workroom Agent.app/Contents/Info.plist" # without it nobody can dictate
       - name: The window of its own is drawn, for a Mac without Chrome
         run: |
           "/Applications/Workroom Agent.app/Contents/MacOS/Workroom Agent" --smoke-test "$RUNNER_TEMP/shown" --data-dir "$RUNNER_TEMP/data"

@@ -3830,6 +3830,8 @@
   "voiceNoMicrophone": "마이크를 사용할 수 없습니다",
   "voiceTooShort": "녹음이 너무 짧습니다",
   "voiceNothing": "인식된 내용이 없습니다",
+  "macMicrophone": "메시지를 음성으로 입력하거나, 에이전트가 시작한 프로그램이 이 권한을 요청합니다.",
+  "macAsked": "에이전트가 시작한 프로그램이 이 권한을 요청합니다.",
   "shortcutTerminal": "채팅 콘솔",
   "commandSkills": "설치된 스킬 보기",
   "commandSkill": "스킬: 지침이 메시지와 함께 전달됩니다",

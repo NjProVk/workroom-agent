@@ -3782,6 +3782,8 @@
   "voiceNoMicrophone": "The microphone is not available",
   "voiceTooShort": "The recording is too short",
   "voiceNothing": "Nothing was recognised",
+  "macMicrophone": "You are dictating a message, or a program that the agent has started asks for it.",
+  "macAsked": "A program that the agent has started asks for it.",
   "shortcutTerminal": "The chat's console",
   "commandSkills": "List the installed skills",
   "commandSkill": "A skill: its instructions go with your message",

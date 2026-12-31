@@ -570,8 +570,10 @@ def macos(stage: Path, out: Path, icons: dict, made: list, where: str):
         subprocess.run(["iconutil", "-c", "icns", str(icons["iconset"]), "-o", str(resources / "icon.icns")], check=True)
         icon_file = "icon.icns"
     import plistlib
+    sys.path.insert(0, str(GUI))
+    from sim_gui.services.shortcut import mac_reasons
     with (contents / "Info.plist").open("wb") as handle:
-        plistlib.dump({"CFBundleName": NAME, "CFBundleDisplayName": NAME, "CFBundleExecutable": NAME,
+        plistlib.dump({**mac_reasons(resources), "CFBundleName": NAME, "CFBundleDisplayName": NAME, "CFBundleExecutable": NAME,
                        "CFBundleIdentifier": "dev.workroomagent.app", "CFBundlePackageType": "APPL",
                        "CFBundleShortVersionString": v, "CFBundleVersion": v, "CFBundleIconFile": icon_file,
                        "LSMinimumSystemVersion": "{}.{}".format(*oldest), "NSHighResolutionCapable": True}, handle)

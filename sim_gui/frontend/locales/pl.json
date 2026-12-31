@@ -3893,6 +3893,8 @@
   "voiceNoMicrophone": "Mikrofon niedostępny",
   "voiceTooShort": "Nagranie za krótkie",
   "voiceNothing": "Nic nie rozpoznano",
+  "macMicrophone": "Dyktujesz wiadomość albo o dostęp prosi program uruchomiony przez agenta.",
+  "macAsked": "O dostęp prosi program uruchomiony przez agenta.",
   "shortcutTerminal": "Konsola czatu",
   "commandSkills": "Pokaż zainstalowane umiejętności",
   "commandSkill": "Umiejętność: jej instrukcje trafią razem z wiadomością",

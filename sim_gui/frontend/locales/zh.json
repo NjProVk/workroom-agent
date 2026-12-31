@@ -3830,6 +3830,8 @@
   "voiceNoMicrophone": "麦克风不可用",
   "voiceTooShort": "录音太短",
   "voiceNothing": "未识别到内容",
+  "macMicrophone": "正在口述消息，或者由智能体启动的程序请求此权限。",
+  "macAsked": "由智能体启动的程序请求此权限。",
   "shortcutTerminal": "聊天控制台",
   "commandSkills": "查看已安装的技能",
   "commandSkill": "技能：其说明会随你的消息一起发送",
