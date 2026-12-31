@@ -13,6 +13,8 @@ All notable changes to Workroom Agent are listed here. The format follows
   devices' server was up, and the right one after that. It names the right one from the first request.
 - **A second question from the screen into the same chat** cost as much as the whole chat once it had been opened in the window. It goes on
   with the same few tools now, which answer sooner; writing in the chat itself gives it all the others.
+- “cache 0 · anew 30K” beside an answer: the first number was of its first request alone, the second of all of them. Both are of the
+  whole answer now, and the first request stands in the tooltip.
 - An MCP server of your own that tells the model the folder of the project was taken for one whose tools had been swapped, in every
   other project: its description was held back, with a warning.
 

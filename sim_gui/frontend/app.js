@@ -649,8 +649,10 @@
     if (!cache || state.settings.show_cache_stats === false) return "";
     const warn = (cache.lost || 0) >= (Number(state.settings.cache_warn_tokens) || 8000);
     const cause = t("cacheCause_" + (cache.cause || "evicted"));
-    const lines = [t("cacheTitle").replace("{cached}", formatNumber(cache.cached)).replace("{fresh}", formatNumber(cache.fresh_first))
-      .replace("{total}", formatNumber(cache.fresh)).replace("{calls}", cache.calls)];
+    // Of an answer from 0.14.0 or earlier the whole is in its requests.
+    const all = cache.cached_all ?? (cache.rows?.length ? cache.rows.reduce((sum, row) => sum + (Number(row.cached) || 0), 0) : cache.cached);
+    const lines = [t("cacheTitle").replace("{all}", formatNumber(all)).replace("{total}", formatNumber(cache.fresh)).replace("{calls}", cache.calls)
+      .replace("{cached}", formatNumber(cache.cached)).replace("{fresh}", formatNumber(cache.fresh_first))];
     const claudeStats = (format) => t("claudeCacheUsage").replace("{read}", format(cache.cache_read)).replace("{write}", format(cache.cache_write));
     if (cache.cache_write != null) lines.push(claudeStats(formatNumber));
     if (cache.lost) lines.push(t("cacheLostTitle").replace("{lost}", formatNumber(cache.lost)).replace("{cause}", cause));
@@ -659,7 +661,7 @@
     if (restored) lines.push(t("cacheRestoredTitle").replace("{count}", formatNumber(restored)));
     return `<small class="cache-chip${warn ? " warn" : ""}" title="${escape(lines.join("\n"))}">` +
       escape(cache.cache_write != null ? claudeStats(shortNumber)
-        : t("cacheShort").replace("{cached}", shortNumber(cache.cached)).replace("{fresh}", shortNumber(cache.fresh))) +
+        : t("cacheShort").replace("{cached}", shortNumber(all)).replace("{fresh}", shortNumber(cache.fresh))) +
       (warn ? `<b>${escape(t("cacheLost").replace("{lost}", shortNumber(cache.lost)).replace("{cause}", cause))}</b>` : "") + `</small>`;
   }
   /* An answer written again keeps the earlier ones (Settings -> Appearance): ‹ 2/3 › pages through

@@ -3302,7 +3302,7 @@
   "cacheLost": " · utracono {lost}: {cause}",
   "noTools": "bez narzędzi",
   "noToolsHelp": "Agent odpowiedział, nie wywołując ani jednego narzędzia: w tej turze nie zmienił się żaden plik i nie uruchomiono żadnego polecenia. Jeśli odpowiedź mówi co innego, ta część jest zmyślona.",
-  "cacheTitle": "Pierwsze żądanie: {cached} tokenów z pamięci serwera, {fresh} odczytano ponownie.\nW całej turze odczytano ponownie {total} ({calls} wywołania modelu).",
+  "cacheTitle": "W całej turze: {all} tokenów z pamięci serwera, {total} odczytano od nowa (wywołania modelu: {calls}).\nW pierwszym żądaniu: {cached} z pamięci, {fresh} od nowa.",
   "cacheLostTitle": "Serwer miał {lost} tokenów, ale ich nie użył. Powód: {cause}.",
   "cacheCause_first": "pierwsze żądanie silnika po restarcie lub nowym czacie",
   "cacheCause_model": "zmieniono model",

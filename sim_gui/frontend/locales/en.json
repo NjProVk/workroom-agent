@@ -3193,7 +3193,7 @@
   "cacheLost": " · lost {lost}: {cause}",
   "noTools": "no tool calls",
   "noToolsHelp": "The agent answered without calling a single tool: this turn changed no file and ran no command. If the answer says otherwise, that part is made up.",
-  "cacheTitle": "From the server's cache in the turn's first request: {cached} tokens, {fresh} read anew.\nRead anew over the whole turn: {total} ({calls} model calls).",
+  "cacheTitle": "Over the whole turn: {all} tokens from the server's cache, {total} read anew ({calls} model calls).\nIn its first request: {cached} from the cache, {fresh} anew.",
   "cacheLostTitle": "The server held but did not reuse: {lost} tokens — {cause}.",
   "cacheCause_first": "the engine's first request: it was restarted or the chat just began",
   "cacheCause_model": "the model changed",

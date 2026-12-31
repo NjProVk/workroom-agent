@@ -29,14 +29,18 @@ def last_call(page, method):  # noqa: F811
 def test_an_answer_shows_its_cache_and_what_was_lost(page):  # noqa: F811
     open_chat(page)
     change(page, """(s) => { s.messages[1].usage = { read: 42000, written: 800, calls: 2, exact: true,
-      cache: { calls: 2, cached: 41000, fresh_first: 1200, fresh: 3400, lost: 39000, worst: 39500, cause: 'tools' } }; }""")
+      cache: { calls: 2, cached: 0, cached_all: 41000, fresh_first: 1200, fresh: 3400, lost: 39000, worst: 39500, cause: 'tools' } }; }""")
     chip = page.locator('.message.assistant .cache-chip').first
+    # Both of the whole answer: of its first request alone, a new chat said "cache 0" beside all that was read in eleven of them.
     expect(chip).to_contain_text('кэш 41K · заново 3,4K')
+    assert "за весь ход: 41 000" in chip.get_attribute("title").replace("\u00a0", " ").lower() and "в первом запросе: 0" in chip.get_attribute("title").lower()
     expect(chip).to_have_class(re.compile(r"\bwarn\b"))
     expect(chip).to_contain_text('потеряно 39K: изменился набор инструментов')
-    assert "41 000" in chip.get_attribute("title").replace("\u00a0", " ")
     setting(page, cache_warn_tokens=50000)
     expect(page.locator('.message.assistant .cache-chip.warn')).to_have_count(0)
+    # An answer of an earlier version has it request by request.
+    change(page, "(s) => { const cache = s.messages[1].usage.cache; delete cache.cached_all; cache.rows = [{ cached: 0, fresh: 1200 }, { cached: 52000, fresh: 2200 }]; }")
+    expect(chip).to_contain_text('кэш 52K · заново 3,4K')
     setting(page, show_cache_stats=False)
     expect(page.locator('.message.assistant .cache-chip')).to_have_count(0)
 

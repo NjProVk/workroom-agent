@@ -3242,7 +3242,7 @@
   "cacheLost": " · 손실 {lost}: {cause}",
   "noTools": "도구 호출 없음",
   "noToolsHelp": "에이전트가 도구를 한 번도 호출하지 않고 답했습니다. 이번 턴에는 파일이 바뀌지 않았고 명령도 실행되지 않았습니다. 답변에 다르게 적혀 있다면 그 부분은 지어낸 것입니다.",
-  "cacheTitle": "턴의 첫 요청: 서버 캐시 {cached}토큰, 새로 읽은 토큰 {fresh}개.\n전체 턴에서 새로 읽음: {total}개(모델 호출 {calls}회).",
+  "cacheTitle": "전체 턴: 서버 캐시 {all}토큰, 새로 읽은 토큰 {total}개(모델 호출 {calls}회).\n첫 요청: 캐시 {cached}토큰, 새로 읽은 토큰 {fresh}개.",
   "cacheLostTitle": "서버에 있었지만 재사용하지 않음: {lost}토큰 — {cause}.",
   "cacheCause_first": "엔진 첫 요청: 재시작했거나 채팅이 막 시작됨",
   "cacheCause_model": "모델이 바뀜",

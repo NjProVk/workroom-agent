@@ -3242,7 +3242,7 @@
   "cacheLost": " · mất {lost}: {cause}",
   "noTools": "không gọi công cụ",
   "noToolsHelp": "Tác nhân đã trả lời mà không gọi công cụ nào: trong lượt này không có tệp nào thay đổi và không có lệnh nào được chạy. Nếu câu trả lời nói khác đi thì phần đó là bịa.",
-  "cacheTitle": "Yêu cầu đầu: {cached} token từ bộ đệm, {fresh} đọc lại.\nĐọc lại cả lượt: {total} ({calls} lần gọi mô hình).",
+  "cacheTitle": "Cả lượt: {all} token từ bộ đệm máy chủ, {total} đọc lại ({calls} lần gọi mô hình).\nYêu cầu đầu: {cached} từ bộ đệm, {fresh} đọc lại.",
   "cacheLostTitle": "Máy chủ giữ nhưng không dùng lại {lost} token: {cause}.",
   "cacheCause_first": "yêu cầu đầu của bộ máy sau khởi động lại hoặc mới mở cuộc trò chuyện",
   "cacheCause_model": "đã đổi mô hình",

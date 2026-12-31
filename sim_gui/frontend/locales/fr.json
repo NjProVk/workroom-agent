@@ -3276,7 +3276,7 @@
   "cacheLost": " · perdus {lost} : {cause}",
   "noTools": "sans outils",
   "noToolsHelp": "L’agent a répondu sans appeler un seul outil : ce tour n’a modifié aucun fichier ni exécuté aucune commande. Si la réponse dit autre chose, cette partie est inventée.",
-  "cacheTitle": "Premier appel du tour : {cached} jetons réutilisés du cache serveur et {fresh} relus.\nRelus sur tout le tour : {total} (appels au modèle : {calls}).",
+  "cacheTitle": "Sur tout le tour : {all} jetons réutilisés du cache serveur, {total} relus (appels au modèle : {calls}).\nAu premier appel : {cached} du cache, {fresh} relus.",
   "cacheLostTitle": "Le serveur a conservé {lost} jetons sans les réutiliser. Motif : {cause}.",
   "cacheCause_first": "première requête du moteur : il a redémarré ou le chat vient de commencer",
   "cacheCause_model": "le modèle a changé",

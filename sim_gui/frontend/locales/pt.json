@@ -3276,7 +3276,7 @@
   "cacheLost": " · perdidos {lost}: {cause}",
   "noTools": "sem ferramentas",
   "noToolsHelp": "O agente respondeu sem chamar nenhuma ferramenta: neste turno nenhum arquivo mudou e nenhum comando foi executado. Se a resposta disser outra coisa, essa parte é inventada.",
-  "cacheTitle": "Na primeira solicitação do turno: {cached} tokens do cache do servidor e {fresh} relidos.\nRelidos em todo o turno: {total} (chamadas ao modelo: {calls}).",
+  "cacheTitle": "Em todo o turno: {all} tokens do cache do servidor e {total} relidos (chamadas ao modelo: {calls}).\nNa primeira solicitação: {cached} do cache e {fresh} relidos.",
   "cacheLostTitle": "O servidor guardou {lost} tokens, mas não os reutilizou. Motivo: {cause}.",
   "cacheCause_first": "primeira solicitação do motor: ele reiniciou ou o chat acabou de começar",
   "cacheCause_model": "o modelo mudou",

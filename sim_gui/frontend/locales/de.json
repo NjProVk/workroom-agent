@@ -3262,7 +3262,7 @@
   "cacheLost": " · verloren {lost}: {cause}",
   "noTools": "ohne Werkzeuge",
   "noToolsHelp": "Der Agent hat geantwortet, ohne ein einziges Werkzeug aufzurufen: In dieser Runde wurde keine Datei geändert und kein Befehl ausgeführt. Steht in der Antwort etwas anderes, ist dieser Teil erfunden.",
-  "cacheTitle": "Erste Anfrage: {cached} Token aus dem Servercache, {fresh} neu gelesen.\nIm gesamten Durchlauf neu gelesen: {total} ({calls} Modellaufrufe).",
+  "cacheTitle": "Im gesamten Durchlauf: {all} Token aus dem Servercache, {total} neu gelesen ({calls} Modellaufrufe).\nIn der ersten Anfrage: {cached} aus dem Cache, {fresh} neu.",
   "cacheLostTitle": "Server hielt {lost} Token vor, nutzte sie aber nicht erneut. Grund: {cause}.",
   "cacheCause_first": "Erste Anfrage der Engine nach Neustart oder Chatbeginn",
   "cacheCause_model": "Modell geändert",

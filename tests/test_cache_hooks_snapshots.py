@@ -84,7 +84,7 @@ def test_each_answer_says_how_much_came_from_the_cache_and_the_turn_has_a_timeli
         client.until("turn_finished", timeout=60)
         usage = next(event["payload"] for event in reversed(client.seen) if event["type"] == "turn_usage")
         cache = usage["cache"]
-        assert cache["cached"] == 1200 and cache["fresh_first"] == 300 and cache["calls"] == 2
+        assert cache["cached"] == 1200 and cache["cached_all"] == 2400 and cache["fresh_first"] == 300 and cache["calls"] == 2
         # The second call kept the first one's prompt: 1520 held, 1200 used again.
         assert cache["rows"][0]["cause"] == "first" and cache["rows"][1]["cause"] == "" and cache["rows"][1]["lost"] == 320
         turn = next(event["payload"] for event in reversed(client.seen) if event["type"] == "turn_timeline")

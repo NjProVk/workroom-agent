@@ -636,8 +636,8 @@ class Worker:
 
     def cache_summary(self):
         """How much of the turn's prompts the server had in its cache, for the answer to show:
-        the first call's split (where a lost cache costs most), the turn's total read anew, and
-        the call that read the most anew with what probably made it."""
+        the turn's totals, the first call's split (where a lost cache costs most), and the call
+        that read the most anew with what probably made it."""
         calls = self.turn_cache
         if not calls:
             return {}
@@ -646,7 +646,7 @@ class Worker:
         if any("cache_write" in row for row in calls):
             totals = {"cache_write": sum(row.get("cache_write", 0) for row in calls),
                       "cache_read": sum(row["cached"] for row in calls)}
-        return {"cache": {**totals, "calls": len(calls), "cached": calls[0]["cached"], "fresh_first": calls[0]["fresh"],
+        return {"cache": {**totals, "calls": len(calls), "cached": calls[0]["cached"], "cached_all": sum(row["cached"] for row in calls), "fresh_first": calls[0]["fresh"],
                           "fresh": sum(row["fresh"] for row in calls), "lost": worst["lost"], "worst": worst["fresh"],
                           "cause": worst["cause"], "rows": calls[-40:]}}
 
