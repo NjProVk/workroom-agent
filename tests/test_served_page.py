@@ -13,8 +13,9 @@ from PySide6.QtNetwork import QNetworkRequest
 from PySide6.QtWebSockets import QWebSocket
 import pytest
 
+from sim_gui import served_page
 from sim_gui.console_door import Door
-from sim_gui.served_page import LIFE, TRIES, Doorkeeper, Served
+from sim_gui.served_page import LIFE, TRIES, Doorkeeper, Files, Served
 from test_qt_bridge import bridge_with_chat, spin_until
 from test_viewers import Looks
 
@@ -52,6 +53,27 @@ def desk(tmp_path):
     yield app, bridge, session, served
     served.close()
     bridge.close()
+
+
+@pytest.mark.parametrize("own, address", [(True, "0.0.0.0"), (False, "127.0.0.1")])
+def test_it_says_whether_others_than_this_computer_may_come(tmp_path, monkeypatch, own, address):
+    """In a container's own network it listens to all of that. (The check itself stays at 127.0.0.1: Windows would ask the user about the other one.)"""
+    from sim_gui.app import FRONTEND
+    asked = []
+
+    class Here(Files):
+        def __init__(self, place, made):
+            asked.append(place[0])
+            super().__init__(("127.0.0.1", place[1]), made)
+    monkeypatch.setattr(served_page, "Files", Here)
+    monkeypatch.setattr(served_page.container, "own_network", lambda *_: own)
+    _app, bridge, _session = bridge_with_chat(tmp_path)
+    served = Served(bridge, FRONTEND, port=0)
+    try:
+        assert asked == [address] and served.state()["open"] is own
+    finally:
+        served.close()
+        bridge.close()
 
 
 class Page:

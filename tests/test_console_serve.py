@@ -19,9 +19,9 @@ def state(**more):
 
 @pytest.fixture
 def shown():
-    def draw(told, columns=90, language="ru", ssh="10.0.0.7 51234 10.0.0.5 22"):
+    def draw(told, columns=90, language="ru", ssh="10.0.0.7 51234 10.0.0.5 22", **around):
         terminal = Terminal(columns, 26)
-        one = serve.Serve(terminal, Words(language), None, True, environment={"TERM": "xterm-256color", **({"SSH_CONNECTION": ssh} if ssh else {})})
+        one = serve.Serve(terminal, Words(language), None, True, environment={"TERM": "xterm-256color", **({"SSH_CONNECTION": ssh} if ssh else {}), **around})
         one.state = told
         one.draw()
         return one, [line.replace("\u00a0", " ") for line in terminal.glass.seen()]
@@ -40,6 +40,24 @@ def test_what_is_open_to_the_network_is_said(shown):
     """The webhooks may listen for others, and so does the page for a phone: "nothing is open" would be a lie then."""
     _one, said = shown(state(webhooks={"on": True, "url": "http://10.0.0.5:8787", "count": 1, "error": "", "open": True}, phone="http://10.0.0.5:8765/"))
     assert any("Наружу, в сеть, открыто: http://10.0.0.5:8787, http://10.0.0.5:8765/." in line for line in said) and not any("Наружу ничего" in line for line in said)
+
+
+@pytest.mark.parametrize("name, called", [("0123456789ab", "0123456789ab"), ("home", "CONTAINER")])
+def test_the_journal_of_a_container_names_the_command_for_outside_of_it(monkeypatch, name, called):
+    monkeypatch.setattr(serve.socket, "gethostname", lambda: name)
+    for around, command in (({"WORKROOM_CONTAINER": "1"}, f"docker exec -it {called} workroom serve, typed"), ({}, "; workroom serve, typed")):
+        one = serve.Serve(Terminal(200, 26), Words("en"), None, False, environment=around)
+        one.state = state()
+        assert command in " ".join(part[0] for row in one.lines(200) for part in row if isinstance(part, tuple))
+
+
+def test_in_a_container_it_says_what_opens_the_page(shown):
+    """There "nothing is open" may be a lie: with the usual "-p 8770:8770" the whole network has the page. And a page that stays inside opens nowhere."""
+    for open_, words in ((True, "с -p 127.0.0.1:8770:8770 только этот компьютер, с -p 8770:8770 все в его сети."), (False, "добавь -e WORKROOM_PUBLISHED=1, иначе страница не откроется.")):
+        page = {**state()["page"], "open": open_}
+        _one, said = shown(state(page=page, webhooks={"on": True, "url": "http://0.0.0.0:8787", "count": 1, "error": "", "open": True}), WORKROOM_CONTAINER="1")
+        text = " ".join(line.strip() for line in said)
+        assert words in text and "SSH" not in text and "ssh" not in text
 
 
 def test_what_does_not_work_says_so_and_tomorrow_is_tomorrow(shown, monkeypatch):

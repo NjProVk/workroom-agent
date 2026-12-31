@@ -7,6 +7,7 @@ from datetime import datetime
 import getpass
 import os
 import queue
+import re
 import socket
 import sys
 import time
@@ -18,6 +19,7 @@ from .screen import Look, Screen, colours
 from .surroundings import of_this_terminal
 from .text import At, cut, width, wrap
 from .words import Words
+from sim_gui.services import container
 from sim_gui.version import VERSION
 
 WAIT = 60  # seconds between two looks at what has no news of its own: the next task, a webhook
@@ -206,12 +208,17 @@ class Serve:
             return t("serveNext", time=time)
         return t("serveNextDay", day=t("consoleTomorrow") if days == 1 else t("consoleDay", day=then.day, month=t("consoleMonths").split()[then.month - 1]), time=time)
 
+    def typed_beside(self) -> str:
+        """What shows the same in a terminal of this computer: that of a container is outside of it."""
+        name = socket.gethostname()  # Docker gives a container its own number for a name, unless it is asked for another
+        return f"docker exec -it {name if re.fullmatch('[0-9a-f]{12}', name) else 'CONTAINER'} workroom serve" if self.environment.get("WORKROOM_CONTAINER") else "workroom serve"
+
     def lines(self, room: int) -> list:
         t, rows, port = self.words, self.rows(), self.state["page"]["port"]
         lead = max(width(name) for name, *_ in rows) + 5
         middle = lead + max(width(about) for _name, about, *_ in rows) + 5
         minutes = max(1, round((self.state["page"]["until"] - self.clock()) / 60))
-        runs = t("serveRuns") if self.person else t("serveJournal", minutes=minutes, command="workroom serve")
+        runs = t("serveRuns") if self.person else t("serveJournal", minutes=minutes, command=self.typed_beside())
         out = [[], *([*self.note(room), []] if self.stays else []), [("  " + runs, "")], []]
         for name, about, style, beside in rows:
             line = [("  " + name, "d"), At(lead), (about, style)]
@@ -221,12 +228,15 @@ class Serve:
             if beside and middle + width(beside) > room:
                 out.append([("", ""), At(lead), (cut(beside, room - lead), "d")])
         who, other = way_here(self.environment)
-        if not self.environment.get("WORKROOM_CONTAINER"):  # nobody comes into a container by SSH
-            out += [[], [("  " + t("serveFromAfar"), "b")], [("    " + f"ssh -L {port}:127.0.0.1:{port} {f'-p {other} ' if other else ''}{who}", "")], [("    " + t("serveThenOpen"), "")]]
-        out.append([])
         opened = [one for one in (self.state["webhooks"]["url"] if self.state["webhooks"].get("open") else "", self.state.get("phone") or "") if one]
-        out += wrap([(t("serveOpened", list=", ".join(opened)) if opened else t("serveClosed"), "y" if opened else "d")], room, [("  ", "")], [("  ", "")])
-        return [*out, []]
+        if self.environment.get("WORKROOM_CONTAINER"):  # nobody comes into it by SSH, and what its ports are opened to is not known in there
+            opened, said = [], t("serveStaysInside", option=f"-e {container.PUBLISHED}=1")
+            if self.state["page"].get("open"):
+                said = t("serveByPorts", alone=f"-p 127.0.0.1:{port}:{port}", all=f"-p {port}:{port}")
+        else:
+            out += [[], [("  " + t("serveFromAfar"), "b")], [("    " + f"ssh -L {port}:127.0.0.1:{port} {f'-p {other} ' if other else ''}{who}", "")], [("    " + t("serveThenOpen"), "")]]
+            said = t("serveOpened", list=", ".join(opened)) if opened else t("serveClosed")
+        return [*out, [], *wrap([(said, "y" if opened else "d")], room, [("  ", "")], [("  ", "")]), []]
 
 
 def run(inbox, words: Words, data, folder: str) -> int:

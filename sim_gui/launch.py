@@ -85,7 +85,7 @@ def main(argv: list[str] | None = None) -> int:
         if (error.name or "").split(".")[0] not in ("PySide6", "shiboken6", "yaml", "psutil"):
             raise
         if "WebEngine" in str(error.name):
-            return say("start.noBrowser", command=own_files.with_window() or setup())
+            return no_browser()
         return say("start.noWindowPackages", error=error, command=setup(), console=own("--cli"))
     except ImportError as error:
         if ".so" not in str(error):
@@ -105,8 +105,21 @@ def window() -> int:
     quiet = Path(sys.executable).with_name("pythonw.exe")
     if os.name != "nt" or not quiet.is_file() or any(word.split("=")[0] in (*WITHOUT_A_SCREEN, "--cli", "--terminal") for word in arguments):
         return main(arguments)
+    import argparse
+    from importlib.util import find_spec
     import subprocess
-    subprocess.Popen([str(quiet), *own_files.start(), *arguments], cwd=Path.home(), close_fds=True,
+    from sim_gui.services.browsers import find_browser
+    # That process has no terminal to say in what it lacks, and it begins in another folder than the one these words were typed in.
+    reader, folders = argparse.ArgumentParser(add_help=False), ("--project", "--data-dir", "--engine-path")
+    for name in folders:
+        reader.add_argument(name, dest=name, metavar="FOLDER")
+    reader.add_argument("--browser", choices=["auto", "chrome", "edge"], default="auto")
+    reader.add_argument("--qt-window", action="store_true")
+    known = vars(reader.parse_known_args(arguments)[0])
+    if (known["qt_window"] or find_browser(known["browser"]) is None) and find_spec("PySide6.QtWebEngineCore") is None:
+        return no_browser()
+    whole = [f"{name}={os.path.abspath(os.path.expanduser(known[name]))}" for name in folders if known[name]]  # said twice, the last one counts
+    subprocess.Popen([str(quiet), *own_files.start(), *arguments, *whole], cwd=Path.home(), close_fds=True,
                      creationflags=subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS)
     return 0
 
@@ -136,6 +149,10 @@ def libraries(window: bool) -> int:
         if find_browser() is None:
             from PySide6 import QtWebEngineWidgets  # noqa: F401
     return 0
+
+
+def no_browser() -> int:
+    return say("start.noBrowser", command=own_files.with_window() or setup())
 
 
 def no_libraries(error, server=False) -> int:

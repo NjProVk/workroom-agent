@@ -115,7 +115,7 @@ class App:
     def __init__(self, values=None):
         self.settings = SimpleNamespace(values={"devices_enabled": False, "device_trust": {}, **(values or {})}, keep=lambda: None)
         self.answer, self.told = None, []
-        self.own_servers = SimpleNamespace(due=lambda: [])  # of a copy that brings in what devices run on (test_package_copy.py)
+        self.own_servers = SimpleNamespace(due=lambda: [], trouble="")  # of a copy that brings in what devices run on (test_package_copy.py)
 
     def reply(self, _identifier, value=None, error=None):
         self.answer = {"error": error, "result": value}

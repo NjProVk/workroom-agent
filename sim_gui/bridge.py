@@ -1537,7 +1537,7 @@ class Bridge(QObject):
         and whether it is on. The network is on at first: an agent without the internet guesses."""
         values = self.settings.values
         chosen = bool(values.get("use_mcp")) and any(name in values.get("mcp_enabled", []) for name in self.names_of_own(server))
-        return {"available": server in bundled_servers(coming=True),
+        return {"available": server in bundled_servers(coming=True) and server not in self.own_servers.idle(),
                 "enabled": chosen or (server == "network" and not values.get("setup_done"))}
 
     # Settings in one file, for another computer (Settings -> Profiles) -------------------------
@@ -2471,6 +2471,7 @@ class Bridge(QObject):
                                         "layout": self.layout(), "defaults": self.settings.defaults(), "began": BEGAN, **page})
                 self.ready.page_ready()
                 self.page_there = True
+                self.own_servers.page |= self.viewer.draws_page
                 QTimer.singleShot(1500, self, self.say_untold)  # once it is drawn
                 QTimer.singleShot(0, self, self.own_servers.begin)
             elif method == "words":
@@ -5401,9 +5402,9 @@ class Bridge(QObject):
             QTimer.singleShot(0, self.schemes.tools_known)
 
     def catalog(self):
-        found, own = self.settings.catalog(), self.own_servers.state()
-        for row in found["mcp"]:
-            row["coming"] = row["bundled"] and row["name"] in own["coming"]  # what it runs on is being installed
+        found, own, idle = self.settings.catalog(), self.own_servers.state(), self.own_servers.idle()
+        found["mcp"] = [{**row, "coming": row["bundled"] and row["name"] in own["coming"]}  # what it runs on is being installed
+                        for row in found["mcp"] if not row["bundled"] or row["name"] not in idle]
         return {**found, "tools": self.tool_cache, "probing": self.probe is not None, "own_servers": own}
 
     def start_probe(self, servers=None):

@@ -2,12 +2,14 @@
 (agent_sim/core/server_packages.py), one server after another, while the app is used already."""
 from __future__ import annotations
 
+import os
 import threading
 
 from PySide6.QtCore import QObject, Signal
 
 from agent_sim.core import own_files, server_packages
 from agent_sim.core.bundled_servers import bundled_servers
+from .services import browsers
 
 
 class OwnServers(QObject):
@@ -16,14 +18,23 @@ class OwnServers(QObject):
     def __init__(self, bridge):
         super().__init__(bridge)
         self.bridge, self.held, self.trouble, self.thread, self.closed = bridge, [], "", None, False
+        self.page = False  # whether somebody has the app's page before them, and not a terminal alone
         self.came.connect(self.told)
 
     def due(self) -> list[str]:
         """Those to be brought in now: the internet at once, another when it is switched on, and all of them once there is a window, where
         they can be. For a terminal alone they are 230 MB that it may never need."""
-        values = self.bridge.settings.values
+        values, idle = self.bridge.settings.values, self.idle()
         on = {"network", *(values.get("mcp_enabled") or []), *(["machine-pilot"] if values.get("devices_enabled") else [])}
-        return [name for name in server_packages.missing() if self.bridge.page_there or name in on]
+        return [name for name in server_packages.missing() if (self.page or name in on) and name not in idle]
+
+    @staticmethod
+    def idle() -> list[str]:
+        """Those that are neither brought in nor offered, for they would find nothing to work on: a container has no screen, and a browser only
+        where somebody has put one in."""
+        if not os.environ.get("WORKROOM_CONTAINER"):
+            return []
+        return [name for name in server_packages.missing() if name == "desktop-pilot" or name == "browser" and not browsers.find_browser()]
 
     def begin(self) -> None:
         if (self.thread is None or not self.thread.is_alive()) and self.due():

@@ -189,7 +189,7 @@ class Served(QObject):
     def state(self) -> dict:
         code = self.door.current()
         self.shown = code
-        return {"port": self.port, "url": f"http://127.0.0.1:{self.port}/#{code}", "until": self.door.until, "visitors": len(self.visitors)}
+        return {"port": self.port, "url": f"http://127.0.0.1:{self.port}/#{code}", "until": self.door.until, "visitors": len(self.visitors), "open": container.own_network()}
 
     def accept(self):
         page = self.sockets.nextPendingConnection()

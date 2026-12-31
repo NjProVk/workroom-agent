@@ -349,6 +349,9 @@ def test_a_copy_that_a_command_has_installed(page, theme, seen):  # noqa: F811
     walk.look("package: servers on their way")
     servers(page, ["network", "browser"], "ERROR: No matching distribution")
     walk.look("package: servers that did not come")
+    page.locator('#settings-nav-tabs [data-tab="devices"]').click()
+    page.evaluate("""() => window.__fixture.send('devices', { on: false, available: false, state: 'off', coming: true, coming_trouble: 'ERROR: No matching distribution', machines: [], requests: [] })""")
+    walk.look("package: what devices run on did not come")
     for system in ("mac", "linux"):
         page.evaluate("(system) => { const f = window.__fixture; f.settings.can_make_shortcut = system; f.send('settings', f.settings); }", system)
         page.locator('#settings-nav-tabs [data-tab="mcp"]').click()

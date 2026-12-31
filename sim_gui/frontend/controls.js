@@ -720,10 +720,10 @@ window.DesktopControls = (function desktopControls() {
         case "tools-refresh":
           await rpc("mcp_live", sessionArgs());
           return true;
-        case "mcp-load":
         case "own-servers-again":
           await rpc("own_servers_again");
-          break;
+          return true;
+        case "mcp-load":
         case "mcp-restart": {
           const result = await rpc("mcp_live", { ...sessionArgs(), server: data.name });
           if (action === "mcp-restart") toast(t(result.probe ? "mcpChecking" : "mcpRestarting"));

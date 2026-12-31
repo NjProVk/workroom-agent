@@ -365,6 +365,17 @@ def test_the_tools_that_came_are_shown_while_the_search_is_typed_in(page):  # no
     expect(page.locator('[data-action="tools-refresh"]').first).to_be_enabled()
 
 
+def test_a_servers_button_asks_the_app_about_that_server(page):  # noqa: F811
+    """The call itself: news made up by a check come whatever the button has asked for."""
+    page.evaluate("""() => { const f = window.__fixture, old = f.catalog;
+      f.catalog = () => { const all = old(); return { ...all, tools: { ...all.tools, mcp: { filesystem: { status: 'failed', error: 'ImportError', tools: [] } } } }; }; }""")
+    open_tab(page, "mcp")
+    page.locator('[data-action="mcp-load"][data-name="browser"]').click()
+    page.locator('.mcp-error [data-action="mcp-restart"][data-name="filesystem"]').click()
+    page.locator('[data-action="tools-refresh"]').click()
+    assert [call.get("server") for call in calls(page, "mcp_live")] == ["browser", "filesystem", None]
+
+
 # One press, one thing --------------------------------------------------------------------------------------------------
 def test_a_button_pressed_twice_adds_one(page):  # noqa: F811
     reply(page, "return ['webhook_save', 'channel_save', 'secrets_save', 'schedule_run'].includes(method) ? { delay: 150 } : null")

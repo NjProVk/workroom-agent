@@ -87,9 +87,16 @@ window.DevicesPage = (function devicesPage() {
       if (data.on && data.state === "on" && (view.adding || view.way)) {
         return back() + `<h3 class="devices-title" id="devices-heading" tabindex="-1">${escape(t("devicesNew"))}</h3>` + failure() + (requests() || adding());
       }
-      return about + mode() + (!data.available ? `<p class="notice-block">${escape(t(data.coming ? "devicesComing" : "devicesMissing"))}</p>` : !data.on ? "" : data.state === "error" ? broken()
+      return about + mode() + (!data.available ? absent() : !data.on ? "" : data.state === "error" ? broken()
         : data.state !== "on" ? `<p class="devices-wait"><span class="spinner"></span>${escape(t("devicesStarting"))}</p>`
           : tabs() + `<div role="tabpanel" id="devices-panel" aria-labelledby="devices-tab-${view.tab}">${{ list, journal, connection }[view.tab]()}</div>`);
+    }
+    /* What devices run on is on its way, or it did not come: then why, and once more, as at the app's own servers in Settings -> MCP. */
+    function absent() {
+      const { coming, coming_trouble: trouble } = view.data;
+      if (!coming || !trouble) return `<p class="notice-block">${escape(t(coming ? "devicesComing" : "devicesMissing"))}</p>`;
+      return `<div class="mcp-error" role="alert"><strong>${escape(t("devicesNotInstalled"))}</strong><code>${escape(trouble)}</code>` +
+        `<div class="form-actions"><button class="btn" id="devices-again" data-action="own-servers-again">${escape(t("mcpInstallAgain"))}</button></div></div>`;
     }
     /* Off, it says what it would do; on, how things stand with the port. */
     function port() {
