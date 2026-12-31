@@ -6,6 +6,11 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The dot beside “The model does not answer” on the start page was green, as if it did. It is grey now, like the one in the corner, which
+  keeps its shape and stands at the first line where the words take two.
+
 ## [0.14.1] - 2026-12-31
 
 A release of fixes: the model's server finds again what it has read already, so an answer comes sooner and costs less.

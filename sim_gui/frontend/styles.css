@@ -711,7 +711,7 @@ code {
 }
 .profile > div > span {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 4px;
   font-size: calc(9px * var(--text-scale, 1));
   color: var(--muted);
@@ -719,11 +719,15 @@ code {
 }
 .status-dot,
 .tiny-dot {
+  flex: none;
   width: 5px;
   height: 5px;
   border-radius: 50%;
   background: var(--green);
   display: inline-block;
+}
+.profile .status-dot {
+  margin-top: calc((1lh - 5px) / 2);
 }
 .cloud > .status-dot,
 .cloud > .tiny-dot {
@@ -3395,7 +3399,7 @@ details:not([open])::details-content {
 .server-note .link-button {
   font-size: inherit;
 }
-[data-model-place].away .status-dot {
+[data-model-place].away :is(.status-dot, .tiny-dot) {
   background: var(--subtle);
 }
 /* What a menu's choices have in common, under them. */

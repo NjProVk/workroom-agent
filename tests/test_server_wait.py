@@ -390,6 +390,15 @@ def test_the_dot_says_that_nobody_is_there(page):  # noqa: F811
     page.locator('.session-row[data-id="fixture-session"]').first.click()
     page.wait_for_function("[...document.querySelectorAll('[data-model-words]')].some((node) => node.textContent === 'Модель не отвечает')", timeout=9000)
     assert "127.0.0.1:8080" in page.locator("[data-model-place].away").first.get_attribute("title")
+    dots = "[...document.querySelectorAll('[data-model-place].away :is(.status-dot, .tiny-dot)')].map((dot) => getComputedStyle(dot).backgroundColor)"
+    grey = page.evaluate("() => { const one = document.body.appendChild(document.createElement('i')); one.style.color = 'var(--subtle)'; const colour = getComputedStyle(one).color; one.remove(); return colour; }")
+    assert page.evaluate(dots) == [grey, grey], "in the corner and on the start page"
+    # Words that take two lines, as they do in German: the dot stands at the first of them.
+    page.locator(".profile [data-model-words]").evaluate("(node) => { node.textContent = 'Das Modell antwortet nicht, und das schon seit einer Weile'; }")
+    middle, lines, round_still = page.locator(".profile [data-model-place]").evaluate("""(node) => { const dot = node.querySelector('.status-dot').getBoundingClientRect(), words = document.createRange();
+      words.selectNodeContents(node.querySelector('[data-model-words]'));
+      return [dot.top + dot.height / 2, [...words.getClientRects()].map((line) => [line.top, line.bottom]), dot.width === dot.height]; }""")
+    assert len(lines) > 1 and abs(middle - sum(lines[0]) / 2) < 1.5 and round_still, (middle, lines, round_still)
 
 
 def test_the_console_has_the_same_card():
