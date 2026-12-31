@@ -545,6 +545,13 @@ def said_truly(*words: tuple[str, str]):
             raise SystemExit(f"{name} has to say: {wanted}. That is what the packages of this build need.")
 
 
+def mac_launcher(target: Path, oldest: tuple[int, int]):
+    """The program macOS starts, for the processor of this machine. Why it is no script: packaging/macos/launcher.c."""
+    words = ", ".join(f'"{word}"' for word in ALONE.split())
+    subprocess.run(["cc", "-Os", "-Wall", "-Wextra", "-Werror", "-mmacosx-version-min={}.{}".format(*oldest), f"-DALONE={words}", "-o", str(target),
+                    str(Path(__file__).resolve().parent / "macos" / "launcher.c")], check=True)
+
+
 def macos(stage: Path, out: Path, icons: dict, made: list, where: str):
     v, root = version(), stage / SLUG
     oldest = oldest_system(root, "macosx")
@@ -557,11 +564,7 @@ def macos(stage: Path, out: Path, icons: dict, made: list, where: str):
     shutil.move(str(root), str(contents / "Resources"))
     resources = contents / "Resources"
     bundle_marker(resources / "app", "dmg", where)
-    launcher = contents / "MacOS" / NAME
-    launcher.write_text('#!/bin/sh\n# Workroom Agent: the app with the Python inside this bundle.\n'
-                        'HERE="$(cd "$(dirname "$0")/../Resources" && pwd)"\n'
-                        f'exec "$HERE/runtime/python/bin/python3" {ALONE} "$HERE/app/main.py" "$@"\n', encoding="utf-8")
-    launcher.chmod(0o755)
+    mac_launcher(contents / "MacOS" / NAME, oldest)
     icon_file = ""
     if tool("iconutil"):
         subprocess.run(["iconutil", "-c", "icns", str(icons["iconset"]), "-o", str(resources / "icon.icns")], check=True)

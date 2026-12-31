@@ -92,7 +92,10 @@ def make_mac_app(icon, folder: Path | None = None) -> list[str]:
     launcher.chmod(0o755)
     info = {"CFBundleName": "Workroom Agent", "CFBundleDisplayName": "Workroom Agent", "CFBundleExecutable": "workroom-agent",
             "CFBundleIdentifier": "app.workroom.agent", "CFBundlePackageType": "APPL", "CFBundleShortVersionString": VERSION,
-            "LSMinimumSystemVersion": "11.0", "NSHighResolutionCapable": True}
+            "LSMinimumSystemVersion": "11.0", "NSHighResolutionCapable": True,
+            # A script has no architecture. Without these a Mac with Apple silicon takes the app for one of Intel's, and runs it, its browser and
+            # whatever the agent starts in translation (Rosetta).
+            "LSArchitecturePriority": ["arm64", "x86_64"], "LSRequiresNativeExecution": True}
     if icon is not None:
         from PySide6.QtCore import QSize
         image = icon.pixmap(QSize(512, 512)).toImage()

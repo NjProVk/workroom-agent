@@ -186,10 +186,15 @@ jobs:
         run: |
           app="/Applications/Workroom Agent.app"
           open "$app"
-          for second in $(seq 1 60); do sleep 1; ps -axo command | grep -v grep | grep -q "app=http://127.0.0.1" && break; done
-          [ "$second" -lt 60 ] || { echo "it did not come up"; exit 1; }
-          echo "up after $second s"; sleep 8
-          mkdir -p "$RUNNER_TEMP/shown" && screencapture -x "$RUNNER_TEMP/shown/opened.png" || true
+          # The page talks to the app: a browser that is there and shows nothing does not.
+          for second in $(seq 1 60); do sleep 1; lsof -nP -a -c Google -iTCP -sTCP:ESTABLISHED >/dev/null && break; done
+          sleep 5; mkdir -p "$RUNNER_TEMP/shown" && screencapture -x "$RUNNER_TEMP/shown/opened.png" || true
+          [ "$second" -lt 60 ] || { echo "its page did not open"; exit 1; }
+          echo "its page is open after $second s"
+          for pid in $(pgrep -f "app/main.py|MacOS/Google Chrome --app|sim_gui.engine.worker"); do
+            kind="$(sudo sample "$pid" 1 -mayDie 2>/dev/null | grep "^Code Type")"; echo "$(ps -o comm= -p "$pid"): $kind"
+            case "$kind" in *ranslated*) echo "it runs in translation"; exit 1 ;; esac
+          done
           if curl -fsSL "$WORKROOM_RELEASES/latest/download/install.sh" | WORKROOM_WAIT=3 sh -s -- --uninstall; then echo "it was taken away while it was open"; exit 1; fi
           "$app/Contents/MacOS/Workroom Agent" --quit
           "$HOME/.local/bin/workroom" chats

@@ -1,7 +1,11 @@
 """macOS: the app in ~/Applications, ⌘ as the Ctrl of the shortcuts, and the console on BSD tools."""
 from __future__ import annotations
 
+import importlib.util
+from pathlib import Path
 import plistlib
+import subprocess
+import sys
 
 import pytest
 from PySide6.QtGui import QIcon, QPixmap
@@ -24,11 +28,30 @@ def test_the_mac_app_launches_main_py_with_quoted_paths(tmp_path, monkeypatch):
     assert bundle == str(contents.parent)
     info = plistlib.loads((contents / "Info.plist").read_bytes())
     assert info["CFBundleExecutable"] == "workroom-agent" and info["CFBundleName"] == "Workroom Agent"
+    # A script, which macOS would run as an app of Intel's.
+    assert info["LSArchitecturePriority"][0] == "arm64" and info["LSRequiresNativeExecution"] is True
     assert (contents / "Resources" / info["CFBundleIconFile"]).is_file()
     launcher = (contents / "MacOS" / "workroom-agent").read_text(encoding="utf-8")
     assert launcher.startswith("#!/bin/sh")
     # A folder name with a space and a quote stays one argument.
     assert "cd '" in launcher and "'\"'\"'" in launcher and launcher.rstrip().endswith('main.py\' "$@"')
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="made by a Mac's compiler")
+def test_the_program_of_a_build_hands_over_all_it_was_given(tmp_path):
+    spec = importlib.util.spec_from_file_location("build_bundle", Path(__file__).resolve().parents[1] / "packaging" / "build_bundle.py")
+    build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build)
+    contents = tmp_path / "Work room.app" / "Contents"
+    python = contents / "Resources" / "runtime" / "python" / "bin" / "python3"
+    python.parent.mkdir(parents=True)
+    python.write_text('#!/bin/sh\nfor word in "$@"; do echo "$word"; done\nexit 7\n')
+    python.chmod(0o755)
+    (contents / "MacOS").mkdir()
+    build.mac_launcher(contents / "MacOS" / "Workroom Agent", (13, 0))
+    done = subprocess.run([contents / "MacOS" / "Workroom Agent", "--data-dir", "two words"], capture_output=True, text=True)
+    assert done.stdout.splitlines() == [*build.ALONE.split(), str(contents.resolve() / "Resources" / "app" / "main.py"), "--data-dir", "two words"]
+    assert done.returncode == 7
 
 
 def test_the_console_decodes_with_a_flag_both_gnu_and_bsd_know():

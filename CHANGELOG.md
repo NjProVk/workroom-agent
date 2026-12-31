@@ -35,6 +35,9 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Fixed
 
+- **On a Mac with Apple silicon the app ran in translation, as one made for Intel**, and so did its browser and whatever the agent
+  started. A Mac without Rosetta may have asked to install it first, and on macOS 26 the window did not come up at all when we tried
+  it. All of it now runs natively.
 - On a Linux without the fonts for them (WSL, a server, a minimal installation) Hindi, Bengali, Korean and Chinese were empty boxes, in
   the list of languages on the first screen and everywhere once chosen; so were some letters of Urdu, the emoji of an answer and signs
   such as ✓ and ⚠. The app now has these letters with it and uses them only where the system has none.
