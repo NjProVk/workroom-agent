@@ -506,6 +506,8 @@ window.SchemesPage = (function schemesPage() {
       ruler.font = font;
       return ruler.measureText(text).width;
     }
+    // A font that comes with the page (access.css, letters.js) is read once it is needed: until then the words were measured with another.
+    document.fonts.addEventListener("loadingdone", () => drawLinks());
     function drawLinks(extra) {
       const svg = document.getElementById("scheme-links"), layer = document.getElementById("scheme-words");
       if (!svg || !layer) return;

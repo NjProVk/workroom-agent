@@ -835,6 +835,30 @@ def test_a_long_condition_between_two_blocks_covers_neither(words):
             browser.close()
 
 
+def test_words_are_placed_anew_once_their_font_is_read():
+    """A font of the page is read when it is first drawn, after the words were measured with another: a reading font, the letters of a bare Linux."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    from playwright.sync_api import expect
+    from test_frontend import open_page
+
+    with playwright.sync_playwright() as pw:
+        browser, page = open_page(pw)
+        try:
+            page.locator('[data-action="schemes-open"]').click()
+            expect(page.locator("#scheme-canvas .scheme-block")).to_have_count(4)
+            page.locator("#scheme-canvas .scheme-link[data-link] .hit").first.dispatch_event("pointerdown")
+            page.locator("#scheme-canvas .scheme-link[data-link] .hit").first.dispatch_event("click")
+            page.locator('[data-scheme-field="link.words"]').fill("Every file is named in it")
+            lines = page.locator("#scheme-words .scheme-link-label text").first.locator("tspan")
+            before = lines.count()
+            page.evaluate("""() => { const wide = new FontFace('Workroom letters', 'url("fonts/OpenDyslexic-Bold.woff2")', { sizeAdjust: '140%' });
+              document.fonts.add(wide); return wide.loaded.then(() => new Promise((done) => setTimeout(done, 300))); }""")
+            assert_lines_and_words_clear(canvas_layout(page))
+            assert lines.count() > before
+        finally:
+            browser.close()
+
+
 def test_a_run_started_elsewhere_shows_in_the_open_window():
     # A webhook or a schedule starts the scheme while its window is open: the run shows at once.
     playwright = pytest.importorskip("playwright.sync_api")

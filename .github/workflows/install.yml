@@ -99,7 +99,7 @@ jobs:
         run: |
           $version = (Get-ChildItem dist\*-setup.exe).Name -replace '^WorkroomAgent-(.+)-windows-x64-setup\.exe$', '$1'
           Start-Process python -ArgumentList 'packaging\install\release_here.py', 'dist', $version -WindowStyle Hidden
-          Start-Sleep 3
+          curl.exe -fsSL --retry 60 --retry-delay 1 --retry-connrefused -o NUL "$env:WORKROOM_RELEASES/latest"
       - name: Installed, and once more over itself
         shell: pwsh
         run: |
@@ -171,7 +171,7 @@ jobs:
         run: |
           version="$(basename dist/*.dmg | sed 's/^WorkroomAgent-\(.*\)-macos-.*$/\1/')"
           nohup python3 packaging/install/release_here.py dist "$version" >/dev/null 2>&1 &
-          sleep 3
+          curl -fsSL --retry 60 --retry-delay 1 --retry-connrefused -o /dev/null "$WORKROOM_RELEASES/latest"
       - name: Installed, and once more over itself
         run: |
           for time in 1 2; do curl -fsSL "$WORKROOM_RELEASES/latest/download/install.sh" | sh; done
@@ -238,7 +238,7 @@ jobs:
         run: |
           version="$(basename dist/*.tar.xz | sed 's/^WorkroomAgent-\(.*\)-linux-x64.tar.xz$/\1/')"
           nohup python3 packaging/install/release_here.py dist "$version" >/dev/null 2>&1 &
-          sleep 3
+          curl -fsSL --retry 60 --retry-delay 1 --retry-connrefused -o /dev/null "$WORKROOM_RELEASES/latest"
       - name: Installed, given what it asks for, used, and taken away
         run: >
           docker run --rm --shm-size 1g --network host -e WORKROOM_RELEASES -v "$PWD/packaging:/packaging:ro" ${{ matrix.image }}

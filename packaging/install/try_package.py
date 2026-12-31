@@ -57,7 +57,17 @@ def take_out(by: str, own: Path) -> None:
         run(*(["uv", "tool"] if by == "uv" else ["pipx"]), "uninstall", "workroom")
 
 
-def window(agent: Path, meanwhile) -> None:
+def ended(own: Path) -> None:
+    """As its user ends it by the icon near the clock, when there is no command to do it with."""
+    import psutil
+    for one in psutil.process_iter(["exe", "cmdline"]):
+        if any(str(own).lower() in (word or "").lower() for word in [one.info["exe"], *(one.info["cmdline"] or [])]) and one.pid != os.getpid():
+            print(f"ended: {one.info['cmdline']}", flush=True)
+            one.kill()
+    time.sleep(2)
+
+
+def window(agent: Path, own: Path, meanwhile) -> None:
     """workroom-agent typed in a terminal: a window of Chrome or Edge comes up. On Windows the terminal is free at once."""
     began = time.monotonic()
     typed = subprocess.Popen([str(agent)])
@@ -83,8 +93,10 @@ def window(agent: Path, meanwhile) -> None:
     time.sleep(5)
     if sys.platform.startswith("linux"):
         run("import", "-window", "root", picture)
-    meanwhile()
-    run(agent, "--quit")
+    if meanwhile():
+        run(agent, "--quit")
+    else:
+        ended(own)
     if not WINDOWS and typed.wait(timeout=30):
         raise SystemExit(f"the app ended with {typed.returncode}")
 
@@ -115,12 +127,17 @@ def main(by: str, what: str) -> int:
     run(workroom, "chats", cwd=project)  # it starts the app without a window
     run(agent, "--quit")
 
-    def over_it():
-        """What happens to whoever updates it without closing it: on Windows no file that is in use can be replaced."""
-        if WINDOWS and by == "uv" and wheel:
-            tried("uv", "tool", "install", "--reinstall", "--python", sys.executable, wheel)
+    def over_it() -> bool:
+        """What happens to whoever updates it without closing it. On Windows a file that is read at that very moment cannot be replaced: uv breaks off
+        then, with half of the old copy taken away already. Whether the commands of the app still work."""
+        if not (WINDOWS and by == "uv" and wheel):
+            return True
+        with (own / "Lib" / "site-packages" / "sim_gui" / "launch.py").open():
+            if tried("uv", "tool", "install", "--reinstall", "--python", sys.executable, wheel).returncode == 0:
+                raise SystemExit("a file in use was replaced: there is nothing to try here")
+        return False
     if run(own / PYTHON, "-c", "from sim_gui.services.browsers import find_browser; print(find_browser() or '')", cwd=project):
-        window(agent, over_it)
+        window(agent, own, over_it)
         if WINDOWS and by == "uv" and wheel:  # closed now, as the app asks for: the same command puts everything right
             run("uv", "tool", "install", "--reinstall", "--python", sys.executable, wheel)
             run(workroom, "--version", cwd=project)
