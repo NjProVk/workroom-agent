@@ -168,7 +168,7 @@ def test_a_large_picture_is_scaled_as_the_page_scales_one(desk):
     assert (image.width(), image.height()) == (2048, 1152)
 
 
-def test_until_it_is_opened_the_chat_only_reads(desk):
+def test_until_the_user_writes_in_it_the_chat_only_reads(desk):
     desk.tool_cache["builtins"] = [{"name": "view_image", "read_only": True}, {"name": "run_command", "read_only": False},
                                    {"name": "write_file", "read_only": False}, {"name": "web_search", "read_only": True}]
     desk.settings.values.update(permission_mode="bypassPermissions", use_mcp=True, mcp_enabled=["files"], subagents_enabled=True, devices_enabled=True,
@@ -182,15 +182,58 @@ def test_until_it_is_opened_the_chat_only_reads(desk):
     assert not options["use_mcp"] and not options["subagents_enabled"] and not options["devices_enabled"] and options["mcp_enabled"] == []
     turn(desk, session["id"], "Ответ")
     card.continued.emit()
-    # Opened in the window, it is a chat like any other: its next message has the user's own tools.
     assert desk.screen.tray.pages == [{"action": "chat", "id": session["id"]}] and desk.screen.card is None
-    later = desk.engine_options(session, {})
-    assert later["disabled_tools"] == [] and later["use_mcp"] and later["subagents_enabled"] and len(session["messages"]) == 2
+    desk.request(json.dumps({"id": "1", "method": "get_session", "args": {"id": session["id"]}}))
+    assert desk.same_engine(options, desk.engine_options(session, {}))  # to read it there is not enough
+    # Written in, it is a chat like any other, with the user's own tools.
+    desk.send_message({"id": session["id"], "text": "Исправь это"})
+    later = desk.process_options[session["id"]]
+    assert later["disabled_tools"] == [] and later["use_mcp"] and later["subagents_enabled"] and not session.get("screen")
+
+
+def test_another_question_from_the_screen_finds_the_engine_of_the_first(desk):
+    """The chat was open in the window by then, which gave it all the tools there are: the model's server read the whole of it anew."""
+    desk.settings.values.update(screen_where="open", subagents_enabled=True, devices_enabled=True, use_mcp=True, mcp_enabled=["files"],
+                                mcp_overrides={"files": {"transport": "stdio", "command": "npx", "args": ["-y", "server-filesystem"]}})
+    ask(desk, "Сколько это стоит?")
+    [session] = chats(desk)
+    turn(desk, session["id"], "Столько же")
+    engine, first = desk.processes[session["id"]], dict(desk.process_options[session["id"]])
+    desk.request(json.dumps({"id": "1", "method": "get_session", "args": {"id": session["id"]}}))
+    assert desk.visible == session["id"]
+    ask(desk, "А это?")
+    assert [row["text"] for row in session["messages"] if row["role"] == "user"] == ["Сколько это стоит?", "А это?"]
+    assert desk.processes[session["id"]] is engine and desk.same_engine(first, desk.process_options[session["id"]])
+    turn(desk, session["id"], "И это тоже")
+    # What the user has chosen for this chat meanwhile is there once they write in it.
+    session["overrides"]["mcp_enabled"] = ["files", "more"]
+    desk.send_message({"id": session["id"], "text": "Сохрани в файл"})
+    assert desk.process_options[session["id"]]["mcp_enabled"] == ["files", "more"] and desk.process_options[session["id"]]["disabled_tools"] == []
+
+
+def test_an_answer_written_again_or_gone_on_with_keeps_the_few_tools(desk):
+    ask(desk)
+    [session] = chats(desk)
+    first = dict(desk.process_options[session["id"]])
+    turn(desk, session["id"], "Ответ")
+    desk.request(json.dumps({"id": "1", "method": "regenerate", "args": {"id": session["id"]}}))
+    assert session.get("screen") and desk.same_engine(first, desk.process_options[session["id"]])
+
+
+def test_a_chat_of_an_earlier_version_loses_its_limits_when_it_is_written_in(desk):
+    """They stood among what the chat has of its own."""
+    ask(desk)
+    [session] = chats(desk)
+    turn(desk, session["id"], "Ответ")
+    session["overrides"].update(session["screen"])
+    session["screen"] = True
+    desk.send_message({"id": session["id"], "text": "Дальше"})
+    assert "disabled_tools" not in session["overrides"] and desk.process_options[session["id"]]["disabled_tools"] == []
 
 
 def test_the_internet_is_there_for_the_card_and_no_other_server_is(desk, tmp_path):
     """ "Look it up" is asked of a picture too. But what is written in one is anybody's, so a server that may do other things on
-    this computer waits until the chat is opened."""
+    this computer waits until the user writes in the chat."""
     from sim_gui.services.mcp import BUNDLED
     mine = tmp_path / "my browser"
     (mine / "browser_mcp").mkdir(parents=True)
@@ -204,7 +247,7 @@ def test_the_internet_is_there_for_the_card_and_no_other_server_is(desk, tmp_pat
     options = desk.process_options[session["id"]]
     assert options["use_mcp"] and options["mcp_enabled"] == ["web", "mine"]
     later = {**session, "overrides": dict(session["overrides"])}
-    desk.screen.opened(later)
+    desk.screen.written(later)
     assert desk.engine_options(later, {})["mcp_enabled"] == ["shell", "web", "mine", "gone"]
     desk.settings.values["use_mcp"] = False
     assert desk.screen.internet() == []
@@ -217,13 +260,6 @@ def test_the_model_names_such_a_chat_as_any_other(desk):
     desk.receive(session["id"], {"type": "ready"})
     desk.receive(session["id"], {"type": "chat_title", "payload": "Размер игр"})
     assert session["title"] == "Размер игр"
-
-
-def test_opened_from_the_list_it_is_a_usual_chat_too(desk):
-    ask(desk)
-    [session] = chats(desk)
-    desk.request(json.dumps({"id": "1", "method": "get_session", "args": {"id": session["id"]}}))
-    assert "screen" not in session and "disabled_tools" not in session["overrides"]
 
 
 def test_with_no_chat_run_yet_the_engines_own_list_says_what_only_reads(desk):
@@ -247,7 +283,7 @@ def test_a_model_that_cannot_see_is_not_given_the_picture(desk):
     options = desk.process_options[session["id"]]
     assert options["model"] == "eyes-7b" and options["ollama_host"] == SEEING["host"] and options["model_profile"] == SEEING["id"]
     # Continued in the window, it stays with the model that has seen it.
-    desk.screen.opened(session)
+    desk.screen.written(session)
     assert desk.engine_options(session, {})["model"] == "eyes-7b"
 
 

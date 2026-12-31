@@ -2503,7 +2503,6 @@ class Bridge(QObject):
                     self.visible = session["id"]
                 if session.pop("unread", None):
                     self.dirty.add(session["id"])  # opened: the new answer has been seen
-                self.screen.opened(session)
                 self.ui_dirty.discard(session["id"])
                 self.published[session["id"]] = self.tail_delta(session, None)[1] or {"id": "", "count": 0, "watch": set(), "seen": [], "blocks": {}}
                 self.published_agents[session["id"]] = {key: self.tail_delta(agent, None)[1]
@@ -3473,6 +3472,7 @@ class Bridge(QObject):
             if key in OVERRIDABLE and key != "connection":
                 # Its generation parameters go over the app's, one by one.
                 current[key] = {**(current.get("sampling") or {}), **value} if key == "sampling" else value
+        current.update(self.screen.limits(session))
         if not current.get("model_profile") and current.get("model") != (row["values"] if row else values).get("model"):
             # The companies on OpenRouter were chosen among those that serve the model in Settings; that
             # only those are asked who keep nothing (openrouter_zdr) is said of any model.
@@ -3688,6 +3688,8 @@ class Bridge(QObject):
             self.power.user_is_here()
         session = self.session(args["id"]) if args.get("id") else None
         if session is not None:
+            if not any(args.get(key) for key in ("automatic", "scheduled", "continuation", "from_card")):
+                self.screen.written(session)
             self.settle(session["id"])
             if args.get("lean") and session["id"] in self.ui_dirty:
                 self.publish_dirty()  # what the last answer still had to tell: the news below are of the new message alone
