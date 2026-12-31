@@ -246,7 +246,7 @@ Um pequeno cartão aparece ao lado do que você escolheu. Digite uma pergunta ou
 - **O que é visto.** A tela só é vista quando você pressiona a tecla. A imagem fica na pasta do chat e em nenhum outro lugar. Se você não perguntou nada, nada é guardado.
 - **Para onde vai.** Se o modelo não está no seu computador nem na sua rede, o cartão pergunta antes que a primeira imagem vá para aquele servidor e guarda o sim. Senhas e chaves em uma imagem não são ocultadas: os marcadores e os cadeados funcionam com texto. **Configurações → Atalhos de teclado** lista os servidores que você aceitou e pode voltar a perguntar.
 - **Quem olha.** O modelo de um chat novo. Se ele não vê imagens, olha o escolhido em **Configurações → Atalhos de teclado → Quem olha para a tela**, um dos “Outros modelos”. Se o servidor desse modelo estiver desligado, o cartão avisa e pode iniciá-lo.
-- **O que ele pode fazer.** É um chat temporário cujas ferramentas só leem até você abri-lo no aplicativo.
+- **O que ele pode fazer.** É um chat temporário cujas ferramentas só leem até você escrever nele no aplicativo. Por isso, outra pergunta da tela no mesmo chat custa só ela mesma: o servidor do modelo ainda tem o resto.
 - **A tecla.** Mude ou desative em **Configurações → Atalhos de teclado**. Se outro programa a ocupa, ou se ela escreve uma letra em um dos seus layouts de teclado (`Ctrl+Alt` é `AltGr`), o aplicativo avisa e sugere uma livre.
 - **Jogos.** Em um jogo que ocupa a tela inteira, a imagem é tirada na hora e o cartão espera você sair do jogo.
 - **Wayland e macOS.** O sistema pergunta o que capturar. É ele também que dá a tecla: associe uma, nas configurações de teclado dele, a `python main.py --screen`; o comando aparece em **Configurações → Atalhos de teclado**.

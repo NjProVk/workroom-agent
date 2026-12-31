@@ -6,6 +6,16 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **With Devices switched on, the model's server read a whole chat anew** when the chat's engine started, and once more a step later: in a
+  new chat, after the app was reopened, after a change of its settings. The list of tools named the folder of another chat until the
+  devices' server was up, and the right one after that. It names the right one from the first request.
+- **A second question from the screen into the same chat** cost as much as the whole chat once it had been opened in the window. It goes on
+  with the same few tools now, which answer sooner; writing in the chat itself gives it all the others.
+- An MCP server of your own that tells the model the folder of the project was taken for one whose tools had been swapped, in every
+  other project: its description was held back, with a warning.
+
 ## [0.14.0] - 2026-12-31
 
 One line installs the app on any system, and on a Mac it runs as it should. The main things:

@@ -245,7 +245,7 @@ A small card appears beside what you selected. Type a question, or press “What
 - **What is seen.** The screen is looked at only when you press the key. The picture is kept in the chat's folder and nowhere else. If you asked nothing, nothing is kept.
 - **Where it goes.** If the model is not on your own computer or network, the card asks before the first picture goes to that server and remembers a yes. Passwords and keys in a picture are not hidden: placeholders and locks work on text. **Settings → Keyboard shortcuts** lists the servers you agreed to and can ask again.
 - **Who looks.** The model of a new chat. If it cannot see pictures, the model chosen under **Settings → Keyboard shortcuts → Who looks at the screen** does, one of “Other models.” If that model's server is off, the card says so and can start it.
-- **What it may do.** It is a temporary chat whose tools only read until you open it in the app.
+- **What it may do.** It is a temporary chat whose tools only read until you write in it in the app. Another question from the screen into the same chat therefore costs only itself: the model's server still has the rest.
 - **The key.** Change it or turn it off in **Settings → Keyboard shortcuts**. If another program holds it, or it types a letter in one of your keyboard layouts (`Ctrl+Alt` is `AltGr`), the app says so and offers a free one.
 - **Games.** In a game that has the whole screen to itself, the picture is taken at once and the card waits until you leave the game.
 - **Wayland and macOS.** The system asks what to take. It also gives the key: assign one in its keyboard settings to `python main.py --screen`; the command is shown in **Settings → Keyboard shortcuts**.
