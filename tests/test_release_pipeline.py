@@ -68,17 +68,17 @@ def test_links_of_the_release_text_lead_to_the_files_of_that_version(tmp_path):
 
 def test_a_sentence_of_the_release_text_is_one_line(tmp_path):
     """GitHub breaks a line of a release where the file does: CHANGELOG.md's wrapped sentences came out in pieces."""
-    (tmp_path / "CHANGELOG.md").write_text("## [1.2.3] - 2026-12-25\n\nIt reaches\nfurther:\n\n### Added\n\n- One thing that\n  goes on\n  and on.\n- Two\n\n"
+    (tmp_path / "CHANGELOG.md").write_text("## [1.2.3] - 2026-12-25\n\nIt reaches\nfurther:\n\n### Added\n\n- One thing that\n  goes on\n  and on.\n- Two:\n  - a list\n    in it\n  - of its own\n\n"
                                            "```bash\nfirst\n  second\n```\n", encoding="utf-8")
     text = tool().notes("v1.2.3", tmp_path)
     assert text.startswith("It reaches further:\n\n## Download\n")
-    assert "\n### Added\n\n- One thing that goes on and on.\n- Two\n\n```bash\nfirst\n  second\n```\n" in text
+    assert "\n### Added\n\n- One thing that goes on and on.\n- Two:\n  - a list in it\n  - of its own\n\n```bash\nfirst\n  second\n```\n" in text
     code, before = False, ""
     for line in tool().notes("v" + tool().current()).splitlines():
         if line.startswith("```"):
             code = not code
         elif not code and line and before and not before.startswith("```"):
-            assert line.startswith(("- ", "|", "#")), (before, line)
+            assert line.lstrip().startswith(("- ", "|", "#")), (before, line)
         before = line
 
 

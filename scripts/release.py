@@ -72,7 +72,7 @@ def flowing(text: str) -> str:
     for line in text.split("\n"):
         if line.startswith("```"):
             code = not code
-        goes_on = rows and rows[-1] and not code and line.strip() and not re.match(r"```|#|\||- |\d+\. ", line) and not re.match(r"```|#|\|", rows[-1])
+        goes_on = rows and rows[-1] and not code and line.strip() and not re.match(r"```|#|\||\s*- |\s*\d+\. ", line) and not re.match(r"```|#|\|", rows[-1])
         if goes_on:
             rows[-1] += " " + line.strip()
         else:
