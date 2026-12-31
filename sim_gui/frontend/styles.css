@@ -13317,6 +13317,8 @@ body[data-frame-edge="nw"], body[data-frame-edge="se"] { cursor: nwse-resize; }
 }
 .setup-choice {
   padding: 9px 12px;
+  /* Without it a row is as high as the highest font of a system in it, which on a Mac is that of Urdu. */
+  line-height: 1.35;
 }
 .setup-choice:hover,
 .setup-theme:hover,

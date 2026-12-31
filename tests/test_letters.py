@@ -116,6 +116,17 @@ def test_the_first_screen_names_every_language_in_its_letters(bare):
     assert until(bare, lambda: drawn_by(bare, '#setup-title ~ h3') == [{True}] * bare.locator("#setup-title ~ h3").count())
 
 
+def test_a_high_font_of_the_system_makes_no_row_of_names_higher(page):  # noqa: F811
+    """A Mac writes Urdu in Nastaliq, whose lines are nearly twice as high as any other's."""
+    page.evaluate("() => sessionStorage.setItem('fixtureFresh', '1')")
+    page.reload()
+    page.wait_for_selector(".setup-languages")
+    page.add_style_tag(content='@font-face{font-family:High;src:url("fonts/letters-arabic.woff2");ascent-override:170%;descent-override:80%} .setup-languages [lang="ur"]{font-family:High}')
+    page.evaluate("document.fonts.load('15px High', 'اردو')")
+    heights = page.evaluate("[...document.querySelectorAll('.setup-languages button')].map((button) => button.offsetHeight)")
+    assert max(heights) - min(heights) <= 1, heights
+
+
 def test_a_joined_picture_is_one_and_a_number_stays_a_number(bare):
     for text in ("1️⃣", "#️⃣", "🤷‍♀️", "❤️‍🔥", "🏴‍☠️", "👩‍✈️", "🇺🇦", "喆"):
         write(bare, text)
