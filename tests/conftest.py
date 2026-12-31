@@ -14,6 +14,16 @@ def application():
     yield QApplication.instance() or QApplication([])
 
 
+@pytest.fixture
+def no_fonts(tmp_path, monkeypatch):
+    """What is started now finds not a single font, as in a bare Arch or openSUSE."""
+    folder = tmp_path / "no-fonts"
+    folder.mkdir()
+    (folder / "fonts.conf").write_text('<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd">'
+                                       f"<fontconfig><dir>{folder}</dir><cachedir>{folder}/cache</cachedir></fontconfig>", encoding="utf-8")
+    monkeypatch.setenv("FONTCONFIG_FILE", str(folder / "fonts.conf"))
+
+
 @pytest.fixture(autouse=True)
 def servers_that_answer(request, monkeypatch):
     """The addresses of most checks are made up, and nobody listens there: a message to such a server would wait for it (sim_gui/server_wait.py)

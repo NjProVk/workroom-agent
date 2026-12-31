@@ -534,6 +534,7 @@
   "start.noLibrariesHere": "يحتاج البرنامج إلى مكتبة غير موجودة هنا: {error}\n\nلتثبيتها:\n  {command}\nتعمل الطرفية من دونها:\n  {console}",
   "start.noWindowPackages": "حزم النافذة غير مثبّتة: {error}\n\nلتثبيتها:\n  {command}\nتعمل الطرفية من دونها:\n  {console}",
   "start.noBrowser": "تُفتح نافذة Workroom Agent في Google Chrome أو Chromium أو Microsoft Edge، ولا يوجد أي منها هنا.\n\nثبّت واحدًا منها، أو نافذة التطبيق الخاصة:\n  {command}\nوفي هذه الطرفية تُفتح المحادثات نفسها بالأمر:\n  workroom",
+  "start.noFonts": "لا يوجد هنا أي خط مثبَّت، لذلك ستظهر نافذة Workroom Agent دون حرف واحد.\n\nيكفي أي خط، مثلًا:\n  {command}\nالطرفية، هنا مباشرة:\n  {console}",
   "start.noPackages": "حزم الطرفية غير مثبّتة: {error}\n\nلتثبيتها:\n  {command}",
   "view.changes": "التغييرات"
 }

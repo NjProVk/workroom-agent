@@ -702,7 +702,7 @@ def debian(root: Path, stage: Path, out: Path, desktop: str) -> Path:
     shutil.copy2(root / "workroom-agent.png", picture)
     sys.path.insert(0, str(GUI))
     from sim_gui.launch import PACKAGES
-    _command, server, desktop_ones, built_in = PACKAGES["debian ubuntu"]
+    _command, server, desktop_ones, built_in, _font = PACKAGES["debian ubuntu"]  # a font comes with fontconfig there
     # Ubuntu 24.04 and Debian 13 gave these two other names. The new one first: by the old one apt takes another program's there.
     other = {"libglib2.0-0": "libglib2.0-0t64 | libglib2.0-0", "alsa-utils": "libasound2t64 | libasound2"}
     listed = [", ".join(other.get(name, name) for name in names.split()) for names in (f"{server} {desktop_ones}", built_in)]

@@ -197,6 +197,9 @@ def main():
         configure_renderer("auto" if os.environ.get("AGENT_SIM_GPU") == "1" else "software")
         # Qt WebEngine must be loaded before QApplication exists.
         from . import qt_window  # noqa: F401
+        from .launch import fonts, no_fonts
+        if not fonts():
+            return no_fonts()
     if not args.server and not MISSING:
         QApplication.setApplicationDisplayName("Workroom Agent")
         # Windows: the taskbar and notifications know the app by its own id (win_identity.py);

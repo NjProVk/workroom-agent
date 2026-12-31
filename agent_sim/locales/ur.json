@@ -534,6 +534,7 @@
   "start.noLibrariesHere": "پروگرام کو ایک لائبریری چاہیے جو یہاں نہیں ہے: {error}\n\nاسے انسٹال کرنے کے لیے:\n  {command}\nکنسول اس کے بغیر چلتا ہے:\n  {console}",
   "start.noWindowPackages": "ونڈو کے پیکیج انسٹال نہیں ہیں: {error}\n\nانسٹال کرنے کے لیے:\n  {command}\nکنسول ان کے بغیر چلتا ہے:\n  {console}",
   "start.noBrowser": "Workroom Agent کی ونڈو Google Chrome، Chromium یا Microsoft Edge میں کھلتی ہے، اور یہاں ان میں سے کوئی نہیں ہے۔\n\nان میں سے کوئی ایک انسٹال کریں، یا ایپ کی اپنی ونڈو:\n  {command}\nاس ٹرمینل میں وہی چیٹس اس سے کھلتی ہیں:\n  workroom",
+  "start.noFonts": "یہاں کوئی فونٹ انسٹال نہیں ہے، اس لیے Workroom Agent کی ونڈو میں ایک بھی حرف نظر نہ آتا۔\n\nکوئی بھی فونٹ چلے گا، مثلاً:\n  {command}\nاسی ٹرمینل میں کنسول:\n  {console}",
   "start.noPackages": "کنسول کے پیکیج انسٹال نہیں ہیں: {error}\n\nانسٹال کرنے کے لیے:\n  {command}",
   "view.changes": "تبدیلیاں"
 }

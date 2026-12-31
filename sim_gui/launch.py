@@ -22,21 +22,22 @@ from agent_sim.core import own_files
 
 ROOT = Path(__file__).resolve().parents[1]
 # What a bare Linux lacks, by the words of its /etc/os-release: the command, the packages for --server, those for the window, and those for
-# the built-in one, which opens where there is no Chrome. .github/workflows/install.yml tries each command on such a system.
+# the built-in one, which opens where there is no Chrome, with a font: Arch and openSUSE have none until something asks for it.
+# .github/workflows/install.yml tries each command on such a system.
 PACKAGES = {
     "debian ubuntu": ("sudo apt install", "libglib2.0-0 libgssapi-krb5-2 libbrotli1",
                       "libegl1 libgl1 libfontconfig1 libdbus-1-3 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libwayland-cursor0",
                       # alsa-utils: the library itself has another name on every second system.
-                      "libnss3 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libxtst6 libxkbfile1 alsa-utils"),
+                      "libnss3 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libxtst6 libxkbfile1 alsa-utils", "fonts-dejavu-core"),
     "fedora rhel centos": ("sudo dnf install", "glib2 krb5-libs libbrotli",
                            "mesa-libEGL mesa-libGL fontconfig dbus-libs libxkbcommon-x11 xcb-util-cursor xcb-util-wm xcb-util-keysyms libwayland-cursor",
-                           "nss libXcomposite libXdamage libXfixes libXrandr libXtst libxkbfile alsa-lib"),
+                           "nss libXcomposite libXdamage libXfixes libXrandr libXtst libxkbfile alsa-lib", "dejavu-sans-fonts"),
     "arch": ("sudo pacman -S --needed", "glib2 krb5 brotli",
              "mesa libglvnd fontconfig dbus libxkbcommon-x11 xcb-util-cursor xcb-util-wm xcb-util-keysyms wayland",
-             "nss libxcomposite libxdamage libxfixes libxrandr libxtst libxkbfile alsa-lib"),
+             "nss libxcomposite libxdamage libxfixes libxrandr libxtst libxkbfile alsa-lib", "ttf-dejavu"),
     "suse opensuse": ("sudo zypper install", "libgthread-2_0-0 krb5 libbrotlidec1",
                       "Mesa-libEGL1 Mesa-libGL1 libfontconfig1 libdbus-1-3 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libwayland-cursor0",
-                      "mozilla-nss libXcomposite1 libXdamage1 libXfixes3 libXrandr2 libXtst6 libxkbfile1 libasound2"),
+                      "mozilla-nss libXcomposite1 libXdamage1 libXfixes3 libXrandr2 libXtst6 libxkbfile1 libasound2", "dejavu-fonts"),
 }
 OF_THE_BUILT_IN = re.compile(r"lib(?:nss|nspr|smime|plc|plds|xcomposite|xdamage|xfixes|xrandr|xtst|xkbfile|asound)", re.I)
 WITHOUT_A_SCREEN = ("--server", "--for-console", "--quit", "--help", "-h", "--smoke-test", "--libraries")
@@ -148,7 +149,29 @@ def libraries(window: bool) -> int:
             raise ImportError(str(error)) from error
         if find_browser() is None:
             from PySide6 import QtWebEngineWidgets  # noqa: F401
+            if not fonts():
+                return no_fonts()
     return 0
+
+
+def fonts() -> bool:
+    """Whether the built-in window has a font to write with: its page would come up without a single letter."""
+    if not sys.platform.startswith("linux"):
+        return True
+    import ctypes
+    library, pointer = ctypes.CDLL("libfontconfig.so.1"), ctypes.c_void_p
+    library.FcNameParse.restype = library.FcObjectSetCreate.restype = pointer
+    library.FcFontList.restype = ctypes.POINTER(ctypes.c_int)  # a structure that begins with how many there are
+
+    def any_of(kind):
+        found = library.FcFontList(None, pointer(library.FcNameParse(b":fontformat=" + kind)), pointer(library.FcObjectSetCreate()))
+        return bool(found) and found[0] > 0
+    return any_of(b"TrueType") or any_of(b"CFF")  # the other kinds, of X11 and of printers, are none for a browser
+
+
+def no_fonts() -> int:
+    command, *_, font = PACKAGES[family() or "debian ubuntu"]
+    return say("start.noFonts", command=f"{command} {font}", console=own("--cli"))
 
 
 def no_browser() -> int:
@@ -159,7 +182,7 @@ def no_libraries(error, server=False) -> int:
     from sim_gui.services.browsers import find_browser
     known = family()
     command, *packages = PACKAGES[known or "debian ubuntu"]
-    needed = packages[:1 if server else 3 if OF_THE_BUILT_IN.search(str(error)) or find_browser() is None else 2]
+    needed = packages[:1 if server else None if OF_THE_BUILT_IN.search(str(error)) or find_browser() is None else 2]
     return say("start.noLibrariesHere" if known else "start.noLibraries", error=error, command=" ".join([command, *needed]), console=own("--cli"))
 
 

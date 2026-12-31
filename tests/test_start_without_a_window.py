@@ -57,10 +57,15 @@ def test_with_a_screen_or_without_need_of_one_it_starts(told):
     assert told(system="win32") == (0, "") and told(system="darwin") == (0, "")
 
 
-@pytest.mark.parametrize("about, command", [({"ID": "ubuntu", "ID_LIKE": "debian"}, "sudo apt install"), ({"ID": "fedora"}, "sudo dnf install"), ({"ID": "rocky", "ID_LIKE": "rhel centos fedora"}, "sudo dnf install"),
-                                            ({"ID": "manjaro", "ID_LIKE": "arch"}, "sudo pacman -S --needed"), ({"ID": "opensuse-tumbleweed", "ID_LIKE": "opensuse suse"}, "sudo zypper install")])
-def test_each_linux_is_told_its_own_command(told, monkeypatch, about, command):
+@pytest.mark.parametrize("about, command, font", [
+    ({"ID": "ubuntu", "ID_LIKE": "debian"}, "sudo apt install", "fonts-dejavu-core"), ({"ID": "fedora"}, "sudo dnf install", "dejavu-sans-fonts"),
+    ({"ID": "rocky", "ID_LIKE": "rhel centos fedora"}, "sudo dnf install", "dejavu-sans-fonts"), ({"ID": "manjaro", "ID_LIKE": "arch"}, "sudo pacman -S --needed", "ttf-dejavu"),
+    ({"ID": "opensuse-tumbleweed", "ID_LIKE": "opensuse suse"}, "sudo zypper install", "dejavu-fonts")])
+def test_each_linux_is_told_its_own_command(told, monkeypatch, capsys, about, command, font):
     monkeypatch.setattr(launch.platform, "freedesktop_os_release", lambda: about)
+    assert launch.no_fonts() == 1 and f"\n  {command} {font}\n" in capsys.readouterr().err
+    monkeypatch.setattr("sim_gui.services.browsers.find_browser", lambda: None)  # a browser brings its fonts, the app's own window none
+    assert f" {font}\n" in told(screen=":0", error=ImportError("libGL.so.1: cannot open shared object file: No such file or directory"))[1]
     _code, words = told(screen=":0", error=ImportError("libGL.so.1: cannot open shared object file: No such file or directory"))
     assert "To install it:\n  " + command + " " in words and "Debian" not in words
     _code, words = told("--server", error=ImportError("libgthread-2.0.so.0: cannot open shared object file"))
@@ -173,6 +178,19 @@ def test_the_libraries_are_looked_for_as_qt_does(monkeypatch):
     monkeypatch.setattr(ctypes, "CDLL", lambda path: (_ for _ in ()).throw(OSError("libxcb-cursor.so.0: cannot open shared object file")) if path.endswith("platforms/libqxcb.so") else None)
     with pytest.raises(ImportError, match="libxcb-cursor"):
         launch.libraries(True)
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="only there may a system have no font")
+@pytest.mark.parametrize("words", [["--smoke-test", "shown", "--data-dir", "data"], ["--libraries"]])
+def test_where_there_is_no_font_the_window_says_so(tmp_path, no_fonts, words):
+    """A bare Arch or openSUSE: the app's own window opened without a letter in it, or hung."""
+    script = "\n".join(["import ctypes, os, sys", f"sys.path.insert(0, {str(ROOT)!r})", "from sim_gui.services import browsers", "browsers.find_browser = lambda *_: None",
+                        # of the X11 part, which the machines of the tests may lack
+                        "real = ctypes.CDLL", "ctypes.CDLL = lambda path, *rest: None if 'libqxcb' in str(path) else real(path, *rest)",
+                        f"sys.argv = ['main.py', *{words!r}]", "from sim_gui.launch import main", "sys.exit(main())"])
+    said = subprocess.run([sys.executable, "-c", script], cwd=tmp_path, env={**os.environ, "QT_QPA_PLATFORM": "offscreen", "AGENT_SIM_LANGUAGE": "en"},
+                          capture_output=True, text=True, timeout=30)
+    assert said.returncode == 1 and "No font is installed here" in said.stderr and "\n  sudo " in said.stderr, said.stderr[-2000:]
 
 
 def test_missing_packages_are_named_with_the_setup_that_brings_them(told):

@@ -534,6 +534,7 @@
   "start.noLibrariesHere": "El programa necesita una biblioteca que aquí no está: {error}\n\nPara instalarla:\n  {command}\nLa consola funciona sin ella:\n  {console}",
   "start.noWindowPackages": "Los paquetes de la ventana no están instalados: {error}\n\nPara instalarlos:\n  {command}\nLa consola funciona sin ellos:\n  {console}",
   "start.noBrowser": "La ventana de Workroom Agent se abre en Google Chrome, Chromium o Microsoft Edge, y aquí no hay ninguno.\n\nInstala uno de ellos, o la ventana propia de la aplicación:\n  {command}\nEn esta terminal los mismos chats se abren con:\n  workroom",
+  "start.noFonts": "Aquí no hay ninguna fuente instalada, así que la ventana de Workroom Agent no tendría ni una sola letra.\n\nSirve cualquier fuente, por ejemplo:\n  {command}\nLa consola, en esta terminal:\n  {console}",
   "start.noPackages": "Los paquetes de la consola no están instalados: {error}\n\nPara instalarlos:\n  {command}",
   "view.changes": "Cambios"
 }

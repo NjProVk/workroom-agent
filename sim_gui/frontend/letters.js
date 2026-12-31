@@ -55,9 +55,10 @@ window.Letters = (function letters() {
   const numbered = /firefox/i.test(navigator.userAgent), width = (letter) => pen.measureText(letter).width;
   const drawn = (letter) => picture(letter) !== picture(NONE) && !(numbered && width(letter) === width(NONE));
 
-  /* Which files are needed here. Elsewhere than on Linux nobody has to look: it would only take time at the start. */
+  /* Which files are needed here. Elsewhere than on Linux nobody has to look: it would only take time at the start. Where there is not a single font
+     Chrome has nothing to draw with until a file is read, and ends. */
   const missing = (platform = navigator.platform, has = drawn) =>
-    /linux|bsd/i.test(platform) && !/android/i.test(navigator.userAgent) ? Object.keys(SCRIPTS).filter((name) => [...SCRIPTS[name][0]].some((letter) => !has(letter))) : [];
+    /linux|bsd/i.test(platform) && !/android/i.test(navigator.userAgent) && width("A") ? Object.keys(SCRIPTS).filter((name) => [...SCRIPTS[name][0]].some((letter) => !has(letter))) : [];
   // A line with such letters is as high as any other: the fonts themselves ask for more.
   const face = (name, source) => `@font-face{font-family:"${name === "keycaps" ? LAST : FAMILY}";src:url("${source}") format("woff2");unicode-range:${SCRIPTS[name][1]};` +
     "font-display:block;ascent-override:100%;descent-override:30%;line-gap-override:0%}";

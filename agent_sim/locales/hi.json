@@ -534,6 +534,7 @@
   "start.noLibrariesHere": "प्रोग्राम को एक लाइब्रेरी चाहिए जो यहाँ नहीं है: {error}\n\nइसे इंस्टॉल करने के लिए:\n  {command}\nकंसोल इसके बिना चलता है:\n  {console}",
   "start.noWindowPackages": "विंडो के पैकेज इंस्टॉल नहीं हैं: {error}\n\nइंस्टॉल करने के लिए:\n  {command}\nकंसोल इनके बिना चलता है:\n  {console}",
   "start.noBrowser": "Workroom Agent की विंडो Google Chrome, Chromium या Microsoft Edge में खुलती है, और यहाँ इनमें से कोई नहीं है।\n\nइनमें से एक इंस्टॉल करें, या ऐप की अपनी विंडो:\n  {command}\nइस टर्मिनल में वही चैट इससे खुलती हैं:\n  workroom",
+  "start.noFonts": "यहाँ कोई फ़ॉन्ट इंस्टॉल नहीं है, इसलिए Workroom Agent की विंडो में एक भी अक्षर नहीं दिखता।\n\nकोई भी फ़ॉन्ट चलेगा, जैसे:\n  {command}\nइसी टर्मिनल में कंसोल:\n  {console}",
   "start.noPackages": "कंसोल के पैकेज इंस्टॉल नहीं हैं: {error}\n\nइंस्टॉल करने के लिए:\n  {command}",
   "view.changes": "बदलाव"
 }

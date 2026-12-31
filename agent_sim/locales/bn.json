@@ -534,6 +534,7 @@
   "start.noLibrariesHere": "প্রোগ্রামের একটি লাইব্রেরি দরকার যা এখানে নেই: {error}\n\nএটি ইনস্টল করতে:\n  {command}\nকনসোল এটি ছাড়াই চলে:\n  {console}",
   "start.noWindowPackages": "উইন্ডোর প্যাকেজ ইনস্টল করা নেই: {error}\n\nইনস্টল করতে:\n  {command}\nকনসোল এগুলো ছাড়াই চলে:\n  {console}",
   "start.noBrowser": "Workroom Agent-এর উইন্ডো Google Chrome, Chromium বা Microsoft Edge-এ খোলে, আর এখানে এগুলোর একটিও নেই।\n\nএগুলোর একটি ইনস্টল করুন, অথবা অ্যাপের নিজস্ব উইন্ডো:\n  {command}\nএই টার্মিনালে একই চ্যাটগুলো খোলে:\n  workroom",
+  "start.noFonts": "এখানে কোনো ফন্ট ইনস্টল করা নেই, তাই Workroom Agent-এর উইন্ডোতে একটিও অক্ষর দেখা যেত না।\n\nযেকোনো ফন্ট হলেই চলবে, যেমন:\n  {command}\nএই টার্মিনালেই কনসোল:\n  {console}",
   "start.noPackages": "কনসোলের প্যাকেজ ইনস্টল করা নেই: {error}\n\nইনস্টল করতে:\n  {command}",
   "view.changes": "বদল"
 }

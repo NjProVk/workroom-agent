@@ -1,6 +1,7 @@
 """The letters that a bare Linux has not (frontend/letters.js, scripts/letters.py): no empty boxes for Hindi, Bengali, Korean, Chinese or Urdu."""
 import importlib.util
 import json
+import sys
 import threading
 from pathlib import Path
 
@@ -134,6 +135,15 @@ def test_boxes_with_the_number_of_the_letter_in_them_are_seen_as_boxes():
     with playwright.sync_playwright() as pw:
         browser, opened = open_page(pw, before=numbered)
         assert opened.evaluate("Letters.brought.length") == len(tool.SOURCES)
+        browser.close()
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="only there may a system have no font")
+def test_a_system_without_a_single_font_does_not_end_the_browser(no_fonts):
+    """With nothing to draw with until a file is read, Chrome ended and the window of the app itself hung."""
+    with playwright.sync_playwright() as pw:
+        browser, opened = open_page(pw)
+        assert opened.evaluate("Letters.brought") == [] and opened.evaluate("window.uiErrors") == []
         browser.close()
 
 

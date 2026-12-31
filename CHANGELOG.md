@@ -60,7 +60,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 - The first screen in a terminal began with “Nothing found. Try another word” for the moment until the servers were known.
 - The README said macOS 11, and the app needs 13: a Mac that is older says so itself now. On 13 the document base works too.
 - On Linux a missing library is named with the command for that very system: Fedora, Arch and openSUSE as well as Debian and
-  Ubuntu. `workroom-agent --quit` ends an app that a terminal has started also where no window can open.
+  Ubuntu. So is a font: a bare Arch or openSUSE has none, and the app's own window opened there without a single letter.
+- `workroom-agent --quit` ends an app that a terminal has started also where no window can open.
 
 ## [0.13.0] - 2026-12-30
 

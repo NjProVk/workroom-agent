@@ -534,6 +534,7 @@
   "start.noLibrariesHere": "The program needs a library that is not here: {error}\n\nTo install it:\n  {command}\nThe console works without it:\n  {console}",
   "start.noWindowPackages": "The window's packages are not installed: {error}\n\nTo install them:\n  {command}\nThe console works without them:\n  {console}",
   "start.noBrowser": "The window of Workroom Agent opens in Google Chrome, Chromium or Microsoft Edge, and none of them is here.\n\nInstall one of them, or a window of the app's own:\n  {command}\nIn this terminal the same chats open with:\n  workroom",
+  "start.noFonts": "No font is installed here, so the window of Workroom Agent would not have a single letter in it.\n\nAny font will do, for example:\n  {command}\nThe console, in this terminal:\n  {console}",
   "start.noPackages": "The console's packages are not installed: {error}\n\nTo install them:\n  {command}",
   "view.changes": "Changes"
 }

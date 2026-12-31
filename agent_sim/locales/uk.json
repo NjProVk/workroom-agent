@@ -534,6 +534,7 @@
   "start.noLibrariesHere": "Програмі потрібна бібліотека, якої тут немає: {error}\n\nВстановити її:\n  {command}\nКонсоль працює й без неї:\n  {console}",
   "start.noWindowPackages": "Пакети вікна не встановлено: {error}\n\nВстановити їх:\n  {command}\nКонсоль працює й без них:\n  {console}",
   "start.noBrowser": "Вікно Workroom Agent відкривається в Google Chrome, Chromium або Microsoft Edge, а тут немає жодного з них.\n\nУстановіть будь-який із них або власне вікно програми:\n  {command}\nУ цьому терміналі ті самі чати відкриває команда:\n  workroom",
+  "start.noFonts": "Тут не встановлено жодного шрифту, тому у вікні Workroom Agent не було б жодної літери.\n\nПідійде будь-який шрифт, наприклад:\n  {command}\nКонсоль, просто в цьому терміналі:\n  {console}",
   "start.noPackages": "Пакети консолі не встановлено: {error}\n\nВстановити їх:\n  {command}",
   "view.changes": "Зміни"
 }

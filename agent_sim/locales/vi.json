@@ -534,6 +534,7 @@
   "start.noLibrariesHere": "Chương trình cần một thư viện không có ở đây: {error}\n\nĐể cài đặt:\n  {command}\nBảng điều khiển chạy không cần nó:\n  {console}",
   "start.noWindowPackages": "Các gói của cửa sổ chưa được cài: {error}\n\nĐể cài:\n  {command}\nBảng điều khiển chạy không cần chúng:\n  {console}",
   "start.noBrowser": "Cửa sổ của Workroom Agent mở trong Google Chrome, Chromium hoặc Microsoft Edge, nhưng ở đây không có trình duyệt nào.\n\nHãy cài một trong số đó, hoặc cửa sổ riêng của ứng dụng:\n  {command}\nTrong terminal này, các cuộc trò chuyện đó mở bằng:\n  workroom",
+  "start.noFonts": "Ở đây chưa cài phông chữ nào nên cửa sổ Workroom Agent sẽ không có lấy một chữ.\n\nPhông chữ nào cũng được, ví dụ:\n  {command}\nBảng điều khiển, trong terminal này:\n  {console}",
   "start.noPackages": "Các gói của bảng điều khiển chưa được cài: {error}\n\nĐể cài:\n  {command}",
   "view.changes": "Thay đổi"
 }
