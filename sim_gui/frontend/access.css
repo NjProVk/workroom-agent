@@ -60,9 +60,9 @@
 @font-face { font-family: "OpenDyslexic"; src: url("fonts/OpenDyslexic-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; size-adjust: 90%; ascent-override: 105%; descent-override: 32%; line-gap-override: 0%; }
 @font-face { font-family: "OpenDyslexic"; src: url("fonts/OpenDyslexic-Italic.woff2") format("woff2"); font-weight: 400; font-style: italic; font-display: swap; size-adjust: 90%; ascent-override: 105%; descent-override: 32%; line-gap-override: 0%; }
 @font-face { font-family: "OpenDyslexic"; src: url("fonts/OpenDyslexic-BoldItalic.woff2") format("woff2"); font-weight: 700; font-style: italic; font-display: swap; size-adjust: 90%; ascent-override: 105%; descent-override: 32%; line-gap-override: 0%; }
-:root[data-font="hyperlegible"] { --font-ui: "Workroom letters", "Atkinson Hyperlegible Next", SimUI, "Segoe UI", system-ui, sans-serif !important; --font-serif: var(--font-ui) !important; }
-:root[data-font="andika"] { --font-ui: "Workroom letters", Andika, SimUI, "Segoe UI", system-ui, sans-serif !important; --font-serif: var(--font-ui) !important; }
-:root[data-font="dyslexic"] { --font-ui: "Workroom letters", OpenDyslexic, SimUI, "Segoe UI", system-ui, sans-serif !important; --font-serif: var(--font-ui) !important; }
+:root[data-font="hyperlegible"] { --font-ui: "Workroom letters", "Atkinson Hyperlegible Next", SimUI, "Segoe UI", system-ui, sans-serif, "Workroom keycaps" !important; --font-serif: var(--font-ui) !important; }
+:root[data-font="andika"] { --font-ui: "Workroom letters", Andika, SimUI, "Segoe UI", system-ui, sans-serif, "Workroom keycaps" !important; --font-serif: var(--font-ui) !important; }
+:root[data-font="dyslexic"] { --font-ui: "Workroom letters", OpenDyslexic, SimUI, "Segoe UI", system-ui, sans-serif, "Workroom keycaps" !important; --font-serif: var(--font-ui) !important; }
 
 /* High contrast, asked for by the system or in Settings -> Accessibility: black on white or white on black, every text at
    7:1 (WCAG 1.4.6) and every line seen. A theme of the user's gives only its fonts then (themes.js). -------------------- */

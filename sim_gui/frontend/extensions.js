@@ -104,7 +104,7 @@ window.Extensions = (function extensions() {
       if (key === entry.sent) return;
       entry.sent = key;
       entry.frame.contentWindow?.postMessage({ extensionData: payload }, "*");
-      window.Letters.inside(key).then((style) => {
+      window.Letters.inside(key + entry.row.code + entry.row.css).then((style) => { // a block has signs of its own, too
         if (style !== (entry.letters || "")) entry.frame.contentWindow?.postMessage({ extensionLetters: entry.letters = style }, "*");
       });
     }

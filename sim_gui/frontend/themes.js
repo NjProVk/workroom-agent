@@ -180,7 +180,7 @@ window.Themes = (() => {
     const theme = custom(settings);
     if (!theme) return null;
     const set = (name, value) => root.style.setProperty(name, value);
-    for (const [key, value] of Object.entries(theme.fonts || {})) set("--font-" + key, `"${window.Letters.FAMILY}", ${value}`);
+    for (const [key, value] of Object.entries(theme.fonts || {})) set("--font-" + key, window.Letters.around(value));
     if (fontsOnly) return theme;
     const colors = theme.colors || {};
     for (const [key, value] of Object.entries(derived(theme))) set("--" + key, value);

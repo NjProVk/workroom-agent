@@ -32,12 +32,12 @@
   --warn: #b24832;
   --tool-call-error: #a74f3e;
   --diff-removed-marker: #a45143;
-  /* The first of each list: the letters that this system has not, where there are such (letters.js). The last would do too, but
-     the browser then keeps the empty boxes it has drawn before the letters were read. */
-  --font-ui: "Workroom letters", SimUI, "Segoe UI", sans-serif;
-  --font-serif: "Workroom letters", SimSerif, Georgia, serif;
-  --font-code: "Workroom letters", "Cascadia Code", Consolas, monospace;
-  --mono: "Workroom letters", ui-monospace, Consolas, monospace;
+  /* The first and the last of each list: the letters that this system has not, where there are such (letters.js). They would all be the
+     last, but the browser then keeps the empty boxes it has drawn before the letters were read. */
+  --font-ui: "Workroom letters", SimUI, "Segoe UI", sans-serif, "Workroom keycaps";
+  --font-serif: "Workroom letters", SimSerif, Georgia, serif, "Workroom keycaps";
+  --font-code: "Workroom letters", "Cascadia Code", Consolas, monospace, "Workroom keycaps";
+  --mono: "Workroom letters", ui-monospace, Consolas, monospace, "Workroom keycaps";
   color-scheme: light;
   /* Which way a line goes: 1 from left to right, -1 from right to left. For what has no start and end of its own in CSS:
      a shift, a shadow, a gradient. Sides are said as start and end everywhere else (tests/test_mirror.py). */
@@ -75,7 +75,7 @@
   color-scheme: dark;
 }
 :root:lang(ru) {
-  --font-ui: "Workroom letters", "Segoe UI", system-ui, sans-serif;
+  --font-ui: "Workroom letters", "Segoe UI", system-ui, sans-serif, "Workroom keycaps";
 }
 /* The letters of a word hang together in these scripts: spread or squeezed, the word falls apart. */
 :root:is(:lang(hi), :lang(bn), :lang(ar), :lang(ur)) *:not(.brand, .brand *, .phone-code *, .device-digits *) {

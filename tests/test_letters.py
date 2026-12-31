@@ -35,18 +35,24 @@ def fonts():
     return {name: set(ttf.TTFont(FRONTEND / "fonts" / f"letters-{name}.woff2").getBestCmap()) for name in tool.SOURCES}
 
 
-def test_every_letter_of_the_interface_is_in_the_files():
-    have, asked = fonts(), tool.ranges()
+def test_the_page_asks_a_file_for_what_is_in_it_and_no_more():
+    """A letter asked of a file that has it not is lost, where it would have been a box, or drawn by the system."""
+    have, asked = fonts(), tool.table()
     assert set(asked) == set(tool.SOURCES)
+    assert [name for name in have if have[name] != asked[name]] == []
+    # The names 喆 and 髙橋, Cantonese 嘅 and 喺: no text of today is left without.
+    assert {ord(letter) for letter in "喆堃镕嘅咗喺髙橋"} <= have["han"] and not have["signs"] & (have["emoji"] | {ord(sign) for sign in "→≥−█░─"})
+
+
+def test_every_letter_of_the_interface_is_in_the_files():
+    have = fonts()
     said = {}
     for path in [*FRONTEND.glob("*.js"), *FRONTEND.glob("*.css"), *(FRONTEND / "locales").glob("*.json"), *(ROOT / "sim_gui" / "builtin_extensions").rglob("*.js*")]:
         for letter in path.read_text(encoding="utf-8"):
             said.setdefault(ord(letter), path.name)
-    lost = {chr(code): name for code, name in said.items() if not any(low <= code <= high for low, high in USUAL) and not any(code in letters for letters in have.values())}
+    lost = {chr(code): name for code, name in said.items() if not any(low <= code <= high for low, high in USUAL) and code not in tool.AT_HAND
+            and not any(code in letters for letters in have.values())}
     assert not lost
-    for name, letters in have.items():
-        assert letters <= asked[name], f"{name}: what no range asks for is never read"
-        assert len(letters) > 60, name
 
 
 @pytest.fixture
@@ -66,8 +72,14 @@ def bare(tmp_path):
         server.server_close()
 
 
-def drawn_by(page, selector):  # noqa: F811
-    """What draws each of these: {True} the page's own fonts, {False} those of the system, both when it has Latin words or spaces too."""
+def write(page, text, font="var(--font-ui)"):  # noqa: F811
+    page.evaluate("""([text, font]) => { document.getElementById('written')?.remove(); const box = document.createElement('p'); box.id = 'written';
+      box.style.cssText = `position:fixed;inset:40% 0 auto;z-index:9999;font:20px ${font}`; box.textContent = text; document.body.append(box); }""", [text, font])
+
+
+def drawn_by(page, selector, count=False):  # noqa: F811
+    """What draws each of these: {True} the page's own fonts, {False} those of the system, both when it has Latin words or spaces too. count: how many
+    pictures of letters, by whom."""
     asked = page.context.new_cdp_session(page)
     asked.send("DOM.enable")
     asked.send("CSS.enable")
@@ -75,6 +87,8 @@ def drawn_by(page, selector):  # noqa: F811
     nodes = asked.send("DOM.querySelectorAll", {"nodeId": root, "selector": selector})["nodeIds"]
     told = [asked.send("CSS.getPlatformFontsForNode", {"nodeId": node})["fonts"] for node in nodes]
     asked.detach()
+    if count:
+        return [{font["isCustomFont"]: font["glyphCount"] for font in fonts} for fonts in told]
     return [{font["isCustomFont"] for font in fonts} for fonts in told]
 
 
@@ -101,6 +115,28 @@ def test_the_first_screen_names_every_language_in_its_letters(bare):
     assert until(bare, lambda: drawn_by(bare, '#setup-title ~ h3') == [{True}] * bare.locator("#setup-title ~ h3").count())
 
 
+def test_a_joined_picture_is_one_and_a_number_stays_a_number(bare):
+    for text in ("1️⃣", "#️⃣", "🤷‍♀️", "❤️‍🔥", "🏴‍☠️", "👩‍✈️", "🇺🇦", "喆"):
+        write(bare, text)
+        assert until(bare, lambda: drawn_by(bare, "#written", count=True) == [{True: 1}]), (text, drawn_by(bare, "#written", count=True))
+    # The digits of a number, and what a code block builds its columns of, are the system's: another font has them of another width.
+    for text in ("10", "#1", "2*3", "→", "≥", "−", "██░░", "┌─┐"):
+        write(bare, text, "var(--font-code)")
+        assert drawn_by(bare, "#written") == [{False}], text
+
+
+def test_boxes_with_the_number_of_the_letter_in_them_are_seen_as_boxes():
+    """Firefox draws them so: no two are alike, and all are as wide."""
+    numbered = """Object.defineProperty(navigator, 'platform', { get: () => 'Linux x86_64' });
+    Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (X11; Linux x86_64; rv:157.0) Gecko/20100101 Firefox/157.0' });
+    CanvasRenderingContext2D.prototype.fillText = function (text, x, y) { this.fillRect(x, y - 16, 10, 1 + text.codePointAt(0) % 13); };
+    CanvasRenderingContext2D.prototype.measureText = () => ({ width: 14.5 });"""
+    with playwright.sync_playwright() as pw:
+        browser, opened = open_page(pw, before=numbered)
+        assert opened.evaluate("Letters.brought.length") == len(tool.SOURCES)
+        browser.close()
+
+
 def test_the_letters_reach_the_frames_that_may_load_nothing(bare):
     words = json.loads((FRONTEND / "locales" / "ko.json").read_text(encoding="utf-8"))
     preload(bare, [builtin("context-breakdown")], settings={"language": "ko"})
@@ -118,6 +154,15 @@ def test_the_letters_reach_the_frames_that_may_load_nothing(bare):
         bare.evaluate("(total) => { const session = window.__fixture.session; session.context_breakdown = { ...session.context_breakdown, total }; window.__fixture.emit(); }", total)
         bare.wait_for_timeout(250)
     assert block.evaluate("[window.__given, window.__news > 3]") == [0, True]
+
+
+def test_a_block_gets_the_signs_it_draws_itself(bare):
+    """↻ and ▾ stand in its code and its styles, not in what it is told."""
+    preload(bare, [builtin("turn-timeline", "lanes")], settings={"language": "en"})
+    bare.locator('[data-action="session"]').click()
+    bare.locator('#agent-tabs [data-action="extension-tab"]').click()
+    signs = "[...document.fonts].some((font) => font.unicodeRange.includes('U+2070') || font.unicodeRange.includes('2196'))"
+    assert until(bare, lambda: any(frame.evaluate(signs) for frame in bare.frames if frame.url.endswith("extension.html")))
 
 
 def test_an_original_is_the_one_that_was_published(tmp_path, capsys):
@@ -147,7 +192,30 @@ def test_a_tooltip_is_drawn_by_the_page_where_the_system_cannot(bare):
     bare.mouse.move(wide / 2, 500)
     playwright.expect(tip).to_have_count(0)
     assert button.get_attribute("title") == said
+    # Its name stays its name, for whoever hears the page; and drawn anew without the button, the page takes the words away.
+    bare.mouse.move(wide / 2, 500)
+    button.evaluate("(node) => { node.removeAttribute('aria-label'); }")
+    bare.mouse.move(*at)
+    playwright.expect(tip).to_have_count(1)
+    assert button.get_attribute("aria-label") == said
+    bare.evaluate("() => { const node = document.getElementById('titled'), twin = node.cloneNode(true); twin.title = node.ariaLabel; twin.removeAttribute('aria-label'); node.replaceWith(twin); }")
+    playwright.expect(tip).to_have_count(0)
+    # A very long one begins inside the window.
+    button.evaluate("(node) => { node.title = '한국어 '.repeat(400); }")
+    bare.mouse.move(wide / 2, 500)
+    bare.mouse.move(*at)
+    playwright.expect(tip).to_have_count(1)
+    assert tip.bounding_box()["y"] >= 0
+    bare.mouse.move(wide / 2, 500)
+    assert button.get_attribute("aria-label") is None
+    # What the system can draw is left to it.
+    button.evaluate("(node) => { node.title = 'Ctrl+E'; }")
+    bare.mouse.move(*at)
+    bare.wait_for_timeout(800)
+    assert tip.count() == 0 and button.get_attribute("title") == "Ctrl+E"
     # A press ends it, and it does not come back while the pointer rests on what was pressed.
+    button.evaluate("(node) => { node.title = '한국어'; }")
+    bare.mouse.move(wide / 2, 500)
     bare.mouse.move(*at)
     playwright.expect(tip).to_have_count(1)
     bare.mouse.down()
@@ -155,9 +223,3 @@ def test_a_tooltip_is_drawn_by_the_page_where_the_system_cannot(bare):
     bare.mouse.move(at[0] + 1, at[1])
     bare.wait_for_timeout(800)
     assert tip.count() == 0 and button.get_attribute("title")
-    # What the system can draw is left to it.
-    bare.mouse.move(wide / 2, 500)
-    button.evaluate("(node) => { node.title = 'Ctrl+E'; }")
-    bare.mouse.move(*at)
-    bare.wait_for_timeout(800)
-    assert tip.count() == 0 and button.get_attribute("title") == "Ctrl+E"
