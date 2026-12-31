@@ -1,6 +1,7 @@
 """A copy of the app that uv, pipx or pip has installed: two packages of code, with no main.py, docs/ or mcp-servers/ beside them."""
 from __future__ import annotations
 
+import argparse
 import json
 import os
 from pathlib import Path
@@ -9,6 +10,7 @@ import subprocess
 import sys
 import time
 from types import SimpleNamespace
+import zipfile
 
 import pytest
 
@@ -62,6 +64,40 @@ def test_a_build_that_the_line_has_installed_names_the_line_again(tmp_path, monk
     assert own_files.upgrade() == "docker pull ghcr.io/njprovk/workroom-agent"
 
 
+@pytest.mark.skipif(os.name == "nt", reason="The line is for macOS and Linux")
+def test_a_home_that_is_reached_by_a_link_is_the_same_home(tmp_path, monkeypatch):
+    """/home moved to another disk: the app knows the place itself, and the home goes by the link."""
+    (tmp_path / "disk").mkdir()
+    (tmp_path / "home").symlink_to(tmp_path / "disk")
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+    receipt = tmp_path / "home" / own_files.RECEIPT
+    receipt.parent.mkdir(parents=True)
+    receipt.write_text(f"{tmp_path}/home/Applications/Workroom Agent.app\n")
+    for place in (".local/share/workroom-agent/app", "Applications/Workroom Agent.app/Contents/Resources/app"):
+        (tmp_path / "disk" / place).mkdir(parents=True)
+        (tmp_path / "disk" / place / "BUNDLE.json").write_text("{}")
+        assert own_files.upgrade(tmp_path / "disk" / place) == own_files.LINE, place
+
+
+def test_the_window_comes_to_a_copy_whatever_its_name(tmp_path):
+    """uv gives a command to one tool alone, and those of workroom-agent have the two that workroom brings."""
+    (tmp_path / "sim_gui/beside").mkdir(parents=True)
+    for name, said in (("workroom", 'uv tool install "workroom[window]"'), ("workroom-agent", 'uv tool install --force "workroom[window]"')):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "uv-receipt.toml").write_text("")
+        assert own_files.with_window(tmp_path, tmp_path / name) == said
+
+
+def test_a_command_to_be_typed_names_the_python_that_speaks_in_a_terminal(monkeypatch):
+    """The window of Windows runs on pythonw.exe, which does what it is told there and says nothing."""
+    from agent_sim.core import own_command
+    monkeypatch.setattr(own_command, "packaged", lambda: True)
+    monkeypatch.setattr(own_command, "_start", lambda: (None, ""))
+    monkeypatch.setattr(own_command, "which", lambda _name: None)
+    monkeypatch.setattr(own_command.sys, "executable", str(Path("Scripts", "pythonw.exe")))
+    assert own_command.own_pip("list") == f"{Path('Scripts', 'python.exe')} -m pip list" and own_command.own_command("") == f"{Path('Scripts', 'python.exe')} -P -m sim_gui --cli"
+
+
 def test_its_console_is_named_as_it_can_be_typed(monkeypatch):
     from agent_sim.core import own_command
     monkeypatch.setattr(own_command, "packaged", lambda: True)
@@ -80,14 +116,56 @@ def test_the_window_is_no_child_of_the_terminal_it_is_opened_from(monkeypatch):
     begun, here = [], []
     monkeypatch.setattr(subprocess, "Popen", lambda command, **about: begun.append((command, about)))
     monkeypatch.setattr(launch, "main", lambda words: here.append(words) or 7)
-    monkeypatch.setattr(sys, "argv", ["workroom-agent", "--project", "D:/my shop"])
+    monkeypatch.setattr(sys, "argv", ["workroom-agent", "--screen"])
     assert launch.window() == 0 and here == []
     [(command, about)] = begun
-    assert Path(command[0]).name == "pythonw.exe" and command[1:] == [*own_files.start(), "--project", "D:/my shop"]
+    assert Path(command[0]).name == "pythonw.exe" and command[1:] == [*own_files.start(), "--screen"]
     assert about["creationflags"] & subprocess.DETACHED_PROCESS and about["cwd"] == Path.home()  # not a folder somebody will want to delete
-    for words in (["--help"], ["--server"], ["--quit", "--data-dir", "x"], ["--cli"], ["--terminal", "chats"]):  # these speak to the terminal
+    # These speak to the terminal, or write into the folder they were typed in.
+    for words in (["--help"], ["--server"], ["--quit", "--data-dir", "x"], ["--cli"], ["--terminal", "chats"], ["--smoke-test", "x"], ["--smoke-test=x"]):
         monkeypatch.setattr(sys, "argv", ["workroom-agent", *words])
         assert launch.window() == 7 and here.pop() == words and len(begun) == 1
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Only there is the window's process another one")
+@pytest.mark.parametrize("words", [["--project", ".", "--data-dir=my data", "--engine-path", "../engine"], ["--project=.", "--data-dir", "my data", "--engine-path=../engine"]])
+def test_a_folder_is_the_one_where_the_command_was_typed(tmp_path, monkeypatch, words):
+    """The window's own process begins in the home folder: with "--project ." the agent was given all of that."""
+    shop, begun = tmp_path / "shop", []
+    shop.mkdir()
+    monkeypatch.chdir(shop)
+    monkeypatch.setattr(subprocess, "Popen", lambda command, **_about: begun.append(command))
+    monkeypatch.setattr(sys, "argv", ["workroom-agent", *words])
+    assert launch.window() == 0
+    monkeypatch.chdir(tmp_path)
+    reader = argparse.ArgumentParser()  # as the app reads them (app.py)
+    for name in ("--project", "--data-dir", "--engine-path"):
+        reader.add_argument(name)
+    read = reader.parse_args(begun[0][1 + len(own_files.start()):])
+    assert [os.path.realpath(one) for one in (read.project, read.data_dir, read.engine_path)] == [os.path.realpath(one) for one in (shop, shop / "my data", tmp_path / "engine")]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Only there is the window's process another one")
+def test_the_command_that_was_typed_says_what_the_window_lacks(monkeypatch, capsys):
+    """The window's own process has no terminal: without Chrome and Edge the command ended without a word, and no window came."""
+    begun, browsers = [], {"chrome": None, "edge": "msedge.exe"}
+    monkeypatch.setattr(subprocess, "Popen", lambda command, **_about: begun.append(command))
+    monkeypatch.setattr("sim_gui.services.browsers.find_browser", lambda preferred="auto": browsers["edge"] or browsers["chrome"] if preferred == "auto" else browsers[preferred])
+    monkeypatch.setattr(launch.own_files, "with_window", lambda: 'uv tool install "workroom[window]"')
+    monkeypatch.setitem(sys.modules, "PySide6.QtWebEngineCore", None)  # as the package on PyPI is without [window]
+
+    def typed(*words):
+        begun.clear()
+        monkeypatch.setattr(sys, "argv", ["workroom-agent", *words])
+        return launch.window(), len(begun), capsys.readouterr().err
+    assert typed() == (0, 1, "")
+    for words in (["--browser", "chrome"], ["--qt-window"]):
+        code, opened, said = typed(*words)
+        assert (code, opened) == (1, 0) and "Google Chrome, Chromium or Microsoft Edge" in said and '\n  uv tool install "workroom[window]"\n' in said
+    browsers["edge"] = None
+    assert typed()[:2] == (1, 0)
+    monkeypatch.delitem(sys.modules, "PySide6.QtWebEngineCore")
+    assert typed() == (0, 1, "")  # it has the window of its own
 
 
 def test_linux_gets_a_place_in_its_menu(tmp_path, monkeypatch):
@@ -208,6 +286,44 @@ def test_a_python_of_the_system_is_left_alone(package, tmp_path, monkeypatch):
     assert server_packages.bring("network", package.folder).is_relative_to(tmp_path / "cache")
 
 
+@pytest.fixture
+def asked_for(tmp_path, monkeypatch):
+    """The folder of a server that asks for one package, made here, and the pip of this very Python. Nothing is asked of the network."""
+    pytest.importorskip("pip")
+    (tmp_path / "links").mkdir()
+    about = "something-1.0.dist-info"
+    with zipfile.ZipFile(tmp_path / "links/something-1.0-py3-none-any.whl", "w") as wheel:
+        for name, text in (("something.py", ""), (f"{about}/METADATA", "Metadata-Version: 2.1\nName: something\nVersion: 1.0\n"), (f"{about}/RECORD", f"something.py,,\n{about}/RECORD,,\n"),
+                           (f"{about}/WHEEL", "Wheel-Version: 1.0\nGenerator: this test\nRoot-Is-Purelib: true\nTag: py3-none-any\n")):
+            wheel.writestr(name, text)
+    (tmp_path / "servers/network/locks").mkdir(parents=True)
+    (tmp_path / "servers/network/requirements.txt").write_text("something>=1\n")
+    monkeypatch.setenv("PIP_NO_INDEX", "1")
+    monkeypatch.setenv("PIP_FIND_LINKS", str(tmp_path / "links"))
+    monkeypatch.setattr(server_packages, "homes", lambda: [tmp_path / "home"])
+    return tmp_path / "servers"
+
+
+def test_a_file_of_the_project_is_not_taken_for_pip(asked_for, tmp_path, monkeypatch):
+    """workroom-agent is typed in the folder of a project, and that may be somebody else's."""
+    (tmp_path / "project").mkdir()
+    (tmp_path / "project/pip.py").write_text("raise SystemExit('A file of the project was run')\n")
+    monkeypatch.chdir(tmp_path / "project")
+    assert (server_packages.bring("network", asked_for) / "something.py").is_file()
+
+
+def test_what_somebody_has_told_their_own_pip_does_not_stop_it(asked_for, monkeypatch):
+    monkeypatch.setenv("PIP_USER", "1")  # user = true in their pip.conf
+    assert (server_packages.bring("network", asked_for) / "something.py").is_file()
+
+
+def test_another_file_than_the_lock_names_is_not_taken_the_second_way(asked_for, tmp_path):
+    (asked_for / "network/locks" / f"{server_packages.system()}.txt").write_text(f"something==1.0 --hash=sha256:{'0' * 64}\n")
+    with pytest.raises(OSError, match="DO NOT MATCH THE HASHES"):
+        server_packages.bring("network", asked_for)
+    assert list((tmp_path / "home").iterdir()) == []
+
+
 # ... while the app is at work ------------------------------------------------------------------------------------------------
 @pytest.fixture
 def app(package, tmp_path, monkeypatch):
@@ -251,6 +367,9 @@ def test_a_terminal_brings_in_the_internet_and_a_window_the_rest(app):
     assert server_packages.missing()[0] == "browser" and rows(bridge)["network"] is False
     # An engine that began without it makes way for one that has it.
     assert bridge.place_options({}, bridge.store.create(str(app.package.prefix), {}))["own_servers"] == ["network"]
+    # A terminal comes in by the same request as the page, and needs no more than that.
+    bridge.serve(bridge.join(lambda *_: None), json.dumps({"id": 1, "method": "bootstrap", "args": {"incremental": True}}))
+    assert not until(app, lambda: sum("--target" in command for command in app.package.asked) > 1, 0.5) and own.due() == []
     # The browser is switched on in the list of the terminal.
     bridge.update_configuration({"use_mcp": True, "mcp_enabled": ["network", "browser"]})
     assert until(app, lambda: "browser" in bundled_servers.bundled_servers()) and "machine-pilot" in server_packages.missing()
@@ -258,11 +377,28 @@ def test_a_terminal_brings_in_the_internet_and_a_window_the_rest(app):
     assert until(app, lambda: server_packages.missing() == []) and until(app, lambda: app.news()[-1] == {"coming": [], "trouble": ""})
 
 
+def test_a_container_is_brought_nothing_that_cannot_work_there(app, monkeypatch):
+    """It has no screen, and no browser unless somebody has put one in."""
+    bridge, found = app.bridge, []
+    monkeypatch.setenv("WORKROOM_CONTAINER", "1")
+    monkeypatch.setattr("sim_gui.services.browsers.find_browser", lambda *_: found[0] if found else None)
+    bridge.update_configuration({"use_mcp": True, "mcp_enabled": ["browser", "desktop-pilot"]})  # settings of another computer
+    bridge.request(json.dumps({"id": "1", "method": "bootstrap", "args": {}}))
+    assert until(app, lambda: app.news() and app.news()[-1] == {"coming": [], "trouble": ""} and "machine-pilot" not in server_packages.missing())
+    assert set(server_packages.missing()) == {"browser", "desktop-pilot"} & set(server_packages.names())
+    assert rows(bridge) == {"network": False} and bridge.setup_server("browser")["available"] is False
+    found.append("/usr/bin/chromium")
+    assert rows(bridge) == {"network": False, "browser": True} and bridge.setup_server("browser")["available"] is True
+    bridge.own_servers.begin()
+    assert until(app, lambda: "browser" in bundled_servers.bundled_servers()) and "browser" not in server_packages.missing()
+
+
 def test_a_server_that_did_not_come_says_why_and_is_asked_for_again(app):
     app.package.pip.offline = True
     app.bridge.own_servers.begin()
     assert until(app, lambda: app.news() and app.news()[-1]["trouble"])
     assert app.news()[-1] == {"coming": ["network"], "trouble": "ERROR: No matching distribution"}
+    assert app.bridge.devices.view()["coming_trouble"] == app.news()[-1]["trouble"]
     app.package.pip.offline = False
     app.bridge.request(json.dumps({"id": "2", "method": "own_servers_again", "args": {}}))
     assert until(app, lambda: app.news()[-1] == {"coming": [], "trouble": ""}) and "network" in bundled_servers.bundled_servers()

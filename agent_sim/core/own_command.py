@@ -72,9 +72,15 @@ def typed(program, words: str = "") -> str:
     return f"{'& ' if name.startswith(chr(34)) and in_powershell() else ''}{name} {words}".rstrip()
 
 
+def own_python() -> Path:
+    """The Python this runs on, to be typed. The window of Windows has pythonw.exe, which would work in a terminal and say nothing."""
+    python = Path(sys.executable)
+    return python.with_name("python.exe") if python.name.lower() == "pythonw.exe" else python
+
+
 def own_pip(words: str) -> str:
     """pip of the Python this runs on. A bare `pip` is another one's, and Debian's refuses to install anything."""
-    return typed(sys.executable, f"-m pip {words}")
+    return typed(own_python(), f"-m pip {words}")
 
 
 def own_name() -> str:
@@ -90,8 +96,8 @@ def own_command(arguments: str = "") -> str:
     if script is not None:
         return typed(script, f"{words} {arguments}".strip())
     if packaged():  # by uv, pipx or pip, whose folder of commands may not be one that terminals look in
-        return f"workroom-agent --cli {arguments}".rstrip() if which("workroom-agent") else typed(sys.executable, f"-P -m sim_gui --cli {arguments}")
+        return f"workroom-agent --cli {arguments}".rstrip() if which("workroom-agent") else typed(own_python(), f"-P -m sim_gui --cli {arguments}")
     main = ROOT / "main.py"
     if main.is_file():
-        return typed(sys.executable, f"{quoted(main)} --cli {arguments}")
-    return typed(sys.executable, f"{quoted(ROOT / 'agent_sim' / 'main.py')} {arguments}")
+        return typed(own_python(), f"{quoted(main)} --cli {arguments}")
+    return typed(own_python(), f"{quoted(ROOT / 'agent_sim' / 'main.py')} {arguments}")

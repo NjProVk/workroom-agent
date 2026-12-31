@@ -1,6 +1,8 @@
 """What the page shows of a copy that uv, pipx or pip has installed: the app's own servers on their way, and the command that updates it."""
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 playwright = pytest.importorskip("playwright.sync_api")
@@ -42,6 +44,42 @@ def test_a_server_on_its_way_says_so_and_one_that_did_not_come_why(page):  # noq
     servers(page, [])
     expect(network.locator("header small")).to_contain_text("Ещё не запускался")
     expect(network.locator(".mcp-error")).to_have_count(0)
+    assert page.evaluate("window.uiErrors") == []
+
+
+def devices(page, monkeypatch):  # noqa: F811
+    """Settings -> Devices over the app's own view of them, in a copy without the part they run on. told(whether it is on its way, what went wrong)."""
+    from sim_gui.device_host import DeviceHost
+    from sim_gui.services import machine_pilot
+    from test_devices_page import App
+    app = App()
+    host = DeviceHost(app)
+    monkeypatch.setattr(machine_pilot, "available", lambda: False)
+
+    def told(coming=True, trouble=""):
+        app.own_servers = SimpleNamespace(due=lambda: ["machine-pilot"] if coming else [], trouble=trouble)
+        page.evaluate("(view) => window.__fixture.send('devices', view)", host.view())
+    page.locator('[data-action="settings"]').first.click()
+    page.locator('[data-action="settings-tab"][data-tab="devices"]').click()
+    told()
+    return page.locator("#devices-root"), told
+
+
+def test_what_devices_run_on_did_not_come_and_is_asked_for_again(page, monkeypatch):  # noqa: F811
+    """"It takes about a minute" stood there for good, with no word of what went wrong and nothing to press."""
+    root, told = devices(page, monkeypatch)
+    expect(root).to_contain_text("ещё устанавливается")
+    told(trouble="ERROR: No matching distribution")
+    expect(root).not_to_contain_text("ещё устанавливается")
+    expect(root.locator(".mcp-error strong")).to_have_text("Не удалось скачать то, на чём работают устройства.")
+    expect(root.locator(".mcp-error code")).to_have_text("ERROR: No matching distribution")
+    root.locator('[data-action="own-servers-again"]').click()
+    assert calls(page, "own_servers_again") == [{}]
+    told()
+    expect(root).to_contain_text("ещё устанавливается")
+    expect(root.locator("button")).to_have_count(0)
+    told(coming=False, trouble="ERROR: No matching distribution")  # of another server: this part comes with the setup
+    expect(root).to_contain_text("Части для устройств не установлены")
     assert page.evaluate("window.uiErrors") == []
 
 

@@ -134,6 +134,19 @@ def test_a_link_to_an_earlier_copy_is_led_here_and_a_program_of_the_users_is_lef
 
 
 @elsewhere
+def test_the_command_of_another_copy_stays_when_this_one_goes(copy, home, tmp_path, capsys):
+    """uv tool install --force has given the name to its own copy since, and this one is taken away."""
+    link, other = home / ".local" / "bin" / "workroom", tmp_path / "uv/tools/workroom/bin/workroom"
+    link.parent.mkdir(parents=True)
+    other.parent.mkdir(parents=True)
+    other.write_text("#!/bin/sh\n", encoding="ascii")
+    link.symlink_to(other)
+    assert command.main(["remove"]) == 0 and os.readlink(link) == str(other) and f"another copy or program stays: {link}" in capsys.readouterr().out
+    other.unlink()  # that one is gone too: the name leads nowhere, whosever it was
+    assert command.main(["remove"]) == 0 and not os.path.lexists(link) and "is gone from your terminals" in capsys.readouterr().out
+
+
+@elsewhere
 @pytest.mark.parametrize("shell, line", [
     ("/bin/zsh", "echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> ~/.zshrc"), ("/usr/bin/fish", "fish_add_path ~/.local/bin"),
     ("/bin/dash", "echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> ~/.profile")])
@@ -181,6 +194,14 @@ def test_a_deb_has_its_command_and_its_place_in_the_menu_from_the_system(copy, t
         monkeypatch.setattr(command, "bundle", lambda kind=kind: {"kind": kind})
         monkeypatch.setattr(updates, "bundle", lambda kind=kind: {"kind": kind})
         assert command.program() == own and bool(Settings(tmp_path / "data").public()["can_make_shortcut"]) is bool(own)
+
+
+def test_a_mac_app_is_offered_no_shortcut_which_would_be_written_over_it(copy, tmp_path, monkeypatch):
+    """The shortcut of a Mac is ~/Applications/Workroom Agent.app, and there the line has put the app itself for whoever is no administrator."""
+    from sim_gui.services import updates
+    from sim_gui.services.settings import Settings
+    monkeypatch.setattr(updates, "bundle", lambda: {"kind": "dmg"})
+    assert Settings(tmp_path / "data").public()["can_make_shortcut"] == ""
 
 
 @pytest.mark.parametrize("place", ["private/var/folders/x/AppTranslocation/7F-2/d", "Volumes/Workroom Agent"])

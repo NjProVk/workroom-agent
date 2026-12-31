@@ -42,7 +42,7 @@ def upgrade(root: Path = ROOT, prefix="") -> str:
     if said := os.environ.get("WORKROOM_UPGRADE"):
         return said
     if (root / "BUNDLE.json").is_file():  # what the line for the terminal has installed, it brings up to date as well
-        return LINE if root.parent == Path.home() / ".local/share/workroom-agent" or by_the_line(root) else ""
+        return LINE if root.parent == (Path.home() / ".local/share/workroom-agent").resolve() or by_the_line(root) else ""
     tool = Path(prefix or sys.prefix).name  # the folder has the name it was asked for by: workroom, or workroom-agent
     by = installer(root, prefix)
     return {"uv": f"uv tool upgrade {tool}", "pipx": f"pipx upgrade {tool}", "uvx": f"uvx {PACKAGE}@latest"}.get(by, "") \
@@ -51,16 +51,18 @@ def upgrade(root: Path = ROOT, prefix="") -> str:
 
 def by_the_line(root: Path) -> bool:
     try:
-        return root.is_relative_to((Path.home() / RECEIPT).read_text(encoding="utf-8").strip())
+        there = (Path.home() / RECEIPT).read_text(encoding="utf-8").strip()
     except OSError:
         return False
+    return bool(there) and root.is_relative_to(Path(there).resolve())  # as ROOT is: a home may be reached by a link
 
 
 def with_window(root: Path = ROOT, prefix="") -> str:
     """What brings the app's own window to such a copy, for a computer without Chrome or Edge; "" for any other."""
     from .own_command import own_pip
     wanted, by = f'"{PACKAGE}[window]"', installer(root, prefix)
-    return {"uv": f"uv tool install {wanted}", "pipx": f"pipx install --force {wanted}", "uvx": f"uvx --from {wanted} workroom-agent"}.get(by, "") \
+    force = "" if Path(prefix or sys.prefix).name == PACKAGE else "--force "  # a tool of another name has the commands, and uv would not take them from it
+    return {"uv": f"uv tool install {force}{wanted}", "pipx": f"pipx install --force {wanted}", "uvx": f"uvx --from {wanted} workroom-agent"}.get(by, "") \
         or (own_pip(f"install {wanted}") if by else "")
 
 

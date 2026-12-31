@@ -96,7 +96,8 @@ def bring(name: str, folder: Path | None = None, held: list | None = None, stopp
             raise OSError(f"The packages of {name} were not waited for")
         part = Path(tempfile.mkdtemp(prefix=f".{name}-", dir=home))
         try:
-            pip = subprocess.Popen([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "--no-input", "--quiet", "--only-binary=:all:",
+            # -P: the app is started in the folder of a project, and a pip.py of that one is not pip. --no-user: their own pip.conf may ask for it.
+            pip = subprocess.Popen([sys.executable, "-P", "-m", "pip", "install", "--disable-pip-version-check", "--no-input", "--no-user", "--quiet", "--only-binary=:all:",
                                     "--target", str(part), *words], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                                    text=True, encoding="utf-8", errors="replace", creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
             if held is not None:
@@ -111,6 +112,8 @@ def bring(name: str, folder: Path | None = None, held: list | None = None, stopp
             if pip.returncode == 0:
                 return settled(part, home / key(server), name)
             trouble = next((line for line in reversed(said.splitlines()) if line.startswith("ERROR")), said[-300:])
+            if "DO NOT MATCH THE HASHES" in said:  # the file is there and is another one: the second way would take it, for it asks for no sums
+                break
         finally:
             shutil.rmtree(part, ignore_errors=True)
     raise OSError(trouble or f"pip could not install the packages of {name}")

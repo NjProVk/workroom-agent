@@ -185,15 +185,15 @@ def add() -> dict:
 
 
 def remove() -> dict:
-    file = program()
+    file, place = program(), link()
     if WINDOWS:
         if file is not None:
             value, kind = read_path()
             left = without_folder(value, file.parent)
             if left != value:
                 write_path(left, kind)
-    elif ours(link()):
-        link().unlink()
+    elif place.is_symlink() and (not place.exists() or file is not None and same(place, file)):  # one to another copy is that one's
+        place.unlink()
     return state()
 
 
@@ -209,7 +209,8 @@ def main(arguments: list[str]) -> int:
         print(f"The command {NAME} could not be set up: {error}", file=sys.stderr)
         return 1
     if arguments == ["remove"]:
-        print(f"The command {NAME} is gone from your terminals.")
+        left = now["other"] or (str(link()) if not WINDOWS and os.path.lexists(link()) else "")
+        print(f"The command {NAME} of another copy or program stays: {left}" if left else f"The command {NAME} is gone from your terminals.")
     elif not now["on"]:
         print(f"The command {NAME} is not set up.")
     elif now["other"]:
