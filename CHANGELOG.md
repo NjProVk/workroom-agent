@@ -52,10 +52,11 @@ One line installs the app on any system, and on a Mac it runs as it should. The 
 
 ### Changed
 
-- Less to download: the build for a Mac has only what its own processor runs, and the Linux archive is a `.tar.xz`, a third
-  smaller.
+- Less to download for a Mac, whose build has only what its own processor runs, and as the Linux archive, now a `.tar.xz`: each is
+  a quarter smaller.
 - **The first start after installing or updating a ready build is several times quicker.** On Windows Python compiled all the
-  packages anew after each of them, and in the AppImage its own library at every start.
+  packages anew after each of them, and in the AppImage its own library at every start. All of it comes compiled now, which makes
+  these two some 30 MB larger.
 
 ### Fixed
 
