@@ -836,18 +836,19 @@ Issues = "https://github.com/NjProVk/workroom-agent/issues"
 [project.scripts]
 workroom = "sim_gui.launch:terminal"
 workroom-agent = "sim_gui.launch:window"
-
+{own}
 [tool.hatch.build.targets.wheel]
 {what}
 """
 ALIASES = ("workroom-agent", "workroom-cli", "workroom-app")  # other names people look for it by; each brings workroom
+OWN = {"workroom-cli": "terminal", "workroom-app": "window"}  # uvx runs the command that is called as the package
 
 
 def project(name: str, v: str, needs: list[str], extras: dict[str, list[str]] | None = None) -> str:
     """pyproject.toml of a package for PyPI. A list or a string is written alike in JSON and in TOML."""
     rows = "".join(f"{extra} = {json.dumps(more, indent=4)}\n" for extra, more in (extras or {}).items())
     return PROJECT.format(hatchling=HATCHLING, name=name, version=v, about=json.dumps("Workroom Agent. " + ABOUT), needs=json.dumps(needs, indent=4),
-                          extras=f"\n[project.optional-dependencies]\n{rows}" if rows else "",
+                          extras=f"\n[project.optional-dependencies]\n{rows}" if rows else "", own=f'{name} = "sim_gui.launch:{OWN[name]}"\n' if name in OWN else "",
                           what='packages = ["sim_gui", "agent_sim"]' if name == "workroom" else "bypass-selection = true")
 
 
@@ -880,7 +881,7 @@ def wheel(args) -> list[Path]:
             about = project(name, v, own, extras)
         else:
             (root / "README.md").write_text(f"# {name}\n\nWorkroom Agent. {ABOUT}\n\nThis package brings "
-                                            "[workroom](https://pypi.org/project/workroom/) and gives the same two commands.\n", encoding="utf-8")
+                                            "[workroom](https://pypi.org/project/workroom/) and gives the same commands.\n", encoding="utf-8")
             about = project(name, v, [f"workroom>={v}"])
         (root / "pyproject.toml").write_text(about, encoding="utf-8")
         check_staged(root, args.engine)

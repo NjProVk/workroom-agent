@@ -44,6 +44,17 @@ def test_a_wrong_tag_is_refused_and_says_why():
     assert any("is not v<major>" in line for line in release.check("latest"))
 
 
+def test_each_name_on_pypi_has_a_command_of_that_name():
+    """uvx workroom-cli runs the command that is called as its package is, and said that there is none."""
+    spec = importlib.util.spec_from_file_location("build_bundle", ROOT / "packaging" / "build_bundle.py")
+    build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build)
+    commands = {name: tomllib.loads(build.project(name, "1.2.3", []))["project"]["scripts"] for name in ("workroom", *build.ALIASES)}
+    assert all(name in own and {"workroom", "workroom-agent"} <= set(own) for name, own in commands.items())
+    assert commands["workroom-cli"]["workroom-cli"] == commands["workroom"]["workroom"] and commands["workroom-app"]["workroom-app"] == commands["workroom"]["workroom-agent"]
+    assert set(commands["workroom"]) == {"workroom", "workroom-agent"}
+
+
 def test_the_release_text_names_a_file_for_every_system():
     release = tool()
     version = release.current()
