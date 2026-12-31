@@ -71,7 +71,7 @@ class Window(QMainWindow):
         })();""")
         self.page.scripts().insert(initial)
         self.view.setPage(self.page)
-        self.allow_notifications()
+        self.answer_the_page()
         self.page.settings().setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls, False)
         self.page.settings().setAttribute(QWebEngineSettings.WebAttribute.JavascriptCanOpenWindows, False)
         self.page.settings().setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessFileUrls, True)
@@ -94,15 +94,16 @@ class Window(QMainWindow):
         if smoke_path:
             self.view.loadFinished.connect(lambda ok: self.smoke_once_ready(smoke_path, ok, time.monotonic() + 60))
 
-    def allow_notifications(self):
-        """The page's Windows notifications (Settings -> Notifications) appear through the tray;
-        every other permission a page could ask for stays denied."""
+    def answer_the_page(self):
+        """The page's Windows notifications (Settings -> Notifications) appear through the tray, and its
+        voice input has the microphone; every other permission a page could ask for stays denied."""
         from PySide6.QtWidgets import QSystemTrayIcon
         self.tray = None
 
         def asked(permission):
             from PySide6.QtWebEngineCore import QWebEnginePermission
-            if permission.permissionType() == QWebEnginePermission.PermissionType.Notifications:
+            kinds = QWebEnginePermission.PermissionType
+            if permission.permissionType() in (kinds.Notifications, kinds.MediaAudioCapture):
                 permission.grant()
             else:
                 permission.deny()

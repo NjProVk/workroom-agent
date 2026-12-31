@@ -6,6 +6,7 @@ import base64
 import json
 import re
 import struct
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -19,6 +20,18 @@ def silence(seconds=0.05, rate=8000):
     samples = int(seconds * rate)
     return (b"RIFF" + struct.pack("<I", 36 + samples * 2) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, rate, rate * 2, 2, 16)
             + b"data" + struct.pack("<I", samples * 2) + b"\x00\x00" * samples)
+
+
+def test_the_app_s_own_window_gives_its_page_the_microphone_and_no_more():
+    """It opens where there is no Chrome and no Edge, and voice input was refused there by the app itself."""
+    window = pytest.importorskip("sim_gui.qt_window")
+    from PySide6.QtWebEngineCore import QWebEnginePermission
+    kinds, heard, answers = QWebEnginePermission.PermissionType, [], {}
+    window.Window.answer_the_page(SimpleNamespace(page=SimpleNamespace(permissionRequested=SimpleNamespace(connect=heard.append)),
+                                                  profile=SimpleNamespace(setNotificationPresenter=lambda _present: None)))
+    for kind in (kinds.Notifications, kinds.MediaAudioCapture, kinds.MediaVideoCapture, kinds.MediaAudioVideoCapture, kinds.Geolocation):
+        heard[0](SimpleNamespace(permissionType=lambda kind=kind: kind, grant=lambda kind=kind: answers.update({kind: True}), deny=lambda kind=kind: answers.update({kind: False})))
+    assert list(answers.values()) == [True, True, False, False, False]
 
 
 def test_the_text_goes_to_the_named_server_as_an_openai_style_request(monkeypatch):
