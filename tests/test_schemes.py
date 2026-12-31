@@ -823,6 +823,8 @@ def test_a_long_condition_between_two_blocks_covers_neither(words):
             page.locator('[data-scheme-field="link.words"]').fill(words)
             shown = page.locator("#scheme-words .scheme-link-label text").first
             expect(shown).to_contain_text(words[:20])
+            # Where the letters come with the app, they are read now, and the words are placed anew once they are there.
+            page.evaluate("() => document.fonts.ready.then(() => new Promise((done) => setTimeout(done, 100)))")
             layout = canvas_layout(page)
             assert_lines_and_words_clear(layout)
             long = next(row for row in layout["words"] if words[:20] in row["text"])
