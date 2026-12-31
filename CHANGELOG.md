@@ -6,17 +6,22 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-31
+
+A release of fixes: the model's server finds again what it has read already, so an answer comes sooner and costs less.
+
 ### Fixed
 
-- **With Devices switched on, the model's server read a whole chat anew** when the chat's engine started, and once more a step later: in a
-  new chat, after the app was reopened, after a change of its settings. The list of tools named the folder of another chat until the
-  devices' server was up, and the right one after that. It names the right one from the first request.
-- **A second question from the screen into the same chat** cost as much as the whole chat once it had been opened in the window. It goes on
-  with the same few tools now, which answer sooner; writing in the chat itself gives it all the others.
+- **With Devices switched on, a chat was read anew from its beginning**, and once more a step later, when its engine started again (the
+  app was reopened, a setting changed) after a chat in another folder. Until the devices' server was up, the list of tools named the
+  folder of that other chat. It names the right one from the first request.
+- **A second question from the screen into the same chat** cost as much as the whole chat, once it had been opened in the window. It goes
+  on with the same few tools now, and answers sooner; writing in the chat itself gives it all the others.
 - “cache 0 · anew 30K” beside an answer: the first number was of its first request alone, the second of all of them. Both are of the
   whole answer now, and the first request stands in the tooltip.
 - An MCP server of your own that tells the model the folder of the project was taken for one whose tools had been swapped, in every
   other project: its description was held back, with a warning.
+- `uvx workroom-cli` and `uvx workroom-app` said that there is no such command. They open the chats in the terminal and the window.
 
 ## [0.14.0] - 2026-12-31
 
@@ -2062,7 +2067,8 @@ keeps closed files and secrets away from models. The main things:
 - First version in this repository: the desktop workspace for agents on your own GPU, with
   approvals, the turn timeline, changes and undo per turn, themes, extensions and the browser tab.
 
-[Unreleased]: https://github.com/NjProVk/workroom-agent/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/NjProVk/workroom-agent/compare/v0.14.1...HEAD
+[0.14.1]: https://github.com/NjProVk/workroom-agent/compare/v0.14.0...v0.14.1
 [0.14.0]: https://github.com/NjProVk/workroom-agent/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/NjProVk/workroom-agent/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/NjProVk/workroom-agent/compare/v0.11.1...v0.12.0
