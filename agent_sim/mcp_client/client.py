@@ -477,14 +477,17 @@ async def get_mcp_tools(
         return []
 
     print("[MCP] " + t("mcp.starting", names=", ".join(servers_dict)))
-    from agent_sim.mcp_client import known_tools
+    from agent_sim.mcp_client import known_tools, tool_prints
     from agent_sim.mcp_client.manager import PATIENCE, MCPManager
     from agent_sim import core
-    marks = {name: known_tools.mark(name, config, core.get_files_base_path()) for name, config in servers_dict.items()}
+    project = core.get_files_base_path()
+    marks = {name: known_tools.mark(name, config, project) for name, config in servers_dict.items()}
+    folders = {name: folder for name, config in servers_dict.items() if (folder := known_tools.told(config, project))}
+    tool_prints.told(folders)
     servers_dict = _prepare_mcp_servers(servers_dict)
     if _global_mcp_client is not None:
         await asyncio.to_thread(_global_mcp_client.close)
-    manager = MCPManager(servers_dict, require_confirmation, client_factory=MultiServerMCPClient, marks=marks)
+    manager = MCPManager(servers_dict, require_confirmation, client_factory=MultiServerMCPClient, marks=marks, folders=folders)
     _global_mcp_client = manager
     # Side by side: each server is a process of its own that loads its libraries first, so a chat
     # waits for the slowest of those it has to wait for, not for all of them in turn.

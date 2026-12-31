@@ -120,8 +120,8 @@ def _say_if_failed(starting):
 
 
 class MCPManager:
-    def __init__(self, servers, require_confirmation=True, *, client_factory=None, timeout=60, marks=None):
-        """marks: server -> its known_tools.mark(). Nothing is kept of a server without one."""
+    def __init__(self, servers, require_confirmation=True, *, client_factory=None, timeout=60, marks=None, folders=None):
+        """marks: server -> its known_tools.mark(). Nothing is kept of a server without one. folders: server -> the folder it is told of."""
         self.servers = dict(servers)
         self.require_confirmation = require_confirmation
         self.client_factory = client_factory
@@ -132,7 +132,7 @@ class MCPManager:
         self._names, self._wrapped = {}, {}
         self._offered = {}  # server -> its tools as last published, in its own order
         self._up, self._said = set(), {}
-        self.marks, self._closing = dict(marks or {}), False
+        self.marks, self.folders, self._closing = dict(marks or {}), dict(folders or {}), False
         self._initial_collisions = set()
         self._snapshot_lock = threading.RLock()
         self._loop = asyncio.new_event_loop()
@@ -184,7 +184,7 @@ class MCPManager:
         known=False waits for every one of them until it is up or given up."""
         waited, began, until = {}, time.monotonic(), {}
         for name in self.servers:
-            seen = known_tools.read(name, self.marks[name]) if known and name in self.marks else None
+            seen = known_tools.read(name, self.marks[name], self.folders.get(name, "")) if known and name in self.marks else None
             offered = seen["tools"] if seen else None
             self._state(name, status="starting", tools={tool.name: tool for tool in offered or ()})
             starting = self.submit(self._restart(name, offered))
@@ -262,7 +262,7 @@ class MCPManager:
                 if [known_tools.shown(tool) for tool in raw] != [known_tools.shown(tool) for tool in offered or ()]:
                     self._publish(name, raw)
                 if name in self.marks:
-                    known_tools.came_up(name, self.marks[name], raw)
+                    known_tools.came_up(name, self.marks[name], raw, self.folders.get(name, ""))
                 self._up.add(name)
                 ready.set_result(True)
                 await self._stops[name].wait()

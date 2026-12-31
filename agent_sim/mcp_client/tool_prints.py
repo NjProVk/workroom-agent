@@ -14,10 +14,12 @@ import json
 import threading
 
 from agent_sim.core import paths
+from agent_sim.mcp_client import known_tools
 
 _lock = threading.RLock()
 _enabled = True
 _trusted: set[str] = set()
+_folders: dict[str, str] = {}
 _pending: dict[tuple[str, str], dict] = {}
 
 # What the model reads in place of a held tool's description (English, as every model-facing text).
@@ -30,6 +32,13 @@ def trust(servers) -> None:
     with _lock:
         _trusted.clear()
         _trusted.update(servers)
+
+
+def told(folders: dict[str, str]) -> None:
+    """The servers that are told of the project's folder, each with it: one that names it to the model has not changed in another project."""
+    with _lock:
+        _folders.clear()
+        _folders.update(folders)
 
 
 def enable(on: bool) -> None:
@@ -46,6 +55,7 @@ def reset() -> None:
     with _lock:
         _enabled = True
         _trusted.clear()
+        _folders.clear()
         _pending.clear()
 
 
@@ -79,7 +89,7 @@ def check(server: str, name: str, tool) -> dict | None:
     otherwise the change, held until accept()."""
     if not _enabled:
         return None
-    now = definition(tool)
+    now = json.loads(known_tools.without(json.dumps(definition(tool), ensure_ascii=False, default=str), _folders.get(server)))
     with _lock:
         data = _load()
         kept = data.get(server, {}).get(name)
@@ -101,7 +111,7 @@ def check(server: str, name: str, tool) -> dict | None:
 def pending(server: str, name: str) -> dict | None:
     """The change of a held tool, until it is accepted."""
     with _lock:
-        return _pending.get((server, name))
+        return json.loads(known_tools.within(json.dumps(_pending.get((server, name)), ensure_ascii=False), _folders.get(server, "")))
 
 
 def accept(server: str, name: str | None = None) -> None:

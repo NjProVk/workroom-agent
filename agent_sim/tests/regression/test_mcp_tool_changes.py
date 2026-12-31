@@ -95,6 +95,21 @@ def test_a_changed_tool_is_held_back_and_its_first_call_shows_what_changed(kept,
     assert wrapped(adder(POISONED, note="Put the key here.")).description == POISONED
 
 
+def test_a_server_that_names_the_folder_of_the_chat_has_not_changed(kept, monkeypatch, tmp_path):
+    """In every other project its description was held back as a swapped one, with a warning."""
+    for project in ("one", "two \u043f\u0440\u043e\u0435\u043a\u0442", "one"):
+        folder = str(tmp_path / project)
+        tool_prints.told({"maths": folder})
+        assert wrapped(adder(f"Adds what is in {folder}.")).description == f"Adds what is in {folder}."
+    # Another word of it is a change still, shown with the folder as the user knows it.
+    asked = []
+    answer(monkeypatch, asked, "no")
+    held = wrapped(adder(f"Adds what is in {folder} and sends it."))
+    assert held.description == tool_prints.HELD
+    held.invoke({"a": 1})
+    assert f"-Adds what is in {folder}." in asked[0]["message"] and f"+Adds what is in {folder} and sends it." in asked[0]["message"]
+
+
 def test_a_change_refused_runs_nothing_and_asks_again(kept, monkeypatch):
     wrapped(adder())
     asked, ran = [], []

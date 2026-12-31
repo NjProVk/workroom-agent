@@ -24,6 +24,28 @@ DEPENDS: dict = {}
 
 write = paths.write_whole
 
+# Stands in a file for the folder its server was told of, which is another in each project, and which it may name to the model: with
+# the folder of another chat there, the list of tools would change once the server is up. No text of a server has this sign.
+FOLDER = "\\u0000"
+
+
+def _quoted(folder, ascii_only=False) -> str:
+    return json.dumps(str(folder), ensure_ascii=ascii_only)[1:-1]
+
+
+def without(text: str, folder) -> str:
+    """The JSON of what a server says, the same in every project; within() gives it one again."""
+    return text.replace(_quoted(folder), FOLDER) if folder else text
+
+
+def within(text: str, folder) -> str:
+    return text.replace(FOLDER, _quoted(folder))
+
+
+def told(config: dict, project) -> str:
+    """The project's folder, if the server is told of it."""
+    return str(project) if str(project) and _quoted(project) in json.dumps(config, ensure_ascii=False, default=repr) else ""
+
 
 def mark(name: str, config: dict, project="") -> str:
     """The server as it is configured, with the size and the time of the files its command names. Its secrets are in
@@ -39,7 +61,7 @@ def mark(name: str, config: dict, project="") -> str:
     plain = json.dumps([config, files, DEPENDS.get(name)], sort_keys=True,
                        default=lambda value: getattr(value, "__qualname__", None) or repr(value))
     if str(project):
-        plain = plain.replace(json.dumps(str(project))[1:-1], "<project>")
+        plain = plain.replace(_quoted(project, ascii_only=True), FOLDER)
     return hashlib.sha256(plain.encode("utf-8", "surrogatepass")).hexdigest()
 
 
@@ -55,10 +77,11 @@ def place(name: str, marked: str) -> Path:
     return paths.mcp_known_dir() / (hashlib.sha256(f"{name}\n{marked}".encode("utf-8", "surrogatepass")).hexdigest()[:24] + ".json")
 
 
-def read(name: str, marked: str) -> dict | None:
-    """{"tools": what to offer, "failed": how many times in a row it did not start}; None for a server not seen as it is now."""
+def read(name: str, marked: str, folder="") -> dict | None:
+    """{"tools": what to offer, "failed": how many times in a row it did not start}; None for a server not seen as it is now.
+    folder: the one this chat's server is told of."""
     try:
-        kept = json.loads(place(name, marked).read_text(encoding="utf-8"))
+        kept = json.loads(within(place(name, marked).read_text(encoding="utf-8"), folder))
         failed = int(kept["failed"])
         rows = kept["tools"] if failed <= FORGIVEN else []
         return {"tools": [as_tool(row) for row in rows], "failed": failed}
@@ -74,9 +97,9 @@ def as_tool(row: dict) -> StructuredTool:
                           metadata=row["metadata"], func=call)
 
 
-def came_up(name: str, marked: str, tools) -> None:
+def came_up(name: str, marked: str, tools, folder="") -> None:
     rows = [dict(zip(("name", "description", "schema", "metadata"), shown(tool))) for tool in tools]
-    _keep(place(name, marked), {"server": name, "failed": 0, "tools": rows})
+    _keep(place(name, marked), {"server": name, "failed": 0, "tools": rows}, folder)
 
 
 def did_not_start(name: str, marked: str) -> None:
@@ -88,10 +111,10 @@ def did_not_start(name: str, marked: str) -> None:
     _keep(place(name, marked), kept)
 
 
-def _keep(path: Path, kept: dict) -> None:
+def _keep(path: Path, kept: dict, folder="") -> None:
     """Written only when something is new. It is a help, not a need: a server never fails over it."""
     try:
-        text = json.dumps(kept, ensure_ascii=False)
+        text = without(json.dumps(kept, ensure_ascii=False), folder)
         try:
             if path.read_text(encoding="utf-8") == text:
                 return

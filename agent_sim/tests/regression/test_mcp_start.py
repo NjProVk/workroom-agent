@@ -232,6 +232,23 @@ def test_chats_of_two_kinds_and_of_two_projects_do_not_forget_each_others_server
             world.until("devices", "ready")
 
 
+def test_a_server_that_names_its_folder_is_shown_with_the_one_of_this_chat_at_once(world, monkeypatch, tmp_path):
+    """The devices' server says which folder "local" is. The model was shown the one of another chat, and a step later its own: a wrong
+    folder, and a list of tools that changes makes the model's server read the whole chat anew."""
+    for project, known in (("one \u043f\u0440\u043e\u0435\u043a\u0442", False), ("two", True), ("one \u043f\u0440\u043e\u0435\u043a\u0442", True)):
+        folder = tmp_path / project
+        folder.mkdir(exist_ok=True)
+        monkeypatch.setattr("agent_sim.core.get_files_base_path", lambda folder=folder: folder)
+        world.server("devices", {"name": "copy", "description": f'"local" is the folder {folder} of this computer.'}, args=["--local-files", str(folder)])
+        if known:
+            world.closed.add("devices")  # must not be waited for
+        tools, _ = world.start()
+        assert str(folder) in tools[0].description
+        world.closed.clear()
+        world.until("devices", "ready")
+        assert sent(world.manager.tools()) == sent(tools)
+
+
 def test_the_apps_devices_server_is_one_server_in_every_project(tmp_path):
     from agent_sim.mcp_client import known_tools
     from sim_gui.services import machine_pilot
