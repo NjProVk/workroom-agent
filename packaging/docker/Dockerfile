@@ -6,7 +6,8 @@
 #       the window, in your browser
 #
 # Chats, settings and keys are in the volume workroom. On Linux add --network host (a model server at 127.0.0.1 is reached then, and
-# no -p is needed) and --user "$(id -u):$(id -g)" (what the agent makes in the folder is yours).
+# no -p is needed) and --user "$(id -u):$(id -g)" (what the agent makes in the folder is yours). Podman needs -e WORKROOM_PUBLISHED=1 beside -p:
+# from inside it cannot be seen there that a port is opened to this container alone.
 #
 # Built from the wheel:
 #   python packaging/build_bundle.py wheel && docker build -t workroom-agent -f packaging/docker/Dockerfile .

@@ -115,6 +115,7 @@ jobs:
           $before = @(Get-ChildItem $folder -Recurse -Filter *.pyc).Count
           $began = Get-Date
           workroom chats
+          if ($LASTEXITCODE) { throw "workroom chats ended with $LASTEXITCODE" }
           "the first chats after $([int]((Get-Date) - $began).TotalSeconds) s"
           & "$folder\runtime\python\python.exe" -E -s -c "import sys; sys.path.insert(0, r'$folder\app'); import langgraph.prebuilt, langchain_openai, sim_gui.bridge"
           $new = @(Get-ChildItem $folder -Recurse -Filter *.pyc | Where-Object { $_.LastWriteTime -gt $began })
@@ -187,7 +188,7 @@ jobs:
           app="/Applications/Workroom Agent.app"
           open "$app"
           # The page talks to the app: a browser that is there and shows nothing does not.
-          for second in $(seq 1 60); do sleep 1; lsof -nP -a -c Google -iTCP -sTCP:ESTABLISHED >/dev/null && break; done
+          for second in $(seq 1 60); do sleep 1; lsof -nP -a -c Google -iTCP@127.0.0.1 -sTCP:ESTABLISHED >/dev/null && break; done
           sleep 5; mkdir -p "$RUNNER_TEMP/shown" && screencapture -x "$RUNNER_TEMP/shown/opened.png" || true
           [ "$second" -lt 60 ] || { echo "its page did not open"; exit 1; }
           echo "its page is open after $second s"
@@ -221,7 +222,8 @@ jobs:
         include:
           - {image: "ubuntu:22.04", first: "apt-get update && apt-get install -y curl procps xz-utils", yes: "-y"}
           - {image: "ubuntu:26.04", first: "apt-get update && apt-get install -y curl procps xz-utils", yes: "-y"}
-          - {image: "debian:13", first: "apt-get update && apt-get install -y curl procps xz-utils", yes: "-y"}
+          # As it is installed: with wget, and no curl.
+          - {image: "debian:13", first: "apt-get update && apt-get install -y wget procps xz-utils", yes: "-y"}
           - {image: "fedora:latest", first: "dnf install -y tar xz procps-ng findutils", yes: "-y"}
           - {image: "archlinux:latest", first: "pacman -Sy --noconfirm procps-ng", yes: "--noconfirm"}
           - {image: "opensuse/tumbleweed:latest", first: "zypper --non-interactive install tar xz procps findutils curl", yes: ""}

@@ -114,9 +114,10 @@ def test_nothing_is_built_until_every_test_passed():
     # ... and nothing becomes a draft that one of the ways to install it could not install.
     assert jobs["install"]["needs"] == "build" and jobs["install"]["uses"] == "./.github/workflows/install.yml" and jobs["install"]["with"] == {"run": "${{ github.run_id }}"}
     assert jobs["release"]["needs"] == ["build", "install"] and all(f"needs.{name}.result == 'success'" in jobs["release"]["if"] for name in ("build", "install"))
-    # The builds can be tried without the tests, by hand alone: a tag has every test before it, and nothing else makes a release.
+    # The builds can be tried without the tests, by hand alone, and by hand a tag may be chosen as well: a pushed one has every test before it, and
+    # nothing else makes a release.
     assert "!inputs.builds_only" in jobs["tests"]["if"] and "github.event_name == 'workflow_dispatch'" in jobs["build"]["if"]
-    assert "startsWith(github.ref, 'refs/tags/v')" in jobs["release"]["if"]
+    assert "github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')" in jobs["release"]["if"]
     steps = " ".join(str(step.get("run", "")) for step in jobs["release"]["steps"])
     assert "release.py notes" in steps and "--draft" in steps and "SHA256SUMS.txt" in steps
     tests = yaml.safe_load((ROOT / ".github/workflows/tests.yml").read_text(encoding="utf-8"))
@@ -145,8 +146,11 @@ def test_the_release_takes_only_the_builds_files_from_pinned_tools():
     uploads = [step for step in jobs["build"]["steps"] if str(step.get("uses", "")).startswith("actions/upload-artifact")]
     download = next(step for step in jobs["release"]["steps"] if str(step.get("uses", "")).startswith("actions/download-artifact"))
     # Only the builds' files go into dist/ and the release (not screenshots a failed try kept). The packages for PyPI stay with the run.
-    assert [(step["with"]["name"], step["with"]["path"]) for step in uploads] == [("package", "dist/pypi"), ("files-${{ matrix.os }}", "dist/WorkroomAgent-*")]
+    assert [(step["with"]["name"], step["with"]["path"]) for step in uploads] == [("files-${{ matrix.os }}", "dist/WorkroomAgent-*"), ("package", "dist/pypi")]
     assert download["with"]["pattern"] == "files-*"
+    # The files are out of reach before the tools for PyPI come, which bring some thirty packages that no lock names.
+    steps = jobs["build"]["steps"]
+    assert steps.index(uploads[0]) < next(number for number, step in enumerate(steps) if "twine" in str(step.get("run")))
     # appimagetool and its runtime come pinned from build_bundle.py, not from a "continuous" download.
     text = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
     assert "continuous" not in text and "curl " not in text
@@ -174,6 +178,30 @@ def test_the_image_is_public_only_after_the_release_is():
     assert flow["permissions"] == {"contents": "read"}
     together = str(flow["jobs"]["together"]["steps"])
     assert "$PRE" in together and "$IMAGE:latest" in together
+
+
+def test_the_image_is_tried_before_it_goes_out_by_a_job_that_runs_nothing_else():
+    flow = yaml.safe_load((ROOT / ".github/workflows/image.yml").read_text(encoding="utf-8"))
+    said = {name: " ".join(str(step.get("run", "")) + str(step.get("uses", "")) for step in job["steps"]) for name, job in flow["jobs"].items()}
+    # Both kinds of it are tried as the release's run has tried its own, and only then may anything be pushed.
+    assert "smoke.py --installed --no-screen" in said["build"] and "try_container.sh" in said["build"] and "docker push" not in said["build"]
+    assert "permissions" not in flow["jobs"]["build"] and flow["jobs"]["push"]["needs"] == "build" and flow["jobs"]["together"]["needs"] == "push"
+    assert flow["jobs"]["push"]["strategy"] == flow["jobs"]["build"]["strategy"]
+    # Whoever may write to the registry runs no code of a package from PyPI, nor any that such code may have left behind in the repository.
+    for name in ("push", "together"):
+        assert flow["jobs"][name]["permissions"] == {"packages": "write"} and "GH_TOKEN" in str(flow["jobs"][name]["steps"])
+        assert not re.search(r"python|pip|docker build |docker run|checkout", said[name]), name
+
+
+def test_the_ways_to_install_are_looked_at_and_not_only_started():
+    flow = yaml.safe_load((ROOT / ".github/workflows/install.yml").read_text(encoding="utf-8"))
+    jobs = {name: {step.get("name"): str(step.get("run", "")) for step in job["steps"]} for name, job in flow["jobs"].items()}
+    terminal = jobs["line-windows"]["A new terminal knows the command, and the first start compiles nothing"]
+    assert re.search(r"workroom chats\n\s*if \(\$LASTEXITCODE\)", terminal)  # PowerShell goes on after a program that has failed
+    # The browser of the build machine speaks to others than the app.
+    assert "-iTCP@127.0.0.1" in jobs["line-mac"]["Opened, and not touched while it is open"]
+    # A Debian as it is has wget and no curl.
+    assert any("wget" in one["first"] and "curl" not in one["first"] for one in flow["jobs"]["line-linux"]["strategy"]["matrix"]["include"])
 
 
 def test_every_released_file_gets_build_provenance():

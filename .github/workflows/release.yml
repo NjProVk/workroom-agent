@@ -122,6 +122,14 @@ jobs:
       - name: Light archive
         if: runner.os == 'Linux'
         run: python packaging/build_bundle.py source --out dist
+      - name: Keep the files
+        # Before the tools for PyPI come, with some thirty packages that no lock names: what people run is out of their reach by then.
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: files-${{ matrix.os }}
+          path: dist/WorkroomAgent-*
+          if-no-files-found: error
+          retention-days: 14
       - name: The packages for PyPI, with a page it can show
         if: runner.os == 'Linux'
         run: |
@@ -133,13 +141,6 @@ jobs:
         with:
           name: package
           path: dist/pypi
-          if-no-files-found: error
-          retention-days: 14
-      - name: Keep the files
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: files-${{ matrix.os }}
-          path: dist/WorkroomAgent-*
           if-no-files-found: error
           retention-days: 14
 
@@ -158,7 +159,8 @@ jobs:
   release:
     name: Draft the release
     needs: [build, install]
-    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') && needs.build.result == 'success' && needs.install.result == 'success' }}
+    # A tag that was pushed, and none that was chosen by hand: such a run may have left out the tests.
+    if: ${{ !cancelled() && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && needs.build.result == 'success' && needs.install.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

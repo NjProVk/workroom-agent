@@ -33,6 +33,15 @@ grep -qi "hello" chats.txt
 echo "== somebody else's number, as --user gives it"
 docker run --rm --user 4321:4321 -v other:/data workroom-agent --version
 
+echo "== a folder of root's can only be read, until the number of its owner is given"
+theirs="$(mktemp -d)"
+chmod 755 "$theirs"
+sudo chown 0:0 "$theirs"
+docker run --rm -v "$theirs:/work" workroom-agent --version 2>&1 | tee read.txt
+grep -q -- "--user 0:0" read.txt
+docker run --rm --user 0:0 -v "$theirs:/work" -v other:/data workroom-agent --version 2>&1 | tee read.txt
+if grep -q -- "--user" read.txt; then echo "it is told of where there is nothing to tell"; exit 1; fi
+
 echo "== the page, for this computer alone"
 docker run -d --name shown -p 127.0.0.1:8770:8770 -v workroom:/data workroom-agent serve >/dev/null
 for second in $(seq 1 40); do curl -fs -o page.html http://127.0.0.1:8770/ && break; sleep 1; done

@@ -3,9 +3,18 @@
 # this program is the end of everything, so the app is asked to go first and has written down what was said last.
 leave() { workroom-agent --quit >/dev/null 2>&1; }
 trap 'leave; exit 143' TERM HUP
+trap 'leave; exit 130' INT
 case "${1:-}" in
   sh | bash) exec "$@" ;; # to look around
 esac
+# The user here has the number 1000, unless --user gives another. To somebody else's folder, root's for one, it cannot write.
+if [ ! -w . ] && [ "$(stat -c %u "$PWD")" != "$(id -u)" ]; then
+  echo "workroom: the agent cannot write to this folder, for it is another user's. It can with --user $(stat -c %u:%g "$PWD") before the name of the image." >&2
+fi
+if [ -e "$WORKROOM_DATA_DIR" ] && [ ! -w "$WORKROOM_DATA_DIR" ]; then
+  echo "workroom: the chats of this volume belong to another user. Give this one a volume of its own: -v workroom-$(id -u):/data" >&2
+  exit 1
+fi
 workroom "$@"
 code=$?
 leave

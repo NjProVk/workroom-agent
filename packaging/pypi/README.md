@@ -36,7 +36,8 @@ To try it without installing: `uvx workroom`.
 - **The window** opens in Google Chrome, Chromium or Microsoft Edge. Without any of them take the app's own:
   `uv tool install "workroom[window]"`.
 - **A document base** the agent searches: `uv tool install "workroom[rag]"`.
-- At the first start it downloads some 100 MB more: what its own servers (the internet, the browser, your other computers) run on.
+- At the first start it downloads what its own servers run on: for the terminal the one for the internet, for the window those for the
+  browser and your other computers too, some 100 MB together.
 - **To update:** `uv tool upgrade workroom`. **To remove:** `uv tool uninstall workroom`; your chats and settings stay.
 
 The versions of the packages it needs are exact, the ones it was tested with. So install it as a tool, not into the Python of a
