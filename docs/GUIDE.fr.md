@@ -704,4 +704,4 @@ La prise en charge d’un modèle, d’une base RAG et des serveurs MCP dépend 
 
 Si un outil tiers ne répond pas à l’annulation, l’application termine le processus de session et ses enfants sous Windows au bout de six secondes. L’historique de l’interface est conservé. La mémoire de l’agent revient à l’état du dernier tour terminé.
 
-La plateforme principale testée est Windows avec Python 3.13. Sous Linux, la clé API est stockée via keyring (KWallet, GNOME Keyring). macOS n’a pas été testé.
+La plateforme principale testée est Windows avec Python 3.13. Sous Linux, la clé API est stockée via keyring (KWallet, GNOME Keyring). Sous macOS, chaque version est installée et ouverte automatiquement, mais personne n’y a encore travaillé longtemps.

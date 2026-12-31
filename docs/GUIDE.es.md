@@ -704,4 +704,4 @@ La compatibilidad de un modelo, base RAG o servidor MCP depende de la configurac
 
 Si una herramienta de terceros no responde a la cancelación, la aplicación finaliza el proceso de sesión y sus procesos secundarios tras seis segundos en Windows. El historial de la interfaz se conserva y la memoria del agente se recupera desde el último turno completo.
 
-La plataforma principal comprobada es Windows con Python 3.13. En Linux, la clave de API se guarda mediante keyring (KWallet, GNOME Keyring). No se ha probado macOS.
+La plataforma principal comprobada es Windows con Python 3.13. En Linux, la clave de API se guarda mediante keyring (KWallet, GNOME Keyring). En macOS cada versión se instala y se abre automáticamente, pero nadie ha trabajado allí con ella mucho tiempo todavía.

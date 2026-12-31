@@ -703,8 +703,10 @@ the engine's configuration.
 settings, the notebook, attachments. The API key is protected with Windows DPAPI, or the system
 keyring on Linux. `scripts/recover_chats.py` finds chats deleted from the database in a copy of the folder.
 
-**macOS?** It runs with `./setup.sh` and `./start.sh`, and makes its own app in Applications; it has
-not been tested on a real Mac yet, so reports are welcome.
+**macOS?** Yes, 13 or newer, with Apple silicon and with Intel: the app goes to Applications like any other,
+and a copy of the sources runs with `./setup.sh` and `./start.sh`. Every release is installed and opened on
+both kinds of Mac before it comes out, on GitHub's machines. Nobody has worked in it there for long yet, so
+reports are welcome.
 
 **Can I answer the agent from my phone?** Yes: with Telegram, ntfy, Matrix or Zulip set up in
 Settings → Notifications, approvals and the agent's questions arrive there and can be answered. A
@@ -727,7 +729,7 @@ with local and cloud models.
   (hundreds of MB to a few GB for a long conversation).
 - File views and diffs are read-only: editing is the agent's work.
 - A scheme runs one block at a time (no parallel branches yet).
-- macOS is prepared but has not been tested on a real Mac.
+- On a Mac every release is installed and opened automatically, but nobody has worked in it there for long.
 
 ## Development
 

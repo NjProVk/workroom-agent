@@ -491,7 +491,7 @@ Każdą funkcję zmieniającą działanie agenta możesz wyłączyć w ustawieni
 
 **Gdzie są moje dane?** W folderze danych aplikacji, który otworzysz przez **Ustawienia → O aplikacji**. Zawiera czaty w SQLite, ustawienia, notatnik i załączniki. Klucz API jest chroniony przez Windows DPAPI lub systemowy pęk kluczy w Linuxie. `scripts/recover_chats.py` wyszukuje czaty usunięte z bazy w kopii folderu.
 
-**A macOS?** Aplikacja działa z `./setup.sh` i `./start.sh` i tworzy własną aplikację w folderze Programy. Nie była jeszcze testowana na prawdziwym Macu, więc informacje o wynikach są mile widziane.
+**A macOS?** Tak, od wersji 13, z Apple silicon i z procesorem Intela: aplikacja trafia do folderu Programy jak każda inna, a kopia źródeł działa z `./setup.sh` i `./start.sh`. Każde wydanie przed publikacją jest instalowane i otwierane na obu rodzajach Maców, na maszynach GitHuba. Nikt jeszcze nie pracował tam w nim dłużej, więc informacje o wynikach są mile widziane.
 
 **Czy mogę odpowiadać agentowi z telefonu?** Tak. Po skonfigurowaniu Telegrama, ntfy, Matrixa lub Zulipa w „Ustawienia → Powiadomienia” otrzymasz tam prośby o zgodę i pytania agenta, na które możesz odpowiedzieć. Telefon w Twojej sieci może też otworzyć własną stronę (Ustawienia → Telefon): czaty, potwierdzenia, wiadomość do agenta i zmienione pliki; wchodzi kodem pokazanym na komputerze.
 
@@ -502,7 +502,7 @@ Każdą funkcję zmieniającą działanie agenta możesz wyłączyć w ustawieni
 - Zapisywanie pamięci podręcznej czatu na dysk wymaga uruchomienia llama.cpp z `--slot-save-path`. Długie rozmowy zajmują od setek MB do kilku GB.
 - Pliki i różnice są tylko do odczytu. Edytuje je agent.
 - Schemat wykonuje po jednym bloku naraz. Równoległe gałęzie nie są jeszcze dostępne.
-- Obsługa macOS jest przygotowana, ale nie była testowana na prawdziwym Macu.
+- Na Macu każde wydanie jest instalowane i otwierane automatycznie, ale nikt jeszcze nie pracował tam w nim dłużej.
 
 ## Prace nad aplikacją
 

@@ -491,7 +491,7 @@ Jede Funktion, die das Verhalten des Agenten ändert, lässt sich in den Einstel
 
 **Wo liegen meine Daten?** Im Datenordner der App, den Sie über **Einstellungen → Über die App** öffnen. Dort liegen Chats in SQLite, Einstellungen, das Notizbuch und Anhänge. Der API-Schlüssel wird von Windows DPAPI oder dem Systemschlüsselbund unter Linux geschützt. `scripts/recover_chats.py` sucht in einer Kopie des Ordners nach aus der Datenbank gelöschten Chats.
 
-**Was ist mit macOS?** Die App läuft mit `./setup.sh` und `./start.sh` und erstellt eine eigene App im Ordner „Programme“. Sie wurde noch nicht auf einem echten Mac getestet. Erfahrungsberichte sind willkommen.
+**Was ist mit macOS?** Ja, ab Version 13, mit Apple Silicon und mit Intel: Die App kommt wie jede andere in den Ordner „Programme“, und eine Kopie des Quellcodes läuft mit `./setup.sh` und `./start.sh`. Jede Version wird vor dem Erscheinen auf beiden Arten von Mac installiert und geöffnet, auf den Rechnern von GitHub. Länger gearbeitet hat dort noch niemand damit. Erfahrungsberichte sind willkommen.
 
 **Kann ich dem Agenten am Handy antworten?** Ja. Wenn Sie Telegram, ntfy, Matrix oder Zulip unter „Einstellungen → Benachrichtigungen“ eingerichtet haben, erhalten Sie dort Genehmigungsanfragen und Fragen des Agenten und können darauf antworten. Ein Telefon in Ihrem Netz kann auch eine eigene Seite öffnen (Einstellungen → Telefon): die Chats, Bestätigungen, eine Nachricht an den Agenten und die geänderten Dateien; Zugang über einen Code, den der Computer anzeigt.
 
@@ -502,7 +502,7 @@ Jede Funktion, die das Verhalten des Agenten ändert, lässt sich in den Einstel
 - Das Speichern des Chat-Caches erfordert llama.cpp mit `--slot-save-path`. Bei langen Gesprächen belegen die Dateien mehrere hundert MB bis mehrere GB.
 - Dateiansichten und Diffs sind schreibgeschützt. Änderungen nimmt der Agent vor.
 - Ein Ablauf führt jeweils einen Block aus. Parallele Zweige sind noch nicht verfügbar.
-- macOS ist vorbereitet, wurde aber noch nicht auf einem echten Mac getestet.
+- Auf dem Mac wird jede Version automatisch installiert und geöffnet, aber länger gearbeitet hat dort noch niemand damit.
 
 ## Entwicklung
 

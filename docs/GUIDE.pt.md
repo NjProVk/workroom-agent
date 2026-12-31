@@ -704,4 +704,4 @@ O suporte a um modelo, base RAG ou servidor MCP depende da configuração do mot
 
 Se uma ferramenta de terceiros não atender ao cancelamento, depois de seis segundos o aplicativo encerra o processo da sessão e os processos filhos no Windows. O histórico da interface é preservado e a memória do agente é restaurada do último turno concluído.
 
-A plataforma principal testada é Windows com Python 3.13. No Linux, a chave de API é guardada com keyring (KWallet, GNOME Keyring). O macOS não foi testado.
+A plataforma principal testada é Windows com Python 3.13. No Linux, a chave de API é guardada com keyring (KWallet, GNOME Keyring). No macOS, cada versão é instalada e aberta automaticamente, mas ninguém trabalhou nela por muito tempo lá ainda.

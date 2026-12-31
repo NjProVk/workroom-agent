@@ -491,7 +491,7 @@ Qualquer recurso que altere o comportamento do agente pode ser desligado em Conf
 
 **Onde estão meus dados?** Na pasta de dados do aplicativo, que você abre em **Configurações → Sobre**. Lá ficam os chats em SQLite, as configurações, o caderno e os anexos. A chave de API é protegida pelo Windows DPAPI ou pelo chaveiro do sistema no Linux. `scripts/recover_chats.py` encontra, em uma cópia da pasta, chats excluídos do banco.
 
-**E o macOS?** Roda com `./setup.sh` e `./start.sh` e cria seu aplicativo em Aplicativos. Ainda não foi testado em um Mac real, então relatos de uso são bem-vindos.
+**E o macOS?** Sim, a partir da versão 13, com Apple silicon e com Intel: o aplicativo vai para Aplicativos como qualquer outro, e uma cópia do código-fonte roda com `./setup.sh` e `./start.sh`. Antes de sair, cada versão é instalada e aberta nos dois tipos de Mac, nas máquinas do GitHub. Ninguém trabalhou nela por muito tempo lá ainda, então relatos de uso são bem-vindos.
 
 **Posso responder ao agente pelo celular?** Sim. Configure Telegram, ntfy, Matrix ou Zulip em «Configurações → Notificações» para receber os pedidos de permissão e as perguntas do agente e responder de lá. Um celular da sua rede também pode abrir uma página própria (Configurações → Celular): os chats, as aprovações, uma mensagem ao agente e os arquivos alterados; ele entra com um código mostrado no computador.
 
@@ -502,7 +502,7 @@ Qualquer recurso que altere o comportamento do agente pode ser desligado em Conf
 - Para salvar o cache do chat no disco, inicie llama.cpp com `--slot-save-path`. Os arquivos podem ocupar centenas de MB ou alguns GB em conversas longas.
 - As visualizações de arquivos e diferenças são somente leitura. O agente faz as edições.
 - Um esquema executa um bloco por vez. Ainda não há caminhos paralelos.
-- O suporte a macOS está preparado, mas ainda não foi testado em um Mac real.
+- No Mac, cada versão é instalada e aberta automaticamente, mas ninguém trabalhou nela por muito tempo lá ainda.
 
 ## Desenvolvimento
 

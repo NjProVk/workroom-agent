@@ -704,4 +704,4 @@ Obsługa modelu, bazy RAG i poszczególnych serwerów MCP zależy od konfiguracj
 
 Jeśli zewnętrzne narzędzie ignoruje anulowanie, po 6 sekundach aplikacja kończy proces sesji i jego procesy potomne w Windows. Historia interfejsu jest zachowywana. Pamięć agenta jest odtwarzana od ostatniej ukończonej tury.
 
-Główna sprawdzona platforma to Windows z Pythonem 3.13. W Linuxie klucz API przechowuje keyring (KWallet, GNOME Keyring). macOS nie był testowany.
+Główna sprawdzona platforma to Windows z Pythonem 3.13. W Linuxie klucz API przechowuje keyring (KWallet, GNOME Keyring). W systemie macOS każde wydanie jest instalowane i otwierane automatycznie, ale nikt jeszcze nie pracował tam w nim dłużej.

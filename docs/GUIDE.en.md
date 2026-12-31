@@ -703,4 +703,4 @@ Support for a given model, RAG database, or MCP server depends on the engine con
 
 If a third-party tool ignores cancellation, the app terminates the session process and its child processes on Windows after 6 seconds. The interface history is preserved, and agent memory is restored from the last completed turn.
 
-Windows with Python 3.13 is the main tested platform. On Linux, the API key is stored through keyring (KWallet, GNOME Keyring). macOS has not been tested.
+Windows with Python 3.13 is the main tested platform. On Linux, the API key is stored through keyring (KWallet, GNOME Keyring). On macOS every release is installed and opened automatically, but nobody has worked in it there for long.

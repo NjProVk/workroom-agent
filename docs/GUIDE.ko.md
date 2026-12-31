@@ -704,4 +704,4 @@ UI 테스트에는 Google Chrome이 필요하며 없는 경우(CI 등) Playwrigh
 
 타사 도구가 취소에 응답하지 않으면 Windows에서 6초 후 세션 프로세스와 자식 프로세스를 종료합니다. 인터페이스 기록은 유지되며 에이전트 메모리는 마지막 완료 턴에서 복원됩니다.
 
-주로 검증한 플랫폼은 Windows와 Python 3.13입니다. Linux에서는 keyring(KWallet, GNOME Keyring)으로 API 키를 저장합니다. macOS는 검증하지 않았습니다.
+주로 검증한 플랫폼은 Windows와 Python 3.13입니다. Linux에서는 keyring(KWallet, GNOME Keyring)으로 API 키를 저장합니다. macOS에서는 모든 릴리스를 자동으로 설치해 열어 보지만, 그곳에서 오래 써 본 사람은 아직 없습니다.

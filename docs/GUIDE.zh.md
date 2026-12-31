@@ -704,4 +704,4 @@ HTML/CSS/JavaScript 负责显示界面。启动、智能体进程、权限、文
 
 如果第三方工具不响应取消，应用会在 6 秒后在 Windows 上终止会话和子进程。界面历史会保留，智能体记忆从最后完成的回合恢复。
 
-主要验证平台是 Windows 和 Python 3.13。Linux 通过 keyring（KWallet、GNOME Keyring）保存 API 密钥。macOS 未验证。
+主要验证平台是 Windows 和 Python 3.13。Linux 通过 keyring（KWallet、GNOME Keyring）保存 API 密钥。在 macOS 上，每个版本都会自动安装并打开，但还没有人在那里长时间使用过。

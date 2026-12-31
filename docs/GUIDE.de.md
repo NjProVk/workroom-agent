@@ -704,4 +704,4 @@ Die Unterstützung von Modellen, RAG-Datenbanken und MCP-Servern hängt von der 
 
 Reagiert ein fremdes Werkzeug nicht auf Abbruch, beendet die App unter Windows nach sechs Sekunden den Sitzungsprozess und seine Kindprozesse. Der Oberflächenverlauf bleibt erhalten. Der Agentenspeicher wird ab dem letzten abgeschlossenen Durchlauf wiederhergestellt.
 
-Hauptsächlich geprüft sind Windows und Python 3.13. Unter Linux speichert der Schlüsselbund (KWallet, GNOME Keyring) den API-Schlüssel. macOS wurde nicht geprüft.
+Hauptsächlich geprüft sind Windows und Python 3.13. Unter Linux speichert der Schlüsselbund (KWallet, GNOME Keyring) den API-Schlüssel. Unter macOS wird jede Version automatisch installiert und geöffnet, aber länger gearbeitet hat dort noch niemand damit.

@@ -491,7 +491,7 @@ Chaque fonction qui change le comportement de l’agent peut être désactivée 
 
 **Où sont mes données ?** Dans le dossier de données de l’application, accessible via **Paramètres → À propos**. Il contient les discussions dans SQLite, les paramètres, le carnet et les pièces jointes. La clé API est protégée par Windows DPAPI ou par le trousseau système sous Linux. `scripts/recover_chats.py` recherche dans une copie du dossier les discussions supprimées de la base.
 
-**Et macOS ?** L’application fonctionne avec `./setup.sh` et `./start.sh` et crée sa propre application dans Applications. Aucun essai sur un vrai Mac n’a encore été effectué. Les retours sont les bienvenus.
+**Et macOS ?** Oui, à partir de la version 13, avec Apple silicon comme avec Intel : l’application se range dans Applications comme les autres, et une copie des sources se lance avec `./setup.sh` et `./start.sh`. Chaque version est installée et ouverte sur les deux types de Mac avant sa sortie, sur les machines de GitHub. Personne n’y a encore travaillé longtemps. Les retours sont les bienvenus.
 
 **Puis-je répondre à l’agent depuis mon téléphone ?** Oui. Configurez Telegram, ntfy, Matrix ou Zulip dans « Paramètres → Notifications » pour y recevoir les demandes d’autorisation et les questions de l’agent, et y répondre. Un téléphone de votre réseau peut aussi ouvrir une page à lui (Paramètres → Téléphone) : les discussions, les validations, un message à l’agent et les fichiers modifiés ; il entre avec un code affiché sur l’ordinateur.
 
@@ -502,7 +502,7 @@ Chaque fonction qui change le comportement de l’agent peut être désactivée 
 - Pour enregistrer le cache d’une discussion sur disque, lancez llama.cpp avec `--slot-save-path`. Les longues discussions donnent des fichiers de plusieurs centaines de Mo à quelques Go.
 - Les vues de fichiers et les diffs sont en lecture seule. L’agent effectue les modifications.
 - Un schéma exécute un bloc à la fois. Il n’y a pas encore de branches parallèles.
-- La prise en charge de macOS est préparée, mais l’application n’a pas encore été testée sur un vrai Mac.
+- Sur Mac, chaque version est installée et ouverte automatiquement, mais personne n’y a encore travaillé longtemps.
 
 ## Développement
 

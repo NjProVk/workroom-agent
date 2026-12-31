@@ -704,4 +704,4 @@ Việc hỗ trợ từng mô hình cụ thể, cơ sở dữ liệu RAG và các
 
 Nếu công cụ bên thứ ba không phản hồi thao tác hủy, sau 6 giây ứng dụng sẽ kết thúc tiến trình phiên và các tiến trình con trên Windows. Lịch sử giao diện vẫn được giữ lại, còn bộ nhớ tác nhân được khôi phục từ lượt hoàn tất gần nhất.
 
-Nền tảng kiểm thử chính là Windows và Python 3.13. Trên Linux, khóa API được lưu qua keyring (KWallet, GNOME Keyring); macOS chưa được kiểm thử.
+Nền tảng kiểm thử chính là Windows và Python 3.13. Trên Linux, khóa API được lưu qua keyring (KWallet, GNOME Keyring). Trên macOS, mỗi phiên bản đều được cài và mở tự động, nhưng chưa có ai làm việc lâu với nó ở đó.

@@ -491,7 +491,7 @@ Puedes desactivar en Configuración cada función que cambie el comportamiento d
 
 **¿Dónde están mis datos?** En la carpeta de datos de la aplicación, a la que se accede desde **Configuración → Acerca de**. Allí están los chats en SQLite, la configuración, el cuaderno y los adjuntos. Windows DPAPI o el almacén de claves del sistema en Linux protege la clave de API. `scripts/recover_chats.py` busca chats eliminados de la base de datos en una copia de la carpeta.
 
-**¿Y macOS?** Se ejecuta con `./setup.sh` y `./start.sh` y crea su propia aplicación en Aplicaciones. Aún no se ha probado en un Mac real, así que puedes contarnos cómo te funciona.
+**¿Y macOS?** Sí, desde la versión 13, con Apple silicon y con Intel: la aplicación va a Aplicaciones como cualquier otra, y una copia del código fuente se ejecuta con `./setup.sh` y `./start.sh`. Antes de publicarse, cada versión se instala y se abre en los dos tipos de Mac, en las máquinas de GitHub. Nadie ha trabajado allí con ella mucho tiempo todavía, así que puedes contarnos cómo te funciona.
 
 **¿Puedo responder al agente desde el móvil?** Sí. Configura Telegram, ntfy, Matrix o Zulip en «Configuración → Notificaciones» para recibir las solicitudes de permiso y las preguntas del agente y responder desde allí. Un teléfono de tu red también puede abrir una página propia (Configuración → Teléfono): los chats, las aprobaciones, un mensaje al agente y los archivos cambiados; entra con un código que se muestra en el equipo.
 
@@ -502,7 +502,7 @@ Puedes desactivar en Configuración cada función que cambie el comportamiento d
 - Guardar la caché de un chat en disco requiere iniciar llama.cpp con `--slot-save-path`. En conversaciones largas, los archivos ocupan de cientos de MB a varios GB.
 - Las vistas de archivos y de diferencias son de solo lectura. El agente se encarga de las ediciones.
 - Un esquema ejecuta un bloque cada vez. Aún no hay ramas paralelas.
-- La compatibilidad con macOS está preparada, pero no se ha probado en un Mac real.
+- En Mac cada versión se instala y se abre automáticamente, pero nadie ha trabajado allí con ella mucho tiempo todavía.
 
 ## Desarrollo
 

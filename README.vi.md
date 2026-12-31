@@ -491,7 +491,7 @@ Bạn có thể tắt từng tính năng thay đổi cách tác nhân làm việ
 
 **Dữ liệu của tôi ở đâu?** Trong thư mục dữ liệu ứng dụng, mở từ **Cài đặt → Giới thiệu**. Thư mục chứa lịch sử trong SQLite, cài đặt, sổ tay và tệp đính kèm. Khóa API được bảo vệ bằng Windows DPAPI hoặc kho khóa hệ thống trên Linux. `scripts/recover_chats.py` tìm các cuộc trò chuyện đã bị xóa khỏi cơ sở dữ liệu trong bản sao thư mục.
 
-**Có dùng được trên macOS không?** Ứng dụng chạy với `./setup.sh` và `./start.sh` và tự tạo ứng dụng trong Applications. Chưa kiểm thử trên máy Mac thật, nên rất mong nhận phản hồi.
+**Có dùng được trên macOS không?** Có, từ phiên bản 13, với cả Apple silicon lẫn Intel: ứng dụng nằm trong Applications như mọi ứng dụng khác, còn bản sao mã nguồn chạy bằng `./setup.sh` và `./start.sh`. Trước khi phát hành, mỗi phiên bản đều được cài và mở trên cả hai loại Mac, trên máy của GitHub. Chưa có ai làm việc lâu với nó ở đó, nên rất mong nhận phản hồi.
 
 **Tôi có thể trả lời tác nhân từ điện thoại không?** Có. Cấu hình Telegram, ntfy, Matrix hoặc Zulip trong “Cài đặt → Thông báo” để nhận và trả lời yêu cầu cấp quyền và câu hỏi của tác nhân tại đó. Một điện thoại trong mạng của bạn cũng có thể mở trang riêng (Cài đặt → Điện thoại): các cuộc trò chuyện, phê duyệt, tin nhắn cho tác nhân và các tệp đã thay đổi; vào bằng mã hiển thị trên máy tính.
 
@@ -502,7 +502,7 @@ Bạn có thể tắt từng tính năng thay đổi cách tác nhân làm việ
 - Muốn lưu bộ nhớ đệm cuộc trò chuyện xuống ổ đĩa, hãy khởi chạy llama.cpp với `--slot-save-path`. Tệp của cuộc trò chuyện dài có thể chiếm hàng trăm MB đến vài GB.
 - Chế độ xem tệp và phần khác biệt chỉ để đọc. Tác nhân thực hiện chỉnh sửa.
 - Mỗi sơ đồ chạy từng khối một. Chưa hỗ trợ nhánh song song.
-- Đã chuẩn bị hỗ trợ macOS nhưng chưa kiểm thử trên máy Mac thật.
+- Trên Mac, mỗi phiên bản đều được cài và mở tự động, nhưng chưa có ai làm việc lâu với nó ở đó.
 
 ## Phát triển
 
