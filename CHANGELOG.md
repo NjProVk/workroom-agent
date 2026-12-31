@@ -10,6 +10,8 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 - The dot beside “The model does not answer” on the start page was green, as if it did. It is grey now, like the one in the corner, which
   keeps its shape and stands at the first line where the words take two.
+- `workroom-agent --version` and `workroom-app --version` tell the version. On Windows they said nothing, elsewhere that they do not know
+  the word.
 
 ## [0.14.1] - 2026-12-31
 

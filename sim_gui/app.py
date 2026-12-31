@@ -14,6 +14,7 @@ from .console.place import named_folder
 from .qt_parts import MISSING, QApplication, QMessageBox
 from .services.browsers import find_browser
 from .services.settings import Settings
+from .version import VERSION
 
 FRONTEND = Path(__file__).parent / "frontend"
 # The exit codes of an app started for a terminal (console/link.py): another one has the data folder; the screen that is named does not answer.
@@ -168,9 +169,10 @@ def main():
     parser.add_argument("--screen", action="store_true",
                         help="Select something on the screen and ask about it, in the app already running if there is one")
     parser.add_argument("--quit", action="store_true", help="End the app that runs on this data folder, with or without a window (for the uninstaller)")
-    # Taken by sim_gui/launch.py before Qt loads; listed here so --help shows it.
+    # Taken by sim_gui/launch.py before Qt loads; listed here so --help shows them.
     parser.add_argument("--cli", action="store_true",
                         help="The engine's console in this terminal instead of the window (main.py --cli --help: its options)")
+    parser.add_argument("-V", "--version", action="version", version=f"Workroom Agent {VERSION}")
     args = parser.parse_args()
     if args.quit:
         return end_the_app(args)

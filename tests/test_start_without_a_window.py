@@ -52,6 +52,16 @@ def test_without_a_screen_it_names_the_console_and_the_server(told):
     assert launch.own("--server").endswith("--server") and "--cli" not in launch.own("--server")
 
 
+@pytest.mark.parametrize("word", ["--version", "-V"])
+def test_it_tells_its_version_without_a_screen_and_the_libraries_of_a_window(monkeypatch, capsys, word):
+    from sim_gui.version import VERSION
+    for name in SCREENS:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setitem(sys.modules, "sim_gui.app", None)
+    assert launch.main([word]) == 0 and capsys.readouterr().out == f"Workroom Agent {VERSION}\n"
+
+
 def test_with_a_screen_or_without_need_of_one_it_starts(told):
     assert told(screen=":0") == (0, "") and told("--server") == (0, "") and told("--server", "--data-dir", "x") == (0, "")
     assert told(system="win32") == (0, "") and told(system="darwin") == (0, "")

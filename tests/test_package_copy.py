@@ -122,7 +122,7 @@ def test_the_window_is_no_child_of_the_terminal_it_is_opened_from(monkeypatch):
     assert Path(command[0]).name == "pythonw.exe" and command[1:] == [*own_files.start(), "--screen"]
     assert about["creationflags"] & subprocess.DETACHED_PROCESS and about["cwd"] == Path.home()  # not a folder somebody will want to delete
     # These speak to the terminal, or write into the folder they were typed in.
-    for words in (["--help"], ["--server"], ["--quit", "--data-dir", "x"], ["--cli"], ["--terminal", "chats"], ["--smoke-test", "x"], ["--smoke-test=x"]):
+    for words in (["--help"], ["--server"], ["--quit", "--data-dir", "x"], ["--cli"], ["--version"], ["-V"], ["--terminal", "chats"], ["--smoke-test", "x"], ["--smoke-test=x"]):
         monkeypatch.setattr(sys, "argv", ["workroom-agent", *words])
         assert launch.window() == 7 and here.pop() == words and len(begun) == 1
 

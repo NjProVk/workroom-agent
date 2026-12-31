@@ -40,7 +40,7 @@ PACKAGES = {
                       "mozilla-nss libXcomposite1 libXdamage1 libXfixes3 libXrandr2 libXtst6 libxkbfile1 libasound2", "dejavu-fonts"),
 }
 OF_THE_BUILT_IN = re.compile(r"lib(?:nss|nspr|smime|plc|plds|xcomposite|xdamage|xfixes|xrandr|xtst|xkbfile|asound)", re.I)
-WITHOUT_A_SCREEN = ("--server", "--for-console", "--quit", "--help", "-h", "--smoke-test", "--libraries")
+WITHOUT_A_SCREEN = ("--server", "--for-console", "--quit", "--help", "-h", "--version", "-V", "--smoke-test", "--libraries")
 
 
 def console(arguments: list[str]) -> int:
@@ -72,6 +72,10 @@ def main(argv: list[str] | None = None) -> int:
     if "--cli" in arguments:
         arguments.remove("--cli")
         return console(arguments)
+    if arguments in (["--version"], ["-V"]):
+        from sim_gui.version import VERSION
+        print(f"Workroom Agent {VERSION}")
+        return 0
     # Qt ends the whole program where it finds no screen, with a word about reinstalling.
     here = os.environ.get
     screen = here("DISPLAY") or here("WAYLAND_DISPLAY") or here("QT_QPA_PLATFORM")
