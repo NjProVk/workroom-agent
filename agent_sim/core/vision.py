@@ -65,6 +65,29 @@ def has_images(messages) -> bool:
             for block in message.content)) for message in messages)
 
 
+def is_picture(data: str) -> bool:
+    """Whether these letters are a picture that models' servers make out, whatever its type is called: PNG, JPEG, GIF, BMP or WebP."""
+    try:
+        head = base64.b64decode(data.strip()[:24])
+    except ValueError:
+        return False
+    return head.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF8", b"BM")) or head[:4] == b"RIFF" and head[8:12] == b"WEBP"
+
+
+def _untaken(block) -> str:
+    """What is said in place of a block of a result that no model's server takes: a file, a drawing, a picture at an address that only
+    its own computer knows. Nothing for words and pictures. One such block in a chat made every later request of it fail."""
+    kind = block.get("type") if isinstance(block, dict) else ""
+    if kind not in IMAGE_TYPES | {"file"}:
+        return ""
+    link = block.get("image_url") or block.get("url") or ""
+    link, mime = str(link.get("url") or "") if isinstance(link, dict) else str(link), str(block.get("mime_type") or block.get("mimeType") or "")
+    if kind != "file" and "svg" not in mime + link[:20] and (not link or link.startswith(("http:", "https:", "data:"))):
+        return ""
+    facts = ", ".join(filter(None, (mime, "" if link.startswith("data:") else link)))
+    return f"[{'File' if kind == 'file' else 'Picture'}{': ' + facts if facts else ''}, not sent to the model]"
+
+
 def _as_url(block) -> dict:
     """A picture's block, in whichever of its shapes, as the one that every server with vision reads."""
     if block.get("image_url"):
@@ -88,6 +111,9 @@ def prepare_vision_messages(messages, *, enabled: bool):
         if not isinstance(message, ToolMessage) and attachments:
             output.append(HumanMessage(content=attachments))
             attachments = []
+        if isinstance(message, ToolMessage) and isinstance(message.content, list) and any(map(_untaken, message.content)):
+            message = message.model_copy(update={"content": [{"type": "text", "text": _untaken(block)} if _untaken(block) else block
+                                                             for block in message.content]})
         data = _vision_data(message)
         if data is not None:
             path = str(data.get("url") or "")

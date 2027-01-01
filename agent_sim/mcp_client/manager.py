@@ -15,7 +15,7 @@ import uuid
 from langchain_core.tools import StructuredTool
 
 from agent_sim.core.tool_search import switched_off_note
-from agent_sim.mcp_client import known_tools
+from agent_sim.mcp_client import given_files, known_tools
 from agent_sim.mcp_client.error_output import ErrorOutput, listen
 from agent_sim.mcp_client.tool_prints import definition
 
@@ -257,6 +257,7 @@ class MCPManager:
                         tell_meta(session)
                     if name in TELLS_STOP:
                         tell_stop(session)
+                    given_files.keep(session)
                     raw = await load_mcp_tools(session)
                 self._state(name, status="ready", error="", tools={tool.name: tool for tool in raw})
                 if [known_tools.shown(tool) for tool in raw] != [known_tools.shown(tool) for tool in offered or ()]:

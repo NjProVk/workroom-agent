@@ -21,6 +21,10 @@ All notable changes to Workroom Agent are listed here. The format follows
   results”), and with the words of a result it was given the bytes of its picture: up to 40,000 letters that say nothing. The picture
   is only named there now. “Left the context after the last turn” counted the same letters, 278K tokens for a picture of 300 KB.
 - The plain console (`--cli`) names a picture from a tool instead of printing its letters.
+- An MCP server of your own that answered with a file (a PDF, a table, an archive), a sound, an SVG drawing or a link to a file broke the
+  answer: the model's server refused the request, or was sent the bytes as tens of thousands of letters. After Stop at that moment every
+  later message of the chat failed. The file is kept with the chat now, and the agent is told its name and place; a link is told in
+  words. A chat that stopped working because of it goes on.
 
 ## [0.14.1] - 2026-12-31
 
