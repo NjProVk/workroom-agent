@@ -1,6 +1,7 @@
 """Pieces of a turn that need no engine: speed, approval text, context size, carried tool results."""
 from __future__ import annotations
 
+import ast
 import json
 import re
 
@@ -72,6 +73,23 @@ class ContextMeter:
     @property
     def used(self):
         return round(self.base + self.added)
+
+
+def result_tokens(content):
+    """What a tool's result adds to the context: one rule for the chat's meter and a subagent's. A picture counts as the
+    engine counts it (estimate_tokens), a set reserve: its bytes are written in letters, but no model reads them as text."""
+    from langchain_core.messages import ToolMessage
+    from agent_sim.core.summarize import count_tokens, estimate_tokens
+    from agent_sim.core.tool_results import content_text, media_summary
+    blocks = content
+    if isinstance(content, str) and content.startswith("[") and "'type': '" in content:
+        try:
+            blocks = ast.literal_eval(content)  # an event of the agent has the list of blocks as str() writes it
+        except (ValueError, SyntaxError, RecursionError, MemoryError):
+            pass  # words that only look like one
+    if media_summary(blocks) is not None:
+        return estimate_tokens([ToolMessage(content=blocks, tool_call_id="")])
+    return count_tokens(content_text(content)[:400000])
 
 
 def step_notice(content):

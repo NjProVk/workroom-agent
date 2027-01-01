@@ -12,6 +12,9 @@ All notable changes to Workroom Agent are listed here. The format follows
   keeps its shape and stands at the first line where the words take two.
 - `workroom-agent --version` and `workroom-app --version` tell the version. On Windows they said nothing, elsewhere that they do not know
   the word.
+- When a tool returned a picture (a screenshot of the desktop, an image the agent looked at, an MCP server of your own), the context
+  counter jumped to hundreds of thousands of tokens: the bytes of the picture were counted as letters until the model's server sent its
+  own number, and after Stop the false one stayed. A picture counts as a picture now, in the chat and in the tab of a subagent.
 
 ## [0.14.1] - 2026-12-31
 

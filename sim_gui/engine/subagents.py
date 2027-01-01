@@ -338,7 +338,7 @@ def observer_class(emit, outputs):
 
         async def on_chain_end(self, outputs, **kwargs):
             from langchain_core.messages import ToolMessage
-            from agent_sim.core.summarize import count_tokens
+            from sim_gui.engine.turn_support import result_tokens
 
             def visit(value, depth=0):
                 if depth > 8:
@@ -348,8 +348,7 @@ def observer_class(emit, outputs):
                     if identifier not in self.results:
                         self.results.add(identifier)
                         self.tool_calls += 1
-                        content = value.content if isinstance(value.content, str) else json.dumps(value.content, ensure_ascii=False)
-                        self.meter.grow(count_tokens(content[:400000]))
+                        self.meter.grow(result_tokens(value.content))
                         self.send("tool_result", {"name": value.name or "tool", "call_id": identifier, "content": value.content})
                         self.report(True)
                 elif isinstance(value, dict):
