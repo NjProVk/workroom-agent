@@ -21,6 +21,7 @@ import time
 
 PARTS = ("messages", "system_tools", "mcp_tools", "system_prompt", "skills", "memory_files")
 EXACT_LIMIT = 8_000_000  # characters sent for exact counting at most
+PICTURE = 1024  # tokens set aside for a message with one, as the engine's estimate does (estimate_tokens)
 
 
 def tool_pool(model):
@@ -85,12 +86,16 @@ def server_figure(worker):
     return int(figure) if figure else None
 
 
+def dropped_calls(worker) -> list[dict]:
+    """The last turn's tool calls with their results, which left the context when it ended."""
+    kept = (getattr(worker, "options", None) or {}).get("keep_turn_tools")
+    return [] if kept else getattr(worker, "previous_tools", None) or []
+
+
 def dropped_text(worker) -> list[str]:
-    """The last turn's tool calls and results, which left the context when it ended."""
-    if (getattr(worker, "options", None) or {}).get("keep_turn_tools"):
-        return []
+    """Those calls and results in words, without their pictures."""
     rows = []
-    for call in getattr(worker, "previous_tools", None) or []:
+    for call in dropped_calls(worker):
         rows.append(json.dumps({"name": call.get("name"), "args": call.get("args") or {}}, ensure_ascii=False, default=str))
         rows.append(str(call.get("result") or ""))
     return [row for row in rows if row]
@@ -123,17 +128,18 @@ def compute(worker, exact=False) -> dict:
         else:
             texts["system_prompt"].append(text)
 
-    used_names, tool_results, message_count = set(), [], 0
+    used_names, tool_results, tool_pictures, message_count = set(), [], 0, 0
     for message in model.memory.get_all() if getattr(model, "memory", None) else []:
         if isinstance(message, SystemMessage) and message.name != "context_summary":
             continue
         text = message_text(message)
         texts["messages"].append("\n".join(filter(None, (text, kept_text(message)))))
         message_count += 1
-        if media_summary(message.content) is not None:
-            fixed["messages"] += 1024
+        picture = media_summary(message.content) is not None
+        fixed["messages"] += picture * PICTURE
         if isinstance(message, ToolMessage):
             tool_results.append(text)
+            tool_pictures += picture
         for call in getattr(message, "tool_calls", None) or []:
             used_names.add(call.get("name"))
 
@@ -172,9 +178,9 @@ def compute(worker, exact=False) -> dict:
         parts = [{"key": part["key"], "tokens": round(part["tokens"] * factor)} for part in parts]
         used = sum(part["tokens"] for part in parts)
 
-    def measure(items):
+    def measure(items, pictures=0):
         """Counted, then sized like the parts."""
-        return round(counted(items) * factor)
+        return round((counted(items) + pictures * PICTURE) * factor)
 
     limit = int(getattr(getattr(worker, "control", None), "ctx_limit", 0) or getattr(model, "_ctx_limit", 0) or 0)
     compress = bool(getattr(settings, "context_compression_enabled", False))
@@ -189,7 +195,7 @@ def compute(worker, exact=False) -> dict:
         "parts": parts,
         "deferred": {key: measure(items) for key, items in deferred.items()},
         "deferred_count": {key: len(items) for key, items in deferred.items()},
-        "tool_results": measure(tool_results),
+        "tool_results": measure(tool_results, tool_pictures),
         "message_count": message_count,
         "tools": {key: listed(rows)[:300] for key, rows in tools.items()},
         "memory": [{"key": row["key"], "tokens": measure([row["text"]])} for row in memory_items],
@@ -199,7 +205,7 @@ def compute(worker, exact=False) -> dict:
         "until_compact": max(0, round(limit * ratio) - used) if compress and limit else None,
         "free": max(0, limit - used - buffer) if limit else None,
         "server_used": getattr(worker, "server_tokens", None),
-        "dropped": measure(dropped_text(worker)),
+        "dropped": measure(dropped_text(worker), sum(bool(call.get("media")) for call in dropped_calls(worker))),
         "method": method,
         "exact_requested": bool(exact),
         "time": time.time(),

@@ -15,6 +15,12 @@ All notable changes to Workroom Agent are listed here. The format follows
 - When a tool returned a picture (a screenshot of the desktop, an image the agent looked at, an MCP server of your own), the context
   counter jumped to hundreds of thousands of tokens: the bytes of the picture were counted as letters until the model's server sent its
   own number, and after Stop the false one stayed. A picture counts as a picture now, in the chat and in the tab of a subagent.
+- In the Orchestrator mode such a picture came into the chat as its bytes, hundreds of thousands of letters among the thoughts, and
+  whatever else the tools returned stood there a second time. The picture is shown in its step now, and the thoughts are the model's own.
+- The agent is told of what its tools returned before (“Journal of past turns”, “Pass on previous tool results”, “Look up past
+  results”), and with the words of a result it was given the bytes of its picture: up to 40,000 letters that say nothing. The picture
+  is only named there now. “Left the context after the last turn” counted the same letters, 278K tokens for a picture of 300 KB.
+- The plain console (`--cli`) names a picture from a tool instead of printing its letters.
 
 ## [0.14.1] - 2026-12-31
 

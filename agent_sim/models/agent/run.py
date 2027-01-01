@@ -28,6 +28,7 @@ from agent_sim.core.llm_stream import (
 from agent_sim.core.think_stream import (
     ThinkStream, advance_line_col, classify_think_close, split_partial_tag, think_close_is_midline,
 )
+from agent_sim.core.tool_results import event_text, result_words
 from agent_sim.rag import RAGManager
 from agent_sim.tools import get_agent_tools, get_planning_tools
 
@@ -573,16 +574,7 @@ class AgentModel(BaseModel):
             # The original SystemMessage is already in the agent configuration.
         return out
 
-    @staticmethod
-    def _result_text(content: Any) -> str:
-        """A tool's result as text. An MCP tool returns a list of blocks; str() of it is a Python
-        list, with quotes, backslash-n for line breaks and the blocks' ids. A list that carries
-        anything but text (an image) stays as it was: a host program takes the picture out of it."""
-        if isinstance(content, list) and content and all(
-                isinstance(block, str) or (isinstance(block, dict) and block.get("type") == "text"
-                                           and isinstance(block.get("text"), str)) for block in content):
-            return "\n".join(block if isinstance(block, str) else block["text"] for block in content)
-        return str(content)
+    _result_text = staticmethod(event_text)  # agent_sim.core.tool_results
 
     @staticmethod
     def _compose_memory_summary(
@@ -784,10 +776,10 @@ class AgentModel(BaseModel):
                         yield StreamEvent(type="tool_call", payload=data)
                     elif event_type == "tool_result":
                         name = str((data or {}).get("name") or "tool")
-                        content = str((data or {}).get("content") or "")
-                        turn_tool_trace.append({"name": name, "content": content})
+                        said = result_words((data or {}).get("content") or "")
+                        turn_tool_trace.append({"name": name, "content": said})
                         if name != "recall_past_tools":
-                            current_cycle_tools.append({"name": name, "content": content})
+                            current_cycle_tools.append({"name": name, "content": said})
                         yield StreamEvent(type="tool_result", payload=data)
                     elif event_type == "stream":
                         yield data
@@ -955,11 +947,12 @@ class AgentModel(BaseModel):
 
                                     for msg in update.get("messages", []):
                                         name = getattr(msg, "name", "tool") if hasattr(msg, "name") else msg.get("name", "tool")
-                                        content = self._result_text(getattr(msg, "content", "") if hasattr(msg, "content") else msg.get("content", ""))
+                                        returned = getattr(msg, "content", "") if hasattr(msg, "content") else msg.get("content", "")
+                                        content, said = self._result_text(returned), result_words(returned)
 
-                                        turn_tool_trace.append({"name": name, "content": str(content)})
+                                        turn_tool_trace.append({"name": name, "content": said})
                                         if name != "recall_past_tools":
-                                            current_cycle_tools.append({"name": name, "content": str(content)})
+                                            current_cycle_tools.append({"name": name, "content": said})
 
                                         yield StreamEvent(type="tool_result", payload=_with_call(
                                             {"name": name, "content": str(content)}, msg, "tool_call_id"))
@@ -1008,11 +1001,12 @@ class AgentModel(BaseModel):
                                     if node_name == "tools":
                                         for msg in update.get("messages", []):
                                             name = getattr(msg, "name", "tool") if hasattr(msg, "name") else msg.get("name", "tool")
-                                            content = self._result_text(getattr(msg, "content", "") if hasattr(msg, "content") else msg.get("content", ""))
+                                            returned = getattr(msg, "content", "") if hasattr(msg, "content") else msg.get("content", "")
+                                            content, said = self._result_text(returned), result_words(returned)
 
-                                            turn_tool_trace.append({"name": name, "content": str(content)})
+                                            turn_tool_trace.append({"name": name, "content": said})
                                             if name != "recall_past_tools":
-                                                current_cycle_tools.append({"name": name, "content": str(content)})
+                                                current_cycle_tools.append({"name": name, "content": said})
 
                                             yield StreamEvent(type="tool_result", payload=_with_call(
                                                 {"name": name, "content": str(content)}, msg, "tool_call_id"))

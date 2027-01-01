@@ -141,6 +141,7 @@ def _archive_text(item, budget):
                 events.append(event)
                 if len(events) > 30:
                     events.pop(0)
+    from agent_sim.core.tool_results import result_words
     lines = [f"Session {item['id']} ({item.get('started_at', '')})",
              f"Full calls, arguments and results: {directory / 'history.jsonl'}",
              f"Conversation dump: {directory / 'conversation.json'}",
@@ -161,7 +162,7 @@ def _archive_text(item, budget):
         if event["kind"] == "tool_result":
             text = (f"Tool {event['name']} #{data.get('tool_call_id', '')}\n"
                     + "Arguments: " + json.dumps(event.get("args", {}), ensure_ascii=False)
-                    + "\nResult: " + str(data.get("content", "")))
+                    + "\nResult: " + result_words(data.get("content", "")))
         else:
             text = f"{event.get('message', {}).get('type', 'message')}: {data.get('content', '')}"
             if data.get("tool_calls"):

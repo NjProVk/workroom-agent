@@ -6,7 +6,7 @@ from typing import Any, AsyncIterator
 
 from agent_sim.core.llm_stream import extract_tokens
 from agent_sim.core.runtime import create_runtime_agent as create_agent
-from langchain_core.messages import BaseMessage, HumanMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langchain_core.tools import BaseTool, StructuredTool
 from agent_sim.core.chat_client import create_agent_model
 from agent_sim.core.vision import create_view_image_tool
@@ -14,6 +14,7 @@ from agent_sim.core.config import build_chat_extra_body
 
 from agent_sim.core import StreamEvent, get_settings
 from agent_sim.core.run_control import RunControl, apply_user_steering, format_user_steering, get_active_control, until_stopped
+from agent_sim.core.tool_results import event_text, result_words
 from agent_sim.models.base import load_prompt_from_model_dir
 from agent_sim.tools import get_agent_tools
 
@@ -287,6 +288,8 @@ class DeveloperAgent:
 
                 if event_type == "messages":
                     msg_chunk, _meta = event_data if isinstance(event_data, tuple) else (event_data, None)
+                    if not isinstance(msg_chunk, AIMessage):
+                        continue  # a tool's result is not what the model says
                     i_tok, o_tok = self._extract_tokens(msg_chunk)
                     if i_tok:
                         total_in = max(total_in, i_tok)
@@ -357,14 +360,16 @@ class DeveloperAgent:
                         for msg in msgs:
                             if isinstance(msg, dict):
                                 name = str(msg.get("name", "tool"))
-                                content = self._normalize_text(msg.get("content", ""))
+                                content = event_text(msg.get("content", ""))
                             else:
                                 name = str(getattr(msg, "name", "tool"))
-                                content = self._normalize_text(getattr(msg, "content", ""))
+                                content = event_text(getattr(msg, "content", ""))
                             trace.append({"type": "tool_result", "name": name, "content": content})
                             yield StreamEvent(type="tool_result", payload={"name": name, "content": content})
+                            said = result_words(content)
+                            final_content += said + "\n"  # what the reviewer judges by should no answer follow
                             if self._tools_memory and name != "recall_past_tools":
-                                current_cycle_tools.append({"name": name, "content": content})
+                                current_cycle_tools.append({"name": name, "content": said})
                         continue
 
                     for msg in msgs:

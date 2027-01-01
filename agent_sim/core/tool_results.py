@@ -13,6 +13,7 @@ holds; how much stays in the model's hands depends on context compaction:
 """
 from __future__ import annotations
 
+import ast
 import json
 import hashlib
 from collections import OrderedDict
@@ -84,6 +85,51 @@ def media_summary(content) -> str | None:
 def budget_text(content) -> str:
     summary = media_summary(content)
     return summary if summary is not None else content_text(content)
+
+
+def event_text(content) -> str:
+    """A tool's result as the agent's event carries it: text. An MCP tool returns a list of blocks; str() of it is a Python list,
+    with quotes, backslash-n for line breaks and the blocks' ids. A list that carries anything but text (an image) stays as it
+    was: a host program takes the picture out of it."""
+    if isinstance(content, list) and content and all(
+            isinstance(block, str) or (isinstance(block, dict) and block.get("type") == "text"
+                                       and isinstance(block.get("text"), str)) for block in content):
+        return "\n".join(block if isinstance(block, str) else block["text"] for block in content)
+    return str(content)
+
+
+def event_blocks(content):
+    """The list with a picture that event_text() wrote as it was; anything else as it came."""
+    if isinstance(content, str) and content.startswith("[") and "'type': '" in content:
+        try:
+            blocks = ast.literal_eval(content)
+        except (ValueError, SyntaxError, RecursionError, MemoryError):
+            return content  # words that only look like one
+        if media_summary(blocks) is not None:
+            return blocks
+    return content
+
+
+def _named(block) -> str:
+    """A picture in a word, with the address of one that has its own: the model can look there again."""
+    link = block.get("image_url") or block.get("url")
+    link = link.get("url") if isinstance(link, dict) else link
+    at = f": {link}" if isinstance(link, str) and link and not link.startswith("data:") else ""
+    return f"[Media attachment{at}, not repeated here]"
+
+
+def result_words(content, picture: str = "") -> str:
+    """What a result says, for a model that is told of it once more: by the journal of past turns, by a recall, by the digest of a
+    turn. A picture is only named: its bytes are written in letters, which no model reads, and they crowded out the words.
+    picture: what a reader calls one."""
+    blocks = event_blocks(content)
+    summary = media_summary(blocks)
+    if summary is None:
+        return event_text(content)
+    if isinstance(blocks, list):
+        return "\n".join(picture or _named(block) if isinstance(block, dict) and block.get("type") in _MEDIA_TYPES
+                         else event_text([block]) for block in blocks)
+    return picture or summary[:-1] + ", not repeated here]"  # view_image: with the path of the file
 
 
 def compressing() -> bool:

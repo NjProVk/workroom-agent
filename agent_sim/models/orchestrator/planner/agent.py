@@ -7,12 +7,13 @@ from pathlib import Path
 from typing import Any, AsyncIterator
 
 from agent_sim.core.runtime import create_runtime_agent as create_agent
-from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 from langchain_core.tools import BaseTool
 from agent_sim.core.chat_client import create_agent_model
 from agent_sim.core.config import build_chat_extra_body
 
 from agent_sim.core import StreamEvent, get_settings
+from agent_sim.core.tool_results import event_text, result_words
 from agent_sim.models.base import load_prompt_from_model_dir
 from agent_sim.tools import get_agent_tools
 from agent_sim.core.debug import ignored as _ignored
@@ -181,6 +182,8 @@ class PlannerAgent:
                 msg_chunk, _meta = (
                     event_data if isinstance(event_data, tuple) else (event_data, None)
                 )
+                if not isinstance(msg_chunk, AIMessage):
+                    continue  # a tool's result is not what the model says
                 reasoning = ""
                 if hasattr(msg_chunk, "additional_kwargs") and msg_chunk.additional_kwargs:
                     reasoning = msg_chunk.additional_kwargs.get("reasoning_content", "") or ""
@@ -227,10 +230,11 @@ class PlannerAgent:
                     for msg in msgs:
                         if isinstance(msg, dict):
                             name = str(msg.get("name", "tool"))
-                            content = self._normalize_text(msg.get("content", ""))
+                            content = event_text(msg.get("content", ""))
                         else:
                             name = str(getattr(msg, "name", "tool"))
-                            content = self._normalize_text(getattr(msg, "content", ""))
+                            content = event_text(getattr(msg, "content", ""))
+                        draft_plan += result_words(content) + "\n"  # what the tasks are made of should no plan follow
                         yield StreamEvent(
                             type="tool_result",
                             payload={"name": name, "content": content},

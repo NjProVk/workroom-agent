@@ -1926,6 +1926,7 @@ class Worker:
         from agent_sim.ui.prompt_bridge import prompt_handler
         from agent_sim.core.run_control import set_active_control
         from agent_sim.core.summarize import estimate_tokens, count_tokens
+        from agent_sim.core.tool_results import event_blocks, media_summary, result_words
         from sim_gui.engine.turn_support import ContextMeter, Speed, ended_notice, result_tokens, step_notice
         from sim_gui.services import chat_titles
         from agent_sim import embed
@@ -2055,8 +2056,10 @@ class Worker:
                         if call is None:
                             call = {"name": name or "tool", "args": {}}
                             calls.append(call)
-                        call["result"] = str(event.payload.get("content") or "")
-                        meter.grow(result_tokens(call["result"]))
+                        content = event_blocks(str(event.payload.get("content") or ""))
+                        meter.grow(result_tokens(content))
+                        # What is left of it for the next message and the breakdown: a picture's bytes are no words.
+                        call["result"], call["media"] = result_words(content), media_summary(content) is not None
                     if (now - last_telemetry >= 0.25 or event.type == "tool_result") and event.type != "stats":
                         emit("telemetry", {"in_tok": self.control.ctx_used, "ctx_limit": self.control.ctx_limit,
                                            "context_used": meter.used, "context_exact": meter.synced,

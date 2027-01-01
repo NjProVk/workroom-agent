@@ -62,6 +62,8 @@ def _format_tool_result(payload: dict) -> str:
                 return f"[{t('view.image')}] {data.get('file_path') or ''}\n{data.get('url') or ''}".rstrip()
     except Exception as error:
         _ignored("ui/turn_tui.py:62", error)
+    from agent_sim.core.tool_results import result_words
+    content = result_words(content, f"[{t('view.image')}]")
     if len(content) > 800:
         content = content[:800] + "..."
     return f"[{t('view.toolResult', name=name)}]\n{content}"

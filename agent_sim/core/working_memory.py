@@ -5,22 +5,39 @@ into each agent turn. `/recall` injects a fuller dump on the next prompt.
 """
 from __future__ import annotations
 
+import re
 import time
 from typing import Any, AsyncIterator, Iterable
 
 from agent_sim.core.debug import debug, is_debug
 from agent_sim.core.stream import StreamEvent
+from agent_sim.core.tool_results import event_blocks, result_words
 
 _MAX_TURNS = 50
 _THOUGHT_CAP = 8000
 _RESULT_CAP = 8000
+_CUT = "...[TRUNCATED]"
 
 
 def _clip(text: str, limit: int) -> str:
     text = text or ""
     if len(text) <= limit:
         return text
-    return text[:limit] + "...[TRUNCATED]"
+    return text[:limit] + _CUT
+
+
+_CUT_PICTURE = re.compile(r"(\[.*?)\{'type': '(?:image|image_url|input_image)', ", re.S)
+
+
+def _saved_words(content: str) -> str:
+    """A result of a saved journal. Versions up to 0.14.1 kept the letters of a picture in it, cut by _clip: it is named instead."""
+    if content.endswith(_CUT):
+        if content.startswith('{"is_vision_content": true'):
+            return "[Image attachment, not repeated here]"
+        cut = _CUT_PICTURE.match(content)
+        blocks = event_blocks(cut[1] + "{'type': 'image'}]") if cut else content
+        content = blocks if isinstance(blocks, list) else content
+    return result_words(content)
 
 
 def format_tool_cycles(cycles: Iterable[list[dict[str, Any]]], *, last_n: int = 4) -> str:
@@ -108,7 +125,7 @@ class WorkingMemory:
             self._last_tool_t = time.perf_counter()
         elif et == "tool_result" and isinstance(payload, dict):
             name = str(payload.get("name") or "tool")
-            content = str(payload.get("content") or "")
+            content = result_words(payload.get("content") or "")
             tools = cur["tools"]
             for item in reversed(tools):
                 if item.get("name") == name and not item.get("content"):
@@ -206,7 +223,7 @@ class WorkingMemory:
                         tools.append({
                             "name": str(t.get("name")),
                             "args": t.get("args") if isinstance(t.get("args"), dict) else {},
-                            "content": str(t.get("content") or ""),
+                            "content": _saved_words(str(t.get("content") or "")),
                         })
             loaded.append({
                 "ts": item.get("ts") or 0,

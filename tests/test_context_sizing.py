@@ -59,17 +59,20 @@ def tokens(prompt, completion):
     return {"prompt_tokens": prompt, "completion_tokens": completion, "total_tokens": prompt + completion}
 
 
-def looked(tmp_path, model, **options):
-    """What the app was told in a turn of a model that looks at the screen through a server of the user's own."""
+def looked(tmp_path, model, mode="agent", then=None, **options):
+    """What the app was told, and what the model was asked, in a turn of a model that looks at the screen through a server of the
+    user's own. then: one more message after that turn."""
     (tmp_path / "camera.py").write_text(CAMERA, encoding="utf-8")
     camera = {"transport": "stdio", "command": sys.executable, "args": [str(tmp_path / "camera.py")]}
     api = Api(model)
-    client = Client(tmp_path, api, mode="agent", permission="bypassPermissions",
+    client = Client(tmp_path, api, mode=mode, permission="bypassPermissions",
                     extra_options={"use_mcp": True, "mcp_enabled": ["camera"], "mcp_overrides": {"camera": camera}, **options})
     try:
-        client.send(type="send", text="What is on the screen?", planning=False)
-        client.until("turn_finished", timeout=90)
-        return client.seen
+        for text in filter(None, ("What is on the screen?", then)):
+            client.send(type="send", text=text, planning=False)
+            client.until("turn_finished", timeout=90)
+            client.until("context_breakdown")
+        return client.seen, api.requests
     finally:
         client.close()
         api.close()
@@ -89,7 +92,10 @@ def test_a_picture_from_a_tool_fills_the_chats_context_as_a_picture_not_as_its_l
             return text_plan("One window.", usage=tokens(3900, 5))
         return tool_plan([("call-1", "look", {})], usage=tokens(3000, 12))
     # The server's count of the first request and its answer, then the picture and the few words with it.
-    assert 3012 + PICTURE < fullest(looked(tmp_path, model)) < 3012 + PICTURE + 200
+    seen, _ = looked(tmp_path, model)
+    assert 3012 + PICTURE < fullest(seen) < 3012 + PICTURE + 200
+    # In the breakdown it stands among the results of the tools (sized to the server's count, by a quarter at least).
+    assert [event["payload"]["tool_results"] for event in seen if event["type"] == "context_breakdown"][-1] > PICTURE / 4
 
 
 @ENGINE
@@ -102,9 +108,43 @@ def test_a_picture_from_a_tool_fills_a_subagents_context_as_a_picture_not_as_its
             return tool_plan([("call-2", "look", {})], usage=tokens(800, 12))
         return tool_plan([("call-1", "delegate_task", {"task": "Look at the screen", "name": "Watcher", "agent": "general-purpose"})],
                          usage=tokens(3000, 12))
-    seen = looked(tmp_path, model, subagents_enabled=True, subagents_allow_mcp=True)
+    seen, _ = looked(tmp_path, model, subagents_enabled=True, subagents_allow_mcp=True)
     child = [event["payload"]["event"] for event in seen if event["type"] == "subagent_event"]
     assert 812 + PICTURE < fullest(child) < 812 + PICTURE + 200
+
+
+@ENGINE
+def test_the_orchestrator_shows_a_picture_and_counts_it_as_the_agent_does(tmp_path):
+    def model(request, _number):
+        asked = str(request["messages"])
+        if "strict data formatter" in asked:
+            return text_plan('["Say what is on the screen"]', usage=tokens(300, 5))
+        if "Validate whether developer output" in asked:
+            return text_plan('{"status": "ok", "feedback": ""}', usage=tokens(900, 5))
+        if not request.get("tools"):
+            return text_plan("Say what is on the screen.", usage=tokens(400, 5))
+        if any(row["role"] == "tool" for row in request["messages"]):
+            return text_plan("One window.", usage=tokens(3900, 5))
+        return tool_plan([("call-1", "look", {})], usage=tokens(3000, 12))
+    seen, _ = looked(tmp_path, model, mode="orchestrator")
+    assert 3012 + PICTURE < fullest(seen) < 3012 + PICTURE + 200
+    shown = [event["payload"] for event in seen if event["type"] == "tool_result" and event["payload"]["name"] == "look"]
+    assert [[one["mime"] for one in row.get("media") or []] for row in shown] == [["image/png"]] * 2  # the planner's and the developer's
+
+
+@ENGINE
+def test_a_picture_leaves_with_its_turn_as_a_picture_and_is_told_of_by_its_words(tmp_path):
+    """Where a finished turn joins the history as its answer alone: what went with it, and what the next message brings back."""
+    def model(request, _number):
+        if any(row["role"] == "tool" for row in request["messages"]) or "And now?" in str(request["messages"][-1]["content"]):
+            return text_plan("One window.", usage=tokens(13900, 5))
+        return tool_plan([("call-1", "look", {})], usage=tokens(12800, 12))
+    seen, requests = looked(tmp_path, model, then="And now?", keep_turn_tools=False, carry_tool_results=True)
+    went = max(event["payload"]["dropped"] for event in seen if event["type"] == "context_breakdown")
+    # Sized to the server's count like every part of the breakdown: up to four times either way.
+    assert PICTURE / 4 < went < PICTURE * 4 + 400
+    told = str(requests[-1]["messages"][-1]["content"])
+    assert "### look {}\nThe screen: one window, a table of 12 rows.\n" in told and "iVBORw0KGgo" not in told and len(told) < 2000
 
 
 def test_a_result_counts_as_the_model_is_sent_it():
