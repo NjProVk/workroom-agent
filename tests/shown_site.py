@@ -1,5 +1,6 @@
 """A small customer's office to record in and to repeat in: a sign-in, a month to choose, invoices to download, an
-advertisement to click by accident. `site.version = 2` is the same office made over: other words, another order."""
+advertisement to click by accident. `site.version = 2` is the same office made over: other words, another order.
+`site.year` is the year its list of months is of."""
 from __future__ import annotations
 
 import threading
@@ -48,11 +49,12 @@ class Office(BaseHTTPRequestHandler):
         if url.path.startswith("/file/"):
             return self.answer(b"%PDF " + url.path.encode(), "application/pdf", Content_Disposition=f'attachment; filename="invoice-{url.path[6:]}.pdf"')
         if url.path == "/invoices" and "in=1" in (self.headers.get("Cookie") or ""):
-            return self.page("Счета", self.invoices(parse_qs(url.query).get("month", ["2026-12"])[0], new))
+            return self.page("Счета", self.invoices(parse_qs(url.query).get("month", [f"{self.server.year}-12"])[0], new))
         self.answer(b"", "text/html", 303, Location="/")
 
     def invoices(self, month, new):
-        options = "".join(f'<option value="2026-{n:02}"{" selected" if month == f"2026-{n:02}" else ""}>{MONTHS[n - 1]} 2026</option>' for n in range(12, 0, -1))
+        year = self.server.year
+        options = "".join(f'<option value="{year}-{n:02}"{" selected" if month == f"{year}-{n:02}" else ""}>{MONTHS[n - 1]} {year}</option>' for n in range(12, 0, -1))
         choose = f'<label for=month>Период</label><select id=month onchange="location=\'/invoices?month=\'+this.value">{options}</select>'
         number = int(month[-2:]) * 100
         word, remove = ("Выгрузить", "Удалить") if new else ("Скачать", "Удалить")
@@ -67,6 +69,6 @@ class Office(BaseHTTPRequestHandler):
 
 def serve():
     server = ThreadingHTTPServer(("127.0.0.1", 0), Office)
-    server.version, server.posts, server.address = 1, [], f"http://127.0.0.1:{server.server_port}"
+    server.version, server.year, server.posts, server.address = 1, 2026, [], f"http://127.0.0.1:{server.server_port}"
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server

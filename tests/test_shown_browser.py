@@ -349,6 +349,7 @@ def test_shown_once_and_done_for_good(office, tmp_path, monkeypatch):
         month = row["steps"][6]
         assert month["offer"]["what"] == "month" or month["offer"] is None
         month["value"] = {"kind": "date", "what": "month", "back": 0}
+        office.year = time.localtime().tm_year  # shown in 2026, done in whatever year it is by now
         row = hub.save({**row, "name": "Счёт за месяц", "folder": str(tmp_path / "Счета")})
         done = go()
         pump(lambda: done or session.get("question"))
