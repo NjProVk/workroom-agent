@@ -27,7 +27,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from langchain_core.tools import tool
 
@@ -613,36 +613,58 @@ def _apply_write(path: str, content: str) -> str:
             f"file:// URL: {plan.p.as_uri()}\n\n{_diff_block(diff)}")
 
 
-def _locate(text: str, needle: str) -> Tuple[Optional[int], Optional[str]]:
-    """Find the exact text; when it is not there, point at the nearest match."""
-    if not needle:
-        return None, "old_string must not be empty; provide exact text to replace."
-    index = text.find(needle)
-    if index >= 0:
-        return index, None
+_LINE_END = re.compile(r"[ \t]*(?:\n|\Z)")
 
-    trimmed = needle.strip("\n")
-    if trimmed and trimmed != needle:
-        index = text.find(trimmed)
-        if index >= 0:
-            return index, None
 
+def _spans(text: str, piece: str, front: bool, back: bool) -> List[Tuple[int, int]]:
+    """Where the piece stands, as (start, end); front and back: only at the beginning of a line, only at the end of one.
+    Two of three equal lines stand there twice, one place over the other: which two were meant is not known either."""
+    found, at = [], text.find(piece)
+    while at >= 0:
+        end = at + len(piece)
+        if (not front or not at or text[at - 1] == "\n") and (not back or _LINE_END.match(text, end)):
+            found.append((at, end))
+        at = text.find(piece, at + 1 if piece.strip() else end)
+    return found
+
+
+def _locate(text: str, needle: str) -> Tuple[List[Tuple[int, int]], bool, bool]:
+    """Where the text stands, and whether the line breaks in front of it and behind it were let go: models often quote one
+    too many. What is left has to fill its lines then, or `a = 1` would be found inside `aa = 10`; and the breaks do not
+    choose between two places of it, for they are what was quoted wrong."""
+    found = _spans(text, needle, False, False)
+    core, front, back = needle.strip("\n"), needle.startswith("\n"), needle.endswith("\n")
+    if found or not core or not (front or back):
+        return found, False, False
+    found = _spans(text, core, front, back)
+    if len(found) == 1:
+        (start, end), lead = found[0], needle.index(core)
+        tail = len(needle) - lead - len(core)
+        if text.endswith("\n" * lead, 0, start):  # this side is as quoted, and is changed as asked
+            return [(start - lead, end)], False, True
+        if text.startswith("\n" * tail, end):
+            return [(start, end + tail)], True, False
+    return found, front, back
+
+
+def _not_found(text: str, needle: str) -> str:
+    """Why the text was not found: points at the nearest match."""
     normalized_needle = needle.replace("‘", "'").replace("’", "'").replace("“", '"').replace("”", '"')
     normalized_text = text.replace("‘", "'").replace("’", "'").replace("“", '"').replace("”", '"')
     if normalized_needle in normalized_text:
-        return None, ("old_string matches only with different quote styles (curly vs straight). "
-                      "Fix the quotes and retry.")
+        return ("old_string matches only with different quote styles (curly vs straight). "
+                "Fix the quotes and retry.")
 
     first_line = next((line for line in needle.splitlines() if line.strip()), "")
     if first_line:
         target = first_line.strip()
         for number, line in enumerate(text.splitlines(), 1):
             if line.strip() == target:
-                return None, (f"old_string not found exactly, but its first line matches line {number} "
-                              f"(likely different indentation/whitespace). "
-                              f"Re-read that region with read_file and copy the text verbatim.")
-    return None, ("old_string not found in file. Ensure exact indentation, spacing and line endings "
-                  "(the tool normalizes CRLF, so copy the text as shown by read_file).")
+                return (f"old_string not found exactly, but its first line matches line {number} "
+                        f"(likely different indentation/whitespace). "
+                        f"Re-read that region with read_file and copy the text verbatim.")
+    return ("old_string not found in file. Ensure exact indentation, spacing and line endings "
+            "(the tool normalizes CRLF, so copy the text as shown by read_file).")
 
 
 def _plan_edits(path: str, edits: List[Dict[str, Any]]) -> Tuple[Optional[_Plan], Optional[str], int]:
@@ -656,19 +678,28 @@ def _plan_edits(path: str, edits: List[Dict[str, Any]]) -> Tuple[Optional[_Plan]
         old = str(edit.get("old_string", "")).replace("\r\n", "\n").replace("\r", "\n")
         new = str(edit.get("new_string", "")).replace("\r\n", "\n").replace("\r", "\n")
         replace_all = bool(edit.get("replace_all", False))
-        index, error = _locate(text, old)
-        if error:
-            return None, f"Error in edit #{number}: {error}", 0
-        count = text.count(old)
-        if not replace_all and count > 1:
-            return None, (f"Error in edit #{number}: old_string is not unique (found {count} times). "
+        if not old:
+            return None, f"Error in edit #{number}: old_string must not be empty; provide exact text to replace.", 0
+        places, front, back = _locate(text, old)
+        if not places:
+            return None, f"Error in edit #{number}: {_not_found(text, old)}", 0
+        if not replace_all and len(places) > 1:
+            return None, (f"Error in edit #{number}: old_string is not unique (found {len(places)} times). "
                           "Add surrounding context or set replace_all=True."), 0
-        if replace_all:
-            text = text.replace(old, new)
-            total += count
-        else:
-            text = text[:index] + new + text[index + len(old):]
+        # A break the file has not was nobody's wish to change: those around the place stay, in the new text too.
+        new = new.lstrip("\n") if front else new
+        new = new.rstrip("\n") if back else new
+        pieces, at = [], 0
+        for start, end in places:
+            if start < at:
+                continue
             total += 1
+            if (front or back) and not new and "\n" not in (text[start], text[end - 1]) and (not start or text[start - 1] == "\n"):
+                line_end = _LINE_END.match(text, end)  # a line taken out whole goes with its break
+                end = line_end.end() if line_end else end
+            pieces += [text[at:start], new]
+            at = end
+        text = "".join(pieces) + text[at:]
     return _planned(p, current, text), None, total
 
 
@@ -757,68 +788,133 @@ def _parse_patch(patch: str) -> List[_FilePatch]:
                     i += 1
                     continue
                 break
+            # An empty line after the piece ends the patch: it is no line of the file when the header does not count it.
+            while hunk.lines[-1:] == [" "] and sum(line[0] != "+" for line in hunk.lines) > hunk.old_count:
+                hunk.lines.pop()
             current.hunks.append(hunk)
             continue
         i += 1
     return [f for f in files if f.hunks and (f.old_path or f.new_path)]
 
 
-def _find_block(lines: List[str], block: List[str], hint: int, fuzzy: bool) -> Optional[int]:
-    if not block:
-        return max(0, min(hint, len(lines)))
-    size = len(block)
+def _find_block(lines: List[str], quoted: List[Tuple[str, str]], hint: int, fuzzy: bool) -> Optional[List[Optional[int]]]:
+    """For every quoted line, given with its sign, its line of the file: exactly, else but for the blanks at its ends, else
+    (fuzzy) nearly all of them, with None for a line the file has not."""
+    size = len(quoted)
     if size > len(lines):
         return None
+    for key in (str, str.strip):
+        block = [key(line) for _sign, line in quoted]
+        if [key(line) for line in lines[hint:hint + size]] == block:
+            return list(range(hint, hint + size))
+        own = [key(line) for line in lines]
+        places = [at for at in range(len(own) - size + 1) if own[at] == block[0] and own[at:at + size] == block]
+        if places:
+            at = min(places, key=lambda place: abs(place - hint))
+            return list(range(at, at + size))
 
-    def matches_at(position: int, key) -> bool:
-        return all(key(lines[position + offset]) == key(block[offset]) for offset in range(size))
+    if not fuzzy:
+        return None
+    window = 60
+    start = max(0, hint - window)
+    stop = min(len(own) - size, hint + window)
+    matcher = difflib.SequenceMatcher(None, block, [], autojunk=False)
+    best, best_ratio = 0, 0.0
+    for at in range(start, max(start, stop) + 1):
+        matcher.set_seq2(own[at:at + size])
+        ratio = matcher.ratio()
+        if ratio > best_ratio:
+            best, best_ratio = at, ratio
+    if best_ratio < 0.88:
+        return None
+    where: List[Optional[int]] = [None] * size
+    matcher.set_seq2(own[best:best + size + size // 8 + 1])  # the file may have lines in between that the patch does not know of
+    for tag, a, a_end, b, b_end in matcher.get_opcodes():
+        if (tag != "equal" or a_end - a == 1) and any(sign == "-" for sign, _line in quoted[a:a_end]):
+            return None  # a line to take away is there as quoted, beside another one that is
+        if a_end - a == b_end - b:
+            where[a:a_end] = range(best + b, best + b_end)
+    return where
 
-    for key in (lambda s: s, lambda s: s.strip()):
-        if 0 <= hint <= len(lines) - size and matches_at(hint, key):
-            return hint
-        best, best_distance = None, None
-        for position in range(len(lines) - size + 1):
-            if matches_at(position, key):
-                distance = abs(position - hint)
-                if best_distance is None or distance < best_distance:
-                    best, best_distance = position, distance
-        if best is not None:
-            return best
 
-    if fuzzy:
-        window = 60
-        start = max(0, hint - window)
-        stop = min(len(lines) - size, hint + window)
-        matcher = difflib.SequenceMatcher(None, [s.strip() for s in block], [])
-        best, best_ratio = None, 0.0
-        for position in range(start, max(start, stop) + 1):
-            matcher.set_seq2([s.strip() for s in lines[position:position + size]])
-            ratio = matcher.ratio()
-            if ratio > best_ratio:
-                best, best_ratio = position, ratio
-        if best is not None and best_ratio >= 0.88:
-            return best
-    return None
+def _indent(line: str) -> str:
+    return line[:len(line) - len(line.lstrip())]
+
+
+def _indented(line: str, indents: Set[Tuple[str, str]]) -> str:
+    """An added line with the file's indentation when the patch has another one: the quoted lines tell it, each pair being
+    the patch's indentation and the file's."""
+    if not line.strip() or all(theirs == own for theirs, own in indents):
+        return line
+    indent = _indent(line)
+    same = {own for theirs, own in indents if theirs == indent}
+    if len(same) == 1:
+        return same.pop() + line[len(indent):]
+    # (what the file has more of, what it has less of), one and the same for all the quoted lines
+    shifts = {(own[:len(own) - len(theirs)], "") if own.endswith(theirs) else
+              ("", theirs[:len(theirs) - len(own)]) if theirs.endswith(own) else None for theirs, own in indents}
+    shift = shifts.pop() if len(shifts) == 1 and not same else None
+    if shift is None or not line.startswith(shift[1]):
+        raise ValueError("is indented another way than the file, and does not tell how its new lines are indented there.")
+    return shift[0] + line[len(shift[1]):]
+
+
+def _laid(lines: List[str], hunk: _Hunk, offset: int, fuzzy: bool) -> Tuple[int, int, List[str]]:
+    """(from, to, what these lines of the file become). Only the lines marked - and + change the file. Those quoted beside
+    them stay as the file has them: they are often from memory, and written back they undid what the file said."""
+    quoted = [(line[0], line[1:]) for line in hunk.lines if line[0] != "+"]
+    added = [line[1:] for line in hunk.lines if line[0] == "+"]
+    if not lines and not any(line.strip() for _sign, line in quoted):
+        return 0, 0, added
+    if not quoted:
+        if hunk.old_count:
+            raise ValueError("quotes no line of the file, and so does not tell where its lines belong.")
+        at = min(hunk.old_start + offset, len(lines))  # such a header names the line the new ones come after
+        return at, at, added
+    where = _find_block(lines, quoted, max(0, hunk.old_start - 1 + offset), fuzzy)
+    if where is None:
+        raise ValueError("does not match the file. Expected context:\n" + "\n".join(line for _sign, line in quoted[:6]))
+    indents = {(_indent(line), _indent(lines[at])) for (_sign, line), at in zip(quoted, where)
+               if at is not None and line.strip() and line.strip() == lines[at].strip()}
+    first = at = next(place for place in where if place is not None)
+    now: List[str] = []
+    waiting: List[str] = []  # added lines that have no place yet
+    beside = False           # the line before them in the patch is the file's line before `at`
+    places = iter(where)
+    for line in hunk.lines:
+        if line[0] == "+":
+            waiting.append(_indented(line[1:], indents))
+            continue
+        place = next(places)
+        if place is None:
+            if beside:
+                now, waiting, beside = now + waiting, [], False
+            continue
+        unknown = lines[at:place]
+        if waiting and beside and unknown:
+            raise ValueError("adds lines between two that are not neighbours in the file.")
+        now += waiting + unknown if beside else unknown + waiting
+        now += [lines[place]] if line[0] == " " else []
+        waiting, at, beside = [], place + 1, True
+    if waiting and not beside:
+        raise ValueError("adds lines after one the file has not.")
+    return first, at, now + waiting
 
 
 def _apply_hunks(text: str, hunks: List[_Hunk], fuzzy: bool) -> str:
     trailing_newline = text.endswith("\n")
-    lines = text.split("\n")
+    lines = text.split("\n") if text else []
     if trailing_newline:
         lines.pop()
-    offset = 0
+    moved: List[Tuple[int, int]] = []  # (the line a piece began at, by how much it moved those after it)
     for number, hunk in enumerate(hunks, 1):
-        old_block = [line[1:] for line in hunk.lines if line[:1] in (" ", "-")]
-        new_block = [line[1:] for line in hunk.lines if line[:1] in (" ", "+")]
-        hint = max(0, hunk.old_start - 1) + offset
-        position = _find_block(lines, old_block, hint, fuzzy)
-        if position is None:
-            preview = "\n".join(old_block[:6])
-            raise ValueError(f"hunk #{number} (around line {hunk.old_start}) does not match the file. "
-                             f"Expected context:\n{preview}\n"
-                             "Re-read the file and regenerate the patch.")
-        lines[position:position + len(old_block)] = new_block
-        offset += len(new_block) - len(old_block)
+        try:
+            first, after, now = _laid(lines, hunk, sum(by for start, by in moved if start <= hunk.old_start), fuzzy)
+        except ValueError as exc:
+            raise ValueError(f"hunk #{number} (around line {hunk.old_start}) {exc}\n"
+                             "Re-read the file and regenerate the patch.") from None
+        lines[first:after] = now
+        moved.append((hunk.old_start, len(now) - (after - first)))
     result = "\n".join(lines)
     if trailing_newline or not text:
         result += "\n" if result else ""
@@ -839,8 +935,10 @@ def _plan_patch(patch: str, fuzzy: bool) -> Tuple[List[Tuple[_Plan, bool]], List
             continue
         p = _resolve(target, operation="write")
         current = _read_text_file(p)
-        new_text = _apply_hunks(current.text, file_patch.hunks, fuzzy)
-        plans.append((_planned(p, current, new_text), False))
+        # A file named twice is changed once, by both: the second write found it changed since it was read.
+        before = next((number for number, (plan, _) in enumerate(plans) if plan.p == p), len(plans))
+        text = plans[before][0].new if before < len(plans) else current.text
+        plans[before:before + 1] = [(_planned(p, current, _apply_hunks(text, file_patch.hunks, fuzzy)), False)]
     return plans, deletions
 
 

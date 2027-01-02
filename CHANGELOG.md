@@ -8,6 +8,13 @@ All notable changes to Workroom Agent are listed here. The format follows
 
 ### Fixed
 
+- **An edit could take a piece of the file with it.** A model often quotes the text to replace with a line break too many, small models
+  most of all. The edit was made, the letters that stood after it in the file went too, and the agent was told that all is well. An edit
+  changes what it names and nothing else now. Where the place is not certain it is refused, and the agent is told why.
+- **A patch wrote back the lines it only quotes.** A neighbouring line that the model remembered wrong took the place of the real one, an
+  empty line at the end of the patch wiped out the next line of the file, and a patch with another indentation left the file with that one.
+  Only the lines marked + and - change the file now, indented as the file is. A patch with no neighbouring lines lands after the line it
+  names, not before it, a new file gets no empty line at its end, and a file named twice in one patch gets both changes.
 - The dot beside “The model does not answer” on the start page was green, as if it did. It is grey now, like the one in the corner, which
   keeps its shape and stands at the first line where the words take two.
 - `workroom-agent --version` and `workroom-app --version` tell the version. On Windows they said nothing, elsewhere that they do not know
